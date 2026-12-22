@@ -1,0 +1,467 @@
+// restic v2. See rustic_core (MIT OR Apache-2.0), repofile/{packfile,
+// indexfile} and backend/decrypt. Only complete, hash-checked packs enter
+// the reader. The authenticated header must agree with the index as well.
+use crate::{Error::*, Fetch, Key, Result, hash, valid_id};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+};
+
+pub const MIB: usize = 1 << 20;
+pub const TREE_LIMIT: usize = 64 * MIB;
+const PACK_TARGET: usize = 16 * MIB;
+// The commit validator's limits (cloud-core.ts MAX_STAGED_PACKS, MAX_INDEX_FILES).
+pub const MAX_STAGED_PACKS: usize = 1000;
+pub const MAX_INDEX_FILES: usize = 1000;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Data,
+    Tree,
+}
+
+impl Kind {
+    fn limit(self) -> usize {
+        match self {
+            Self::Data => 8 * MIB,
+            Self::Tree => TREE_LIMIT,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+struct Blob {
+    id: String,
+    #[serde(rename = "type")]
+    kind: Kind,
+    offset: u32,
+    length: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uncompressed_length: Option<u32>,
+}
+
+impl Blob {
+    fn end(&self) -> Result<u32> {
+        let end = self.offset.checked_add(self.length).ok_or(CorruptBlob)?;
+        let stored = self.length.checked_sub(32).ok_or(CorruptBlob)? as usize;
+        let limit = self.kind.limit();
+        if !valid_id(&self.id) || self.uncompressed_length == Some(0) {
+            return Err(CorruptBlob);
+        }
+        // Compressible or not, zstd's compressBound for these sizes is n + n/256.
+        if self.uncompressed_length.map_or(stored, |n| n as usize) > limit
+            || stored > limit + limit / 256
+        {
+            return Err(TooLarge);
+        }
+        Ok(end)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Pack {
+    id: String,
+    blobs: Vec<Blob>,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct IndexFile {
+    packs: Vec<Pack>,
+}
+#[derive(Default)]
+pub struct Index {
+    pub ids: Vec<String>,
+    entries: HashMap<(Kind, String), (String, Blob)>,
+}
+
+async fn checked(fetch: &mut impl Fetch, prefix: &str, id: &str) -> Result<Vec<u8>> {
+    if !valid_id(id) {
+        return Err(CorruptBlob);
+    }
+    let data = fetch(format!("{prefix}/{id}")).await?;
+    if hash(&data) != id {
+        return Err(CorruptBlob);
+    }
+    Ok(data)
+}
+
+// Reject a giant decoder history before ruzstd constructs its first frame.
+// A single-segment frame uses its declared content size as the window.
+fn decompress(bytes: &[u8], limit: usize, expected: Option<u32>) -> Result<Vec<u8>> {
+    let d = *bytes.get(4).ok_or(CorruptBlob)?;
+    let single = d & 32 != 0;
+    let wd = *bytes.get(5).ok_or(CorruptBlob)? as u64;
+    let base = 1u64 << (10 + (wd >> 3));
+    if !single && base + base / 8 * (wd & 7) > limit as u64 {
+        return Err(TooLarge);
+    }
+    let start = 5 + usize::from(!single) + [0, 1, 2, 4][(d & 3) as usize];
+    let len = [usize::from(single), 2, 4, 8][(d >> 6) as usize];
+    let mut size = [0; 8];
+    size[..len].copy_from_slice(bytes.get(start..start + len).ok_or(CorruptBlob)?);
+    let declared = u64::from_le_bytes(size) + if len == 2 { 256 } else { 0 };
+    let cap = expected.map_or(limit, |n| n as usize);
+    if cap > limit || declared > cap as u64 {
+        return Err(TooLarge);
+    }
+    let mut decoder = ruzstd::decoding::StreamingDecoder::new(bytes).map_err(|_| CorruptBlob)?;
+    let mut out = Vec::new();
+    decoder
+        .by_ref()
+        .take(cap as u64)
+        .read_to_end(&mut out)
+        .map_err(|_| CorruptBlob)?;
+    if decoder.read(&mut [0]).map_err(|_| CorruptBlob)? != 0 {
+        return Err(TooLarge);
+    }
+    if !decoder.get_ref().is_empty()
+        || (len != 0 && out.len() as u64 != declared)
+        || expected.is_some_and(|n| out.len() != n as usize)
+        || (d & 4 != 0
+            && decoder.decoder.get_checksum_from_data()
+                != decoder.decoder.get_calculated_checksum())
+    {
+        return Err(CorruptBlob);
+    }
+    Ok(out)
+}
+
+pub async fn metadata<T: serde::de::DeserializeOwned>(
+    key: &Key,
+    fetch: &mut impl Fetch,
+    prefix: &str,
+    id: &str,
+) -> Result<T> {
+    let data = checked(fetch, prefix, id).await?;
+    let plain = key.unseal(&data)?;
+    Ok(match plain.first() {
+        Some(2) => serde_json::from_slice(&decompress(&plain[1..], TREE_LIMIT, None)?)?,
+        Some(b'{') => serde_json::from_slice(&plain)?,
+        _ => return Err(CorruptBlob),
+    })
+}
+
+impl Index {
+    pub async fn load(key: &Key, fetch: &mut impl Fetch, ids: Vec<String>) -> Result<Self> {
+        let mut index = Self::default();
+        for id in &ids {
+            let file: IndexFile = metadata(key, fetch, "index", id).await?;
+            for pack in file.packs {
+                if !valid_id(&pack.id) {
+                    return Err(CorruptBlob);
+                }
+                for b in pack.blobs {
+                    b.end()?;
+                    index
+                        .entries
+                        .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
+                }
+            }
+        }
+        index.ids = ids;
+        Ok(index)
+    }
+}
+
+struct Verified {
+    id: String,
+    data: Vec<u8>,
+    header: HashMap<u32, Blob>,
+}
+
+impl Verified {
+    fn parse(key: &Key, id: &str, mut data: Vec<u8>) -> Result<Self> {
+        let footer = data.len().checked_sub(4).ok_or(CorruptBlob)?;
+        let len = u32::from_le_bytes(data[footer..].try_into().unwrap()) as usize;
+        let start = footer.checked_sub(len).ok_or(CorruptBlob)?;
+        let plain = key.unseal(&data[start..footer])?;
+        let mut entries = plain.as_slice();
+        let mut header = HashMap::new();
+        let mut offset = 0;
+        while !entries.is_empty() {
+            let tag = entries[0];
+            if tag > 3 {
+                return Err(CorruptBlob);
+            }
+            let (entry, rest) = entries
+                .split_at_checked(if tag < 2 { 37 } else { 41 })
+                .ok_or(CorruptBlob)?;
+            let blob = Blob {
+                kind: if tag & 1 == 0 { Kind::Data } else { Kind::Tree },
+                length: u32::from_le_bytes(entry[1..5].try_into().unwrap()),
+                uncompressed_length: (tag >= 2)
+                    .then(|| u32::from_le_bytes(entry[5..9].try_into().unwrap())),
+                id: hex::encode(&entry[entry.len() - 32..]),
+                offset,
+            };
+            offset = blob.end()?;
+            header.insert(blob.offset, blob);
+            entries = rest;
+        }
+        if offset as usize != start {
+            return Err(CorruptBlob);
+        }
+        data.truncate(start);
+        Ok(Self {
+            id: id.into(),
+            data,
+            header,
+        })
+    }
+
+    fn get(&self, key: &Key, b: &Blob) -> Result<Vec<u8>> {
+        let end = b.end()? as usize;
+        if self.header.get(&b.offset) != Some(b) {
+            return Err(CorruptBlob);
+        }
+        let mut plain = key.unseal(self.data.get(b.offset as usize..end).ok_or(CorruptBlob)?)?;
+        if b.uncompressed_length.is_some() {
+            plain = decompress(&plain, b.kind.limit(), b.uncompressed_length)?;
+        }
+        if hash(&plain) != b.id {
+            return Err(CorruptBlob);
+        }
+        Ok(plain)
+    }
+}
+
+// One pack per operation suffices for adjacent chunks. No stale cross-call cache.
+#[derive(Default)]
+pub struct Cache(Option<Verified>);
+impl Cache {
+    pub async fn get(
+        &mut self,
+        key: &Key,
+        index: &Index,
+        fetch: &mut impl Fetch,
+        kind: Kind,
+        id: &str,
+    ) -> Result<Vec<u8>> {
+        if !valid_id(id) {
+            return Err(CorruptBlob);
+        }
+        let (pack, blob) = index.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
+        if self.0.as_ref().is_none_or(|p| p.id != *pack) {
+            let bytes = checked(fetch, &format!("data/{}", &pack[..2]), pack).await?;
+            self.0 = Some(Verified::parse(key, pack, bytes)?);
+        }
+        self.0.as_ref().unwrap().get(key, blob)
+    }
+}
+
+#[derive(Serialize)]
+pub struct Object {
+    pub key: String,
+    pub sha256: String,
+    pub role: &'static str,
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Default, Serialize)]
+pub struct Staged {
+    pub objects: Vec<Object>,
+    pub snapshot: String,
+    pub index: Vec<String>,
+    pub packs: Vec<String>,
+    pub declared_bytes: u64,
+}
+
+impl Staged {
+    fn add(&mut self, role: &'static str, bytes: Vec<u8>) -> String {
+        let sha256 = hash(&bytes);
+        let prefix = match role {
+            "data" => format!("data/{}", &sha256[..2]),
+            "snapshot" => "snapshots".into(),
+            _ => "index".into(),
+        };
+        self.objects.push(Object {
+            key: format!("{prefix}/{sha256}"),
+            sha256: sha256.clone(),
+            role,
+            bytes,
+        });
+        sha256
+    }
+}
+
+#[derive(Default)]
+pub struct Writer {
+    staged: Staged,
+    new: HashSet<(Kind, String)>,
+    index: IndexFile,
+    blobs: Vec<Blob>,
+    data: Vec<u8>,
+}
+
+impl Writer {
+    pub fn push(&mut self, key: &Key, index: &Index, kind: Kind, plain: &[u8]) -> Result<String> {
+        if plain.len() > kind.limit() {
+            return Err(TooLarge);
+        }
+        let id = hash(plain);
+        let name = (kind, id.clone());
+        if index.entries.contains_key(&name) || !self.new.insert(name) {
+            return Ok(id);
+        }
+        if self.blobs.first().is_some_and(|b| b.kind != kind)
+            || self.data.len() + plain.len() + 32 > PACK_TARGET
+        {
+            self.flush(key)?;
+        }
+        let bytes = key.seal(plain)?;
+        self.blobs.push(Blob {
+            id: id.clone(),
+            kind,
+            offset: self.data.len() as u32,
+            length: bytes.len() as u32,
+            uncompressed_length: None,
+        });
+        self.data.extend(bytes);
+        Ok(id)
+    }
+
+    fn flush(&mut self, key: &Key) -> Result<()> {
+        if self.blobs.is_empty() {
+            return Ok(());
+        }
+        let mut header = Vec::new();
+        for b in &self.blobs {
+            header.push(b.kind as u8);
+            header.extend(b.length.to_le_bytes());
+            header.extend(hex::decode(&b.id).map_err(|_| CorruptBlob)?);
+        }
+        let encrypted = key.seal(&header)?;
+        self.data.extend_from_slice(&encrypted);
+        self.data.extend((encrypted.len() as u32).to_le_bytes());
+        let id = self.staged.add("data", std::mem::take(&mut self.data));
+        self.staged.packs.push(id.clone());
+        self.index.packs.push(Pack {
+            id,
+            blobs: std::mem::take(&mut self.blobs),
+        });
+        Ok(())
+    }
+
+    /// The staged push. Refused with TooLarge past the commit validator's limits, before anything is uploaded. On
+    /// success the new index file counts as loaded: a next edit names it and dedups against its blobs (until the
+    /// next load_index replaces the set), so two pushes in a row never drop the first one's index.
+    pub fn finish(
+        mut self,
+        key: &Key,
+        index: &mut Index,
+        snapshot: &[u8],
+        size: u64,
+    ) -> Result<Staged> {
+        self.flush(key)?;
+        let added = usize::from(!self.index.packs.is_empty());
+        if self.staged.packs.len() > MAX_STAGED_PACKS || index.ids.len() + added > MAX_INDEX_FILES {
+            return Err(TooLarge);
+        }
+        let s = &mut self.staged;
+        s.index = index.ids.clone();
+        // (no new blobs, no index file: HEAD keeps the old list)
+        if added == 1 {
+            let id = s.add("index", key.seal(&serde_json::to_vec(&self.index)?)?);
+            s.index.push(id);
+        }
+        s.snapshot = s.add("snapshot", key.seal(snapshot)?);
+        s.declared_bytes = size;
+        for pack in std::mem::take(&mut self.index.packs) {
+            for b in pack.blobs {
+                index
+                    .entries
+                    .insert((b.kind, b.id.clone()), (pack.id.clone(), b));
+            }
+        }
+        index.ids = self.staged.index.clone();
+        Ok(self.staged)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn untrusted_sizes_and_offsets() {
+        let mut b = Blob {
+            id: hash(b""),
+            kind: Kind::Data,
+            offset: 0,
+            length: 8 * 1024 * 1024 + 32,
+            uncompressed_length: None,
+        };
+        assert_eq!(b.end(), Ok(b.length));
+        b.length += 1;
+        assert_eq!(b.end(), Err(TooLarge));
+        b.length = 32;
+        b.uncompressed_length = Some(8 * 1024 * 1024 + 1);
+        assert_eq!(b.end(), Err(TooLarge));
+        b.kind = Kind::Tree;
+        b.uncompressed_length = Some(64 * 1024 * 1024 + 1);
+        assert_eq!(b.end(), Err(TooLarge));
+        b.uncompressed_length = None;
+        b.offset = u32::MAX;
+        assert_eq!(b.end(), Err(CorruptBlob));
+        b.offset = 0;
+        b.length = 31;
+        assert_eq!(b.end(), Err(CorruptBlob));
+    }
+
+    #[test]
+    fn zstd_bounds_before_and_during_decode() {
+        let data = vec![5; 8192];
+        let frame = zstd::stream::encode_all(data.as_slice(), 0).unwrap();
+        assert_eq!(decompress(&frame, 8 * MIB, Some(8192)), Ok(data));
+        assert_eq!(decompress(&frame, 8 * MIB, Some(8191)), Err(TooLarge));
+        assert_eq!(decompress(&frame, 8 * MIB, Some(8193)), Err(CorruptBlob));
+        assert!(decompress(&frame[..frame.len() - 1], 8 * MIB, None).is_err());
+        let mut trailing = frame.clone();
+        trailing.push(0);
+        assert_eq!(decompress(&trailing, 8 * MIB, None), Err(CorruptBlob));
+        // Single segment with huge content size, then a huge window descriptor.
+        for desc in [0xe0, 0] {
+            let mut bytes = vec![0x28, 0xb5, 0x2f, 0xfd, desc];
+            bytes.extend([0xff; 8]);
+            assert_eq!(decompress(&bytes, 8 * MIB, None), Err(TooLarge));
+        }
+    }
+
+    #[test]
+    fn authenticated_wrong_plaintext_id_and_out_of_pack() {
+        let (key, _) = Key::create().unwrap();
+        let mut writer = Writer::default();
+        writer
+            .push(&key, &Index::default(), Kind::Data, b"data")
+            .unwrap();
+        // Valid MACs, same wrong id in the header and the index.
+        writer.blobs[0].id = hash(b"other");
+        writer.flush(&key).unwrap();
+        let data = writer.staged.objects.pop().unwrap().bytes;
+        let p = Verified::parse(&key, &hash(&data), data).unwrap();
+        let mut b = writer.index.packs.pop().unwrap().blobs.pop().unwrap();
+        assert_eq!(p.get(&key, &b), Err(CorruptBlob));
+        b.offset = 1;
+        assert_eq!(p.get(&key, &b), Err(CorruptBlob));
+    }
+
+    #[test]
+    fn pack_header_footer() {
+        let (key, _) = Key::create().unwrap();
+        let mut w = Writer::default();
+        for data in [b"one", b"two"] {
+            w.push(&key, &Index::default(), Kind::Data, data).unwrap();
+        }
+        w.flush(&key).unwrap();
+        let data = &w.staged.objects[0].bytes;
+        let footer = data.len() - 4;
+        assert_eq!(
+            u32::from_le_bytes(data[footer..].try_into().unwrap()),
+            2 * 37 + 32
+        );
+        assert_ne!(&data[..16], &data[35..51]);
+        assert_ne!(&data[..16], &data[70..86]);
+    }
+}

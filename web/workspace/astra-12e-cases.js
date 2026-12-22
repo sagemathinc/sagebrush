@@ -1,5 +1,5 @@
-// astra's probes on sync-ops 12e5d39b (CORR-12E-1: an adopt moves the bytes it hashed), verbatim from
-// /scratch/sagebrush-reviews/evidence/sync-ops-12e-astra/astra-12e-cases.js
+// the correctness review's probes on sync-ops 12e5d39b (CORR-12E-1: an adopt moves the bytes it hashed), verbatim from
+// a review evidence folder
 import * as W from './ws.js';
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}};
 const native=crypto.subtle.digest.bind(crypto.subtle),H=async b=>[...new Uint8Array(await native('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');

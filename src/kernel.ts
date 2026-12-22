@@ -4,7 +4,7 @@
 // on a pure-JavaScript ZeroMQ transport (./zmtp), so installing it needs
 // neither Python nor a native library:
 //
-//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|all]
+//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|r|all]
 //   sagebrush --uninstall-jupyter-kernel [...the same options]
 //   sagebrush --jupyter-kernel CONNECTION_FILE [--mode sage] [--pkgset ID|FILE]   (what kernel.json runs)
 //
@@ -25,15 +25,19 @@ import { initParser, R, libDir, packageModuleNames, installPackageSet, coreBuild
 import { prepareSet } from "./pkgcache";
 import { admitIndex } from "./pkgset";
 import { oneLine } from "./terminal-text";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
-import { exitStatus } from "./notebook-session";
+import { exitStatus, statusText, systemExitCode, cellSyntaxError } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
+import { rillCellSource, rillIsIncomplete } from "./rill";
+import { hostLiveData } from "./live-data-node";
 
 export type Mode = KernelMode;
 
@@ -101,8 +105,9 @@ function modes(args: string[]): Mode[] {
   const i = args.indexOf("--mode");
   const m = i >= 0 ? args[i + 1] : "sage";
   if (m === "all") return [...KERNEL_MODES];
-  if (!isModeName(m) || KERNEL_MODES.indexOf(m) < 0) throw new Error(`--mode must be ${KERNEL_MODES.join(", ")} or all, not ${m}`);
-  return [m];
+  const k = (KERNEL_MODES as readonly string[]).indexOf(m) >= 0 ? (m as Mode) : null;
+  if (!isModeName(m) || k === null) throw new Error(`--mode must be ${KERNEL_MODES.join(", ")} or all, not ${m}`);
+  return [k];
 }
 
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18.75" fill="#AE472A"/><path fill="#FADEB6" d="M14.5 63.4 16.5 61.8 18.8 59.8 25.3 58.4 26.3 56 27.4 54 28.6 52 30.2 50 32.8 48 33.3 43.3 43.5 43.3 43.5 48.6 45.7 48.6 45.7 45 47.3 45 47.3 49.2 47.9 50 49.6 52 43 54.2 37.1 56 34.4 58 31.2 60 29.6 62 28.9 63.4Z"/><path fill="#FADEB6" d="M55.6 63.4 57 62 59.7 60 63.6 58.6 64 55.2 67.7 55.2 67.7 51 68.2 49.6 69.6 49.6 70.4 51 70.4 55 71 56 72 58 76.9 60 79.6 62 81.6 63.4Z"/><path fill="#FADEB6" d="M58 39.5C57.7 40.7 58 44.7 57.6 46.5 57.2 48.3 56.9 49.1 55.6 50.2 54.3 51.4 52.5 52.1 50 53.4 47.5 54.7 42.6 56.8 40.4 58.2 38.2 59.6 36.6 60.7 36.7 62 36.8 63.3 38.6 64.7 41.2 66 43.8 67.3 50.3 68.7 52.4 69.9 54.5 71.1 54.9 72.2 53.8 73.4 52.6 74.6 49.2 75.6 45.5 77 41.8 78.4 34.9 80.6 31.5 82 28.1 83.4 25.4 84.7 25.3 85.4 25.2 86.2 27.7 86.2 31 86.5 34.3 86.8 40.2 87.7 45 87.5 49.8 87.3 55.7 86.4 60 85.2 64.3 84 68.4 82.3 70.6 80.6 72.8 78.9 73.4 76.8 73.3 75 73.2 73.2 72.4 71.5 70 70 67.6 68.5 62.7 67.2 59 66 55.3 64.8 50.2 63.7 48 62.6 45.8 61.5 45.2 60.8 45.9 59.6 46.6 58.4 49.9 56.7 52 55.2 54.1 53.7 57.1 52.3 58.4 50.6 59.7 48.9 59.5 46.9 59.7 45 59.9 43.1 59.7 40.4 59.4 39.5 59.1 38.6 58.3 38.3 58 39.5Z"/><path fill="#BAC49E" d="M59.2 40.8C54.5 36 54.8 28.5 60 24 65 19.6 72 17.5 79.3 13.4 79 21 77.5 28.5 71.5 33.6 67 37.4 62.5 39.3 59.9 40.8Z"/><path fill="#AE472A" d="M57.7 37C57.3 31 62 26.2 72.6 22.3 66 26.6 61.6 31.2 59.5 36.8Z"/></svg>`;
@@ -283,10 +288,19 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   const execute = async (msg: Msg) => {
     const ct = msg.content;
     const silent = !!ct.silent;
-    if (!silent && ct.store_history !== false) execCount++;
+    // (a blank Python or Sage request, empty or only whitespace, isn't counted, as IPython's run_cell returns before
+    // counting it: its execute_input says the next count, its reply the last, 0 before any; ipykernel 7.4)
+    const blank = (mode === "python" || mode === "sage") && typeof ct.code === "string" && /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u.test(ct.code);
+    if (!silent && ct.store_history !== false && !blank) execCount++;
     const count = execCount;
     status("busy", msg);
-    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: count }, msg);
+    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: blank ? count + 1 : count }, msg);
+    // (and it runs nothing: IPython's reply is ok, even for whitespace Python's tokenizer refuses, U+00A0)
+    if (blank) {
+      send(shell, "execute_reply", { status: "ok", execution_count: count, user_expressions: {}, payload: [] }, msg, msg.idents);
+      status("idle", msg);
+      return;
+    }
     await workerReady;
     const id = nextId++;
     current = { id, msg, count, silent, error: false };
@@ -295,7 +309,9 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
     // (the execution count its values are recorded under, _N and Out[N]: its own when it counts (store_history), else
     // the last one counted, 0 before any, whose entries it replaces, as IPython's displayhook does; a silent request
     // shows and records nothing, as IPython runs it without the displayhook)
-    worker.postMessage({ id, code: ct.code, ...(silent ? { silent } : { count }) });
+    // (and the count a syntax error of the cell says, Cell In[N]: IPython's execution_count as the run starts, its own
+    // when it counts, else the next one)
+    worker.postMessage({ id, code: ct.code, ...(silent ? { silent } : { count }), cell: !silent && ct.store_history !== false ? count : execCount + 1 });
     const r = await done;
     if (killTimer !== null) {
       clearTimeout(killTimer);
@@ -436,31 +452,40 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
 // ------------------------------------------------------------------ the worker thread
 
 // The note before an @interact's run at its defaults (lib/_interact.py's spec:
-// {name, controls: [{kind, name, label, value, labels?, options?, ints?}]}), its
-// values as Python writes them; ipywidgets' own controls (widgets_changed) keep their values.
+// {name, controls: [{kind, name, label, value, labels?, options?, ints?, exact?}]}), its
+// values as Python writes them (an integer past a float's 53 bits by its exact digits); ipywidgets' own controls
+// (widgets_changed) keep their values.
 export function interactNote(spec: any): string {
   const q = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'";
-  const num = (x: any, ints: boolean) => (ints ? String(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (an integer's digits all written, as Python writes a float's integer value: String(2**60) is 1152921504606847000)
+  const int = (x: number) => (Number.isFinite(x) && Math.abs(x) >= 2 ** 53 ? BigInt(x).toString() : String(x));
+  const num = (x: any, ints: boolean) => (ints ? int(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (a value shown in at most 60 characters; a range's two ends each, so a long first end never hides the second)
+  const cut = (t: string) => (t.length > 60 ? t.slice(0, 59) + "…" : t);
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));
+    const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
+    if (c.kind === "slider" && digits(c.exact)) return c.exact;
     if (c.kind === "slider") return num(v, !!c.ints);
-    if (c.kind === "range" && Array.isArray(v)) return `(${num(v[0], !!c.ints)}, ${num(v[1], !!c.ints)})`;
+    if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${cut(c.exact[0])}, ${cut(c.exact[1])})`;
+    if (c.kind === "range" && Array.isArray(v)) return `(${cut(num(v[0], !!c.ints))}, ${cut(num(v[1], !!c.ints))})`;
     if (c.kind === "button" || c.kind === "text") return null;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") return num(v, Number.isInteger(v));
     return q(String(v ?? ""));
   };
   const controls: any[] = Array.isArray(spec?.controls) ? spec.controls : [];
-  // (at most 12 values, each named in at most 40 characters and shown in at most 60; the rest counted)
+  // (at most 12 values, each named in at most 40 characters and shown in at most 60, a range's ends each; the rest
+  // counted)
   const values: string[] = [];
   let more = 0;
   for (const c of controls) {
     if (values.length >= 12) { if (c?.kind !== "button" && c?.kind !== "text") more++; continue; }
     const t = text(c);
     if (t === null) continue;
-    const v = t.length > 60 ? t.slice(0, 59) + "…" : t;
+    const v = c.kind === "range" && t.startsWith("(") ? t : cut(t);
     // (a widget with no description: its value alone)
     const name = String(c.label || c.name || "").slice(0, 40);
     values.push(!c.label && /^_w\d+$/.test(c.name) ? v : `${name}=${v}`);
@@ -528,6 +553,8 @@ export function kernelWorker(mode: Mode) {
     figures: () => figureMode,
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
+    // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+    live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
     display(bundle: Record<string, string>) {
       if (current === null) return false;
       flush();
@@ -553,14 +580,15 @@ export function kernelWorker(mode: Mode) {
     target() {},
   };
   let errorReported: any = null;
-  const run = (src: string, ns: any, kind: string, filename: string, opts: any = {}) => {
+  // (`count`: the cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
+  const run = (src: string, ns: any, kind: string, filename: string, opts: any = {}, count: number | null = null) => {
     try {
       R.loader.exec(src, ns, kind, filename, opts);
     } catch (e) {
       const exc = R.toPyExc(e);
       flush();
       if (!R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
-        const tb = R.formatException(exc).replace(/\n$/, "");
+        const tb = cellSyntaxError(exc, R.formatException(exc), count).replace(/\n$/, "");
         errorReported = { ename: typeName(exc), evalue: R.str(exc), traceback: tb.split("\n") };
         if (current !== null) port.postMessage({ id: current, error: errorReported });
       } else {
@@ -568,14 +596,16 @@ export function kernelWorker(mode: Mode) {
         // error: Magma's in a cell (lib/_magma.py raises SystemExit(1) once
         // it has printed it: its line is the error's value, and no traceback,
         // the text being on stdout already), or sys.exit(1)
-        const s = exitStatus(exc.code);
+        const code = systemExitCode(exc), s = exitStatus(code);
         if (s.ok) return;
-        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? R.str(exc.code) : "";
+        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? statusText(code) : "";
         errorReported = said !== null ? { ename: "MagmaError", evalue: said, traceback: [] } : { ename: "SystemExit", evalue: t, traceback: [`SystemExit: ${t}`] };
         if (current !== null) port.postMessage({ id: current, error: errorReported });
       }
     }
   };
+  // (Magma: the names the kernel's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -609,10 +639,11 @@ export function kernelWorker(mode: Mode) {
       if (v !== null && !currentSilent) {
         // (IPython's output history: _, __, ___, _N and Out: src/magic-syntax.ts)
         R.callObj(R.builtins.__pyjs_record_output__, currentCount === null ? [v] : [v, currentCount]);
-        const b = mimeBundle(v) ?? {};
-        b["text/plain"] ??= R.displayText(v);
+        // (text/plain in IPython's order among the formatters, mimeBundle; none if its __repr__ raised (said): then
+        //  no result, as IPython publishes none for an empty bundle)
+        const b = mimeBundle(v, true) ?? { "text/plain": R.displayText(v) };
         flush();
-        if (current !== null) port.postMessage({ id: current, result: b, metadata: bundleMetadata(b) });
+        if (current !== null && Object.keys(b).length) port.postMessage({ id: current, result: b, metadata: bundleMetadata(b) });
         sayNote();
       }
       return null;
@@ -627,7 +658,7 @@ export function kernelWorker(mode: Mode) {
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
     if (m.check !== undefined) {
-      port.postMessage({ id: m.id, more: needsMore(m.check, { sage: mode === "sage" }) });
+      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(ipythonCleanup(m.check), { sage: mode === "sage" }) });
       return;
     }
     if (m.complete !== undefined) {
@@ -638,6 +669,8 @@ export function kernelWorker(mode: Mode) {
     current = m.id;
     currentCount = typeof m.count === "number" ? m.count : null;
     currentSilent = m.silent === true;
+    // (a new run: the import search lists its folders again)
+    listingEpoch.n++;
     last = Date.now();
     errorReported = null;
     line = "";
@@ -647,7 +680,7 @@ export function kernelWorker(mode: Mode) {
     if (mode === "magma") {
       let py: string | null = null;
       try {
-        py = magmaToPython(m.code, "<cell>");
+        py = magmaToPython(m.code, "<cell>", { session: magmaSession });
       } catch (e: any) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         const line = m.code.split("\n")[e.line - 1] ?? "";
@@ -655,7 +688,13 @@ export function kernelWorker(mode: Mode) {
         errorReported = { ename: "SyntaxError", evalue: e.message, traceback: text.split("\n") };
         port.postMessage({ id: m.id, error: errorReported });
       }
-      if (py !== null) run(py, main, "exec", "<cell>");
+      if (py !== null) {
+        try {
+          run(py, main, "exec", "<cell>");
+        } finally {
+          magmaSessionRan(magmaSession, main);
+        }
+      }
     } else if (mode === "matlab") {
       // MATLAB: translated in cell mode (src/matlab.ts); its error message is Jupyter's error
       let py: string | null = null;
@@ -678,9 +717,25 @@ export function kernelWorker(mode: Mode) {
           port.postMessage({ id: m.id, error: errorReported });
         }
       }
+    } else if (mode === "r") {
+      // R: run on lib/_rill in the kernel's one R session; its error is Jupyter's error (as IRkernel's): ename Error,
+      // evalue R's message, the traceback R's text of it as R prints it, so the reply carries it (a silent request's
+      // only copy); kept from stderr, as MATLAB's is. Its figures are shown as display_data, once at the end of the cell
+      const rill = R.importModule("_rill");
+      R.callObj(R.getattr(rill, "host_shows_errors"), []);
+      R.callObj(R.getattr(rill, "host_shows_figures"), []);
+      run(rillCellSource(m.code), main, "exec", "<cell>");
+      const e = R.callObj(R.getattr(rill, "cell_error"), []);
+      if (e !== null && e !== undefined && errorReported === null) {
+        const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));
+        errorReported = { ename: "Error", evalue, traceback: text.split("\n") };
+        // (what the cell printed before its error first, as R shows it and as a Python error is sent)
+        flush();
+        port.postMessage({ id: m.id, error: errorReported });
+      }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");
-      run(ipythonSyntax(m.code) + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
+      run(ipythonSyntax(ipythonCleanup(m.code), mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") }, typeof m.cell === "number" ? m.cell : null);
     }
     run(FLUSH, host, "exec", "<figures>");
     flush();

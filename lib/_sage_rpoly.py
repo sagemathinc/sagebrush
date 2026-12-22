@@ -491,6 +491,12 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            x = _mpoly_coeffs(x, self._name)
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
         if isinstance(x, PolynomialInexact):
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
@@ -660,6 +666,9 @@ class PolynomialInexact:
         return self._c[0] if self._c else self._ring._base(0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
@@ -970,6 +979,9 @@ class PolynomialInexact:
                 return self
             args = (kwds[self._ring._name],)
         x = args[0]
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         f = _foreign(x)
         if f is not None:
             _refuse_foreign_value(self._ring._base, x, f)
@@ -992,7 +1004,7 @@ class PolynomialInexact:
         if not cs:
             if s is None:
                 # (a matrix or a polynomial: the zero of its codomain, times x^0 as Sage's,
-                # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
+                # the zero matrix, or 0 in CDF['u'], not a number; the hardening review EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
         if s is None and hasattr(x, "nrows"):
@@ -1053,6 +1065,44 @@ class PolynomialInexact:
         else:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
+
+    def roots(self, ring=None, multiplicities=True):
+        """Roots in RR, CC or CDF. CDF uses numerical roots.
+
+        EXAMPLES::
+
+            sage: t = polygen(RR)
+            sage: ((t - 1)^2 * (t + 2)).roots()
+            [(-2.00000000000000, 1), (1.00000000000000, 2)]
+            sage: (t^2 + 1).roots(CC, multiplicities=False)
+            [-1.00000000000000*I, 1.00000000000000*I]
+            sage: u, v = QQ['u,v'].gens()
+            sage: CDF['v'](3*v^2+2).list()
+            [2.0, 0.0, 3.0]
+            sage: CDF['v'](0).roots(), [m for z,m in CDF['v']((v-1)^2).roots()]
+            ([], [1, 1])
+        """
+        sa = _sa()
+        base = self.base_ring()
+        R = base if ring is None else ring
+        if base is sa.CDF and R is sa.CDF:
+            # CDF uses numerical companion roots. Count equal doubles,
+            # including exact zeroes, after rounding, not before solving.
+            import numpy as np
+            counts = {}
+            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+                z = complex(z)
+                counts[z] = counts.get(z, 0) + 1
+            order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
+            out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
+            return out if multiplicities else [z for z, _ in out]
+        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
+            raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
+        from _sage_matrix import numeric_roots
+        re = [c.real().exact_rational() for c in self._c]
+        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
+        out = numeric_roots(re, R, im)
+        return out if multiplicities else [r for r, _ in out]
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.
@@ -1191,11 +1241,49 @@ def _square(a):
     return PolynomialInexact(a._ring, r)
 
 
+# (the classes of the inexact numbers an exact polynomial lifts to, and of
+# their fields, by module and name: a module not loaded has no instances)
+_LIFT_NUMBERS = (("_sage_lang", ("RealNumber", "_RealLiteral", "_RealDigits", "_RealBig")),
+                 ("_sage_real", ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP")),
+                 ("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),
+                 ("_sage_matrix", ("ComplexNumber",)))
+_LIFT_FIELDS = (("_sage_lang", ("_RealField",)), ("_sage_real", ("RealField_", "ComplexField_")),
+                ("_sage_rdf", ("RealDoubleField_", "ComplexDoubleField_")), ("_sage_matrix", ("ComplexField_",)))
+
+
+def _known(t, table):
+    """Whether the class t is one of table's, by identity (no hook of t or
+    of its metaclass runs)."""
+    for mod, names in table:
+        m = _sys.modules.get(mod)
+        if m is not None:
+            d = m.__dict__
+            for name in names:
+                if d.get(name) is t:
+                    return True
+    return False
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
-    other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None."""
-    s = _scalar(other)
-    if s is None or s == "exact" or s == "I":
+    other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.
+
+    other is classified by the identity of its class (a Python float or
+    complex, or one of Sagebrush's real and complex number classes, its
+    parent read through that class's own method): no hook of an untrusted
+    operand runs, and a subclass is declined."""
+    t = type(other)
+    if t is float:
+        # (a Python float meets as RDF, a Python complex as CDF)
+        s = (True, False, 53)
+    elif t is complex:
+        s = (True, True, 53)
+    elif _known(t, _LIFT_NUMBERS):
+        P = t.parent(other)
+        if not _known(type(P), _LIFT_FIELDS):
+            return None
+        s = _info(P)
+    else:
         return None
     d, c, prec = s
     B = _field(d, c, prec)

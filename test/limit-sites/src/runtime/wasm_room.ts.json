@@ -1,0 +1,37 @@
+{
+ "src/runtime/wasm_room.ts ::  :: export const WASM32_MAX_BYTES = 65536 * 65536; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: checkRoom :: const max = fixedMax(declared); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: checkRoom :: export function checkRoom(bytes: number, declared = WASM32_MAX_BYTES): void { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: checkRoom :: if (!Number.isSafeInteger(bytes) || bytes > max) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: checkRoom :: throw new RangeError(`WebAssembly kernel workspace: needs ${need}, past its memory's maximum of ${max} bytes; ${ADVICE}`); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: fixedMax :: const stub = (globalThis as any).__SAGEBRUSH_KERNEL_MAX_BYTES__; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/wasm_room.ts :: growTo :: export function growTo(mem: WebAssembly.Memory, bytes: number, declared = WASM32_MAX_BYTES): void { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ }
+}

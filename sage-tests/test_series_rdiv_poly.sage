@@ -1,5 +1,5 @@
 # A polynomial over other coefficients divided by a series (o/s) is a series over the
-# coefficients' pushout, as Sage 10.10; s/o is a RuntimeError (the grader's r760b V5).
+# coefficients' pushout, as Sage 10.10; s/o is a RuntimeError (the test review's r760b V5).
 def show(label, f):
     try:
         v = f()

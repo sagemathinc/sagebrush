@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/crt.rs :: the_setup_charges_its_twin :: let top = [u64::MAX - 82, u64::MAX - 58, u64::MAX - 94, (1 << 62) + 135]; #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "test code: the CRT setup's charge against its data-free twin on primes above 2^63 (u64::MAX less a constant is a prime, not a bound); refuses nothing itself"
+ }
+}

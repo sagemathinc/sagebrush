@@ -1,0 +1,24 @@
+[
+ {
+  "file": "web/cloud/design/agent-endpoint.md",
+  "from": "This is design/workspace-files.md §8.2's third surface, \"Anywhere, with sync\", together with §8.4's grants and access log. With it, a person's own agent (Claude Code or The audit on any computer, or an agent in a cocalc.ai project) can work in their workspace through the workspace API's verbs while every device of theirs is closed. It is built on the sync server (design/sync-server.md), and the account object holds everything here.",
+  "to": "This is design/workspace-files.md §8.2's third surface, \"Anywhere, with sync\", together with §8.4's grants and access log. With it, a person's own agent (Claude Code or another coding agent on any computer, or an agent in a cocalc.ai project) can work in their workspace through the workspace API's verbs while every device of theirs is closed. It is built on the sync server (web/cloud/design/sync-server.md), and the account object holds everything here."
+ },
+ {
+  "file": "web/cloud/portable/test/auth-mutants.sh",
+  "rewritten": "c9f1d6556430a794a68c1de83916e497ec33cb8ec949294819e7f26fed7c386d"
+ },
+ {
+  "file": "web/cloud/portable/test/mutants.sh",
+  "rewritten": "2170241cd1da3c31c43e4807e9d7cf8410911799f86cd88773be24f7e818d971"
+ },
+ {
+  "file": "web/cloud/portable/build/compile.ts",
+  "from": "const root = resolve(import.meta.dir, \"../../..\");",
+  "to": "const root = resolve(import.meta.dir, \"../../../..\");"
+ },
+ {
+  "file": "web/cloud/portable/test/assets-differential.ts",
+  "rewritten": "818c5e536f30c7b3ad602a4e28a13cfe8d8678a5aef704479711ed8aab87f018"
+ }
+]

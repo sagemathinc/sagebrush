@@ -6,7 +6,7 @@ import _pyjs_types
 SEEK_SET = 0
 SEEK_CUR = 1
 SEEK_END = 2
-DEFAULT_BUFFER_SIZE = 8192
+DEFAULT_BUFFER_SIZE = 131072
 
 
 class UnsupportedOperation(OSError, ValueError):
@@ -18,19 +18,38 @@ class UnsupportedOperation(OSError, ValueError):
 _CLOSED = "I/O operation on closed file."
 
 
-def _bytes_like(b):
+def _bytes_like(b, flags=0):
     """b's bytes, for a write: a bytes-like object (one that exports a buffer,
-    as memoryview takes: bytes, bytearray, memoryview, an array), or
-    CPython's TypeError.  A method named tobytes is no buffer (CORR-50F-1)."""
+    as memoryview takes: bytes, bytearray, memoryview, an array, or a class
+    with __buffer__, PEP 688, called with flags as CPython's request: 0, or
+    BytesIO's 8), or CPython's TypeError; a view that isn't C-contiguous
+    (memoryview(b)[::2]) is CPython's BufferError, as its Py_buffer argument
+    refuses it.  A method named tobytes is no buffer (CORR-50F-1)."""
     if isinstance(b, (bytes, bytearray)):
         return bytes(b)
-    if isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None:
+    # (a subclass of these with __buffer__ is an exporter, as CPython's)
+    if (isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None) and _special(b, "__buffer__") is _MISSING:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
-    try:
-        view = memoryview(b)
-    except TypeError:
-        raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
-    return view.tobytes()
+    release = _MISSING
+    # (a class's own __buffer__ asked with this request's flags, not memoryview's: memoryview(b) asks a Python-level
+    # exporter for a full one, 284; a memoryview or an array is read as memoryview reads it)
+    get = _MISSING if isinstance(b, memoryview) else _special(b, "__buffer__")
+    if get is _MISSING:
+        try:
+            view = memoryview(b)
+        except TypeError:
+            raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
+    else:
+        view = get(flags)
+        if not isinstance(view, memoryview):
+            raise TypeError("__buffer__ returned non-memoryview object") from None
+        release = _special(b, "__release_buffer__")
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    data = view.tobytes()
+    if release is not _MISSING:
+        release(view)
+    return data
 
 
 _SSIZE_MAX = (1 << 63) - 1
@@ -224,13 +243,16 @@ class RawIOBase(IOBase):
         return bytes(b[:n])
 
     def readall(self):
+        # (CPython's: None when a non-blocking stream has nothing yet and nothing was read)
         res = bytearray()
         while True:
             data = self.read(DEFAULT_BUFFER_SIZE)
             if not data:
                 break
             res += data
-        return bytes(res)
+        if res:
+            return bytes(res)
+        return data
 
 
 class BufferedIOBase(IOBase):
@@ -259,8 +281,13 @@ class TextIOBase(IOBase):
 
 class BytesIO(BufferedIOBase):
     def __init__(self, initial_bytes=b""):
-        self._buf = bytearray(initial_bytes)
+        # (emptied first, so a re-init with a bad argument leaves it empty, as
+        # CPython's; None is empty, anything else a bytes-like object, as
+        # write's, requested C-contiguous)
+        self._buf = bytearray()
         self._pos = 0
+        if initial_bytes is not None:
+            self._buf = bytearray(_bytes_like(initial_bytes, 8))
         self.closed = False
 
     def _check(self):
@@ -320,7 +347,7 @@ class BytesIO(BufferedIOBase):
         return _readlines(self, _int_hint(size, "integer argument expected, got '%s'"), True, False)
 
     def write(self, b):
-        b = _bytes_like(b)  # (the argument first, then closed, as CPython's)
+        b = _bytes_like(b, 8)  # (the argument first, then closed, as CPython's)
         self._check()
         n = len(b)
         if self._pos > len(self._buf):
@@ -550,9 +577,9 @@ import builtins as _builtins
 open = _builtins.open
 
 
-# (TextIOWrapper, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in _io_text, which
-# loads on first use, so a program that never wraps a binary stream never reads it)
-_LAZY_NAMES = ("TextIOWrapper", "BufferedWriter", "IncrementalNewlineDecoder")
+# (TextIOWrapper, BufferedReader, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in
+# _io_text, which loads on first use, so a program that never wraps a binary stream never reads it)
+_LAZY_NAMES = ("TextIOWrapper", "BufferedReader", "BufferedWriter", "IncrementalNewlineDecoder")
 
 
 def __getattr__(name):

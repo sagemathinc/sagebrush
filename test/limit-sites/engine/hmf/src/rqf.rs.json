@@ -1,0 +1,7 @@
+{
+ "engine/hmf/src/rqf.rs :: integral :: pub const MAX_NORM: i128 = 1 << 60; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-39"
+ }
+}

@@ -1,7 +1,8 @@
 //! Weight-2 modular symbols for Gamma0(N), sign +1: Hecke operators and
 //! their characteristic polynomials, over GF(p) and exactly over Z.
 //!
-//! * `presentation`: P^1(Z/NZ) (Sage's normalization, O(N d(N)) memory),
+//! * `farey`: weight two, all three signs, by cuts of a triangle tree.
+//! * `presentation`: P^1(Z/NZ) (Sage's normalization, compact divisor tables),
 //!   2-term relations by a signed union-find, integer 3-term relations.
 //! * `space`: the quotient over GF(p) by sparse elimination; T_q via
 //!   Cremona's Heilbronn matrices, parallel over basis elements.
@@ -20,12 +21,16 @@ mod par;
 pub mod estimate;
 pub mod cusps;
 pub mod cycles;
+pub(crate) mod count;
 pub mod dims;
 pub mod dirichlet;
 pub mod ec_map;
 pub mod exact;
+pub mod farey;
+pub use farey::{farey_space, farey_coordinates, farey_hecke};
 pub mod general;
 pub mod general_exact;
+pub mod hecke_q;
 pub mod integral;
 pub mod linalg;
 pub mod newforms;

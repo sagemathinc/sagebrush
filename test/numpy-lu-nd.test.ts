@@ -163,6 +163,30 @@ test("an Inf or NaN in A or B: the module computes nothing, so the older LU runs
   assert.deepEqual(run(code), ["True True True True", "True False", "engine/nd True"]);
 });
 
+// Audit B157 #1 through the public calls: a block sum that overflows before a finite cancellation (h = 2^1023).
+// a @ b on engine/nd's GEMM with h, -h, -h in a row of a (the two -h in the second 256-deep block) is -h, as NumPy's;
+// np.linalg.solve of the identity with A[-1, 0:2] = 1, A[0:2, -1] = h, A[-1, -1] = h, b = A[:, -1] is the last unit
+// vector (the LU's trailing update h - h - h); both were Inf or h before.
+test("audit B157: an overflow before a finite cancellation is exact in a @ b and in solve's LU (engine/nd)", () => {
+  const code = [
+    "import numpy as np",
+    "h = 2.0 ** 1023",
+    "for k in (258, 259, 512):",
+    "    a = np.zeros((256, k)); a[0, 0] = h; a[0, -2:] = -h",
+    "    b = np.zeros((k, 256)); b[:, 0] = 1",
+    "    c = a @ b",
+    "    print(c[0, 0] == -h, int((~np.isfinite(c)).sum()))",
+    "for n in (256, 257):",
+    "    a = np.eye(n); a[-1, 0:2] = 1.0; a[0:2, -1] = h; a[-1, -1] = h",
+    "    x = np.linalg.solve(a, a[:, -1].copy())",
+    "    e = np.zeros(n); e[-1] = 1",
+    "    print(bool((x == e).all()))",
+    "print(np.linalg._kernels()['solve']['path'])",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["True 0", "True 0", "True 0", "True", "True", "engine/nd"]);
+});
+
 test("below n = 256 the older LU runs, without loading the module: a session of smaller matrices stays undecided", () => {
   const code = [
     "import numpy as np",
@@ -177,7 +201,7 @@ test("below n = 256 the older LU runs, without loading the module: a session of 
 });
 
 // The same calls warm (the module compiled ahead by ndWarm, as the notebook's worker does at idle) and cold (compiled
-// at the first call): the same bits (@sagebrush's R1: the warm-up changes the time, never the result). Each in a
+// at the first call): the same bits (the coordinator's R1: the warm-up changes the time, never the result). Each in a
 // fresh process, the module's state being per process.
 const WARM_CALLS = [
   "import hashlib, numpy as np",
@@ -291,7 +315,7 @@ test("a module memory that can't grow: inv, det and solve each a MemoryError nam
 test("the backend functions refuse a non-square matrix before admitting or loading anything (a fresh session stays undecided)", () => {
   const code = [
     "import numpy as np, _nplinalg as _L",
-    // (slogdet too: it had no check of its own, so a 3 x 4 matrix gave a log-determinant; grader's r684d probe)
+    // (slogdet too: it had no check of its own, so a 3 x 4 matrix gave a log-determinant; the test review's r684d probe)
     "for f in (_L.det, _L.slogdet, _L.inv, lambda x: _L.solve(x, np.ones((len(x), 1)))):",
     "    for x in (np.zeros((1024, 1)), np.zeros((1, 1024)), np.zeros((1024, 1000)), np.arange(1.0, 13).reshape(3, 4), np.eye(256, 257), np.eye(257, 256)):",
     "        try:",

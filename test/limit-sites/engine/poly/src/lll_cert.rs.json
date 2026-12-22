@@ -1,0 +1,37 @@
+{
+ "engine/poly/src/lll_cert.rs :: certifies_the_exact_lll :: let cap = crate::lll::cap_bits(d, 51).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll_cert.rs :: certifies_the_exact_lll :: let r = crate::lll::lll(&Budget::unlimited(), m.clone(), cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/lll_cert.rs :: integral_combination :: Err(t) if modulus.bits() > cap + 2 => return Err(t), #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the certificate's search bound for X (Cramer's bound, a mathematical limit past which no integral X exists); not a resource cap"
+ },
+ "engine/poly/src/lll_cert.rs :: integral_combination :: if !changed || modulus.bits() > cap + 2 { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the certificate's search bound for X (Cramer's bound, a mathematical limit past which no integral X exists); not a resource cap"
+ },
+ "engine/poly/src/lll_cert.rs :: integral_combination :: if skipped.bits() > cap + 64 { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the certificate's search bound for X (Cramer's bound, a mathematical limit past which no integral X exists); not a resource cap"
+ },
+ "engine/poly/src/lll_cert.rs :: integral_combination :: let cap = br + (k as u64) * (ba + lg) + lg + 2; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the certificate's search bound for X (Cramer's bound, a mathematical limit past which no integral X exists); not a resource cap"
+ },
+ "engine/poly/src/lll_cert.rs :: integral_combination :: use crate::budget::Budget; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the certificate's search bound for X (Cramer's bound, a mathematical limit past which no integral X exists); not a resource cap"
+ }
+}

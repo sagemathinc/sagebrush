@@ -1,0 +1,121 @@
+fraction int Fraction(1, 1)
+fraction decimal Fraction(-1, 8)
+fraction type Fraction(1, 1)
+fraction float TypeError: Fraction.from_decimal() only takes Decimals, not 0.5 (float)
+local True False 0.666
+nested 3 0.667 True
+restored inner True
+restored outer True False 6
+deferred context 5
+deferred restore True
+localcontext type TypeError: optional argument must be a context
+localcontext prec ValueError: valid range for prec is [1, MAX_PREC]
+localcontext huge prec OverflowError: Python int too large to convert to C ssize_t
+localcontext kwarg TypeError: this function got an unexpected keyword argument 'bad'
+setcontext type TypeError: argument must be a context
+ROUND_CEILING create (Decimal('2.5'), Decimal('-2.5')) ['Inexact', 'Rounded']
+ROUND_CEILING integral (Decimal('3'), Decimal('-0')) []
+ROUND_CEILING exact (Decimal('3'), Decimal('-0')) ['Inexact', 'Rounded']
+ROUND_FLOOR create (Decimal('2.4'), Decimal('-2.6')) ['Inexact', 'Rounded']
+ROUND_FLOOR integral (Decimal('2'), Decimal('-1')) []
+ROUND_FLOOR exact (Decimal('2'), Decimal('-1')) ['Inexact', 'Rounded']
+ROUND_UP create (Decimal('2.5'), Decimal('-2.6')) ['Inexact', 'Rounded']
+ROUND_UP integral (Decimal('3'), Decimal('-1')) []
+ROUND_UP exact (Decimal('3'), Decimal('-1')) ['Inexact', 'Rounded']
+ROUND_DOWN create (Decimal('2.4'), Decimal('-2.5')) ['Inexact', 'Rounded']
+ROUND_DOWN integral (Decimal('2'), Decimal('-0')) []
+ROUND_DOWN exact (Decimal('2'), Decimal('-0')) ['Inexact', 'Rounded']
+ROUND_HALF_UP create (Decimal('2.5'), Decimal('-2.6')) ['Inexact', 'Rounded']
+ROUND_HALF_UP integral (Decimal('3'), Decimal('-1')) []
+ROUND_HALF_UP exact (Decimal('3'), Decimal('-1')) ['Inexact', 'Rounded']
+ROUND_HALF_DOWN create (Decimal('2.4'), Decimal('-2.5')) ['Inexact', 'Rounded']
+ROUND_HALF_DOWN integral (Decimal('2'), Decimal('-0')) []
+ROUND_HALF_DOWN exact (Decimal('2'), Decimal('-0')) ['Inexact', 'Rounded']
+ROUND_HALF_EVEN create (Decimal('2.4'), Decimal('-2.6')) ['Inexact', 'Rounded']
+ROUND_HALF_EVEN integral (Decimal('2'), Decimal('-0')) []
+ROUND_HALF_EVEN exact (Decimal('2'), Decimal('-0')) ['Inexact', 'Rounded']
+ROUND_05UP create (Decimal('2.4'), Decimal('-2.6')) ['Inexact', 'Rounded']
+ROUND_05UP integral (Decimal('2'), Decimal('-1')) []
+ROUND_05UP exact (Decimal('2'), Decimal('-1')) ['Inexact', 'Rounded']
+trapped conditions Underflow: [<class 'decimal.Underflow'>, <class 'decimal.Inexact'>, <class 'decimal.Rounded'>, <class 'decimal.Clamped'>] ['Clamped', 'Inexact', 'Rounded', 'Subnormal', 'Underflow']
+signal mapping True True
+signal delete ValueError: signal keys cannot be deleted
+signal key KeyError: 'valid values for signals are:\n  [InvalidOperation, FloatOperation, DivisionByZero,\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\n   Clamped]'
+create '-0E-40' Decimal('-0.0000') ['Clamped']
+create '1E-4' Decimal('0.0001') ['Subnormal']
+create '1.1E-4' Decimal('0.0001') ['Inexact', 'Rounded', 'Subnormal', 'Underflow']
+create '1E-10' Decimal('0.0000') ['Clamped', 'Inexact', 'Rounded', 'Subnormal', 'Underflow']
+create '9.99E+2' Decimal('999') []
+create '1E+20' Decimal('Infinity') ['Inexact', 'Overflow', 'Rounded']
+create '1E+2' Decimal('100') ['Clamped']
+create 'NaN123' Decimal('NaN') ['InvalidOperation']
+create '-sNaN01' Decimal('-sNaN1') []
+create 'Infinity' Decimal('Infinity') []
+create 'İnf' Decimal('NaN') ['InvalidOperation']
+create ' 1' Decimal('NaN') ['InvalidOperation']
+create '1_2' Decimal('NaN') ['InvalidOperation']
+create '١٢.٣٤' Decimal('12.3') ['Inexact', 'Rounded']
+create '𝟙.25' Decimal('1.25') []
+create (1, (1, 2, 5, 0), -3) Decimal('-1.25') ['Rounded']
+create 0.1 Decimal('0.100') ['FloatOperation', 'Inexact', 'Rounded']
+subnormal fold-down Decimal('0.00000137716430000') ['Clamped', 'Subnormal']
+exact constructor '99e999999999999999999' InvalidOperation: [<class 'decimal.InvalidOperation'>]
+rounded constructor '99e999999999999999999' Decimal('Infinity') ['Inexact', 'Overflow', 'Rounded']
+exact constructor '1e-1999999999999999998' InvalidOperation: [<class 'decimal.InvalidOperation'>]
+rounded constructor '1e-1999999999999999998' Decimal('0E-1000001') ['Clamped', 'Inexact', 'Rounded', 'Subnormal', 'Underflow']
+exact constructor '1e99999999999999999999999999999999999999999999999999999999999999999999999999999999' InvalidOperation: [<class 'decimal.InvalidOperation'>]
+rounded constructor '1e99999999999999999999999999999999999999999999999999999999999999999999999999999999' Decimal('Infinity') ['Inexact', 'Overflow', 'Rounded']
+exact constructor (True, (True, False), False) Decimal('-10')
+rounded constructor (True, (True, False), False) Decimal('-10') []
+exact constructor (0, '12', 0) ValueError: coefficient must be a tuple of digits
+rounded constructor (0, '12', 0) ValueError: coefficient must be a tuple of digits []
+trap InvalidOperation InvalidOperation: [<class 'decimal.ConversionSyntax'>] ['InvalidOperation']
+trap Overflow Overflow: [<class 'decimal.Overflow'>] ['Inexact', 'Overflow', 'Rounded']
+trap Underflow Underflow: [<class 'decimal.Underflow'>] ['Clamped', 'Inexact', 'Rounded', 'Subnormal', 'Underflow']
+trap Subnormal Subnormal: [<class 'decimal.Subnormal'>] ['Subnormal']
+trap Inexact Inexact: [<class 'decimal.Inexact'>] ['Inexact', 'Rounded']
+trap Rounded Rounded: [<class 'decimal.Rounded'>] ['Rounded']
+trap Clamped Clamped: [<class 'decimal.Clamped'>] ['Clamped']
+trap FloatOperation FloatOperation: [<class 'decimal.FloatOperation'>] ['FloatOperation']
+integral 2.00 Decimal('2') ['Rounded']
+integral sNaN7 Decimal('NaN7') ['InvalidOperation']
+integral NaN7 Decimal('NaN7') []
+integral -Infinity Decimal('-Infinity') []
+integral -0E-10 Decimal('-0') []
+integral 2E+6 Decimal('2E+6') []
+integral trap Inexact: [<class 'decimal.Inexact'>] ['Inexact', 'Rounded']
+integral invalid rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+integral invalid context TypeError: optional argument must be a context
+float 0.1 Decimal('0.1000000000000000055511151231257827021181583404541015625') ['InvalidOperation']
+float -0.0 Decimal('-0') ['InvalidOperation']
+float inf Decimal('Infinity') ['InvalidOperation']
+float -inf Decimal('-Infinity') ['InvalidOperation']
+float nan Decimal('NaN') ['InvalidOperation']
+float 12 Decimal('12') ['InvalidOperation']
+float True Decimal('1') ['InvalidOperation']
+float '1.25' TypeError: argument must be int or float ['InvalidOperation']
+float subnormal -1074 ['InvalidOperation']
+float subnormal rounded Decimal('4.941E-324')
+float implicit FloatOperation: [<class 'decimal.FloatOperation'>] ['FloatOperation', 'InvalidOperation']
+float subclass Decimal('0.25')
+float subclass special Decimal('Infinity')
+int subclass Decimal('-7')
+large coefficient (262143, True, Decimal('1.000E+262144'), Decimal('-1.000'), Decimal('0'))
+statistics decimal Decimal('0.4')
+digit limit (4500, 14949, 4500, [14949, 1], 4500, 4500, '-10', 4300)
+subclass nan bad ('Tagged', "Decimal('NaN')", 'tagged') ['InvalidOperation']
+subclass nan 1e9999 ('Tagged', "Decimal('NaN')", 'tagged') ['InvalidOperation']
+setcontext keyword 'TypeError'
+localcontext keyword first TypeError: this function got an unexpected keyword argument 'unknown'
+localcontext keyword before context TypeError: this function got an unexpected keyword argument 'unknown'
+quantize zero rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize nan rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize rounding before operand TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize context before rounding TypeError: optional argument must be a context
+format width digit limit ValueError: invalid format string
+format precision digit limit ValueError: invalid format string
+conversion keeps sys.flags (640, 4300, True)
+format width under the limit '1.00'
+format huge width OverflowError: cannot fit 'int' into an index-sized integer
+format huge precision OverflowError: cannot fit 'int' into an index-sized integer
+format huge precision unlimited OverflowError: cannot fit 'int' into an index-sized integer

@@ -1,6 +1,6 @@
 # Smith and Hermite forms over QQ, a field (kernel lane 4a): they were the
 # integer forms of an integral QQ matrix, a silent wrong answer.  The .out
-# was HAND-WRITTEN by @sagebrush-sage2; lines 1-13 and 20-23 are Sage 10.9's (the VM2 oracle, Nov 1:
+# was HAND-WRITTEN by the engine review; lines 1-13 and 20-23 are Sage 10.9's (the VM2 oracle, Nov 1:
 # hermite_form over QQ is NOT the reduced echelon form, lines 2 and 7 corrected).  D and the Hermite form are determined
 # by the matrix; U and V are not printed, only checked.  One line per item,
 # an error printed as its name.
@@ -37,9 +37,11 @@ print(rows(lambda: matrix(ZZ, [[2, 4, 6], [3, 5, 7]]).hermite_form()))
 print(B.elementary_divisors(), C.elementary_divisors())
 print(check(matrix(QQ, 0, 2)))
 print(check(matrix(QQ, 2, 0)))
-# the allocations are checked before any is made (astra3 R1): a helper that must NOT be reached is
-# made to raise; the boundary pairs on the guard itself (_MAX_ENTRIES = 2^22: 2048^2 = 2^22)
+# A synthetic heap admits the 2048-by-2048 workspace. Spies check that
+# larger workspace allocations are stopped before construction.
 import _sage_matrix as _M
+import _sage_ffmat as _FM
+_FM._heap_limit = lambda: 4 * 134348800
 def spied(name, f):
     orig = getattr(_M.Matrix, name)
     def boom(*a, **k):
@@ -84,7 +86,7 @@ print(htu([[1, 2, 3], [2, 4, 6], [1, 0, 1]]))
 print(htu([[2, 1], [4, 2]]))
 print(htu([[0]]))
 print(htu([[1], [2], [3]]))
-# U is made only when asked for, after its m x m shape is checked (astra3 R1b): the helper that
+# U is made only when asked for, after its m x m shape is checked (the correctness review R1b): the helper that
 # allocates it is spied (made to raise if reached); never an out-of-memory run
 def spiedf(name, f):
     orig = getattr(_M, name)

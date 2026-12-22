@@ -39,8 +39,19 @@ const text = (b) => new TextDecoder().decode(b);
 // ---- the database: all three migrations, applied as the deploy does
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script: "export default { fetch() { return new Response('') } }", compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"] }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql"];
-const statementsOf = (m) => readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean);
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql", "0019_fleet_host_liveness.sql"];
+/** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
+function statementsOfSql(src) {
+  const out = []; let cur = "", depth = 0;
+  for (const part of src.replace(/--[^\n]*/g, "").split(";")) {
+    cur = cur ? `${cur};${part}` : part;
+    depth += (part.match(/\bBEGIN\b/gi) ?? []).length;
+    if (/^\s*END\s*$/i.test(part)) depth--;
+    if (depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; }
+  }
+  return out;
+}
+const statementsOf = (m) => statementsOfSql(readFileSync(join(here, "migrations", m), "utf8"));
 for (const m of MIGRATIONS) for (const stmt of statementsOf(m)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
@@ -104,8 +115,10 @@ const apply = (f, g, transfers = [], { now = NOW, hooks, dbx = db, keys = f.keys
   W.applyGrant(dbx, core, { fleet: f.fleet, aud: AUD, grant: g.bytes, transfers: transfers.map((t) => t.bytes), now, serviceKeys: keys }, hooks);
 const binding = async (agent) => (await all("SELECT fleet, host, entry_gen, revoked, entry FROM fleet_agents WHERE agent = ?1", agent))[0] ?? null;
 const pending = async (agent) => (await all("SELECT from_host, to_host, transfer, acked FROM lease_pending WHERE agent = ?1", agent))[0] ?? null;
-/** The lease batch (W1's issueLease), as the lease endpoint calls it. */
-const lease = (f, agent, h, gen, now) => S.issueLease(db, { fleet: f.fleet, agent, host: h.host, host_key: h.fingerprint, gen, nonce: rand(16), request: rand(32), lease_id: core.newId(), ttl_ms: TTL, now });
+/** The lease batch (W1's issueLease), as the lease endpoint calls it. (This file's clock moves back and forth between
+ * worlds, which no Worker's does; the nonce floor, test-fleet.mjs's F-17, would read a later world's sweep as covering
+ * an earlier `now`, so each call starts it from 0.) */
+const lease = async (f, agent, h, gen, now) => (await exec("UPDATE lease_nonce_floor SET cut = 0"), S.issueLease(db, { fleet: f.fleet, agent, host: h.host, host_key: h.fingerprint, gen, nonce: rand(16), request: rand(32), lease_id: core.newId(), ttl_ms: TTL, now }));
 const leaseCode = async (...a) => { const r = await lease(...a); return r.ok ? "ok" : r.refused; };
 /** The old host's fence ack for a transfer. */
 async function ackOf(f, from, t, { gen, at_ms = NOW + 1, proven_empty = true, signer = from } = {}) {
@@ -227,6 +240,16 @@ async function world() {
   ok((await codeOf(W.applyGrant(db, core, { fleet: g.fleet, aud: AUD, grant: gB.bytes, transfers: [t.bytes], now: NOW, serviceKeys: g.keys }))) !== "ok", "G-2: the exact retry presented for another fleet: refused");
 }
 
+// ---- G-3a: a transfer's sign-in window, accepted on both edges (writers.ts's check: AUTH_MAX_AGE_MS = 15 minutes old,
+// AUTH_SKEW_MS = 5 minutes ahead), each in its own world; G-3's rows refuse 1 ms past each
+for (const [what, auth] of [["exactly 15 minutes old", NOW - 900_000], ["exactly 5 minutes ahead", NOW + 300_000]]) {
+  const { f, A, B, X } = await world();
+  await apply(f, await grantOf(f, A, 2, [agentEntry(X)]));
+  const gB = await grantOf(f, B, 1, [agentEntry(X)]);
+  const got = await codeOf(apply(f, gB, [await transferOf(f, X, A, B, gB, { auth_time_ms: auth })]));
+  ok(got === "ok", `G-3a: a transfer whose sign-in is ${what}: accepted`, got);
+}
+
 // ---- G-3: each refusal of §3.7.2 refuses the whole request, with ALL durable state unchanged
 {
   const { f, A, B, C, X } = await world();
@@ -241,7 +264,9 @@ async function world() {
     ["naming another grant", () => transferOf(f, X, A, B, gB, { grant: rand(32) }), "not_granted"],
     ["at another gen", () => transferOf(f, X, A, B, gB, { gen: 2 }), "stale_generation"],
     ["to another host than the grant's", () => transferOf(f, X, A, { ...C, fingerprint: C.fingerprint }, gB), "not_granted"],
-    ["a sign-in 5 minutes and 1 ms old", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW - 300_001 }), "stale_auth"],
+    ["a sign-in 15 minutes and 1 ms old", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW - 900_001 }), "stale_auth"],
+    // (the future side is the 5-minute clock skew, AUTH_SKEW_MS, not the 15-minute age)
+    ["a sign-in time 5 minutes and 1 ms ahead", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW + 300_001 }), "stale_auth"],
     ["at not_after_ms", () => transferOf(f, X, A, B, gB, { at_ms: NOW - 1000, not_after_ms: NOW }), "grant_expired"],
     ["at_ms more than 5 minutes ahead", () => transferOf(f, X, A, B, gB, { at_ms: NOW + 300_001, not_after_ms: NOW + 600_000, auth_time_ms: NOW }), "grant_expired"],
     ["living over 10 minutes", () => transferOf(f, X, A, B, gB, { not_after_ms: NOW + 600_001 }), "bad_form"],
@@ -624,6 +649,21 @@ async function world() {
   await exec("UPDATE fleet_agents SET revoked = 1 WHERE agent = ?1", w.X);
   ok((await codeOf(apply(w.f, await grantOf(w.f, w.A, 2, [agentEntry(w.X, { name: "changed" })])))) === "ok" && (await binding(w.X)).revoked === 1,
     "G-15: a re-grant over a binding flagged revoked keeps it revoked, with no revocation row behind it");
+}
+
+// ---- G-16 (G3): a gpu-course host is its member's only. A host carrying the gpu-course marker under ANOTHER fleet (no
+// path makes one today: the fail-closed guard, store.ts gpuCourseForeign) is never granted or leased in this fleet; under
+// its own fleet's marker, everything is as before
+{
+  const { f, A, X } = await world();
+  await exec("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) VALUES (?1, ?2, 'gpu-course', ?3)", core.newId(), A.host, NOW);
+  const before = await snapshot();
+  ok((await codeOf(apply(f, await grantOf(f, A, 2, [agentEntry(X)])))) === "not_granted" && (await snapshot()) === before, "G-16: a grant on a host marked under another fleet: not_granted, nothing written");
+  ok((await leaseCode(f, X, A, 1, NOW)) === "not_granted", "G-16: a lease on it: not_granted");
+  await exec("UPDATE fleet_host_liveness SET fleet = ?1 WHERE host = ?2", f.fleet, A.host);
+  ok((await codeOf(apply(f, await grantOf(f, A, 2, [agentEntry(X)])))) === "ok", "G-16: marked under its own fleet: the grant applies");
+  ok((await leaseCode(f, X, A, 1, NOW)) === "ok", "G-16: and the lease is issued");
+  await exec("DELETE FROM fleet_host_liveness WHERE host = ?1", A.host);
 }
 
 // ---- G-13: a failure at EACH statement of the grant batch and of the ack batch rolls the whole batch back

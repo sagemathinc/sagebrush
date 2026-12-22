@@ -15,7 +15,7 @@
 // off (__SAGEBRUSH_NO_WASM__, SAGEBRUSH_NO_WASM) or the module can't be had,
 // the runtime's TypeScript code runs instead. Which of the two runs is decided
 // once, at the first call, and kept for the session, so the same input gives
-// the same bits all session (r4.3 §7: deterministic per backend; @sagebrush's
+// the same bits all session (r4.3 §7: deterministic per backend; the coordinator's
 // CHOL-1 ruling R1); ndPath() says which, and why (np.linalg._kernels()).
 // In the notebook's worker the module is also compiled ahead, at idle: numpy's
 // import asks for it (ndRequestWarm), and after that run the worker fetches
@@ -242,9 +242,13 @@ function reserve(bytes: number): void {
 /** The Cholesky factor of the n x n real symmetric A (row-major float64; only
  *  its lower triangle and diagonal are read): L, row-major and lower
  *  triangular with A = L L^T (its strict upper part 0), or the 1-based column
- *  at which A is not positive definite. Only when useNd(). A RangeError if the
- *  module's memory can't hold A and the work. */
-export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
+ *  at which A is not positive definite; or null when that column's pivot is a
+ *  NaN (nd_potrf refuses a NaN pivot, as LAPACK's dpotrf does, but NumPy's
+ *  rule passes it: the caller's loop then computes NumPy's factor; the NaN
+ *  may come from the input or be made by the factorization, an Inf's
+ *  Inf - Inf). Only when useNd(). A RangeError if the module's memory can't
+ *  hold A and the work. */
+export function ndCholesky(A: Float64Array, n: number): Float64Array | number | null {
   // A's row-major lower triangle is the column-major upper triangle that
   // nd_potrf reads, and the R it writes there (A = R'R) read row-major is L =
   // R'. The layout: the descriptor at the base (the host's floor, or above the thread pool), then the arena (A,
@@ -259,7 +263,11 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
   f64.set(A.subarray(0, n * n), a / 8);
   u32.set([a, work, report, n, Math.max(n, 1), wl, lo, hi], desc / 4);
   if (ex!.nd_potrf(desc) !== 1) throw new Error("the numerics module refused a Cholesky layout");
-  if (u32[report / 4] !== 1) return u32[report / 4 + 1];
+  if (u32[report / 4] !== 1) {
+    // (the failed pivot is stored as computed, at (col, col): A's lda is n)
+    const col = u32[report / 4 + 1], pivot = f64[a / 8 + (col - 1) * (n + 1)];
+    return pivot !== pivot ? null : col;
+  }
   const L = f64.slice(a / 8, a / 8 + n * n);
   for (let i = 0; i < n; i++) L.fill(0, i * n + i + 1, (i + 1) * n);
   return L;
@@ -304,6 +312,123 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   let sign = 1;
   for (let k = 0; k < n; k++) if (u32[ipiv / 4 + k] !== k) sign = -sign;
   return { diag, sign, x, singular: code === 2 };
+}
+
+/** engine/nd's blocked LU of the n x n A (row-major), as LAPACK's dgetrf: the packed factors (row-major: L's
+ *  multipliers below the diagonal, U on and above), the row order (perm[i]: A's row now at row i) and the
+ *  permutation's sign; null where A has an Inf or NaN. Only when useNd(). */
+export function ndLuFactors(A: Float64Array, n: number): { lu: Float64Array; perm: number[]; sign: number; singular: boolean } | null {
+  // (as ndLu, with no right-hand side: the factors are read back from A's place in the arena)
+  live();
+  const SCRATCH = ex!.nd_info(0);
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const wl = n * n + SCRATCH;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8), work = up(ipiv + 4 * n), report = up(work + 8 * wl), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) f64[p + i + j * n] = A[i * n + j];
+  u32.set([a, b, ipiv, work, report, n, 0, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 1], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
+  const code = u32[report / 4];
+  if (code === 3) return null;
+  const lu = new Float64Array(n * n);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) lu[i * n + j] = f64[p + i + j * n];
+  // (the pivots are 0-based: row k was interchanged with row ipiv[k])
+  const perm = Array.from({ length: n }, (_, i) => i);
+  let sign = 1;
+  for (let k = 0; k < n; k++) {
+    const q = u32[ipiv / 4 + k];
+    if (q !== k) {
+      [perm[k], perm[q]] = [perm[q], perm[k]];
+      sign = -sign;
+    }
+  }
+  return { lu, perm, sign, singular: code === 2 };
+}
+
+/** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the
+ *  structure pass (diagonal, triangular, symmetric with a positive diagonal and n >= 17: Cholesky, as MATLAB
+ *  chooses, else LU), then rcond from the factors (dgecon, dtrcon, dpocon). A is n x n and B n x r, row-major. `code`: 1 solved, 2 singular (an
+ *  exactly zero diagonal element or pivot; X holds what division by it gives, rcond 0), 4 nearly singular
+ *  (0 < rcond < eps); null where A or B has an Inf or NaN (the module computes nothing then). `structure`:
+ *  0 general (LU), 1 diagonal, 2 upper, 3 lower, 4 Cholesky, 5 Cholesky failed then LU. Only when useNd().
+ *  A RangeError if the module's memory can't hold the work. */
+export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: number): { x: Float64Array; code: number; col: number; structure: number; rcond: number } | null {
+  // (the layout as ndLu's; the work as solve_work_len(Matlab, n, r): n^2 for A's copy, then the largest of the
+  // pieces', Cholesky's solve the largest: n^2 + 2nr + scratch, or the estimate's 2n)
+  live();
+  const SCRATCH = ex!.nd_info(0);
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const wl = n * n + Math.max(n * n + 2 * n * r + SCRATCH, 2 * n);
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * r), work = up(ipiv + 4 * n), report = up(work + 8 * wl), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) f64[p + i + j * n] = A[i * n + j];
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) f64[p + i + j * n] = B[i * r + j];
+  u32.set([a, b, ipiv, work, report, n, r, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 2], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
+  const code = u32[report / 4];
+  if (code === 3) return null;
+  const x = new Float64Array(n * r);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
+  const rc = new Float64Array(new Uint32Array([u32[report / 4 + 5], u32[report / 4 + 6]]).buffer)[0];
+  return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
+}
+
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing computed). Only
+ *  when useNd(). A RangeError if the module's memory can't hold the operands. */
+let upperInverses = 0;
+/** How many times ndUpperInverse has run the module (nd_solve mode 3) in this session, for the tests (through
+ *  _nplinalg._upper_inverse_calls()): which backend computed an inverse. */
+export function ndUpperInverseCalls(): number {
+  return upperInverses;
+}
+
+/** Whether this session's module has nd_solve's upper-inverse mode (nd_info(4) bit 1). A module built before it (a
+ *  pin that records another source) answers 0, as for any fact it doesn't know: the caller then runs its own loops,
+ *  which give the same bits. Only when useNd(). */
+export function ndHasUpperInverse(): boolean {
+  return (ex!.nd_info(4) & 1) === 1;
+}
+
+// (the multiply-subtracts in one call of ndUpperInverse's, about 10 ms: from the size alone, so the pieces, like the
+// bits, never depend on anything else)
+const UPPER_INVERSE_PIECE = 1 << 24;
+
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing returned). The
+ *  columns come in pieces of about UPPER_INVERSE_PIECE operations, each the last columns of a leading block (the
+ *  same bits as in one call), with `between()` after each: the caller's check for Stop, which may throw. Only when
+ *  useNd() and ndHasUpperInverse(). A RangeError if the module's memory can't hold the operands. */
+export function ndUpperInverse(U: Float64Array, n: number, between: () => void): Float64Array | null {
+  // (the layout as ndMatlabSolve's, with no work: U once, then X, n x n, whose columns c0 to c1 - 1 each piece writes
+  // as the last columns of U's leading c1 x c1 block; only U's upper triangle is written)
+  live();
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * n), work = up(ipiv + 4 * n), report = up(work + 8), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = i; j < n; j++) f64[p + i + j * n] = U[i * n + j];
+  for (let c0 = 0; c0 < n; ) {
+    let c1 = c0, ops = 0;
+    while (c1 < n && (c1 === c0 || ops < UPPER_INVERSE_PIECE)) ops += ((c1 + 1) * (c1 + 2)) / 2, c1++;
+    u32.set([a, b + 8 * n * c0, ipiv, work, report, c1, c1 - c0, Math.max(n, 1), Math.max(n, 1), 0, lo, hi, 3], desc / 4);
+    if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused an upper-inverse layout");
+    upperInverses++;
+    if (u32[report / 4] !== 1) return null;
+    c0 = c1;
+    between();
+  }
+  // (rows below each column's diagonal: 0, never read from the module's memory)
+  const x = new Float64Array(n * n), x64 = new Float64Array(mem!.buffer);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = i; j < n; j++) x[i * n + j] = x64[p + i + j * n];
+  return x;
 }
 
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns
@@ -353,6 +478,10 @@ export type NdTestHooks = {
   noTerminate?: boolean; memoryFault?: boolean; rebootstrap?: boolean; rebootstrapMidJob?: boolean;
   malformed?: true | "id16" | "ctl32" | "ctlEnd" | "unshared" | "fault"; badStack?: boolean;
 };
+// The large products of this session by the participants each actually ran on (1: this thread alone), for
+// np.linalg._threads(): what a benchmark checks its threaded columns by. Counting only; nothing reads it to decide.
+const used = new Map<number, number>();
+const tally = (t: number) => used.set(t, (used.get(t) ?? 0) + 1);
 const tst = { hooks: null as NdTestHooks | null, made: 0, terminated: 0, exited: 0, products: 0, teams: 0, failovers: 0, abandoned: [] as WebAssembly.Memory[], unstopped: [] as Crew[] };
 
 /** For the tests only: set the hooks (null: none), and see the counters (workers made, terminated and exited,
@@ -361,6 +490,11 @@ const tst = { hooks: null as NdTestHooks | null, made: 0, terminated: 0, exited:
 export function ndTest(hooks?: NdTestHooks | null): typeof tst {
   if (hooks !== undefined) tst.hooks = hooks;
   return tst;
+}
+
+/** The large products so far, by the participants each ran on: [[participants, products], ...], ascending. */
+export function ndProducts(): [number, number][] {
+  return [...used.entries()].sort((a, b) => a[0] - b[0]);
 }
 
 /** The pool's state, for np.linalg._kernels() and the tests: the threads a large product gets now, and why not more. */
@@ -520,10 +654,14 @@ export function ndMatmul(A: Float64Array, B: Float64Array, n: number, m: number,
   if (threads === "none") startPool();
   const P = pool?.ready ? pool : null;
   const t = gemmOn(A, B, n, m, p, P);
-  if (typeof t !== "string") return t;
+  if (typeof t !== "string") {
+    tally(P ? P.helpers + 1 : 1);
+    return t;
+  }
   failover(t);
   const one = gemmOn(A, B, n, m, p, null);
   if (typeof one === "string") throw new Error(one);
+  tally(1);
   return one;
 }
 

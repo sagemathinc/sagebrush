@@ -29,12 +29,145 @@ test("sage mode: exact rationals and sage_all", () => {
   assert.equal(cli("-c", "print(2^3, 2/4)"), "1 0.5\n");
 });
 
+test("Sage imports refuse missing names without creating modules", () => {
+  const src = `
+import importlib, sys, types
+import sage.rings as rings
+import sage.rings.lazy_series_ring as lazy
+
+def imported(module, name):
+    ns = {}
+    try:
+        exec(f"from {module} import {name} as value", ns)
+    except ImportError as e:
+        print(type(e).__name__, e.name, e.name_from, name in str(e), "value" in ns)
+    else:
+        value = ns["value"]
+        print(type(value).__name__, isinstance(value, type), callable(value))
+
+def missing_module(name):
+    try:
+        importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        print(type(e).__name__, e.name, name in str(e), name in sys.modules)
+    else:
+        print("module imported", name)
+
+imported(lazy.__name__, "LazyPowerSeriesRing")
+print(hasattr(lazy, "LazyPowerSeriesRing"))
+try:
+    lazy.LazyPowerSeriesRing
+except AttributeError as e:
+    print(type(e).__name__, lazy.__name__ in str(e), "LazyPowerSeriesRing" in str(e))
+imported("sage.combinat.species.library", "SetSpecies")
+
+imported(lazy.__name__, "no_such_sage_export")
+imported(rings.__name__, "no_such_sage_export")
+print(hasattr(lazy, "no_such_sage_export"), hasattr(rings, "no_such_sage_export"))
+missing_module(lazy.__name__ + ".LazyPowerSeriesRing")
+missing_module(rings.__name__ + ".no_such_sage_export")
+try:
+    import sage.rings.lazy_series_ring.LazyPowerSeriesRing
+except ModuleNotFoundError as e:
+    print(type(e).__name__, e.name)
+
+from sage.rings import ideal, polynomial
+from sage.graphs.graph import Graph
+from sage.rings.power_series_ring import PowerSeriesRing
+print(isinstance(ideal, types.ModuleType), callable(ideal), hasattr(polynomial, "__path__"), hasattr(lazy, "__path__"))
+from sage.all import QQ, sage as sage_root
+print(sage_root is sys.modules["sage"], isinstance(Graph, type), isinstance(Graph({0: [1]}), Graph))
+z = PowerSeriesRing(QQ, 'z').gen()
+print((1 + z)(z**2)[2])
+import sage.all as sage_all_module
+ns = {}
+exec("from sage.all import *", ns)
+print(hasattr(sage_all_module, "cmath"), "cmath" in ns)
+import sage.ext_data as ext_data, sage.ext_data.gap
+print(ext_data.__name__, hasattr(ext_data, "__path__"), sage.ext_data.gap.__name__)
+try:
+    exec("from sage import sage as m", {})
+except ImportError as e:
+    print(type(e).__name__, e.name, e.name_from)
+from sage.rings import sage as rings_sage
+ns_int, ns_root = {}, {}
+exec("from sage.rings.integer import *", ns_int)
+exec("from sage import *", ns_root)
+print(rings_sage is sys.modules["sage"], ns_int["Integer"](17) + 1, "sage" in ns_root)
+from sage.ext_data.magma import sage as magma_sage
+print(magma_sage.__name__, magma_sage is sys.modules["sage.ext_data.magma.sage"])
+`;
+  // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
+  // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
+  assert.equal(cli("--sage", "-c", src), [
+    "ImportError sage.rings.lazy_series_ring LazyPowerSeriesRing True False",
+    "False",
+    "AttributeError True True",
+    "ImportError sage.combinat.species.library SetSpecies True False",
+    "ImportError sage.rings.lazy_series_ring no_such_sage_export True False",
+    "ImportError sage.rings no_such_sage_export True False",
+    "False False",
+    "ModuleNotFoundError sage.rings.lazy_series_ring.LazyPowerSeriesRing True False",
+    "ModuleNotFoundError sage.rings.no_such_sage_export True False",
+    "ModuleNotFoundError sage.rings.lazy_series_ring.LazyPowerSeriesRing",
+    "True False True False",
+    "True True True",
+    "1",
+    "False False",
+    // (Sage 10.10's namespace packages are modules too; only sage.all has the root's name)
+    "sage.ext_data True sage.ext_data.gap",
+    "ImportError sage sage",
+    "True 18 False",
+    // (a submodule named sage, not the root)
+    "sage.ext_data.magma.sage True",
+    "",
+  ].join("\n"));
+});
+
 test("hash of a float, int or str subclass calling the base __hash__", () => {
   // (a Sage real literal is a float subclass whose __hash__ calls
   // float.__hash__(self), which dispatched back to it: RecursionError)
   assert.equal(cli("--sage", "-c", "print(hash(1.5) == hash(float(1.5)), {1.5: 1}[1.5])"), "True 1\n");
   const src = "class F(float):\n def __hash__(self): return float.__hash__(self)\nclass I(int):\n def __hash__(self): return int.__hash__(self)\nclass S(str):\n def __hash__(self): return str.__hash__(self)\nprint(hash(F(1.5)) == hash(1.5), hash(I(7)) == hash(7), hash(S('ab')) == hash('ab'))";
   assert.equal(cli("-c", src), "True True True\n");
+});
+
+test("curves refuse local orders before ideal construction", () => {
+  // Sage supports local orders. Sagebrush must refuse them before reduction.
+  const src = `
+A = AffineSpace(2, QQ, 'xy')
+x, y = A.gens()
+def unexpected(*args):
+    raise AssertionError("constructed an ideal")
+for order in ['neglex', 'negdeglex', 'negdegrevlex']:
+    R = PolynomialRing(QQ, 'x,y', order=order)
+    u, v = R.gens()
+    R.ideal = unexpected
+    for f, ambient in [(u-1, None), (v, A), ([u-1], None), ([u-u], None), ([x-x, u-u], None)]:
+        try:
+            Curve(f, ambient)
+        except NotImplementedError as e:
+            print(order, e)
+    assert A.coordinate_ring() is x.parent()
+`;
+  const expected = ["neglex", "negdeglex", "negdegrevlex"].map(order =>
+    `${order} curves require a global term order\n`.repeat(5)).join("");
+  assert.equal(cli("--sage", "-c", src), expected);
+});
+
+test("equal affine schemes have equal hashes across presentations", () => {
+  // Sage 10.10 can hash equal schemes differently. Require the Python
+  // hash contract here, separately from the Sage output comparisons.
+  const src = `
+x, y = AffineSpace(2, QQ, 'xy').gens()
+C, D = Curve(x), Curve(y)
+a, b = PolynomialRing(QQ, 'x,y', order='lex').gens()
+for p, q in [(C, Curve(2*x)), (C, C.intersection(C)),
+             (C.intersection(D), D.intersection(C)),
+             (Curve(x-y^2), Curve(a-b^2))]:
+    print(p == q, hash(p) == hash(q), len({p, q}))
+`;
+  assert.equal(cli("--sage", "-c", src), "True True 1\n".repeat(4));
 });
 
 test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", () => {
@@ -48,14 +181,14 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 });
 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
-// first is a flag, not a rescan of the prefix (astra's PERF-CF3-1 on cf3b4f2:
+// first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
 // 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s)
 test("ellipsis_range with 16,000 ranges is linear", () => {
   const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 1.0 or t)");
   assert.equal(out, "True 16000 True\n");
 });
 
-// limits of the tutorial fixes (daybreak2's HARD-38C-1, HARD-862-1): ideal
+// limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
 // generators convert by name in time linear in the rings' arities (adding
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
@@ -118,6 +251,28 @@ test("variety refuses large point counts and precisions before the work (HARD-11
   assert.ok(Date.now() - t < WALL(60000));
 });
 
+test("lex bases and elimination fall back when dense FGLM rows do not fit", () => {
+  // Sage 10.10 over both fields.
+  const src = `
+for K in (QQ, GF(32003)):
+ R.<x,y> = PolynomialRing(K, order='lex')
+ J = R.ideal([x^12000 - 1, y])
+ print(list(J.groebner_basis()), list(J.elimination_ideal([y]).gens()), J.dimension())
+`;
+  assert.equal(cli("--sage", "-c", src), "[x^12000 - 1, y] [x^12000 - 1] 0\n".repeat(2));
+});
+
+test("lex variety reaches the point-count guard when dimension needs the fallback", () => {
+  const src = `
+R.<x,y> = PolynomialRing(QQ, order='lex')
+try:
+ R.ideal([x^1000000 - 1, y]).variety(QQbar)
+except NotImplementedError:
+ print('refused')
+`;
+  assert.equal(cli("--sage", "-c", src), "refused\n");
+});
+
 test("a large graph's adjacency matrices are refused before their n^2 entries exist (HARD-6B4-1)", () => {
   // (matrix(Graph(10000)) reached 1 GB before the 4194304-entry cap)
   const src = "G = Graph(10000)\nfor f in (G.adjacency_matrix, G.weighted_adjacency_matrix, G.laplacian_matrix, lambda: matrix(G), lambda: matrix(QQ, G), lambda: matrix(1, 1, G)):\n try:\n  f()\n except (MemoryError, ValueError) as err:\n  print(type(err).__name__)\nprint(matrix(Graph(3)).dimensions())\n";
@@ -156,6 +311,57 @@ test("an algebraic number's conversion checks its digit cap before asking the ro
     "NotImplementedError RealField(10000000): a precision past the limit of 1048576 bits is not available in sagebrush yet\n" +
     "ArithmeticError the approximation did not converge within 99995 digits\n" + "1.4142135623 0.333333\n");
   assert.ok(Date.now() - t < WALL(30000));
+});
+
+test("SR() of a rational or Gaussian rational algebraic number is that number; any other is refused clearly (#5391)", () => {
+  // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
+  // x + AA(1/5) is x + 1/5. Sage keeps an irrational one in SR as a numeric
+  // constant printed as its interval, which sagebrush has no form for yet: SR()
+  // refuses it, and arithmetic with an expression still falls to QQbar's own)
+  const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
+    " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
+    "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
+    "for v in (QQbar(2).sqrt(), AA(2).sqrt(), QQbar(2).sqrt()*QQbar(I), QQbar(2).nth_root(3)):\n" +
+    " try:\n  SR(v)\n except NotImplementedError as e:\n  print(type(e).__name__, e)\n" +
+    "print(sqrt(3) + QQbar(2).sqrt(), SR(2) < AA(2).sqrt())\n";
+  const refused = (v: string) => `NotImplementedError ${v}, an algebraic number that is not rational or a Gaussian rational, has no symbolic form in sagebrush yet\n`;
+  assert.equal(cli("--sage", "-c", src),
+    "1/5 Symbolic Ring True\n1/5 Symbolic Ring True\n-7/3 Symbolic Ring True\n0 Symbolic Ring True\n" +
+    "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
+    "x + 1/5 1/5*x I*x sin(1/5)\n" +
+    refused("1.414213562373095?") + refused("1.414213562373095?") + refused("1.414213562373095?*I") + refused("1.259921049894873?") +
+    "3.146264369941973? False\n");
+});
+
+test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {
+  // (values as Sage 10.10's: an order with a non-real element of QQbar stays
+  // QQbar's own; floor of an irrational one falls to its own floor, never the
+  // SR() refusal; sgn and floor of a non-real number stay symbolic, sgn(I) was 1
+  // and floor(4*I + 3) a NotImplementedError; 1 + I from a generator other
+  // than x^2 + c, and I from x^4 + 1, convert; a user's class named
+  // AlgebraicNumber is SR's TypeError)
+  const src = "print(bool(SR(2) > QQbar(I)), bool(SR(0) < QQbar(I)), floor(AA(2).sqrt()), ceil(-AA(2).sqrt()))\n" +
+    "print(sgn(QQbar(I)), sgn(I), sgn(SR(-2/3)), floor(QQbar(3 + 4*I)), ceil(QQbar(3 + 4*I)), floor(QQbar(7/2)))\n" +
+    "for v in (QQbar(2*I).sqrt(), QQbar(-1).sqrt().sqrt()^2, 1/3 - QQbar(-2*I).sqrt()):\n s = SR(v)\n print(s, bool(s == v))\n" +
+    "class AlgebraicNumber: pass\ntry:\n SR(AlgebraicNumber())\nexcept TypeError as e:\n print(type(e).__name__)\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1 -1\n" +
+    "sgn(I) sgn(I) -1 floor(4*I + 3) ceil(4*I + 3) 3\n" +
+    "I + 1 True\nI True\nI - 2/3 True\n" +
+    "TypeError\n");
+});
+
+test("an order of a non-real expression with QQbar is QQbar's; a Gaussian rational with a tiny imaginary part converts (#5391 review 2)", () => {
+  // (values as Sage 10.10's: bool(SR(I) < QQbar(2)) and bool(SR(I) > QQbar(0))
+  // were False; SR(2) + v for v = 1 + I/10^200 written in a degree-4
+  // generator raised ArithmeticError from imag(), now the sign of the
+  // imaginary part comes from a certified ball)
+  const src = "print(bool(SR(I) < QQbar(2)), bool(SR(I) > QQbar(0)), SR(1/5) < AA(1/2), x < AA(1/2))\n" +
+    "for v in (1 + QQbar(I).nth_root(3)^3/10^200, 1 - QQbar(I).nth_root(3)^3/10^200):\n" +
+    " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
+    "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True (1/5) < (1/2) x < (1/2)\nTrue True True\nTrue True True\nTrue\n");
 });
 
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
@@ -203,4 +409,91 @@ test("matrix(QQ, r, c, f) converts each value strictly before the next call (COR
   const src = "from fractions import Fraction\nclass V(Fraction):\n @property\n def numerator(self):\n  if self.n == 0: raise TypeError('not rational yet')\n  return self.n\n @property\n def denominator(self): return 1\n" +
     "v = V(1)\nv.n = 0\ncalls = []\ndef f(i, j):\n calls.append((int(i), int(j)))\n v.n = int(i + j)\n return v\ntry:\n print(matrix(QQ, 2, 2, f).list())\nexcept TypeError as e:\n print('TypeError', e, calls)\n";
   assert.equal(cli("--sage", "-c", src), "TypeError not rational yet [(0, 0)]\n");
+});
+
+test("block_matrix: ragged block rows without subdivisions, refused with them; blocks of unequal heights refused (#5115)", () => {
+  // (both raised IndexError; values and the first refusal as Sage 10.10's:
+  // without subdivisions each block row is built by itself, a scalar as a
+  // square block of the row's height, and the rows must have one total width)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, 2, 2, [1, 2, 3, 4])\n" +
+    "def show(f):\n try:\n  m = f(); print(m.dimensions(), m.list(), m.subdivisions())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "show(lambda: block_matrix([[B], [A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[B], [A, 5]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, 7], [A, A, B]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]], subdivide=True))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]]))\n" +
+    "show(lambda: block_matrix([[B], [A, A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B]]))\n" +
+    "show(lambda: block_matrix([[B, C]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B], [A, A]], subdivide=False))\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 2) [2, 3, 1, 1] ([], [])",
+    "(2, 2) [2, 3, 1, 5] ([], [])",
+    "(3, 4) [1, 2, 7, 0, 3, 4, 0, 7, 1, 1, 2, 3] ([], [])",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError incompatible submatrix widths",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows infers a scalar's width from its column or its row, and its height (PR #10429 review)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a zero takes its
+  // column's width or the rest of its row, a row of scalars alone is as high
+  // as they are wide, two unknown widths in a row are refused, an empty row
+  // is 0 high, heights are checked before widths, a string is not a block;
+  // and the widths of 8000 block rows are summed once each, not 8000 times)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, [[1, 2], [3, 4]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "Z = matrix(ZZ, 1, 0); E = matrix(ZZ, 0, 0)\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[B, A, Z], [0, A]]); f([[D], [A, 0]]); f([[B, B, Z], [3, 4]]); f([[A, 0, A, 0], [D]]); f([[], [E]]); f([[A, C], [D]]); f([[B], [A, '3']])\n" +
+    "f([[E] * 8000] + [[E]] * 8000)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 3) [2, 3, 1, 0, 0, 1]",
+    "(2, 4) [4, 5, 6, 7, 1, 0, 0, 0]",
+    "(3, 4) [2, 3, 2, 3, 3, 0, 4, 0, 0, 3, 0, 4]",
+    "ValueError insufficient information to determine submatrix widths",
+    "(0, 0) []",
+    "ValueError incompatible submatrix heights",
+    "ValueError a block must be a matrix or a ring element, not '3'",
+    "(0, 0) []",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: scalars alone are square blocks of one size; an explicit ring converts strings (PR #10429 review 2)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a row of scalars
+  // alone is split into equal square blocks, not sized by other rows'
+  // columns, which lost a block or the whole row; a zero beside a matrix is
+  // the rest of its row; a string block is converted into a ring given)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]]); Z = matrix(ZZ, 1, 0)\n" +
+    "def f(g, *R):\n try:\n  m = block_matrix(*(R + (g,)), subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[3, 4], [D]]); f([[Z, B, Z], [3, 4]]); f([[B, A, Z], [3, 4]]); f([[matrix(ZZ, [[11, 12]])], [0, matrix(ZZ, [[21]])]])\n" +
+    "f([[A, '3']], ZZ); f([[B], [A, '3']], ZZ)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(3, 4) [3, 0, 4, 0, 0, 3, 0, 4, 4, 5, 6, 7]",
+    "(2, 2) [2, 3, 3, 4]",
+    "ValueError incompatible submatrix widths",
+    "(2, 2) [11, 12, 0, 21]",
+    "(1, 2) [1, 3]",
+    "(2, 2) [2, 3, 1, 3]",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows: a zero in a row of scalars alone leaves its height unknown (PR #10429 review 3)", () => {
+  // (values and refusals as Sage 10.10's: a row of scalars alone is as high as
+  // its nonzero scalars' square blocks; with a zero in it Sage refuses, where
+  // a block of zero rows had been invented)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[A, A], [0]]); f([[0], [A, A]]); f([[D], [5, 0]]); f([[D], [0, 1/2]]); f([[A, A], [1, 0, 2]]); f([[B], [0, 0, 0]]); f([[D], [5, 6]])\n";
+  assert.equal(cli("--sage", "-c", src), [
+    ...Array(6).fill("ValueError insufficient information to determine submatrix heights"),
+    "(3, 4) [4, 5, 6, 7, 5, 0, 6, 0, 0, 5, 0, 6]",
+    "",
+  ].join("\n"));
 });

@@ -38,15 +38,19 @@ def _rel(name):
 
 
 def find(name):
-    """the file name.m (+ns/name.m for ns.name) is found in, or None"""
+    """the file name.m (+ns/name.m for ns.name) is found in, or a class folder's @name/name.m, or None; in each folder,
+    the class folder first, as MATLAB's precedence puts class constructors in @-folders before other functions"""
     rel = _rel(name)
+    head, tail = _os.path.split(rel)
+    at = _os.path.join(head, "@" + tail[:-2], tail)
     for d in _dirs():
-        p = _os.path.join(d, rel)
-        try:
-            if _os.path.isfile(p):
-                return p
-        except OSError:
-            continue
+        for r in (at, rel):
+            p = _os.path.join(d, r)
+            try:
+                if _os.path.isfile(p):
+                    return p
+            except OSError:
+                continue
     return None
 
 
@@ -80,7 +84,24 @@ def _translate(p):
         return None, None
     with open(p) as fh:
         src = fh.read()
-    return host("matlab_path_file", src, p), src.split("\n")
+    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing; and
+    # "1" when the file has a private folder now, whose functions its lookups then see first: code with none passes
+    # no private folder at each lookup, as before)
+    return host("matlab_path_file", src, p, p, "1" if has_private(p) else ""), src.split("\n")
+
+
+def private_of(p):
+    """the private folder the code of file p sees: the one beside it, or its own folder in a private folder"""
+    d = _os.path.dirname(p)
+    return d if _os.path.basename(d) == "private" else _os.path.join(d, "private")
+
+
+def has_private(p):
+    """whether file p has a private folder now"""
+    try:
+        return bool(p) and _os.path.isdir(private_of(p))
+    except (OSError, ValueError):
+        return False
 
 
 def load(name):
@@ -95,23 +116,93 @@ def load(name):
     if py is None:
         return None
     head, _, body = py.partition("\n")
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
+    if head.startswith("#class"):
+        # (a classdef file: lib/_matlab_classdef.py defines the class; its constructor is the name's function)
+        import _matlab_classdef
+        _m._file_lines[name.split(".")[-1]] = lines
+        _m._path_loaded[name] = (p, mt, "class", ())
+        return _matlab_classdef.load(name, p, body, function_file)
     if head.startswith("#script"):
         f = _script(name, p, body, head.split()[1:])
         scripts.add(f)
         _m._file_lines[name.split(".")[-1]] = lines
         for k in head.split()[1:]:
             _m._file_lines[k] = lines
+        _m._path_loaded[name] = (p, mt, "script", ())
         return f
     ns = {"__name__": "_matlab_file_" + name}
     exec(body, ns)
     # (MATLAB names the function by its file; the file's first function)
     first = None
+    fns = []
     for v in ns.values():
         if type(v) is _m.Function:
             _m._file_lines[v.name] = lines
+            fns.append(v.name)
             if first is None:
                 first = v
+    # (the file read, its time and text and its functions' names: rehash reads a changed, not older, file again and
+    # clears their persistents)
+    _m._path_loaded[name] = (p, mt, "function", tuple(fns))
     return first
+
+
+def function_file(p):
+    """the first function of the function file p (an @-folder's method file), or None"""
+    try:
+        py, lines = _translate(p)
+    except OSError:
+        return None
+    if py is None:
+        return None
+    head, _, body = py.partition("\n")
+    if not head.startswith("#function"):
+        return None
+    ns = {"__name__": "_matlab_file_" + _os.path.basename(p)[:-2]}
+    exec(body, ns)
+    for v in ns.values():
+        if type(v) is _m.Function:
+            _m._file_lines[v.name] = lines
+            return v
+    return None
+
+
+def load_private(folder, name):
+    """the function in name.m of the private folder `folder`, or None: MATLAB's private functions, seen only by the
+    code of the folder just above it (and by the folder's own files), before the current folder and the path"""
+    p = _os.path.join(folder, name + ".m")
+    try:
+        if not _os.path.isfile(p):
+            return None
+        py, lines = _translate(p)
+    except (OSError, ValueError):
+        return None
+    if py is None:
+        return None
+    head, _, body = py.partition("\n")
+    if not head.startswith("#function"):
+        raise _m._err("%s: a script or class file in a private folder is not supported in Sagebrush yet: make it a "
+                      "function file." % p)
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
+    # (its lines by file, for its functions' frames (_m.pframe): never by function name, where the path's functions of
+    # the name keep theirs, Codex round 1 on #18631)
+    _m._private_lines[p] = lines
+    ns = {"__name__": "_matlab_private_" + name}
+    exec(body, ns)
+    fns = [v for v in ns.values() if type(v) is _m.Function]
+    if not fns:
+        return None
+    # (the file read, its time and text and its functions: rehash keeps it while unchanged, reads it again and clears
+    # its main function's persistents when changed, as for the path's files)
+    _m._path_loaded[(folder, name)] = (p, mt, "function", tuple(f.name for f in fns))
+    return fns[0]
 
 
 def _script(name, p, py, fnames):
@@ -383,13 +474,14 @@ def which(name, ns, nargout):
     elif v is not None and not isinstance(v, _m.Undef):
         r = "variable"
         shown = "'%s' is a variable." % name
+    elif find(name) is not None:
+        # (a file on the search path comes before the built-in of its name, as the function that runs does)
+        r = shown = find(name)
     elif name in _m._B:
         r = shown = "built-in (Sagebrush)"
     else:
-        p = find(name)
-        r = shown = p if p is not None else ""
-        if p is None:
-            shown = "'%s' not found." % name
+        r = ""
+        shown = "'%s' not found." % name
     if nargout >= 1:
         return _m.Char(r)
     _m._write(shown + "\n")

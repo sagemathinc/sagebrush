@@ -1,0 +1,12 @@
+{
+ "engine/hmf/src/defweightnew.rs ::  :: pub const MAX_TOTAL_WORK: u64 = 1 << 34; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/defweightnew.rs :: within_cap :: if w > MAX_TOTAL_WORK as u128 { #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ }
+}

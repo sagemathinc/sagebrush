@@ -5,37 +5,82 @@
 //! nests, escaped strings, a matrix) and an nmod
 //! request's one long string measured by a counting allocator, each
 //! parse's peak above what was live.  call() reserves that bound before parsing: with no room, the
-//! typed memory reply, nothing parsed.  One test (the counters are global).
+//! typed memory reply, nothing parsed.  The counters are per thread, so a
+//! measurement sees only its own thread's allocations.
 
 use sagebrush_web::{call, json_tree_bound};
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
-static NOW: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.  (realloc is GlobalAlloc's
+// default: alloc, copy and dealloc, each counted.)
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let now = NOW.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(now, Relaxed);
+            count(l.size() as isize, 0);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        NOW.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
 }
 
 #[global_allocator]
 static A: Counting = Counting;
+
+// This test binary owns the allocator. The wasm ledger must still see
+// page growth even though its own heap counter never starts.
+#[cfg(target_arch = "wasm32")]
+#[test]
+fn custom_allocator_charges_committed_pages() {
+    let pages = || core::arch::wasm32::memory_size::<0>() as u64 * sagebrush_ledger::PAGE;
+    let before = pages();
+    assert_eq!(sagebrush_ledger::live_estimate(), before);
+    let block = vec![0u8; before as usize];
+    assert!(pages() > before);
+    assert_eq!(sagebrush_ledger::live_estimate(), pages());
+    drop(std::hint::black_box(block));
+}
 
 fn repeat(open: &str, item: &str, close: &str, n: usize) -> String {
     let mut s = String::with_capacity(open.len() + n * (item.len() + 1) + close.len());
@@ -93,10 +138,10 @@ fn a_parsed_request_fits_its_bound_and_is_reserved_first() {
     let mut worst = 0.0f64;
     let mut matrix_share = 0.0f64;
     for (what, text) in &shapes {
-        let base = NOW.load(Relaxed);
-        PEAK.store(base, Relaxed);
+        let base = live();
+        set_peak(base);
         let v: serde_json::Value = serde_json::from_str(text).unwrap();
-        let peak = PEAK.load(Relaxed) - base;
+        let peak = (peak() - base) as usize;
         drop(v);
         let bound = json_tree_bound(text);
         let share = peak as f64 / bound as f64;
@@ -119,14 +164,58 @@ fn a_parsed_request_fits_its_bound_and_is_reserved_first() {
     // share): a 400 KB request is the typed memory refusal, before parsing
     sagebrush_ledger::set_total(Some(sagebrush_ledger::Total { bytes: 1 << 20, status: sagebrush_ledger::TotalStatus::Observed, joint: false, uncertified: false }));
     let req = format!("{{\"fn\":\"no such function\",\"x\":{}}}", shapes[0].1);
-    let base = NOW.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = live();
+    set_peak(base);
     let r = call(&req);
-    let peak = PEAK.load(Relaxed) - base;
+    let peak = (peak() - base) as usize;
     sagebrush_ledger::set_total(None);
     let r: serde_json::Value = serde_json::from_str(&r).unwrap();
     assert!(r.get("memory").is_some(), "{}", r);
     assert_eq!(r["memory"]["what"], "a JSON request's parsed form");
     // (the reply itself, not the request's tree: a few KB)
     assert!(peak < 64 * 1024, "{} bytes allocated for a refused {}-byte request", peak, req.len());
+}
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+        // (a free never raises the peak: with the peak set below the live bytes, freeing a block leaves it
+        // there, even with another block still live above it)
+        let (kept, block) = (vec![1u8; 4096], vec![1u8; 4096]);
+        set_peak(base);
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (0, 4096), "a free raised the peak");
+        drop(std::hint::black_box(kept));
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
 }

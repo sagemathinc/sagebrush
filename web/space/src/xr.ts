@@ -7,7 +7,7 @@
 // You stand in the space at a scale where a slab is about a metre wide. Each controller casts a ray: the trigger
 // selects what it points at: you go to it (as the desktop does) and its reading panel opens beside it (its text, its
 // output, Run; the page's own HTML isn't drawn inside a headset). Hold the grip to go faster. A or X closes the panel;
-// B or Y goes back. The menu on your left wrist: Back, Forward, See all, Run all, Tour, Fly, Exit. A folder, a file or
+// B or Y goes back. The menu on your left wrist: Back, Forward, See all, Run all, Tour, Fly, Agent, Exit. A folder, a file or
 // a class is entered from its panel (Enter): its room replaces the space around you, and Back past it brings you out.
 // The controllers are read with web/xr-input.js (thumbsticks with a dead zone, buttons and their presses), as the 3D
 // plot viewer's headset mode reads them; the session is three.js's (renderer.xr), started on the person's click.
@@ -75,7 +75,7 @@ export function setupXR(api) {
     c.userData = { line, source: null, hovered: null };
     c.addEventListener("connected", (e) => {
       c.userData.source = e.data;
-      if (e.data?.handedness === "left") { c.add(menu); drawMenu(); }
+      if (e.data?.handedness === "left") { c.add(menu, chatPanel); drawMenu(); }
     });
     c.addEventListener("disconnected", () => (c.userData.source = null));
     c.addEventListener("select", () => onSelect(c));
@@ -190,6 +190,7 @@ export function setupXR(api) {
   scene.add(panel);
   let shown = null, scroll = 0, state = "", buttons = [], stop = null; // (stop: the tour's, when the panel shows one)
 
+  const language = (nd) => nd.kind === "math" ? api.language(nd) : nd.lang;
   function lines(nd) {
     const out = [];
     const add = (text, style) => { for (const l of String(text ?? "").split("\n")) out.push({ text: l, style }); };
@@ -212,9 +213,11 @@ export function setupXR(api) {
     if (nd.kind === "note") add(texToText(nd.text).replace(/^#+\s*/gm, "").replace(/\*\*|`/g, ""), "prose");
     else {
       // (a long file: its first lines here, each as its coloured runs; the drawer on a screen has more)
-      const ls = String(nd.text ?? "").split("\n");
-      for (const runs of codeRuns(nd.text ?? "", nd.lang ?? "", api.theme().fg !== "#1f2328", PANEL_LINES)) out.push({ style: "code", runs, text: runs.map((r) => r.text).join("") });
-      if (ls.length > PANEL_LINES) add(`(its first ${PANEL_LINES} lines of ${ls.length})`, "hint");
+      const code = nd.kind === "math" ? nd.code : nd.text ?? "";
+      const count = String(code).split("\n").length;
+      const limit = nd.kind === "math" ? count : PANEL_LINES;
+      for (const runs of codeRuns(code, language(nd), api.theme().fg !== "#1f2328", limit)) out.push({ style: "code", runs, text: runs.map((r) => r.text).join("") });
+      if (count > limit) add(`(its first ${PANEL_LINES} lines of ${count})`, "hint");
     }
     if (nd.output) { out.push({ text: "", style: "prose" }); out.push({ text: "OUTPUT", style: "label" }); add(nd.output, nd.outputError ? "error" : "output"); }
     if (nd.kind === "plot3d" || nd.scene) { out.push({ text: "", style: "prose" }); out.push({ text: "Its 3D plot is the object in the space.", style: "hint" }); }
@@ -243,7 +246,7 @@ export function setupXR(api) {
     let y = pad + 40;
     for (const row of wrap(g, texToText(nd.title), PW - 2 * pad).slice(0, 2)) { g.fillText(row, pad, y); y += 56; }
     g.fillStyle = C.muted; g.font = "28px system-ui, sans-serif";
-    g.fillText([nd.kind, nd.lang, nd.group].filter(Boolean).join(" · "), pad, y); y += 30;
+    g.fillText([nd.kind, language(nd), nd.group].filter(Boolean).join(" · "), pad, y); y += 30;
     // (the body: wrapped rows, from `scroll`)
     const rows = [];
     for (const l of lines(nd)) {
@@ -308,7 +311,7 @@ export function setupXR(api) {
   }
   // (a file whose text is elsewhere is fetched when its panel opens, as the drawer does; not a notebook's or a board's,
   //  which are read only when entered)
-  const fetches = (nd) => !!nd.src && !nd._full && nd.doc !== "notebook" && nd.doc !== "board";
+  const fetches = (nd) => nd.kind !== "math" && !!nd.src && !nd._full && nd.doc !== "notebook" && nd.doc !== "board";
   function open(nd, fly = true, tourStop = null) {
     shown = nd; scroll = 0; state = ""; stop = tourStop;
     draw();
@@ -390,7 +393,7 @@ export function setupXR(api) {
     menuButtons = [];
     const tours = api.tours().length, now = api.tourNow();
     const items: [string, string, boolean][] = [["← Back", "back", backStack.length > 0 || api.inRoom()], ["Forward →", "forward", fwdStack.length > 0], ["See all", "home", true], ["Run all", "runall", true],
-      [now ? "Next stop ▶" : "Tour", "tour", tours > 0 || !!now], [walk ? "Fly: off" : "Fly: on", "fly", true], [mode === "immersive-ar" ? "Exit AR" : "Exit VR", "exit", true]];
+      [now ? "Next stop ▶" : "Tour", "tour", tours > 0 || !!now], [walk ? "Fly: off" : "Fly: on", "fly", true], [chatOpen ? "Agent ✕" : "Agent", "agent", true], [mode === "immersive-ar" ? "Exit AR" : "Exit VR", "exit", true]];
     const bw = (MW - 3 * 20) / 2, bh = 96;
     items.forEach(([label, act, on], k) => {
       const x = 20 + (k % 2) * (bw + 20), y = 20 + Math.floor(k / 2) * (bh + 20), w = bw;
@@ -408,16 +411,132 @@ export function setupXR(api) {
     else if (act === "home") seeAll();
     else if (act === "runall") api.runAll();
     else if (act === "tour" && (api.tours().length || api.tourNow())) tour(1);
-    else if (act === "exit") session?.end();
+    else if (act === "agent") {
+      if (chatOpen) openChat(false); else api.startAgent();
+    } else if (act === "exit") session?.end();
     else if (act === "fly") setWalk(!walk);
   }
 
+  // The agent's chat.
+  // On your left wrist, above the menu, while it is open (the menu's Agent, or pointing at the agent): the conversation's
+  // last messages, the line you are typing, Send, and the next things to try as buttons to point at. Lower your wrist
+  // and it is out of your way. Typing goes into a text field of the page (Meta's WebXR keyboard: focusing a text field
+  // shows the headset's own keyboard, with its microphone for dictation; a Bluetooth keyboard types into it too).
+  const CW = 1024, CH = 600, CHAT_W = 0.3, CHAT_H = (0.3 * CH) / CW;
+  const ccanvas = Object.assign(document.createElement("canvas"), { width: CW, height: CH });
+  const ctex = new THREE.CanvasTexture(ccanvas);
+  ctex.colorSpace = THREE.SRGBColorSpace;
+  const chatPanel = new THREE.Mesh(new THREE.PlaneGeometry(CHAT_W, CHAT_H), new THREE.MeshBasicMaterial({ map: ctex, side: THREE.DoubleSide, transparent: true }));
+  chatPanel.renderOrder = 22;
+  chatPanel.visible = false;
+  // (above the menu, in its tilted plane)
+  {
+    const up = new THREE.Vector3(0, Math.cos(Math.PI / 4), -Math.sin(Math.PI / 4)), gap = (0.2 * MH) / MW / 2 + CHAT_H / 2 + 0.012;
+    chatPanel.position.copy(menu.position).addScaledVector(up, gap);
+    chatPanel.rotation.x = -Math.PI / 4;
+  }
+  const field = Object.assign(document.createElement("input"), { type: "text", autocomplete: "off", ariaLabel: "Your message to the agent" });
+  field.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;border:0;padding:0;font-size:16px;z-index:-1";
+  field.tabIndex = -1;
+  document.body.appendChild(field);
+  let typed = "", chatButtons = [], chatOpen = false;
+  field.addEventListener("input", () => { typed = field.value; drawChat(); });
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); chatSend(field.value); } });
+  // (the Quest's keyboard put away (its ✕, Done) with something typed or dictated: that is sending it, as elsewhere
+  //  on the Quest)
+  let refocusing = false; // (the ⌨ button's blur and focus, to bring the keyboard back: not a send)
+  field.addEventListener("blur", () => { if (!refocusing && chatOpen && session && field.value.trim()) chatSend(field.value); });
+  const systemKeyboard = () => !!session?.isSystemKeyboardSupported;
+  function openChat(on: boolean) {
+    chatOpen = !!on && !!api.chat() && !!session;
+    typed = ""; field.value = "";
+    if (chatOpen && systemKeyboard()) field.focus(); else field.blur();
+    drawChat();
+    drawMenu();
+  }
+  function drawChat() {
+    const chat = api.chat();
+    if (chatOpen && (!chat || !session)) { chatOpen = false; field.blur(); }
+    chatPanel.visible = chatOpen;
+    if (!chatPanel.visible) return;
+    const g = ccanvas.getContext("2d"), T = api.theme(), dark = T.fg !== "#1f2328";
+    const C = dark ? { bg: "rgba(22,27,34,0.96)", fg: "#e6edf3", muted: "#8d96a0", btn: "#21262d" } : { bg: "rgba(255,255,255,0.97)", fg: "#1f2328", muted: "#57606a", btn: "#eef1f5" };
+    g.clearRect(0, 0, CW, CH);
+    g.fillStyle = C.bg; g.beginPath(); g.roundRect(0, 0, CW, CH, 30); g.fill();
+    const pad = 32;
+    // (the last messages, the newest at the bottom)
+    g.font = "30px system-ui, sans-serif";
+    const rows = [];
+    for (const m of chat.messages.slice(-4)) {
+      const words = texToText(String(m.text)).replace(/\*\*|`/g, "").split(/\s+/);
+      let row = (m.from === "you" ? "You: " : "Agent: ");
+      const mine = [];
+      for (const w of words) { const t = row + w + " "; if (g.measureText(t).width > CW - 2 * pad && row.trim()) { mine.push(row); row = w + " "; } else row = t; }
+      mine.push(row);
+      rows.push(...mine.map((r) => ({ r, you: m.from === "you" })));
+    }
+    let y = pad + 28;
+    for (const { r, you } of rows.slice(-7)) { g.fillStyle = you ? "#1f6feb" : C.fg; g.fillText(r, pad, y); y += 38; }
+    g.fillStyle = C.muted;
+    g.fillText(chat.status, pad, CH - 264, CW - 2 * pad);
+    // (the line being typed)
+    const lineY = CH - 196;
+    g.fillStyle = C.btn; g.beginPath(); g.roundRect(pad - 8, lineY - 36, CW - 2 * pad + 16, 54, 12); g.fill();
+    g.fillStyle = typed ? C.fg : C.muted; g.font = "30px system-ui, sans-serif";
+    g.fillText(typed ? typed + "▏" : chat.state === "busy" ? "The agent is working…" : systemKeyboard() ? "Type or speak (the keyboard's microphone), or point at a suggestion" : "Type, or point at a suggestion", pad, lineY, CW - 2 * pad);
+    // (Send, the keyboard again, Close; and the suggestions)
+    chatButtons = [];
+    let x = pad, by = CH - 126;
+    const button = (label, act, primary = false) => {
+      g.font = "600 28px system-ui, sans-serif";
+      const w = Math.min(CW - 2 * pad, g.measureText(label).width + 40);
+      if (x + w > CW - pad) { x = pad; by += 62; }
+      if (by > CH - 52) return;
+      g.fillStyle = primary ? "#1f6feb" : C.btn; g.beginPath(); g.roundRect(x, by, w, 52, 14); g.fill();
+      g.fillStyle = primary ? "#ffffff" : C.fg; g.fillText(label, x + 20, by + 36, w - 40);
+      chatButtons.push({ x, y: by, w, h: 52, act });
+      x += w + 12;
+    };
+    if (typed) button("Send ▶", { send: typed }, true);
+    if (systemKeyboard()) button("⌨ 🎤", { keyboard: true });
+    button("✕", { close: true });
+    for (const s of chat.suggestions.slice(0, typed ? 1 : 2)) button(s.length > 40 ? s.slice(0, 38) + "…" : s, { send: s });
+    ctex.needsUpdate = true;
+  }
+  function chatSend(text: string) {
+    const chat = api.chat();
+    if (!chat || !String(text).trim()) return;
+    if (chat.state === "offline") return;
+    const fold = chat.state === "ready";
+    typed = field.value = "";
+    chat.send(String(text));
+    // (sent: the chat folds away, the keyboard goes, and you watch the agent work; its answer is in its bubble)
+    if (fold) openChat(false);
+  }
+  // (a keyboard whose keys reach the page while the text field isn't focused (no system keyboard: an emulator, a
+  //  desktop browser's WebXR): printable keys, Backspace, Enter)
+  addEventListener("keydown", (e) => {
+    if (!session || !chatOpen || document.activeElement === field || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+    if (e.key === "Enter") { chatSend(typed); e.preventDefault(); return; }
+    if (e.key === "Backspace") { typed = typed.slice(0, -1); drawChat(); e.preventDefault(); return; }
+    if (e.key === "Escape") { openChat(false); return; }
+    if (e.key.length === 1) { typed += e.key; drawChat(); e.preventDefault(); }
+  });
+
   // ---------------------------------------------------------------- pointing and selecting
+  let figOf = null, figParts = [];
   function hit(c) {
     ray.setFromXRController(c);
-    const own = (m) => m.parent && m.parent !== c; // (the wrist's menu: pointed at by the other hand)
-    const targets = [...(panel.visible ? [panel] : []), ...(own(menu) ? [menu] : []), ...api.pickables()];
+    const own = (m) => m.parent && m.parent !== c; // (the wrist's panels: pointed at by the other hand)
+    const targets = [...(panel.visible ? [panel] : []), ...(chatPanel.visible && own(chatPanel) ? [chatPanel] : []), ...(own(menu) ? [menu] : []), ...api.pickables()];
     let h = ray.intersectObjects(targets, false)[0] ?? null;
+    // (the agent: its chat)
+    const fig = api.agentFigure();
+    // (its solid parts only: its speech bubble is a sprite, which a controller's ray can't test (no camera); listed
+    //  once per figure)
+    if (fig !== figOf) { figOf = fig; figParts = []; fig?.traverse((m) => { if (m.isMesh) figParts.push(m); }); }
+    const hf = figParts.length ? ray.intersectObjects(figParts, false)[0] : null;
+    if (hf && (!h || hf.distance < h.distance)) h = { ...hf, agent: true };
     // (nothing else: the floor, to step to, when walking)
     if (!h && walk && api.ground().visible) { const hg = ray.intersectObjects(api.walkable(), false)[0]; if (hg && hg.distance < 120 * SCALE) h = { ...hg, floor: true }; }
     return h;
@@ -425,11 +544,20 @@ export function setupXR(api) {
   function onSelect(c) {
     const h = hit(c);
     if (!h) return;
+    if (h.agent) { openChat(!chatOpen); return; }
     if (h.floor) { teleport(h.point); return; }
     if (h.object === menu) {
       const px = h.uv.x * MW, py = (1 - h.uv.y) * MH;
       const b = menuButtons.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
       if (b) menuPress(b.act);
+      return;
+    }
+    if (h.object === chatPanel) {
+      const px = h.uv.x * CW, py = (1 - h.uv.y) * CH;
+      const b = chatButtons.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+      if (b?.act.send) chatSend(b.act.send);
+      else if (b?.act.keyboard) { refocusing = true; field.blur(); field.focus(); refocusing = false; } // (again, after the keyboard was put away)
+      else if (b?.act.close) openChat(false);
       return;
     }
     if (h.object === panel) {
@@ -453,7 +581,7 @@ export function setupXR(api) {
       c.userData.line.scale.z = h ? h.distance / SCALE : 30;
       // (where a step would put you)
       if (h?.floor && !marked) { mark.position.copy(h.point).setY(api.floorY(h.point.x, h.point.z) + 0.02); marked = true; }
-      const nd = h && !h.floor && h.object !== panel && h.object !== menu ? h.object.userData.node ?? null : null;
+      const nd = h && !h.agent && !h.floor && h.object !== chatPanel && h.object !== panel && h.object !== menu ? h.object.userData.node ?? null : null;
       if (nd !== c.userData.hovered) {
         if (c.userData.hovered) api.glow(c.userData.hovered, 0);
         c.userData.hovered = nd;
@@ -565,6 +693,7 @@ export function setupXR(api) {
     drawMenu();
   }
   function leave() {
+    openChat(false);
     session = null; mode = null; flight = null; backStack.length = 0; fwdStack.length = 0;
     fader.visible = false; vignette.visible = false; disc.visible = false; mark.visible = false; vig = 0;
     api.ground().visible = true;
@@ -584,6 +713,16 @@ export function setupXR(api) {
     get mode() { return mode; },
     get panel() { return shown ? { id: shown.id, state, buttons: buttons.map((b) => b.act) } : null; },
     press, open: (nd) => open(nd), rig, menuPress, tour, roomChanged,
+    chatChanged: drawChat, openChat,
+    get chatOpen() { return chatOpen; },
+    look(nd, dist?: number) { if (!session) return; close(); const v = api.viewOf(nd, dist); flyRig(v.to, v.toT, 700); },
+    get chat() {
+      if (!chatPanel.visible) return null;
+      const buttons = chatButtons.filter((b) => b.act.send);
+      return { typed, buttons: buttons.map((b) => b.act.send),
+        targets: buttons.map((b) => chatPanel.localToWorld(new THREE.Vector3(
+          ((b.x + b.w / 2) / CW - 0.5) * CHAT_W, (0.5 - (b.y + b.h / 2) / CH) * CHAT_H, 0))) };
+    },
     get walking() { return walk; },
     setWalk: (on) => setWalk(on),
     teleport: (x, z) => teleport(new THREE.Vector3(x, 0, z)),

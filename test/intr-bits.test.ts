@@ -34,7 +34,7 @@ test("no source stores to INTR[0]: producers or, consumers and (the census)", ()
   const esc = [...names].map((n) => n.replace(/[.$]/g, "\\$&")).join("|");
   const plain = new RegExp(`(?<![\\w$.])(?:${esc})\\[0\\]\\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>>?=)`);
   // Any atomic write of index 0 but or/and, whatever the receiver is called;
-  // the other word-0 users are the fetch broker's channel, \`ctrl\`, and an
+  // the other word-0 users are the fetch broker's channel, \`ctrl\` (web/broker-fetch.ts), and an
   // input() answer's state word, \`ctl\`, exactly these two receivers: ctl is a
   // view of the answer's own SharedArrayBuffer (web/worker.ts's stdin makes
   // one per question), never of the interrupt word, which an embedding binds
@@ -44,8 +44,16 @@ test("no source stores to INTR[0]: producers or, consumers and (the census)", ()
   // web/worker.ts makes and announces in `ready`, never the interrupt word; and live data's answer state word,
   // src/live-data.ts writeAnswer's `ctl`, a view of the answer's own SharedArrayBuffer, as input()'s is; and confinement
   // phase 2's epoch word, `epochWord`: a SharedArrayBuffer of its own that web/worker.ts makes and announces in `ready`
-  // (`epoch`), which worker-kernel.js binds as `this.epochWord`, never the interrupt word)
-  const OTHER = new Set(["web/worker.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord"]);
+  // (`epoch`), which worker-kernel.js binds as `this.epochWord`, never the interrupt word; and the native engine's
+  // control words, src/runtime/engine.ts startNative's `native`: a Uint32Array at NATIVE_CONTROL_BYTE of the same
+  // buffer, past the interrupt word's two Int32 words, whose word 0 is their VERSION, never the interrupt word; and a project
+  // file request's state word, web/file-relay.ts writeAnswer's `ctl`, a view of the request's own SharedArrayBuffer; and the
+  // fallback runtimes' page, web/fallback/index.html: `pyIntr`, Pyodide's own interrupt buffer (setInterruptBuffer), and
+  // `pyThrough`, the last run a Stop covers, and `pyAsk`, the id of the Tab completion running (0 when none), which the
+  // page reads to interrupt only that completion: SharedArrayBuffers the frame makes for its Pyodide worker, and
+  // `asked.flag`, the state word of the Octave worker's input() answer, a SharedArrayBuffer the frame makes for that
+  // worker: never Sagebrush's interrupt word, which no page of an opaque origin is ever given)
+  const OTHER = new Set(["web/broker-fetch.ts ctrl", "web/runner/index.html ctrl", "web/notebook/worker-kernel.js ctl", "web/runner/index.html ctl", "web/worker.ts writableWord", "web/runner/index.html writable", "web/notebook/worker-kernel.js this.writableWord", "src/live-data.ts ctl", "web/worker.ts epochWord", "web/notebook/worker-kernel.js this.epochWord", "src/runtime/engine.ts native", "web/file-relay.ts ctl", "web/fallback/index.html pyIntr", "web/fallback/index.html pyThrough", "web/fallback/index.html pyAsk", "web/fallback/index.html asked.flag"]);
   const bad: string[] = [];
   for (const [f, t] of text)
     t.split("\n").forEach((line, i) => {

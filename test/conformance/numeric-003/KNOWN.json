@@ -1,0 +1,136 @@
+{
+  "PD310-take-006": {
+    "reason": "Series.take scalar-input TypeError message differs from pandas 3.1.0.",
+    "observed": {
+      "error": {
+        "class": "TypeError",
+        "message": "len() of unsized object",
+        "phase": "expression"
+      },
+      "id": "PD310-take-006",
+      "warnings": []
+    }
+  },
+  "PD310-frame-001": {
+    "reason": "Series/DataFrame.to_dict is explicitly outside the current optional pandas subset.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "pandas.Series.to_dict is not in Sagebrush's pandas 0.x subset",
+        "phase": "expression"
+      },
+      "id": "PD310-frame-001",
+      "warnings": []
+    }
+  },
+  "PD310-frame-003": {
+    "reason": "Series/DataFrame.to_dict is explicitly outside the current optional pandas subset.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "pandas.DataFrame.to_dict is not in Sagebrush's pandas 0.x subset",
+        "phase": "expression"
+      },
+      "id": "PD310-frame-003",
+      "warnings": []
+    }
+  },
+  "PD310-frame-006": {
+    "reason": "DataFrame.iloc[row] names the row Series with a NumPy int64 label; pandas 3.1.0 names it with the Python int label.",
+    "observed": {
+      "id": "PD310-frame-006",
+      "value": {
+        "index": {
+          "items": [
+            {
+              "str": "a"
+            },
+            {
+              "str": "b"
+            }
+          ],
+          "sequence": "list"
+        },
+        "name": {
+          "scalar": "int64",
+          "value": {
+            "int": "0"
+          }
+        },
+        "series": "int64",
+        "values": {
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "3"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
+  "PD310-frame-009": {
+    "reason": "Series/DataFrame.to_dict is explicitly outside the current optional pandas subset.",
+    "observed": {
+      "error": {
+        "class": "NotImplementedError",
+        "message": "pandas.DataFrame.to_dict is not in Sagebrush's pandas 0.x subset",
+        "phase": "expression"
+      },
+      "id": "PD310-frame-009",
+      "warnings": []
+    }
+  },
+  "PD310-attrs-001": {
+    "reason": "Series.attrs is absent: setup raises AttributeError instead of copying isolated metadata.",
+    "observed": {
+      "error": {
+        "class": "AttributeError",
+        "message": "'Series' object has no attribute 'attrs' and no __dict__ for setting new attributes",
+        "phase": "setup"
+      },
+      "id": "PD310-attrs-001",
+      "warnings": []
+    }
+  },
+  "PD310-attrs-002": {
+    "reason": "Series.attrs is absent: setup raises AttributeError instead of copying isolated metadata.",
+    "observed": {
+      "error": {
+        "class": "AttributeError",
+        "message": "'Series' object has no attribute 'attrs' and no __dict__ for setting new attributes",
+        "phase": "setup"
+      },
+      "id": "PD310-attrs-002",
+      "warnings": []
+    }
+  },
+  "PD310-attrs-003": {
+    "reason": "Series.attrs is absent: setup raises AttributeError instead of copying isolated metadata.",
+    "observed": {
+      "error": {
+        "class": "AttributeError",
+        "message": "'Series' object has no attribute 'attrs' and no __dict__ for setting new attributes",
+        "phase": "setup"
+      },
+      "id": "PD310-attrs-003",
+      "warnings": []
+    }
+  },
+  "PD310-attrs-004": {
+    "reason": "Series.attrs is absent: setup raises AttributeError instead of copying isolated metadata.",
+    "observed": {
+      "error": {
+        "class": "AttributeError",
+        "message": "'Series' object has no attribute 'attrs' and no __dict__ for setting new attributes",
+        "phase": "setup"
+      },
+      "id": "PD310-attrs-004",
+      "warnings": []
+    }
+  }
+}

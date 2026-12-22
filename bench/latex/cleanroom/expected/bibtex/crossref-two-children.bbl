@@ -1,0 +1,17 @@
+\begin{thebibliography}{1}
+
+\bibitem{c1}
+Wes Dub.
+\newblock Child one.
+\newblock In Rent \cite{parent}, pages 1--5.
+
+\bibitem{c2}
+Xan Ex.
+\newblock Child two.
+\newblock In Rent \cite{parent}, pages 6--9.
+
+\bibitem{parent}
+Pa~Rent, editor.
+\newblock {\em Parent Proceedings}. PubP, 2019.
+
+\end{thebibliography}

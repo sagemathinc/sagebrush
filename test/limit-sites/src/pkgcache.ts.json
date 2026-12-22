@@ -1,0 +1,42 @@
+{
+ "src/pkgcache.ts ::  :: export const CACHE_LIMITS = Object.freeze({ bytes: 1024 * 1024 * 1024, entries: 256, staleMs: 60 * 60 * 1000, lockMs: 10 * 60 * 1000, adminLockMs: 5000, cleanPerRun: 100 }); #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: admit :: if (total + size <= cap.bytes && count + 1 <= cap.entries) break; #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: admit :: if (total + size > cap.bytes || count + 1 > cap.entries) return false; #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: ensure :: async function ensure(dir: string, base: string, path: string, h: string, max: number, size: number | null): Promise<Uint8Array> { #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: ensure :: const bytes = await boundedGet(base.replace(/\\/+$/, \"\") + \"/\" + path, size ?? max); #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: ensure :: if (existsSync(f)) return ensure(dir, base, path, h, max, size); #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: prepareSet :: const index = await ensure(dir, baseUrl, `pkgset/${spec}.json`, spec, PKGSET_LIMITS.indexBytes, null); #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ },
+ "src/pkgcache.ts :: prepareSet :: for (const ref of [p.src, p.pre[build]].filter(Boolean) as ChunkRef[]) chunks.set(ref.sha256, await ensure(dir, baseUrl, `pkg/${ref.sha256}.json`, ref.sha256, PKGSET_LIMITS.chunkBytes, ref.size)); #0": {
+  "class": "1",
+  "owner": "package runtime",
+  "row": "src-19"
+ }
+}

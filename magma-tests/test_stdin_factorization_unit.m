@@ -1,0 +1,10 @@
+P<x> := PolynomialRing(Integers());
+f := 2*x+1; F,u := Factorization(f); print F,u, Type(u);
+F,u := Factorization(-2*x-1); print F,u;
+F,u := Factorization(12*x^3); print F,u;
+F,u := Factorization(-12*x^3+12); print F,u;
+F,u := Factorization(-x^2+1); print F,u, u*(&*[t[1]^t[2]:t in F]) eq -x^2+1;
+F,u := Factorization(P!-6); print F,u;
+Q<y> := PolynomialRing(Rationals());
+F,u := Factorization(2*y+1); print F,u, Type(u);
+F,u := Factorization(-3*y^2+3); print F,u, Type(u);

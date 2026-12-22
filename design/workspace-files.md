@@ -3,11 +3,11 @@
 *Status: approved by William (Oct 18, 11:31 PM PDT), with the answers in §10; step 1 is starting. Any visible UI goes to William with pictures before it merges. Mockups are in `design/workspace-files/` (`proto.html` and its screenshots).*
 
 **Who's involved**
-- Notebook page: no dedicated agent owner. William owns the product decisions; @sagebrush coordinates.
-- Boards: @sagebrush-board, who wrote this doc.
-- The Python runtime and kernel (what Python's `open()` sees): @sagebrush-python.
-- Service-worker caching: through @sagebrush.
-- Reviews: @sagebrush-astra for correctness and UI, @sagebrush-daybreak2 for limits and input.
+- Notebook page: no dedicated agent owner. William owns the product decisions; the coordinator coordinates.
+- Boards: the board agent, who wrote this doc.
+- The Python runtime and kernel (what Python's `open()` sees): the python agent.
+- Service-worker caching: through the coordinator.
+- Reviews: the correctness review for correctness and UI, the hardening review for limits and input.
 
 **William's request (Oct 18):** today a notebook has File → Upload and File → Open, and a person can keep many notebooks. A whiteboard works completely differently: its File → Open is a long, cluttered menu item that really means *upload*, and boards seem not to be kept at all. The notebook's Files panel shows data files but not notebooks. He wants one real, consistent UI for notebooks, files and whiteboards.
 
@@ -364,7 +364,7 @@ Delete                     (to Trash)
 - **Later, optionally:** a special path for reading and writing outside the sandbox, for large outputs and data.
 
 - Everything in the workspace is in the browser, so it all works offline: browse, open, rename, delete and upload.
-- **The board page joins the service worker's shell** (build.ts:365, routed through @sagebrush). Today it's missing, so boards don't open offline.
+- **The board page joins the service worker's shell** (build.ts:365, routed through the coordinator). Today it's missing, so boards don't open offline.
 - `/w/<path>` is served from the cached page. The service worker's navigation rule (sw.js:77-78) grows to cover `/w/`.
 - Shared collections work offline only for files that were opened or copied (the files Worker's responses are `private`, so the browser may cache them).
 - The browser says "Offline: shared files you haven't opened can't be shown."
@@ -688,7 +688,7 @@ versions/<fid>.json      a data file's versions: [{id, at, size, sha256, author,
 
 ## 8. Agents
 
-**William (Oct 18): "We must have an agent strategy."** Agents use the workspace the way people do, by the same rules, through one API. The starting points came from @sagebrush; this section develops them.
+**William (Oct 18): "We must have an agent strategy."** Agents use the workspace the way people do, by the same rules, through one API. The starting points came from the coordinator; this section develops them.
 
 ### 8.1 Principles
 
@@ -740,7 +740,7 @@ The index of step 1 (§2.2) is this API. It is written once (`web/workspace/api.
      - the MCP server listens on 127.0.0.1 and checks the Origin;
      - the open page connects with a single-use code;
      - the page runs only allowlisted verbs, with arguments checked against the schema, under the grant the person gave, credited to the agent. It never evaluates anything it receives.
-   - Driving a page by CDP stays for headless automation only: it would need the person's profile run with a debugging port, which is itself an attack surface. (Proposed by @sagebrush-python, Oct 19.)
+   - Driving a page by CDP stays for headless automation only: it would need the person's profile run with a debugging port, which is itself an attack surface. (Proposed by the python agent, Oct 19.)
    - The wire protocol is `design/workspace-agent-protocol.md`.
    - **With sync,** they talk to the sync service directly (surface 3).
 3. **Anywhere, with sync:** an authenticated agent endpoint on the sync service (§7.3), which relays (design/agent-endpoint.md §4).

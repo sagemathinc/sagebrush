@@ -18,6 +18,7 @@ import { editProblem, type NotebookEdit } from "./notebook-edit";
 import { authorize, grantFolders, grantProblem, newGrantId, norm, GRANT_ID, type Grant, type TrashEntry } from "./agent-grant";
 import { BRANCHES, within } from "./paths";
 import { entryUrl } from "./entry-url";
+import { IMAGE_BYTES_MAX, isRaster } from "./image-store";
 import { MADE_CHANNEL, type TexMade, type TexMayRun, type TexMayRunYes } from "./agent-made-tex";
 
 /** What the hello's result says (the agent's own claims, shown as such). Over a runner (`link`), the agent's
@@ -32,12 +33,11 @@ export type Hello = { protocol: 1; agent: { name: string; client: string; versio
  * the run its numbers belong to); "edit.turn", a notebook.edit that carries the turn it came from (`turn_id`, the
  * agent's server's), applied only while that turn is the chat's running one; "chat.steer", an agent that takes a message
  * into its running turn (Steer, step 3); "egress.turn", a web card (the agent's fetch, the built-in search) that also
- * offers "for this turn", its own action and digest (agent-egress.ts); "chat.resume.tag", an agent that gives a
- * chat.resume's tag back on its chat.replay, so the log mirror reads the agent's log apart from the display (mirror.ts);
+ * offers "for this turn", its own action and digest (agent-egress.ts);
  * "delegate.1", an agent that takes Delegate's tasks.* requests (pair-delegate-plan-r3.3 §2.5; the page's side is
  * tasks-client.ts); "chat.brief", an agent that drafts a Delegate task's brief from a Pair chat (Delegate briefs);
  * "workspace.image", an agent that takes a raster image's read as `{entry, rev, image: {base64}}` (imageOut). */
-export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "chat.resume.tag", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
+export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
 /** The `log` an agent's hello or agent.ready names: its run, as the agent's random hex id; anything else, none. */
 export const logOf = (v: unknown): { instance: string } | undefined => {
   const i = (v as { instance?: unknown } | null)?.instance;
@@ -152,6 +152,8 @@ function entryOut(e: any, origin?: string) {
   if (!e) return null;
   const out: Record<string, unknown> = { path: e.path, kind: e.kind, created: e.created, updated: e.updated };
   for (const k of ["mode", "size", "rev"]) if (e[k] !== undefined) out[k] = e[k];
+  // (a board's copy made without some of its pictures: how many, so the agent knows the copy is incomplete)
+  if (typeof e.picturesLeft === "number" && e.picturesLeft > 0) out.picturesLeft = e.picturesLeft;
   if (e.trashed) out.trashed = { from: e.trashed.from, at: e.trashed.at };
   const u = origin && !e.trashed ? entryUrl(e) : null;
   if (u) out.url = origin + u;
@@ -180,17 +182,9 @@ function contentOut(kind: string, c: unknown, what: string) {
   if (u.length > MAX) throw tooBig(u.length, what);
   try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(u) }; } catch { return { base64: b64(u) }; }
 }
-/** An image as an agent with "workspace.image" may see it: at most this many bytes, so its base64 is at most
- * 5,000,000 characters (the agent's own cap, which it checks again). */
-export const IMAGE_BYTES_MAX = 3_750_000;
-/** Whether `u` starts as a PNG, JPEG, GIF or WebP file does: by its bytes alone, never its name. */
-export function isRaster(u: Uint8Array): boolean {
-  const at = (i: number, s: number[]) => s.every((b, j) => u[i + j] === b);
-  return at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) // PNG
-    || at(0, [0xff, 0xd8, 0xff]) // JPEG
-    || at(0, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || at(0, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) // GIF87a, GIF89a
-    || (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])); // RIFF....WEBP
-}
+// (an image as an agent with "workspace.image" may see it: the rules shared by every place images are kept, at most
+//  IMAGE_BYTES_MAX bytes, so its base64 is at most 5,000,000 characters, the agent's own cap, which it checks again)
+export { IMAGE_BYTES_MAX, isRaster };
 /** A file's contents as bytes, if they are a raster image's; else null (text, a document, other bytes). */
 const imageBytes = (c: unknown): Uint8Array | null => { const u = c instanceof Uint8Array ? c : c instanceof ArrayBuffer ? new Uint8Array(c) : null; return u && isRaster(u) ? u : null; };
 const isImageBytes = (c: unknown) => imageBytes(c) !== null;
@@ -716,7 +710,7 @@ export class AgentPairing {
         if (!verbs?.holdChange) throw new AgentError("invalid", "this page can't check a notebook's branch");
         hold = () => verbs.holdChange!(np);
       }
-      // (with the check of this very grant, for the page to make right before it changes anything: astra's C1)
+      // (with the check of this very grant, for the page to make right before it changes anything: the correctness review's C1)
       const result = await this.opts.notebookEdit!(e, () => this.current(g, verbs), hold, turnId);
       if (!this.current(g, verbs)) return this.fail(id, "invalid", CHANGED_WHILE_RUNNING);
       g!.lastUsed = this.now();

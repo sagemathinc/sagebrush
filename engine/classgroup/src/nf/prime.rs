@@ -68,23 +68,21 @@ fn eval(o: &Order, g: &[u64], pw: &[Vec<BigInt>]) -> Vec<BigInt> {
     out
 }
 
-/// disc(Z[a]) = det(Tr(a^(i+j))).
-fn disc_of_powers(o: &Order, pw: &[Vec<BigInt>]) -> BigInt {
-    let n = o.n;
-    let mut tr = vec![];
-    let mut x = o.one();
-    for _ in 0..2 * n - 1 {
-        tr.push(o.trace(&x));
-        x = o.mul(&x, &pw[1]);
-    }
-    let m: ZMat = (0..n).map(|i| (0..n).map(|j| tr[i + j].clone()).collect()).collect();
-    crate::linalg::det(&m)
-}
+/// Kummer-Dedekind trials before the general route when p < n (p may be a
+/// common index divisor): a few, since the general route is always right.
+const CID_TRIALS: usize = 16;
 
 /// The prime ideals above p, by Kummer-Dedekind; for a common index divisor
 /// (no alpha with p prime to [O : Z[alpha]]: possible only for p < n), by
 /// splitting the algebra O / rad(p) (decompose_general).
-pub fn decompose(o: &Order, dk: &BigInt, p: u64) -> Result<Vec<PrimeIdeal>, String> {
+///
+/// A trial alpha costs its powers mod p and a rank over F_p (the rows of
+/// 1, alpha, ..., alpha^(n-1) in order coordinates have determinant
+/// +-[O : Z[alpha]]), not a determinant over Q; and for p < n, where p may be
+/// a common index divisor and every trial then fails, only CID_TRIALS are
+/// made before the general route (Codex EN14-p3: 200 doomed trials, each
+/// with two rational determinants, before it for (x+7)^24 - 5 at 2).
+pub fn decompose(o: &Order, _dk: &BigInt, p: u64) -> Result<Vec<PrimeIdeal>, String> {
     let n = o.n;
     let bp = BigInt::from(p);
     let theta = {
@@ -93,7 +91,8 @@ pub fn decompose(o: &Order, dk: &BigInt, p: u64) -> Result<Vec<PrimeIdeal>, Stri
     };
     let mut rng = 0x9E37_79B9_7F4A_7C15u64 ^ p;
     let mut alpha = theta;
-    for attempt in 0..200 {
+    let trials = if (p as usize) < n { CID_TRIALS } else { 200 };
+    for attempt in 0..trials {
         if attempt > 0 {
             // a small random element
             alpha = (0..n).map(|_| {
@@ -103,13 +102,18 @@ pub fn decompose(o: &Order, dk: &BigInt, p: u64) -> Result<Vec<PrimeIdeal>, Stri
                 BigInt::from((rng % 7) as i64 - 3)
             }).collect();
         }
-        let pw = powers(o, &alpha);
-        let Some(g) = charpoly(o, &pw) else { continue };
-        // [O : Z[alpha]]^2 = disc(Z[alpha]) / d_K
-        let ind2 = disc_of_powers(o, &pw) / dk;
-        if (&ind2 % &bp).is_zero() {
+        // p prime to [O : Z[alpha]] (so alpha generates K)
+        let mut x = o.one();
+        let mut rows = vec![];
+        for _ in 0..n {
+            rows.push(to_fp(&x, p));
+            x = o.mul_mod(&x, &alpha, &bp);
+        }
+        if echelon(&rows, p).len() < n {
             continue;
         }
+        let pw = powers(o, &alpha);
+        let Some(g) = charpoly(o, &pw) else { continue };
         let fac = sagebrush_poly::factor_mod(&g, p);
         let mut out = vec![];
         for (k, (gi, e)) in fac.iter().enumerate() {
@@ -185,7 +189,15 @@ fn to_fp(x: &[BigInt], p: u64) -> Vec<u64> {
 pub fn decompose_general(o: &Order, p: u64) -> Result<Vec<PrimeIdeal>, String> {
     let n = o.n;
     let bp = BigInt::from(p);
-    let mut todo = vec![o.radical(&bp)];
+    // (the radical's memory reserved first, as Round 2's: A16)
+    let rs = super::mem::scratch(o.radical_bytes(&bp)).map_err(String::from)?;
+    let rad = {
+        let _s = rs.scope();
+        o.radical(&bp)
+    };
+    let _kept = super::mem::scratch(super::mem::zmat(&rad)).map_err(String::from)?;
+    drop(rs);
+    let mut todo = vec![rad];
     let mut found: Vec<(ZMat, u32)> = vec![];
     let mut rng = 0x2545_F491_4F6C_DD1Du64 ^ p;
     while let Some(j) = todo.pop() {
@@ -466,10 +478,48 @@ mod tests {
         ];
         for &(f, p, want) in cases {
             let (o, _) = maximal_order(&poly(f)).unwrap();
-            let dk = o.disc();
+            let dk = o.disc().unwrap();
             let mut got: Vec<(u32, u32)> = decompose(&o, &dk, p).unwrap().iter().map(|q| (q.e, q.f)).collect();
             got.sort();
             assert_eq!(got, want, "{:?} at {}", f, p);
+        }
+    }
+
+    /// (x + a)^n + c, constant term first
+    fn shifted(a: i64, n: u32, c: i64) -> Vec<BigInt> {
+        let mut f = vec![BigInt::one()];
+        for _ in 0..n {
+            let mut g = vec![BigInt::zero(); f.len() + 1];
+            for (i, x) in f.iter().enumerate() {
+                g[i] += x * a;
+                g[i + 1] += x;
+            }
+            f = g;
+        }
+        f[0] += c;
+        f
+    }
+
+    /// Degree 24 at its common index divisor 2 and at primes that are not
+    /// (Codex EN14-p3: (x+7)^24 - 5 at 2 made 200 failing trials, each with
+    /// two determinants over Q, before the general route).  PARI 2.17's
+    /// idealprimedec (Sage 10.10), as sorted (e, f).
+    #[test]
+    fn degree_24_at_a_common_index_divisor() {
+        let cases: &[(u64, &[(u32, u32)])] = &[
+            (2, &[(4, 2), (4, 2), (4, 2)]),
+            (3, &[(3, 4), (3, 4)]),
+            (5, &[(24, 1)]),
+            (7, &[(1, 6), (1, 6), (1, 6), (1, 6)]),
+        ];
+        for f in [shifted(0, 24, -5), shifted(7, 24, -5)] {
+            let (o, _) = maximal_order(&f).unwrap();
+            let dk = o.disc().unwrap();
+            for &(p, want) in cases {
+                let mut got: Vec<(u32, u32)> = decompose(&o, &dk, p).unwrap().iter().map(|q| (q.e, q.f)).collect();
+                got.sort();
+                assert_eq!(got, want, "at {}", p);
+            }
         }
     }
 
@@ -481,7 +531,7 @@ mod tests {
         let polys: &[&[i64]] = &[&[8, -2, 1, 1], &[-5, 0, 0, 0, 1], &[1, 1, 2, -1, 1], &[-2, 0, 0, 0, 0, 1], &[3, 1, 0, 2, 0, 1], &[-1, 3, 0, 0, 0, 0, 1]];
         for f in polys {
             let (o, _) = maximal_order(&poly(f)).unwrap();
-            let dk = o.disc();
+            let dk = o.disc().unwrap();
             let n = o.n;
             for p in [2u64, 3, 5, 7] {
                 let mut all = decompose(&o, &dk, p).unwrap();
@@ -503,7 +553,7 @@ mod tests {
     #[test]
     fn valuations_match_norms() {
         let (o, _) = maximal_order(&poly(&[-5, 0, 0, 0, 1])).unwrap();
-        let dk = o.disc();
+        let dk = o.disc().unwrap();
         for p in [2u64, 3, 5, 7, 11, 29] {
             let ps = decompose(&o, &dk, p).unwrap();
             for x in [vec![1, 1, 0, 0], vec![3, 0, 2, 1], vec![10, -4, 1, 7], vec![2, 0, 0, 0]] {
@@ -526,7 +576,7 @@ mod tests {
         let polys: &[&[i64]] = &[&[-5, 0, 0, 0, 1], &[1, 1, 2, -1, 1], &[-2, 0, 0, 0, 0, 1], &[3, 1, 0, 2, 0, 1], &[8, -2, 1, 1], &[-1, 3, 0, 0, 0, 0, 1]];
         for f in polys {
             let (o, _) = maximal_order(&poly(f)).unwrap();
-            let dk = o.disc();
+            let dk = o.disc().unwrap();
             for p in [2u64, 3, 5, 7, 11, 13] {
                 let a = decompose(&o, &dk, p).unwrap();
                 let b = decompose_general(&o, p).unwrap();

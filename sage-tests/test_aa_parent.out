@@ -1,0 +1,53 @@
+1/x 0.7071067811865475? Algebraic Real Field
+x^-1 0.7071067811865475? Algebraic Real Field
+x^-2 0.500000000000000? Algebraic Real Field
+y^-1 -1/3 Algebraic Real Field
+1/y -1/3 Algebraic Real Field
+2+x 3.414213562373095? Algebraic Real Field
+x+2 3.414213562373095? Algebraic Real Field
+2-x 0.5857864376269049? Algebraic Real Field
+2*x 2.828427124746190? Algebraic Real Field
+QQ(1)/2/x 0.3535533905932738? Algebraic Real Field
+ZZ(3)/x 2.121320343559643? Algebraic Real Field
+int(3)/x 2.121320343559643? Algebraic Real Field
+x/2 0.7071067811865475? Algebraic Real Field
+1/AA(4) 1/4 Algebraic Real Field
+AA(4)^-1 1/4 Algebraic Real Field
+x^(-1/2) 0.8408964152537146? Algebraic Real Field
+AA(4)^(-1/2) 1/2 Algebraic Real Field
+AA(-8)^(-1/3) -1/2 Algebraic Real Field
+1/QQbar(2) 1/2 Algebraic Field
+QQbar(I)^-1 -I Algebraic Field
+~x 0.7071067811865475? Algebraic Real Field
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [3.4142136, 3.4142136, -0.58578644, 0.58578644]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [0.41421356, 0.41421356, 2.4142136, -2.4142136]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [2.0808802, 2.0808802, 0.74754690, -0.74754690]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [6.4142136, 6.4142136, -3.5857864, 3.5857864]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [8.4142136, 8.4142136, -5.5857864, 5.5857864]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [3.4142136, 3.4142136, -0.58578644, 0.58578644]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [3.4142136, 3.4142136, -0.58578644, 0.58578644]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [1.4142136, 1.4142136, 1.4142136, -1.4142136]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [-1.0000000, -1.0000000, -5.0000000, 5.0000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [-4.0000000, -4.0000000, -2.0000000, 2.0000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [-2.3333333, -2.3333333, -3.6666667, 3.6666667]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [2.0000000, 2.0000000, -8.0000000, 8.0000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [4.0000000, 4.0000000, -10.000000, 10.000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [-1.0000000, -1.0000000, -5.0000000, 5.0000000]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [-1.0000000, -1.0000000, -5.0000000, 5.0000000]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [-3.0000000, -3.0000000, -3.0000000, 3.0000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [2.2500000, 2.2500000, -1.7500000, 1.7500000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [-0.75000000, -0.75000000, 1.2500000, -1.2500000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [0.91666667, 0.91666667, -0.41666667, 0.41666667]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [5.2500000, 5.2500000, -4.7500000, 4.7500000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [7.2500000, 7.2500000, -6.7500000, 6.7500000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [2.2500000, 2.2500000, -1.7500000, 1.7500000]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [2.2500000, 2.2500000, -1.7500000, 1.7500000]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [0.25000000, 0.25000000, 0.25000000, -0.25000000]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [3.4422496, 3.4422496, -0.55775043, 0.55775043]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [0.44224957, 0.44224957, 2.4422496, -2.4422496]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [2.1089162, 2.1089162, 0.77558290, -0.77558290]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [6.4422496, 6.4422496, -3.5577504, 3.5577504]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [8.4422496, 8.4422496, -5.5577504, 5.5577504]
+['Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real', 'Algebraic Real'] [3.4422496, 3.4422496, -0.55775043, 0.55775043]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [3.4422496, 3.4422496, -0.55775043, 0.55775043]
+['Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Fiel', 'Algebraic Real', 'Algebraic Real'] [1.4422496, 1.4422496, 1.4422496, -1.4422496]

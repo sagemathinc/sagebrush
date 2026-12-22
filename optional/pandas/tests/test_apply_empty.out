@@ -1,0 +1,44 @@
+== float32-sum
+
+a    0.0
+b    0.0
+dtype: float64
+== float32-sum-axis1
+
+Series([], dtype: float64)
+== float32-dtype
+
+a    float64
+b    float64
+dtype: object
+== float32-len
+
+a    0
+b    0
+dtype: int64
+== float32-max
+
+a   NaN
+b   NaN
+dtype: float64
+== float32-identity.dtypes
+
+a    float32
+b    float32
+dtype: object
+== int64-sum
+
+a    0.0
+dtype: float64
+== no-columns-sum
+
+Series([], dtype: float64)
+== no-columns-sum-axis1
+
+0    0.0
+1    0.0
+dtype: float64
+== nonempty-float32-sum
+
+a    3.0
+dtype: float32

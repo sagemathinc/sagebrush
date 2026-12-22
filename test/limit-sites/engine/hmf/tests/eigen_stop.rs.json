@@ -1,0 +1,6 @@
+{
+ "engine/hmf/tests/eigen_stop.rs :: stop_anywhere_in_an_orbit_eigenspace_then_the_same_cache_works :: let k = (0..orbits.orbits.len()).max_by_key(|&k| orbits.orbits[k].len()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine"
+ }
+}

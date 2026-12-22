@@ -138,6 +138,9 @@ class struct_time(tuple):
     fields' descriptions for details."""
 
     __slots__ = ("_extra",)
+    # (CPython's C struct sequence keeps its extra fields beside the tuple; a Python tuple subclass may not have slots,
+    # so the runtime is told this one emulates the C layout)
+    __sagebrush_native_slots__ = True
     n_sequence_fields = 9
     n_fields = 11
     n_unnamed_fields = 0
@@ -156,13 +159,17 @@ class struct_time(tuple):
         if n > 11:
             raise TypeError("time.struct_time() takes an at most 11-sequence (%d-sequence given)" % n)
         extra = list(seq[9:]) + [None] * (11 - n)
-        if dict:
+        if dict is not None:
+            # (a dict, or a subclass of dict, by its stored entries: its own
+            # __len__, __iter__, __contains__ and __getitem__ are not called,
+            # as CPython's C struct sequence reads it)
+            d = type({})
             names = _EXTRA[n - 9:]
-            if any(k not in names for k in dict):
+            if d.__len__(dict) and any(k not in names for k in d.__iter__(dict)):
                 raise TypeError("time.struct_time() got duplicate or unexpected field name(s)")
             for i, name in enumerate(_EXTRA):
-                if name in dict:
-                    extra[i] = dict[name]
+                if d.__contains__(dict, name):
+                    extra[i] = d.__getitem__(dict, name)
         return cls._make(seq[:9], extra[0], extra[1])
 
     @classmethod
@@ -358,8 +365,10 @@ def _tmarg(t, fn):
         v.append(_cint(x))
     if v[0] < _INT_MIN + 1900:
         raise OverflowError("year out of range")
-    tm = {"year": v[0] - 1900, "mon": v[1] - 1, "mday": v[2], "hour": v[3], "min": v[4], "sec": v[5],
-          "wday": _cmod7(_cwrap(v[6] + 1)), "yday": v[7] - 1, "isdst": v[8], "zone": None, "gmtoff": 0}
+    # (tm_mon and tm_yday are mon - 1 and yday - 1 in a C int, wrapping as
+    # CPython's does: month -2**31 is month 2**31 - 1 to mktime)
+    tm = {"year": v[0] - 1900, "mon": _cwrap(v[1] - 1), "mday": v[2], "hour": v[3], "min": v[4], "sec": v[5],
+          "wday": _cmod7(_cwrap(v[6] + 1)), "yday": _cwrap(v[7] - 1), "isdst": v[8], "zone": None, "gmtoff": 0}
     if type(t) is struct_time:
         zone, gmtoff = t._extra
         if zone is not None:
@@ -515,7 +524,8 @@ def _iso(tm):
     else:
         d = week_days(yday - (366 if _leap(year) else 365), wday)
         if d >= 0:
-            year += 1
+            # (in a C int: the ISO year after 2**31 - 1 is -2**31)
+            year = _cwrap(year + 1)
             days = d
     return year, days // 7 + 1
 
@@ -532,11 +542,12 @@ _SPACE_NUMBERS = set("ekls")  # (padded with spaces unless a flag says otherwise
 
 
 def _strftime(fmt, tm):
-    """glibc's strftime in the C locale: flags _ - 0 ^ # (and +, taken as
-    0), a width, the E and O modifiers, and its conversions, each padded and
-    cased as glibc pads and cases it (checked against CPython 3.14 on glibc
-    2.39, every flag, width and modifier with every letter); a directive it
-    does not know is copied, padded to its width."""
+    """glibc's strftime in the C locale: flags _ - 0 ^ #, a width, the E
+    and O modifiers, and its conversions, each padded and cased as glibc
+    pads and cases it (checked against CPython 3.14 on glibc 2.39, every
+    flag, width and modifier with every letter); a directive it does not
+    know is copied, padded to its width (glibc 2.39 has no + flag: "%+8Y"
+    is copied as "%+8Y")."""
     out = []
     i, n = 0, len(fmt)
     while i < n:
@@ -548,7 +559,7 @@ def _strftime(fmt, tm):
         start = i
         i += 1
         pad, upcase, swapcase = None, False, False
-        while i < n and fmt[i] in "_-0^#+":
+        while i < n and fmt[i] in "_-0^#":
             f = fmt[i]
             if f == "^":
                 upcase = True
@@ -592,7 +603,7 @@ def _fill(s, width, ch):
 def _copied(s, width, pad, upcase):
     # (a directive copied, as glibc's bad_format: upper-cased by ^, padded
     # to its width with zeros for 0, else spaces, "-" too)
-    return _fill(s.upper() if upcase else s, width, "0" if pad in ("0", "+") else " ")
+    return _fill(s.upper() if upcase else s, width, "0" if pad == "0" else " ")
 
 
 def _number(value, digits, pad, width, space=False):
@@ -603,8 +614,11 @@ def _number(value, digits, pad, width, space=False):
     neg = value < 0
     body = str(-value if neg else value)
     sign = "-" if neg else ""
-    style = pad if pad in ("_", "-", "0", "+") else ("_" if space else "0")
-    if style in ("0", "+"):
+    style = pad if pad in ("_", "-", "0") else ("_" if space else "0")
+    if style == "0" and space:
+        # (a 0 flag on %e %k %l %s: zeros before the sign, as glibc: "0-1")
+        return _fill(sign + body, max(digits, width), "0")
+    if style == "0":
         return sign + body.zfill(max(digits, width) - len(sign))
     if style == "-":
         return _fill(sign + body, width, " ")
@@ -621,14 +635,14 @@ def _text(s, width, pad, upcase=False, swapcase=False, swap=None, zone=False):
         s = s.upper()
     if pad == "-" and zone:
         return s
-    return _fill(s, width, "0" if pad in ("0", "+") else " ")
+    return _fill(s, width, "0" if pad == "0" else " ")
 
 
 def _conversion(c, tm, pad, width, upcase, swapcase):
     year = tm["year"] + 1900
     hour12 = tm["hour"] % 12 or 12
     if c == "%":
-        return _fill("%", width, "0" if pad in ("0", "+") else " ")
+        return _fill("%", width, "0" if pad == "0" else " ")
     if c == "a":
         return _text(_WDAY[tm["wday"]], width, pad, upcase, swapcase, "upper")
     if c == "A":
@@ -666,7 +680,8 @@ def _conversion(c, tm, pad, width, upcase, swapcase):
     if c == "z":
         if tm["isdst"] < 0:
             return ""  # (nothing at all, whatever the width)
-        diff = tm["gmtoff"]
+        # (glibc reads tm_gmtoff into a C int here: 2**32 is +0000)
+        diff = _cwrap(tm["gmtoff"])
         sign = "-" if diff < 0 else "+"
         diff = abs(diff) // 60
         hhmm = str(diff // 60 * 100 + diff % 60)
@@ -742,7 +757,7 @@ def sleep(seconds, /):
 Delay execution for a given number of seconds.  The argument may be
 a floating-point number for subsecond precision."""
     # (as CPython 3.14.8's _PyTime_FromSecondsObject: the seconds as int64
-    # nanoseconds, checked before anything waits, then the sign: daybreak2's
+    # nanoseconds, checked before anything waits, then the sign: the hardening review's
     # HARD-DCB-1, a huge request never reaches the host's wait)
     if issubclass(type(seconds), float):
         seconds = float.__float__(seconds)

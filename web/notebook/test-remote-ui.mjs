@@ -178,7 +178,7 @@ export async function runUiTests(check) {
     c((await sha256Hex("abc")) === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "the approvals' hash is SHA-256, hex");
     c(/simulated/.test(SHEET.preview) && /nothing is billed/i.test(SHEET.preview) && SHEET.capNote === "You'll confirm the cap on CoCalc's page; that's the one that counts.", "the Connect sheet says it's simulated, unbilled, and carries the plan's cap note");
   }
-  // 7. the switch: one current attempt; held sheets and binds across switches and newer attempts (astra P1D-A1)
+  // 7. the switch: one current attempt; held sheets and binds across switches and newer attempts (the correctness review P1D-A1)
   {
     const deferred = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
     // A page as index.html's: the notebook shown, the picker, the status line and the kernel installed.
@@ -234,6 +234,28 @@ export async function runUiTests(check) {
       c(r === w.starts[0].r && w.installs.length === 1 && w.installs[0] === r.kernel && w.sw.active() && w.pick === "gpu", "switch: sheet, bind, installed (once), picker on GPU");
       w.leave();
       c(!w.sw.active() && w.closed.includes(r.kernel.tag), "switch: leave() closes the installed kernel");
+    }
+    // 7a'. a notebook the page shares: start gets the page's {path, name} for it (page.sessionOf), else null
+    {
+      const w = world();
+      w.page.sessionOf = (id) => (id === "A" ? { path: "nb/A.ipynb", name: "A" } : null);
+      const done = w.sw.connect("A");
+      await flush();
+      w.sheets[0].resolve({ cap: 10 });
+      await flush();
+      w.starts[0].d.resolve();
+      await done;
+      w.leave();
+      const w2 = world();
+      const done2 = w2.sw.connect("A");
+      await flush();
+      w2.sheets[0].resolve({ cap: 10 });
+      await flush();
+      w2.starts[0].d.resolve();
+      await done2;
+      w2.leave();
+      c(w.starts[0].o.shared?.path === "nb/A.ipynb" && w.starts[0].o.shared?.name === "A" && w2.starts[0].o.shared === null,
+        "switch: start gets the shown notebook's page.sessionOf (or null, with none)");
     }
     // 7b. another notebook opened while the sheet is up: the sheet is settled, nothing binds, the picker is local
     {
@@ -351,7 +373,7 @@ export async function runUiTests(check) {
       closeSheet();
       c((await p2) === null, "sheet: closeSheet settles the open one as cancelled");
     }
-    // 7h2. the pairing sheet (grader's r782 U3, U5): the copy button's accessible name; the Windows note only for Windows
+    // 7h2. the pairing sheet (the test review's r782 U3, U5): the copy button's accessible name; the Windows note only for Windows
     {
       const { pairSheet, closeSheet, PAIR_SHEET } = await import("./remote-ui.js");
       const all = (el) => [el, ...(el.children ?? []).flatMap((x) => (typeof x === "object" ? all(x) : []))];
@@ -403,7 +425,7 @@ export async function runUiTests(check) {
       c(w.acts.at(-1).length === 0 && w.installs.length === 1, "switch: Retry binds the same kernel; the actions go");
     }
     // 7i2. a failure marked noRetry (nothing the person can retry: a broken minimum) offers only Switch to browser, at the
-    // first failure (grader's r782 U9) and after a Retry that failed and came back noRetry (U8)
+    // first failure (the test review's r782 U9) and after a Retry that failed and came back noRetry (U8)
     {
       const w = world();
       const r = await connected(w, "A", { failed: "a broken version setting", noRetry: true });

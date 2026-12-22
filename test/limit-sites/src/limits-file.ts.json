@@ -1,0 +1,27 @@
+{
+ "src/limits-file.ts :: readLimitsFile :: const buf = Buffer.alloc(LIMITS_MAX_BYTES + 1); #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/limits-file.ts :: readLimitsFile :: export function readLimitsFile(path: string): { text: string; name: string } | { error: string } { #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/limits-file.ts :: readLimitsFile :: if (n > LIMITS_MAX_BYTES) return { error: `limits: ${name} is larger than ${LIMITS_MAX_BYTES} bytes` }; #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/limits-file.ts :: readLimitsFile :: return { error: `limits: ${name} is not JSON: it is not UTF-8` }; #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/limits-file.ts :: readLimitsFile :: return { error: `limits: cannot read ${name}: ${WHY[e?.code] ?? oneLine(String(e?.code ?? e?.message ?? e))}` }; #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ }
+}

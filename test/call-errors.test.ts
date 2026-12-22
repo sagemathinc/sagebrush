@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// A compiled function's call errors and its code object's signature fields, as CPython 3.14.10's (sage2's #912
+// A compiled function's call errors and its code object's signature fields, as CPython 3.14.10's (the engine review's #912
 // findings): test/call_errors_cases.py; its .out is CPython 3.14.10's (python3 -I).
 const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");
@@ -31,6 +31,6 @@ test("help()'s signature line is CPython's inspect.signature, *args, keyword-onl
   if (v !== "True") return t.skip("no python3 3.12 or later");
   const f = join(ROOT, "test/help_signature_cases.py");
   const want = execFileSync("python3", ["-I", f, "inspect"], { encoding: "utf8" });
-  assert.equal(want.split("\n").length, 11);
+  assert.equal(want.split("\n").length, 12);
   assert.equal(execFileSync(process.execPath, [CLI, f], { encoding: "utf8" }), want);
 });

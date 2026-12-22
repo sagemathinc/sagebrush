@@ -1,0 +1,332 @@
+{
+ "note": "numpy.linalg.lstsq rows of the B112 grid that NumPy 2.5.1 (OpenBLAS) and Sagebrush decide differently; residuals exact (rational) for each side's float x, each side's rank and residual asserted by test_b112_known.py; the check: Sagebrush's residual <= NumPy's * 1.02 (where residual_check) and |rank - NumPy's rank| <= 1",
+ "tolerance": 0.02,
+ "rows": [
+  {
+   "row": 361,
+   "shape": [
+    5,
+    6
+   ],
+   "a": [
+    [
+     3.0,
+     -6.0,
+     -5.0,
+     7.0,
+     9.0,
+     1.0
+    ],
+    [
+     -1.0,
+     -5.0,
+     -13.0,
+     -4.0,
+     19.0,
+     -13.0
+    ],
+    [
+     -2.0,
+     -7.0,
+     -14.0,
+     -8.0,
+     24.0,
+     -16.0
+    ],
+    [
+     7.0,
+     5.0,
+     3.0,
+     24.0,
+     -22.0,
+     3.0
+    ],
+    [
+     2.0,
+     -2.0,
+     10.0,
+     4.0,
+     -9.0,
+     6.0
+    ]
+   ],
+   "b": [
+    -3.0,
+    4.0,
+    -3.0,
+    2.0,
+    -2.0
+   ],
+   "rcond": -1,
+   "cutoff": 5.940979374688695e-15,
+   "numpy_rank": 4,
+   "numpy_s_last": 2.113424745808649e-15,
+   "numpy_residual": 4.651484427033539,
+   "sagebrush_rank": 5,
+   "sagebrush_s_last": 6.5326555262805855e-15,
+   "sagebrush_residual": 4.699541824409589,
+   "residual_check": true,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order"
+  },
+  {
+   "row": 362,
+   "shape": [
+    5,
+    6
+   ],
+   "a": [
+    [
+     3.0,
+     -6.0,
+     -5.0,
+     7.0,
+     9.0,
+     1.0
+    ],
+    [
+     -1.0,
+     -5.0,
+     -13.0,
+     -4.0,
+     19.0,
+     -13.0
+    ],
+    [
+     -2.0,
+     -7.0,
+     -14.0,
+     -8.0,
+     24.0,
+     -16.0
+    ],
+    [
+     7.0,
+     5.0,
+     3.0,
+     24.0,
+     -22.0,
+     3.0
+    ],
+    [
+     2.0,
+     -2.0,
+     10.0,
+     4.0,
+     -9.0,
+     6.0
+    ]
+   ],
+   "b": [
+    -3.0,
+    4.0,
+    -3.0,
+    2.0,
+    -2.0
+   ],
+   "rcond": 0,
+   "cutoff": 5.940979374688695e-15,
+   "numpy_rank": 4,
+   "numpy_s_last": 2.113424745808649e-15,
+   "numpy_residual": 4.651484427033539,
+   "sagebrush_rank": 5,
+   "sagebrush_s_last": 6.5326555262805855e-15,
+   "sagebrush_residual": 4.699541824409589,
+   "residual_check": true,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order"
+  },
+  {
+   "row": 367,
+   "shape": [
+    5,
+    6
+   ],
+   "a": [
+    [
+     3.0,
+     -6.0,
+     -5.0,
+     7.0,
+     9.0,
+     1.0
+    ],
+    [
+     -1.0,
+     -5.0,
+     -13.0,
+     -4.0,
+     19.0,
+     -13.0
+    ],
+    [
+     -2.0,
+     -7.0,
+     -14.0,
+     -8.0,
+     24.0,
+     -16.0
+    ],
+    [
+     7.0,
+     5.0,
+     3.0,
+     24.0,
+     -22.0,
+     3.0
+    ],
+    [
+     2.0,
+     -2.0,
+     10.0,
+     4.0,
+     -9.0,
+     6.0
+    ]
+   ],
+   "b": [
+    -3.0,
+    4.0,
+    -3.0,
+    2.0,
+    -2.0
+   ],
+   "rcond": 1,
+   "cutoff": 5.940979374688695e-15,
+   "numpy_rank": 4,
+   "numpy_s_last": 2.113424745808649e-15,
+   "numpy_residual": 4.651484427033539,
+   "sagebrush_rank": 5,
+   "sagebrush_s_last": 6.5326555262805855e-15,
+   "sagebrush_residual": 4.699541824409589,
+   "residual_check": true,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order"
+  },
+  {
+   "row": 368,
+   "shape": [
+    5,
+    6
+   ],
+   "a": [
+    [
+     3.0,
+     -6.0,
+     -5.0,
+     7.0,
+     9.0,
+     1.0
+    ],
+    [
+     -1.0,
+     -5.0,
+     -13.0,
+     -4.0,
+     19.0,
+     -13.0
+    ],
+    [
+     -2.0,
+     -7.0,
+     -14.0,
+     -8.0,
+     24.0,
+     -16.0
+    ],
+    [
+     7.0,
+     5.0,
+     3.0,
+     24.0,
+     -22.0,
+     3.0
+    ],
+    [
+     2.0,
+     -2.0,
+     10.0,
+     4.0,
+     -9.0,
+     6.0
+    ]
+   ],
+   "b": [
+    -3.0,
+    4.0,
+    -3.0,
+    2.0,
+    -2.0
+   ],
+   "rcond": 2,
+   "cutoff": 5.940979374688695e-15,
+   "numpy_rank": 4,
+   "numpy_s_last": 2.113424745808649e-15,
+   "numpy_residual": 4.651484427033539,
+   "sagebrush_rank": 5,
+   "sagebrush_s_last": 6.5326555262805855e-15,
+   "sagebrush_residual": 4.699541824409589,
+   "residual_check": true,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order"
+  },
+  {
+   "row": 2090,
+   "shape": [
+    6,
+    2
+   ],
+   "a": [
+    [
+     -4.0,
+     -4.0
+    ],
+    [
+     -2.0,
+     -2.0
+    ],
+    [
+     2.0,
+     2.0
+    ],
+    [
+     6.0,
+     6.0
+    ],
+    [
+     -2.0,
+     -2.0
+    ],
+    [
+     4.0,
+     4.0
+    ]
+   ],
+   "b": [
+    -4.0,
+    -3.0,
+    -3.0,
+    -2.0,
+    0.0,
+    2.0
+   ],
+   "rcond": 0,
+   "cutoff": 1.4043333874306803e-15,
+   "numpy_rank": 1,
+   "numpy_s_last": 7.529898907871222e-16,
+   "numpy_residual": 6.340346993658944,
+   "sagebrush_rank": 2,
+   "sagebrush_s_last": 2.2589696723613665e-15,
+   "sagebrush_residual": 8.602325267042627,
+   "residual_check": false,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order; keeping it makes the residual larger than NumPy's (and than x = 0's): residual check not met",
+   "pinned": {
+    "rank": 2,
+    "direction": [
+     1,
+     -1
+    ],
+    "min_component": 100000000000000.0,
+    "residual": 8.602325267042627,
+    "residual_rtol": 0.01,
+    "note": "Sagebrush keeps the noise direction: asserted by test_b112_known.py under Sagebrush (rank 2, |x . [1, -1]/sqrt(2)| > 1e14, exact residual within 1% of 8.60); NumPy's recorded rank and residual asserted under NumPy. Any change: re-review this KNOWN row"
+   }
+  }
+ ]
+}

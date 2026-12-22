@@ -8,7 +8,7 @@ import { join } from "node:path";
 // np.linalg.cholesky on engine/nd's blocked Cholesky (CHOL-1 step 2, src/runtime/nd.ts): where the module runs,
 // the public call gives the module's bits (engine/nd/src/chol.rs POTRF_FNV, the no-FMA family: Wasm SIMD128);
 // where it can't (SAGEBRUSH_NO_WASM here), the TypeScript loop runs. Either path is chosen once, at the first call,
-// and kept for the session (@sagebrush's ruling R1), and np.linalg._kernels() says which, and why. Both paths
+// and kept for the session (the coordinator's ruling R1), and np.linalg._kernels() says which, and why. Both paths
 // meet the oracle and give NumPy's errors, shapes and upper=True.
 const CLI = join(__dirname, "..", "src", "cli.js");
 const POTRF_FNV = 0x3c1e8bf25e29f991n;
@@ -148,6 +148,26 @@ test("both paths: NumPy's error for a matrix that isn't positive definite, empty
   for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
     const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
     assert.deepEqual(out.trim().split("\n"), want, JSON.stringify(env));
+  }
+});
+
+// Audit B157 #4: I_n with its leading block [[1, +Inf], [+Inf, +Inf]] has no NaN, but the factorization makes one
+// (Inf - Inf * Inf at the second pivot). NumPy's rule (OpenBLAS potrf) passes a NaN pivot: L[1, 0] = +Inf, L[1, 1] =
+// NaN and the n(n-1)/2 NaNs below, NumPy 2.5.1's factor. engine/nd refuses the NaN pivot, as LAPACK's dpotrf does, and
+// the loader hands such a matrix to the loop (it raised LinAlgError from n = 48 on), the same factor on both paths.
+test("audit B157: a NaN pivot made from an Inf is NumPy's factor on engine/nd too, not an error", () => {
+  const code = [
+    "import numpy as np",
+    "for n in (2, 47, 48, 65, 129):",
+    "    a = np.eye(n); a[1, 0] = a[0, 1] = np.inf; a[1, 1] = np.inf",
+    "    L = np.linalg.cholesky(a)",
+    "    print(n, L[0, 0], L[1, 0], bool(np.isnan(L[1, 1])), int(np.isnan(L).sum()), int(np.isinf(L).sum()))",
+    "print(np.linalg._kernels()['cholesky']['path'])",
+  ].join("\n");
+  const want = [2, 47, 48, 65, 129].map((n) => `${n} 1.0 inf True ${(n * (n - 1)) / 2} 1`);
+  for (const [env, path] of [[{}, "engine/nd"], [{ SAGEBRUSH_NO_WASM: "1" }, "typescript"]] as const) {
+    const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } }).trim().split("\n");
+    assert.deepEqual(out, [...want, path], JSON.stringify(env));
   }
 });
 

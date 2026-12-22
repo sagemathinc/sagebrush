@@ -75,6 +75,9 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .page .p { margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto; }
 .tex-page .page .p.ni, .tex-page .page .ni { text-indent: 0; }
 .tex-page .page .ch { display: block; }
+.page.tex-preview { position: relative; contain: paint; overflow-x: auto; }
+html.tex-print .page.tex-preview { contain: none; overflow: visible; }
+@media print { .page.tex-preview { contain: none; overflow: visible; } }
 .tex-page .page .ch + .ch > .p { margin-top: .35em; }
 .tex-page .page h1, .tex-page .page h2, .tex-page .page h3, .tex-page .page h4 { font-weight: 700; line-height: 1.2; margin: 1.4em 0 .6em; }
 .tex-page .page h1.chapter { font-size: 1.9em; margin-top: 2.2em; }
@@ -140,6 +143,12 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .minipage { display: inline-block; vertical-align: middle; }
 .tex-page .minipage.va-t { vertical-align: top; }
 .tex-page .minipage.va-b { vertical-align: bottom; }
+.tex-page .bcols { white-space: nowrap; margin: .3em 0; }
+.tex-page .bcols > .minipage { white-space: normal; }
+.tex-page .bcols > .col-t { vertical-align: baseline; baseline-source: first; }
+.tex-page .bcols > .col-b { vertical-align: baseline; baseline-source: last; }
+.tex-page .bcols > .col-T { vertical-align: top; }
+.tex-page .bcols > .col-c { vertical-align: middle; }
 .tex-page .minipage .p { text-indent: 0; }
 .tex-page ul.list, .tex-page ol.list { list-style: none; margin: .5em 0; padding-left: 2.2em; }
 .tex-page ul.list li, .tex-page ol.list li { position: relative; margin: .2em 0; }
@@ -256,6 +265,29 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .slide-head .cur, .tex-page .slide-side .cur { opacity: 1; font-weight: bold; }
 .tex-page .slide.sbar { padding-left: 21%; }
 .tex-page .slide > .slide-side { position: absolute; inset: 0 auto 0 0; width: 20%; box-sizing: border-box; padding: .5em .4em; background: #e6e6f2; color: #2d2da0; font-size: calc(var(--sfs) * .6cqw); }
+.tex-page .slide.th-metro { background: #fafafa; color: #23373b; }
+.tex-page .th-metro > .slide-title { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: 2.5em; padding: .2em 1em; font-size: calc(var(--sfs) * 1.1cqw); font-weight: bold; background: #23373b; color: #fafafa; }
+.tex-page .slide > .mprog { flex-shrink: 0; height: .15cqw; }
+.tex-page .mprog > div { height: 100%; }
+.tex-page .slide > .mfoot { position: absolute; right: 1.9cqw; bottom: 2.2cqw; font-size: calc(var(--sfs) * .75cqw); }
+.tex-page .th-metro .alert { color: #eb811b; }
+.tex-page .th-metro .lbl { font-family: Arial, "Helvetica Neue", sans-serif; }
+.tex-page .th-metro .bblock { box-shadow: none; border-radius: 0; }
+.tex-page .th-metro .bblock-title, .tex-page .th-metro .bblock-body { background: none; color: inherit; padding: 0; }
+.tex-page .th-metro .bblock-title { font-weight: bold; }
+.tex-page .th-metro .bblock.alertblock .bblock-title { background: none; color: #eb811b; }
+.tex-page .th-metro .bblock.exampleblock .bblock-title { background: none; color: #14b03d; }
+.tex-page .slide.th-metro.mstand { background: #23373b; color: #fafafa; }
+.tex-page .mstand .slide-body { align-items: center; text-align: center; }
+.tex-page .mstand .slide-body .p { text-align: center; }
+.tex-page .th-metro.titlesl .slide-body { padding: 0 6.25cqw; }
+.tex-page .th-metro .titleblock { text-align: left; }
+.tex-page .th-metro .titleblock .title { color: inherit; font-weight: bold; font-size: 1.44em; }
+.tex-page .th-metro .titleblock .subtitle { margin-top: .9em; }
+.tex-page .th-metro .titleblock .auth { margin: 0; }
+.tex-page .th-metro .titleblock .mrule { height: .15cqw; margin: 1.9em 0 2.2em; }
+.tex-page .th-metro .titleblock .author, .tex-page .th-metro .titleblock .date { font-size: .8em; margin-top: .5em; }
+.tex-page .slide .titleblock .subtitle { font-size: .9em; }
 </style>
 <style>
 body { margin: 0; background: #eef0f2; }
@@ -274,9 +306,9 @@ body { margin: 0; background: #eef0f2; }
 <body><div class="tex-page sb-standalone"><div class="page tex-preview">
 <div class="center"><div class="p al-c"><span class="b sz-LARGE">Ada Example</span><br><span class="vsp" style="height:4.00pt"></span> Mathematician  • ada@example.org  • <a class="url" href="https://example.org" target="_blank" rel="noopener noreferrer">https://example.org</a></div></div>
 <h2 id="sec-1">Education</h2>
-<div class="p ni"><table class="tabular"><tbody><tr><td class="al-l" style="width:85.36pt;">2020–2025</td><td class="al-l">Ph.D. in Mathematics, Example University</td></tr><tr><td class="al-l" style="width:85.36pt;">2016–2020</td><td class="al-l">B.Sc. in Mathematics and Physics, Sample College</td></tr></tbody></table></div>
+<div class="p ni"><table class="tabular"><tbody><tr><td class="tsep" style="padding:0;"></td><td class="al-l" style="width:85.36pt;padding-left:0;">2020–2025</td><td class="al-l" style="padding-right:0;">Ph.D. in Mathematics, Example College</td><td class="tsep" style="padding:0;"></td></tr><tr><td class="tsep" style="padding:0;"></td><td class="al-l" style="width:85.36pt;padding-left:0;">2016–2020</td><td class="al-l" style="padding-right:0;">B.Sc. in Mathematics and Physics, Sample College</td><td class="tsep" style="padding:0;"></td></tr></tbody></table></div>
 <h2 id="sec-2">Experience</h2>
-<div class="p ni"><table class="tabular"><tbody><tr><td class="al-l" style="width:85.36pt;">2025–</td><td class="al-l">Postdoctoral fellow, Institute of Examples</td></tr><tr><td class="al-l" style="width:85.36pt;">2022–2024</td><td class="al-l">Teaching assistant: Linear Algebra, Number Theory</td></tr></tbody></table></div>
+<div class="p ni"><table class="tabular"><tbody><tr><td class="tsep" style="padding:0;"></td><td class="al-l" style="width:85.36pt;padding-left:0;">2025–</td><td class="al-l" style="padding-right:0;">Postdoctoral fellow, Institute of Examples</td><td class="tsep" style="padding:0;"></td></tr><tr><td class="tsep" style="padding:0;"></td><td class="al-l" style="width:85.36pt;padding-left:0;">2022–2024</td><td class="al-l" style="padding-right:0;">Teaching assistant: Linear Algebra, Number Theory</td><td class="tsep" style="padding:0;"></td></tr></tbody></table></div>
 <h2 id="sec-3">Publications</h2>
 <ol class="list enum d1"><li id="it-4"><span class="lbl">1.</span><div class="p ni">A. Example, <span class="it">On sums of two squares</span>, Journal of Examples <span class="b">12</span> (2024), 1–20.</div></li><li id="it-5"><span class="lbl">2.</span><div class="p">A. Example and B. Sample, <span class="it">Modular forms in practice</span>, preprint (2025).</div></li></ol>
 <h2 id="sec-6">Skills</h2>

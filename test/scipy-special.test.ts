@@ -71,7 +71,7 @@ for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambd
 });
 
 test("scipy.special: a call's total variable work beyond the bound is refused before any element", () => {
-  // (daybreak3's R5 ruling: 10**6 terms over the whole broadcast, admitted
+  // (the hardening review's R5 ruling: 10**6 terms over the whole broadcast, admitted
   // before any element begins, non-finite entries charging nothing but
   // never letting a finite one through; _work_started counts the elements begun, and
   // each refusal must leave it unchanged and come within 0.5 s)
@@ -127,6 +127,23 @@ print(json.dumps([float(sc.y1(x)) for x in ${JSON.stringify(want.map((w) => w[0]
   want.forEach(([x, v], i) => assert.ok(Math.abs(got[i] - v) <= 2e-15 * Math.abs(v), `y1(${x}) = ${got[i]}, mpmath ${v}`));
 });
 
+test("scipy.special.rgamma where Gamma overflows but 1/Gamma is a subnormal: mpmath's value, not SciPy's 0", () => {
+  // (1/mpmath.gamma(x) of the binary64 argument at 120 digits, rounded once; SciPy 1.18 returns 0 at 171.7 because
+  // its Gamma overflows first; past the subnormal range both give 0)
+  const want: [number, number][] = [
+    [171.7, 3.77039886193425e-309],
+    [171.6, 6.30558010362612e-309],
+  ];
+  const got = JSON.parse(py(`
+import json
+import scipy.special as sc
+print(json.dumps([float(sc.rgamma(x)) for x in ${JSON.stringify(want.map((w) => w[0]))}]))
+`));
+  // (subnormal results, one rounding of the exact product: mpmath's correctly rounded subnormal exactly)
+  want.forEach(([x, v], i) => assert.equal(got[i], v, `rgamma(${x}) = ${got[i]}, mpmath ${v}`));
+  assert.equal(JSON.parse(py("import scipy.special as sc; print(float(sc.rgamma(180.0)))")), 0);
+});
+
 test("scipy.special: a submodule of scipy, listed by dir()", () => {
   assert.equal(py(`
 import scipy
@@ -167,3 +184,170 @@ print([float(sc.gammaincinv(M, y)) == M for y in (1e-300, 0.1, 0.5, 0.9, 1 - 1e-
   assert.equal(out.trim(), "[True, True, True, True, True] [True, True, True, True] [True, True, True]");
 });
 
+
+test("scipy.special.lpmv with an order below minus the degree: the Ferrers function, not 0 (SciPy 1.18 gives nan); the exact values, correctly rounded", () => {
+  // (DLMF 14.3.1's terminating series, exact in rationals and rounded once: P_0^(-1)(x) = sqrt((1 - x)/(1 + x)),
+  // so 1 at 0 and 1/sqrt(3) at 1/2; 0 at x = 1, inf at x = -1; an order above the degree stays 0.  The values, each
+  // correctly rounded:
+  // the series in CPython's fractions, its square root to 400 bits)
+  const out = py(`
+import scipy.special as sc
+rows = [(-1, 0, 0.0), (-1, 0, 0.5), (-2, 1, 0.3), (-5, 2, -0.7), (-4, 3, 0.99), (-3, 0, 0.25), (-6, 5, 1.0),
+        (-7, 4, -0.2), (-7, 6, 0.9999), (-3, 2, -0.999), (-2, 0, -1.0), (3, 2, 0.5)]
+print([repr(float(sc.lpmv(m, n, x))) for m, n, x in rows])
+`);
+  assert.equal(out.trim(), "['1.0', '0.5773502691896257', '0.20641025641025643', '0.2270442096800248', '1.0395885715969193e-06', " +
+    "'0.07745966692414834', '0.0', '0.0001439274046104499', '1.7535836096361842e-19', '1491.8307163043066', 'inf', '0.0']");
+});
+
+test("scipy.special.poch: an integer order is the exact product, correctly rounded, even past the largest double on the way (SciPy 1.18 overflows to -inf); infinite arguments return; lpmv's square root correctly rounded", () => {
+  // (the exact products in Python's integers, rounded once, over a in -40..40 and m in 1..60 and the 172 factors
+  // past 1e308; infinite and NaN arguments return at once with SciPy's (Cephes's) values (poch(1, inf) and
+  // poch(inf, 1e300) never returned at one head); and lpmv(-1, 0, x) = sqrt((1 - x)/(1 + x)) correctly rounded where a 70-bit root rounded once was 1 ulp
+  // off)
+  const t0 = Date.now();
+  const out = py(`
+import json, math
+from fractions import Fraction
+from scipy.special import poch, lpmv
+bad = []
+for a in range(-40, 41):
+    for m in range(1, 61):
+        p = math.prod(a + i for i in range(m))
+        if float(poch(float(a), float(m))) != float(p):
+            bad.append((a, m))
+for a in (-0.01, -0.001, -0.1, -0.2, -0.3):
+    p = math.prod(Fraction(a) + i for i in range(172))
+    if float(poch(a, 172.0)) != float(p):
+        bad.append((a, 172))
+print(json.dumps(bad))
+inf, nan = float("inf"), float("nan")
+print(float(poch(1.0, inf)), float(poch(inf, 1e300)), float(poch(1e300, 1e300)), float(poch(-200.0, 171.0)),
+      float(poch(inf, 1.0)), float(poch(-inf, 2.0)), float(poch(nan, 1.0)), float(poch(1.0, nan)), float(poch(1.0, -inf)))
+print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
+`).trim().split("\n");
+  assert.deepEqual(JSON.parse(out[0]), []);
+  assert.equal(out[1], "inf nan inf -inf inf nan nan nan nan");
+  assert.equal(out[2], "0x1.fb27da0bc0c5fp-2");
+  assert.ok(Date.now() - t0 < 60000);
+});
+
+test("scipy.special.expit and logit: SciPy's NaN signs (x86-64), expit's flipped from x's and logit's at +-inf negative", () => {
+  // (xsf's expit, 1 / (1 + exp(-x)), carries -x's NaN through; its logit's inf / -inf at +-inf is x86's default NaN, sign
+  // bit set; signbit reads the result's bits, where tolist may lose a NaN's sign, #5545)
+  const out = py(`
+import numpy as np
+from scipy.special import expit, logit
+nan, inf = float("nan"), float("inf")
+print(np.signbit(expit(np.array([nan, -nan, 0.0]))).tolist(), bool(np.signbit(expit(nan))), bool(np.signbit(expit(-nan))))
+print(np.signbit(logit(np.array([inf, -inf, nan, 0.5]))).tolist(), bool(np.signbit(logit(inf))), bool(np.signbit(logit(-inf))))
+print(expit(np.array([0.0, 1.0])).tolist(), logit(np.array([0.25, 1.0])).tolist())
+`);
+  assert.equal(out, [
+    "[True, False, False] True False",
+    "[True, True, False, False] True True",
+    "[0.5, 0.7310585786300049] [-1.0986122886681098, inf]",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.special.expit of a NaN: x's payload, sign bit flipped and quiet bit set, in any call order (SciPy, x86-64)", () => {
+  // (xsf's exp(-x) carries -x's NaN through, quieted: a signaling NaN comes back quiet with its payload; scalar calls
+  // first, as a NaN carried as a JavaScript number may lose its sign or payload)
+  const out = py(`
+import struct
+import numpy as np
+from scipy.special import expit
+h = lambda v: struct.pack(">d", float(v)).hex()
+d = lambda s: struct.unpack(">d", bytes.fromhex(s))[0]
+n = float("nan")
+print([h(expit(x)) for x in [n, -n, n, -n]])
+xs = ["fff0000000001234", "7ff0000000001234", "fff8000000001234", "7ff8000000001234"]
+print([h(expit(d(s))) for s in xs])
+print(expit(np.array([d(s) for s in xs])).tobytes().hex())
+print(expit(np.array([n, -n, 0.0], dtype=np.float32)).tobytes().hex())
+`);
+  assert.equal(out, [
+    "['fff8000000000000', '7ff8000000000000', 'fff8000000000000', '7ff8000000000000']",
+    "['7ff8000000001234', 'fff8000000001234', '7ff8000000001234', 'fff8000000001234']",
+    "341200000000f87f341200000000f8ff341200000000f87f341200000000f8ff",
+    "0000c0ff0000c07f0000003f",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.special.expit with NaNs: a writeable result, in time linear in the NaNs", () => {
+  // (the NaN results are written from the input's bytes: the array is a copy, not frombuffer's read-only view, and
+  // the bytes are joined once, not copied per NaN)
+  const out = py(`
+import time
+import numpy as np
+from scipy.special import expit
+r = expit(np.array([float("nan"), 0.0]))
+r[0] = 1.0
+print(r.flags.writeable, r.tolist())
+t = time.time()
+y = expit(np.full(100000, float("nan")))
+print(y.shape, bool(np.isnan(y).all()), bool(np.signbit(y).all()), time.time() - t < 5)
+`);
+  assert.equal(out, "True [1.0, 0.5]\n(100000,) True True True\n");
+});
+
+test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
+  // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
+  const out = py(`
+import math
+import numpy as np
+from scipy.special import expit
+t = [-709.79, -710.0, -720.0, -740.0, -745.0, -745.13, -745.14, -1000.0]
+print([bool(expit(x) == math.exp(x)) for x in t], expit(np.array(t)).tolist()[:2], bool(expit(-745.0) > 0))
+`);
+  assert.equal(out, "[True, True, True, True, True, True, True, True] [5.522296106702186e-309, 4.47628622567513e-309] True\n");
+});
+
+test("scipy.special: unsupported loops, keywords and recurrence work are refused by name", () => {
+  const out = py(`
+import numpy as np
+import scipy.special as sc
+
+def refused(name, *args, **kw):
+    try:
+        getattr(sc, name)(*args, **kw)
+    except NotImplementedError as e:
+        assert "scipy.special." + name in str(e), str(e)
+        return
+    raise AssertionError(name)
+
+for name in ("airy", "airye", "fresnel"):
+    refused(name, 1+2j)
+    refused(name, 1., out=None)
+for name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2"):
+    refused(name, [4, 4.5, 5], 1+2j)
+for name in ("eval_chebyt", "eval_laguerre"):
+    refused(name, 2, 1j)
+    refused(name, 2.5, 1.)
+refused("eval_jacobi", 2, .5, .5, 1j)
+refused("eval_jacobi", 2, -1, 1, .25)
+refused("assoc_legendre_p", 2, 1, 1j)
+refused("legendre_p", [1, 2], [0., .5, 1.])
+refused("assoc_legendre_p", [1, 2], 1, [0., .5, 1.])
+refused("sph_harm_y", [1, 2], 1, [0., .5, 1.], 0.)
+refused("assoc_legendre_p", 2, 1, .25, branch_cut=3)
+refused("sph_harm_y", 2, 1, 1., .5, diff_n=1)
+refused("spherical_jn", 3, 2j)
+refused("spherical_jn", 0, 1e-10+1e-10j)
+refused("spherical_yn", 0, 1e-10j, True)
+refused("hankel1", 100, 1.)
+refused("hankel2", 100, 1.)
+refused("spherical_yn", 1, np.float32(.2))
+refused("struve", 0, 100.)
+refused("expn", 2**32, 1.)
+refused("ellipj", 1, .5, None)
+refused("eval_chebyt", [1, 10**9], 1.)
+refused("jn_zeros", 1, 10**9)
+refused("roots_legendre", 10**9)
+refused("roots_hermite", 10**9)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
+});

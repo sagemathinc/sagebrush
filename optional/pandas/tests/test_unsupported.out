@@ -57,13 +57,19 @@
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy
-!! NotImplementedError: pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
 == c3.series-object-values
-!! NotImplementedError: pandas.Series.values of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
+== c3.frame-object-decimal-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
+== c3.frame-object-complex-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-to_numpy
-!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([[1, 'x'],
+       [2, 'y']], dtype=object)
 == c3.frame-str-values
-!! NotImplementedError: pandas.DataFrame.values of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([[1, 'x'],
+       [2, 'y']], dtype=object)
 == c3.frame-numeric-to_numpy-object
 !! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.frame-int-bool-to_numpy
@@ -78,12 +84,48 @@
 !! NotImplementedError: pandas: dtype='Int64' is not in Sagebrush's pandas 0.x subset
 == value.int-beyond-int64
 !! NotImplementedError: pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset
+== value.int-beyond-int64-complex
+!! NotImplementedError: pandas: an integer outside int64 (9223372036854775809) is not in Sagebrush's pandas 0.x subset
 == value.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == value.sum-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == frame.ragged-rows
 !! NotImplementedError: pandas.DataFrame of rows of different lengths (deprecated in pandas 3) is not in Sagebrush's pandas 0.x subset
+== value.complex-assign
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-assign-list
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-assign-array
+!! NotImplementedError: pandas: an array of dtype complex128 is not in Sagebrush's pandas 0.x subset
+== value.complex-with-missing
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex64
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-rows
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-nested-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-assign
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-series
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-frame-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-apply
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-frame-apply
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == name.pd.NA
 !! NotImplementedError: pandas.NA is not in Sagebrush's pandas 0.x subset
 == name.pd.merge
@@ -100,10 +142,6 @@
 !! NotImplementedError: pandas.DataFrame.pivot is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.merge
 !! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.cov
-!! NotImplementedError: pandas.DataFrame.cov is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.rank
-!! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.query
 !! NotImplementedError: pandas.DataFrame.query is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.pivot_table
@@ -124,12 +162,10 @@
 !! NotImplementedError: pandas.Series.str is not in Sagebrush's pandas 0.x subset
 == name.Series.rolling
 !! NotImplementedError: pandas.Series.rolling is not in Sagebrush's pandas 0.x subset
-== name.Series.cumsum
-!! NotImplementedError: pandas.Series.cumsum is not in Sagebrush's pandas 0.x subset
+== name.Series.cummax
+!! NotImplementedError: pandas.Series.cummax is not in Sagebrush's pandas 0.x subset
 == name.Series.mode
 !! NotImplementedError: pandas.Series.mode is not in Sagebrush's pandas 0.x subset
-== name.Series.rank
-!! NotImplementedError: pandas.Series.rank is not in Sagebrush's pandas 0.x subset
 == name.Series.map
 !! NotImplementedError: pandas.Series.map is not in Sagebrush's pandas 0.x subset
 == name.Series.nlargest
@@ -143,9 +179,25 @@
 == name.Index.sort_values
 !! NotImplementedError: pandas.Index.sort_values is not in Sagebrush's pandas 0.x subset
 == name.pd.unknown-is-AttributeError
-!! AttributeError: module 'pandas' has no attribute 'no_such_name'
+!! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
-!! AttributeError: 'DataFrame' object has no attribute 'no_such_name'
+!! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
+== name.DataFrame.column-where
+!! NotImplementedError: pandas.DataFrame.where is not in Sagebrush's pandas 0.x subset
+== name.DataFrame.column-mask
+!! NotImplementedError: pandas.DataFrame.mask is not in Sagebrush's pandas 0.x subset
+== clip.inplace
+!! NotImplementedError: pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset
+== clip.bool-column
+!! NotImplementedError: pandas.Series.clip of a bool column is not in Sagebrush's pandas 0.x subset
+== clip.str-column
+!! NotImplementedError: pandas.DataFrame.clip of a str column is not in Sagebrush's pandas 0.x subset
+== clip.bool-bound
+!! NotImplementedError: pandas.Series.clip with a bool bound is not in Sagebrush's pandas 0.x subset
+== clip.frame-other-labels
+!! NotImplementedError: pandas.DataFrame.clip with a DataFrame bound of other labels is not in Sagebrush's pandas 0.x subset
+== clip.bool-2d-bound
+!! NotImplementedError: pandas.DataFrame.clip with a bound of bool values is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64
@@ -158,8 +210,6 @@
 !! NotImplementedError: pandas: astype of float values beyond uint8's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == d1.astype-errors
 !! NotImplementedError: pandas.Series.astype(errors=, a dict) is not in Sagebrush's pandas 0.x subset
-== d1.small-int-from-values
-!! NotImplementedError: pandas: dtype uint8 from values is not in Sagebrush's pandas 0.x subset (astype gives one)
 == d1.small-int-setitem
 !! NotImplementedError: pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset
 == d1.sort_values-key
@@ -173,7 +223,8 @@
 == d1.unique-str-missing
 !! NotImplementedError: pandas.Series.unique() of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == d1.frame-to_numpy-str-missing
-!! NotImplementedError: pandas.DataFrame.to_numpy() of str columns with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([['a'],
+       [nan]], dtype=object)
 == d1.rename-level
 !! NotImplementedError: pandas.DataFrame.rename(level=) is not in Sagebrush's pandas 0.x subset
 == d1.reset_index-level
@@ -210,16 +261,8 @@
 !! NotImplementedError: pandas.Series.memory_usage(deep=True) of str or object data (the sizes of its Python objects) is not in Sagebrush's pandas 0.x subset
 == reshape.info-deep-str
 !! NotImplementedError: pandas.DataFrame.info(memory_usage='deep') of str or object data (the sizes of its Python objects) is not in Sagebrush's pandas 0.x subset
-== reshape.to_numpy-nan-to-int
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of missing values to an integer dtype (numpy's cast of NaN; give na_value=) is not in Sagebrush's pandas 0.x subset
-== reshape.frame-to_numpy-nan-to-int
-!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN with numpy before na_value applies) is not in Sagebrush's pandas 0.x subset
-== reshape.frame-to_numpy-str-to-float
-!! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
-== reshape.to_numpy-str-to-float
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-datetime-to-int
-!! NotImplementedError: pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.Series.to_numpy(dtype=) of datetime columns to a numeric dtype (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-kwargs
 !! NotImplementedError: pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset
 == stats.describe-datetime
@@ -228,18 +271,16 @@
 !! NotImplementedError: pandas.Series.describe of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.describe-include-unknown
 !! NotImplementedError: pandas.DataFrame.describe(include=, exclude=) with 'timedelta' is not in Sagebrush's pandas 0.x subset
-== stats.corr-spearman
-!! NotImplementedError: pandas.DataFrame.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
-== stats.corr-kendall
-!! NotImplementedError: pandas.DataFrame.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-spearman
 !! NotImplementedError: pandas.Series.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
+== stats.series-corr-kendall
+!! NotImplementedError: pandas.Series.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.corr-datetime
 !! NotImplementedError: pandas.DataFrame.corr of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-frame
 !! NotImplementedError: pandas.Series.corr of a DataFrame is not in Sagebrush's pandas 0.x subset
-== stats.series-corr-repeated-labels
-!! NotImplementedError: pandas.Series.corr of Series with repeated labels is not in Sagebrush's pandas 0.x subset
+== stats.series-cov-missing-labels
+!! NotImplementedError: pandas.Series.cov aligning labels None, NaN and NaT of different kinds is not in Sagebrush's pandas 0.x subset
 == groupby.several-keys
 !! NotImplementedError: pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == groupby.frame-agg-list
@@ -281,13 +322,11 @@
 == reach.any-datetime
 !! NotImplementedError: pandas.Series.any of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == reach.frame-any-axis1
-!! NotImplementedError: pandas.DataFrame.any(axis=, **kwargs) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.any(axis=1) is not in Sagebrush's pandas 0.x subset
 == reach.series-all-bool-only
-!! NotImplementedError: pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.Series.all(axis=, bool_only=) is not in Sagebrush's pandas 0.x subset
 == reach.take-kwargs
 !! NotImplementedError: pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset
-== arith.repeated-labels
-!! NotImplementedError: pandas.Series.add of Series with other, repeated labels is not in Sagebrush's pandas 0.x subset
 == arith.with-frame
 !! NotImplementedError: pandas.DataFrame.radd with a Series whose labels aren't the frame's columns (pandas' added all-missing columns) is not in Sagebrush's pandas 0.x subset
 == arith.datetime
@@ -296,18 +335,27 @@
 !! NotImplementedError: pandas.Series.add(level=, axis=) is not in Sagebrush's pandas 0.x subset
 == arith.matmul
 !! NotImplementedError: pandas.Series.__matmul__ (a dot product) is not in Sagebrush's pandas 0.x subset
-== arith.object-add
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-radd
-!! NotImplementedError: pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-str
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-nan
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.with-object-series
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+== arith.object-numpy-zero-divisor
+!! NotImplementedError: pandas.Series.floordiv of object values with a numpy number and a zero divisor is not in Sagebrush's pandas 0.x subset
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-unsorted
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.repeated-str-empty
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str-frames
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-str-frame-series
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
+== arith.repeated-str-frame-empty-series
+!! ValueError: cannot reindex on an axis with duplicate labels
+== arith.empty-repeated-str-zero-columns
+
+Empty DataFrame
+Columns: []
+Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 == compare.repeated-columns
 !! NotImplementedError: pandas.DataFrame.eq of a frame with repeated column labels is not in Sagebrush's pandas 0.x subset
 == category.sort_values
@@ -326,6 +374,12 @@
 !! NotImplementedError: pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset
 == category.describe
 !! NotImplementedError: pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset
+== category.rank
+!! NotImplementedError: pandas: Series.rank of a category column is not in Sagebrush's pandas 0.x subset
+== category.frame-rank
+!! NotImplementedError: pandas: DataFrame.rank of a category column is not in Sagebrush's pandas 0.x subset
+== category.groupby-rank
+!! NotImplementedError: pandas: DataFrameGroupBy.rank of a category column is not in Sagebrush's pandas 0.x subset
 == category.order-comparison-ordered
 !! NotImplementedError: pandas: an order comparison of an ordered category column is not in Sagebrush's pandas 0.x subset
 == category.cat-method
@@ -344,6 +398,18 @@
 !! NotImplementedError: pandas: an Index of category dtype (CategoricalIndex) is not in Sagebrush's pandas 0.x subset
 == category.compare-categorical
 !! NotImplementedError: pandas.Series comparison with a Categorical is not in Sagebrush's pandas 0.x subset
+== category.enlarge
+!! NotImplementedError: pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-numpy-uint64
+!! NotImplementedError: pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-nat
+!! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-empty
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
+== enlarge.cell-list-unchanged
+((0, 1), [], [])
+== enlarge.cell-tuple-object
+!! NotImplementedError: pandas.DataFrame.loc[new_label, column] = a list-like value (pandas stores it in one cell) is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse
 !! NotImplementedError: pandas.get_dummies(sparse=True) is not in Sagebrush's pandas 0.x subset
 == get_dummies.series-list-prefix
@@ -376,14 +442,38 @@
 !! NotImplementedError: pandas.DataFrame.add with a 3-dimensional array is not in Sagebrush's pandas 0.x subset
 == frame-arith.matmul
 !! NotImplementedError: pandas.DataFrame.__matmul__ (a matrix product) is not in Sagebrush's pandas 0.x subset
-== frame-arith.object-row
-!! NotImplementedError: pandas.DataFrame.add with a row of object values is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-rpow-one
+!! NotImplementedError: pandas.DataFrame.rpow of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-pow-zero
+!! NotImplementedError: pandas.DataFrame.pow of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-add
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-frame
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-row
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-column
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-object-row
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-min_count
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis
 !! NotImplementedError: pandas.Series.sum(axis=1) is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis1
-!! NotImplementedError: pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-str
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis1-unsigned
+!! NotImplementedError: pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.mean-axis1-str
+!! NotImplementedError: pandas.DataFrame.mean(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.sum-axis-none-datetime
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.min-axis-none-category
+!! NotImplementedError: pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.mean-axis-none-object
+!! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.T-category-missing-int
+!! NotImplementedError: pandas.DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state
@@ -398,14 +488,40 @@
 !! NotImplementedError: pandas.read_csv(sep='\\s+' (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
 == csv.sep-none
 !! NotImplementedError: pandas.read_csv(sep=None (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
-== csv.implicit-index
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
-== csv.names-fewer
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-multiindex
+!! NotImplementedError: pandas.read_csv(an implicit index of 2 columns (a first row with 2 more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-label
+!! NotImplementedError: pandas.read_csv(index_col='a' with an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-usecols
+!! NotImplementedError: pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-usecols-empty
+!! NotImplementedError: pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-label-dtype
+!! NotImplementedError: pandas.read_csv(a dict dtype by label with an implicit index column not first (index_col=1)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-negative
+!! NotImplementedError: pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels-no-rows
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-no-header
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with header=None and no names (pandas calls it with other labels)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-implicit-index
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
 == csv.uint64
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.missing-then-uint64-negative-float
+!! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n-9223372036854775809'
+!! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na 'NA\n1\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.beyond-uint64-before-float
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551616 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == csv.skip_blank_lines
@@ -424,12 +540,12 @@
 !! NotImplementedError: pandas.read_csv(na_values of type dict) is not in Sagebrush's pandas 0.x subset
 == csv.dtype-category
 !! NotImplementedError: pandas: the category dtype is not in Sagebrush's pandas 0.x subset yet
-== csv.usecols-mixed
-!! NotImplementedError: pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset
 == csv.binary-file
 !! NotImplementedError: pandas.read_csv(a binary file object) is not in Sagebrush's pandas 0.x subset
-== csv.quotechar-sep
-!! NotImplementedError: pandas.read_csv(quotechar=',') is not in Sagebrush's pandas 0.x subset
+== csv.sep-non-ascii
+!! NotImplementedError: pandas.read_csv(sep='é' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
+== csv.quotechar-non-ascii
+!! NotImplementedError: pandas.read_csv(quotechar='«' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
 == xl.skiprows-list-nrows
 !! NotImplementedError: pandas: read_excel(skiprows=<a list>, nrows=) is not in Sagebrush's pandas 0.x subset
 == xl.int-past-int64
@@ -470,21 +586,322 @@
 !! NotImplementedError: read_excel from a URL isn't supported; download the file into the project first
 == csv.url-nothing-opened
 []
-== csv.dtype-uint8
-!! NotImplementedError: pandas.read_csv(dtype=uint8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int32
-!! NotImplementedError: pandas.read_csv(dtype=int32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int8
-!! NotImplementedError: pandas.read_csv(dtype=int8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint16
-!! NotImplementedError: pandas.read_csv(dtype=uint16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-float32
-!! NotImplementedError: pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-index-col
+!! NotImplementedError: pandas.read_csv(dtype=int8 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-dict-index
+!! NotImplementedError: pandas.read_csv(dtype=float32 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-position-usecols-index
+!! NotImplementedError: pandas.read_csv(dtype={position: float32 or a smaller integer} with usecols= and index_col=) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-str
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.int-beyond-int64-coerce
+!! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
+== num.complex
+!! NotImplementedError: pandas.to_numeric of complex values (complex128) is not in Sagebrush's pandas 0.x subset
+== num.fraction
+!! NotImplementedError: pandas.to_numeric of a value of type Fraction is not in Sagebrush's pandas 0.x subset
+== num.nested
+!! NotImplementedError: pandas.to_numeric of nested sequences is not in Sagebrush's pandas 0.x subset
+== num.dtype-backend
+!! NotImplementedError: pandas.to_numeric of dtype_backend= (nullable or pyarrow dtypes) is not in Sagebrush's pandas 0.x subset
+== num.timestamp
+!! NotImplementedError: pandas.to_numeric of a Timestamp (pandas gives its integer value in the Timestamp's unit) is not in Sagebrush's pandas 0.x subset
+== num.object
+!! NotImplementedError: pandas.to_numeric of a value of type object is not in Sagebrush's pandas 0.x subset
+== num.array-0d-downcast
+!! NotImplementedError: pandas.to_numeric of a 0-d array with downcast= is not in Sagebrush's pandas 0.x subset
+== num.series-uint64
+!! NotImplementedError: pandas.to_numeric of a Series to uint64 is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
+== num.int64-beyond-2-53-integer
+!! NotImplementedError: pandas.to_numeric of an int64 array holding an integer beyond 2**53 (Sagebrush's numpy arrays can't hold one yet; downcast='float' works) is not in Sagebrush's pandas 0.x subset
+== num.frame-apply-axis1
+!! NotImplementedError: pandas.DataFrame.apply(axis=1) with a func returning a Series is not in Sagebrush's pandas 0.x subset
+== apply.changing-frame-add-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-add-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-columns-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-replace-column-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-set-cell-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-rename-index-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-other
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-same
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-sum
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-delete-row-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-index-name-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-index-replaced-restored-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-columns-name-signed-zero-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-columns-name-signed-nan-axis1
+!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== apply.changing-frame-partial-write-axis1
+
+0    1
+1    1
+dtype: int64
+== qcut.category
+!! NotImplementedError: pandas.qcut of a category column is not in Sagebrush's pandas 0.x subset
+== qcut.datetime
+!! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
+== qcut.object
+!! NotImplementedError: pandas.qcut of an object column holding None is not in Sagebrush's pandas 0.x subset
+== qcut.object-float32
+!! NotImplementedError: pandas.qcut of an object column holding numpy float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-uint8
+!! NotImplementedError: pandas.qcut of an object column holding numpy uint8 values is not in Sagebrush's pandas 0.x subset
+== qcut.object-mixed-bools
+!! NotImplementedError: pandas.qcut of an object column of Python and numpy bools is not in Sagebrush's pandas 0.x subset
+== qcut.float32
+!! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.int32-column
+!! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
+== qcut.list-none
+!! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
+== interval.timestamp-ends
+!! NotImplementedError: pandas.Interval of Timestamp and Timestamp ends (numbers only) is not in Sagebrush's pandas 0.x subset
+== interval.dtype-new
+!! NotImplementedError: pandas.IntervalDtype(...) is not in Sagebrush's pandas 0.x subset
+== interval.index-new
+!! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-list
+!! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-name
+!! NotImplementedError: pandas: reading the time 'Jan 1 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-year-month
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-quarter
+!! NotImplementedError: pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-am-pm
+!! NotImplementedError: pandas: reading the time '2024-01-01 12 a.m.' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-hour-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 1hour' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-word-alone
+!! NotImplementedError: pandas: reading the time 'today' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-now
+!! NotImplementedError: pandas: reading the time 'now' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-alone
+!! NotImplementedError: pandas: reading the time 'Jan' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-year
+!! NotImplementedError: pandas: reading the time 'January 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-weekday
+!! NotImplementedError: pandas: reading the time 'Monday' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-time
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-dict
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-frame
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 junk' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word-dict
+!! NotImplementedError: pandas: reading the time '2024-01-01 12:00 EST' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-parser-words-refused
+(53, [])
+== setting.layout-deep-copy
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-head
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-frame-copy
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-frame-dtype-float
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-frame-dtype-int
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-ctor-plus-0
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-select
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-select-loc
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-select-iloc
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-drop
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-replaced-middle
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-cast-mixed
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-reordered-sum
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-block-bounds-sum
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.layout-aggregated-assign
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.shared-one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-copy.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-copy.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-plus-0.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-plus-0.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-plus-0.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-plus-0.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-groupby-sum.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-groupby-sum.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-groupby-sum.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-groupby-sum.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-rename.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-rename.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-rename.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-rename.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-transpose.rows-floats
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-transpose.rows-floats.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-transpose.rows-floats-shifted
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-transpose.rows-floats-shifted.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-concat-groupby-sum.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.derived-concat-groupby-sum.iloc-one-value.state
+"refused | 'x': [1, 2] int64, 'y': [3, 4] int64"
+== setting.derived-assign-live.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-assign-live.one-column-missing.state
+"refused | 'x': [4, 5, 6] int64"
+== setting.derived-series-frame.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-series-frame.one-column-missing.state
+"refused | 'x': [1, 2, 3] int64"
+== setting.derived-select-setitem.one-column-missing
+!! NotImplementedError: pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset
+== setting.derived-select-setitem.one-column-missing.state
+"refused | 'x': [4, 5, 6] int64"
+== setting.derived-live-source.state
+"'x': [1, 2, 3] int64, 'y': [4, 5, 6] int64"
+== setting.cell-written-column-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-column-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-view-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-view-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-nothing-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-nothing-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.cell-written-iloc-other-column-kept
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.cell-written-iloc-other-column-kept.state
+"refused | 'x': [7, 2] int64, 'y': [3, 4] int64"
+== setting.upcast-nan-all.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-all.loc-rows.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-all.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-all.iloc-one-value.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-mask.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-mask.loc-rows.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-mask.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-mask.iloc-one-value.state
+"refused | 'x': [8.0, nan, 9.0] float64, 'y': [8.0, nan, 9.0] float64"
+== setting.upcast-nan-two.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-two.loc-rows.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-nan-two.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-nan-two.iloc-one-value.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-fraction-dropped.loc-rows
+!! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-fraction-dropped.loc-rows.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== setting.upcast-fraction-dropped.iloc-one-value
+!! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
+== setting.upcast-fraction-dropped.iloc-one-value.state
+"refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== align.dates-format-month.loc
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-month.loc.state
+[[1.0, 2.0]]
+== align.dates-format-month.ctor
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-month.column
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-slash.loc
+!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-slash.loc.state
+[[1.0, 2.0]]
+== align.dates-format-slash.ctor
+[10, 20]
+== align.dates-format-slash.column
+!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-missing-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset

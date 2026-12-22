@@ -1,4 +1,4 @@
-// Notebooks' contents on the account socket (sync 2c-3; design-2c3 r1, with sync-docs' server answers and astra's A1-A5).
+// Notebooks' contents on the account socket (sync 2c-3; design-2c3 r1, with sync-docs' server answers and the correctness review's A1-A5).
 // DEV-only, behind the docsync switch: the early version, without 2c-4's rebase and conflict copies.
 //
 // Sending: a started notebook's local patches (its l rows, 2c-2) go up one notebook a batch, its client claimed first
@@ -32,6 +32,12 @@ export type Stopped = { code: string; detail?: string; at: number };
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
+/** An end-to-end DocSync's frames: the only requests it sends (a claim, a sealed batch, a pull) and the only answers it
+ * reads. Anything else, presence above all (a relayed cursor or selection in the clear, which the service sees), is
+ * never sent, and an answer of any other kind is dropped, unread: an allowlist, so a frame added later stays out until
+ * it is sealed and listed here. */
+export const SEALED_SENDS: ReadonlySet<string> = new Set(["doc_claim", "batch", "pull"]);
+export const SEALED_ANSWERS: ReadonlySet<string> = new Set(["ack", "batches", "error"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
@@ -58,16 +64,20 @@ export class DocSync {
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
    * receive time (ms), for the page's Files entry (its last-modified time).  Called synchronously and not awaited;
    * an exception it throws synchronously is caught. */
-  /** `keys`: end-to-end encryption of every patch on the wire (doc-seal.ts), only when given: no page gives it yet, so
-   * patches go as they always have.  A pulled page then opens in full before any of it is applied, and a slice that
+  /** `keys`: end-to-end encryption of every patch on the wire (doc-seal.ts), only when given: a page gives it once its
+   * account has end-to-end keys (doc-keys.ts), and otherwise patches go as they always have.  A pulled page then opens in full before any of it is applied, and a slice that
    * doesn't open stops the notebook ("e2e"). */
   constructor(private opts: { now?: () => number; retryMs?: number; askMs?: number; onPage?: (p: { doc: string; applied: number; at: number }) => void; keys?: DocKeys } = {}) {}
+  /** Whether every patch is sealed on the wire (it was made with keys): an end-to-end sync client connects no other. */
+  get sealed(): boolean { return this.opts.keys !== undefined; }
   // (a request and its answer, or, if none comes in time (a lost answer on a live socket), a transient `busy`: the
   // flight never waits for good, and what it sent is sent again later (its rows stay until an ack))
   private ask(link: DocLink, req: number, m: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.sealed && !SEALED_SENDS.has(String(m.t))) return Promise.resolve({ t: "error", code: "invalid", detail: { message: "not a frame an end-to-end client sends" } });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Record<string, unknown>>((r) => { timer = setTimeout(() => r({ t: "error", code: "busy", detail: { message: "no answer in time" } }), this.opts.askMs ?? DOC_ASK_MS); });
-    return Promise.race([link.ask(req, m), late]).finally(() => clearTimeout(timer));
+    const answer = this.sealed ? link.ask(req, m).then((a) => (SEALED_ANSWERS.has(String(a?.t)) ? a : { t: "error", code: "invalid", detail: { message: "not an answer an end-to-end client reads" } })) : link.ask(req, m);
+    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
   }
 
   private async db(): Promise<IDBDatabase> {
@@ -113,11 +123,11 @@ export class DocSync {
         if (!link) return;
         try {
           // (each request admitted by live(): a pull that held or stopped the notebook, or a dropped connection, ends
-          // the flight before anything more is asked (astra's CORR-2C3-1))
+          // the flight before anything more is asked (the correctness review's CORR-2C3-1))
           if (await this.pull(id, startHere, link, conn)) await this.send(id, link, conn);
         } catch (e) {
           // (a failure of a flight whose connection is gone (a write that failed after a reconnect) is that flight's: the
-          // newer connection's flight is not stopped by it (astra's r2 CORR-2C3-1))
+          // newer connection's flight is not stopped by it (the correctness review's r2 CORR-2C3-1))
           this.stop(id, "invalid", (e as Error)?.message ?? String(e), conn);
         }
       } while (this.again.has(id));
@@ -209,12 +219,12 @@ export class DocSync {
       const upTo = envs[envs.length - 1].cseq as number, req = link.reserve();
       await this.tx(id, js.start.n, (st) => markSent(st, id, { gen: slot.gen, client: slot.client, upTo, fgen: slot.fgen, epoch, req }));
       // (admitted again after the write: the connection may have gone, or the notebook been held or stopped, while it
-      // committed; the marked rows are sent again by a later flight (astra's r2 CORR-2C3-1))
+      // committed; the marked rows are sent again by a later flight (the correctness review's r2 CORR-2C3-1))
       if (!this.live(id, conn)) return;
       const a = await this.ask(link, req, { t: "batch", owner: link.owner, doc: id, epoch, kind: "notebook", patches: envs, body: toB64(body), fgen: { [slot.client]: slot.fgen } });
       if (a.t === "ack") {
         const n = await this.tx(id, js.start.n, (st) => acked(st, id, { gen: slot.gen, client: slot.client, upTo, epoch, req }));
-        // (debt released: the writer's history, paused for want of room, resumes (astra's CORR-2C3-3))
+        // (debt released: the writer's history, paused for want of room, resumes (the correctness review's CORR-2C3-3))
         if (n) tellAcked(key);
         this.events.push({ t: "ack", doc: id, patch: envs[envs.length - 1].id, seq: (a.batch as any)?.seq, n });
         continue;
@@ -277,7 +287,7 @@ export class DocSync {
         return false;
       }
       if (a.t !== "batches" || a.owner !== link.owner || a.doc !== id || !Array.isArray(a.items)) return this.stop(id, "invalid", "a pull's answer", conn);
-      // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (astra's A5))
+      // (a snapshot: keeping the local root, debt and mark across one needs 2c-4: stopped here on DEV (the correctness review's A5))
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
       if (!items.length) return true;

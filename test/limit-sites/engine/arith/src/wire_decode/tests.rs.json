@@ -1,0 +1,62 @@
+{
+ "engine/arith/src/wire_decode/tests.rs :: a_workspace_one_word_short_is_an_invariant_failure :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: admit :: return Err(WireError { code: Code::Cap, offset: 0, what: \"refused by the caller\" }); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: mat1_of_rationals_is_two_flat_vectors :: assert_eq!(decode_mat(&m, &mut Open).unwrap(), MatValues::Ints(vec![i64::MIN.into(), i64::MAX.into()])); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: mat1_of_rationals_is_two_flat_vectors :: for v in [i64::MIN, i64::MAX] { #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: overflowing_figures_drop_the_promise_or_refuse_the_memory :: assert_eq!(e.code, Code::Cap); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: overflowing_figures_drop_the_promise_or_refuse_the_memory :: assert_eq!(value_heap(u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: overflowing_figures_drop_the_promise_or_refuse_the_memory :: for l in [u64::MAX, 1 << 61] { #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: overflowing_figures_drop_the_promise_or_refuse_the_memory :: s.bytes(Ok(u64::MAX - 1)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: overflowing_figures_drop_the_promise_or_refuse_the_memory :: s.work(Some(u64::MAX), Some(1)); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: work_bounds_are_the_closed_forms :: assert_eq!(gcd_work(u64::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: work_bounds_are_the_closed_forms :: assert_eq!(pair_work(u64::MAX, 0), None); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/src/wire_decode/tests.rs :: work_bounds_are_the_closed_forms :: assert_eq!(workspace_words(u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ }
+}

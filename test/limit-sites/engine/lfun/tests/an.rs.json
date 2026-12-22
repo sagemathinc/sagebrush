@@ -1,0 +1,7 @@
+{
+ "engine/lfun/tests/an.rs :: refusals :: assert!(anlist([0, -1, 1, -10, -20], &local(\"11a1\"), sagebrush_lfun::an::MAX_TERMS + 1).is_err()); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a unit test's inputs; refuses nothing"
+ }
+}

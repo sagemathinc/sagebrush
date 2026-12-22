@@ -1,0 +1,12 @@
+{
+ "engine/arith/src/smith/estimate.rs :: cost :: Cost { mem_lower: super::floor_bytes(a.rows, a.cols).unwrap_or(u64::MAX), work_lower, work_estimate: None, work_upper: None } #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the work estimate's cost(): L's memory floor, u64::MAX when it overflows (the existing floor's memory refusal, not a new cap)"
+ },
+ "engine/arith/src/smith/estimate.rs :: trailing_model :: let bound = usize::try_from((3 * (k as u64 - 1)).saturating_mul(delta_bits.saturating_add(1)).saturating_add(2 * kb + 2).div_ceil(64)).unwrap_or(usize::MAX).max(1); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the work estimate's model: the proved transform bound used as a cap on a modelled size, saturating to usize::MAX when it does not fit (an estimate term, never a refusal or a cap on input)"
+ }
+}

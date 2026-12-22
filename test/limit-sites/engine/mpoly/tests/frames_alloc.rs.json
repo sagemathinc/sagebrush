@@ -1,0 +1,17 @@
+{
+ "engine/mpoly/tests/frames_alloc.rs :: malformed_counts_allocate_within_their_bytes :: (\"2^64 - 1 word terms\", frame(\"len\", &[&record(0, u64::MAX, &one, &[0; 32])])), #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
+ },
+ "engine/mpoly/tests/frames_alloc.rs :: malformed_counts_allocate_within_their_bytes :: (\"a denominator of 2^31 - 1 words\", frame(\"len\", &[&record(0, 0, &u32::MAX.to_le_bytes(), &[])])), #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
+ },
+ "engine/mpoly/tests/frames_alloc.rs :: malformed_counts_allocate_within_their_bytes :: table[k - 4..].copy_from_slice(&u32::MAX.to_le_bytes()); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
+ }
+}

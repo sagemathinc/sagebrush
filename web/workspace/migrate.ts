@@ -75,7 +75,7 @@ export function migrate(w: Workspace, storage: KeyValue, opts: { proceed?: () =>
 
 /** The old-way bytes reconcile found no entry for (`old`), adopted one at a time, each read and hashed holding
  * the lock with its reservation taken first (Workspace.adoptOld: never a data file's op without its hash,
- * astra's CORR-9C2-2; a reservation is never taken holding the lock, LIMIT-CAP1A-1).  Counted in `r`. */
+ * the correctness review's CORR-9C2-2; a reservation is never taken holding the lock, LIMIT-CAP1A-1).  Counted in `r`. */
 export async function adoptOld(w: Workspace, old: OldBytes[], r: MigrateReport): Promise<MigrateReport> {
   try {
     for (const a of old) {
@@ -83,7 +83,7 @@ export async function adoptOld(w: Workspace, old: OldBytes[], r: MigrateReport):
         if (await w.adoptOld(a)) r[a.count]++;
         continue;
       }
-      // (Trash's bytes: their reservation before the lock, as adoptOld's (daybreak2's LIMIT-6B7-1))
+      // (Trash's bytes: their reservation before the lock, as adoptOld's (the hardening review's LIMIT-6B7-1))
       const release = await reserve(LEGACY_MAX * COPIES);
       try {
         await w.locked(() => recoverTrash(w, a.key, r, release));
@@ -188,7 +188,7 @@ export async function reconcile(w: Workspace, first: boolean, r: MigrateReport):
   const blobKeys = new Set((await inTx(w.ws, "blobs", "readonly", (tx) => req(tx.objectStore("blobs").getAllKeys()))) as string[]);
   const stale = new Set((await w.staleCopies(Infinity)).map(([where, key]) => where + ":" + key));
   // bytes in Trash with no entry (CORR-4A0-1, CORR-094-1): recovered after this pass, each read with its
-  // reservation taken before the lock (recoverTrash, through adoptOld: daybreak2's LIMIT-6B7-1).  Where a
+  // reservation taken before the lock (recoverTrash, through adoptOld: the hardening review's LIMIT-6B7-1).  Where a
   // recovery stopped part way said it would put its bytes (its "recovering:" record) is that recovery's, not a
   // file to adopt here
   const recovering = new Set<string>();
@@ -228,7 +228,7 @@ export async function reconcile(w: Workspace, first: boolean, r: MigrateReport):
     if (typeof key !== "string" || refs.file.has(key) || stale.has("files:" + key) || recovering.has(key)) continue;
     // (not read here: reconcile holds the lock, where no reservation may be taken (LIMIT-CAP1A-1); adopted
     // after it, by adoptOld, which reserves first, then reads and hashes them, so that the adopt's op carries
-    // their hash (astra's CORR-9C2-2))
+    // their hash (the correctness review's CORR-9C2-2))
     let p: string | null = null;
     try { p = normPath(key); } catch {}
     if (p !== null && p !== "/" && !within(p, TRASH)) {
@@ -307,7 +307,7 @@ export async function reconcile(w: Workspace, first: boolean, r: MigrateReport):
 }
 
 /** One Trash key's bytes, with no entry, recovered to /Recovered (reconcile collects them; adoptOld calls this
- * holding the lock, its reservation of LEGACY_MAX × COPIES taken before it: daybreak2's LIMIT-6B7-1).  Still
+ * holding the lock, its reservation of LEGACY_MAX × COPIES taken before it: the hardening review's LIMIT-6B7-1).  Still
  * nobody's, checked here: no entry in Trash names the key, and it isn't a moved file's marked old copy.  First the
  * destination is recorded (meta "recovering:<trash key>"), then the bytes written there, where Python reads files;
  * then, in one transaction, the entry naming them (the bytes moved beside the index, as any adopt's), the Trash
@@ -322,7 +322,7 @@ export async function recoverTrash(w: Workspace, key: string, r: MigrateReport, 
   if (await w.isStale("trash", key)) return;
   const naming: Entry[] = await inTx(w.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byRef").getAll(["file", key])));
   if (naming.some((e) => e.trashed || within(e.path, TRASH))) return;
-  // (never more than two copies at once, the reservation's (daybreak2's LIMIT-AC1-1): the Trash bytes hashed and
+  // (never more than two copies at once, the reservation's (the hardening review's LIMIT-AC1-1): the Trash bytes hashed and
   // let go; the destination checked (read, hashed, let go); then the Trash bytes read again, and moved only if
   // they are still the ones hashed (else left for the next run))
   const readTrash = () => inTx(w.ws, "trash", "readonly", (tx) => req(tx.objectStore("trash").get(key))) as Promise<Uint8Array | undefined>;

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 // The decision-tree kernel's datasets (src/runtime/skltree.ts, the builtin `_skltree` behind sagebrush.skltree;
-// the design note sklearn-trees r3 §3 and §6), in process: the module is made only at the first dataset; X, y
+// the the decision-tree design note r3 §3 and §6), in process: the module is made only at the first dataset; X, y
 // and the mask are copied in and checked there; a release, a second release and a released token's use; the
 // admission against B (refused before anything is made, explained, and charged page-rounded, the heap bound to
 // exactly that); a memory far above a new need replaced by a fresh instance; and Stop, both between the copy's
@@ -57,6 +57,10 @@ _skltree.release(None)
 # the checks: types, shapes, NaN and infinity, the mask
 assert "float32" in raises(TypeError, lambda: skltree.dataset(X.astype(np.float64), y))
 assert "C-contiguous" in raises(TypeError, lambda: skltree.dataset(np.asfortranarray(X), y))
+# an empty view is contiguous whatever its strides (NumPy's flags): refused for having no samples
+Xe = np.zeros((1, 1), dtype=np.float32)[::2][:0]
+assert Xe.flags.c_contiguous
+assert "at least one sample" in raises(ValueError, lambda: skltree.dataset(Xe, np.zeros((0, 1))))
 assert "rows" in raises(ValueError, lambda: skltree.dataset(X, y[:3]))
 Xn = X.copy(); Xn[2, 1] = np.nan
 assert "row 2, column 1" in raises(ValueError, lambda: skltree.dataset(Xn, y))

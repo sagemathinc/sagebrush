@@ -3,7 +3,7 @@
 // once it has loaded, before a script runs.  What is left is the script's,
 // and lib/_magma.py's comprehension bound _COLLECT_MAX is taken from it:
 // (96 MiB - used, rounded up to a MiB) / _COLLECT_COST, used being V8's
-// used_heap_size after a full collection at the end of _magma's import
+// used_heap_size after two full collections at the end of _magma's import
 // (_magma._COLLECT_USED).  Every feature that loads with Magma mode grows
 // it a little (F2's finite fields: about 0.5 MB), so it is checked here,
 // like the core's bytes in size-budget.json:
@@ -13,7 +13,7 @@
 //     sits below the heap with explicit headroom; raising it is an edit to
 //     heap-budget.json, made in review.  (The median, not the largest: the
 //     runs spread by about 1 MB, so a max-of-runs verdict went red on PRs
-//     that load nothing new; @sagebrush's ruling, Nov 2.  The min and max are
+//     that load nothing new; the coordinator's ruling, Nov 2.  The min and max are
 //     still reported);
 //   - the ceiling itself must leave _COLLECT_MAX at least collect_floor,
 //     the size the tests rely on (test/magma.test.ts builds collections of
@@ -77,7 +77,7 @@ export function verdict(b, samples) {
   };
   if (mid > b.ceiling) out.failures.push(`the load heap's median ${mid} > ceiling ${b.ceiling} (+${mid - b.ceiling}), over ${used.length} runs`);
   // (with the median's verdict a run may sit over the ceiling, so each run's own _COLLECT_MAX is held to the floor
-  // the tests rely on, as the max's verdict implied: the grader's advisory, adopted)
+  // the tests rely on, as the max's verdict implied: the test review's advisory, adopted)
   for (const s of samples) if (s.max < b.collect_floor) out.failures.push(`a run's _COLLECT_MAX ${s.max} (used ${s.used}) < collect_floor ${b.collect_floor}, which the tests rely on`);
   for (const s of samples) if (s.max !== collectMax(s.used, b.heap_mib)) out.failures.push(`a run reported _COLLECT_MAX ${s.max} for used ${s.used}; expected ${collectMax(s.used, b.heap_mib)} (heap-budget.mjs and lib/_magma.py disagree)`);
   return out;

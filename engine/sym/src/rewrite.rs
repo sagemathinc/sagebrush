@@ -50,7 +50,11 @@ pub fn expand_trig(e: &Expr) -> Expr {
                 return if matches!(f, Fun::Tan | Fun::Tanh) { r } else { crate::expand::expand(&r) };
             }
             if let Some((n, v)) = integer_multiple(u) {
-                return multiple_angle(f, n, &v);
+                // (a multiple past u32 stays as written: `as u32` truncated it,
+                // and its expansion would have that many terms anyway)
+                if u32::try_from(n.unsigned_abs()).is_ok() {
+                    return multiple_angle(f, n, &v);
+                }
             }
         }
     }
@@ -268,7 +272,7 @@ fn last_term_negative(v: &Expr) -> bool {
 }
 
 fn has_float(e: &Expr) -> bool {
-    matches!(&e.kind, Kind::Num(Num::Float(..))) || e.children().iter().any(has_float)
+    matches!(&e.kind, Kind::Num(Num::Float(..) | Num::Mp(_) | Num::Mpc(_))) || e.children().iter().any(has_float)
 }
 
 /// The most terms reduce_trig expands one product into.

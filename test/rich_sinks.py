@@ -56,7 +56,9 @@ READERS = re.compile(r"\.(?:out|md)\.(?:textContent|innerText|innerHTML|outerHTM
 VOCAB = re.compile(r"\.(?:inner|outer)HTML\s*\+?=(?!=)|insertAdjacentHTML\s*\(|\bsrcdoc\b|createContextualFragment\s*\(|document\.write(?:ln)?\s*\(|setHTMLUnsafe\s*\(|parseHTMLUnsafe\s*\(|\bDOMParser\b|\bnew Terminal\s*\(|\.loadAddon\s*\(|registerLinkProvider\s*\(|from\s+[\x22']@xterm/")
 KINDS = {"rich", "host", "renderer", "none"}
 OWNERS = {"phase-2", "phase-3", "phase-4", "phase-5", "terminal"}
-SKIP = re.compile(r"(^|/)(dist|node_modules|vendor|site/public)/|(^|/)test[-_][^/]*$|\.test\.(ts|mjs|js)$|(^|/)tests?/")
+# (*.gen.ts: a generated copy of a scanned source as a string, e.g. web/cloud/site/src/linux-client.gen.ts of linux-client.js,
+#  whose freshness its test checks; the source's lines are registered, not the copy's)
+SKIP = re.compile(r"(^|/)(dist|node_modules|vendor|site/public)/|(^|/)test[-_][^/]*$|\.test\.(ts|mjs|js)$|(^|/)tests?/|\.gen\.ts$")
 
 
 def tracked():

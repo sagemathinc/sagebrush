@@ -1,0 +1,99 @@
+RS(7,3,2) encode (0,1) -> (1, 2, 4)
+RS(7,3,2) points -> (1, 2, 4)
+RS(7,3,2,4) points -> (1, 4, 2)
+RS(7,3,2,2) points -> (1, 2, 4)
+RS(7,3,2,3) -> ValueError "Supplied primitive_root is not a primitive n'th root of unity"
+RS(5,3,2) -> ValueError 'A classical Reed-Solomon code has a length which divides the field cardinality minus 1'
+RS(7,7,2) -> ValueError 'A classical Reed-Solomon code has a length which divides the field cardinality minus 1'
+RS(7,6,2) points -> (1, 3, 2, 6, 4, 5)
+RS(9,4,2) points -> (1, a + 1, 2, 2*a + 2)
+RS(7,3,2) G -> [1 1 1]
+[1 2 4]
+ISD full(1) r=1 -> (1)
+ISD rep3 (2,2) 100 -> (1, 1, 1)
+ISD rep3 -1 -> ValueError 'number_errors should be a positive integer or a valid interval within the positive integers'
+ISD rep3 1 100 -> (0, 0, 0)
+ISD rep3 (0,1) 100 -> (0, 0, 0)
+ISD rep3 (2,2) 111 -> (1, 1, 1)
+ISD rep3 (1,1) 111 -> (1, 1, 1)
+ISD rep3 (2,3) -> 'Information-set decoder (Lee-Brickell) for [3, 1] linear code over GF(2) decoding between 2 and 3 errors '
+ISD rep3 (1,1) interval -> (1, 1)
+ISD rep3 1 interval -> (0, 1)
+syst (1,) -> [3 1]
+syst encoder (1,) -> [3 1]
+syst default -> [1 2]
+syst (1,2) -> [4 1 0]
+[1 0 1]
+syst (0,2) -> [1 4 0]
+[0 1 1]
+syst positions -> (1,)
+syst encode -> (3, 1)
+GRS [0,F5(1)] field order -> 5
+GRS [0,F5(1)] -> [2, 1, 2] Reed-Solomon Code over GF(5)
+GRS [] -> ValueError 'Evaluation points must be in a finite field (and Integer Ring is not one)'
+GRS [0,1] -> ValueError 'Evaluation points must be in a finite field (and Integer Ring is not one)'
+GRS [F5(1),0] field -> Finite Field of size 5
+set full(1) G[0,0] -> ValueError 'matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).'
+set Hamming H[0,0] -> ValueError 'matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).'
+G immutable -> True
+Hamming H immutable -> True
+systematic immutable -> True
+GRS G immutable -> True
+full H immutable -> True
+Golay G immutable -> False
+encode after a failed set -> (1)
+d=2 hint [1,0] -> 1
+d=2 hint [1,1] -> 2
+d=5 hint [1,0] -> 1
+GS k1 tau1 -> (1, [(0, 0, 0, 0, 0, 0)])
+GS k1 tau3 -> (3, [(0, 0, 0, 0, 0, 0), (1, 1, 1, 1, 1, 1)])
+GS k1 tau2 -> (2, [(0, 0, 0, 0, 0, 0)])
+GS k1 tau1 message -> [0]
+GS k1 tau3 messages -> [0, 1]
+GS k1 repr -> [Guruswami-Sudan decoder for [6, 1, 6] Reed-Solomon Code over GF(7) decoding 1 errors with parameters (1, 1), Guruswami-Sudan decoder for [6, 1, 6] Reed-Solomon Code over GF(7) decoding 3 errors with parameters (1, 2), Guruswami-Sudan decoder for [6, 1, 6] Reed-Solomon Code over GF(7) decoding 5 errors with parameters (1, 6)]
+GS k1 parameters -> [(1, 1), (1, 1), (1, 2), (1, 3), (1, 6)]
+GS k1 tau6 -> ValueError 'The decoding radius must be less than the Johnson radius (which is 6.00)'
+GS k1 tau0 -> ValueError 'Specify either tau or parameters'
+GS k1 no tau -> ValueError 'Specify either tau or parameters'
+GS k2 tau2 -> (2, [(1, 2, 3, 4, 5, 6)])
+GS k2 tau3 -> [(1, 2, 3, 4, 5, 6)]
+GS k2 tau4 -> ValueError 'The decoding radius must be less than the Johnson radius (which is 3.55)'
+GS k2 empty -> []
+GS parameters_given_tau -> (1, 2)
+GS parameters_given_tau 6 -> ValueError 'The decoding radius must be less than the Johnson radius (which is 6.00)'
+GS radius -> (5, (1, 6))
+GS decoder by name -> 2
+GRS == multipliers -> False
+GRS == default -> True
+GRS == order -> False
+GRS == LinearCode -> False
+GF(9) full[3] -> (a)
+GF(9) full list -> [(0), (1), (2), (a), (a + 1), (a + 2), (2*a), (2*a + 1), (2*a + 2)]
+GF(9) [1,a][5] -> (a + 2, 1)
+GF(4) full list -> [(0), (1), (b), (b + 1)]
+random (5,0) -> (5, 0)
+random (5,0) repr -> [5, 0] linear code over GF(2)
+random (0,0) -> [0, 0] linear code over GF(2)
+GF7 GRS points*2 -> (2, 4, 6)
+GF7 GRS multipliers*2 -> (2, 2, 2)
+GF7 GRS [0,F7(1)] order -> 7
+GF7 syst (1,) GF7 -> [4 1]
+GF7 ISD (2,2) GF7 -> (1, 1, 1)
+GF7 GS D tau1 -> ([(0, 0, 0, 0, 0, 0)], 1)
+GF7 last index -> (6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6)
+GF7 index -1 -> IndexError "The value of the index 'i' (=-1) must be between 0 and 'q^k -1' (=13841287200), inclusive, where 'q' is the size of the base field and 'k' i"
+GF7 index 49 -> IndexError "The value of the index 'i' (=49) must be between 0 and 'q^k -1' (=48), inclusive, where 'q' is the size of the base field and 'k' is the dim"
+GF7 index 10, 100 -> ((3, 1), (2, 0, 2))
+GF7 index 1/2 -> TypeError 'no conversion of this rational to integer'
+GF7 d=0 -> 2
+GF7 in GF5 -> False
+GF7 in -> [True, False, False, True, False]
+GF7 rank basis -> [[1]
+[0], [0]
+[1]]
+GF7 random (3,0) -> 3
+ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+linear encoder mutation and encode -> (1)
+GRS encoder systematic positions -> [1 1 0]
+[3 0 1]
+GRS evaluation matrix immutable -> True

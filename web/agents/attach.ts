@@ -3,7 +3,7 @@
 // takes images (workspace.image) reads it as one (agent-pair.ts's imageOut). Only PNG, JPEG, GIF and WebP, judged by
 // their bytes, and at most IMAGE_BYTES_MAX, the most an agent may see; never written over another file (create, which
 // refuses a taken path), and counted in the workspace's own limits like any file made there.
-import { IMAGE_BYTES_MAX, isRaster } from "../workspace/agent-pair";
+import { IMAGE_BYTES_MAX, isRaster } from "../workspace/image-store";
 
 export const ATTACH_ROOT = "/Attachments";
 /** At most this many images from one paste or drop. */
@@ -81,4 +81,6 @@ export function mountAttach(h: AttachHost) {
   h.composer.addEventListener("paste", (e) => take(e, (e as ClipboardEvent).clipboardData), true);
   h.composer.addEventListener("dragover", (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
   h.composer.addEventListener("drop", (e) => take(e, (e as DragEvent).dataTransfer), true);
+  // (the composer's + button: the same as a drop of the files picked)
+  return { add: (files: File[]) => attach(h, h.conversation(), files) };
 }

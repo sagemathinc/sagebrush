@@ -37,18 +37,25 @@ check(p && p.ms === 12346 && p.total === 23457 && p.at === at, "when, and how lo
 check(p.outputs[0].text.length < 6000, "the stream is cut");
 check(p.outputs[1].data["image/webp"] === webp(640, 400) && !text.includes("svg") && !text.includes("<script"), "an SVG picture is drawn again (WebP), never kept as SVG");
 check(!p.outputs[2].data["image/png"] && p.outputs[2].data["text/plain"] === "a second figure", "one picture a preview: the second keeps its text");
+// (a run's error, saved as Jupyter's error, and its value as execute_result: shown as before, as stderr text and a display)
+const er = await makePreview([{ output_type: "error", ename: "ValueError", evalue: "bad", traceback: ["\x1b[31mTraceback (most recent call last):\x1b[0m", "ValueError: bad"] }, { output_type: "execute_result", execution_count: 3, data: { "text/plain": "2" }, metadata: {} }], { at, ms: 1, total: 1 }, async () => null);
+check(er?.outputs[0]?.output_type === "stream" && er.outputs[0].name === "stderr" && er.outputs[0].text === "Traceback (most recent call last):\nValueError: bad\n" && er.outputs[1]?.data?.["text/plain"] === "2", "an error output shows as its traceback on stderr, colour codes out; a value as its text", er?.outputs);
+for (const traceback of [[], [""], undefined]) {
+  const bare = await makePreview([{ output_type: "error", ename: "KeyError", evalue: "'k'", ...(traceback ? { traceback } : {}) }], { at, ms: 1, total: 1 }, async () => null);
+  check(bare?.outputs[0]?.name === "stderr" && bare.outputs[0].text === "KeyError: 'k'\n", `an error with no traceback (${JSON.stringify(traceback)}) shows as "ename: evalue"`, bare?.outputs);
+}
 const small = await makePreview([{ output_type: "display_data", data: { "image/png": png(100, 100) }, metadata: {} }], { at, ms: 1, total: 1 }, async (src, w) => (w === 640 ? ["image/webp", webp(100, 100)] : null));
 check(small?.outputs[0].data["image/webp"] === webp(100, 100), "a picture, however small, is drawn again at most 640 wide");
 const tooTall = await makePreview([{ output_type: "display_data", data: { "image/png": png(10, 10), "text/plain": "tall" }, metadata: {} }], { at, ms: 1, total: 1 }, async () => ["image/png", png(640, 5000)]);
 check(tooTall && !tooTall.outputs[0].data["image/png"] && tooTall.outputs[0].data["text/plain"] === "tall", "a picture drawn too big is not kept");
-// an SVG kept as it is when it can't be drawn again: only with a size read from its root (astra's SVG-SIZE-1)
+// an SVG kept as it is when it can't be drawn again: only with a size read from its root (the correctness review's SVG-SIZE-1)
 const noRaster = async () => null;
 const svgOut = (svg) => [{ output_type: "display_data", data: { "image/svg+xml": svg, "text/plain": "fig" }, metadata: {} }];
 const plain = await makePreview(svgOut('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"/>'), { at, ms: 1, total: 1 }, noRaster);
 check(typeof plain?.outputs[0].data["image/svg+xml"] === "string", "an SVG with a plain width and height: kept");
 const refd = await makePreview(svgOut('<svg xmlns="http://www.w3.org/2000/svg" width="&#57;6" height="&#54;4" viewBox="0 0 1 1"/>'), { at, ms: 1, total: 1 }, noRaster);
 check(refd && refd.outputs[0].data["image/svg+xml"] === undefined && refd.outputs[0].data["text/plain"] === "fig", "an SVG whose width is a character reference: not kept, its text is");
-// (an SVG kept as it is only within a preview's picture bounds, IMAGE_W x IMAGE_H: grader's V18)
+// (an SVG kept as it is only within a preview's picture bounds, IMAGE_W x IMAGE_H: the test review's V18)
 const wideSvg = await makePreview(svgOut('<svg xmlns="http://www.w3.org/2000/svg" width="641" height="10"/>'), { at, ms: 1, total: 1 }, noRaster);
 const fits = await makePreview(svgOut('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="10"/>'), { at, ms: 1, total: 1 }, noRaster);
 check(wideSvg && wideSvg.outputs[0].data["image/svg+xml"] === undefined && typeof fits?.outputs[0].data["image/svg+xml"] === "string", "an SVG preview past 640 wide: not kept; at 640: kept (V18)");

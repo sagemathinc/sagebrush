@@ -7,6 +7,7 @@
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
+import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
@@ -124,7 +125,7 @@ export function gestureAllowed(e: Event, state: Guard): boolean {
   if (MUTATING_INPUT.has(e.type)) return false;
   if (e.type === "click" || e.type === "dblclick") return !(e.target instanceof Element && e.target.closest("button, select, input, [role=menuitem]"));
   if (e.type === "keydown") {
-    // (an allowlist, not a blocklist (ART-r5, @sagebrush's ruling): reading and copying keys only; any other key, a
+    // (an allowlist, not a blocklist (ART-r5, the coordinator's ruling): reading and copying keys only; any other key, a
     // shortcut of today's or of a future editor's, is stopped)
     const k = e as KeyboardEvent;
     if (k.key === "Control" || k.key === "Meta" || k.key === "Shift") return true; // (a chord's first key)
@@ -293,7 +294,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (typeof f === "function" && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) await f(stage);
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
-      // still resolves saved(), so it is checked here, positively; astra's C2)
+      // still resolves saved(), so it is checked here, positively; the correctness review's C2)
       const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(cellForm)) === canonical(comp.snapshot().cells.map(cellForm));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
@@ -310,7 +311,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!usable()) return closing();
       if (!keptAsShown(rec0)) return { ok: false, code: "busy", why: "not applied: the person's changes here couldn't be saved first (the store refused them); nothing changed" };
       // (the revision this pane's next save is made from: kept for a rollback, so that save still conflicts with another
-      // tab's change instead of writing over it; astra's C3)
+      // tab's change instead of writing over it; the correctness review's C3)
       const baseRev = rec0.rev;
       const seen = comp.snapshot();
       const read = await ws.read(path).catch(() => null);
@@ -341,7 +342,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         try {
           const apply = (globalThis as any).__sbTestApplyEdits && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? (globalThis as any).__sbTestApplyEdits : null;
           // (run: false: an edit runs nothing; applyEdits mutates synchronously, its promise settles at once)
-          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false });
+          const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.recorder?.input ? ui.agentName() : undefined });
           // (its save asked for at once, in the same synchronous stretch as the change: a hand-over that begins after it
           // waits for this save (its quiesce awaits the notebook's saves), so the change is saved before this pane lets go)
           comp.flush();
@@ -665,7 +666,24 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click" }));
+    // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
+    //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
+    const images = {
+      // (the folder of the document mounted here, by its ref as checked at mount: never looked up by path, so a rename
+      //  and another notebook at the same path can't take this one's images)
+      save: async (bytes: Uint8Array) => {
+        const folder = imageFolder("nb", ref);
+        return folder ? saveImage((p, b) => ws.createByPerson(p, { content: b }), folder, bytes) : { refused: "other" as const };
+      },
+      read: async (p: string) => {
+        const r = await ws.read(p).catch(() => null);
+        return r?.content instanceof Uint8Array ? r.content : null;
+      },
+      say: (text: string) => ui.saved(text),
+      // (the mounted document's own folder, by its ref: the only one its references may name)
+      folder: () => imageFolder("nb", ref),
+    };
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click", images }));
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for

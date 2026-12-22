@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/smith/estimate/route3.rs :: compress :: let t = u.total().unwrap_or(u64::MAX).max(1) as f64; #0": {
+  "class": "none",
+  "owner": "engine arith (kernel metering)",
+  "reason": "a model's and the switch's saturating unit arithmetic: a total that overflows u64 reads as huge (an accounting figure, never a refusal)"
+ }
+}

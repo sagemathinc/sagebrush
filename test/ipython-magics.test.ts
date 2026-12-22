@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { notebookSession } from "../src/notebook-session";
+
+interface Observation { out: string; warning: string | null; timed: boolean }
+interface Case {
+  name: string;
+  module?: string;
+  steps: ({ write: string } | { code: string })[];
+  expected: Observation[];
+}
+
+// IPython 9.17.1 on CPython 3.14.10, with timings and exception text omitted.
+const { cases }: { cases: Case[] } = JSON.parse(
+  readFileSync(join(__dirname, "../../test/ipython_magic_cases.json"), "utf8"),
+);
+
+for (const row of cases) test(`IPython magics ${row.name}`, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-magic-"));
+  const messages: any[] = [];
+  const session = notebookSession((msg: any) => messages.push(msg), { captureStreams: true });
+  let id = 0;
+  const run = async (code: string) => {
+    const n = ++id;
+    await session.handle({ id: n, code });
+    const stream = (name: string) => messages.filter((msg) => msg.id === n && msg.stream === name)
+      .map((msg) => msg.text).join("");
+    const err = stream("stderr");
+    const out = stream("stdout");
+    assert.equal(!!messages.find((msg) => msg.id === n && msg.done)?.error, false, `${code}\n${err}`);
+    const warning = err.match(/^(\w*Error)(?::.*)?$/m)?.[1] ?? null;
+    assert.ok(warning || !err, `${code}\n${err}`);
+    return { out: out.replace(/^Wall time: .*\n/gm, ""), warning, timed: /^Wall time: /m.test(out) };
+  };
+
+  try {
+    await session.ready;
+    if (row.module) await run(`import sys\nsys.path.insert(0, ${JSON.stringify(dir)})`);
+    let when = 1_700_000_000;
+    let checked = 0;
+    for (const step of row.steps) {
+      if ("write" in step) {
+        const path = join(dir, `${row.module}.py`);
+        writeFileSync(path, step.write);
+        when += 17;
+        utimesSync(path, when, when);
+      } else {
+        assert.deepEqual(await run(step.code), row.expected[checked++], step.code);
+      }
+    }
+    assert.equal(checked, row.expected.length);
+  } finally {
+    try {
+      if (row.module) await run(`%unload_ext autoreload\nsys.path.remove(${JSON.stringify(dir)})\nsys.modules.pop(${JSON.stringify(row.module)}, None)\npass`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

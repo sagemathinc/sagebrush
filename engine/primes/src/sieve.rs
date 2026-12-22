@@ -50,10 +50,17 @@ pub fn small_primes(n: u64) -> Vec<u32> {
     let mut i = 1;
     {
         let _marking = sagebrush_interrupt::enter("small primes marking");
-        while (2 * i + 1) * (2 * i + 1) <= n as usize {
+        // (the square in u64: on wasm32, 65537^2 wrapped to 131073 in usize,
+        // the loop went on past sqrt(n) and its marks cleared primes such as
+        // 262147 at n = 65535^2, EN09-p2 F1; p^2 <= n < 2^32 then fits usize)
+        loop {
+            let p64 = 2 * i as u64 + 1;
+            if p64 * p64 > n {
+                break;
+            }
             if composite[i / 64] >> (i % 64) & 1 == 0 {
-                let p = 2 * i + 1;
-                let mut j = p * p / 2;
+                let p = p64 as usize;
+                let mut j = (p64 * p64 / 2) as usize;
                 // (a pass is at most n / 2p marks, the longest n / 6 for p = 3: polled in chunks)
                 while j < half {
                     let stop = half.min(j.saturating_add(p.saturating_mul(MARKS_PER_POLL)));

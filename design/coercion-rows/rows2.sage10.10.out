@@ -1,0 +1,45 @@
+ZZ         construction: None | rank None | base None
+QQ         construction: FractionField | rank 5 | base Integer Ring
+Zmod6      construction: QuotientFunctor | rank 4.5 | base Integer Ring
+GF5        construction: QuotientFunctor | rank 4.5 | base Integer Ring
+GF4        construction: AlgebraicExtensionFunctor | rank 3 | base Finite Field of size 2
+RR         construction: Completion[+Infinity, prec=53] | rank 4 | base Rational Field
+RF100      construction: Completion[+Infinity, prec=100] | rank 4 | base Rational Field
+CC         construction: AlgebraicClosureFunctor | rank 3 | base Real Field with 53 bits of precision
+RDF        construction: Completion[+Infinity, prec=53] | rank 4 | base Rational Field
+CDF        construction: AlgebraicClosureFunctor | rank 3 | base Real Double Field
+AA         construction: None | rank None | base None
+QQbar      construction: AlgebraicClosureFunctor | rank 3 | base Rational Field
+SR         construction: None | rank None | base None
+K          construction: AlgebraicExtensionFunctor | rank 3 | base Rational Field
+E          construction: AlgebraicExtensionFunctor | rank 3 | base Rational Field
+ZZ[t]      construction: Poly[t] | rank 9 | base Integer Ring
+QQ[t,u]    construction: MPoly[t,u] | rank 9 | base Rational Field
+ZZ[[s]]    construction: Completion[s, prec=20] | rank 4 | base Univariate Polynomial Ring in s over Integer Ring
+Frac QQ[t] construction: FractionField | rank 5 | base Univariate Polynomial Ring in t over Rational Field
+Mat QQ 2   construction: MatrixFunctor | rank 10 | base Rational Field
+Qp5        construction: FractionField | rank 5 | base 5-adic Ring with capped relative precision 20
+Zp5        construction: Completion[5, prec=20] | rank 4 | base Integer Ring
+pushout(Rational Field, Univariate Polynomial Ring in t over Integer Ring) = Univariate Polynomial Ring in t over Rational Field
+pushout(Univariate Polynomial Ring in t over Ring of integers modulo 6, Ring of integers modulo 10) = Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X)
+pushout(5-adic Ring with capped relative precision 20, Rational Field) = 5-adic Field with capped relative precision 20
+pushout(Number Field in a with defining polynomial X^2 - 2, Univariate Polynomial Ring in t over Rational Field) = Univariate Polynomial Ring in t over Number Field in a with defining polynomial X^2 - 2
+pushout(Complex Field with 53 bits of precision, Symbolic Ring) = Symbolic Ring
+pushout(Algebraic Real Field, Integer Ring) = Algebraic Real Field
+pushout(Complex Field with 100 bits of precision, Complex Field with 53 bits of precision) = Complex Field with 53 bits of precision
+pushout(Real Field with 24 bits of precision, Real Field with 100 bits of precision) = Real Field with 24 bits of precision
+pushout(Multivariate Polynomial Ring in t, u over Rational Field, Real Field with 53 bits of precision) = Multivariate Polynomial Ring in t, u over Real Field with 53 bits of precision
+pushout(Fraction Field of Univariate Polynomial Ring in t over Rational Field, Real Field with 53 bits of precision) = Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+pushout(Power Series Ring in s over Integer Ring, Ring of integers modulo 6) = Power Series Ring in s over Ring of integers modulo 6
+pushout(Univariate Polynomial Ring in x over Integer Ring, Univariate Polynomial Ring in y over Rational Field) -> CoercionException: ('Ambiguous Base Extension', Univariate Polynomial Ring in x over Integer Ring, Univariate Polynomial Ring in y over Rational Field)
+pushout(Finite Field of size 5, Rational Field) = Finite Field of size 5
+pushout(Full MatrixSpace of 2 by 2 dense matrices over Integer Ring, Rational Field) = Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+pushout(Number Field in c with defining polynomial X^2 - 2 with c = 1.414213562373095?, Real Field with 53 bits of precision) = Real Field with 53 bits of precision
+pushout(Number Field in a with defining polynomial X^2 - 2, Real Field with 53 bits of precision) -> CoercionException: No embedding into the complex numbers has been specified.
+float + ZZ['x'].gen(): Univariate Polynomial Ring in x over Real Double Field
+RDF.has_coerce_map_from(RR): True  RR.has_coerce_map_from(RDF): True
+cm.get_action(MatrixSpace(ZZ,2), QQ, *): Right scalar multiplication by Rational Field on Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+explain:
+Action discovered.
+    Right scalar multiplication by Rational Field on Univariate Polynomial Ring in x over Integer Ring
+Result lives in Univariate Polynomial Ring in x over Rational Field

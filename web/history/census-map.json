@@ -313,6 +313,10 @@
    "class": "EXEMPT",
    "why": "the cleanup: kept versions pruned; only orphaned bytes (no entry names them) deleted"
   },
+  "board/images.ts|1|const t = d.transaction(STORE, \"readwrite\");": {
+   "class": "NOT-SOURCE",
+   "why": "a board picture's bytes kept in this browser (database sagebrush-board-images, store blobs, keyed by the picture's content name): none of history's sources"
+  },
   "board/outcache.ts|1|const db = await this.open(), t = db.transaction([\"entries\", \"docs\"], \"readwrite\"), es = t.objectStore(\"entries\"), now = Date.now();": {
    "class": "NOT-SOURCE",
    "why": "the board output cache's own database (its own entries/docs stores), not the workspace's"
@@ -380,6 +384,10 @@
   "workspace/sync-client.ts|1|const due = await inTx(this.w.ws, [META, \"syncIndex\"], \"readwrite\", (tx) => duePairs(tx.objectStore(META), idbStore(tx, gen), gen, now, REFS.page));": {
    "class": "NOT-SOURCE",
    "why": "meta and syncIndex only (the sweep's first-sight stamps and walk position, e2e PR 5d): no source store"
+  },
+  "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });": {
+   "class": "NOT-SOURCE",
+   "why": "meta only (the sealed files' address map)"
   }
  }
 }

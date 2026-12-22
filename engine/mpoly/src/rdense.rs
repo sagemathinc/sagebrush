@@ -230,7 +230,7 @@ impl Ring<'_> {
 
     /// The pseudo-remainder of a by b (outer variable): lc(b)^(da-db+1) a
     /// mod b exactly (the subresultant sequence depends on the power).
-    fn prem(&self, a: &D, b: &D) -> D {
+    fn prem(&self, a: &D, b: &D, guarded: Guard<'_>) -> Result<D, String> {
         let y = coeffs(b);
         let db = y.len() - 1;
         let lb = D::P(vec![y[db].clone()]);
@@ -242,25 +242,31 @@ impl Ring<'_> {
             let k = rv.len() - 1 - db;
             let lr = D::P(vec![rv[rv.len() - 1].clone()]);
             // r = lb * r - lr * x^k * b
-            r = self.sub(&self.mul(&lb, &r), &self.shift(&self.mul(&lr, b), k));
+            let left = self.mul_for_gcd(&lb, &r, guarded)?;
+            let right = self.mul_for_gcd(&lr, b, guarded)?;
+            r = self.sub(&left, &self.shift(&right, k));
             steps += 1;
         }
         for _ in steps..want.max(0) {
-            r = self.mul(&lb, &r);
+            r = self.mul_for_gcd(&lb, &r, guarded)?;
         }
-        r
+        Ok(r)
     }
 
-    fn pow(&self, a: &D, e: usize) -> D {
+    fn pow(&self, a: &D, e: usize, guarded: Guard<'_>) -> Result<D, String> {
         let mut r = one_like(a);
         for _ in 0..e {
-            r = self.mul(&r, a);
+            r = self.mul_for_gcd(&r, a, guarded)?;
         }
-        r
+        Ok(r)
     }
 
     /// The gcd of the coefficients (outer variable), at the level below.
     pub fn content(&self, a: &D) -> D {
+        self.content_impl(a, None).expect("unguarded content")
+    }
+
+    fn content_impl(&self, a: &D, guarded: Guard<'_>) -> Result<D, String> {
         let v = coeffs(a);
         let mut g: Option<D> = None;
         for c in v {
@@ -269,16 +275,16 @@ impl Ring<'_> {
             }
             g = Some(match g {
                 None => self.normal(c),
-                Some(h) => self.gcd(&h, c),
+                Some(h) => self.gcd_impl(&h, c, guarded)?,
             });
             if g.as_ref().is_some_and(|h| self.is_unit(h)) {
                 break;
             }
         }
-        g.unwrap_or_else(|| match v.first() {
+        Ok(g.unwrap_or_else(|| match v.first() {
             Some(t) => self.zero_like(t),
             None => D::C(0),
-        })
+        }))
     }
 
     fn is_unit(&self, a: &D) -> bool {
@@ -306,27 +312,29 @@ impl Ring<'_> {
     }
 
     /// The primitive part (outer variable), normalized.
-    fn pp(&self, a: &D) -> D {
-        let c = self.content(a);
-        let lifted = D::P(vec![c]);
-        self.normal(&self.divexact(a, &lifted).expect("content divides"))
+    fn pp(&self, a: &D, c: D) -> D {
+        self.normal(&self.divexact(a, &D::P(vec![c])).expect("content divides"))
     }
 
     /// gcd(a, b), normalized (leading field coefficient 1).
     pub fn gcd(&self, a: &D, b: &D) -> D {
+        self.gcd_impl(a, b, None).expect("unguarded gcd")
+    }
+
+    fn gcd_impl(&self, a: &D, b: &D, guarded: Guard<'_>) -> Result<D, String> {
         if is_zero(a) {
-            return self.normal(b);
+            return Ok(self.normal(b));
         }
         if is_zero(b) {
-            return self.normal(a);
+            return Ok(self.normal(a));
         }
         match (a, b) {
-            (D::C(_), D::C(_)) => D::C(1),
+            (D::C(_), D::C(_)) => Ok(D::C(1)),
             (D::P(_), D::P(_)) => {
                 sagebrush_interrupt::check();
-                let (ca, cb) = (self.content(a), self.content(b));
-                let c = self.gcd(&ca, &cb);
-                let (mut x, mut y) = (self.pp(a), self.pp(b));
+                let (ca, cb) = (self.content_impl(a, guarded)?, self.content_impl(b, guarded)?);
+                let c = self.gcd_impl(&ca, &cb, guarded)?;
+                let (mut x, mut y) = (self.pp(a, ca), self.pp(b, cb));
                 if deg(&x) < deg(&y) {
                     std::mem::swap(&mut x, &mut y);
                 }
@@ -339,11 +347,12 @@ impl Ring<'_> {
                         break one_like(&x);
                     }
                     let delta = (deg(&x) - deg(&y)) as usize;
-                    let r = self.prem(&x, &y);
+                    let r = self.prem(&x, &y, guarded)?;
                     if is_zero(&r) {
-                        break self.pp(&y);
+                        break self.pp(&y, self.content_impl(&y, guarded)?);
                     }
-                    let den = self.mul(&g, &self.pow(&h, delta));
+                    let power = self.pow(&h, delta, guarded)?;
+                    let den = self.mul_for_gcd(&g, &power, guarded)?;
                     let r = self.divexact(&r, &D::P(vec![den])).expect("subresultant division");
                     x = y;
                     y = r;
@@ -351,15 +360,65 @@ impl Ring<'_> {
                     h = if delta == 0 {
                         h
                     } else {
-                        self.divexact(&self.pow(&g, delta), &self.pow(&h, delta - 1)).expect("subresultant h")
+                        self.divexact(&self.pow(&g, delta, guarded)?, &self.pow(&h, delta - 1, guarded)?).expect("subresultant h")
                     };
                 };
-                self.normal(&self.mul(&gcd, &D::P(vec![c])))
+                Ok(self.normal(&self.mul_for_gcd(&gcd, &D::P(vec![c]), guarded)?))
             }
             _ => unreachable!("levels differ"),
         }
     }
+
+    fn mul_for_gcd(&self, a: &D, b: &D, guarded: Guard<'_>) -> Result<D, String> {
+        let Some(hold) = guarded else { return Ok(self.mul(a, b)) };
+        if matches!(a, D::C(_)) || is_zero(a) || is_zero(b) {
+            return Ok(self.mul(a, b));
+        }
+        // Reserve for the coefficient vectors of the product and its
+        // shifted, scaled and subtraction temporaries in the PRS.
+        fn degrees(f: &D, k: usize, out: &mut Vec<u64>) {
+            if let D::P(cs) = f {
+                if cs.is_empty() {
+                    return;
+                }
+                if k == out.len() {
+                    out.push(0);
+                }
+                out[k] = out[k].max((cs.len() - 1) as u64);
+                for c in cs {
+                    degrees(c, k + 1, out);
+                }
+            }
+        }
+        let (mut da, mut db) = (vec![], vec![]);
+        degrees(a, 0, &mut da);
+        degrees(b, 0, &mut db);
+        let mut width = 1u64;
+        let mut slots = 0u64;
+        for (&da, db) in da.iter().zip(db) {
+            width = width.saturating_mul(da.saturating_add(db).saturating_add(1));
+            slots = slots.saturating_add(width);
+        }
+        // (held, not released with the product: the remainders, powers and
+        // denominators made from it stay live for the rest of the sequence)
+        let need = slots.saturating_mul(8 * std::mem::size_of::<D>() as u64);
+        let mut held = hold.borrow_mut();
+        if held.amount() < need {
+            let extra = need - held.amount();
+            held.grow("polynomial gcd", extra).map_err(|e| e.to_string())?;
+        }
+        drop(held);
+        sagebrush_interrupt::check();
+        Ok(self.mul(a, b))
+    }
 }
+
+/// The guarded route's memory: one reservation, held until the gcd
+/// returns, grown to the largest product's estimate (each product's
+/// estimate counts it and the temporaries made from it), so the ledger
+/// covers the sequence's live intermediates, not only each product while it
+/// is made (#3468).  None: unguarded.
+type Guard<'a> = Option<&'a std::cell::RefCell<sagebrush_ledger::Reservation>>;
 
 fn one_like(a: &D) -> D {
     fn level(a: &D) -> usize {
@@ -423,9 +482,113 @@ pub fn to_words(pk: &Packing, a: &D) -> Vec<(u64, u64)> {
     out
 }
 
+/// The prime-field gcd for inputs the evaluation lane cannot handle.
+pub(crate) fn gcd_p(a: &crate::ZPoly, b: &crate::ZPoly, p: u64) -> Result<crate::ZPoly, String> {
+    use crate::{Coeffs, ZPoly};
+
+    let pk = Packing { n: a.n, bits: a.bits.max(b.bits) };
+    let md = Modulus::new(p);
+    let r = Ring { md: &md };
+    let (a, b) = (a.repack(pk.bits), b.repack(pk.bits));
+    let words: Vec<_> = a.exps.iter().chain(&b.exps).copied().collect();
+    let _dense = crate::reserve_dense("polynomial gcd", crate::dense_slots(&pk, &words), 8 * 8)?;
+    let a = from_words(&pk, &crate::gcd::reduce(&a, p));
+    let b = from_words(&pk, &crate::gcd::reduce(&b, p));
+    let hold = std::cell::RefCell::new(sagebrush_ledger::reserve("polynomial gcd", 0).map_err(|e| e.to_string())?);
+    let (exps, coeffs) = to_words(&pk, &r.gcd_impl(&a, &b, Some(&hold))?).into_iter()
+        .map(|(e, c)| (e, c as i64)).unzip();
+    Ok(ZPoly { n: pk.n, bits: pk.bits, exps, coeffs: Coeffs::Small(coeffs) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    // A counting allocator (this thread's live bytes and their peak) for
+    // the guarded gcd's test below.
+    struct Counting;
+
+    thread_local! {
+        static LIVE: Cell<isize> = const { Cell::new(0) };
+        static PEAK: Cell<isize> = const { Cell::new(0) };
+    }
+
+    fn count(grow: isize, transient: isize) {
+        let _ = LIVE.try_with(|live| {
+            let now = live.get();
+            if grow > 0 || transient > 0 {
+                let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+            }
+            live.set(now + grow);
+        });
+    }
+
+    // SAFETY: every method forwards to `System` with the caller's own
+    // arguments; the counting only updates this thread's cells, which never
+    // allocate.
+    #[allow(unsafe_code)]
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let p = System.alloc(l);
+            if !p.is_null() {
+                count(l.size() as isize, 0);
+            }
+            p
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            System.dealloc(p, l);
+            count(-(l.size() as isize), 0);
+        }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+            let q = System.realloc(p, l, new);
+            if !q.is_null() {
+                let (old, new) = (l.size() as isize, new as isize);
+                count(new - old, old.min(new));
+            }
+            q
+        }
+    }
+
+    #[global_allocator]
+    static ALLOC: Counting = Counting;
+
+    #[test]
+    fn guarded_gcd_holds_its_intermediates_in_the_ledger() {
+        // #3468: each product's reservation was released as soon as the
+        // product was made, so the ledger held nothing for the remainders
+        // that stay live.  Now one reservation is held for the whole gcd and
+        // covers the live heap's peak.
+        let md = Modulus::new(101);
+        let r = Ring { md: &md };
+        let pk = Packing { n: 3, bits: 8 };
+        let poly = |seed: u64, d: u64| {
+            let mut t = vec![];
+            let mut s = seed;
+            for i in 0..=d {
+                for j in 0..=d - i {
+                    for k in 0..=d - i - j {
+                        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        t.push((pk.pack(&[i, j, k]), (s >> 33) % 101));
+                    }
+                }
+            }
+            from_words(&pk, &t)
+        };
+        let (l, u, v) = (poly(1, 3), poly(2, 3), poly(3, 3));
+        let (a, b) = (r.mul(&l, &u), r.mul(&l, &v));
+        let want = r.gcd(&a, &b);
+        assert_eq!(want, r.normal(&l));
+        let hold = std::cell::RefCell::new(sagebrush_ledger::reserve("polynomial gcd", 0).unwrap());
+        let base = LIVE.with(Cell::get);
+        PEAK.with(|p| p.set(base));
+        let g = r.gcd_impl(&a, &b, Some(&hold)).unwrap();
+        let peak = (PEAK.with(Cell::get) - base) as u64;
+        assert_eq!(g, want);
+        let held = hold.borrow().amount();
+        assert!(peak > 0 && held >= peak, "the ledger holds {held} bytes, the live heap peaked {peak} bytes above the inputs");
+    }
 
     #[test]
     fn gcd_small_field() {

@@ -1,4 +1,4 @@
-# Matrices over SR (lane 4b): sagebrush-only checks of the guards (plan r3 R1/T5/T8, astra3's admission
+# Matrices over SR (lane 4b): sagebrush-only checks of the guards (plan r3 R1/T5/T8, the correctness review's admission
 # contract d07cd196).  No Sage counterpart: the .out is ours, each line a structural fact.  Spies make a
 # helper that must not be reached raise; boundary pairs use stub matrices (only their shape), never a
 # large allocation.  One statement per line; an error prints as its type (and which guard, where it matters).
@@ -9,8 +9,8 @@ print('_sage_matrix_sr' in sys.modules)
 matrix(SR, [[x, 1], [1, x]]).rank()
 print('_sage_matrix_sr' in sys.modules)
 import _sage_matrix_sr as S
-import _sage_matrix as M
-CAP = M._MAX_ENTRIES
+import _sage_ffmat as FM
+FM._heap_limit = lambda: 4 * 134348800
 class Stub:
     def __init__(self, m, n):
         # (rows only for a small stub: a large one must be refused before its rows are read)
@@ -53,12 +53,12 @@ print(which(lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inve
 print(spied('_identity_rows', lambda: matrix(SR, 9, 9, lambda i, j: sqrt(2) if i == j else 0).inverse()))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 8, lambda i, j: 1))))
 print(which(lambda: matrix(SR, 8, 8, lambda i, j: x if i == j else 0).solve_right(matrix(SR, 8, 9, lambda i, j: 1))))
-# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the cap, 1448 is within it
+# _shape on the inverse's n x 2n workspace, before the identity: n = 1449 is past the allowance, 1448 is within it
 print(spied('_identity_rows', lambda: S.inverse(Stub(1449, 1449))))
 print(spied('_identity_rows', lambda: S.inverse(Stub(1448, 1448))))
 # solve: _shape(m, n + k), then _shape(n, k), then _sr_guard, all before the workspace (one row; a vector, k = 1)
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP), vector([1]))))
-print(spied('_echelon', lambda: S.solve_right(Stub(1, CAP - 1), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
+print(spied('_echelon', lambda: S.solve_right(Stub(1, 1399466), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 15), vector([1]))))
 print(spied('_echelon', lambda: S.solve_right(Stub(1, 2048), matrix(SR, 1, 2049, 0))))
 # kernels: degree-zero spaces return early; the identity-basis orientations are refused by _shape first
@@ -89,7 +89,7 @@ print(limited(10**6, lambda: matrix([[x, 1, 2], [3, x, 4], [5, 6, x]]).echelon_f
 print(spied('_echelon', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).det()))
 print(spied('det', lambda: matrix(SR, 5, 5, lambda i, j: x^(i + j)).adjugate()))
 print(spied('det', lambda: matrix(SR, 4, 4, lambda i, j: x^(i + j)).adjugate()))
-# the zero-proof stage's contract (astra3's A3 ruling 17cfbcee): G40-52; the reducer's one call is S._reduce_trig
+# the zero-proof stage's contract (the correctness review's A3 ruling 17cfbcee): G40-52; the reducer's one call is S._reduce_trig
 def val(f):
     try:
         return str(f())
@@ -156,7 +156,32 @@ print(counted(lambda: matrix([[sin(x)*cos(x), 1], [x, x^2]]).rank()))
 print(outcome(lambda: matrix([[W10]]).rank()))
 print(outcome(lambda: matrix([[W11]]).rank()))
 print(val(lambda: matrix([[(x + 1)^2 - x^2 - 2*x - 1]]).rank()))
-# the gate is structural (astra3's A3-STRUCT-1): a user function named like a tag, a wave nested in an argument, a name in multibyte UTF-8
+# the gate is structural (the correctness review's A3-STRUCT-1): a user function named like a tag, a wave nested in an argument, a name in multibyte UTF-8
 print(counted(lambda: matrix([[function('F3:sin1{')(x)]]).rank()))
 print(counted(lambda: matrix([[function('g')(sin(x)*cos(x))]]).rank()))
 print(counted(lambda: matrix([[function('ééé')(sin(x))]]).rank()))
+# jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
+# with an allowance of 16 entries, a callable vector of 4 components in 3 variables is refused with no derivative taken, a gradient
+# of 50 variables after reading 17, and one whose second variable is not one stops there
+from _sage_expr import Expression as _E
+x, y = var('x y')
+V4, X3, F1 = vector([x]*4).function(x), [x]*3, x.function(x)
+_diff, _n = _E.diff, [0]
+def _spy(self, *a, **k):
+    _n[0] += 1
+    return _diff(self, *a, **k)
+_E.diff = _spy
+def reading(items, n):
+    for v in items:
+        n[0] += 1
+        yield v
+FM._heap_limit = lambda: 4 * 512
+print(which(lambda: jacobian(V4, X3)), _n[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x]*50, _r))), _r[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x, x + y] + [x]*20, _r))), _r[0])
+FM._heap_limit = lambda: 4 * 134348800
+_E.diff = _diff
+_n[0] = 0
+print(jacobian(V4, X3).dimensions(), len(F1.gradient(reading([x]*50, [0]))))

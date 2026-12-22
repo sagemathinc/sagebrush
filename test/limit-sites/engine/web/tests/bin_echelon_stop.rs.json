@@ -1,0 +1,12 @@
+{
+ "engine/web/tests/bin_echelon_stop.rs :: stop_in_every_phase_releases_and_charges_a_prefix :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_echelon_stop.rs :: stop_in_every_phase_releases_and_charges_a_prefix :: let mut whole = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ }
+}

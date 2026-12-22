@@ -1,0 +1,67 @@
+{
+  "source_commit": "222664ab16fef1c02f0ce307a22c0791cc6d99cf",
+  "source_record": "GitHub commits/master API, captured before original extraction",
+  "source_files": [
+    {
+      "path": "engine/arith/src/spelim.rs",
+      "git_blob": "fd36a2708659c23372a0483c517f2edfb3aff6ba",
+      "sha256": "10ab4d4dbcffcfca3526811fdc083a95599823e74354b8947b2647b981a8ab6a"
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2"
+  },
+  "accepted_packet_archive_sha256": "f29b3f8f8bee8981f092c8f4492e9bb48a61f4c344f20fe2c3f73ab427189dfd",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "source_tools_rebuilt": true,
+    "generated_lean_and_llbc_byte_identical": true,
+    "plain_lake_build": "PASS",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only"
+  },
+  "trusted_primitives": [],
+  "publication_changes": {
+    "generated_source_comments_normalized": [],
+    "backend_dependency": "Shared unchanged vendor/aeneas-lean; relative Lake dependency path adjusted and package name normalized",
+    "proof_terms": "Unchanged"
+  },
+  "lean_source_bindings": {
+    "Engine/Funs.lean": {
+      "accepted_sha256": "17f790a9db8f81a4d10140351b18f7e419d088b4c6740a6ede49c2e2f216734f",
+      "published_sha256": "17f790a9db8f81a4d10140351b18f7e419d088b4c6740a6ede49c2e2f216734f"
+    },
+    "Engine/Types.lean": {
+      "accepted_sha256": "3aa1ceadaf924198287cbc170ba350e0da51283ca1f028ac337327324c012c54",
+      "published_sha256": "3aa1ceadaf924198287cbc170ba350e0da51283ca1f028ac337327324c012c54"
+    },
+    "Proofs/Arithmetic.lean": {
+      "accepted_sha256": "94bc1b97a963a2dffa71c8a44168206f3db0a8997470341eba0a6135d812eb93",
+      "published_sha256": "94bc1b97a963a2dffa71c8a44168206f3db0a8997470341eba0a6135d812eb93"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "6b8e81ae3a9bf7bdf523b45657b6a5b2e254862224da58cf97db41746fb82518",
+      "published_sha256": "6b8e81ae3a9bf7bdf523b45657b6a5b2e254862224da58cf97db41746fb82518"
+    },
+    "Proofs/Composition.lean": {
+      "accepted_sha256": "18da8f63d7dc603cc34a05307dba3763c6a311f400347dad14bfc66b4faf360f",
+      "published_sha256": "18da8f63d7dc603cc34a05307dba3763c6a311f400347dad14bfc66b4faf360f"
+    },
+    "Proofs/Constructor.lean": {
+      "accepted_sha256": "40ff1bc2d81d204dfaa8ca81686d106bdaaf10c195331748aff36e5dc9039320",
+      "published_sha256": "40ff1bc2d81d204dfaa8ca81686d106bdaaf10c195331748aff36e5dc9039320"
+    },
+    "Proofs/Correction.lean": {
+      "accepted_sha256": "5810f2e0829ecd0137beb2c4924e2fdf6c4e0aff39a57746da4e92d05fd2e9e2",
+      "published_sha256": "5810f2e0829ecd0137beb2c4924e2fdf6c4e0aff39a57746da4e92d05fd2e9e2"
+    },
+    "Proofs/Reduction.lean": {
+      "accepted_sha256": "5d29dfaa9af998ab180a44b6eb130ed0f1f18754b29cbc2ec49ee02253753956",
+      "published_sha256": "5d29dfaa9af998ab180a44b6eb130ed0f1f18754b29cbc2ec49ee02253753956"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "b5652f56e7d5f9636881a728ccd760e628a4936c6a8c3263047b4aeba607c9f0",
+      "published_sha256": "3a77f7577628be4b589faa91ef91a17356a2b8bd0ef9ce1f2478249867258bc8"
+    }
+  }
+}

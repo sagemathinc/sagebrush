@@ -2,23 +2,36 @@
 
 import * as SP from "./strpos";
 import { CASEFOLD } from "./casefold-data";
+import * as SU from "./str-unicode";
+import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
-  builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
-  isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
+  isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
+  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
+  dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
+  callDescrHook, callDescrGet,
+  rebase,
+  mroHooks,
+  mroImplementation,
+  raiseNameError,
+  unexpectedKeyword,
+  notBaseType,
+  jsLayoutWith,
 } from "./object";
 import * as O from "./ops";
+import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
+import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix, bytesRepr } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
+// (range: its positional counts, self included, when f's own parameter list doesn't say them)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true);
+  f = checkArity(f, name, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)
@@ -58,6 +71,7 @@ export function allocator(owner: PyType, f: (cls: any, ...args: any[]) => any, k
 
 // A data descriptor computed by JS: type `getset_descriptor`.
 export class GetSet {
+  doc: any = null;
   constructor(public owner: PyType, public name: string, public get: (o: any) => any, public set: ((o: any, v: any) => void) | null = null, public del: ((o: any) => void) | null = null) {}
 }
 export function getset(cls: PyType, name: string, get: (o: any) => any, set: ((o: any, v: any) => void) | null = null, del: ((o: any) => void) | null = null) {
@@ -67,8 +81,12 @@ export function getset(cls: PyType, name: string, get: (o: any) => any, set: ((o
 // wrong receiver reaches a JavaScript property of an opaque object otherwise
 // (design/security.md rule 6).
 function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
-  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$name}' objects doesn't apply to a '${typeName(o)}' object`);
+  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${tpName(d.owner)}' objects doesn't apply to a '${(typeOf(o) as any).$cType === true ? tpName(typeOf(o)) : typeName(o)}' object`);
 }
+// (a type as descriptors' messages and reprs name it, owner or receiver: CPython's tp_name, "typing.TypeVar" for a
+// C type that lib/ writes in Python (cTypeMember), else the type's name; a receiver otherwise as typeName names it,
+// a runtime type's own tp_name included: "datetime.date")
+const tpName = (c: PyType): string => ((c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : c.$name);
 
 // ------------------------------------------------------------------ object, type
 
@@ -83,27 +101,31 @@ object.$dict.set("__ne__", O.objectNe);
 object.$dict.set("__hash__", O.objectHash);
 for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, pyfn((_a: any, _b: any) => NotImplemented, n));
 method(object, "__repr__", (self: any) => defaultRepr(self));
-method(object, "__str__", (self: any) => repr(self));
-method(object, "__format__", (self: any, spec: string) => {
-  if (spec !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
-  return str(self);
+method(object, "__str__", (self: any) => {
+  // The slot returns the repr hook's result unchanged; str() validates it.
+  // Some built-in representations live in the runtime dispatcher rather than
+  // a type slot. Keep those when the only slot is object.__repr__.
+  if (lookupType(typeOf(self), "__repr__") === object.$dict.get("__repr__")) return repr(self);
+  const f = O.lookupSpecial(self, "__repr__");
+  return f === undefined ? repr(self) : f(self);
 });
-// (the name of type.__getattribute__ and object.__getattribute__ checked
-// first: an exact str; a str subclass refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with; anything else CPython's
-// TypeError, before any lookup)
+method(object, "__format__", (self: any, spec: string) => {
+  if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
+  return S(self);
+});
+// Explicit type.__getattribute__ still requires an exact str.
 function exactAttrName(name: any): string {
   if (typeof name === "string") return name;
   if (typeof unbox(name) === "string") raise(T.NotImplementedError, `attribute names of str subclasses ('${typeName(name)}') are not supported yet`);
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
 }
-method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
+method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, attrName(name), typeOf(self), undefined, false, name));
 // (its arguments as a slot wrapper's: slotArgs)
 {
   const od: any = noKeywords(pyfn(function __delattr__(self: any, name: string) {
     slotArgs("__delattr__", "object", arguments, 1);
     notForType(self, "__delattr__");
-    genericDelattr(self, name, typeOf(self));
+    genericDelattr(self, attrName(name), typeOf(self), name);
     return null;
   }, "__delattr__"));
   od.$builtinMethod = true;
@@ -132,7 +154,8 @@ function typeMake(name: any, bases: any, ns: any, names: string[], values: any[]
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!isinstance(bases, T.tuple)) raise(T.TypeError, `type.__new__() argument 2 must be tuple, not ${typeName(bases)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const winner = classMetaclass(O.toArray(bases), [], []).meta;
+  // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
+  const winner = classMetaclass(Array.isArray(bases) ? bases.slice() : O.toArray(bases), [], []).meta;
   const obj = winner !== type && lookupType(winner, "__new__") !== typeNew
     ? callKw(getattr(winner, "__new__"), [winner, name, bases, ns], names, values)
     : typeNewImpl(type, name, bases, ns, new Map(names.map((n, i) => [n, values[i]])));
@@ -173,8 +196,196 @@ export function typeModule(c: PyType): any {
 }
 getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
-getset(type, "__bases__", (c) => tuple(c.$bases.slice()));
-getset(type, "__base__", (c) => c.$bases[0] ?? null);
+// (a class's own __abstractmethods__, never inherited, type's itself none: CPython's type_abstractmethods; setting it
+// sets the class abstract by its truth, as type_set_abstractmethods sets Py_TPFLAGS_IS_ABSTRACT)
+getset(type, "__abstractmethods__", (c) => {
+  const v = c === type ? undefined : c.$dict.get("__abstractmethods__");
+  if (v === undefined) raise(T.AttributeError, "__abstractmethods__");
+  return v;
+}, (c, v) => {
+  const abstract = O.truth(v);
+  c.$dict.set("__abstractmethods__", v);
+  (c as any).$abstract = abstract;
+  bumpVersion(c);
+}, (c) => {
+  if (!c.$dict.has("__abstractmethods__")) raise(T.AttributeError, "__abstractmethods__");
+  c.$dict.delete("__abstractmethods__");
+  (c as any).$abstract = false;
+  bumpVersion(c);
+});
+// (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes, none of them below
+// it, whose best base has the old one's instance layout)
+// (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes (its own, kept as
+// it is), none of them below it, whose best base is compatible_for_assignment with the class's: the same deallocator,
+// and the same instance layout by what each adds to its parent)
+getset(
+  type,
+  "__bases__",
+  (c) => ((c as any).$basesTuple ??= tuple(c.$bases.slice())),
+  (c, v) => {
+    if (c.$heap !== true) raise(T.TypeError, `cannot set '__bases__' attribute of immutable type '${c.$name}'`);
+    if (!isinstance(v, T.tuple)) raise(T.TypeError, `can only assign tuple to ${c.$name}.__bases__, not ${typeName(v)}`);
+    const bases = [...v];
+    if (!bases.length) raise(T.TypeError, `can only assign non-empty tuple to ${c.$name}.__bases__, not ()`);
+    for (const b of bases) {
+      if (!isType(b)) raise(T.TypeError, `${c.$name}.__bases__ must be tuple of classes, not '${typeName(b)}'`);
+      // (below it by its MRO, or by the chain of best bases, which a metaclass's mro() may leave out of the MRO)
+      let below = b.$mro.includes(c);
+      for (let t: any = b; !below && t; t = tpBase(t)) below = t === c;
+      if (below) raise(T.TypeError, "a __bases__ item causes an inheritance cycle");
+    }
+    for (let i = 0; i < bases.length; i++) if (bases.indexOf(bases[i]) !== i) raise(T.TypeError, `duplicate base class ${bases[i].$name}`);
+    // (CPython's best_base, by the layouts compatible_for_assignment compares: the base whose solid base is the most
+    // derived, so (ValueError, OSError)'s is OSError; two bases whose layouts can't be one, its TypeError)
+    let newto = bases[0], winner = layoutSolid(bases[0]);
+    for (let i = 1; i < bases.length; i++) {
+      const s = layoutSolid(bases[i]);
+      if (winner.$mro.includes(s)) continue;
+      if (!s.$mro.includes(winner)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+      winner = s;
+      newto = bases[i];
+    }
+    compatibleForAssignment(tpBase(c), newto, "__bases__");
+    rebase(c, bases, v, newto);
+  },
+  (c) => raise(T.TypeError, `cannot delete '__bases__' attribute of immutable type '${c.$name}'`),
+);
+// CPython's type layout, what compatible_for_assignment compares (__bases__ and __class__ assignment): a type's
+// tp_basicsize, tp_itemsize, tp_dictoffset and tp_weaklistoffset, whether it is collected (its tp_free the GC's), its
+// managed dict and weakref (Py_TPFLAGS_PREHEADER) and inline values, and a class statement's ht_slots (its __slots__
+// names but __dict__ and __weakref__, mangled and sorted, as made: never what __slots__ is later). A builtin's are
+// CPython 3.14.10's on x86-64 (BUILTIN_LAYOUTS); a class statement's are made as type_new makes them (heapLayout).
+export type Layout = { size: number; item: number; dict: number; weak: number; gc: boolean; inline: boolean; mdict: boolean; mweak: boolean; heap: boolean; slots: string[] | null };
+// (name: [tp_basicsize, tp_itemsize, tp_dictoffset, tp_weaklistoffset, flags: G collected, I inline values, D managed
+// dict, W managed weakref])
+const BUILTIN_LAYOUTS: Record<string, [number, number, number, number, string]> = {
+  module: [56, 0, 16, 40, "G"],
+  ArithmeticError: [72, 0, 16, 0, "G"], AssertionError: [72, 0, 16, 0, "G"], AttributeError: [88, 0, 16, 0, "G"],
+  BaseException: [72, 0, 16, 0, "G"], BaseExceptionGroup: [96, 0, 16, 0, "G"], BlockingIOError: [112, 0, 16, 0, "G"],
+  BrokenPipeError: [112, 0, 16, 0, "G"], BufferError: [72, 0, 16, 0, "G"], BytesWarning: [72, 0, 16, 0, "G"],
+  ChildProcessError: [112, 0, 16, 0, "G"], ConnectionAbortedError: [112, 0, 16, 0, "G"],
+  ConnectionError: [112, 0, 16, 0, "G"], ConnectionRefusedError: [112, 0, 16, 0, "G"],
+  ConnectionResetError: [112, 0, 16, 0, "G"], DeprecationWarning: [72, 0, 16, 0, "G"], EOFError: [72, 0, 16, 0, "G"],
+  EncodingWarning: [72, 0, 16, 0, "G"], Exception: [72, 0, 16, 0, "G"], ExceptionGroup: [96, 0, 16, -32, "GW"],
+  FileExistsError: [112, 0, 16, 0, "G"], FileNotFoundError: [112, 0, 16, 0, "G"],
+  FloatingPointError: [72, 0, 16, 0, "G"], FutureWarning: [72, 0, 16, 0, "G"], GeneratorExit: [72, 0, 16, 0, "G"],
+  ImportError: [104, 0, 16, 0, "G"], ImportWarning: [72, 0, 16, 0, "G"], IndentationError: [144, 0, 16, 0, "G"],
+  IndexError: [72, 0, 16, 0, "G"], InterruptedError: [112, 0, 16, 0, "G"], IsADirectoryError: [112, 0, 16, 0, "G"],
+  KeyError: [72, 0, 16, 0, "G"], KeyboardInterrupt: [72, 0, 16, 0, "G"], LookupError: [72, 0, 16, 0, "G"],
+  MemoryError: [72, 0, 16, 0, "G"], ModuleNotFoundError: [104, 0, 16, 0, "G"], NameError: [80, 0, 16, 0, "G"],
+  NotADirectoryError: [112, 0, 16, 0, "G"], NotImplementedError: [72, 0, 16, 0, "G"], OSError: [112, 0, 16, 0, "G"],
+  OverflowError: [72, 0, 16, 0, "G"], PendingDeprecationWarning: [72, 0, 16, 0, "G"],
+  PermissionError: [112, 0, 16, 0, "G"], ProcessLookupError: [112, 0, 16, 0, "G"],
+  PythonFinalizationError: [72, 0, 16, 0, "G"], RecursionError: [72, 0, 16, 0, "G"],
+  ReferenceError: [72, 0, 16, 0, "G"], ResourceWarning: [72, 0, 16, 0, "G"], RuntimeError: [72, 0, 16, 0, "G"],
+  RuntimeWarning: [72, 0, 16, 0, "G"], StopAsyncIteration: [72, 0, 16, 0, "G"], StopIteration: [80, 0, 16, 0, "G"],
+  SyntaxError: [144, 0, 16, 0, "G"], SyntaxWarning: [72, 0, 16, 0, "G"], SystemError: [72, 0, 16, 0, "G"],
+  SystemExit: [80, 0, 16, 0, "G"], TabError: [144, 0, 16, 0, "G"], TimeoutError: [112, 0, 16, 0, "G"],
+  TypeError: [72, 0, 16, 0, "G"], UnboundLocalError: [80, 0, 16, 0, "G"], UnicodeDecodeError: [112, 0, 16, 0, "G"],
+  UnicodeEncodeError: [112, 0, 16, 0, "G"], UnicodeError: [72, 0, 16, 0, "G"],
+  UnicodeTranslateError: [112, 0, 16, 0, "G"], UnicodeWarning: [72, 0, 16, 0, "G"], UserWarning: [72, 0, 16, 0, "G"],
+  ValueError: [72, 0, 16, 0, "G"], Warning: [72, 0, 16, 0, "G"], ZeroDivisionError: [72, 0, 16, 0, "G"],
+  _IncompleteInputError: [144, 0, 16, 0, "G"], bool: [24, 4, 0, 0, ""], bytearray: [56, 0, 0, 0, ""],
+  bytes: [33, 1, 0, 0, ""], classmethod: [32, 0, 24, 0, "G"], complex: [32, 0, 0, 0, ""], dict: [48, 0, 0, 0, "G"],
+  enumerate: [56, 0, 0, 0, "G"], filter: [32, 0, 0, 0, "G"], float: [24, 0, 0, 0, ""],
+  frozenset: [200, 0, 0, 192, "G"], int: [24, 4, 0, 0, ""], list: [40, 0, 0, 0, "G"], map: [40, 0, 0, 0, "G"],
+  memoryview: [144, 8, 0, 136, "G"], object: [16, 0, 0, 0, ""], property: [64, 0, 0, 0, "G"],
+  range: [48, 0, 0, 0, ""], reversed: [32, 0, 0, 0, "G"], set: [200, 0, 0, 192, "G"], slice: [40, 0, 0, 0, "G"],
+  staticmethod: [32, 0, 24, 0, "G"], str: [64, 0, 0, 0, ""], super: [40, 0, 0, 0, "G"], tuple: [32, 8, 0, 0, "G"],
+  type: [936, 40, 264, 368, "G"], zip: [48, 0, 0, 0, "G"]
+};
+const flagged = (size: number, item: number, dict: number, weak: number, f: string, heap: boolean, slots: string[] | null): Layout => ({
+  size, item, dict, weak, gc: f.includes("G"), inline: f.includes("I"), mdict: f.includes("D"), mweak: f.includes("W"), heap, slots,
+});
+// (a type's base along its layout, CPython's tp_base: a class statement's best base, a builtin's first)
+export function tpBase(t: any): any {
+  return t.$heap === true ? (t.$bestBase ?? t.$bases[0] ?? object) : t === object ? null : (t.$bases[0] ?? object);
+}
+export function layoutOf(t: any): Layout {
+  if (t.$layout !== undefined) return t.$layout;
+  if (t.$heap === true) return (t.$layout = heapLayout(tpBase(t), t.$bases, null, false, false));
+  const row = t.$module === "builtins" || t.$module === undefined ? BUILTIN_LAYOUTS[t.$name] : undefined;
+  if (row !== undefined && Object.prototype.hasOwnProperty.call(BUILTIN_LAYOUTS, t.$name)) return (t.$layout = flagged(...row, false, null));
+  // (a builtin type CPython doesn't have: a layout of its own, its base's and one field more)
+  const b = layoutOf(tpBase(t) ?? object);
+  return (t.$layout = { ...b, size: b.size + 8, heap: false, slots: null });
+}
+// (type_new's: the best base's layout, a field for each slot, and a managed dict and weakref where the base has none
+// and the class asks for them (no __slots__, or __dict__ and __weakref__ in them, or another base that has them))
+export function heapLayout(base: any, bases: any[], slots: string[] | null, dictSlot: boolean, weakSlot: boolean): Layout {
+  const b = layoutOf(base);
+  const mayDict = b.dict === 0, mayWeak = b.weak === 0 && b.item === 0;
+  let addDict = slots === null ? mayDict : dictSlot, addWeak = slots === null ? mayWeak : weakSlot;
+  if (slots !== null && bases.length > 1)
+    for (const o of bases) {
+      if (o === base) continue;
+      const l = layoutOf(o);
+      if (mayDict && !addDict && l.dict !== 0) addDict = true;
+      if (mayWeak && !addWeak && l.weak !== 0) addWeak = true;
+    }
+  const mdict = addDict || b.mdict;
+  return {
+    size: b.size + 8 * (slots?.length ?? 0), item: b.item, dict: addDict ? -1 : b.dict, weak: addWeak ? -32 : b.weak,
+    gc: true, inline: mdict && b.item === 0, mdict, mweak: addWeak || b.mweak, heap: true, slots,
+  };
+}
+// (CPython's: the builtin exceptions share one deallocator; any other builtin has its own)
+const sameDealloc = (a: any, b: any): boolean => a === b || (a.$mro.includes(T.BaseException) && b.$mro.includes(T.BaseException));
+function compatibleWithTpBase(child: any): boolean {
+  const parent = tpBase(child);
+  if (parent === null) return false;
+  const a = layoutOf(child), b = layoutOf(parent);
+  return a.size === b.size && a.item === b.item && a.dict === b.dict && a.weak === b.weak && a.gc === b.gc && (a.heap || sameDealloc(child, parent));
+}
+function sameSlotsAdded(a: any, b: any): boolean {
+  const la = layoutOf(a), lb = layoutOf(b);
+  let size = layoutOf(tpBase(a)).size;
+  if (la.dict === size && lb.dict === size) size += 8;
+  if (la.weak === size && lb.weak === size) size += 8;
+  if (!la.heap || !lb.heap) return false;
+  if (la.slots !== null && lb.slots !== null) {
+    if (la.slots.length !== lb.slots.length || la.slots.some((n, i) => n !== lb.slots![i])) return false;
+    size += 8 * la.slots.length;
+  }
+  return size === la.size && size === lb.size;
+}
+// CPython's compatible_for_assignment: the same deallocator, and the same layout, found by climbing each type to the
+// highest base it adds nothing to; else its TypeError
+export function compatibleForAssignment(oldto: any, newto: any, attr: string): void {
+  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${newto.$name}' deallocator differs from '${oldto.$name}'`);
+  let nb = newto, ob = oldto;
+  while (compatibleWithTpBase(nb)) nb = tpBase(nb);
+  while (compatibleWithTpBase(ob)) ob = tpBase(ob);
+  const lo = layoutOf(oldto), ln = layoutOf(newto);
+  if ((nb === ob || (tpBase(nb) === tpBase(ob) && sameSlotsAdded(nb, ob))) && lo.inline === ln.inline && lo.mdict === ln.mdict && lo.mweak === ln.mweak) return;
+  raise(T.TypeError, `${attr} assignment: '${newto.$name}' object layout differs from '${oldto.$name}'`);
+}
+// (CPython's solid_base, by these layouts: the nearest type along tp_base whose shape (size and item size) differs
+// from its base's solid base)
+// (two str by their code points, as Python's < on str)
+function cmpCodePoints(x: string, y: string): number {
+  const a = [...x], b = [...y];
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    const d = a[i].codePointAt(0)! - b[i].codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return a.length - b.length;
+}
+// (CPython's mro_check of what a metaclass's mro() returned)
+mroHooks.check = (c: any, mro: any[]) => {
+  const solid = layoutSolid(c);
+  for (const x of mro) {
+    if (!isType(x)) raise(T.TypeError, `mro() returned a non-class ('${typeName(x)}')`);
+    if (!solid.$mro.includes(layoutSolid(x))) raise(T.TypeError, `mro() returned base with unsuitable layout ('${(x as any).$name}')`);
+  }
+};
+export function layoutSolid(t: any): any {
+  const p = tpBase(t);
+  const base = p === null ? object : layoutSolid(p);
+  const a = layoutOf(t), b = layoutOf(base);
+  return a.size !== b.size || a.item !== b.item ? t : base;
+}
+getset(type, "__base__", (c) => (c.$heap === true ? tpBase(c) : (c.$bases[0] ?? null)));
 // types.MappingProxyType: a read-only view of a mapping, as CPython's (what
 // a class's __dict__ is)
 export class MappingProxy {
@@ -187,6 +398,7 @@ export const mappingproxy = builtinType("mappingproxy", [object], (m: any) => {
   return new MappingProxy(m);
 });
 bindClass(MappingProxy, mappingproxy);
+(mappingproxy as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 const viaMapping = (name: string) => (p: MappingProxy, ...a: any[]) => callObj(getattr(p.m, name), a);
 method(mappingproxy, "__getitem__", (p: MappingProxy, k: any) => O.getitem(p.m, k));
 method(mappingproxy, "__contains__", (p: MappingProxy, k: any) => O.contains(p.m, k));
@@ -210,6 +422,8 @@ method(mappingproxy, "__ror__", (p: MappingProxy, o: any) => O.or(unproxy(o), p.
 method(mappingproxy, "__ior__", (p: MappingProxy, o: any) => raise(T.TypeError, "'|=' is not supported by mappingproxy; use '|' instead"));
 method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as CPython's: the mapping's hash)
 
+// (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
+let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
 getset(type, "__dict__", (c) => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
@@ -218,9 +432,9 @@ getset(type, "__dict__", (c) => {
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
-  if (c.$ctor !== null && c !== object && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
-    const od = object.$dict.get("__dict__") as GetSet;
-    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", od.get, od.set, od.del)));
+  // (not once sys._clear_type_descriptors took it out, as CPython's)
+  if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
+    dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
   }
   // (read-only, as CPython's: a class's attributes are set with setattr)
   return new MappingProxy(d);
@@ -232,6 +446,14 @@ getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void c.
 // a class statement only (the builtins have none)
 const noAnnot = (c: any, name: string): never => raise(T.AttributeError, `type object '${c.$name}' has no attribute '${name}'`);
 const immutableAnnot = (c: any, name: string): never => raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${c.$name}'`);
+// (PEP 695) a class's type parameters: its namespace's __type_params__, the
+// tuple a generic class statement put there, else () (type's own too), as
+// CPython's type_get_type_params; set on a class made by a class statement only
+getset(type, "__type_params__", (c) => (c === type || !c.$dict.has("__type_params__") ? tuple([]) : c.$dict.get("__type_params__")), (c, v) => {
+  if (!c.$heap) immutableAnnot(c, "__type_params__");
+  c.$dict.set("__type_params__", v);
+  bumpVersion(c);
+}, (c) => raise(T.TypeError, `cannot delete '__type_params__' attribute of immutable type '${c.$name}'`));
 // (none yet: None, kept as __annotate_func__, as CPython's type_get_annotate)
 getset(type, "__annotate__", (c) => {
   if (!c.$heap) noAnnot(c, "__annotate__");
@@ -279,8 +501,9 @@ function dropAnnotate(c: any): void {
 method(type, "__repr__", (c: any) => repr(c));
 method(type, "mro", (c: any) => c.$mro.slice());
 method(type, "__subclasses__", (c: any) => c.$subclasses.slice());
-method(type, "__instancecheck__", (c: any, x: any) => isinstance(x, c));
-method(type, "__subclasscheck__", (c: any, x: any) => x.$mro.includes(c));
+// (type's own: the real checks, CPython's _PyObject_RealIsInstance and _PyObject_RealIsSubclass, never a hook again)
+method(type, "__instancecheck__", (c: any, x: any) => hooks.realIsinstance(x, c));
+method(type, "__subclasscheck__", (c: any, x: any) => hooks.realIssubclass(x, c));
 T.type = type;
 type.$jsBase = TypeLayout;
 // type.__call__ creates an instance without consulting the metaclass again,
@@ -305,7 +528,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
   const m = new Map<string, any>();
   for (const [k, v] of (ns as PyDict).$m) m.set(dictKeyOf(ns, k), v);
-  const b = O.toArray(bases);
+  // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
+  const b: any[] = Array.isArray(bases) ? bases.slice() : O.toArray(bases);
   let winner: PyType = mcls;
   for (const x of b) {
     const mb = typeOf(x);
@@ -313,7 +537,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     if (mb.$mro.includes(winner)) winner = mb;
     else raise(T.TypeError, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
   }
-  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner);
+  // (its __bases__ the tuple it was given, a subclass too, as CPython's type_new keeps it; () gives (object,))
+  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner, b.length && isinstance(bases, T.tuple) ? bases : undefined);
 }
 const typeInit = method(type, "__init__", (_c: any, ..._args: any[]) => null);
 typeInit.$kw = () => null;
@@ -340,19 +565,26 @@ method(getsetType, "__get__", (d: GetSet, o: any = undefined, t: any = null) => 
 method(getsetType, "__set__", (d: GetSet, o: any, v: any) => {
   // (the receiver first, as CPython: nothing about the descriptor is used on a wrong one)
   descrReceiver(d, o);
-  if (d.set === null) raise(T.AttributeError, `attribute '${d.name}' of '${d.owner.$name}' objects is not writable`);
+  if (d.set === null) raise(T.AttributeError, `attribute '${d.name}' of '${tpName(d.owner)}' objects is not writable`);
   d.set(o, v);
   return null;
 });
 // A __slots__ entry: type `member_descriptor`, the value kept in the
 // instance's own runtime slot (a `$` key, never an attribute), as
 // CPython's member descriptors; each its own slot, so that a subclass's
-// slot of the same name as a base's is another (CORR-D77-1)
-let memberIds = 0;
+// slot of the same name as a base's is another (CORR-D77-1). The slot is its
+// offset in the layout (the slots of the bases below it, then its index), as
+// CPython's member offset: two classes' slots at one offset are one store, so
+// a __bases__ assignment between same-slotted bases keeps an instance's values
 export class PyMember {
   key: string;
-  constructor(public owner: PyType, public name: string) {
-    this.key = `$slot:${++memberIds}:${name}`;
+  // (a Py_READONLY member, as cTypeMember makes: "readonly attribute" to set or delete)
+  readOnly = false;
+  // (a CPython T_OBJECT member's reads, not T_OBJECT_EX's: unset, it reads None and deletes quietly, as
+  // defaultdict's default_factory; set by sys._sagebrush_member_none)
+  noneUnset = false;
+  constructor(public owner: PyType, public name: string, offset: number) {
+    this.key = `$slot@${offset}`;
   }
 }
 const memberType = builtinType("member_descriptor", [object], () => raise(T.TypeError, "cannot create 'member_descriptor' instances"));
@@ -363,24 +595,34 @@ setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
   descrReceiver(d, o);
   const v = o[d.key];
+  // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
+  // leaves it when a subclass's own __setstate__ restores its state; else None)
+  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
-method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
+const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
   if (o === undefined) raise(T.TypeError, "__get__ expected at least 1 argument, got 0");
   if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : d;
   return memberOf(d, o);
 });
+// (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => !d.noneUnset && isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
-  Object.defineProperty(o, d.key, { value: v, writable: true, configurable: true, enumerable: false });
+  if (d.readOnly) raise(T.AttributeError, "readonly attribute");
+  storeSlot(o, d.key, v);
   return null;
 });
 method(memberType, "__delete__", (d: PyMember, o: any) => {
+  descrReceiver(d, o);
+  if (d.readOnly) raise(T.AttributeError, "readonly attribute");
   memberOf(d, o);
   delete o[d.key];
   return null;
 });
-method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${d.owner.$name}' objects>`);
+method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${tpName(d.owner)}' objects>`);
+// (pickled and copied by reference, as CPython's: getattr(its class, its name))
+method(memberType, "__reduce__", (d: PyMember) => tuple([builtinGetattr(), tuple([d.owner, d.name])]));
 getset(memberType, "__name__", (d: PyMember) => d.name);
 getset(memberType, "__qualname__", (d: PyMember) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(memberType, "__objclass__", (d: PyMember) => d.owner);
@@ -390,7 +632,7 @@ memberType.$dict.set("__doc__", null);
 // read-only ones: del (1).real)
 method(getsetType, "__delete__", (d: GetSet, o: any) => {
   descrReceiver(d, o);
-  if (d.del === null) raise(T.AttributeError, `attribute '${d.name}' of '${d.owner.$name}' objects is not writable`);
+  if (d.del === null) raise(T.AttributeError, `attribute '${d.name}' of '${tpName(d.owner)}' objects is not writable`);
   d.del(o);
   return null;
 });
@@ -398,7 +640,36 @@ method(getsetType, "__delete__", (d: GetSet, o: any) => {
 getset(getsetType, "__name__", (d: GetSet) => d.name);
 getset(getsetType, "__qualname__", (d: GetSet) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(getsetType, "__objclass__", (d: GetSet) => d.owner);
-method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${d.owner.$name}' objects>`);
+getset(getsetType, "__doc__", (d: GetSet) => d.doc);
+method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${tpName(d.owner)}' objects>`);
+
+// A type of CPython's C that lib/ writes in Python (lib/_typing.py's TypeVar): its attribute `name` made the C type's
+// descriptor, as CPython's are: cTypeMember's a read-only member_descriptor over the instance's slot `slot` (a
+// Py_READONLY member), cTypeGetset's a setter-less getset_descriptor computed by `get` (with `doc`). Its descriptors
+// then name it by module.qualname, its tp_name. Only for a heap type (a class statement's or type()'s: either takes
+// any descriptor set on it, as CPython's do; a builtin type stays immutable), and a slot of its layout
+const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a heap type expected"));
+const cTypeSet = (c: PyType, name: string, d: PyMember | GetSet): null => {
+  (c as any).$cType = true;
+  c.$dict.set(name, d);
+  bumpVersion(c);
+  return null;
+};
+export function cTypeMember(cls: any, name: any, slot: any): null {
+  const c = cTypeClass(cls);
+  const s = typeof slot === "string" ? lookupType(c, slot) : undefined;
+  if (!(s instanceof PyMember) || !c.$mro.includes(s.owner)) raise(T.TypeError, `no slot '${String(slot)}' of '${c.$name}'`);
+  const m = new PyMember(c, String(name), 0);
+  m.key = s.key;
+  m.readOnly = true;
+  return cTypeSet(c, String(name), m);
+}
+export function cTypeGetset(cls: any, name: any, get: any, doc: any = null): null {
+  const c = cTypeClass(cls);
+  const g = new GetSet(c, String(name), (o) => callObj(get, [o]));
+  g.doc = doc;
+  return cTypeSet(c, String(name), g);
+}
 
 // ------------------------------------------------------------------ descriptors
 
@@ -424,11 +695,14 @@ const noAccessor = (p: PyProperty, o: any, what: string): never => {
   const n = propName(p), t = `'${typeOf(o).$qualname ?? typeName(o)}'`;
   return raise(T.AttributeError, n !== null && n !== undefined ? `property ${repr(n)} of ${t} object has no ${what}` : `property of ${t} object has no ${what}`);
 };
-method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
+const propertyGet = method(property, "__get__", (p: PyProperty, o: any, _t: any = null) => {
   if (o === null) return p;
   if (p.fget === null) noAccessor(p, o, "getter");
   return callObj(p.fget, [o]);
 });
+// (getattr with a default: a property without a getter is absent, no AttributeError built, when building it runs
+// no user code: its name None or an exact str, not a str subclass whose __repr__ CPython's message calls)
+setDescrMissProbe(propertyGet, (p: PyProperty, o: any) => o !== null && p.fget === null && (p.name === null || p.name === undefined || typeof p.name === "string"));
 method(property, "__set__", (p: PyProperty, o: any, v: any) => {
   if (p.fset === null) noAccessor(p, o, "setter");
   callObj(p.fset, [o, v]);
@@ -454,6 +728,8 @@ method(property, "getter", (p: PyProperty, f: any) => propCopy(p, f ?? p.fget, p
 method(property, "setter", (p: PyProperty, f: any) => propCopy(p, p.fget, f ?? p.fset, p.fdel));
 method(property, "deleter", (p: PyProperty, f: any) => propCopy(p, p.fget, p.fset, f ?? p.fdel));
 getset(property, "fget", (p) => p.fget);
+// (abstract if any accessor is, as CPython's property_get___isabstractmethod__)
+getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
 getset(property, "__doc__", (p) => p.doc ?? (p.fget !== null ? p.fget.__doc__ ?? null : null), (p, v) => void (p.doc = v));
@@ -481,6 +757,9 @@ method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any) => s.f);
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
 getset(staticmethod, "__func__", (s) => s.f);
+// (whether the wrapped function is abstract, as CPython's sm_get___isabstractmethod__: abc counts the wrapper)
+const isAbstractAttr = (f: any): boolean => f !== null && f !== undefined && O.truth(getattr(f, "__isabstractmethod__", false));
+getset(staticmethod, "__isabstractmethod__", (s: PyStaticMethod) => isAbstractAttr(s.f));
 const classmethod = builtinType("classmethod", [object], (f: any) => new PyClassMethod(f));
 bindClass(PyClassMethod, classmethod);
 {
@@ -502,12 +781,14 @@ bindClass(PyClassMethod, classmethod);
 }
 method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
 getset(classmethod, "__func__", (s) => s.f);
+getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
 export class PySuper {
   constructor(public cls: PyType, public obj: any) {}
 }
 // CPython's supercheck: obj must be an instance or a subtype of cls.
 function superChecked(cls: any, obj: any): PySuper {
+  if (obj === null) obj = undefined;
   if (obj !== undefined && !(isType(obj) && obj.$mro.includes(cls)) && !isinstance(obj, cls)) {
     raise(T.TypeError, `super(type, obj): obj (${isType(obj) ? "type" : "instance of"} ${isType(obj) ? obj.$name : typeName(obj)}) is not an instance or subtype of type (${cls.$name}).`);
   }
@@ -526,8 +807,9 @@ bindClass(PySuper, superType);
 // (CPython shows the type the lookup starts from: obj, or obj's type)
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
 method(superType, "__getattribute__", (s: PySuper, name: string) => {
-  const start = isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
-  const mro = start.$mro;
+  const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
+  // (never __class__ from the MRO: the super object's own, as CPython's super_getattro skips it)
+  const mro = start === null || name === "__class__" ? [] : start.$mro;
   for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
     const d = mro[i].$dict.get(name);
     if (d === undefined) continue;
@@ -536,7 +818,10 @@ method(superType, "__getattribute__", (s: PySuper, name: string) => {
     if (g !== undefined) return g(d, isType(s.obj) && start === s.obj ? null : s.obj, start);
     return d;
   }
-  if (name === "__class__") return superType;
+  if (name === "__class__") return typeOf(s);
+  if (name === "__thisclass__") return s.cls;
+  if (name === "__self__") return s.obj ?? null;
+  if (name === "__self_class__") return start;
   raise(T.AttributeError, `'super' object has no attribute '${name}'`);
 });
 superType.$customGet = true;
@@ -545,7 +830,7 @@ superType.$customGet = true;
 // __class__ or super() (the class body passes it to type.__new__ as
 // __classcell__), and types.CellType.
 // (src/runtime/index.ts: a __classdictcell__'s dict made the class's own)
-export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null } = { bind: null, view: null };
+export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null; detach: ((ns: Map<string, any>) => void) | null } = { bind: null, view: null, detach: null };
 export class PyCell {
   constructor(public v: any = undefined) {}
 }
@@ -556,9 +841,38 @@ const cellType = builtinType("cell", [object], (...a: any[]) => {
 bindClass(PyCell, cellType);
 getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.ValueError, "Cell is empty") : c.v), (c: PyCell, v: any) => void (c.v = v), (c: PyCell) => void (c.v = undefined));
 export const newCell = (v?: any) => new PyCell(v);
+// (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
+// _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells; the run this one is nested in, and the
+// scripts of exec/eval code run with its globals during it, src/runtime/index.ts scripts)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any; outer: FakeRun | null; scripts: Set<string> | null };
+// (own: whether a global name's miss here is in the run's function's own code, as against a function it calls that
+// shares its globals; null where the stack can't tell: src/runtime/index.ts fakeOwnMiss)
+export const annotateState: { fake: FakeRun | null; own: (fake: FakeRun) => boolean | null } = { fake: null, own: () => null };
+// (the run calls its function inside this marker, a method, whose name is its key and so survives bundling and
+// minification: the frames between a miss and it are the run's)
+export const FAKE_RUN_NAME = "$fakeAnnotate$$";
+const fakeRunMarker = {
+  $fakeAnnotate$$(f: any, a: any[]): any {
+    return callObj(f, a);
+  },
+};
+export const fakeRunCall = (f: any, a: any[]): any => fakeRunMarker[FAKE_RUN_NAME](f, a);
+// (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
+// read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
+export function varCell(get: () => any, set: (v: any) => void): PyCell {
+  const c = new PyCell();
+  Object.defineProperty(c, "v", { get, set, enumerable: true, configurable: true });
+  return c;
+}
+// (a lambda's class cell, recorded as a def's is: the lambda)
+export function withClassCell(f: any, cell: PyCell): any {
+  f.$classCell = cell;
+  return f;
+}
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
-  if (c.v === undefined) raise(T.NameError, "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
+  if (c.v === undefined) raiseNameError("__class__", "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
   return c.v;
 }
 // Zero-argument super() compiles to superOf(cell, firstArg): the cell
@@ -689,6 +1003,11 @@ getset(fnType, "__annotations__", (f) => {
   f.$annotations = undefined;
   f.$annotate = null;
 });
+// (PEP 695) a function's type parameters: the generic def's tuple, else ()
+getset(fnType, "__type_params__", (f) => f.$typeParams ?? tuple([]), (f, v) => {
+  if (!isinstance(v, T.tuple)) raise(T.TypeError, "__type_params__ must be set to a tuple");
+  f.$typeParams = v;
+}, () => raise(T.TypeError, "__type_params__ must be set to a tuple"));
 getset(fnType, "__wrapped__", (f) => (f.$attrs?.get("__wrapped__") ?? raise(T.AttributeError, "'function' object has no attribute '__wrapped__'")), (f, v) => (f.$attrs ??= new Map()).set("__wrapped__", v));
 method(fnType, "__get__", (f: any, o: any, _t: any) => (o === null ? f : bindMethod(f.$owner !== undefined ? selfChecked(f) : f, o)));
 // (f.__call__(...), and the same for builtins, bound methods and types:
@@ -706,6 +1025,9 @@ getset(bfType, "__module__", (f) => f.__module__ ?? null); // (a module's functi
 // (its docstring where it has one; None, not an AttributeError, where not:
 // functools.cached_property and wraps read it)
 getset(bfType, "__doc__", (f) => f.__doc__ ?? null);
+// (CPython's text signature where one is given, inspect.signature's source for a builtin: time's and atexit's,
+// src/runtime/modules.ts; None where not, as for a C function without one)
+getset(bfType, "__text_signature__", (f) => f.__text_signature__ ?? null);
 callSlot(method(bfType, "__call__", (f: any, ...a: any[]) => f(...a)));
 
 // (pickled as CPython's: by name, getattr(obj, name) when bound)
@@ -729,7 +1051,17 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-const methodType = builtinType("method", [object], (f: any, self: any) => bindMethod(f, self));
+// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f === "function") return bindMethod(f, self);
+  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  const m: any = (...a: any[]) => callObj(f, [self, ...a]);
+  m.$self = self;
+  m.$func = f;
+  m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
+  m.$kwPos = true;
+  return m;
+});
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
 getset(methodType, "__func__", (m) => m.$func);
@@ -860,11 +1192,8 @@ export function updateBases(bases: any[]): any[] {
     const b = bases[i];
     let entries: any = undefined;
     if (!isType(b)) {
-      try {
-        entries = getattr(b, "__mro_entries__");
-      } catch (e: any) {
-        if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      }
+      entries = getattrOpt(b, "__mro_entries__");
+      if (entries === NO_ATTR) entries = undefined;
     }
     if (entries === undefined) {
       out?.push(b);
@@ -907,7 +1236,7 @@ export function makeClass(name: string, bases: any[], ns: Map<string, any> | Pre
     if (!isType(meta)) return callKw(meta, [name, tuple(bases), nsDict(ns, module, qualname)], [...kw.keys()], [...kw.values()]);
     for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
     if (meta !== T.type) return callKw(meta, [name, tuple(bases), nsDict(ns, module, qualname)], [...kw.keys()], [...kw.values()]);
-    return buildClass(name, bases, ns, module, qualname, kw, T.type);
+    return buildClass(name, bases, bodyCopy(ns, module, qualname), module, qualname, kw, T.type);
   }
   let meta: any = null;
   const kw = new Map<string, any>();
@@ -934,7 +1263,16 @@ export function makeClass(name: string, bases: any[], ns: Map<string, any> | Pre
     }
     return callKw(winner, [name, tuple(bases), d], [...kw.keys()], [...kw.values()]);
   }
-  return buildClass(name, bases, ns, module, qualname, kw, T.type);
+  return buildClass(name, bases, bodyCopy(ns, module, qualname), module, qualname, kw, T.type);
+}
+// (the class's own dict: the body's namespace, which its annotations go on reading; the dict over it that locals() in
+// the body gave, if one did, keeps a copy of it as it is now, as CPython's type_new copies the namespace for the
+// class: a write to that dict later is not the class's)
+function bodyCopy(ns: Map<string, any>, module: string, qualname: string): Map<string, any> {
+  if (!ns.has("__module__")) ns.set("__module__", module);
+  if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
+  classDictHooks.detach!(ns);
+  return ns;
 }
 
 // The namespace a metaclass is given: the class body's own, a dict over
@@ -946,7 +1284,7 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
-function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
+function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType, basesTuple?: any): PyType {
   for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
@@ -983,11 +1321,21 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __slots__, as CPython's type_new: its names, mangled, become member
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
-  let slotNames: string[] | null = null, slotDict = false;
+  const best = bestBase(bases);
+  let slotNames: string[] | null = null, slotDict = false, slotWeak = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
-    const baseDict = bases.some((b: any) => b.$heap === true && b.$noDict !== true);
+    // (nonempty __slots__ on a variable-size builtin base, as CPython's type_new: its TypeError, before any item is
+    // looked at; a library class that emulates a C type's extra fields, time.struct_time's, says so with
+    // __sagebrush_native_slots__, taken out of the namespace here)
+    // (the marker honoured only in the library's own time module, while the library runs it; any slot counts,
+    // __dict__ and __weakref__ too)
+    const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
+    ns.delete("__sagebrush_native_slots__");
+    const solid0 = solidBase(best);
+    if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
+    const baseDict = bases.some(givesDict);
     slotNames = [];
     for (const it of items) {
       const n = unbox(it);
@@ -998,18 +1346,37 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
         slotDict = true;
         continue;
       }
-      if (n === "__weakref__") continue;
+      if (n === "__weakref__") {
+        slotWeak = true;
+        continue;
+      }
       // (a private name mangled, as CPython's _Py_Mangle)
       const owner = name.replace(/^_+/, "");
       slotNames.push(n.startsWith("__") && !n.endsWith("__") && owner !== "" ? `_${owner}${n}` : n);
     }
     for (const n of slotNames) if (ns.has(n)) raise(T.ValueError, `'${n}' in __slots__ conflicts with class variable`);
+    // (sorted, as CPython's ht_slots: the members' order, and their offsets)
+    slotNames.sort(cmpCodePoints);
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
+  // (its __bases__ the tuple type() was given, kept before any __set_name__ or __init_subclass__ hook reads or sets it,
+  // as CPython's type_new)
+  if (basesTuple !== undefined) (cls as any).$basesTuple = basesTuple;
   (cls as any).$heap = true;
+  (cls as any).$bestBase = best;
   if (slotNames !== null) {
-    for (const n of slotNames) ns.set(n, new PyMember(cls, n));
-    if (!slotDict && bases.every((b: any) => b.$heap !== true || b.$noDict === true)) (cls as any).$noDict = true;
+    // (the slots below it along its layout: its best base's, or the nearest base's along that line that has them)
+    let below = 0;
+    for (let c: any = best; c; c = c.$bestBase ?? c.$bases?.[0])
+      if (c.$slotCount !== undefined) {
+        below = c.$slotCount;
+        break;
+      }
+    slotNames.forEach((n, i) => ns.set(n, new PyMember(cls, n, below + i)));
+    (cls as any).$layout = heapLayout(best, bases.length ? bases : [object], slotNames, slotDict, slotWeak);
+    (cls as any).$slotCount = below + slotNames.length;
+    if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
+    if (slotNames.length) (cls as any).$slotLayout = true;
   }
   if (cell !== undefined) cell.v = cls;
   if (dcell !== undefined) classDictHooks.bind!(dcell, cls);
@@ -1019,15 +1386,73 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __set_name__ hooks see the original namespace even if one changes it.
   for (const [k, v] of [...ns]) {
     if (v !== null && typeof v === "object") {
-      const sn = dunderOf(lookupType(typeOf(v), "__set_name__"));
-      if (sn !== undefined) sn(v, cls, k);
+      const sn = lookupType(typeOf(v), "__set_name__");
+      if (sn !== undefined) callDescrHook(sn, v, [cls, k]);
     }
   }
-  const parent = cls.$mro[1];
-  const isub = parent !== undefined ? lookupType(parent, "__init_subclass__") : undefined;
-  if (isub instanceof PyClassMethod) callKw(isub.f, [cls], [...kw.keys()], [...kw.values()]);
-  else if (kw.size) raise(T.TypeError, `${name}.__init_subclass__() takes no keyword arguments`);
+  // (super(cls, cls).__init_subclass__(**kw), as CPython's init_subclass: the first class after cls in its MRO that
+  // defines it, bound as super binds it (a classmethod to cls, a staticmethod's function, a descriptor's __get__
+  // with no instance, a callable object as it is); object's own takes no keywords)
+  let isub: any = undefined, isubOwner: any = undefined;
+  for (const c of cls.$mro.slice(1)) {
+    if (c.$dict.has("__init_subclass__")) {
+      isub = c.$dict.get("__init_subclass__");
+      isubOwner = c;
+      break;
+    }
+  }
+  const kwNames = [...kw.keys()], kwValues = [...kw.values()];
+  if (isub === undefined || isubOwner === object) {
+    if (kw.size) raise(T.TypeError, `${cls.$qualname ?? name}.__init_subclass__() takes no keyword arguments`);
+  } else if (isub instanceof PyClassMethod) callKw(isub.f, [cls], kwNames, kwValues);
+  // (a plain function: one set on the class after it was made, as a class body's def is a classmethod already; super
+  // passes it no instance, as CPython's)
+  else if (typeof isub === "function") callKw(isub, [], kwNames, kwValues);
+  else {
+    const g = isub !== null && typeof isub === "object" ? lookupType(typeOf(isub), "__get__") : undefined;
+    callKw(g !== undefined ? callDescrGet(g, isub, null, cls) : isub, [], kwNames, kwValues);
+  }
   return cls;
+}
+
+// (the time module's factory running lib/_pytime.py: only then is __sagebrush_native_slots__ honoured, so a user's
+// class naming the time module can't claim it)
+export const nativeSlotsOK = { depth: 0 };
+// (CPython's best_base: the base whose solid base is the most derived of all the bases'; several whose layouts can't
+// be one, its TypeError, only where a slotted class is involved, the builtin bases' own checks being elsewhere)
+function bestBase(bases: any[]): any {
+  if (!bases.length) return object;
+  const solids = bases.map(solidBase);
+  const slotted = solids.some((c: any) => c.$slotLayout === true);
+  // (each base in turn, as CPython's best_base: one that is no base type is refused, and a layout conflict with the
+  // bases before it found, before a later base is looked at)
+  if (bases[0].$final === true) notBaseType(bases[0]);
+  let best = bases[0], winner = solids[0], layout = jsLayoutWith(null, bases[0]);
+  for (let i = 1; i < bases.length; i++) {
+    if (bases[i].$final === true) notBaseType(bases[i]);
+    layout = jsLayoutWith(layout, bases[i]);
+    const c = solids[i];
+    if (winner.$mro.includes(c)) continue;
+    if (c.$mro.includes(winner)) {
+      winner = c;
+      best = bases[i];
+    } else if (slotted) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+  }
+  return best;
+}
+// (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
+// exception type, whose instances keep their attributes)
+function givesDict(b: any): boolean {
+  return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
+}
+// (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
+// its own, else the builtin base; the builtin exceptions share BaseException's)
+function solidBase(c: any): any {
+  while (c.$heap === true) {
+    if (c.$slotLayout === true) return c;
+    c = c.$bestBase ?? c.$bases[0] ?? object;
+  }
+  return c.$mro.includes(T.BaseException) ? T.BaseException : c;
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1110,9 +1535,37 @@ exc("SystemExit", BaseException, (c) => {
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);
 exc("StopIteration", Exception, (c) => {
+  // (its value a field of the exception, as CPython's member descriptor: never an entry of the instance's __dict__,
+  // so `yield from` reads the stored value whatever the instance dict says)
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.value = args.length ? args[0] : null;
+    self.$value = args.length ? args[0] : null;
+    return null;
+  });
+  // (deleting it sets it to None, as CPython's T_OBJECT member does)
+  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v), (o: any) => void (o.$value = null));
+  // (reduced as BaseException.__reduce__ reduces it: its type and args, then its instance dict when it has entries
+  // other than args; a copy or an unpickled one rebuilt by __init__, which sets its value from args, as CPython's)
+  method(c, "__reduce__", (self: any) => {
+    const state = new PyDict();
+    for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
+    return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
+  });
+  // (the state restored as BaseException.__setstate__ restores it: each entry set as an attribute, so a "value" entry
+  // reaches the value field through its descriptor, as CPython's; None nothing; anything else refused)
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    for (const [k, v] of [...state.$m]) {
+      // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
+      const key = dictKeyOf(state, k);
+      const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+      // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
+      // the built-in store by its exact str)
+      const own = lookupType(typeOf(self), "__setattr__");
+      if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
+      else setattr(self, name, v);
+    }
     return null;
   });
 });
@@ -1127,7 +1580,85 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+// (CPython's name and obj members: slots kept out of the instance dict, None until set. Pickled and copied as
+// before them, AttributeError and its subclasses alike (object's reduce, the state its __getstate__ gives), with the
+// name added to the dict part of that state, where it was kept before; obj never pickled, as CPython's (a miss's is
+// its module or object). A state's "name" or "obj" restored into the instance dict, as a pickle written before them,
+// is read back from there.)
+for (const k of ["name", "obj"]) {
+  const slot = "$attr_" + k;
+  getset(AttributeError, k,
+    (o: any) => (o[slot] !== undefined ? o[slot] : Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null),
+    (o: any, v: any) => void setAttrSlot(o, slot, v),
+    (o: any) => {
+      delete o[slot];
+      if (Object.prototype.hasOwnProperty.call(o, k)) delete o[k];
+    });
+}
+function setAttrSlot(o: any, slot: string, v: any): void {
+  Object.defineProperty(o, slot, { value: v, writable: true, enumerable: false, configurable: true });
+}
+method(AttributeError, "__getstate__", (self: any) => {
+  const state = object.$dict.get("__getstate__")(self);
+  const extra: [string, any][] = [];
+  if (self.$attr_name !== undefined) extra.push(["name", self.$attr_name]);
+  if (extra.length === 0) return state;
+  const slotted = Array.isArray(state) && !(state instanceof PyDict);
+  const base = slotted ? state[0] : state;
+  const d = new PyDict();
+  if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+  for (const [k, v] of extra) dictSet(d, k, v);
+  return slotted ? tuple([d, state[1]]) : d;
+});
+// The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
+// have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
+// of its hook, $hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
+// catches costs what a plain one does. The `_not_yet` module makes them (modules.ts), as does the runtime for a
+// module or class with a __sagebrush_missing__ hook (object.ts raiseMissing).
+export const NotYetError = objectType("AttributeError", [AttributeError], new Map(), "builtins");
+const notYetStr = method(NotYetError, "__str__", (self: any) => {
+  const s = BaseException.$dict.get("__str__")(self);
+  const h = self.$hint;
+  const r = h === undefined || h === null ? "" : callObj(h, [self.$attr_name ?? null]);
+  return typeof r === "string" ? s + r : s;
+});
+method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(self))})`);
+// (pickled and copied as the builtin it is named for, with the message as shown, its instance dict (an attribute
+// set on it, its __notes__) and its name: it unpickles as a plain AttributeError, as CPython's error for the same
+// miss does; the hint's hook, kept outside the dict, not pickled)
+method(NotYetError, "__reduce__", (self: any) => {
+  const state = new PyDict();
+  for (const k of attrNames(self)) if (k !== "args") dictSet(state, k, self[k]);
+  if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
+  return tuple([AttributeError, tuple([notYetStr(self)]), state]);
+});
+// (an exception's keyword-only members, as CPython 3.10's NameError(name=) and AttributeError(name=, obj=): args set
+// first, as BaseException_init sets them, then the keywords checked (a bad one refused with CPython's hint, the args
+// already new), then each member set in its slot, unset when not given, never through __setattr__ or past a class
+// attribute that shadows it; __init__ a slot wrapper, by its words for a wrong receiver)
+function keywordMembers(c: PyType, label: string, members: [string, string][]) {
+  const init = c.$mro.find((m: any) => m.$dict.has("__init__"))?.$dict.get("__init__");
+  const known = members.map(([k]) => k);
+  const run = (self: any, args: any[], names: string[], values: any[]) => {
+    if (init !== undefined) init(self, ...args);
+    else self.args = tuple(args);
+    for (const k of names) {
+      if (!known.includes(k)) unexpectedKeyword(label, k, known);
+    }
+    // (a member not given is unset, CPython's NULL: read as None, left out of a pickle's state)
+    for (const [k, slot] of members) {
+      const i = names.indexOf(k);
+      if (i < 0) delete self[slot];
+      else setAttrSlot(self, slot, values[i]);
+    }
+    return null;
+  };
+  const own = method(c, "__init__", (self: any, ...args: any[]) => run(self, args, [], []));
+  own.$kw = (pos: any[], names: string[], values: any[]) => run(pos[0], pos.slice(1), names, values);
+  own.$slotWrapper = true;
+}
+keywordMembers(AttributeError, "AttributeError", [["name", "$attr_name"], ["obj", "$attr_obj"]]);
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -1147,7 +1678,7 @@ const ImportError = exc("ImportError", Exception, (c) => {
     // then the keywords, a bad one refused with msg, name, path and
     // name_from as they were; then those set)
     self.args = tuple(args);
-    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") raise(T.TypeError, `ImportError() got an unexpected keyword argument '${k}'`);
+    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") unexpectedKeyword("ImportError", k, ["name", "path", "name_from"]);
     init(self, ...args);
     names.forEach((k, i) => (self[k] = values[i]));
     return null;
@@ -1157,6 +1688,9 @@ const ImportError = exc("ImportError", Exception, (c) => {
 exc("ModuleNotFoundError", ImportError);
 exc("MemoryError", Exception);
 const NameError = exc("NameError", Exception);
+// (its name member, None until set, as CPython 3.10's; NameError(msg, name=...) sets it)
+getset(NameError, "name", (o: any) => (o.$name_ !== undefined ? o.$name_ : null), (o: any, v: any) => void setAttrSlot(o, "$name_", v), (o: any) => void delete o.$name_);
+keywordMembers(NameError, "NameError", [["name", "$name_"]]);
 exc("UnboundLocalError", NameError);
 const OSError = exc("OSError", Exception);
 T.IOError = T.EnvironmentError = OSError;
@@ -1224,6 +1758,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
 });
 exc("IndentationError", SyntaxError);
+// (CPython 3.13+: what compile() raises for input that stopped too soon, where it allows that; IPython shows it for
+//  such a notebook cell, src/compile.ts incompleteCell)
+exc("_IncompleteInputError", SyntaxError);
 exc("TabError", (T as any).IndentationError);
 exc("SystemError", Exception);
 exc("TypeError", Exception);
@@ -1402,18 +1939,20 @@ const isInt = Number.isInteger;
 // \x1c-\x1f, nor U+FEFF.)
 const NON_ASCII_SPACE = /[\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
 // (Unicode 16's decimal digits, CPython 3.14's: the engine's, but for those
-// a later Unicode added, Unicode 17's U+11DE0..U+11DE9)
+// a later Unicode added, Unicode 17's U+11DE0..U+11DE9. Supplement the
+// blocks absent from hosts with Unicode 15.1.)
 const ND = /^(?![\u{11DE0}-\u{11DE9}])\p{Nd}$/u;
+const isDecimal = (c: string) => ND.test(c) || DECIMAL_SUPPLEMENT.test(c);
 const ndValues = new Map<number, number>();
 // (a digit's value is its place in its block: Unicode's decimal digits come
 // in runs of whole sets of ten, 0 to 9)
-function ndValue(ch: string): number {
-  if (!ND.test(ch)) return -1;
+export function ndValue(ch: string): number {
+  if (!isDecimal(ch)) return -1;
   const c = ch.codePointAt(0)!;
   let v = ndValues.get(c);
   if (v === undefined) {
     let z = c;
-    while (ND.test(String.fromCodePoint(z - 1))) z--;
+    while (isDecimal(String.fromCodePoint(z - 1))) z--;
     v = (c - z) % 10;
     ndValues.set(c, v);
   }
@@ -1481,7 +2020,7 @@ function scanInt(t: IntText, base: number): IntScan {
   const r: IntScan = { ok: false, neg: false, base, digits: 0, start: 0, end: 0, plain: true, single: false, double: false };
   // (Stop tested every POLL characters inspected, counted across all the
   // passes, leading, trailing and body: never by a position, which the
-  // trailing pass counts from the other end, daybreak2 PR134-INTR-1)
+  // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
   const poll = () => {
     if (++work >= POLL) {
@@ -1633,9 +2172,10 @@ function intFromText(x: IntText, base: number): number | bigint {
 
 export function intCall(x: any = 0, base: any = undefined): any {
   if (base !== undefined) {
-    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
-    const b = Number(base);
+    const b = Number(O.index(base));
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
+    if (x instanceof StrLayout) x = x.$v;
+    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
   if (typeof x === "number") {
@@ -1695,14 +2235,14 @@ method(int, "__int__", exactInt);
 method(int, "__float__", (x: any) => O.mkfloat(O.fv(x)!));
 method(int, "__repr__", (x: any) => repr(unbox(x)));
 method(int, "__hash__", (x: any) => O.hashExact(unbox(x)));
-method(int, "__format__", (x: any, spec: string) => format(x, spec));
+method(int, "__format__", formatNative);
 method(int, "is_integer", () => true);
-method(int, "as_integer_ratio", (x: any) => tuple([x, 1]));
+method(int, "as_integer_ratio", (x: any) => tuple([exactInt(x), 1]));
 // (to_bytes and from_bytes: byteorder a str, "little" or "big", as
 // CPython's argument clinic and int_to_bytes_impl check it)
 // (in the order CPython's argument clinic and then the method's body check
 // them: byteorder's type, signed's truth, once, then byteorder's value;
-// astra's CORR-E6D-2)
+// the correctness review's CORR-E6D-2)
 const byteorderStr = (fn: string, byteorder: any): string => {
   if (typeof byteorder !== "string" && !isinstance(byteorder, T.str)) raise(T.TypeError, `${fn}() argument 'byteorder' must be str, not ${typeName(byteorder)}`);
   return unbox(byteorder);
@@ -1731,7 +2271,7 @@ method(int, "to_bytes", (x: any, length: any = 1, byteorder: any = "big", signed
   if (v < 0n && !isSigned) raise(T.OverflowError, "can't convert negative int to unsigned");
   // (the digits of the value's magnitude only, never of the padding: a
   // negative value's two's complement in 8n bits is ~(-v - 1), which must
-  // fit in 8n - 1 bits; daybreak2's limits finding on 6ce60e6b)
+  // fit in 8n - 1 bits; the hardening review's limits finding on 6ce60e6b)
   const neg = v < 0n;
   const hex = (neg ? -v - 1n : v).toString(16);
   const bits = hexBits(hex);
@@ -1778,14 +2318,36 @@ export function floatCall(x: any = 0): any {
   if (typeof x === "string") {
     const v = parseFloatLiteral(x);
     if (v === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+    // (-nan keeps its sign bit, as CPython's)
+    if (v !== v && stripAscii(asciiNumeral(x)).startsWith("-")) return O.floatFromBits(0xfff8000000000000n);
     return O.mkfloat(v);
   }
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,
   // its result checked, which an int or float subclass may override; else
   // __index__)
-  if (typeof x === "number" || typeof x === "bigint" || typeof x === "boolean" || x instanceof FloatBox) return O.mkfloat(O.fv(x)!);
+  if (x instanceof FloatBox) return x;
+  if (typeof x === "number" || typeof x === "bigint" || typeof x === "boolean") return O.mkfloat(O.fv(x)!);
+  if (lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
+  if (x instanceof StrLayout) return floatCall(x.$v);
+  let bytes = O.bufferViewOf(x);
+  // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
+  // (one that cannot give its buffer is no buffer: the TypeError below, as CPython's)
+  if (bytes === undefined && lookupType(typeOf(x), "__buffer__") !== undefined) {
+    try {
+      const view = O.lookupSpecial(x, "__buffer__")(x, 0);
+      if (typeName(view) === "memoryview") bytes = O.bufferViewOf(view);
+    } catch (e) {
+      if (!isinstance(toPyExc(e), T.Exception)) throw e;
+    }
+  }
+  if (bytes !== undefined) {
+    const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
+    const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
+    if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+    return O.mkfloat(literal);
+  }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }
 const float = builtinType("float", [object], floatCall);
@@ -1822,7 +2384,12 @@ float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
 }));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
 method(float, "conjugate", (x: any) => x);
-method(float, "__float__", (x: any) => (typeof x === "number" || x instanceof FloatBox ? x : O.mkfloat(O.fv(x)!))); // (a subclass's value as a float)
+method(float, "__float__", (x: any) => {
+  // (a subclass's value as a float, a NaN's bits kept)
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  const u = unbox(x);
+  return u instanceof FloatBox && u.nanBits !== undefined ? u : O.mkfloat(O.fv(x)!);
+});
 method(float, "__getnewargs__", (x: any) => tuple([O.mkfloat(O.fv(unbox(x))!)]));
 method(float, "__int__", (x: any) => intCall(x));
 method(float, "__trunc__", (x: any) => intCall(x));
@@ -1830,7 +2397,7 @@ method(float, "__floor__", (x: any) => intCall(Math.floor(O.fv(x)!)));
 method(float, "__ceil__", (x: any) => intCall(Math.ceil(O.fv(x)!)));
 method(float, "__repr__", (x: any) => floatRepr(O.fv(x)!));
 method(float, "__hash__", (x: any) => O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
-method(float, "__format__", (x: any, spec: string) => format(x, spec));
+method(float, "__format__", formatNative);
 method(float, "as_integer_ratio", (x: any) => {
   let v = O.fv(x)!;
   if (!Number.isFinite(v)) raise(v !== v ? T.ValueError : T.OverflowError, `cannot convert ${v !== v ? "NaN" : "Infinity"} to integer ratio`);
@@ -1862,29 +2429,32 @@ method(float, "hex", (x: any) => {
   const e = biased ? biased - 1023 : -1022;
   return `${sign}0x${biased ? 1 : 0}.${(bits & ((1n << 52n) - 1n)).toString(16).padStart(13, "0")}p${e < 0 ? "-" : "+"}${Math.abs(e)}`;
 });
-function floatFromHex(s: string): number {
+function floatFromHex(s: string): any {
   const bad = () => raise(T.ValueError, "invalid hexadecimal floating-point string");
-  const t = String(s).replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "");
+  if (/[\ud800-\udfff]/u.test(s)) encode(s, "utf-8");
+  const t = stripAscii(s);
   const special = /^([+-]?)(inf|infinity|nan)$/i.exec(t);
   if (special) {
     if (special[2].toLowerCase() !== "nan") return special[1] === "-" ? -Infinity : Infinity;
     // (-nan keeps its sign bit, as CPython's)
-    if (special[1] !== "-") return NaN;
-    const dv = new DataView(new ArrayBuffer(8));
-    dv.setBigUint64(0, 0xfff8000000000000n);
-    return dv.getFloat64(0);
+    return O.floatFromBits(special[1] === "-" ? 0xfff8000000000000n : 0x7ff8000000000000n);
   }
-  const m = /^([+-]?)(?:0x)?([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?$/i.exec(t);
-  if (!m || !(m[2] + (m[3] ?? ""))) bad();
+  const m = /^([+-]?)(?:0x)?([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?/i.exec(t);
+  const end = m![0].length;
+  // (a 'p' with no exponent digits is malformed; text after a whole exponent is checked last, after overflow,
+  // as CPython's float_fromhex)
+  if (!(m![2] + (m![3] ?? "")) || (m![4] === undefined && /^[pP]/.test(t[end] ?? ""))) return bad();
+  const finish = (v: number) => end === t.length ? O.mkfloat(v) : bad();
   const neg = m![1] === "-", frac = m![3] ?? "";
   // the value is N 2^adj exactly; rounded to the nearest double, ties to even
-  const N = BigInt("0x" + (m![2] + frac || "0"));
+  admitHeap(6 * end, "converting a hexadecimal float");
+  const N = BigInt("0x" + m![2] + frac);
   const adj = BigInt(m![4] ?? 0) - 4n * BigInt(frac.length);
-  if (N === 0n) return neg ? -0 : 0;
+  if (N === 0n) return finish(neg ? -0 : 0);
   const e = BigInt(N.toString(2).length - 1) + adj; // 2^e <= value < 2^(e+1)
   const big = () => raise(T.OverflowError, "hexadecimal value too large to represent as a float");
   if (e > 1023n) big();
-  if (e < -1076n) return neg ? -0 : 0;
+  if (e < -1076n) return finish(neg ? -0 : 0);
   const lsb = (e > -1022n ? e : -1022n) - 52n, shift = lsb - adj;
   let q: bigint;
   if (shift > 0n) {
@@ -1894,14 +2464,18 @@ function floatFromHex(s: string): number {
   } else q = N << -shift;
   const v = Number(q) * 2 ** Number(lsb);
   if (v === Infinity) big();
-  return neg ? -v : v;
+  return finish(neg ? -v : v);
 }
-float.$dict.set("fromhex", new PyClassMethod(pyfn((c: any, s: any) => {
+const fromHex = pyfn((c: any, ...args: any[]) => {
+  if (args.length !== 1) raise(T.TypeError, `float.fromhex() takes exactly one argument (${args.length} given)`);
+  let s = args[0];
   if (s instanceof StrLayout) s = s.$v; // (a str subclass)
   if (typeof s !== "string") raise(T.TypeError, `bad argument type for built-in operation`);
-  const f = O.mkfloat(floatFromHex(s));
-  return c === float ? f : c(f);
-}, "fromhex")));
+  const f = floatFromHex(s);
+  return c === float ? f : callObj(c, [f]);
+}, "fromhex");
+(fromHex as any).$kw = () => raise(T.TypeError, "float.fromhex() takes no keyword arguments");
+float.$dict.set("fromhex", new PyClassMethod(fromHex));
 
 builtinType("bool", [int], (x: any = false) => O.truth(x));
 method(T.bool, "__repr__", (x: any) => (x ? "True" : "False"));
@@ -1911,7 +2485,7 @@ method(T.bool, "__repr__", (x: any) => (x ? "True" : "False"));
 const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, errors: any = undefined) => {
   // (an encoding or errors: each a str, then the object decoded, which must
   // be bytes-like, as CPython's unicode_new and PyUnicode_FromEncodedObject;
-  // astra3 A11)
+  // the correctness review A11)
   if (encoding !== undefined || errors !== undefined) {
     const strOf = (v: any, n: string): string => {
       const u = unbox(v);
@@ -1947,18 +2521,39 @@ export function encode(s: string, encoding: any = "utf-8", errors: any = "strict
   return UC.encodeStr(s, encoding, errors);
 }
 
-const isWs = (c: string) => /[\s\x1c-\x1f\x85]/.test(c);
+// (Python's whitespace, str.isspace's: JS's \s also has U+FEFF, which Python's hasn't)
+const WS = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const isWs = (c: string) => WS.test(c);
 // Argument checks shared by str methods ("must be str, not int").
+// (a str subclass's instance by its payload)
 function needStr(x: any, what = "must be str"): string {
+  if (x instanceof StrLayout) return x.$v as string;
   if (typeof x !== "string") raise(T.TypeError, `${what}, not ${typeName(x)}`);
   return x;
 }
+// (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
+// subclass's payload)
 function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+  if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
-  const drop = chars === null || chars === undefined ? isWs : (c: string) => chars.includes(c);
-  if (left) while (i < j && drop(s[i])) i++;
-  if (right) while (j > i && drop(s[j - 1])) j--;
+  const set = chars === null || chars === undefined ? null : new Set(Array.from(chars as string));
+  const drop = (c: string) => (set === null ? isWs(c) : set.has(c));
+  const pairAt = (k: number) => k + 1 < j && /[\ud800-\udbff]/.test(s[k]) && /[\udc00-\udfff]/.test(s[k + 1]);
+  if (left) {
+    while (i < j) {
+      const w = pairAt(i) ? 2 : 1;
+      if (!drop(s.slice(i, i + w))) break;
+      i += w;
+    }
+  }
+  if (right) {
+    while (j > i) {
+      const w = j - 2 >= i && /[\ud800-\udbff]/.test(s[j - 2]) && /[\udc00-\udfff]/.test(s[j - 1]) ? 2 : 1;
+      if (!drop(s.slice(j - w, j))) break;
+      j -= w;
+    }
+  }
   return s.slice(i, j);
 }
 function splitWhitespace(s: string, maxsplit: number): string[] {
@@ -2026,6 +2621,7 @@ method(S, "join", (sep: string, items: any) => {
 method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return splitWhitespace(s, m);
+  if (sep instanceof StrLayout) sep = sep.$v;
   if (typeof sep !== "string") raise(T.TypeError, `must be str or None, not ${typeName(sep)}`);
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
@@ -2035,7 +2631,7 @@ method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
 method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
-  needStr(sep, "must be str or None");
+  sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
   if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
@@ -2058,8 +2654,8 @@ method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, 
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
 method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
-  needStr(a, "replace() argument 1 must be str");
-  needStr(b, "replace() argument 2 must be str");
+  a = needStr(a, "replace() argument 1 must be str");
+  b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
   // (matches on code-point boundaries, and no lone surrogates joined: SP)
   if (c < 0 && a !== "") return SP.joinChecked(SP.split(s, a), b);
@@ -2109,7 +2705,8 @@ method(S, "rindex", (s: string, sub: string, start: any = undefined, end: any = 
 method(S, "count", (s: string, sub: any, start: any = undefined, end: any = undefined) => {
   sub = AC.strArg("count", "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
-  if (a > s.length) return 0;
+  // (an interval that ends before it starts holds nothing, the empty string neither, as CPython's)
+  if (a > s.length || b < a) return 0;
   const t = s.slice(a, b);
   return sub === "" ? SP.cpLen(t) + 1 : SP.split(t, sub).length - 1;
 });
@@ -2132,14 +2729,14 @@ function affix(s: string, x: any, start: any, end: any, ends: boolean): boolean 
   return affixAt(s, x, a, b, ends);
 }
 function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boolean {
-  if (a > s.length) return false;
+  if (a > s.length || b < a) return false;
   const t = s.slice(a, b);
   return ends ? t.endsWith(x) && SP.onBoundaries(t, t.length - x.length, x.length) : t.startsWith(x) && SP.onBoundaries(t, 0, x.length);
 }
 method(S, "startswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, false));
 method(S, "endswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, true));
-method(S, "upper", (s: string) => s.toUpperCase());
-method(S, "lower", (s: string) => s.toLowerCase());
+method(S, "upper", (s: string) => SU.mapCase(s, "upper"));
+method(S, "lower", (s: string) => SU.mapCase(s, "lower"));
 // str.casefold: full case folding, per code point (no context, unlike
 // lower()): Python 3.14's table (casefold-data.ts), read at the first use
 // past ASCII; "Straße" is "strasse" (CORR-D1C-1)
@@ -2158,30 +2755,32 @@ function casefold(s: string): string {
   return out;
 }
 method(S, "casefold", (s: string) => casefold(s));
-method(S, "swapcase", (s: string) => [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join(""));
-method(S, "capitalize", (s: string) => (s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s));
-method(S, "title", (s: string) => {
-  let out = "", prevCased = false;
+method(S, "swapcase", (s: string) => SU.mapCase(s, "swapcase"));
+method(S, "capitalize", (s: string) => SU.mapCase(s, "capitalize"));
+method(S, "title", (s: string) => SU.mapCase(s, "title"));
+function allMatch(s: string, matches: (c: string) => boolean): boolean {
+  let n = 0;
   for (const c of s) {
-    out += prevCased ? c.toLowerCase() : c.toUpperCase();
-    prevCased = /\p{L}/u.test(c);
+    if (!matches(c)) return false;
+    if ((++n & 4095) === 0) O.pollInterrupt();
   }
-  return out;
-});
-const allMatch = (re: RegExp) => (s: string) => s.length > 0 && [...s].every((c) => re.test(c));
-method(S, "isdigit", allMatch(/\p{Nd}|[²³¹]/u));
-method(S, "isdecimal", allMatch(ND));
-method(S, "isnumeric", allMatch(/\p{N}/u));
-method(S, "isalpha", allMatch(/\p{L}/u));
-method(S, "isalnum", allMatch(/[\p{L}\p{N}]/u));
+  return true;
+}
+const nonemptyMatch = (matches: (c: string) => boolean) => (s: string) => s.length > 0 && allMatch(s, matches);
+method(S, "isdigit", nonemptyMatch((c) => isDecimal(c) || SU.isNondecimalDigit(c)));
+method(S, "isdecimal", nonemptyMatch(isDecimal));
+method(S, "isnumeric", nonemptyMatch(SU.isNumeric));
+method(S, "isalpha", nonemptyMatch(SU.isAlpha));
+method(S, "isalnum", nonemptyMatch((c) => SU.isAlpha(c) || SU.isNumeric(c)));
 // (CPython's whitespace exactly: JS's \s has U+FEFF too, which isn't)
-method(S, "isspace", allMatch(/[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/));
+const STR_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+method(S, "isspace", nonemptyMatch((c) => STR_SPACE.test(c)));
 method(S, "isascii", (s: string) => /^[\x00-\x7f]*$/.test(s));
-method(S, "isupper", (s: string) => /\p{Lu}/u.test(s) && !/\p{Ll}/u.test(s));
-method(S, "islower", (s: string) => /\p{Ll}/u.test(s) && !/\p{Lu}/u.test(s));
-method(S, "isidentifier", (s: string) => /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(s));
-method(S, "isprintable", (s: string) => [...s].every((c) => c === " " || !/[\p{C}\p{Z}]/u.test(c)));
-method(S, "istitle", (s: string) => /\p{L}/u.test(s) && s === S.$dict.get("title")(s));
+method(S, "isupper", (s: string) => SU.hasCase(s, "upper"));
+method(S, "islower", (s: string) => SU.hasCase(s, "lower"));
+method(S, "isidentifier", (s: string) => SU.isIdentifier(s));
+method(S, "isprintable", (s: string) => allMatch(s, SU.isPrintable));
+method(S, "istitle", (s: string) => SU.hasCase(s, "title"));
 // (the result's length in UTF-16 units checked first: s's, and the padding's
 // code points times the fill's units, an astral fill two each)
 function padTo(s: string, w: any, fill: string, where: string): string {
@@ -2196,7 +2795,7 @@ function padTo(s: string, w: any, fill: string, where: string): string {
   return SP.glue(SP.glue(fill.repeat(left), s), fill.repeat(n - left));
 }
 // (the width through __index__, then the fill character checked, padding
-// needed or not: astra3 A08)
+// needed or not: the correctness review A08)
 method(S, "center", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "c"));
 method(S, "ljust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "l"));
 method(S, "rjust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "r"));
@@ -2339,17 +2938,24 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   }
   return d;
 }, "maketrans")));
-method(S, "partition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+// (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
+// (and, where the separator is not found, the receiver itself, a str subclass's instance too: self and the separator
+// reach these methods as they were passed, $keepArgs)
+method(S, "partition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([self, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+method(S, "rpartition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", self]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-// (a str argument only: astra3 A09)
+// (the separator kept as it was passed, a str subclass's instance too, for a subclass's receiver as well)
+for (const name of ["partition", "rpartition"]) (S.$dict.get(name) as any).$keepArgs = true;
+// (a str argument only: the correctness review A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
 method(S, "removesuffix", (s: string, p: any) => ((p = AC.strArg("removesuffix", "argument", p)), p && s.endsWith(p) && SP.onBoundaries(s, s.length - p.length, p.length) ? s.slice(0, -p.length) : s));
 method(S, "encode", (s: string, encoding: any = "utf-8", errors: any = "strict") => encode(s, encoding, errors), sig(["self", "encoding", "errors"]));
@@ -2405,12 +3011,31 @@ method(S, "__hash__", (s: any) => O.hashAny(unbox(s)));
 method(S, "__str__", (s: any) => (s instanceof StrLayout ? s.$v : s));
 method(S, "__getnewargs__", (s: any) => tuple([unbox(s)]));
 method(S, "__repr__", (s: string) => repr(s));
-method(S, "__format__", (s: string, spec: string) => format(s, spec));
+method(S, "__format__", (s: string, spec: string) => formatNative(s, spec));
 method(S, "__iter__", (s: string) => O.iter(s));
 
+// A decimal field index is an exact Py_ssize_t, including Unicode decimal digits. A nondecimal field is a
+// string key instead. Keep the accumulator bounded even for a long run of digits (or leading zeros).
+function decimalFieldIndex(field: string): number | bigint | null {
+  if (!field) return null;
+  let value = 0n, seen = 0;
+  for (const ch of field) {
+    const digit = ndValue(ch);
+    if (digit < 0) return null;
+    if ((++seen & 1023) === 0) O.pollInterrupt();
+    value = value * 10n + BigInt(digit);
+    if (value > 0x7fffffffffffffffn) raise(T.ValueError, "Too many decimal digits in format string");
+  }
+  return O.normBig(value);
+}
+
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string {
+export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
+  // (a template that is one field and nothing else: its __format__ result itself, a str
+  // subclass's instance too, as CPython's unicode writer hands back its sole string; an
+  // empty result is never kept, so that is an exact '')
+  let sole: any;
   let auto = 0;
   const lookup = (field: string): any => {
     const m = /^([^.[]*)(.*)$/s.exec(field)!;
@@ -2419,12 +3044,15 @@ export function strFormat(s: string, args: any[], kw: any): string {
     if (first === "") {
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
-    } else if (/^\d+$/.test(first)) {
-      if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
-      auto = -1;
-      first = parseInt(first);
+    } else {
+      const index = decimalFieldIndex(first);
+      if (index !== null) {
+        if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
+        auto = -1;
+        first = index;
+      }
     }
-    if (typeof first === "number") {
+    if (typeof first !== "string") {
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
@@ -2441,7 +3069,7 @@ export function strFormat(s: string, args: any[], kw: any): string {
       }
       const b = /^\[([^\]]+)\]/.exec(rest);
       if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, /^\d+$/.test(b[1]) ? parseInt(b[1]) : b[1]);
+      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
       rest = rest.slice(b[0].length);
     }
     return v;
@@ -2467,17 +3095,17 @@ export function strFormat(s: string, args: any[], kw: any): string {
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
         const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
         if (m === null) raise(T.ValueError, "invalid format string");
-        let v = lookup(m[1]);
+        const v = formatConvert(lookup(m[1]), m[2] ?? null);
         let spec = m[3] ?? "";
         if (spec.includes("{")) {
           if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (m[2] === "r" || m[2] === "a") v = repr(v);
-        else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
-        r += format(v, spec);
+        const f = format(v, spec);
+        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
+        r += unbox(f);
         seams.push(r.length);
         i = j;
       } else if (c === "}") {
@@ -2492,52 +3120,143 @@ export function strFormat(s: string, args: any[], kw: any): string {
     return SP.checkSeams(r, seams);
   };
   out = expand(s, 0);
-  return out;
+  return sole ?? out;
 }
 
 // ------------------------------------------------------------------ list, tuple
 
-// (anything but an exact list or tuple is copied through its iterator, its
-// own __iter__ if it has one, after which its length hint is asked, as
-// CPython's list_extend does)
-const list = builtinType("list", [object], (x: any = undefined) => {
-  if (x === undefined) return [];
-  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
-  const it = O.iter(x);
-  O.lengthHint(x);
-  return O.toArray(it);
-});
+// (listOf: through its iterator, then its length hint; PySequence_List too, which object_new's abstract names take
+// through hooks.toList)
+hooks.toList = listOf;
+const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
+(list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
 const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
+(tupleType as any).$collFlag = "seq";
 
-// Stable sort using only `<`, like CPython.  reverse=True keeps equal
-// elements in their original order (reverse, sort, reverse).
+// list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
+// parsing); the list empty while it sorts, so a key or a comparison sees [] and a mutation of the list is its
+// ValueError at the end (a list left with items; CPython's also catches an append undone, by its allocation); the
+// keys made in order, then reversed with the items for reverse=True; CPython's timsort (listsort.ts), so the same
+// comparisons in the same order: an inconsistent or partial order gives CPython's result, and a comparison that
+// raises leaves the items where CPython's merges leave them (reversed back for reverse=True).
 export function sortList(a: any[], key: any, reverse: any): void {
-  const n = a.length;
-  let keys = a;
-  if (key !== null && key !== undefined) keys = a.map((v) => callObj(key, [v]));
-  const idx = Array.from({ length: n }, (_, i) => i);
-  if (O.truth(reverse)) idx.reverse();
-  let cmp: (i: number, j: number) => number;
-  if (keys.every((k) => typeof k === "number")) cmp = (i, j) => (keys[i] < keys[j] ? -1 : keys[j] < keys[i] ? 1 : 0);
-  else if (keys.every((k) => typeof k === "string")) cmp = (i, j) => Math.sign(O.strCmp(keys[i], keys[j]));
-  else cmp = (i, j) => (O.truth(O.lt(keys[i], keys[j])) ? -1 : O.truth(O.lt(keys[j], keys[i])) ? 1 : 0);
-  idx.sort(cmp);
-  if (O.truth(reverse)) idx.reverse();
-  const vals = idx.map((i) => a[i]);
-  for (let i = 0; i < n; i++) a[i] = vals[i];
+  const rev = O.truth(reverse);
+  const items = a.slice();
+  a.length = 0;
+  let keys = items;
+  try {
+    if (key !== null && key !== undefined) {
+      keys = new Array(items.length);
+      for (let i = 0; i < items.length; i++) keys[i] = callObj(key, [items[i]]);
+    }
+  } catch (e) {
+    a.length = 0;
+    for (const v of items) a.push(v);
+    throw e;
+  }
+  if (rev) {
+    if (keys !== items) keys.reverse();
+    items.reverse();
+  }
+  const lt = sortCompare(keys);
+  let failed = false;
+  try {
+    timsort(keys, keys === items ? null : items, lt);
+  } catch (e) {
+    failed = true;
+    throw e;
+  } finally {
+    const modified = a.length !== 0;
+    if (rev) items.reverse();
+    a.length = 0;
+    for (const v of items) a.push(v);
+    if (modified && !failed) raise(T.ValueError, "list modified during sort");
+  }
 }
+
+// The comparison CPython's listsort picks from its keys' types (unsafe_*_compare): all of one type, that type's
+// own __lt__ called directly, a NotImplemented from it then the full comparison (unsafe_object_compare); all
+// non-empty exact tuples, the tuples' (unsafe_tuple_compare: the first item that differs by ==, at index 0 compared
+// the way the first items' types choose); else the full comparison (safe_object_compare). Numbers and strs, whose
+// `<` is the same either way, directly.
+function sortCompare(keys: any[]): (x: any, y: any) => boolean {
+  const safe = (x: any, y: any) => O.truth(O.lt(x, y));
+  if (keys.length === 0) return safe;
+  if (keys.every((k) => typeof k === "number")) return (x, y) => x < y;
+  if (keys.every((k) => typeof k === "string")) return (x, y) => O.strCmp(x, y) < 0;
+  const isTup = (k: any) => Array.isArray(k) && (k as any).$t === true && typeOf(k) === tupleType && k.length > 0;
+  const inTuples = keys.every(isTup);
+  const firsts = inTuples ? keys.map((k) => k[0]) : keys;
+  const t = typeOf(firsts[0]);
+  const sameType = firsts.every((k) => typeOf(k) === t);
+  let byType: (x: any, y: any) => boolean = safe;
+  if (sameType && t !== tupleType && lookupType(t, "__lt__") !== undefined) {
+    // (__lt__ looked up again whenever the type has changed, a descriptor's bound at each call, as CPython's
+    // slot_tp_richcompare finds the current one: one replaced mid-sort is the one called next; none, or a
+    // NotImplemented, then the full comparison)
+    // (an item whose class has changed since: still called directly when its type's tp_richcompare is the keys'
+    // one, two Python classes' alike, as unsafe_object_compare checks the slot, not the type)
+    const rc = richcompareOf(t);
+    const direct = (x: any, y: any, f: any) => {
+      const r = f === undefined ? NotImplemented : f(x, y);
+      return r === NotImplemented ? safe(x, y) : O.truth(r);
+    };
+    let ver = -1, f: any;
+    byType = (x, y) => {
+      const tx = typeOf(x);
+      if (tx !== t) return richcompareOf(tx) === rc ? direct(x, y, O.lookupSpecial(x, "__lt__")) : safe(x, y);
+      if (t.$ver !== ver) {
+        ver = t.$ver;
+        f = O.lookupSpecial(x, "__lt__");
+      }
+      return direct(x, y, f);
+    };
+  }
+  if (!inTuples) return byType;
+  return (x: any, y: any) => {
+    const n = Math.min(x.length, y.length);
+    let i = 0;
+    while (i < n && O.eqBool(x[i], y[i])) i++;
+    if (i >= n) return x.length < y.length;
+    return i === 0 ? byType(x[0], y[0]) : safe(x[i], y[i]);
+  };
+}
+
+// A type's tp_richcompare as CPython's slot inheritance gives it: one shared function (slot_tp_richcompare) for
+// every class with a Python-level comparison method in its MRO, else the builtin one found as its __lt__
+const SLOT_RICHCOMPARE = {};
+const COMPARISONS = ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"];
+function richcompareOf(t: any): any {
+  for (const name of COMPARISONS) {
+    const c = t.$mro.find((c: any) => c.$dict?.has(name));
+    if (c !== undefined && c.$ctor !== null) return SLOT_RICHCOMPARE;
+  }
+  return lookupType(t, "__lt__");
+}
+
+// list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
+// which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
+export function listOf(x: any): any[] {
+  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
+  const it = O.iter(x);
+  O.lengthHint(x);
+  return O.toArray(it);
+}
+
+// (the sort object_new uses for an abstract class's names, object.ts)
+hooks.sortList = (a: any[]) => sortList(a, null, false);
 
 method(list, "append", (a: any[], x: any) => {
   a.push(x);
   return null;
 });
 method(list, "extend", (a: any[], x: any) => {
-  O.iadd(a, x);
+  O.listExtend(a, x);
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
@@ -2547,8 +3266,10 @@ method(list, "insert", (a: any[], i: any, x: any) => {
   return null;
 });
 method(list, "pop", (a: any[], i: any = -1) => {
+  // (the index a C ssize_t first, CPython's OverflowError past it, then the empty and range checks)
+  const k = AC.ssizeArg(i);
   if (a.length === 0) raise(T.IndexError, "pop from empty list");
-  let j = Number(O.index(i));
+  let j = Number(k);
   if (j === -1) return a.pop();
   if (j < 0) j += a.length;
   if (j < 0 || j >= a.length) raise(T.IndexError, "pop index out of range");
@@ -2596,10 +3317,18 @@ method(list, "sort", (a: any[], key: any = null, reverse: any = false) => {
 // Subclass instances of list/tuple are plain arrays with an own $cls.
 list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
+// (CPython's list___init___impl: the list cleared first, then list_extend, which iterates a subclass with its own
+// __iter__ and keeps the items appended before an error)
 method(list, "__init__", (a: any[], it: any = undefined) => {
-  const items = it === undefined ? [] : O.toArray(it);
   a.length = 0;
-  for (const v of items) a.push(v);
+  if (it === undefined) return null;
+  // (an exact list or tuple other than the list itself: list_extend's fast path by its items, with the backing store
+  // sized once, since growing from empty by push reserves 17 slots even for a two-element Magma sequence)
+  if (it !== a && Array.isArray(it) && (it as any).$cls === undefined) {
+    const n = it.length;
+    a.length = n;
+    for (let i = 0; i < n; i++) a[i] = it[i];
+  } else O.listExtend(a, it);
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
@@ -2615,7 +3344,7 @@ const seqOps = (cls: PyType, isTuple: boolean) => {
   method(cls, "__len__", (a: any[]) => a.length);
   method(cls, "__getitem__", (a: any[], k: any) => O.arrGet(a, k));
   method(cls, "__contains__", (a: any[], x: any) => O.arrContains(a, x));
-  method(cls, "__iter__", (a: any[]) => new O.ListIter(a));
+  method(cls, "__iter__", (a: any[]) => ((a as any).$t === true ? new O.TupleIter(a) : new O.ListIter(a)));
   method(cls, "__repr__", (a: any[]) => seqRepr(a));
   method(cls, "__mul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
   method(cls, "__rmul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
@@ -2625,7 +3354,7 @@ seqOps(tupleType, true);
 method(list, "__setitem__", (a: any[], k: any, v: any) => (O.arrSet(a, k, v), null));
 method(list, "__delitem__", (a: any[], k: any) => (O.arrDel(a, k), null));
 method(list, "__iadd__", (a: any[], b: any) => {
-  for (const v of O.toArray(b)) a.push(v);
+  O.listExtend(a, b);
   return a;
 });
 // (in place, as CPython's list_inplace_repeat: the count through __index__,
@@ -2648,6 +3377,7 @@ function dictCall(x: any = undefined): PyDict {
   return d;
 }
 const dict = builtinType("dict", [object], dictCall);
+(dict as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 dict.$kw = (pos, names, values) => {
   if (pos.length > 1) raise(T.TypeError, `dict expected at most 1 argument, got ${pos.length}`);
   const d = dictCall(pos[0]);
@@ -2682,13 +3412,121 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
   method(vt, "__contains__", (v: DictView, x: any) => {
     if (kind === 0) return dictGet(v.d, x) !== undefined;
     if (kind === 1) return O.contains(O.toArray(new O.DictValueIter(v.d)), x);
-    const kv = O.unpack(x, 2);
-    const w = dictGet(v.d, kv[0]);
-    return w !== undefined && O.eqBool(w, kv[1]);
+    // (only a pair, a tuple of two, is an item, as CPython's dictitems_contains: anything else is not in the view)
+    if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+    const w = dictGet(v.d, x[0]);
+    return w !== undefined && O.eqBool(w, x[1]);
   });
   if (kind !== 1) {
+    // (CPython's PySet_New of a binary operator's other operand: a set or frozenset (a subclass too) by its table, its
+    // hashes kept and its __iter__ not called; an exact dict by its keys, likewise; anything else through the
+    // iteration protocol, each element hashed, Stop polled)
+    const cloneDict = (d: PyDict, values: boolean): PyDict => {
+      const r = new PyDict();
+      r.$m = values ? new Map(d.$m) : new Map([...d.$m.keys()].map((k) => [k, true]));
+      r.$orig = d.$orig && new Map(d.$orig);
+      r.$buckets = d.$buckets && new Map([...d.$buckets].map(([h, l]) => [h, l.slice()]));
+      // (its numeric keys' index rebuilt on demand, from the keys themselves: a set made by set algebra writes its
+      // table directly and doesn't mark them, so 1+0j still finds the int key 1)
+      r.$nidx = null;
+      for (const k of r.$m.keys()) if (typeof k === "number" || typeof k === "bigint") (r.$hasNum = true);
+      return r;
+    };
+    const walk = (x: any, f: (v: any) => void) => {
+      const it = O.iter(x);
+      for (let n = 1; ; n++) {
+        if ((n & 1023) === 0) O.pollInterrupt();
+        const v = it.$next();
+        if (v === DONE) return;
+        f(v);
+      }
+    };
+    const setNew = (x: any): O.PySet => {
+      const r = O.newSet();
+      if (x instanceof O.PySet) r.$d = cloneDict(x.$d, true);
+      else if (x instanceof PyDict && typeOf(x) === T.dict) r.$d = cloneDict(x, false);
+      else walk(x, (v) => O.setAdd(r, v));
+      (r.$d as any).$elem = true;
+      return r;
+    };
+    // (the view's own containment: a key by the dict's lookup (an unhashable one its "dict key" TypeError), an item
+    // only as a pair, its value compared, as dictkeys_contains and dictitems_contains)
+    const has = (w: DictView, x: any): boolean => {
+      if (w.kind === 0) return dictGet(w.d, x) !== undefined;
+      if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+      const got = dictGet(w.d, x[0]);
+      return got !== undefined && O.eqBool(got, x[1]);
+    };
+    // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
+    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
+    // set has (set.intersection); another view larger than this one is walked against it instead; else the other
+    // operand is walked, each element kept that the view contains
+    const intersect = (v: DictView, other: any): any => {
+      const n = v.d.$m.size;
+      const result = O.newSet();
+      if (other instanceof O.PySet && typeOf(other) === T.set && n <= other.$d.$m.size) {
+        walk(v, (x) => {
+          const h = hashOf(x);
+          if (dictGet(other.$d, x, h) !== undefined) dictSet(result.$d, x, true, h);
+        });
+        return result;
+      }
+      if (other instanceof DictView && other.kind !== 1 && other.d.$m.size > n) [v, other] = [other, v];
+      walk(other, (x) => {
+        if (has(v, x)) O.setAdd(result, x);
+      });
+      return result;
+    };
+    // (CPython's dictitems_xor, two items views: the second's pairs whose key the first lacks or holds with another
+    // value, then the first's pairs not matched; a matched pair is never hashed whole, so its unhashable value is no
+    // error)
+    const itemsXor = (a: DictView, b: DictView): any => {
+      // (the first's dict copied as CPython's PyDict_Copy copies it: by its table when its type keeps dict's
+      // __iter__, else through keys() and [])
+      // (an empty one copied as a new empty dict, as PyDict_Copy's first case, nothing of the subclass called)
+      const temp = a.d.$m.size === 0 ? new PyDict() : typeOf(a.d) === T.dict || isOwnSlot(lookupType(typeOf(a.d), "__iter__"), lookupType(T.dict, "__iter__")) ? cloneDict(a.d, true) : (() => {
+        const t = new PyDict();
+        O.dictUpdate(t, a.d, true);
+        return t;
+      })();
+      const result = O.newSet();
+      // (the second's entries with their stored hashes, as _PyDict_Next gives them: never hashed again)
+      let polled = 0;
+      for (const [mk, val2] of [...b.d.$m]) {
+        // (Stop, every 1024 entries: a large view's XOR is long)
+        if ((++polled & 1023) === 0) O.pollInterrupt();
+        const stored = mk !== null && typeof mk === "object";
+        const key = stored ? mk.k : dictKeyOf(b.d, mk), h = stored ? mk.h : undefined;
+        const val1 = dictGet(temp, key, h);
+        if (val1 !== undefined && O.eqBool(val1, val2)) dictDelete(temp, key, h);
+        else O.setAdd(result, tuple([key, val2]));
+      }
+      O.forEach(O.toArray(O.dictIter(temp, 2)), (pair: any) => O.setAdd(result, pair));
+      return result;
+    };
+    // (the view as the right operand, as CPython's dictviews_or, _sub and _xor called with it second: PySet_New of the
+    // left operand, then updated with, less, or symmetric-differenced with the view's elements)
+    const reflected = (v: DictView, other: any, f: string): any => {
+      if (f === "and") return intersect(v, other);
+      if (f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2) return itemsXor(other, v);
+      const r = setNew(other);
+      if (f === "or") walk(v, (x) => O.setAdd(r, x));
+      else if (f === "sub") walk(v, (x) => void dictDelete(r.$d, x));
+      else {
+        const o = setNew(v);
+        for (const x of O.setItems(o)) {
+          const h = hashOf(x);
+          if (dictGet(r.$d, x, h) !== undefined) dictDelete(r.$d, x);
+          else dictSet(r.$d, x, true, h);
+        }
+      }
+      return r;
+    };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
-      method(vt, op, (v: DictView, other: any) => O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, op, (v: DictView, other: any) =>
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f === "xor" ? "ixor" : f));
+      method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
     // view only, else NotImplemented; the sizes first, then whether every element of the one is in the other)
@@ -2738,8 +3576,23 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (an empty dict's: the default or KeyError, the key never hashed, as
   // CPython's dict_pop)
   // (but a class namespace's dict refuses a key other than a str even
-  // when empty, daybreak2's HARD-E4A-1)
+  // when empty, the hardening review's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
+  // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
+  // entry removed, or none: one lookup, as CPython's dict_pop)
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: the lookup restarted, as
+  // CPython's does when the table changes)
+  let e: any;
+  while (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k) && (e = strBucket(d, k)) !== undefined && !d.$m.has(e));
+  if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
+    if (e !== undefined) {
+      const v = d.$m.get(e);
+      dictDeleteEntry(d, e);
+      return v;
+    }
+    if (dflt !== undefined) return dflt;
+    throw markRaised(T.KeyError(k));
+  }
   const kh = empty ? undefined : dictKeyHash(d, k);
   const v = empty ? undefined : dictGet(d, k, kh);
   if (v === undefined) {
@@ -2754,7 +3607,8 @@ method(dict, "popitem", (d: PyDict) => {
   const mk = [...d.$m.keys()].pop();
   const k = dictKeyOf(d, mk);
   const v = d.$m.get(mk);
-  dictDelete(d, k);
+  // (the entry itself removed, its key not hashed again, as CPython's popitem)
+  dictDeleteEntry(d, mk);
   return tuple([k, v]);
 });
 method(dict, "update", (d: PyDict, other: any = undefined) => {
@@ -2773,11 +3627,22 @@ method(dict, "clear", (d: PyDict) => {
   dictClear(d);
   return null;
 });
-dict.$dict.set("fromkeys", new PyClassMethod(pyfn((_c: any, keys: any, v: any = null) => {
-  const d = new PyDict();
-  O.forEach(keys, (k) => dictSet(d, k, v));
+function dictFromKeys(pos: any[]): PyDict {
+  const n = pos.length - 1;
+  if (n < 1) raise(T.TypeError, `fromkeys expected at least 1 argument, got ${n}`);
+  if (n > 2) raise(T.TypeError, `fromkeys expected at most 2 arguments, got ${n}`);
+  const [cls, keys, v = null] = pos;
+  const d = callObj(cls, []);
+  if (cls === dict) O.forEach(keys, (k) => dictSet(d, k, v));
+  else O.forEach(keys, (k) => O.setitem(d, k, v));
   return d;
-}, "fromkeys")));
+}
+const fromKeys = positionalArray(pyfn((...pos: any[]) => dictFromKeys(pos), "fromkeys"), dictFromKeys);
+fromKeys.$kw = (pos: any[], names: string[]) => {
+  if (names.length) raise(T.TypeError, "dict.fromkeys() takes no keyword arguments");
+  return dictFromKeys(pos);
+};
+dict.$dict.set("fromkeys", new PyClassMethod(fromKeys));
 method(dict, "__len__", (d: PyDict) => d.$m.size);
 method(dict, "__getitem__", (d: PyDict, k: any) => O.dictGetitem(d, k));
 method(dict, "__setitem__", (d: PyDict, k: any, v: any) => (dictSet(d, k, v), null));
@@ -2808,7 +3673,10 @@ dict.$dict.set("__hash__", null);
 // ------------------------------------------------------------------ set, frozenset
 
 const set = builtinType("set", [object], (x: any = undefined) => O.newSet(x));
-const frozenset = builtinType("frozenset", [object], (x: any = undefined) => (x instanceof O.PySet && x.$frozen ? x : O.newSet(x, true)));
+const frozenset = builtinType("frozenset", [object], (x: any = undefined) =>
+  // (an exact frozenset is itself; another set or frozenset, a subclass's too, is copied from its own
+  // items, never through a subclass's __iter__, as CPython's set_update_internal)
+  x instanceof O.PySet ? (x.$frozen && x.$cls === T.frozenset ? x : O.newSet(O.setItems(x), true)) : O.newSet(x, true));
 class FrozenBase extends O.PySet {
   constructor() {
     super();
@@ -2833,33 +3701,139 @@ Object.defineProperty(O.PySet.prototype, "$cls", {
   },
 });
 const asSet = (x: any) => (x instanceof O.PySet ? x : O.newSet(x));
+// (CPython's setobject algorithms for the methods taking several operands: a set operand by its stored members (a
+// subclass's __iter__ unused) with their stored hashes; any other iterable item by item, each key hashed once, an
+// intersection or subset test stopping as soon as it knows, as CPython 3.14's)
+const isSetArg = (x: any) => x instanceof O.PySet;
+function setIntersect1(so: O.PySet, other: any): O.PySet {
+  const r = O.newSet(undefined, so.$frozen);
+  if (isSetArg(other)) return O.setOp(so, other, "and");
+  const n = so.$d.$m.size;
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    // (an unhashable item raises as its hash does, without the "as a set element" context: CPython's
+    // set_intersection hashes it with PyObject_Hash)
+    let kh: number | undefined;
+    try {
+      kh = dictKeyHash(so.$d, v);
+    } catch (e) {
+      const x = toPyExc(e);
+      const m = typeOf(x) === T.TypeError ? /^cannot use '[^']*' as a set element \(([\s\S]*)\)$/.exec(String(getattr(x, "args", [""])[0] ?? "")) : null;
+      if (m) raise(T.TypeError, m[1]);
+      throw e;
+    }
+    if (dictGet(so.$d, v, kh) !== undefined) {
+      dictSet(r.$d, v, true, kh);
+      if (r.$d.$m.size === n) break;
+    }
+  }
+  return r;
+}
+// (so less other's members, in place, each removed as it is reached: CPython's set_difference_update_internal)
+function setDiscardAll(so: O.PySet, other: any): void {
+  if (other === so) return void dictClear(so.$d);
+  if (isSetArg(other)) {
+    // (an operand more than 8 times larger replaced by its intersection with so, as CPython's: so's members kept)
+    if (other.$d.$m.size >> 3 > so.$d.$m.size) other = O.setOp(so, other, "and");
+    for (const [k, h] of O.setEntries(other)) dictDelete(so.$d, k, h);
+    return;
+  }
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    dictDelete(so.$d, v);
+  }
+}
+function setUnionInto(r: O.PySet, other: any): void {
+  if (isSetArg(other)) return O.setMergeInto(r, other);
+  O.forEach(other, (v) => O.setAdd(r, v));
+}
 const setMethods = (cls: PyType, mutable: boolean) => {
-  method(cls, "copy", (s: O.PySet) => O.setOp(s, O.newSet(), "or"));
+  method(cls, "copy", (s: O.PySet) => O.setCopy(s));
   // (each also as an array of its arguments, for s.union(*xs) of any length: BIG_CALL)
-  // (union and difference work on one copy: a copy per argument was quadratic)
-  const fold = (op: "or" | "and" | "sub") => (a: any[]) => {
-    let r = O.setOp(a[0], O.newSet(), "or");
+  const union = (a: any[]) => {
+    const r = O.setCopy(a[0]);
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt(); // (Stop reaches a long argument list)
-      if (op === "or") O.forEach(a[i], (v) => O.setAdd(r, v));
-      else if (op === "sub") O.forEach(a[i], (v) => void dictDelete(r.$d, v));
-      else r = O.setOp(r, asSet(a[i]), "and");
+      setUnionInto(r, a[i]);
     }
     return r;
   };
-  for (const [name, op] of [["union", "or"], ["intersection", "and"], ["difference", "sub"]] as const) {
-    const f = fold(op);
+  const intersection = (a: any[]) => {
+    if (a.length === 1) return O.setCopy(a[0]);
+    let r: O.PySet = a[0];
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      r = setIntersect1(r, a[i]);
+    }
+    return r;
+  };
+  const difference = (a: any[]) => {
+    const so: O.PySet = a[0];
+    if (a.length === 1) return O.setCopy(so);
+    // (the first operand a set: set_difference, which of the two it iterates by their sizes; then each further one
+    // removed from the result)
+    let r: O.PySet;
+    if (isSetArg(a[1])) r = O.setOp(so, a[1], "sub");
+    else {
+      r = O.setCopy(so);
+      setDiscardAll(r, a[1]);
+    }
+    for (let i = 2; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(r, a[i]);
+    }
+    return r;
+  };
+  for (const [name, f] of [["union", union], ["intersection", intersection], ["difference", difference]] as const) {
     positionalArray(method(cls, name, (s: O.PySet, ...others: any[]) => f([s, ...others])), f);
   }
   method(cls, "symmetric_difference", (s: O.PySet, o: any) => O.setOp(s, asSet(o), "xor"));
-  method(cls, "issubset", (s: O.PySet, o: any) => O.setSubset(s, asSet(o)));
-  method(cls, "issuperset", (s: O.PySet, o: any) => O.setSubset(asSet(o), s));
-  method(cls, "isdisjoint", (s: O.PySet, o: any) => O.toArray(o).every((v) => dictGet(s.$d, v) === undefined));
+  // (a set by its members; another iterable until it is known: a subset once every member is found, not a superset
+  // at the first item missing, not disjoint at the first item shared)
+  method(cls, "issubset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(s, o);
+    const n = s.$d.$m.size, found = O.newSet();
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      const kh = dictKeyHash(s.$d, v);
+      if (dictGet(s.$d, v, kh) !== undefined) {
+        dictSet(found.$d, v, true, kh);
+        if (found.$d.$m.size === n) return true;
+      }
+    }
+    return found.$d.$m.size === n;
+  });
+  method(cls, "issuperset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(o, s);
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) === undefined) return false;
+    }
+    return true;
+  });
+  method(cls, "isdisjoint", (s: O.PySet, o: any) => {
+    // (an exact set or frozenset by its members; a subclass, as CPython's set_isdisjoint, through its iterator)
+    if (isSetArg(o) && (typeOf(o) === set || typeOf(o) === frozenset)) {
+      const [x, y] = o.$d.$m.size <= s.$d.$m.size ? [o, s] : [s, o];
+      for (const [k, h] of O.setEntries(x)) if (dictGet(y.$d, k, h) !== undefined) return false;
+      return true;
+    }
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) !== undefined) return false;
+    }
+    return true;
+  });
   method(cls, "__len__", (s: O.PySet) => s.$d.$m.size);
-  method(cls, "__contains__", (s: O.PySet, x: any) => dictGet(s.$d, x) !== undefined);
+  method(cls, "__contains__", O.setLookup, null, [2, 2]);
   method(cls, "__iter__", (s: O.PySet) => new O.SetIter(s.$d));
   method(cls, "__repr__", (s: O.PySet) => setRepr(s));
-  method(cls, "__eq__", (s: O.PySet, o: any) => (o instanceof O.PySet ? O.eq(s, o) : NotImplemented));
+  method(cls, "__eq__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size === o.$d.$m.size && O.setSubset(s, o) : NotImplemented));
   // (the binary operators, reflected too, and for a set the in-place ones,
   // as CPython's slots: what a subclass inherits, CORR-A2B-1, -2)
   for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
@@ -2872,14 +3846,14 @@ const setMethods = (cls: PyType, mutable: boolean) => {
   method(cls, "__lt__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size < o.$d.$m.size && cls.$dict.get("issubset")(s, o) : NotImplemented));
   method(cls, "__gt__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size > o.$d.$m.size && cls.$dict.get("issuperset")(s, o) : NotImplemented));
   if (!mutable) {
-    method(cls, "__hash__", (s: O.PySet) => O.hashAny(s));
+    method(cls, "__hash__", O.hashFrozensetExact);
     return;
   }
   cls.$dict.set("__hash__", null);
   method(cls, "add", (s: O.PySet, x: any) => (O.setAdd(s, x), null));
-  method(cls, "discard", (s: O.PySet, x: any) => (dictDelete(s.$d, x), null));
+  method(cls, "discard", (s: O.PySet, x: any) => (O.setLookup(s, x, true), null));
   method(cls, "remove", (s: O.PySet, x: any) => {
-    if (!dictDelete(s.$d, x)) throw markRaised(T.KeyError(x));
+    if (!O.setLookup(s, x, true)) throw markRaised(T.KeyError(x));
     return null;
   });
   method(cls, "pop", (s: O.PySet) => {
@@ -2894,23 +3868,24 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     const s: O.PySet = a[0];
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt();
-      O.forEach(a[i], (v) => O.setAdd(s, v));
+      setUnionInto(s, a[i]);
     }
     return null;
   };
   positionalArray(method(cls, "update", (s: O.PySet, ...others: any[]) => update([s, ...others])), update);
-  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => ((s.$d = O.setOp(s, asSet(o), "xor").$d), null));
-  for (const [name, f] of [["intersection_update", "and"], ["difference_update", "sub"]] as const) {
-    const g = (a: any[]) => {
-      const s: O.PySet = a[0];
-      for (let i = 1; i < a.length; i++) {
-        if ((i & 1023) === 0) O.pollInterrupt();
-        s.$d = O.setOp(s, asSet(a[i]), f).$d;
-      }
-      return null;
-    };
-    positionalArray(method(cls, name, (s: O.PySet, ...os: any[]) => g([s, ...os])), g);
-  }
+  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => (O.setReplace(s, O.setOp(s, asSet(o), "ixor")), null));
+  // (the receiver's contents replaced only once every operand is done, as CPython's: an error leaves it as it was)
+  const intersectionUpdate = (a: any[]) => (O.setReplace(a[0], intersection(a)), null);
+  positionalArray(method(cls, "intersection_update", (s: O.PySet, ...os: any[]) => intersectionUpdate([s, ...os])), intersectionUpdate);
+  // (each operand's members removed as they are reached, as CPython's set_difference_update)
+  const differenceUpdate = (a: any[]) => {
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(a[0], a[i]);
+    }
+    return null;
+  };
+  positionalArray(method(cls, "difference_update", (s: O.PySet, ...os: any[]) => differenceUpdate([s, ...os])), differenceUpdate);
 };
 setMethods(set, true);
 setMethods(frozenset, false);
@@ -2938,14 +3913,30 @@ export class PyBigRange {
   }
 }
 class BigRangeIter {
+  n = 0;
   constructor(public cur: bigint, public left: bigint, public step: bigint) {}
   $next(): any {
     if (this.left <= 0n) return DONE;
+    if ((++this.n & 65535) === 0) O.pollInterrupt();
     const v = this.cur;
     this.cur += this.step;
     this.left--;
     return O.normBig(v);
   }
+}
+// (CPython's iterator over a range past a C long: longrange_iterator)
+class LongRangeIter extends BigRangeIter {}
+const LONG_HI = 9223372036854775807n, LONG_LO = -9223372036854775808n;
+const fitsLong = (v: bigint) => v >= LONG_LO && v <= LONG_HI;
+// (CPython's range_iter and range_reverse: a range_iterator when start, stop, step, the length and the last
+// step taken all fit in a C long, else a longrange_iterator)
+function bigRangeIter(r: PyBigRange, reverse: boolean): BigRangeIter {
+  const { start, stop, step } = r, n = r.length;
+  let small = fitsLong(start) && fitsLong(stop) && fitsLong(step) && n <= LONG_HI;
+  if (small && !reverse && n > 0n) small = step > 0n ? stop <= LONG_HI - (step - 1n) : stop >= LONG_LO + (-1n - step);
+  if (small && reverse) small = step !== LONG_LO && (step > 0n ? start >= LONG_LO + step : start <= LONG_HI + step);
+  const Cls = small ? BigRangeIter : LongRangeIter;
+  return reverse ? new Cls(start + (n - 1n) * step, n, -step) : new Cls(start, n, step);
 }
 const rangeArg = (v: any) => O.index(v);
 // (a range's slice, as CPython's compute_slice: exact, from the slice's
@@ -2954,22 +3945,55 @@ function rangeSlice(start: bigint, step: bigint, n: bigint, k: O.PySlice): any {
   const [a, b, st] = O.sliceLongIndices(k, n);
   return makeRange(O.normBig(start + a * step), O.normBig(start + b * step), O.normBig(st * step));
 }
+// (CPython's range_contains/index/count: an exact int or a bool by arithmetic; anything else, an int subclass too,
+// by searching the range's items for one equal to it, _PySequence_IterSearch)
+const rangeExactInt = (x: any) => typeof x === "boolean" || (typeof x === "number" && isInt(x)) || typeof x === "bigint";
+const rangeSearch = (r: any, x: any, mode: "contains" | "index" | "count"): any => {
+  const it = O.iter(r);
+  let i = 0, n = 0;
+  for (let v = it.$next(); v !== DONE; v = it.$next(), i++) {
+    if ((i & 65535) === 65535) O.pollInterrupt();
+    if (v === x || O.truth(O.eq(v, x))) {
+      if (mode === "contains") return true;
+      if (mode === "index") return i;
+      n++;
+    }
+  }
+  if (mode === "contains") return false;
+  // (the search's own message, as CPython's _PySequence_IterSearch)
+  if (mode === "index") raise(T.ValueError, "sequence.index(x): x not in sequence");
+  return n;
+};
+// (CPython's range_hash: hash((len, None, None)) when empty, hash((len, start, None)) for one item, else
+// hash((len, start, step)): equal ranges hash alike)
+const rangeHash = (n: any, start: any, step: any) =>
+  O.hashTupleOf(Number(n) === 0 ? [n, null, null] : Number(n) === 1 ? [n, start, null] : [n, start, step]);
+// (whether a range's span, stop - start, is past the doubles' exact integers)
+function rangeSpanWide(a: any, b: any): boolean {
+  if (typeof a === "bigint" || typeof b === "bigint") {
+    const v = BigInt(b) - BigInt(a);
+    return v > 9007199254740991n || v < -9007199254740991n;
+  }
+  return Math.abs(b - a) > 9007199254740991;
+}
 export function makeRange(a: any, b: any = undefined, c: any = undefined): any {
   const args = b === undefined ? [0, rangeArg(a), 1] : [rangeArg(a), rangeArg(b), c === undefined ? 1 : rangeArg(c)];
   if (Number(args[2]) === 0) raise(T.ValueError, "range() arg 3 must not be zero");
-  if (args.some((x) => typeof x === "bigint")) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
+  // (the BigInt form when an argument, or the span from start to stop, is past the doubles' exact integers: a
+  // length or an index computed in doubles there would round)
+  if (args.some((x) => typeof x === "bigint") || rangeSpanWide(args[0], args[1])) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
   return new PyRange(args[0] as number, args[1] as number, args[2] as number);
 }
 const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
-  __iter__: (r) => new BigRangeIter(r.start, r.length, r.step),
-  __reversed__: (r) => new BigRangeIter(r.start + (r.length - 1n) * r.step, r.length, -r.step),
+  __iter__: (r) => bigRangeIter(r, false),
+  __reversed__: (r) => bigRangeIter(r, true),
   __len__: (r) => {
     const n = r.length;
     if (n > 9223372036854775807n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
     return O.normBig(n);
   },
   __contains__: (r, x) => {
-    if (!O.isPyInt(x)) return O.truth(O.eq(x, x)) && false;
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
     const v = BigInt(x);
     const inside = r.step > 0n ? v >= r.start && v < r.stop : v <= r.start && v > r.stop;
     return inside && (v - r.start) % r.step === 0n;
@@ -2983,14 +4007,17 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return r.at(i);
   },
   index: (r, x) => {
-    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
+    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, "range.index(x): x not in range");
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
-  count: (r, x) => (bigRangeMethods.__contains__(r, x) ? 1 : 0),
+  count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
+  __bool__: (r) => r.length !== 0n,
   __repr__: (r) => (r.step === 1n ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`),
-  __hash__: (r) => O.hashAny(tuple([O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)])),
+  __hash__: (r) => rangeHash(O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)),
 };
 const range = builtinType("range", [object], makeRange);
+(range as any).$collFlag = "seq";
 bindClass(PyRange, range);
 bindClass(PyBigRange, range);
 getset(range, "start", (r) => (typeof r.start === "bigint" ? O.normBig(r.start) : r.start));
@@ -3002,8 +4029,10 @@ method(range, "__reversed__", (r: PyRange) => {
   return new O.RangeIter(r.start + (n - 1) * r.step, r.start - r.step, -r.step);
 });
 method(range, "__len__", (r: PyRange) => r.length);
+method(range, "__bool__", (r: PyRange) => r.length !== 0);
 method(range, "__contains__", (r: PyRange, x: any) => {
-  if (!(typeof x === "number" && isInt(x))) return O.contains(O.toArray(new O.RangeIter(r.start, r.stop, r.step)), x);
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
+  x = Number(x);
   const inside = r.step > 0 ? x >= r.start && x < r.stop : x <= r.start && x > r.stop;
   return inside && (x - r.start) % r.step === 0;
 });
@@ -3012,10 +4041,11 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
   return r.start + O.seqIndex(k, r.length, "range object") * r.step;
 });
 method(range, "index", (r: PyRange, x: any) => {
-  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
-  return (x - r.start) / r.step;
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
+  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, "range.index(x): x not in range");
+  return (Number(x) - r.start) / r.step;
 });
-method(range, "count", (r: PyRange, x: any) => (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0));
+method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));
 method(range, "__repr__", (r: PyRange) => (r.step === 1 ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`));
 method(range, "__eq__", (r: PyRange, o: any) => {
   if (!(o instanceof PyRange)) return NotImplemented;
@@ -3023,7 +4053,7 @@ method(range, "__eq__", (r: PyRange, o: any) => {
   if (n !== o.length) return false;
   return n === 0 || (r.start === o.start && (n === 1 || r.step === o.step));
 });
-method(range, "__hash__", (r: PyRange) => O.hashAny(tuple([r.length, r.start, r.step])));
+method(range, "__hash__", (r: PyRange) => rangeHash(r.length, r.start, r.step));
 
 const sliceType = builtinType("slice", [object], (a: any, b: any = undefined, c: any = undefined) => (b === undefined ? new O.PySlice(null, a, null) : new O.PySlice(a, b, c ?? null)));
 bindClass(O.PySlice, sliceType);
@@ -3037,6 +4067,11 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
+// (hashable and ordered as CPython 3.12+'s: by (start, stop, step), compared as tuples; the hash is slice_hash's)
+method(sliceType, "__hash__", (s: O.PySlice) => O.hashSliceOf([s.start, s.stop, s.step]));
+for (const [name, cmp] of [["__eq__", O.eq], ["__ne__", O.ne], ["__lt__", O.lt], ["__le__", O.le], ["__gt__", O.gt], ["__ge__", O.ge]] as const) {
+  method(sliceType, name, (s: O.PySlice, o: any) => (o instanceof O.PySlice ? cmp(tuple([s.start, s.stop, s.step]), tuple([o.start, o.stop, o.step])) : NotImplemented));
+}
 
 // ------------------------------------------------------------------ bytes, bytearray
 
@@ -3063,7 +4098,7 @@ function objectBytes(x: any): Uint8Array {
   // (the type's __bytes__ as a special method: a staticmethod, a
   // classmethod, a property or any descriptor bound as CPython binds it, a
   // metaclass's for a class, a None one a TypeError when called;
-  // astra's CORR-E6D-1)
+  // the correctness review's CORR-E6D-1)
   const f = O.lookupSpecial(x, "__bytes__");
   if (f !== undefined) {
     const r = f(x);
@@ -3227,7 +4262,7 @@ for (const bt of [bytesType, bytearray]) {
     arity(a.length + names.length);
     let del: any = a[1];
     for (let i = 0; i < names.length; i++) {
-      if (names[i] !== "delete") raise(T.TypeError, `translate() got an unexpected keyword argument '${names[i]}'`);
+      if (names[i] !== "delete") unexpectedKeyword("translate", names[i], ["delete"]);
       del = values[i];
     }
     return translate(b, a[0], del);
@@ -3253,14 +4288,97 @@ for (const bt of [bytesType, bytearray]) {
   if (bt === bytearray) method(bt, "__imul__", (b: PyByteArray, n: any) => O.bytearrayInplaceRepeat(b, n, true));
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
-  method(bt, "__repr__", (b: PyBytes) => repr(b));
-  method(bt, "__eq__", (b: PyBytes, o: any) => (o instanceof PyBytes ? O.eq(b, o) : NotImplemented));
+  method(bt, "__repr__", (b: PyBytes) => {
+    const text = bytesRepr(b.a.subarray(0, b.n), bt === bytearray);
+    return bt === bytearray ? `${typeOf(b).$name}(${text})` : text;
+  });
+  // Byte string conversion uses the base representation even when a subclass
+  // overrides __repr__; its own __str__ override is still dispatched normally.
+  method(bt, "__str__", (b: PyBytes) => bt.$dict.get("__repr__")(b));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
 }
+// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison, with its release: a Python-level
+// exporter's (PEP 688, a bytes, bytearray or str subclass's own too) through its __buffer__(0), a view that isn't a
+// contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
+// memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
+const NO_RELEASE = () => {};
+// (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
+// KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
+const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
+function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  if (!pyExporter(s)) {
+    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
+    if (s instanceof PyByteArray) {
+      s.$exports++;
+      return [s.a.subarray(0, s.n), () => void s.$exports--];
+    }
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    const v = O.bufferViewOf(s);
+    return v === undefined ? undefined : [v, NO_RELEASE];
+  }
+  let view: any;
+  try {
+    view = O.lookupSpecial(s, "__buffer__")(s, 0);
+  } catch (e) {
+    if (!keptThroughRelease(e)) throw e;
+    return undefined;
+  }
+  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
+  if (buf === undefined) return undefined;
+  const release = () => {
+    // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
+    const rel = lookupType(typeOf(s), "__release_buffer__");
+    if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
+    try {
+      O.lookupSpecial(s, "__release_buffer__")(s, view);
+    } catch (e) {
+      if (!keptThroughRelease(e)) throw e;
+    }
+  };
+  return [buf, release];
+}
+// (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
+// included)
+const isBuffer = (s: any): boolean =>
+  s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
+
+// bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
+// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer (a str subclass's __buffer__ too). The
+// contents compared here, so a subclass's own override is reached by the reflected dispatch (richCompare), not
+// bypassed.
+const bytesOrder = (x: Uint8Array, y: Uint8Array): number => {
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: number) => c !== 0], ["__lt__", (c: number) => c < 0],
+  ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
+  method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
+  method(bytearray, op, (b: PyBytes, o: any) => {
+    // (no hook runs for an operand that is no buffer at all, as PyObject_CheckBuffer is asked first)
+    if (!isBuffer(o)) return NotImplemented;
+    // (both buffers taken, self's first, compared, then released in that order: a release hook sees the result made)
+    const x = simpleBuffer(b);
+    if (x === undefined) return NotImplemented;
+    let y: [Uint8Array, () => void] | undefined;
+    try {
+      y = simpleBuffer(o);
+      return y === undefined ? NotImplemented : test(bytesOrder(x[0], y[0]));
+    } finally {
+      try {
+        x[1]();
+      } finally {
+        if (y !== undefined) y[1]();
+      }
+    }
+  });
+}
+method(bytesType, "__add__", O.concatBytes);
+method(bytearray, "__add__", O.concatBytes);
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
 method(bytesType, "__getnewargs__", (b: PyBytes) => tuple([new PyBytes(b.a.slice(0, b.n))]));
 bytearray.$dict.set("__hash__", null);
@@ -3297,10 +4415,17 @@ method(bytearray, "extend", (b: PyByteArray, x: any) => {
   b.n += add.length;
   return null;
 });
-method(bytearray, "pop", (b: PyByteArray) => {
+method(bytearray, "pop", (b: PyByteArray, i: any = -1) => {
+  // (bytearray.pop(index=-1), as CPython's: the index converted first, then the empty and range checks)
+  let j = Number(AC.ssizeArg(i));
   if (b.n === 0) raise(T.IndexError, "pop from empty bytearray");
+  if (j < 0) j += b.n;
+  if (j < 0 || j >= b.n) raise(T.IndexError, "pop index out of range");
   checkResizable(b);
-  return b.a[--b.n];
+  const v = b.a[j];
+  b.a.copyWithin(j, j + 1, b.n);
+  b.n--;
+  return v;
 });
 
 // ------------------------------------------------------------------ iterators
@@ -3327,9 +4452,10 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
-iteratorType("range_iterator", O.RangeIter);
-// A range too long for doubles has its own Python iterator type.
-iteratorType("longrange_iterator", BigRangeIter);
+iteratorType("tuple_iterator", O.TupleIter);
+// (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
+bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
+iteratorType("longrange_iterator", LongRangeIter);
 iteratorType("str_ascii_iterator", O.StrIter);
 iteratorType("dict_keyiterator", O.DictIter);
 iteratorType("dict_valueiterator", O.DictValueIter);
@@ -3349,6 +4475,8 @@ const ENUMERATE_NATIVE_INCREMENT_LIMIT = 9007199254740990;
 export class Enumerate {
   constructor(public it: any, public i: any) {}
   $next(): any {
+    // (each source step's StopIteration its own: a stale one, left by a loop the step ran, cleared first)
+    O.lastStop.e = null;
     const value = this.it.$next();
     if (value === DONE) return DONE;
     const result = tuple([this.i, value]);
@@ -3388,7 +4516,7 @@ function strictEnd(name: string, iterators: any[], endedIndex: number): any {
 // map also checks its positional argument count only after this function.
 function strictKeyword(name: "zip" | "map", names: string[], values: any[]): boolean {
   if (names.length > 1) raise(T.TypeError, `${name}() takes at most 1 keyword argument (${names.length} given)`);
-  for (const keyword of names) if (keyword !== "strict") raise(T.TypeError, `${name}() got an unexpected keyword argument '${keyword}'`);
+  for (const keyword of names) if (keyword !== "strict") unexpectedKeyword(name, keyword, ["strict"]);
   let strict = false;
   names.forEach((_keyword, index) => (strict = O.truth(values[index])));
   return strict;
@@ -3401,6 +4529,7 @@ export class Zip {
     if (iterators.length === 0) return DONE;
     const values = new Array(iterators.length);
     for (let index = 0; index < iterators.length; index++) {
+      O.lastStop.e = null;
       const value = iterators[index].$next();
       // Earlier values stay consumed; later sources are untouched unless
       // strictEnd must check them after the first source ends.
@@ -3422,6 +4551,7 @@ export class MapIter {
   $next(): any {
     const args = new Array(this.its.length);
     for (let index = 0; index < this.its.length; index++) {
+      O.lastStop.e = null;
       const value = this.its[index].$next();
       if (value === DONE) return this.strict ? strictEnd("map", this.its, index) : DONE;
       args[index] = value;
@@ -3446,6 +4576,8 @@ export class FilterIter {
   constructor(public f: any, public it: any) {}
   $next(): any {
     for (;;) {
+      // (each source step's StopIteration its own: one a predicate's loop left, cleared first)
+      O.lastStop.e = null;
       const value = this.it.$next();
       if (value === DONE) return DONE;
       if (this.f === null ? O.truth(value) : O.truth(callObj(this.f, [value]))) return value;
@@ -3463,6 +4595,7 @@ export class ReversedIter {
   // $i the next index, $get the item getter, $size the sequence's current
   // length for __length_hint__, a list's storage, as list's own reverse
   // iterator, else len())
+  $fresh = false;
   constructor(public $a: any, public $i: number, public $get: (i: number) => any, public $size: () => number) {}
   // As CPython's reversed_next: the item at the index taken before the read,
   // and then that index less one (a getter that calls next on the same
@@ -3501,21 +4634,27 @@ export class ReversedIter {
 }
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
-  if (Array.isArray(sequence)) return new ReversedIter(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length);
+  // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
+  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
   if (r === null) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
-  if (r !== undefined) return O.lookupSpecial(sequence, "__reversed__")(sequence);
+  // (a hook's result as it is: never a subclass's instance, even an iterator reversed() made inside the hook)
+  if (r !== undefined) {
+    const hooked = O.lookupSpecial(sequence, "__reversed__")(sequence);
+    if (hooked instanceof ReversedIter) hooked.$fresh = false;
+    return hooked;
+  }
   const gi = lookupType(typeOf(sequence), "__getitem__");
   if (gi === undefined) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
   if (typeof sequence === "string") {
     // Copy Unicode code points, rather than indexing UTF-16 code units.
     const codePoints = [...sequence];
-    return new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length);
+    return fresh(new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length));
   }
   const getitem = O.specialOf(sequence, gi, "__getitem__");
-  return new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence));
+  return fresh(new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence)));
 });
 // (CPython's reversed_len and listreviter_len: the index taken first; 0
 // once ended, without asking the sequence; else the items left, the
@@ -3528,12 +4667,18 @@ method(T.reversed, "__length_hint__", (it: ReversedIter) => {
 });
 
 // `gen.throw(E)`, `gen.throw(E, v)`, `gen.throw(e)`.
+// generator.throw(typ, val) as CPython's _gen_throw normalizes it: a class with no value (or None) instantiated
+// bare, with a tuple called with its items, with an instance of it that instance, else called with the value; an
+// instance with no separate value (or None) as it is, with one CPython's TypeError
 export function throwable(e: any, v: any): any {
   if (isType(e)) {
     if (!e.$mro.includes(T.BaseException)) raise(T.TypeError, "exceptions must be classes or instances deriving from BaseException, not type");
-    return v === undefined || v === null ? e() : isinstance(v, e) ? v : e(v);
+    if (v === undefined || v === null) return e();
+    if (isinstance(v, e)) return v;
+    return isinstance(v, T.tuple) ? callObj(e, [...v]) : e(v);
   }
   if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException)) raise(T.TypeError, `exceptions must be classes or instances deriving from BaseException, not ${typeName(e)}`);
+  if (v !== undefined && v !== null) raise(T.TypeError, "instance exception may not have a separate value");
   return e;
 }
 
@@ -3546,10 +4691,12 @@ const genResult = (r: IteratorResult<any>) => {
 method(generator, "__iter__", (g: Generator) => g);
 method(generator, "__next__", (g: Generator) => genResult(O.genStep(g, false, undefined)));
 method(generator, "send", (g: Generator, v: any) => genResult(O.genStep(g, false, v)));
-method(generator, "throw", (g: any, e: any, v: any = undefined) => {
+method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefined) => {
   let x: any;
-  const args = v === undefined ? [e] : [e, v];
+  const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
   try {
+    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
+    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
     x = throwable(e, v);
   } catch (err: any) {
     // Invalid here, but a delegate's throw() may accept it: send a TypeError
@@ -3572,6 +4719,7 @@ method(generator, "throw", (g: any, e: any, v: any = undefined) => {
 method(generator, "close", (g: any) => {
   if (!g.$started) {
     g.$started = true;
+    g.$finished = true;
     g.return(undefined);
     return null;
   }
@@ -3589,7 +4737,7 @@ method(generator, "close", (g: any) => {
   if (!r.done) raise(T.RuntimeError, "generator ignored GeneratorExit");
   return r.value ?? null;
 });
-getset(generator, "gi_running", () => false);
+getset(generator, "gi_running", (g: any) => g.$running === true);
 getset(generator, "__name__", (g: any) => g.$fn?.__name__ ?? "<genexpr>");
 getset(generator, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "<genexpr>");
 method(generator, "__repr__", (g: any) => `<generator object ${g.$fn?.__qualname__ ?? "<genexpr>"} at 0x${O.id(g).toString(16)}>`);
@@ -3634,6 +4782,22 @@ export function floatCallSafe(x: any): number | undefined {
   }
   return undefined;
 }
+// x.__float__(), its result checked, as a Python float: a NaN result's bits kept
+function floatHook(x: any): any {
+  const r = O.lookupSpecial(x, "__float__")(x);
+  const v = O.floatResult(x, r);
+  const bits = O.floatNanBits(r);
+  return bits === undefined ? O.mkfloat(v) : O.floatFromBits(bits);
+}
+// PyFloat_AsDouble as a Python float, for the callers that read a NaN's bits (math.copysign): a float subclass's
+// value, else as asDouble below, a __float__ result's NaN bits kept; else undefined
+export function asDoubleBits(x: any): any {
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  if (typeOf(x).$mro.includes(float)) return unbox(x);
+  if (typeof x !== "bigint" && typeof x !== "boolean" && lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
+  const v = asDouble(x);
+  return v === undefined ? undefined : O.mkfloat(v);
+}
 // PyFloat_AsDouble: a float (a subclass's value too) or an exact int or bool
 // as it is; else __float__ (an int subclass's override), else __index__;
 // else undefined
@@ -3651,23 +4815,48 @@ export function builtinTypeFor(name: string, jsClass: any, module: string, call:
 
 // object.__class__ and object.__dict__ (a snapshot for now; writes through
 // __dict__ are not reflected).
+// (as CPython's object_set_class: a class; both classes a class statement made (a builtin type is immutable), unless
+// both are ModuleType or its subclasses; then compatible_for_assignment, the same deallocator and layout. Ours: a
+// class over a builtin's JS representation (a list's or an int's subclass) keeps its class)
 getset(object, "__class__", (o) => typeOf(o), (o, c) => {
-  if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
+  if (!isType(c)) raise(T.TypeError, `__class__ must be set to a class, not '${typeName(c)}' object`);
+  const old: any = typeOf(o);
+  const modules = c.$mro.includes(moduleType) && old.$mro.includes(moduleType);
+  if ((!modules && ((c as any).$heap !== true || old.$heap !== true)) || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
+    raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
+  compatibleForAssignment(old, c, "__class__");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
-getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
-  return instanceDict(o);
-}, (o, v) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+// (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
+// a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
+// instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const dictCleared = (o: any): boolean => {
+  const mro = typeOf(o).$mro;
+  return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
+};
+// (an instance whose classes' descriptor is cleared still has its attributes, and "__dict__" is then one of them as
+// any other name, as CPython's generic getattr finds no descriptor: object.ts's genericGetattr, genericSetattr and
+// genericDelattr pass it by, so x.__dict__ = d stores d and vars(x) reads it back; reached anyway, by super(), object's
+// raises, and a class's own, saved from vars(C) before it was cleared, still reads and sets the instance's attributes)
+setDictClearedOf(dictCleared);
+const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
+const setDictOf = (o: any, v: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
-  const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
-  // (the dict it had keeps what it had, as CPython's: whoever holds it, and
-  // an iterator over it, go on there; the instance has a new one)
-  detachInstanceDict(o);
-  instanceDict(o).$m.clear();
-  for (const [k, x] of items) instanceDict(o).$m.set(k, x);
-});
+  // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
+  // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
+  const why = adoptInstanceDict(o, v);
+  if (why !== null) raise(T.NotImplementedError, `assigning this dict to ${typeName(o)}.__dict__ is not supported in Sagebrush: ${why}, so the instance's attributes cannot share it`);
+};
+const delDictOf = (o: any): void => {
+  if (!hasInstanceDict(o)) noDict(o);
+  if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
+  raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
+};
+getset(object, "__dict__", (o) => (dictCleared(o) ? noDict(o) : dictOf(o)), (o, v) => (dictCleared(o) ? noDict(o) : setDictOf(o, v)), (o) => (dictCleared(o) ? noDict(o) : delDictOf(o)));
+classDict = { get: dictOf, set: setDictOf, del: delDictOf };
 
 // bytes/bytearray methods that mirror str methods run the str version on a
 // latin-1 view and convert results back to the receiver's type.
@@ -3679,25 +4868,146 @@ getset(object, "__dict__", (o) => {
   };
   const back = (x: any, Cls: any): any => {
     if (typeof x === "string") return new Cls(encode(x, "latin1").a);
+    // (an ASCII method's bytes, its own copy)
+    if (x instanceof Uint8Array) return new Cls(x);
     if (Array.isArray(x)) return (x as any).$t ? tuple(x.map((v) => back(v, Cls))) : x.map((v) => back(v, Cls));
     return x;
   };
   const latinOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
   // (the methods' arguments by kind, converted in CPython's clinic order: b
   // bytes-like, b? bytes-like or None, c a fill byte, i a Py_ssize_t, t a C
-  // int (a tab size), * as it is; a kind ending in ! after all the others, as an
+  // int (a tab size), p a truth value (PyObject_IsTrue: splitlines' keepends), * as it is; a kind ending in ! after all the others, as an
   // object the method itself converts: split's sep after maxsplit)
   const BYTES_ARGS: Record<string, string[]> = {
     split: ["b?!", "i"], rsplit: ["b?!", "i"], strip: ["b?"], lstrip: ["b?"], rstrip: ["b?"], partition: ["b"], rpartition: ["b"],
     replace: ["b", "b", "i"], removeprefix: ["b"], removesuffix: ["b"], center: ["i", "c"], ljust: ["i", "c"], rjust: ["i", "c"],
-    zfill: ["i"], expandtabs: ["t"], splitlines: ["*"],
+    zfill: ["i"], expandtabs: ["t"], splitlines: ["p"],
   };
   const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
+  // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
+  // byte, 0x80-0xff too, is neither and stays as it is.  Each takes the receiver's bytes and the arguments as
+  // converted for str's; undefined, with explicit chars or a separator, is str's method on the latin-1 view)
+  // (each on the bytes in place, by value: no copy of the input, never a JS string, one pass, as CPython's)
+  const lo = (k: number) => k >= 97 && k <= 122, up = (k: number) => k >= 65 && k <= 90, dig = (k: number) => k >= 48 && k <= 57;
+  const ws = (k: number) => k === 32 || (k >= 9 && k <= 13);
+  const all = (b: Uint8Array, p: (k: number) => boolean) => {
+    if (b.length === 0) return false;
+    for (let i = 0; i < b.length; i++) if (!p(b[i])) return false;
+    return true;
+  };
+  // (has a letter of one case and none of the other)
+  const onlyCase = (b: Uint8Array, want: (k: number) => boolean, other: (k: number) => boolean) => {
+    let seen = false;
+    for (let i = 0; i < b.length; i++) {
+      if (other(b[i])) return false;
+      if (want(b[i])) seen = true;
+    }
+    return seen;
+  };
+  // (a copy with each byte mapped by f(byte, index))
+  const mapB = (b: Uint8Array, f: (k: number, i: number) => number) => {
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = f(b[i], i);
+    return out;
+  };
+  const toUp = (k: number) => (lo(k) ? k - 32 : k), toLo = (k: number) => (up(k) ? k + 32 : k);
+  // (unchanged, the input view itself: the wrapper returns the receiver or copies it)
+  const stripB = (b: Uint8Array, left: boolean, right: boolean) => {
+    let i = 0, j = b.length;
+    if (left) while (i < j && ws(b[i])) i++;
+    if (right) while (j > i && ws(b[j - 1])) j--;
+    return i === 0 && j === b.length ? b : b.slice(i, j);
+  };
+  // (the pieces made as the scan goes: past nsplit words the rest is one piece, so memory is the result's)
+  const splitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let i = 0;
+    const n = b.length;
+    while (i < n) {
+      while (i < n && ws(b[i])) i++;
+      if (i >= n) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(i));
+        break;
+      }
+      let j = i;
+      while (j < n && !ws(b[j])) j++;
+      out.push(b.slice(i, j));
+      i = j;
+    }
+    return out;
+  };
+  const rsplitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let j = b.length;
+    while (j > 0) {
+      while (j > 0 && ws(b[j - 1])) j--;
+      if (j <= 0) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(0, j));
+        break;
+      }
+      let i = j;
+      while (i > 0 && !ws(b[i - 1])) i--;
+      out.push(b.slice(i, j));
+      j = i;
+    }
+    return out.reverse();
+  };
+  const ASCII: Record<string, (b: Uint8Array, ...a: any[]) => any> = {
+    upper: (b) => mapB(b, toUp),
+    lower: (b) => mapB(b, toLo),
+    swapcase: (b) => mapB(b, (k) => (lo(k) ? k - 32 : up(k) ? k + 32 : k)),
+    capitalize: (b) => mapB(b, (k, i) => (i === 0 ? toUp(k) : toLo(k))),
+    // (a letter after a letter lower, after anything else upper)
+    title: (b) => mapB(b, (k, i) => (i > 0 && (lo(b[i - 1]) || up(b[i - 1])) ? toLo(k) : toUp(k))),
+    isdigit: (b) => all(b, dig),
+    isalpha: (b) => all(b, (k) => lo(k) || up(k)),
+    isalnum: (b) => all(b, (k) => lo(k) || up(k) || dig(k)),
+    isspace: (b) => all(b, ws),
+    islower: (b) => onlyCase(b, lo, up),
+    isupper: (b) => onlyCase(b, up, lo),
+    strip: (b, chars = null) => (chars === null ? stripB(b, true, true) : undefined),
+    lstrip: (b, chars = null) => (chars === null ? stripB(b, true, false) : undefined),
+    rstrip: (b, chars = null) => (chars === null ? stripB(b, false, true) : undefined),
+    split: (b, sep = null, nsplit = -1) => (sep === null ? splitB(b, Number(nsplit)) : undefined),
+    rsplit: (b, sep = null, nsplit = -1) => (sep === null ? rsplitB(b, Number(nsplit)) : undefined),
+    // (keepends already a bool, converted with the other arguments)
+    splitlines: (b, keepends = false) => {
+      const out: Uint8Array[] = [];
+      const n = b.length;
+      let last = 0;
+      for (let i = 0; i < n; i++) {
+        const k = b[i];
+        if (k !== 10 && k !== 13) continue;
+        const end = k === 13 && i + 1 < n && b[i + 1] === 10 ? i + 2 : i + 1;
+        out.push(b.slice(last, keepends ? end : i));
+        last = end;
+        i = end - 1;
+      }
+      if (last < n) out.push(b.slice(last));
+      return out;
+    },
+  };
   for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
     for (const name of names) {
-      const f = S.$dict.get(name);
+      const f = S.$dict.get(name), A = ASCII[name];
       if (f === undefined) throw new Error(`internal: str.${name} missing`);
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
+      // (the ASCII method on the receiver's bytes, once every argument is converted; else, or with explicit chars
+      // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped)
+      const run = (self: PyBytes, out: any[]) => {
+        if (A !== undefined) {
+          const view = self.a.subarray(0, self.n);
+          const r = A(view, ...out);
+          if (r === view) return Cls === PyBytes ? self : back(view.slice(), Cls);
+          if (r !== undefined) return back(r, Cls);
+        }
+        const r = f(latin(self), ...out);
+        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
+        return back(r, Cls);
+      };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
         if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
@@ -3730,7 +5040,7 @@ getset(object, "__dict__", (o) => {
         }
         // (each argument converted as CPython's clinic does, whether or not
         // it is needed: bytes-like ones through the buffer protocol, a
-        // fill byte, None where it means the default; astra3 A08, A09)
+        // fill byte, None where it means the default; the correctness review A08, A09)
         const kinds = BYTES_ARGS[name];
         if (kinds !== undefined) {
           // (a bytes-like argument held as its live view, a bytearray's
@@ -3739,7 +5049,7 @@ getset(object, "__dict__", (o) => {
           // (a memoryview's or array's bytes are a copy, with no export
           // held: one taken before an argument whose conversion runs Python
           // code, which could write into or release its exporter, is
-          // refused, never an answer from the copy, astra CORR-3C7-5)
+          // refused, never an answer from the copy, the correctness review CORR-3C7-5)
           const out = args.slice();
           const held: any[] = [];
           let copied = false;
@@ -3747,7 +5057,7 @@ getset(object, "__dict__", (o) => {
           // buffer by its bytes: only another object's __index__ or
           // __buffer__ runs Python code)
           const runsCode = (a: any, k: string) =>
-            k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
+            k === "p" ? typeof a !== "boolean" : k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
           try {
             const one = (i: number) => {
               const a = args[i], k = (kinds[i] ?? "*").replace("!", "");
@@ -3755,6 +5065,7 @@ getset(object, "__dict__", (o) => {
               if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`);
               if (k === "i") out[i] = AC.ssizeArg(a);
               else if (k === "t") out[i] = AC.cIntArg(a);
+              else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
               else {
                 out[i] = AC.bufferArg(a);
@@ -3772,9 +5083,7 @@ getset(object, "__dict__", (o) => {
           }
           // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
           if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          const r = f(latin(self), ...out);
-          if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-          return back(r, Cls);
+          return run(self, out);
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -3791,6 +5100,18 @@ getset(object, "__dict__", (o) => {
             const b = typeof a === "string" ? undefined : O.bufferOf(a);
             if (b === undefined) raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
             sub = latinOf(b);
+          }
+          // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
+          // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
+          if (sub.length === 1 && (name === "find" || name === "index")) {
+            const n = self.n;
+            let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
+            if (a < 0) a = Math.max(0, a + n);
+            if (e < 0) e = Math.max(0, e + n);
+            e = Math.min(e, n);
+            const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
+            if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
+            return j < 0 ? -1 : j + a;
           }
           if (name === "index" || name === "rindex") {
             const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
@@ -3812,11 +5133,11 @@ getset(object, "__dict__", (o) => {
           if (typeof a === "string") raise(T.TypeError, `a bytes-like object is required, not 'str'`);
           return a === undefined ? a : latin(a);
         });
-        const r = f(latin(self), ...conv);
-        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-        return back(r, Cls);
+        return run(self, conv);
       };
-      method(bt, name, m, f.$sig ?? null);
+      // (str's signature and positional counts, as CPython's bytes methods': excess arguments a TypeError before any
+      // is converted, whichever implementation runs)
+      method(bt, name, m, f.$sig ?? null, f.$argRange);
     }
   }
   const fromhex = (cls: any, s: any) => {
@@ -3878,7 +5199,7 @@ getset(object, "__dict__", (o) => {
   // PyObject_Bytes gives them, then the value, linear, from their hex
   // digits (a shift per byte was quadratic: 136 ms for 42 KB), made the
   // class's (a subclass called with it, bool's a bool)
-  T.int.$dict.set("from_bytes", new PyClassMethod(pyfn((cls: any, b: any, byteorder: any = "big", signed: any = false) => {
+  const fromBytes = (cls: any, b: any, byteorder: any = "big", signed: any = false) => {
     const order = byteorderStr("from_bytes", byteorder);
     const isSigned = O.truth(signed);
     const little = littleEndian(order);
@@ -3897,7 +5218,20 @@ getset(object, "__dict__", (o) => {
     if (isSigned && n && a[little ? n - 1 : 0] >= 128) v -= 1n << BigInt(8 * n);
     const r = O.normBig(v);
     return cls === T.int ? r : callObj(cls, [r]);
-  }, "from_bytes", sig(["cls", "bytes", "byteorder"], { kwonly: ["signed"] }))));
+  };
+  const fromBytesSig = sig(["cls", "bytes", "byteorder"], { kwonly: ["signed"] });
+  const fromBytesCall = (pos: any[], names: string[] = [], values: any[] = []) => {
+    const n = pos.length - 1, total = n + names.length;
+    if (total > 3) raise(T.TypeError, `from_bytes() takes at most 3 arguments (${total} given)`);
+    if (n > 2) raise(T.TypeError, `from_bytes() takes at most 2 positional arguments (${n} given)`);
+    const [cls, b, order, signed] = bindArgs("from_bytes", fromBytesSig, pos, names, values);
+    if (b === undefined) raise(T.TypeError, "from_bytes() missing required argument 'bytes' (pos 1)");
+    return fromBytes(cls, b, order, signed);
+  };
+  const fromBytesMethod = pyfn((...pos: any[]) => fromBytesCall(pos), "from_bytes", fromBytesSig);
+  fromBytesMethod.$kw = fromBytesCall;
+  fromBytesMethod.$kwPos = true;
+  T.int.$dict.set("from_bytes", new PyClassMethod(fromBytesMethod));
   // (as CPython's oserror_init: with 2 to 5 arguments, errno, strerror,
   // filename, winerror and filename2, the args then only the first two
   // once a filename is given; an exact BlockingIOError's numeric third
@@ -3913,6 +5247,7 @@ getset(object, "__dict__", (o) => {
   method(T.OSError, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
     self.errno = self.strerror = self.filename = null;
+    delete self.$filenameGiven;
     if (args.length >= 2 && args.length <= 5) {
       self.errno = args[0];
       self.strerror = args[1];
@@ -3922,6 +5257,9 @@ getset(object, "__dict__", (o) => {
           Object.defineProperty(self, "$written", { value: writtenOf(f), writable: true, configurable: true });
         } else {
           self.filename = f;
+          // (CPython's filename member is then set: None assigned to it later
+          // stays set, unlike a filename never given)
+          Object.defineProperty(self, "$filenameGiven", { value: true, writable: true, configurable: true });
           if (args.length >= 5 && args[4] !== null) Object.defineProperty(self, "$filename2", { value: args[4], writable: true, configurable: true });
           self.args = tuple([args[0], args[1]]);
         }
@@ -3930,6 +5268,21 @@ getset(object, "__dict__", (o) => {
     return null;
   });
   getset(T.OSError, "filename2", (self: any) => self.$filename2 ?? null, (self: any, v: any) => void Object.defineProperty(self, "$filename2", { value: v, writable: true, configurable: true }));
+  method(T.OSError, "__reduce__", (self: any) => {
+    let args = self.args;
+    // (as CPython's OSError_reduce: a set filename, even None, is passed on,
+    // and a set filename2, even None, after it with winerror None)
+    if (args.length === 2 && self.filename !== undefined && (self.$filenameGiven === true || self.filename !== null)) {
+      args = self.$filename2 === undefined
+        ? tuple([...args, self.filename])
+        : tuple([...args, self.filename, null, self.$filename2]);
+    }
+    const state = new PyDict();
+    for (const name of attrNames(self)) {
+      if (name !== "args" && name !== "errno" && name !== "strerror" && name !== "filename") dictSet(state, name, self[name]);
+    }
+    return tuple(state.$m.size ? [typeOf(self), args, state] : [typeOf(self), args]);
+  });
   // (a C Py_ssize_t there: -1 is unset, as on reading, CORR-D77-5)
   getset(
     T.BlockingIOError,
@@ -3950,10 +5303,19 @@ getset(object, "__dict__", (o) => {
 // and reflected dispatch with subclasses behave as in CPython.
 {
   const isNum = (x: any) => O.isPyInt(x) || O.isPyFloat(x);
+  const bits = [["and", O.and], ["or", O.or], ["xor", O.xor]] as const;
+  const intValue = (x: any) => typeof x === "boolean" ? +x : x;
+  // NumPy's wide ints are represented as boxed int subclasses. Leave them boxed
+  // here so a Python bool on the left can reach the NumPy reflected operator.
+  const numValue = (x: any): any => {
+    if (x instanceof IntLayout && x.$cls.$module === "numpy" && (x.$cls.$name === "int64" || x.$cls.$name === "uint64")) return x;
+    return unbox(x);
+  };
   const numDunders = (cls: PyType, ok: (x: any) => boolean, intOnly: boolean) => {
+    const operandValue = intOnly ? numValue : unbox;
     const bin = (name: string, f: (a: any, b: any) => any) => {
-      method(cls, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
-      method(cls, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(b, unbox(a)) : NotImplemented));
+      method(cls, `__${name}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
+      method(cls, `__r${name}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(b, unbox(a)) : NotImplemented));
     };
     bin("add", O.add);
     bin("sub", O.sub);
@@ -3962,37 +5324,33 @@ getset(object, "__dict__", (o) => {
     bin("floordiv", O.floordiv);
     bin("mod", O.mod);
     bin("divmod", O.divmod);
-    // (a modulus: ints only, int's NotImplemented for another, float's
-    // CPython's TypeError; it recursed through the float's own __pow__,
-    // astra3 A13)
+    // Float's slot refuses a modulus before looking at the other operand.
     method(cls, "__pow__", (a: any, b: any, m: any = null) => {
-      b = unbox(b);
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
+      b = operandValue(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(unbox(a), b);
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(unbox(a), b, m) : NotImplemented;
     });
     method(cls, "__rpow__", (a: any, b: any, m: any = null) => {
-      b = unbox(b);
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
+      b = operandValue(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(b, unbox(a));
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(b, unbox(a), m) : NotImplemented;
     });
     if (intOnly) {
       bin("lshift", O.lshift);
       bin("rshift", O.rshift);
-      bin("and", O.and);
-      bin("or", O.or);
-      bin("xor", O.xor);
-      method(cls, "__invert__", (a: any) => O.invert(unbox(a)));
+      for (const [name, f] of bits) bin(name, (a, b) => f(intValue(a), b));
+      method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
-    // NotImplemented, as CPython's long_richcompare; astra3 A01)
+    // NotImplemented, as CPython's long_richcompare; the correctness review A01)
     for (const [n, f] of [["eq", O.eq], ["ne", O.ne], ["lt", O.lt], ["le", O.le], ["gt", O.gt], ["ge", O.ge]] as const) {
-      method(cls, `__${n}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
+      method(cls, `__${n}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
     }
     method(cls, "__neg__", (a: any) => O.neg(unbox(a)));
     method(cls, "__pos__", (a: any) => O.pos(unbox(a)));
@@ -4001,6 +5359,11 @@ getset(object, "__dict__", (o) => {
   };
   numDunders(int, O.isPyInt, true);
   numDunders(float, isNum, false);
+  for (const [name, f] of bits) {
+    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = numValue(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
+    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = numValue(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
+  }
+  method(T.bool, "__invert__", (a: any) => O.invert(a));
   method(S, "__ne__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? s !== x : NotImplemented));
   method(S, "__le__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) <= 0 : NotImplemented));
   method(S, "__gt__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) > 0 : NotImplemented));
@@ -4011,8 +5374,10 @@ getset(object, "__dict__", (o) => {
 // int, float, str: the subclass instance boxes the value.
 const proxies = new Map<PyType, PyType>();
 function unboxing(f: any): any {
+  // (a method that returns an argument itself, partition's separator, takes its arguments as they are: $keepArgs)
+  const keep = f.$keepArgs === true;
   const w = function (self: any, ...args: any[]) {
-    return f(unbox(self), ...args.map(unbox));
+    return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
   (w as any).$builtinMethod = true;
@@ -4028,24 +5393,8 @@ hooks.primProxy = (base: PyType): PyType => {
   const d = new Map<string, any>();
   for (const [k, v] of base.$dict) {
     if (k === "__new__" || k === "__init__") continue;
-    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, unboxing(v));
+    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, k === "__format__" ? v : unboxing(v));
     else if (v instanceof GetSet) d.set(k, Object.assign(new GetSet(v.owner, v.name, (o) => v.get(unbox(o)), v.set), { $orig: v }));
-  }
-  // int.__format__ with a float presentation type goes through float(self),
-  // which a subclass may override.
-  if (base === int) {
-    const f0 = d.get("__format__");
-    d.set("__format__", unboxing(f0));
-    const fmtW = pyfn((self: any, spec: string) => {
-      const fl = lookupType(typeOf(self), "__float__");
-      if (typeof spec === "string" && /[eEfFgG%]$/.test(spec) && fl !== undefined && (fl === null || fl.$unboxing !== true)) return format(O.specialOf(self, fl, "__float__")(self), spec);
-      return f0(unbox(self), spec);
-    }, "__format__");
-    (fmtW as any).$builtinMethod = true;
-    (fmtW as any).$owner = int;
-    (fmtW as any).$unboxing = true;
-    (fmtW as any).$orig = f0.$orig;
-    d.set("__format__", fmtW);
   }
   px = { $name: base.$name, $qualname: base.$name, $module: "builtins", $dict: d, $bases: [], $mro: [], $subclasses: [], $ver: 0, $hidden: true } as any;
   px!.$mro = [px!, ...base.$mro];
@@ -4069,23 +5418,44 @@ for (const [P, L] of [[int, IntLayout], [float, FloatLayout], [S, StrLayout]] as
   allocator(P, (cls: any, ...args: any[]) => box(cls, P(...args)), (pos, names, values) => box(pos[0], callKw(P, pos.slice(1), names, values)));
 }
 getset(type, "__mro__", (c) => tuple(c.$mro.filter((x: any) => !x.$hidden)));
-method(type, "mro", (c: any) => c.$mro.filter((x: any) => !x.$hidden));
+// (C3 over the class's bases as they are now, CPython's mro_implementation, whatever its __mro__ is)
+method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidden));
 
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
-  // (a subclass's instance is the base type's object, re-prototyped)
-  const adopt = (cls: any, o: any) => {
-    if (cls !== P) Object.setPrototypeOf(o, cls.$ctor!.prototype);
+  // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
+  // when the base call handed back one of its own arguments, as complex(z) gives z itself, a copy of it, so the
+  // caller's object keeps its type and value. An iterator type's argument handed back is kept as it is: a reversed
+  // subclass whose __reversed__ returns itself stays that one iterator, as CPython's)
+  const adopt = (cls: any, o: any, args: any[]) => {
+    if (cls === P || (adoptable !== undefined && !adoptable(o))) return o;
+    // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
+    // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
+    // fields instead)
+    if (copyReturnedArg && args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
+    Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
-  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args)), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values)));
+  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args), args), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values), [...pos.slice(1), ...values]));
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
+// (bytes' and bytearray's own __buffer__ are memoryview.ts's: a view of the object's own storage, made there without
+// the type's __buffer__. bytearray's release releases the view (its views not counted as exports
+// (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
+// __buffer__ is a Python-level exporter, pyExporter)
+// (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
+// compares unequal and refuses use after, as CPython's)
+method(bytearray, "__release_buffer__", (_b: any, view: any) => {
+  // (a view of this bytearray's own memory, a slice of its export too, as CPython checks the view's exporter; not one
+  // another object owns that a subclass's __buffer__ returned)
+  if (typeOf(view) === T.memoryview && view.obj === _b) callObj(getattr(view, "release"), []);
+  return null;
+});
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's
 // (its __new__ gave the filled bytearray, so __new__(bytearray, b"xy") had 2)
 {
@@ -4117,7 +5487,9 @@ subclassable(T.map, MapIter, ["f", "its", "strict"]);
 subclassable(T.filter, FilterIter, ["f", "it"]);
 subclassable(T.zip, Zip, ["its", "strict"]);
 subclassable(T.enumerate, Enumerate, ["it", "i"]);
-subclassable(T.reversed, ReversedIter);
+// (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
+// reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
+subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && o.$fresh && !(o instanceof ListRevIter) && !(o.$fresh = false));
 subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
@@ -4257,7 +5629,17 @@ for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as cons
 // Big ranges share the range type: each method dispatches on the class.
 for (const [name, bf] of Object.entries(bigRangeMethods)) {
   const f = T.range.$dict.get(name);
-  method(T.range, name, (r: any, ...a: any[]) => (r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a)));
+  // (an argument count checked first, for both forms, with CPython's messages: its methods' and its slot
+  // wrappers')
+  const k = bf.length - 1;
+  const arity = (n: number) =>
+    name === "index" || name === "count" ? `range.${name}() takes exactly one argument (${n} given)`
+      : name === "__reversed__" ? `range.__reversed__() takes no arguments (${n} given)`
+      : `expected ${k} argument${k === 1 ? "" : "s"}, got ${n}`;
+  method(T.range, name, (r: any, ...a: any[]) => {
+    if (a.length !== k) raise(T.TypeError, arity(a.length));
+    return r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a);
+  });
 }
 {
   const eq = T.range.$dict.get("__eq__");
@@ -4271,45 +5653,243 @@ for (const [name, bf] of Object.entries(bigRangeMethods)) {
   });
 }
 
-// X | Y on types: types.UnionType, usable with isinstance/issubclass.
+// (shared by typing.Union and types.GenericAlias) an attribute, or undefined
+// for an AttributeError
+const typingAttr = (o: any, name: string): any => {
+  try {
+    return getattr(o, name);
+  } catch (e: any) {
+    if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
+    return undefined;
+  }
+};
+// (an item of a union's or an alias's repr, as CPython's
+// _Py_typing_type_repr: ... for Ellipsis, None for NoneType, an alias's
+// (anything with __origin__ and __args__) own repr, a class or function by
+// its __module__ and __qualname__, without "builtins.", anything else its
+// repr; a class too through its attributes: a metaclass may answer them)
+const typingTypeRepr = (t: any): string => {
+  if (t === Ellipsis) return "...";
+  if (t === T.NoneType) return "None";
+  if (typingAttr(t, "__origin__") !== undefined && typingAttr(t, "__args__") !== undefined) return repr(t);
+  const qn = typingAttr(t, "__qualname__");
+  if (qn === undefined) return repr(t);
+  const m = typingAttr(t, "__module__");
+  if (m === undefined || m === null) return repr(t);
+  return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
+};
+// (the type variables among args, nested ones too, in order, each once:
+// what has __typing_subst__, or an arg's own __parameters__; lists and
+// tuples descended without the JS stack, and one holding itself a
+// RecursionError, as CPython's _Py_make_parameters, which recurses)
+const typingParams = (args: any[]): any[] => {
+  const out: any[] = [];
+  const have = new Set<any>();
+  const push = (p: any) => {
+    if (!have.has(p)) {
+      have.add(p);
+      out.push(p);
+    }
+  };
+  const path = new Set<any>([args]);
+  // (each entry: the items walked, the next index, and the list or tuple they came from, for the cycle check)
+  const stack: [any[], number, any][] = [[args, 0, args]];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top[1] >= top[0].length) {
+      path.delete(top[2]);
+      stack.pop();
+      continue;
+    }
+    const t = top[0][top[1]++];
+    if (isType(t)) continue;
+    if (Array.isArray(t) && (isinstance(t, T.list) || isinstance(t, T.tuple))) {
+      if (path.has(t)) raise(T.RecursionError, "maximum recursion depth exceeded in __parameter__ calculation");
+      path.add(t);
+      // (a list as CPython's PySequence_Tuple takes it, through its iterator (a subclass's own __iter__ too); a
+      // tuple by its items)
+      stack.push([isinstance(t, T.list) ? O.toArray(t) : t, 0, t]);
+      continue;
+    }
+    if (typingAttr(t, "__typing_subst__") !== undefined) {
+      push(t);
+      continue;
+    }
+    const sub = typingAttr(t, "__parameters__");
+    if (sub !== undefined && isinstance(sub, T.tuple)) for (const p of sub) push(p);
+  }
+  return out;
+};
+
+// typing.Union (types.UnionType, CPython 3.14's Objects/unionobject.c): X | Y
+// on types, aliases and unions, Union[X, ...] on anything a type, usable
+// with isinstance/issubclass. Its members in order, each once (hashable ones
+// by hash and equality, others by equality), None as NoneType, a union's
+// own members in place of it.
 export class PyUnion {
+  // (the members by kind, for equality and hashing, as CPython's: the
+  // hashable ones with their hashes, each taken once when the union was made (a frozenset's members, which
+  // CPython's union keeps), the others in order; params: the computed __parameters__, kept once computed)
+  hashable: any[] = [];
+  lanes: bigint[] = [];
+  // (the hashable members' frozenset table as CPython lays it out: each slot a member's index or -1, which sets the
+  // order equality compares in; hashed: whether its hash was taken, which CPython's frozenset then keeps and
+  // equality compares first)
+  table: number[] = [];
+  hashed = false;
+  unhashable: any[] | null = null;
+  params: any[] | undefined = undefined;
   constructor(public args: any[]) {}
 }
-export const unionType = builtinTypeFor("UnionType", PyUnion, "types", () => raise(T.TypeError, "cannot create 'types.UnionType' instances"));
+// CPython's set probe (setobject.c, LINEAR_PROBES 9, PERTURB_SHIFT 5) over a table of member indices (-1 empty): the
+// member found for x, each one of an equal hash on the way compared by identity, then by ==, the table's member
+// first; else -1 and the empty slot where x would go. cmp false: set_insert_clean's, the first empty slot
+function setProbe(t: number[], lanes: bigint[], keys: any[], x: any, lane: bigint, cmp: boolean): [number, number] {
+  const mask = BigInt(t.length - 1), h = BigInt.asUintN(64, lane);
+  let perturb = h, i = Number(h & mask);
+  for (;;) {
+    const probes = i + 9 <= t.length - 1 ? 9 : 0;
+    for (let j = i; j <= i + probes; j++) {
+      const k = t[j];
+      if (k < 0) return [-1, j];
+      if (cmp && lanes[k] === lane && (keys[k] === x || O.truth(O.eq(keys[k], x)))) return [k, j];
+    }
+    perturb >>= 5n;
+    i = Number((BigInt(i) * 5n + 1n + perturb) & mask);
+  }
+}
+const tableSize = (minused: number): number => {
+  let size = 8;
+  while (size <= minused) size *= 2;
+  return size;
+};
+// (set_table_resize: the smallest power of 2 from 8 over minused, the members reinserted in slot order)
+function setResize(t: number[], lanes: bigint[], minused: number): number[] {
+  const n: number[] = new Array(tableSize(minused)).fill(-1);
+  for (const k of t) if (k >= 0) n[setProbe(n, lanes, [], null, lanes[k], false)[1]] = k;
+  return n;
+}
+export const unionType = builtinTypeFor("Union", PyUnion, "typing", () => raise(T.TypeError, "cannot create 'typing.Union' instances"));
 // (X | Y: the union, or NotImplemented; GenericAlias's | too)
 let unionOf: (a: any, b: any) => any;
 {
-  const unionArg = (x: any): any[] | undefined => {
-    if (x === null) return [T.NoneType];
-    if (isType(x) || x instanceof PyGenericAlias) return [x];
-    if (x instanceof PyUnion) return x.args;
-    return undefined;
-  };
-  const make = (a: any, b: any): any => {
-    const x = unionArg(a), y = unionArg(b);
-    if (x === undefined || y === undefined) return NotImplemented;
+  // (what | joins without asking typing.py, as CPython's is_unionable: None,
+  // a class, an alias, a union, a type alias statement's TypeAliasType)
+  const typeAliasType = (): any => getattr(hooks.importModule("_typing"), "TypeAliasType");
+  const unionable = (x: any): boolean => x === null || isType(x) || x instanceof PyGenericAlias || x instanceof PyUnion || (typeof x === "object" && typeOf(x).$name === "TypeAliasType" && typeOf(x) === typeAliasType());
+  // (a member as Union[...] takes it: a class or the like as it is, any
+  // other through typing's _type_check, which may refuse it)
+  const checked = (x: any): any => (unionable(x) ? x : callObj(getattr(hooks.importModule("typing"), "_type_check"), [x, "Union[arg, ...]: each arg must be a type."]));
+  // (CPython's unionbuilder: the members, each once, a union's spread)
+  const build = (items: any[], check: boolean): any => {
     const args: any[] = [];
-    // (an alias equal to one already there is a duplicate, as CPython's)
-    const same = (s: any, t: any) => s === t || (s instanceof PyGenericAlias && t instanceof PyGenericAlias && O.truth(O.eq(s, t)));
-    for (const t of [...x, ...y]) if (!args.some((s) => same(s, t))) args.push(t);
-    return args.length === 1 ? args[0] : new PyUnion(args);
+    // (the hashable members by their exact hashes, as CPython's unionbuilder's set: each hashed once, then found by
+    // an equal hash and identity or equality; the unhashable ones in a list, by equality)
+    const hashable: any[] = [];
+    const lanes: bigint[] = [];
+    let table: number[] = new Array(8).fill(-1);
+    let unhashable: any[] | null = null;
+    const add = (x: any) => {
+      if (x === null) x = T.NoneType;
+      else if (x instanceof PyUnion) {
+        for (const y of x.args) add(y);
+        return;
+      }
+      if (check) x = checked(x);
+      let lane: bigint | undefined;
+      try {
+        lane = O.memberLane(x);
+      } catch (e: any) {
+        if (!isinstance(toPyExc(e), T.TypeError)) throw e;
+      }
+      if (lane === undefined) {
+        if (unhashable !== null && O.truth(O.contains(unhashable, x))) return;
+        (unhashable ??= []).push(x);
+      } else {
+        // (as CPython's unionbuilder: PySet_Contains, then PySet_Add, each hashing x again and probing the set's
+        // table, comparing each member of an equal hash on the way; the add's slot is the one the probe ends at,
+        // and the table grows as a set's does)
+        if (setProbe(table, lanes, hashable, x, O.memberLane(x), true)[0] >= 0) return;
+        const added = O.memberLane(x);
+        const [found, slot] = setProbe(table, lanes, hashable, x, added, true);
+        if (found < 0) {
+          table[slot] = hashable.length;
+          hashable.push(x);
+          lanes.push(added);
+          if (hashable.length * 5 >= (table.length - 1) * 3) table = setResize(table, lanes, hashable.length * 4);
+        }
+      }
+      args.push(x);
+    };
+    for (const x of items) add(x);
+    if (args.length === 0) raise(T.TypeError, "Cannot take a Union of no types.");
+    if (args.length === 1) return args[0];
+    const u = new PyUnion(args);
+    u.hashable = hashable;
+    u.lanes = lanes;
+    // (the frozenset made of the set: its table, the set's as it is when that is the size set_merge picks, else
+    // rebuilt in the set's slot order)
+    u.table = hashable.length * 5 >= 21 && table.length !== tableSize(hashable.length * 2) ? setResize(table, lanes, hashable.length * 2) : table;
+    u.unhashable = unhashable;
+    return u;
   };
+  // (X | Y on classes, aliases and unions, as CPython's _Py_union_type_or)
+  const make = (a: any, b: any): any => (unionable(a) && unionable(b) ? build([a, b], false) : NotImplemented);
   unionOf = make;
   method(type, "__or__", (a: any, b: any) => make(a, b));
   method(type, "__ror__", (a: any, b: any) => make(b, a));
-  method(unionType, "__or__", (a: any, b: any) => make(a, b));
-  method(unionType, "__ror__", (a: any, b: any) => make(b, a));
-  method(unionType, "__repr__", (u: PyUnion) => u.args.map((t) => (t === T.NoneType ? "None" : t instanceof PyGenericAlias ? repr(t) : t.$module === "builtins" ? t.$qualname : `${t.$module}.${t.$qualname}`)).join(" | "));
-  // (a GenericAlias member: equal by value, hashed by value)
-  const same = (a: any, b: any) => a === b || (a instanceof PyGenericAlias && O.truth(O.eq(a, b)));
-  method(unionType, "__eq__", (u: PyUnion, o: any) => (o instanceof PyUnion ? u.args.length === o.args.length && u.args.every((t) => o.args.some((x) => same(t, x))) : NotImplemented));
-  method(unionType, "__hash__", (u: PyUnion) => O.hashXor(u.args.map((t) => (t instanceof PyGenericAlias ? O.hashExact(t) : O.id(t)))));
+  // (a union's own |, checked, as CPython's union_nb_or: a member that
+  // isn't a class goes to typing's _type_check)
+  method(unionType, "__or__", (a: any, b: any) => build([a, b], true));
+  method(unionType, "__ror__", (a: any, b: any) => build([b, a], true));
+  // (Union[X, ...]: _Py_union_from_tuple, checked)
+  unionType.$dict.set("__class_getitem__", new PyClassMethod(builtin((_cls: any, item: any) => build(typeOf(item) === T.tuple ? [...item] : [item], true), "__class_getitem__")));
+  method(unionType, "__repr__", (u: PyUnion) => u.args.map(typingTypeRepr).join(" | "));
+  method(unionType, "__eq__", (u: PyUnion, o: any) => {
+    if (!(o instanceof PyUnion)) return NotImplemented;
+    // (the hashable members as CPython's frozensets compare, by PyObject_RichCompareBool: the same frozenset, equal
+    // at once; else the same number, their hashes if both were taken, then each of u's members in its table's order
+    // looked up in o's table by its kept hash, so no member is hashed again)
+    if (u !== o) {
+      if (u.hashable.length !== o.hashable.length) return false;
+      if (u.hashed && o.hashed && O.hashOfLanes(u.lanes) !== O.hashOfLanes(o.lanes)) return false;
+      for (const k of u.table) if (k >= 0 && setProbe(o.table, o.lanes, o.hashable, u.hashable[k], u.lanes[k], true)[0] < 0) return false;
+    }
+    if (u.unhashable === null || o.unhashable === null) return u.unhashable === o.unhashable;
+    if (u.unhashable.length !== o.unhashable.length) return false;
+    return u.unhashable.every((x) => O.truth(O.contains(o.unhashable!, x))) && o.unhashable.every((x) => O.truth(O.contains(u.unhashable!, x)));
+  });
+  // (as CPython's union_hash: an unhashable member's own error, then its frozenset's hash)
+  method(unionType, "__hash__", (u: PyUnion) => {
+    if (u.unhashable !== null) {
+      for (const x of u.unhashable) O.hashAny(x);
+      raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
+    }
+    u.hashed = true;
+    return O.normBig(O.hashOfLanes(u.lanes));
+  });
+  // (dir() without __module__, which CPython's union answers without listing it)
+  method(unionType, "__dir__", (u: PyUnion) => O.toArray(callObj(object.$dict.get("__dir__"), [u])).filter((n: any) => n !== "__module__"));
+  (unionType as any).$final = true;
   // (each member in order through the whole protocol, stopping at the
   // first that holds, as isinstance() with a tuple: an alias raises only
   // when it is reached)
   method(unionType, "__instancecheck__", (u: PyUnion, x: any) => u.args.some((t) => hooks.isinstance(x, t)));
   method(unionType, "__subclasscheck__", (u: PyUnion, c: any) => u.args.some((t) => hooks.issubclass(c, t)));
+  method(unionType, "__mro_entries__", (u: PyUnion, _bases: any) => raise(T.TypeError, `Cannot subclass ${repr(u)}`));
   getset(unionType, "__args__", (u: PyUnion) => tuple(u.args));
+  getset(unionType, "__parameters__", (u: PyUnion) => (u.params ??= tuple(typingParams(u.args))));
+  getset(unionType, "__origin__", (_u: PyUnion) => unionType);
+  // (an instance's __name__, __qualname__ and __module__, as CPython's: the type's)
+  getset(unionType, "__name__", (_u: PyUnion) => "Union");
+  getset(unionType, "__qualname__", (_u: PyUnion) => "Union");
+  getset(unionType, "__module__", (_u: PyUnion) => "typing");
+  // (its type variables substituted, as CPython's union_getitem: _Py_subs_parameters (lib/_typing.py), then a union
+  // of the new members, checked)
+  method(unionType, "__getitem__", (u: PyUnion, k: any) => {
+    if ((u.params ??= tuple(typingParams(u.args))).length === 0) raise(T.TypeError, `${repr(u)} is not a generic class`);
+    return build([...callObj(getattr(hooks.importModule("_typing"), "_subs_parameters"), [u, tuple(u.args), u.params, k])], true);
+  });
 }
 
 // types.GenericAlias: list[int] and the like, as CPython's
@@ -4327,26 +5907,20 @@ export class PyGenericAlias {
 }
 // (the __class_getitem__ of the builtins that are generic, as CPython 3.14's:
 // it makes the alias; memoryview's set by src/runtime/memoryview.ts)
-export const genericClassGetitem = new PyClassMethod(builtin((cls: any, item: any) => new PyGenericAlias(cls, isinstance(item, T.tuple) ? [...item] : [item]), "__class_getitem__"));
+// (a tuple of arguments kept as given, so __args__ is that tuple, as CPython's Py_GenericAlias)
+export const genericClassGetitem = new PyClassMethod(builtin((cls: any, item: any) => new PyGenericAlias(cls, isinstance(item, T.tuple) ? item : [item]), "__class_getitem__"));
 export const genericAliasType = builtinTypeFor("GenericAlias", PyGenericAlias, "types", (...a: any[]) => {
   if (a.length !== 2) raise(T.TypeError, `GenericAlias expected 2 arguments, got ${a.length}`);
   const [origin, args] = a;
-  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? [...args] : [args]);
+  // (a tuple kept as given, so __args__ is that tuple, as CPython's ga_new)
+  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? args : [args]);
 });
 T.GenericAlias = genericAliasType;
 {
   const ga = genericAliasType;
   // (the names an alias answers itself; every other its origin's)
   const OWN = new Set(["__class__", "__bases__", "__origin__", "__args__", "__unpacked__", "__parameters__", "__typing_unpacked_tuple_args__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__copy__", "__deepcopy__"]);
-  // (an attribute, or undefined for an AttributeError)
-  const attr = (o: any, name: string): any => {
-    try {
-      return getattr(o, name);
-    } catch (e: any) {
-      if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
-      return undefined;
-    }
-  };
+  const attr = typingAttr;
   // (an item of the repr, as CPython's ga_repr_item: ... for Ellipsis, an
   // alias's (anything with __origin__ and __args__) own repr, a class or
   // function by its __module__ and __qualname__, without "builtins.",
@@ -4354,16 +5928,7 @@ T.GenericAlias = genericAliasType;
   // brackets, only at the top: a list in it is its repr, as
   // ga_repr_items_list, so a list holding itself is [[...]] inside)
   const argRepr = (t: any): string => (Array.isArray(t) && typeOf(t) === T.list ? `[${t.map(typeRepr).join(", ")}]` : typeRepr(t));
-  // (a class too through its attributes: a metaclass may answer them)
-  const typeRepr = (t: any): string => {
-    if (t === Ellipsis) return "...";
-    if (attr(t, "__origin__") !== undefined && attr(t, "__args__") !== undefined) return repr(t);
-    const qn = attr(t, "__qualname__");
-    if (qn === undefined) return repr(t);
-    const m = attr(t, "__module__");
-    if (m === undefined || m === null) return repr(t);
-    return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
-  };
+  const typeRepr = typingTypeRepr;
   method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
   method(ga, "__getattribute__", (a: PyGenericAlias, name: string) => (OWN.has(name) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
   getset(ga, "__origin__", (a) => a.origin);
@@ -4376,45 +5941,7 @@ T.GenericAlias = genericAliasType;
     s.starred = true;
     return O.iter([s]);
   });
-  // (the type variables among the args, nested ones too, in order, each
-  // once: what has __typing_subst__, or an arg's own __parameters__; lists
-  // and tuples descended without the JS stack, and one holding itself a
-  // RecursionError, as CPython's _Py_make_parameters, which recurses)
-  const params = (args: any[]): any[] => {
-    const out: any[] = [];
-    const have = new Set<any>();
-    const push = (p: any) => {
-      if (!have.has(p)) {
-        have.add(p);
-        out.push(p);
-      }
-    };
-    const path = new Set<any>([args]);
-    const stack: [any[], number][] = [[args, 0]];
-    while (stack.length) {
-      const top = stack[stack.length - 1];
-      if (top[1] >= top[0].length) {
-        path.delete(top[0]);
-        stack.pop();
-        continue;
-      }
-      const t = top[0][top[1]++];
-      if (isType(t)) continue;
-      if (Array.isArray(t) && (isinstance(t, T.list) || isinstance(t, T.tuple))) {
-        if (path.has(t)) raise(T.RecursionError, "maximum recursion depth exceeded in __parameter__ calculation");
-        path.add(t);
-        stack.push([t, 0]);
-        continue;
-      }
-      if (attr(t, "__typing_subst__") !== undefined) {
-        push(t);
-        continue;
-      }
-      const sub = attr(t, "__parameters__");
-      if (sub !== undefined && isinstance(sub, T.tuple)) for (const p of sub) push(p);
-    }
-    return out;
-  };
+  const params = typingParams;
   // (computed once, when first asked for and it succeeds, then kept)
   const paramsOf = (a: PyGenericAlias): any[] => (a.params ??= tuple(params(a.args)));
   getset(ga, "__parameters__", paramsOf);
@@ -4429,9 +5956,13 @@ T.GenericAlias = genericAliasType;
   method(ga, "__ror__", (a: any, b: any) => unionOf(b, a));
   method(ga, "__instancecheck__", (_a: any, _o: any) => raise(T.TypeError, "isinstance() argument 2 cannot be a parameterized generic"));
   method(ga, "__subclasscheck__", (_a: any, _o: any) => raise(T.TypeError, "issubclass() argument 2 cannot be a parameterized generic"));
-  method(ga, "__getitem__", (a: PyGenericAlias, _k: any) => {
+  // (its type variables substituted, as CPython's ga_getitem: _Py_subs_parameters (lib/_typing.py), an alias of the
+  // same origin, unpacked if it was)
+  method(ga, "__getitem__", (a: PyGenericAlias, k: any) => {
     if (paramsOf(a).length === 0) raise(T.TypeError, `${repr(a)} is not a generic class`);
-    raise(T.NotImplementedError, `substituting the type variables of ${repr(a)} is not supported yet`);
+    const r = new PyGenericAlias(a.origin, [...callObj(getattr(hooks.importModule("_typing"), "_subs_parameters"), [a, tuple(a.args), paramsOf(a), k])]);
+    r.starred = a.starred;
+    return r;
   });
   // (by its own type: a subclass's instance copies as one)
   method(ga, "__reduce__", (a: PyGenericAlias) => {
@@ -4471,13 +6002,11 @@ T.GenericAlias = genericAliasType;
 // Pickling support as in CPython's Objects/typeobject.c (reduce_newobj).
 {
   const copyreg = () => hooks.importModule("copyreg");
-  const getstate = method(object, "__getstate__", (self: any) => {
+  method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
-      const d = new PyDict();
-      // (the attribute dict: never a layout's own storage, as a bytes
-      // subclass's buffer, which a pickle would restore as attributes)
-      for (const k of attrNames(self)) dictSet(d, k, self[k]);
+      // The live attribute dict keeps the original key objects and excludes layout fields.
+      const d = instanceDict(self);
       if (d.$m.size) state = d;
     }
     // (__slots__' values as CPython's object_getstate_default: those set,
@@ -4486,35 +6015,61 @@ T.GenericAlias = genericAliasType;
     if (cls.$mro.some((c: any) => c.$dict.has("__slots__"))) {
       const slots = new PyDict();
       for (const n of O.toArray(callObj(getattr(copyreg(), "_slotnames"), [cls]))) {
-        try {
-          dictSet(slots, n, getattr(self, n));
-        } catch (e) {
-          if (!isinstance(e, T.AttributeError)) throw e;
-        }
+        const v = getattrOpt(self, n);
+        if (v !== NO_ATTR) dictSet(slots, n, v);
       }
       if (slots.$m.size) state = tuple([state, slots]);
     }
     return state;
   });
+  const stateOf = (self: any) => callObj(getattr(self, "__getstate__"), []);
+  for (const cls of [T.set, T.frozenset]) {
+    method(cls, "__reduce__", (self: any) => tuple([typeOf(self), tuple([O.toArray(self)]), stateOf(self)]));
+  }
+  const reduceBytearray = (self: PyByteArray, proto: number | bigint) => {
+    const state = stateOf(self);
+    const args = self.n === 0 ? [] : proto < 3
+      ? [decode(self, "latin-1"), "latin-1"]
+      : [new PyBytes(self.a.slice(0, self.n))];
+    return tuple([typeOf(self), tuple(args), state]);
+  };
+  method(T.bytearray, "__reduce__", (self: PyByteArray) => reduceBytearray(self, 2));
+  // (the protocol is a C int there, as CPython's argument clinic "i")
+  method(T.bytearray, "__reduce_ex__", (self: PyByteArray, proto: any = 0) => {
+    const p = O.index(proto);
+    if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, "Python int too large to convert to C int");
+    return reduceBytearray(self, p);
+  });
+
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);
     if (cls.$ctor === null && cls.$module === "builtins" && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${cls.$name}' object`);
     let args: any[] = [];
+    let kwargs: PyDict | null = null;
+    const isTuple = (value: any): value is any[] => Array.isArray(value) && (value as any).$t === true;
     const gna = lookupType(cls, "__getnewargs_ex__");
     if (gna !== undefined) {
-      const [a, kw] = O.specialOf(self, gna, "__getnewargs_ex__")(self);
-      if (kw instanceof PyDict && kw.$m.size) {
-        const st = O.specialOf(self, lookupType(cls, "__getstate__"), "__getstate__")(self);
-        return tuple([getattr(copyreg(), "__newobj_ex__"), tuple([cls, a, kw]), st, null, null]);
-      }
-      args = O.toArray(a);
+      const result = O.specialOf(self, gna, "__getnewargs_ex__")(self);
+      if (!isTuple(result)) raise(T.TypeError, "__getnewargs_ex__ should return a tuple");
+      if (result.length !== 2) raise(T.ValueError, "__getnewargs_ex__ should return a tuple of length 2");
+      const [a, kw] = result;
+      if (!isTuple(a) || !(kw instanceof PyDict)) raise(T.TypeError, "__getnewargs_ex__ must return a tuple and a dict");
+      args = a;
+      kwargs = kw;
     } else {
       const gn = lookupType(cls, "__getnewargs__");
-      if (gn !== undefined) args = O.toArray(O.specialOf(self, gn, "__getnewargs__")(self));
+      if (gn !== undefined) {
+        const result = O.specialOf(self, gn, "__getnewargs__")(self);
+        if (!isTuple(result)) raise(T.TypeError, "__getnewargs__ should return a tuple");
+        args = result;
+      }
     }
-    const state = O.specialOf(self, lookupType(cls, "__getstate__"), "__getstate__")(self);
+    const state = stateOf(self);
     const listitems = Array.isArray(self) && !(self as any).$t ? O.iter(self) : null;
     const dictitems = self instanceof PyDict ? O.iter(callObj(getattr(self, "items"), [])) : null;
+    if (kwargs !== null && kwargs.$m.size) {
+      return tuple([getattr(copyreg(), "__newobj_ex__"), tuple([cls, args, kwargs]), state, listitems, dictitems]);
+    }
     return tuple([getattr(copyreg(), "__newobj__"), tuple([cls, ...args]), state, listitems, dictitems]);
   };
   const objectReduce = method(object, "__reduce__", (self: any) => callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
@@ -4524,7 +6079,6 @@ T.GenericAlias = genericAliasType;
     if (Number(proto) >= 2) return reduceNewobj(self);
     return callObj(getattr(copyreg(), "_reduce_ex"), [self, proto]);
   });
-  void getstate;
 }
 
 // The dunders a builtin type defines as methods, not through its slot:
@@ -4532,4 +6086,20 @@ T.GenericAlias = genericAliasType;
 for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "__getitem__"], [set, "__contains__"], [frozenset, "__contains__"]] as const) {
   const f = t.$dict.get(name);
   if (f !== undefined) f.$methodDescr = true;
+}
+
+// (an object whose class has a Python-level __buffer__, a class statement's own, not bytes' or bytearray's builtin
+// one: PEP 688's exporter)
+export function pyExporter(s: any): boolean {
+  const f = lookupType(typeOf(s), "__buffer__");
+  return f !== undefined && f !== lookupType(bytesType, "__buffer__") && f !== lookupType(bytearray, "__buffer__");
+}
+
+// (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
+class ListRevIter extends ReversedIter {}
+// (an iterator reversed() itself just made, by the sequence path, $fresh: only such a one becomes a subclass's
+// instance, never an existing one a __reversed__ hook hands back)
+function fresh(it: ReversedIter): ReversedIter {
+  it.$fresh = true;
+  return it;
 }

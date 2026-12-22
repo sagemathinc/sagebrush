@@ -1,0 +1,27 @@
+\begin{thebibliography}{1}
+
+\bibitem{e1}
+Ann Author.
+\newblock First.
+\newblock In One et~al. \cite{q}.
+
+\bibitem{e2}
+Bob Author.
+\newblock Second.
+\newblock In One et~al. \cite{q}.
+
+\bibitem{b1}
+Cy~Author.
+\newblock {\em The Book}, chapter~1.
+\newblock In  \cite{bk}, 2020.
+
+\bibitem{q}
+A.~One, B.~Two, and C.~Three, editors.
+\newblock {\em Many Editors}, 2002.
+
+\bibitem{bk}
+Book Writer.
+\newblock {\em The Book}.
+\newblock P, 2020.
+
+\end{thebibliography}

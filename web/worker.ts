@@ -41,39 +41,36 @@ const BASE: string = (globalThis as any).__SB_BASE__ ?? self.location.href;
 // (in a downloaded file's runner, web/notebook/runner-worker.js's files mode,
 // the files are blob: URLs: __SB_FILES__ maps their names to them)
 const FILES: Record<string, string> | undefined = (globalThis as any).__SB_FILES__;
-(globalThis as any).__SAGEBRUSH_ENGINE_URL__ = FILES?.["sagebrush-engine.wasm"] ?? new URL("sagebrush-engine.wasm?h=" + __SB_ENGINE_HASH__.slice(0, 16), BASE).href;
-// (and its SHA-256, checked before it runs: src/runtime/engine.ts)
-(globalThis as any).__SAGEBRUSH_ENGINE_SHA256__ = __SB_ENGINE_HASH__;
-// the PNG module likewise, the first time a PNG is written or read
-// (src/runtime/raster.ts); it is not one of the files a downloaded file's
-// runner carries (files mode), where writing or reading a PNG is then an
-// error saying so
+// Keep one copy of each lazy asset's pin in the worker. Downloaded files
+// carry the main engine only. Leave absent optional modules unavailable
+// there so their callers can use the same fallbacks as before.
+function wasmAsset(key: string, hash: string) {
+  const file = "sagebrush-" + key.toLowerCase() + ".wasm";
+  const prefix = "__SAGEBRUSH_" + key;
+  let url = FILES?.[file];
+  if (!FILES || (key === "ENGINE" && url == null)) url = new URL(file + "?h=" + hash.slice(0, 16), BASE).href;
+  (globalThis as any)[prefix + "_URL__"] = url;
+  (globalThis as any)[prefix + "_SHA256__"] = hash;
+}
 declare const __SB_RASTER_HASH__: string;
-(globalThis as any).__SAGEBRUSH_RASTER_URL__ = FILES ? FILES["sagebrush-raster.wasm"] : new URL("sagebrush-raster.wasm?h=" + __SB_RASTER_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_RASTER_SHA256__ = __SB_RASTER_HASH__;
-// engine/nd's numerics module likewise, the first time np.linalg.cholesky runs
-// (src/runtime/nd.ts; the runner's broker may fetch it, web/runner-fetch.mts);
-// not one of the files a downloaded file's runner carries (files mode), where
-// the TypeScript code then runs for the session
 declare const __SB_ND_HASH__: string;
-(globalThis as any).__SAGEBRUSH_ND_URL__ = FILES ? FILES["sagebrush-nd.wasm"] : new URL("sagebrush-nd.wasm?h=" + __SB_ND_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_ND_SHA256__ = __SB_ND_HASH__;
-// the multiprecision core likewise, the first time mpmath calls into it
-// (src/runtime/mpcore.ts; the runner's broker may fetch it, web/runner-fetch.mts)
 declare const __SB_MP_HASH__: string;
-(globalThis as any).__SAGEBRUSH_MP_URL__ = FILES ? FILES["sagebrush-mp.wasm"] : new URL("sagebrush-mp.wasm?h=" + __SB_MP_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_MP_SHA256__ = __SB_MP_HASH__;
-// the decision-tree kernel likewise, at the first sagebrush.skltree.dataset
-// (src/runtime/skltree.ts; the runner's broker may fetch it, web/runner-fetch.mts)
 declare const __SB_SKLTREE_HASH__: string;
-(globalThis as any).__SAGEBRUSH_SKLTREE_URL__ = FILES ? FILES["sagebrush-skltree.wasm"] : new URL("sagebrush-skltree.wasm?h=" + __SB_SKLTREE_HASH__.slice(0, 16), BASE).href;
-(globalThis as any).__SAGEBRUSH_SKLTREE_SHA256__ = __SB_SKLTREE_HASH__;
+wasmAsset("ENGINE", __SB_ENGINE_HASH__);
+wasmAsset("RASTER", __SB_RASTER_HASH__);
+wasmAsset("ND", __SB_ND_HASH__);
+wasmAsset("MP", __SB_MP_HASH__);
+wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 // (the build's id, version and notices; the library itself is fetched in
 // chunks, web/lib-lazy.ts, which must come before src/compile)
 import "../build/cli/lib-meta.gen.js";
 import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { relayChannel } from "./file-relay";
+import { consumeCtrlC } from "../src/runtime/interrupt";
+import { listingEpoch } from "../src/runtime/listing-epoch";
+import { raise, T } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -87,6 +84,7 @@ import { LIMITS_MAX_BYTES, utf8Bytes, type LimitsText } from "../src/limits";
 import { modeOfFlags } from "../src/modes";
 import { useSet, prefetchFor, onPkgUse, SetUnfetched } from "./pkgset-browser";
 import { runCommand, termMessageOf } from "./term-run";
+import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 
 // The files each run reads and writes (the reactive notebook's file edges):
 // sent with its `done` as {files: {reads, writes}}.  (The runtime's own
@@ -97,6 +95,8 @@ const mine = (p: string) => !p.startsWith("/$pyjs");
 // runtime waits for the init message's limits, and runs nothing before it is
 // given them (src/notebook-session.ts); runs that come earlier wait; failed
 // is final, and every run is then answered with its message.
+// (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
+let projectMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
 let failure = "";
 let giveLimits: (l: LimitsText) => void = () => {}, refuseLimits: (e: Error) => void = () => {};
@@ -121,7 +121,7 @@ function stdin(req: { id: number; target: number | null; prompt: string }) {
   // (a Stop wins over an answer, even one landing during the same wait: src/stdin-wait.ts)
   return waitForLine(buffer, R.INTR);
 }
-// Live data (src/live-data.ts): lib/_sbdata_live.py's one closed operation,
+// Live data (src/live-data.ts): lib/_sbdata_live.py's closed operations,
 // asked of the page as input() asks for a line: {id, target, liveData: {op,
 // params, key}, buffer}, the run waiting on its own buffer (a Stop wins; past
 // LIVE_DEADLINE_MS it is a timeout).  The key correlates the answer, nothing
@@ -134,7 +134,7 @@ function liveData(req: LiveRequest): LiveAnswer | null {
   const buffer = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
   const key = `${LIVE_TAG}.${++liveCount}`;
   postMessage({ id: req.id, target: req.target, liveData: { op: req.op, params: req.params, key }, buffer });
-  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS);
+  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS, undefined, undefined, req.op);
 }
 // (the streams flush by the real clock, not the one a run's replay records: web/replay-env.ts)
 setStreamClock(replayEnv.now);
@@ -204,7 +204,7 @@ __hooks.ask = (path, what) => {
     asking = false;
   }
 };
-// What this document may change (confinement phase 2, write trees; design: PACKET-r3, astra's and daybreak3's DESIGN
+// What this document may change (confinement phase 2, write trees; design: PACKET-r3, the correctness review's and the hardening review's DESIGN
 // CLEAR): the page sends {fsWrite: {epoch, state, trees}} before anything runs, and again at every change of it.
 // - One word shared with whoever holds this worker (the page, or the runner's frame) holds only the epoch: the holder
 //   stores the new epoch BEFORE it posts the policy, so a run in flight, at its next change, sees an epoch that isn't
@@ -236,29 +236,15 @@ const BROKERED = !!(globalThis as any).__SB_BROKERED__;
 let brokerSet: () => void = () => {};
 const brokered = new Promise<void>((r) => (brokerSet = r));
 let ctrl: Int32Array | null = null, chunk: Uint8Array | null = null;
+let viaBroker: ((url: string) => Uint8Array) | null = null;
 function fetchSync(url: string): Uint8Array {
-  if (!ctrl || !chunk) throw new Error("no broker");
-  const parts: Uint8Array[] = [];
-  let off = 0, total = 0;
-  do {
-    Atomics.store(ctrl, 0, 0);
-    postMessage({ brokerFetch: url, offset: off });
-    Atomics.wait(ctrl, 0, 0);
-    if (ctrl[1] !== 1) throw new Error("could not fetch " + url);
-    const n = ctrl[2];
-    total = ctrl[3];
-    parts.push(chunk.slice(0, n));
-    off += n;
-    if (n === 0 && off < total) throw new Error("could not fetch " + url);
-  } while (off < total);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) out.set(p, (at += p.length) - p.length);
-  return out;
+  if (!viaBroker) throw new Error("no broker");
+  return viaBroker(url);
 }
 function setBroker(b: { ctrl: SharedArrayBuffer; data: SharedArrayBuffer }) {
   ctrl = new Int32Array(b.ctrl);
   chunk = new Uint8Array(b.data);
+  viaBroker = brokerFetcher(ctrl, chunk, (m) => postMessage(m), (globalThis as any).__sbBrokerWaitMs ?? BROKER_WAIT_MS);
   (globalThis as any).__SAGEBRUSH_FETCH_SYNC__ = fetchSync;
   brokerSet();
 }
@@ -301,7 +287,7 @@ onOptionalUse((S) => postMessage({ pkgsetUsed: S }));
 // Only {limits: null} means the defaults: an envelope that isn't
 // {limits: text | null}, or limits that aren't text, are settings supplied
 // wrongly, and refused like invalid ones, never taken as the defaults
-// (astra CORR-FF93-1).
+// (the correctness review CORR-FF93-1).
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "an array" : typeof v === "object" ? "an object" : `a ${typeof v}`);
 function initLimits(init: any): LimitsText | string {
   if (init === null || typeof init !== "object" || Array.isArray(init)) return `limits: the init message must be {limits: a JSON text or null}, not ${kind(init)}`;
@@ -406,6 +392,20 @@ self.onmessage = async (ev: MessageEvent) => {
     if (sys.path[0] !== d) sys.path.unshift(d);
     return;
   }
+  if (m.projectFiles === true) {
+    // (a notebook inside a cocalc.ai project, the Jan 4 plan's S10: every path but the scratch trees is the project's,
+    // each operation asked of the page as input() asks for a line, on a buffer of its own (web/file-relay.ts); nothing
+    // of the project is kept here.  Once, before any run; with no shared memory, refused: the files stay the worker's
+    // own)
+    if (projectMode || typeof SharedArrayBuffer !== "function" || !(R.INTR.buffer instanceof SharedArrayBuffer)) return;
+    mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+      consumeCtrlC(R.INTR);
+      return raise(T.KeyboardInterrupt);
+    });
+    projectMode = true;
+    listingEpoch.n++;
+    return;
+  }
   if (m.files) return loadFiles(m.files);
   if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   if (m.mount) return mount(m.mount);
@@ -428,6 +428,8 @@ self.onmessage = async (ev: MessageEvent) => {
     } else p.catch(() => {});
   }
   if (m.code !== undefined) {
+    // (inside a project, its folders can change between runs, elsewhere: the import search lists them again)
+    if (projectMode) listingEpoch.n++;
     if (pkgsetUnfetched !== null) loadSet(pkgsetUnfetched);
     await pkgsetReady;
     await prefetchFor(m.code, fetchBytes);

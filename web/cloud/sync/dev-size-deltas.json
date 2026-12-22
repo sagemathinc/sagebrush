@@ -1,0 +1,411 @@
+{
+ "what": "databaseSize of the same fixture step on Miniflare (CI) and on real Durable Objects (DEV), for size-fixture.mts's DEV_EXTRA",
+ "dev_record": {
+  "file": "dev-dbsize-probe-781b074b-20261026T032124Z.json",
+  "sha256": "2911a32087f8932c85ffa3cb6725732625fa2e7065305f2237341c2b6e743661",
+  "version": "8082ea89-4a35-42a6-b65e-23ebf77941a3"
+ },
+ "miniflare": {
+  "ci_run": 40260857058,
+  "commit": "781b074bbac627c901926a47159680d7014c1d5a",
+  "lines": "PROBE (web/cloud/sync/test-probe.mjs)"
+ },
+ "pairs": [
+  {
+   "fixture": "f1",
+   "step": "made, empty",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f1",
+   "step": "32 fence pairs",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 10 B bodies",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 100 B bodies",
+   "miniflare": 61440,
+   "dev": 65536
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 185 B bodies",
+   "miniflare": 77824,
+   "dev": 81920
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 242 B bodies",
+   "miniflare": 86016,
+   "dev": 90112
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 315 B bodies",
+   "miniflare": 94208,
+   "dev": 98304
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 412 B bodies",
+   "miniflare": 110592,
+   "dev": 114688
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 548 B bodies",
+   "miniflare": 135168,
+   "dev": 139264
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 753 B bodies",
+   "miniflare": 159744,
+   "dev": 163840
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 1000 B bodies",
+   "miniflare": 188416,
+   "dev": 192512
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 1093 B bodies",
+   "miniflare": 212992,
+   "dev": 217088
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 1500 B bodies",
+   "miniflare": 258048,
+   "dev": 262144
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 1775 B bodies",
+   "miniflare": 299008,
+   "dev": 303104
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 2000 B bodies",
+   "miniflare": 385024,
+   "dev": 389120
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 3000 B bodies",
+   "miniflare": 479232,
+   "dev": 483328
+  },
+  {
+   "fixture": "f1",
+   "step": "20 batches, 4000 B bodies",
+   "miniflare": 573440,
+   "dev": 577536
+  },
+  {
+   "fixture": "f1",
+   "step": "8 batches, 8000 B bodies",
+   "miniflare": 643072,
+   "dev": 647168
+  },
+  {
+   "fixture": "f1",
+   "step": "8 batches, 12000 B bodies",
+   "miniflare": 745472,
+   "dev": 749568
+  },
+  {
+   "fixture": "f1",
+   "step": "4 batches, 65536 B bodies",
+   "miniflare": 1011712,
+   "dev": 1015808
+  },
+  {
+   "fixture": "f1",
+   "step": "2 batches, 262144 B bodies",
+   "miniflare": 1536000,
+   "dev": 1540096
+  },
+  {
+   "fixture": "f1",
+   "step": "1 batches, 1048576 B bodies",
+   "miniflare": 2588672,
+   "dev": 2592768
+  },
+  {
+   "fixture": "f1",
+   "step": "2000 new clients: ranges and clients rows",
+   "miniflare": 3153920,
+   "dev": 3158016
+  },
+  {
+   "fixture": "f1",
+   "step": "500 new clients with 64-character ids, from a 64-character device",
+   "miniflare": 3653632,
+   "dev": 3661824
+  },
+  {
+   "fixture": "f1",
+   "step": "1000 patches with a blob each",
+   "miniflare": 3874816,
+   "dev": 3883008
+  },
+  {
+   "fixture": "f1",
+   "step": "clear: 1000 releases rows, the old epoch gone",
+   "miniflare": 163840,
+   "dev": 172032
+  },
+  {
+   "fixture": "f1",
+   "step": "after the clear: 20 batches of 2,000 B",
+   "miniflare": 245760,
+   "dev": 253952
+  },
+  {
+   "fixture": "f1",
+   "step": "40 ranges rows at a page cliff (98 17-byte ids each), at a seq of 2^52 or more",
+   "miniflare": 638976,
+   "dev": 647168
+  },
+  {
+   "fixture": "f2",
+   "step": "made, empty",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f2",
+   "step": "1024 fence pairs",
+   "miniflare": 172032,
+   "dev": 176128
+  },
+  {
+   "fixture": "f2",
+   "step": "20 batches, 10 B bodies",
+   "miniflare": 172032,
+   "dev": 176128
+  },
+  {
+   "fixture": "f2",
+   "step": "20 batches, 2000 B bodies",
+   "miniflare": 258048,
+   "dev": 262144
+  },
+  {
+   "fixture": "f2",
+   "step": "0 new clients: ranges and clients rows",
+   "miniflare": 258048,
+   "dev": 262144
+  },
+  {
+   "fixture": "f2",
+   "step": "0 new clients with 64-character ids, from a 64-character device",
+   "miniflare": 258048,
+   "dev": 262144
+  },
+  {
+   "fixture": "f2",
+   "step": "0 patches with a blob each",
+   "miniflare": 258048,
+   "dev": 262144
+  },
+  {
+   "fixture": "f2",
+   "step": "clear: 0 releases rows, the old epoch gone",
+   "miniflare": 139264,
+   "dev": 143360
+  },
+  {
+   "fixture": "f2",
+   "step": "after the clear: 20 batches of 2,000 B",
+   "miniflare": 221184,
+   "dev": 225280
+  },
+  {
+   "fixture": "f2",
+   "step": "0 ranges rows at a page cliff (98 17-byte ids each), at a seq of 2^52 or more",
+   "miniflare": 221184,
+   "dev": 225280
+  },
+  {
+   "fixture": "f3",
+   "step": "made, empty",
+   "miniflare": 73728,
+   "dev": 77824
+  },
+  {
+   "fixture": "f3",
+   "step": "8 fence pairs",
+   "miniflare": 73728,
+   "dev": 77824
+  },
+  {
+   "fixture": "f3",
+   "step": "20 batches, 10 B bodies",
+   "miniflare": 73728,
+   "dev": 77824
+  },
+  {
+   "fixture": "f3",
+   "step": "20 batches, 1000 B bodies",
+   "miniflare": 106496,
+   "dev": 110592
+  },
+  {
+   "fixture": "f3",
+   "step": "20 batches, 2000 B bodies",
+   "miniflare": 196608,
+   "dev": 200704
+  },
+  {
+   "fixture": "f3",
+   "step": "8 batches, 12000 B bodies",
+   "miniflare": 294912,
+   "dev": 299008
+  },
+  {
+   "fixture": "f3",
+   "step": "2 batches, 262144 B bodies",
+   "miniflare": 823296,
+   "dev": 827392
+  },
+  {
+   "fixture": "f3",
+   "step": "500 new clients: ranges and clients rows",
+   "miniflare": 974848,
+   "dev": 978944
+  },
+  {
+   "fixture": "f3",
+   "step": "500 new clients with 64-character ids, from a 64-character device",
+   "miniflare": 1503232,
+   "dev": 1507328
+  },
+  {
+   "fixture": "f3",
+   "step": "500 patches with a blob each",
+   "miniflare": 1613824,
+   "dev": 1617920
+  },
+  {
+   "fixture": "f3",
+   "step": "clear: 500 releases rows, the old epoch gone",
+   "miniflare": 192512,
+   "dev": 196608
+  },
+  {
+   "fixture": "f3",
+   "step": "after the clear: 20 batches of 2,000 B",
+   "miniflare": 274432,
+   "dev": 278528
+  },
+  {
+   "fixture": "f3",
+   "step": "40 ranges rows at a page cliff (98 17-byte ids each), at a seq of 2^52 or more",
+   "miniflare": 667648,
+   "dev": 671744
+  },
+  {
+   "fixture": "f4",
+   "step": "made, empty",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f4",
+   "step": "1000 v2 rows seeded: the longest batches, clients and ranges rows, as before 2b-2",
+   "miniflare": 1187840,
+   "dev": 1191936
+  },
+  {
+   "fixture": "f4",
+   "step": "v3 migration: the shadow schema made, no row copied yet",
+   "miniflare": 1028096,
+   "dev": 1032192
+  },
+  {
+   "fixture": "f4",
+   "step": "v3 migration: old and shadow tables full, just before the cutover",
+   "miniflare": 1900544,
+   "dev": 1904640
+  },
+  {
+   "fixture": "f4",
+   "step": "v3 migration: cut over, counted again, and one batch",
+   "miniflare": 1220608,
+   "dev": 1224704
+  },
+  {
+   "fixture": "f5",
+   "step": "made, empty",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f5",
+   "step": "1 v2 rows seeded: the longest batches, clients and ranges rows, as before 2b-2",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f5",
+   "step": "v3 migration: the shadow schema made, no row copied yet",
+   "miniflare": 61440,
+   "dev": 65536
+  },
+  {
+   "fixture": "f5",
+   "step": "v3 migration: old and shadow tables full, just before the cutover",
+   "miniflare": 61440,
+   "dev": 65536
+  },
+  {
+   "fixture": "f5",
+   "step": "v3 migration: cut over, counted again, and one batch",
+   "miniflare": 49152,
+   "dev": 53248
+  },
+  {
+   "fixture": "f6",
+   "step": "made, empty",
+   "miniflare": 73728,
+   "dev": 77824
+  },
+  {
+   "fixture": "f6",
+   "step": "1 v2 rows seeded: the longest batches, clients and ranges rows, as before 2b-2",
+   "miniflare": 73728,
+   "dev": 77824
+  },
+  {
+   "fixture": "f6",
+   "step": "v3 migration: the shadow schema made, no row copied yet",
+   "miniflare": 90112,
+   "dev": 94208
+  },
+  {
+   "fixture": "f6",
+   "step": "v3 migration: old and shadow tables full, just before the cutover",
+   "miniflare": 90112,
+   "dev": 94208
+  },
+  {
+   "fixture": "f6",
+   "step": "v3 migration: cut over, counted again, and one batch",
+   "miniflare": 73728,
+   "dev": 77824
+  }
+ ]
+}

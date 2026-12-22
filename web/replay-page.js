@@ -137,7 +137,7 @@ export function createJournal(o) {
     if (!s || !rec.nb) return;
     const n = ++s.n;
     const r = {
-      type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out,
+      type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out, ...(rec.outv ? { outv: rec.outv } : {}),
       ...(rec.kind === "code"
         ? { mode: rec.mode, _code: rec.code, ...(rec.cell && rec.at ? { cell: rec.cell } : {}), ...(rec.repl ? { repl: true } : {}) }
         : { iid: rec.iid, values: rec.values }),
@@ -215,7 +215,7 @@ export function createJournal(o) {
           const data = e.file.hash === null ? null : await getBlob(db, e.file.hash);
           if (e.file.hash !== null && !data) report.diverged.push({ n: e.file.n, reason: `the file ${e.file.path} is not in this browser` });
           // (with its version's token, so a run of the resumed session that reads it carries it in a later bundle:
-          // notebook/bundle-blobs.mjs; astra's follow-up on #445)
+          // notebook/bundle-blobs.mjs; the correctness review's follow-up on #445)
           o.kernel.post({ fsPut: e.file.path, data: data ?? null, ...(typeof e.file.tok === "string" ? { tok: e.file.tok } : {}) });
           continue;
         }
@@ -227,7 +227,7 @@ export function createJournal(o) {
           const cell = r.cell ? o.nb.cells().find((c) => c.id === r.cell) : null;
           const box = cell?.out ?? document.createElement("div");
           if (cell) { o.nb.output.forget(box); box.replaceChildren(); cell.n.textContent = "[*]"; }
-          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed, figures: r.figures, ...(Array.isArray(r.above) ? { above: r.above } : {}) }, {
+          await new Promise((resolve) => o.kernel.execute(e.code, { mode: r.mode, repl: r.repl, cell: r.cell, count: k + 1, clock: r.clock ?? [], forget: r.forget, mangle: !!r.mangle, seed: r.seed, figures: r.figures, ...(Array.isArray(r.above) ? { above: r.above } : {}) }, {
             start() {},
             ...o.nb.output.sink(box),
             done() { k++; if (cell) cell.n.textContent = `[${k}]`; resolve(); },
@@ -248,7 +248,9 @@ export function createJournal(o) {
         actual += performance.now() - t0;
         report.runs++;
         if (!last) report.diverged.push({ n: r.n, reason: "it did not finish" });
-        else if (last.out !== r.out) report.diverged.push({ n: r.n, reason: "its output differs" });
+        // (a run recorded with the output hash's format named (outv) is compared on that hash; one recorded before it, on
+        //  the old format's, which the replay computes too for that window (worker-kernel.js's outOld))
+        else if ((r.outv === last.outv ? last.out : last.outOld) !== r.out) report.diverged.push({ n: r.n, reason: "its output differs" });
         else if (last.extra) report.diverged.push({ n: r.n, reason: "it read the clock more often" });
         else if (last.unused) report.diverged.push({ n: r.n, reason: "it read the clock less often" });
       }

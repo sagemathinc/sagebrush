@@ -1,0 +1,139 @@
+t t t^2 + 1
+Univariate Polynomial Ring in u over Rational Field u^3
+Multivariate Polynomial Ring in a, b over Finite Field of size 5 a*b + 1
+Power Series Ring in s over Rational Field 1 - s + s^2 - s^3 + s^4 - s^5 + s^6 - s^7 + s^8 - s^9 + s^10 - s^11 + s^12 - s^13 + s^14 - s^15 + s^16 - s^17 + s^18 - s^19 + O(s^20)
+Multivariate Polynomial Ring in x0, x1 over Integer Ring x0 + x1
+Univariate Polynomial Ring in v over Rational Field Univariate Polynomial Ring in w over Finite Field of size 2 (using GF2X) v + 1 w + 1
+10
+7
+1 Univariate Polynomial Ring in t2 over Rational Field t2^2
+2 9 t |--> t^2
+13 Univariate Polynomial Ring in c over Finite Field of size 7 c^7
+5
+5
+Univariate Polynomial Ring in e over Rational Field e
+[1, 2] 3
+2 3
+0 5 3
+Univariate Polynomial Ring in r over Rational Field r + 1 2
+9 0
+Univariate Polynomial Ring in α over Rational Field α^2
+Univariate Polynomial Ring in t3 over Rational Field t3^2
+9 θ |--> θ^2
+Multivariate Polynomial Ring in β, γ over Finite Field of size 3 β*γ
+3
+2.00000000000000*I 2.00000000000000*I 1.50000000000000*I 0.500000000000000*I 3.00000000000000*I 2000.00000000000*I 10.0000000000000*I
+True Complex Field with 53 bits of precision 4.00000000000000 -4.00000000000000 1.00000000000000 + 2.00000000000000*I 0.500000000000000 + 1.50000000000000*I
+1.0000000000000000000000000001*I Complex Field with 99 bits of precision
+Complex Field with 139 bits of precision Complex Field with 53 bits of precision
+1.00000000000000 + 2.00000000000000*I Complex Field with 100 bits of precision
+2j <class 'complex'> 2j 2j (1+1.5j)
+2621 3106 3102
+1.0000000000000000000000000000 + 2.0000000000000000000000000000*I Complex Field with 100 bits of precision Complex Field with 60 bits of precision
+Complex Field with 20 bits of precision Complex Field with 53 bits of precision
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+1.00000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+2.00000000000000 + 3.00000000000000*I Complex Field with 53 bits of precision
+1.50000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+0.333333333333333333333333333330 Complex Field with 102 bits of precision
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+20 20 297496 297496 53
+53 53 472609 472609 53
+100 100 961573 961573 53
+20 63 19325 19325 63
+53 63 19325 19325 63
+100 100 342611 342611 63
+20 20 1 1 53
+53 53 1 1 53
+100 100 1 1 53
+20 53 500003 500003 53
+53 53 500003 500003 53
+100 100 500003 500003 53
+20 102 302382 302382 102
+53 102 302382 302382 102
+100 102 302382 302382 102
+20 102 999760 999760 102
+53 102 999760 999760 102
+100 102 999760 999760 102
+20 20 615221 615221 53
+53 53 177074 177074 53
+100 100 826130 826130 53
+'1e1_0' 1.00000000000000e10 1.0000000000000000000000000000e10
+'NAN' NaN NaN
+'nan' NaN NaN
+'Inf' +infinity +infinity
+'+Infinity' +infinity +infinity
+'-Infinity' -infinity -infinity
+'+infinity' +infinity +infinity
+'1@2' 100.000000000000 100.00000000000000000000000000
+' 1.5 ' 1.50000000000000 1.5000000000000000000000000000
+'\t2' 2.00000000000000 2.0000000000000000000000000000
+'1_0' 10.0000000000000 10.000000000000000000000000000
+'-.5e-3' -0.000500000000000000 -0.00050000000000000000000000000000
+'1.5e+3' 1500.00000000000 1500.0000000000000000000000000
+'0x10' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'abc' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1e' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'.' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'infinity' ValueError can only convert signed infinity to RR
+103 1
+53 1
+63 1
+200 1
+103 1
+144 0
+56 500003
+53 1
+53 1
+53 1
+156 993001
+'1 2' 12.0000000000000
+'1e 2' 100.000000000000
+' 1' 1.00000000000000
+'1 ' 1.00000000000000
+'\t1' 1.00000000000000
+'1\t' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\n1' 1.00000000000000
+'1\n' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\t1\n' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1\t2' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'١' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1٢' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\xa01' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'Infinity' ValueError can only convert signed infinity to RR
+'INFINITY' ValueError can only convert signed infinity to RR
+'iNf' +infinity
+'+INFINITY' +infinity
+'+ inf' +infinity
+'- 1' -1.00000000000000
+'1 . 5' 1.50000000000000
+'_1' 1.00000000000000
+'1e+_2' 100.000000000000
+'nAn' NaN
+'@nan@' NaN
+'1@ 2' 100.000000000000
+'5.' 5.00000000000000
+'.e1' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1e1.5' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1,5' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'nan(abc)' NaN
+'NaN(12)' NaN
+'nan()' NaN
+'@nan@(1)' NaN
+'nan(a b)' NaN
+'-nan(x_1)' NaN
+'nan(' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+25.0000000000000 1.01000000000000e308 0.0500000000000000 2.25000000000000 4.00000000000000 0.000000000000000
+[7205759403792795/144115188075855872, 2026619832316723/4503599627370496, 3692951694443807/4503599627370496, 2202541692760883/70368744177664]
+1.00000000000000e400 1.00000000000000e-400 1.00000000000000e-320 2.00000000000000e308 1.00000000000000e-309
+[(95415, 1), (182120, 801468), (803772, 1), (636889, 1), (942864, 1), (145697, 823452), (449340, 801468)]
+1.00000000000000*I True True True

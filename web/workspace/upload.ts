@@ -5,7 +5,7 @@
 // - everything else is kept as a data file, under its own name (one already
 //   there is written over, its bytes before kept as a version, §2.5);
 // - a data file whose kind is recognised can then be opened as what it can
-//   be (openableAs): `.py` (and `.sage`, `.m`, `.mag`) as a notebook;
+//   be (openableAs): `.py` (and `.sage`, `.m`, `.mag`, `.r`) as a notebook;
 //   `.json`, `.canvas`, `.mmd`, `.md`, a board `.html`, a CoCalc `.board` (or
 //   `.slides`) as a board.  Opening it makes a converted copy beside it (convertCopy), and
 //   the original stays.
@@ -15,6 +15,7 @@ import type { Workspace, Entry } from "./api";
 import { freePath, join, nameOf, openableAs, parentOf, safeName, splitExt, uploadAs, type DocKind } from "./paths";
 import { formatError, isBoard } from "../board/doc";
 import { cellId, fromFile } from "../notebook/ipynb.js";
+import { extractAttachments, imageFolder, saveImage } from "./image-store";
 // (the 4 KiB rule only, which imports nothing: the reader, web/notebook/myst.js, is given as `myst` by the notebook
 // page, so the board page doesn't carry it: plan-myst-notebooks-p2 r2 §11.3)
 import { HEAD_BYTES, TEXT, isMystHead } from "../notebook/myst-head.js";
@@ -56,7 +57,7 @@ export type UploadOptions = {
   /** At most this many bytes a data file or a `.sbreplay` (said before it is read; a `.sbreplay`
    * unpacked is bounded by its reader, bundle.js BUNDLE_LIMITS). */
   maxBytes: number;
-  /** At most this many bytes an `.ipynb` or `.board.json`, which are read whole and parsed (daybreak2's LIMIT-4B3-2). */
+  /** At most this many bytes an `.ipynb` or `.board.json`, which are read whole and parsed (the hardening review's LIMIT-4B3-2). */
   docMaxBytes: number;
   /** The language of a notebook whose file doesn't say (a script). */
   mode: string;
@@ -78,7 +79,7 @@ export type UploadResult = {
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** A board opened from a file the person brought in (an upload, a drop, Open as…): its code waits for
- * them, "Run this board's code" (an interim, until design/capabilities.md's gate; @sagebrush, on astra's
+ * them, "Run this board's code" (an interim, until design/capabilities.md's gate; the coordinator, on the correctness review's
  * CORR-4B3-1).  Kept for this tab, until they run it. */
 export const PAUSED = "sagebrush-board-paused:";
 export function pauseBoard(ref: string) { try { sessionStorage.setItem(PAUSED + ref, "1"); } catch {} }
@@ -95,6 +96,26 @@ export const UPLOAD_FILES = 10_000;
 const NAMED = 20;
 
 /** `files` uploaded into `folder` by the rule above. */
+/** A notebook just brought into the workspace (an upload, or a .ipynb opened as one): its Markdown cells' inline
+ * raster images (Jupyter's base64 attachments) saved as files in its own folder, /Attachments/nb-<its ref>, and the
+ * cells referring to those instead, written once over the revision just made (#1872, image-store.ts). Best effort:
+ * anything that fails leaves the notebook as it was made, its images inline, so nothing is lost. */
+export async function extractNotebookImages(ws: Workspace, e: Entry): Promise<number> {
+  if (e.kind !== "notebook" || typeof e.ref !== "string") return 0;
+  const folder = imageFolder("nb", e.ref);
+  if (!folder) return 0;
+  try {
+    const r = await ws.read(e.path);
+    const x = await extractAttachments(r.content as any, (u) => saveImage((p, b) => ws.create(p, { content: b }), folder, u));
+    // (references the file brought are removed even when nothing was extracted: a document from outside names no file here)
+    if (!x.extracted && !x.dropped) return 0;
+    await ws.write(e.path, x.doc, { base: r.rev, expect: { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref } });
+    return x.extracted;
+  } catch {
+    return 0;
+  }
+}
+
 export async function uploadFiles(ws: Workspace, all: File[], folder: string, o: UploadOptions): Promise<UploadResult> {
   const out: UploadResult = { made: [], kept: [], refused: [] };
   let unnamed = 0;
@@ -132,6 +153,8 @@ export async function uploadFiles(ws: Workspace, all: File[], folder: string, o:
       const e = await ws.create(p, { content: doc });
       taken.add(p);
       out.made.push(e);
+      // (an uploaded .ipynb's inline images, to files: a notebook with history (a replay) is kept as it came)
+      if (as === "notebook") await extractNotebookImages(ws, e);
       if (keep) await keep(e.ref!).catch((err) => refuse(`${name}: its history (${message(err)})`));
     } catch (err) {
       refuse(`${name} (${message(err)})`);
@@ -209,6 +232,7 @@ export async function convertCopy(ws: Workspace, entry: Entry, as: DocKind, o: {
   const p = freePath(folder, splitExt(name)[0], as === "board" ? ".board.json" : ".ipynb", (x) => taken.has(x));
   if (!p) throw new Error("no free name beside it");
   const made = await ws.create(p, { content: doc });
+  if (as === "notebook") await extractNotebookImages(ws, made);
   if (myst) o.said?.(earlier ? "The .md changed since your last copy, so this is a new copy; your earlier one is kept." : `Opened a notebook copy of "${name}" beside it. The .md isn't changed.`);
   return made;
 }
