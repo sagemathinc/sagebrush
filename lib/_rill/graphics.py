@@ -921,6 +921,9 @@ def _matplot(sess, call, args, fn):
     from . import mem
     _only(args, ("x", "y", "type", "col", "lty", "lwd", "pch", "cex", "bg", "xlim", "ylim", "log", "add",
                  "xlab", "ylab", "main", "sub") + _TITLE_STYLE, fn)
+    if fn != "matplot" and _arg(args, "add") is not MISSING:
+        # (R's error: matplot(add = TRUE) is what they call, so theirs is a second one)
+        raise NotSupported("%s(add =)" % fn)
     x, y = _arg(args, "x"), _arg(args, "y")
     source = "y"
     if y is MISSING:
@@ -1988,11 +1991,12 @@ def _title_item(args, fn, name, label):
 
 def _plot_titles(page, args, fn):
     if any(_arg(args, k) is not MISSING for k in _TITLE_STYLE):
-        for name in ("main", "xlab", "ylab"):
-            label = getattr(page, name)
+        for name, label in (("main", page.main), ("xlab", page.xlab), ("ylab", page.ylab)):
             if label:
                 page.items.append(_title_item(args, fn, name, label))
-                setattr(page, name, "")
+        page.main = page.main and ""
+        page.xlab = page.xlab and ""
+        page.ylab = page.ylab and ""
     sub = _string1(_arg(args, "sub"), fn + "(sub =)")
     if sub:
         page.items.append(_title_item(args, fn, "sub", sub))
@@ -2168,7 +2172,14 @@ def _legend_keys(sess, page, args, x, y, words, base):
     w = nc * stride + dx / 2 + extra
     h = dy + step * (nr + int(title is not None))
     left, top, w, h = _legend_position(page, args, x, y, w, h)
-    xs = [left + extra / 2 + (i // nr) * stride + key_width + gap * dx for i in range(n)]
+    # (the text's start: the parts before it added one by one from the left, so the sum rounds as R's does)
+    parts = [dx] + ([0.8 * dx] if filled else []) + ([seg * dx] if lines else []) + ([-0.7 * dx] if merge else [])
+    xs = []
+    for i in range(n):
+        tx = left + extra / 2 + (i // nr) * stride
+        for part in parts + [gap * dx]:
+            tx += part
+        xs.append(tx)
     ys = [top - dy / 2 - (i % nr + 0.5 + int(title is not None)) * step for i in range(n)]
     if _flag(_arg(args, "plot", _lv(True)), _IF_PLOT, ["legend"]):
         bty = _string1(_arg(args, "bty", _cv("o")), "legend(bty =)")
@@ -2925,6 +2936,9 @@ def barplot(sess, call, args):
     horiz = _arg(args, "horiz")
     horiz = isinstance(horiz, RVector) and horiz.data[:1] == [True]
     plot = _arg(args, "plot")
+    if isinstance(plot, RVector) and len(plot.data) > 1:
+        raise _error("'length = %d' in coercion to 'logical(1)'" % len(plot.data), "plot && axisnames",
+                     ["barplot", "barplot.default"])
     plot = True if plot is MISSING else _flag(plot, _IF_BARPLOT, ["barplot", "barplot.default"], "barplot(plot =)")
     if dim is not None and len(dim.data) == 1:
         dim = None
@@ -3117,8 +3131,13 @@ _BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", 
 _BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
 _BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
 # (the drawing function boxplot() calls, as R names it in its errors and warnings: the arguments ?bxp gives it)
-_BXP = "(function(z, notch = FALSE, width = NULL, varwidth = FALSE, outline = TRUE) NULL)(z)"
 _BXP_FRAMES = ["boxplot", "boxplot.default", "do.call", "<Anonymous>"]
+
+
+def _bxp_call():
+    from .values import RClosure
+    definition = _call("function(z, notch = FALSE, width = NULL, varwidth = FALSE, outline = TRUE) NULL")
+    return Lang(RClosure(definition, None, None), [])
 
 
 def _box_drawable(args):
@@ -3362,7 +3381,9 @@ def boxplot(sess, call, args, groups=None):
     else:
         at = _numbers(at, "boxplot(at =)")
         if len(at) != m:
-            raise _error("'at' must have same length as 'z$n', i.e. %d" % m, _BXP, _BXP_FRAMES)
+            e = RError("'at' must have same length as 'z$n', i.e. %d" % m, _bxp_call())
+            e.frames = _BXP_FRAMES
+            raise e
         if any(e is None or not math.isfinite(e) for e in at):
             raise NotSupported("boxplot(at =) with a missing or infinite position")
     add = _arg(args, "add")
@@ -3414,7 +3435,7 @@ def boxplot(sess, call, args, groups=None):
                 line(u, end, u, hinge)
             line(u - half / 2, end, u + half / 2, end)
     if outside:
-        sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", _call(_BXP))
+        sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", _bxp_call())
     # (the outliers as points, and the groups' names under their boxes, R 4.5.3's bxp)
     if outline and outs:
         style = _style([], "boxplot", "bxp(...)", ["boxplot"])

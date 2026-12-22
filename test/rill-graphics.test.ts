@@ -124,8 +124,8 @@ print(json.dumps(out))
 test("R graphics: boxplot() refuses the options it doesn't draw with, rather than drawing without them", () => {
   const got = run(SHOW + `
 out = {}
-for src in ('boxplot(1:5, at = 3)', 'plot(1:10); boxplot(1:5, add = TRUE)', 'boxplot(1:4, notch = TRUE)', 'boxplot(1:3, yaxs = "i")',
-            'boxplot(1:3, pars = list(ylim = c(0, 10)))', 'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
+for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yaxs = "i")', 'boxplot(1:3, pars = list(boxwex = 0.5))', 'boxplot(1:3, pars = c(ylim = 3))',
+            'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
             'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
@@ -216,4 +216,32 @@ print(json.dumps(out))
   }
   assert.equal(got.mosaic[0], 1);
   assert.match(got.mosaic[1], /doesn't support .*mosaic plot.* yet/);
+});
+
+test("R graphics: boxplot()'s positions, notches, whisker ends and overlays are drawn where R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def items(src):
+    figures(src)
+    return pages[-1].items
+at = items('boxplot(1:5, 2:9, at = c(1, 4))')
+one = items('boxplot(1:20, notch = TRUE)')
+flat = items('boxplot(1:20, notch = TRUE, horizontal = TRUE)')
+over = items('plot(1:10); boxplot(list(a = 1:5, b = 2:9), at = c(5, 7), add = TRUE, main = "UNIQHI")')
+svg = figures('plot(1:10); boxplot(1:5, at = 5, add = TRUE, main = "UNIQHI")')[0][0]
+segs = lambda its: [[round(e, 3) for e in i[1][0]] for i in its if i[0] == "segments"]
+poly = lambda its: [[round(e, 3) for e in v] for i in its if i[0] == "polygon" for v in i[1:3]]
+print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one), segs(one)[0], poly(flat) == poly(one)[::-1],
+                  [i[1] for i in over if i[0] == "rect"], [i[2:4] for i in over if i[0] == "axis"], "UNIQHI" in svg]))
+`);
+  // (R 4.5.3's own drawing, read from the coordinates in its pdf(compress = FALSE) output)
+  assert.deepEqual(got, [
+    [[[0.6, 2, 1.4, 4]], [[3.6, 3.5, 4.4, 7.5]]],
+    [[0.6, 3, 1.4, 3], [1, 1, 1, 2], [0.8, 1, 1.2, 1], [1, 5, 1, 4], [0.8, 5, 1.2, 5]],
+    [[0.8, 1.2, 1.2, 1.1, 1.2, 1.2, 0.8, 0.8, 0.9, 0.8], [5.5, 5.5, 6.967, 10.5, 14.033, 15.5, 15.5, 14.033, 10.5, 6.967]],
+    [0.9, 10.5, 1.1, 10.5], true,
+    [[[4.6, 2, 5.4, 4]], [[6.6, 3.5, 7.4, 7.5]]], [[[5, 7], ["a", "b"]]], false,
+  ]);
 });

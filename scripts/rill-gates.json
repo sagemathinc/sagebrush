@@ -1809,6 +1809,42 @@
   "import:bisect": {
    "decision": "internal",
    "why": "standard-library binary search over in-memory lists (hist() bin lookup); no I/O, no host access"
+  },
+  "builtin:legend": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; returns its box's and labels' positions, inside the session"
+  },
+  "builtin:matplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matlines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matpoints": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:qqnorm": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two samples' quantiles"
+  },
+  "builtin:qqplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two sorted samples"
+  },
+  "builtin:qqline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:layout": {
+   "decision": "internal",
+   "why": "sets where the session's next plots go on its own page, and returns how many there are; draws nothing"
+  },
+  "builtin:ppoints": {
+   "decision": "internal",
+   "why": "arithmetic on a count or a sample's length; draws nothing"
   }
  }
 }

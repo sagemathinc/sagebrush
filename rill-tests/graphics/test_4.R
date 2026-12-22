@@ -139,3 +139,7 @@ plot(-1:-3, log = "y")
 matplot(matrix(1:6, 3), pch = 21:22, bg = c("red", "blue"))
 print(legend("topright", c("a", "b"), pch = 21:22, pt.bg = c("red", "blue")))
 print(legend(2, legend = "xy", plot = FALSE))
+#-- legend-text-start-rounding
+plot(1:10)
+print(legend("topright", c("aa", "b"), fill = c("red", "blue"), title = "T")$text$x)
+print(legend(3.3, 7.1, c("aa", "b"), lty = 1, fill = 2)$text$x)
