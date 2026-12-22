@@ -56,6 +56,17 @@ export function landed(commits, head) {
   return out;
 }
 
+/** The pull requests in a batch that landed squashed, from its own commits: as many as it says, or, when it doesn't say
+ * (`count` null), one for each commit that isn't a merge or a stamp. */
+async function ofBatch(gh, repo, number, count) {
+  const { items, complete } = await gh.list(`/repos/${repo}/pulls/${number}/commits`, null, { maxPages: 5 });
+  // (master merged into the batch names none; a pull request that isn't named leaves the count short)
+  const names = items.map((x) => named(subjectOf(x))), got = [...new Set(names.filter(Boolean))];
+  const all = count === null ? items.every((x, i) => names[i] || x.parents?.length > 1 || /^(?:wasm\/pins\.json|Core API level \d+): /.test(subjectOf(x))) : got.length === count;
+  if (!complete || !all) throw new Error(`the ${count === null ? "" : count + " "}pull requests of the squashed batch #${number} weren't read`);
+  return got;
+}
+
 /** The commits after `from` up to `to`, all of them; [] when `to` is `from` or before it (a deploy of an older
  * commit brings nothing new). */
 export async function between(gh, repo, from, to) {
@@ -74,10 +85,7 @@ export async function between(gh, repo, from, to) {
   for (const c of commits) {
     const m = SQUASHED.exec(subjectOf(c));
     if (!m) continue;
-    const { items, complete } = await gh.list(`/repos/${repo}/pulls/${m[2]}/commits`, null, { maxPages: 5 });
-    // (master merged into the batch names none; a pull request that isn't named leaves the count short)
-    c.landed = [...new Set(items.map((x) => named(subjectOf(x))).filter(Boolean))];
-    if (!complete || c.landed.length !== Number(m[1])) throw new Error(`the ${m[1]} pull requests of the squashed batch #${m[2]} weren't read`);
+    c.landed = await ofBatch(gh, repo, m[2], Number(m[1]));
   }
   if (new Set(commits.map((c) => c.sha)).size !== total) throw new Error(`${commits.length} of ${total} commits read from ${from.slice(0, 8)} to ${to.slice(0, 8)}`);
   // (and their first-parent line must lead from `to` back to `from`: a commit missing from it would hide what it brought)
@@ -89,7 +97,9 @@ export async function between(gh, repo, from, to) {
     if (!c.landed && !named(subjectOf(c))) {
       const prs = await gh.get(`/repos/${repo}/commits/${at}/pulls?per_page=100`);
       if (!Array.isArray(prs)) throw new Error(`the pull request of the commit ${at.slice(0, 8)} wasn't read`);
-      c.landed = prs.filter((p) => p?.merge_commit_sha === at && p.merged_at && Number.isSafeInteger(p.number)).map((p) => p.number);
+      c.landed = [];
+      const said = /^Train \S+: (\d+) reviewed /.exec(subjectOf(c));
+      for (const p of prs) if (p?.merge_commit_sha === at && p.merged_at && Number.isSafeInteger(p.number)) c.landed.push(...(said || TRAINS.test(p.head?.ref ?? "") ? await ofBatch(gh, repo, p.number, said ? Number(said[1]) : null) : [p.number]));
     }
     at = c.parents?.[0]?.sha;
   }

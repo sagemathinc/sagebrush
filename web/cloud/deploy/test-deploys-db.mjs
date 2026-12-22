@@ -61,6 +61,12 @@ for (const [g, what] of [[gone(c(401, "One (#71)", 400), c(403, "Three (#73)", 4
   const g = (answer) => ({ get: async (p) => { if (p.includes("/compare/")) return { status: "ahead", total_commits: 3, commits: line.map((x) => ({ ...x })) }; asked.push(p); return answer(p); } });
   const right = (p) => (p === `/repos/o/r/commits/${sha(502)}/pulls?per_page=100` ? [{ number: 83, merge_commit_sha: sha(501), merged_at: "x" }, { number: 82, merge_commit_sha: sha(502), merged_at: "x" }, { number: 84, merge_commit_sha: sha(502), merged_at: null }] : p === `/repos/o/r/commits/${sha(503)}/pulls?per_page=100` ? [] : null);
   ok(landed(await between(g(right), "o/r", sha(500), sha(503)), sha(503)).map((x) => x.number).join() === "82,81" && asked.length === 2, "its pull request is listed, and a direct commit brings none: " + asked.length);
+  // (a batch squashed under a title without its number: followed all the same, known by its title or its branch)
+  for (const [title, ref] of [["Train auto-1-b: 2 reviewed PRs", "x"], ["Several things", "batch/auto-1"]]) {
+    const e = (own) => ({ get: async (p) => (p.includes("/compare/") ? { status: "ahead", total_commits: 1, commits: [c(601, title, 600)] } : [{ number: 90, merge_commit_sha: sha(601), merged_at: "x", head: { ref } }]), list: async (p) => { if (p !== "/repos/o/r/pulls/90/commits") throw new Error("unexpected " + p); return { items: own.map(one), complete: true }; } });
+    ok(landed(await between(e(["First (#91)", "Second (#92)"]), "o/r", sha(600), sha(601)), sha(601)).map((x) => x.number).join() === "91,92", "an edited batch's pull requests are listed: " + title);
+    await throws(() => between(e(["First (#91)", "Second"]), "o/r", sha(600), sha(601)), /squashed batch #90 weren't read/, "one of them not named: " + title);
+  }
   await throws(() => between(g(() => ({ message: "x" })), "o/r", sha(500), sha(503)), /the pull request of the commit .* wasn't read/, "an answer that isn't a list");
 }
 ok((await between(gone(c(401, "One (#71)", 400), c(403, "Three (#73)", 401)), "o/r", sha(400), sha(403))).length === 2, "a whole line is read");
@@ -217,7 +223,7 @@ for (const mode of ["dev", "prod"]) for (const how of ["an empty file", "the lab
   t.raw.exec(SQL); t.raw.exec(`INSERT INTO site_deploys VALUES (1,'1','dev',5,'${sha(1)}',NULL,1,'[null]'), (2,'2','dev',6,'${sha(2)}',NULL,2,'[]')`);
   const mended = await handleDeploys(new Request("https://x/deploys.json"), t.db);
   ok(mended.status === 200 && (await mended.json()).deploys.map((x) => x.n).join() === "2", "a failure isn't kept: answered once the database can; a row that can't be read left out alone");
-  for (const bad of ['["oops"]', "[7]", "[[1]]", '[{"number":"1","merged_at":"x"}]', '[{"number":1}]', '[{"number":1,"merged_at":"x"}]', '[{"number":-3,"merged_at":"2026-12-20T10:00:00Z"}]']) {
+  for (const bad of ['["oops"]', "[7]", "[[1]]", '[{"number":"1","merged_at":"x"}]', '[{"number":1}]', '[{"number":1,"merged_at":"x"}]', '[{"number":1,"merged_at":"2026-02-30T00:00:00Z"}]', '[{"number":-3,"merged_at":"2026-12-20T10:00:00Z"}]']) {
     const z = database(); z.raw.exec(`INSERT INTO site_deploys VALUES (1,'1','dev',5,'${sha(1)}',NULL,1,'${bad}'), (2,'2','dev',6,'${sha(2)}',NULL,2,'[]')`);
     const r = await handleDeploys(new Request("https://x/deploys.json"), z.db);
     ok(r.status === 200 && (await r.json()).deploys.map((x) => x.n).join() === "2", "a deploy whose changes can't be read is left out alone: " + bad + " " + r.status);

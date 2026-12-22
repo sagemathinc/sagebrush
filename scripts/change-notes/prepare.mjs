@@ -65,6 +65,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // (a line of the file itself that isn't as written, a merge's marker say, is an error: writing the rest would lose its note)
   const bad = badLines(have);
   if (bad.length) throw new Error(`line ${bad[0]} of the notes file isn't a note as this script writes it, or is a second one: nothing written`);
+  // (and one that breaks a rule of a note's shape is for a person to mend: left out, it would be lost without a word)
+  for (const [i, l] of have.split("\n").slice(0, -1).entries()) { const p = validate(JSON.parse(l)); if (p.length) throw new Error(`line ${i + 1} of the notes file: ${p.join("; ")}: nothing written`); }
   const { notes, refused } = readNotes(`${have}\n${utf8(input)}`, new Set(labelled.split("\n").filter(Boolean).map(Number)), names);
   if (!notes.length && !existsSync(out)) throw new Error("no usable note, and no file to take one out of: nothing written");
   writeFileSync(out, notes.map((x) => asWritten(x) + "\n").join(""));

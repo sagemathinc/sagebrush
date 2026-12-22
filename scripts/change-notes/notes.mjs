@@ -91,7 +91,7 @@ export function privateNames(text) {
   for (const [i, line] of text.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).entries()) {
     const name = plain(line).replace(/^(?:[-*+\u2022>] ?|\d{1,4}[.)](?: |(?=\p{L}))|\[[ x]?\] ?|["'`(\[*_])+/iu, "").replace(/(?<![\s"'`)\],;.:*_])[\s"'`)\],;.:*_]+$/, "").trim();
     if (!/[\p{L}\p{N}]/u.test(name)) continue;
-    if (/\t/.test(line.trim()) || /["`()[\]{}<>,;*|=:\u2022\u00b7\u2190-\u21ff\u3001\uff0c\uff1b]| \/ |(?:^| )(?:#|\/\/|[-\u2013\u2014])/.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone: put each name on a line of its own, without comments (only a comma that is part of one name is left out)`);
+    if (/\t/.test(line.trim()) || /["`()[\]{}<>,;*|=:\u2022\u00b7\u2190-\u21ff\u3001\uff0c\uff1b]| \/ |#.|\/\/|(?:^| )[-\u2013\u2014]/.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone: put each name on a line of its own, without comments (only a comma that is part of one name is left out)`);
     names.push(name);
   }
   return names;
@@ -237,6 +237,16 @@ function heading(line) {
   return m && { level: m[1].length, text: line.slice(m[0].length).trim().replace(/(?<!#)#+$/, "").trim() };
 }
 
+/** Whether a line is one bold run from end to end, whatever is emphasised or is code inside it: a title in all but name. */
+function allBold(line) {
+  const t = line.trim().replace(/`[^`]*`/g, "x").replace(/[:.]$/, ""), is = (c) => c === "*" || c === "_";
+  let a = 0, b = t.length;
+  while (a < b && is(t[a])) a++;
+  while (b > a && is(t[b - 1])) b--;
+  const inside = t.slice(a, b);
+  return inside.trim() === inside && inside !== "" && ["**", "__"].some((m) => t.slice(0, a).includes(m) && t.slice(b).includes(m) && !inside.includes(m));
+}
+
 /** An author's own note: the body's "## For users" section (a level-2 heading at the start of its line, closing hashes
  * allowed, never one in a code block or a comment), up to whatever comes next that isn't its plain text: a heading of any
  * level, a line all in bold, an HTML block, a rule, or the lines a pull request ends with ("Generated with", "Closes #1", "Co-authored-by:"); its first line the headline, the rest the summary, and a line "Tags: a, b" its tags (else "new").  Null
@@ -249,7 +259,7 @@ export function forUsers(body) {
     if (shown[i].code) continue;
     const l = lines[i], h = heading(l);
     if (start < 0) { if (h && l[0] === "#" && !shown[i].late && !shown[i].html && h.level === 2 && /^for users:?$/i.test(h.text)) start = i + 1; continue; }
-    if (h || (/^\s*(\*{2,3}|_{2,3})(?=[^\s*_])(?:(?!\1).)+\1[:.]?\s*$/.test(l.replace(/`[^`]*`/g, "`x`")) && lines.slice(start, i).some((x) => x.trim()))) { end = i; break; }
+    if (h || (allBold(l) && lines.slice(start, i).some((x) => x.trim()))) { end = i; break; }
     if (/^\W{0,8}Generated with (?:\[|\W?Claude Code)|^(?:co-authored-by|signed-off-by):|^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of)[ :]{1,3}(?:#\d+\.?|https:\/\/github\.com\/[^\s,;]+)(?:[\s,;]+|$))+$/i.test(l) || /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$|^ {0,3}(?:-[ \t]+){2,}-[ \t]*$/.test(l)) { end = i; break; }
     // (a line of = or - under a paragraph makes the paragraph a heading; alone, - is a rule)
     if (/^ {0,3}(?:=+|-{2,})[ \t]*$/.test(l)) {
