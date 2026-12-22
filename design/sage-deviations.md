@@ -349,3 +349,37 @@ unchanged answers without a certificate.
 | `log((-1-I/10^310)^2)-2*log(-1-I/10^310)-2*I*pi` | False | True | Squaring crosses the cut below, adding `2*I*pi` |
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
+
+## Modular forms: iterators, Miller bases of cusp forms, eta relations
+
+Three answers of Sage 10.10 are wrong or missing, and Sagebrush gives the provable one (December 22, 2026).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `CuspForms(11,2).0.coefficients(iter([1,2,3]))` | `[]` | `[1, -2, -1]` | The value for the list `[1,2,3]`, in both systems |
+| `victor_miller_basis(0, 4, cusp_only=True)` | `[1 + O(q^4)]` | `[]` | A nonzero constant is not a cusp form |
+| `victor_miller_basis(24, 2, cusp_only=True)` | `[0, q + O(q^2), O(q^2)]` | `[q + O(q^2), O(q^2)]` | `dim S_24(1) = 2`; both rows are those at precision 5, truncated |
+| `eta_poly_relations([h, h], 2)`, `h = EtaProduct(4, {2:-24, 4:24})` | `TypeError` | `[x1 - x2]` | Both functions are `h` |
+| `eta_poly_relations([u, v], 3)`, `u = EtaProduct(8, {2:24, 4:-24})`, `v = EtaProduct(8, {1:8, 4:-8})` | `TypeError` | `[x2^2 - x1 + 16*x2]` | `v^2 - u + 16*v` has at most 8 poles and vanishes past `q^300` |
+
+Iterators: the same holds for `Newform.coefficients`.
+Miller bases: below the dimension, and in weight 0, Sage keeps the row of the constant.
+Eta relations: Sage fails for these pairs of eta quotients, among others. A polynomial in two eta quotients that vanishes at
+infinity to an order above the degree of its pole divisor is 0, which proves each relation.
+
+Pinned by `sage-tests/test_modforms_corrected.sage` and `engine/py/test_modular_forms.py`.
+
+## The generator of a newform's eigenvalue field
+
+When `a_2` generates the field of a newform, it is the generator, as in Sage. Otherwise Sage 10.10 shows no simple rule:
+the generator is `2 - 2*a_3` at level 34 and weight 4, `a_2 + 2*a_3` at 49 and 4, and `a_11 - 4` at 52 and 4. Sage 10.9
+often chooses another one. Sagebrush takes the first of `a_3, a_5, ...` (primes not dividing the level), then of small integer
+combinations, that generates the field, which it proves by exact linear algebra. So the defining polynomial and the printed
+coefficients can differ from Sage's, by an isomorphism of the field.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Newforms(98, names='a')[1].coefficients(5)` | `[1, 1, -1/2*a1 + 1/2, 1, a1 - 1]` | `[1, 1, a1, 1, -2*a1]` |
+
+`engine/py/test_modular_forms.py` compares what does not depend on the generator: minimal polynomials, traces, norms and
+the traces of products of coefficients.
