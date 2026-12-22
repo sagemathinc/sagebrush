@@ -171,3 +171,11 @@ for dt in ("int16", "complex64", "<U2", object):
 x = np.arange(12).astype("<U2").reshape(3, 4).T[::-1]
 for dt in (str, "<U", "<U0", "<U1", "<U2", "<U3"):
     print(storage(np.array(x, dtype=dt, copy=True, order="A")), x.astype(dt, copy=False) is x)
+
+# A cast via array/asarray keeps the stride permutation under A, while
+# astype chooses a contiguous layout. Parse bytes before choosing either.
+x = np.arange(12).reshape(2, 2, 3).transpose(2, 0, 1)[::-1]
+for order in (b"a", b"c", b"f", None):
+    print("cast order", order, np.array(x, float, order=order).strides,
+          np.asarray(x, float, order=order).strides, np.asarray(x, float, order=order, copy=True).strides,
+          x.astype(float, order=order).strides)

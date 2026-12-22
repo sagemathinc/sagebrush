@@ -244,3 +244,43 @@ for dt in (int, object, "<U2"):
     show("flat larger than output", lambda: inplace(a[:1].astype(dt), f))
 show("flat cast", lambda: inplace(a.copy(), np.array([1.5]).flat))
 show("negative unicode", lambda: np.negative(f))
+
+
+# An override sees a flattened array. Legacy priority instead defers
+# before conversion, so the reflected comparison sees the iterator.
+class Priority:
+    __array_priority__ = 1
+
+    def __gt__(self, other):
+        return type(other).__name__
+
+    def __rdivmod__(self, other):
+        return "reflected"
+
+
+class Both(Hook, Priority):
+    pass
+
+
+a = np.arange(1, 7).reshape(2, 3).T
+f = np.arange(1, 3).flat
+for other in (Priority(), Both()):
+    show("flat priority", lambda: a.flat < other)
+    show("divmod priority", lambda: divmod(a, other))
+show("flat broadcast strides", lambda: ((a < f).strides, (f - a).strides,
+                                        divmod(a, f)[0].strides, divmod(f, a)[1].strides))
+
+# Index conversion precedes writes, even through a noncontiguous view.
+for dt in (np.int32, np.int64):
+    a = np.array([2, 0, 1], dtype=dt)[::-1]
+    show("flat index alias", lambda: assign(a, a.flat, a, [9, 8, 7]))
+    print("flat after alias", a.tolist())
+for key in (Ellipsis, (Ellipsis,), (0, Ellipsis)):
+    a = np.arange(3)
+    show("flat ellipsis", lambda: assign(a, a.flat, key, 7))
+
+
+# NumPy can order a complex product even though it is not a real sign.
+for dt in (np.complex64, np.complex128):
+    product = dt(complex(-.4, 1.)) * dt(complex(.6, 1.))
+    show("complex product", lambda: (product > 0, np.greater(np.array([product]).flat, 0).tolist()))

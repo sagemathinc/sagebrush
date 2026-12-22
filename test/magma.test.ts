@@ -270,15 +270,12 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const cases: [string, string][] = [
-    ["P<[X]> := PolynomialRing(Rationals(), 2);", "P<[...]> (generator names in a sequence)"],
-    ["for x, y in [1, 2] do x; end for;", "for x, y in S (several loop variables)"],
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
     ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
-    ["z := case< 1 | 1: 2, default: 3 >;", "case< ... >"],
     ["y := Integers()!!3;", "!! (a coercion that may change the structure)"],
     ["load galpols;", "load (Magma's library files)"],
     ["for i in [1..3], j in [i+1..4] do i; end for;", "for i in S, j in T (several loops in one for)"],

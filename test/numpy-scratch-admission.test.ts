@@ -57,6 +57,12 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (assignments through a noncontiguous array's .flat, its copy's positions written back: a review of #10092)
+      "FLATA = np.arange(6.0).reshape(2, 3).T; FLAT = FLATA.flat",
+      // (values of another dtype, cast first: a value of the array's dtype is read in place, allocating nothing)
+      "FIX = np.zeros(1000, dtype=np.int64); FV = np.ones(1, dtype=np.int64); FV3 = np.arange(3); FVL = [1.0]; FVLI = [1, 2]",
+      "FI32 = np.array([0, 2, 4], dtype=np.int32); FALIAS = np.array([1, 0, 2], dtype=np.int32); FALIAS_IT = FALIAS.flat",
+      "FSL = slice(None, None, 2); FMASK = np.array([True, False] * 3); FTUP = (np.array([0, 5]),)",
       // (einsum's sums of products and batched matmul in NumPy's layout: the output their only typed buffer, admitted
       // before it is made; Codex review of #9311)
       "E16 = np.ones(16); E2 = rng.standard_normal((40, 30)).T[:, ::-1]; E32 = rng.standard_normal(500).astype(np.float32)",
@@ -115,6 +121,15 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
+    ["flat fancy assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FV")])],
+    ["flat slice assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FV3")])],
+    ["flat mask assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FMASK"), g("FV3")])],
+    ["flat tuple-index assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FTUP"), g("FV")])],
+    // (a list value: its conversion admitted with the rest, before it is made)
+    ["flat assignment of a list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FVL")])],
+    ["flat assignment of an int list", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FVLI")])],
+    ["flat assignment, an int32 index", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FI32"), g("FV")])],
+    ["flat assignment, aliased int32 index and cast", () => Obj.callObj(Obj.getattr(g("FALIAS_IT"), "__setitem__"), [g("FALIAS"), g("FV")])],
     ["interp, the output and slopes", () => call("N", "interp_f64", [g("IX"), g("IX"), g("IF"), null, null])],
     ["interp complex, the output and slopes", () => call("N", "interp_c128", [g("IX"), g("IX"), g("IC"), null, null, null, null])],
   ];
@@ -149,6 +164,9 @@ test("each widening operation is refused one byte under the typed buffers it all
         assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
+      // (a .flat assignment writes through its positions: no position or value array the index's length, at most the
+      // 8,000 bytes the earlier runtime's copy took for 1,000 positions)
+      if (name === "flat fancy assignment") assert.ok(A <= 8000, `${name}: ${A} bytes allocated, over 8000`);
       np.ARRAY_LIMITS.bytes = A - 1;
       counter.bytes = 0;
       let refused: any = null;
