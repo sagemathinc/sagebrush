@@ -1579,7 +1579,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     //  page's), a name that isn't a counter, one given through a macro, and values LaTeX refuses)
     const said = [
       ["Page [\\arabic{page}].", "arabic"], ["A[\\arabic{missing}].", "arabic"],
-      ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
+      ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
       ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
     ];
     // (a counter reset within one the renderer numbers, \newcounter{ex}[enumi], from 0 again at each item; one reset

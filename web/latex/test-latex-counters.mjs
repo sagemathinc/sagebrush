@@ -73,6 +73,11 @@ const ROWS = [
   ["through a macro", "article", "\\newcounter{c}\\newcommand{\\thecase}{Case \\arabic{c}}\\renewcommand{\\theequation}{\\thecase.\\arabic{equation}}", "\\stepcounter{c}\\begin{equation}a\\end{equation}", "a(Case1.1)"],
   ["macro prefixes", "article", "\\newcommand{\\pre}{A}\\renewcommand{\\thefigure}{\\pre\\arabic{figure}}\\renewcommand{\\thesection}{\\pre.\\arabic{section}}", "\\section{X}\\begin{figure}\\caption{q}\\label{q}\\end{figure}\\ref{q}", "A.1XFigureA1:qA1"],
   ["added to in a formula", "article", "\\newcounter{ex}\\renewcommand{\\theequation}{\\arabic{ex}.\\arabic{equation}}\\newcommand{\\nx}{\\addtocounter{ex}{10}}", "$\\nx a$\\begin{equation}x\\end{equation}", "ax(10.1)"],
+  ["#19561", "article", "\\newcounter{q}\\renewcommand\\theq{\\fnsymbol{q}}", "\\refstepcounter{q}\\label{a}A[\\theq] B[\\ref{a}].", "A[∗]B[∗]."],
+  ["#19691", "article", "\\newcounter{score}\\newcommand{\\target}{score}", "\\setcounter{\\target}{5}\\arabic{score} points. \\addtocounter{\\target}{2}\\arabic{score}. \\stepcounter{\\target}\\arabic{\\target}. \\refstepcounter{\\target}\\label{z}\\ref{z}", "5points.7.8.9"],
+  ["#19923", "article", "\\newcounter{points}[section]", "\\section{A}\\addtocounter{points}{3}\\ifnum\\value{points}>2 many\\else few\\fi. \\section{B}\\ifnum\\value{points}>2 many\\else few\\fi.", "1Amany.2Bfew."],
+  ["a theorem on a document counter", "article", "\\newcounter{chapter}\\newcounter{exercise}[section]\\renewcommand{\\theexercise}{\\thesection.\\arabic{exercise}}\\newtheorem{ex}[exercise]{Exercise}", "\\section{A}\\begin{ex}x\\end{ex}\\stepcounter{exercise}\\begin{ex}y\\label{y}\\end{ex}\\section{B}\\begin{ex}z\\end{ex}\\ref{y}", "1AExercise1.1xExercise1.3y2BExercise2.1z1.3"],
+  ["a shared theorem format", "article", "\\usepackage{amsthm}\\newtheorem{thm}{Theorem}[section]\\newtheorem{lem}[thm]{Lemma}\\renewcommand{\\thethm}{\\Alph{thm}}", "\\section{S}\\begin{thm}a\\end{thm}\\begin{lem}b\\label{b}\\end{lem}\\ref{b} \\thethm", "1STheoremA.aLemmaB.bBB"],
 ];
 let checks = 0; const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + " " + JSON.stringify(detail)); };
@@ -85,6 +90,9 @@ check(text(run("article", "\\newcounter{a}\\newcounter{b}\\counterwithin{a}{b}\\
 // (a test on a value only the renderer has can't be decided where TeX reads it: said, and nothing of it printed)
 { const r = run("article", "", "\\begin{enumerate}\\item A \\ifnum\\value{enumi}>5 b\\else s\\fi.\\end{enumerate}");
   check(text(r) === "1.As." && r.problems.some((p) => p.kind === "command" && p.name === "value"), "\\ifnum\\value{enumi} is said", [text(r), r.problems]); }
+
+{ const r = run("article", "", "\\setcounter{page}{3}\\ifodd\\arabic{page} odd\\else even\\fi");
+  check(r.problems.some((p) => p.name === "value"), "\\ifodd\\arabic{page} is said (#19690)", r.problems); }
 
 if (fails.length) { console.log("FAIL: " + fails.length + " of " + checks + ":\n  " + fails.join("\n  ")); process.exit(1); }
 console.log("ok: " + checks + " counter checks");

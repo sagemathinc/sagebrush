@@ -144,11 +144,11 @@ const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsec
 const THE_ITEM = { theenumi: "\\arabic{enumi}", theenumii: "\\alph{enumii}", theenumiii: "\\roman{enumiii}", theenumiv: "\\Alph{enumiv}" };
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "parentequation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 const VALUE = meaning("xprim", { name: "value", cond: false, fn: function (t) {
-  const a = this.readArgRaw(), name = this.toks2str(a).trim(), left = [t, mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
+  const a = this.readArgRaw(), name = this.readCounterName(a), left = [t, mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
   if (!this.rendererCounts(name)) { const c = "c@" + name; this.back(this.csTok(this.counterReg(name) >= 0 ? c : "relax")); return; }
   if (this.inCalc) { this.valLeft = left; this.pushList(this.str2toks("0")); return; }
   // (0, and said: \ifnum\value{enumi}>5 can't be decided here)
-  this.mark({ k: "own", kind: "command", name: "value" }); this.pushList(this.str2toks("0"));
+  this.noNumber();
 } });
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -315,9 +315,9 @@ export class Machine extends CoreMachine {
       const d = this.getS("m:" + c);
       if (Object.hasOwn(THE_ITEM, c) && d === this.getS("fmtbase:" + c)) return THE_ITEM[c];
       return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; }); }
-    t = t.replace(/\\(?:@(arabic|roman|Roman|alph|Alph)|number|the) *(?:\\c@([A-Za-z@]+) ?|\\value *\{([^{}]*)\})/g, (m, f, c, v) => "\\" + (f || "arabic") + "{" + (c ?? v) + "}");
+    t = t.replace(/\\(?:@(arabic|roman|Roman|alph|Alph|fnsymbol)|number|the) *(?:\\c@([A-Za-z@]+) ?|\\value *\{([^{}]*)\})/g, (m, f, c, v) => "\\" + (f || "arabic") + "{" + (c ?? v) + "}");
     // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
-    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (this.owned(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph|fnsymbol) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (this.owned(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     if (!t.includes("\\")) return t.replace(/[{}]/g, "").replace(/~/g, "\u00a0");
     return this.owned(name) ? "\u0001arabic:@" + name + "\u0002" : String(val(name));
   }
@@ -341,7 +341,7 @@ export class Machine extends CoreMachine {
   //  stands, where TeX would read an assignment to the counter. One the renderer counts, an item's, a figure's, whose
   //  value here is stale: left as it stands too, and so said)
   numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
-  scanInt() { return this.numeric(() => super.scanInt()); }
+  noNumber() { this.mark({ k: "own", kind: "command", name: "value" }); this.pushList(this.str2toks("0")); }
   mean(t) { const m = super.mean(t); return m === undefined && this.inNum && t === this.valTok ? VALUE : m; }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
@@ -901,7 +901,7 @@ export class Machine extends CoreMachine {
         const of = (o) => this.csTok("the" + this.toks2str(o).trim()), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
         const m = meaning("macro", { pre: [], delims: [], body: sh ? [of(sh)] : [...(w ? [of(w), mkChar(CAT.OTHER, 46)] : []), this.csTok("arabic"), B, ...this.str2toks(c), E], long: false, prot: false });
         this.setS("thm:" + c, 1, true); this.setS("m:" + n, m, true); this.setS("fmtbase:" + n, m, true);
-        if (w) this.mirror(this.toks2str(w).trim());
+        for (const o of [sh, w]) if (o) this.mirror(this.toks2str(o).trim());
       }
       this.emit(this.csTok("newtheorem"));
       if (star) this.emit(s);
@@ -911,7 +911,7 @@ export class Machine extends CoreMachine {
     P.prim("sb@numberwithin", function () { const f = this.readOptRaw(), c = this.readArgString().trim(); this.formatWithin(f, c, this.readArgString().trim()); });
     for (const nm of ["counterwithin", "counterwithout", "@addtoreset"]) P.prim(nm, function () {
       const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
-      const f = this.readOptRaw(), c = this.readArgString().trim(), p = this.readArgString().trim(), off = nm === "counterwithout";
+      const f = this.readOptRaw(), c = this.readCounterName(), p = this.readCounterName(), off = nm === "counterwithout";
       if (star || nm[0] === "@") this.resetWithin(c, p, off); else this.formatWithin(f, c, p, off);
     });
     P.prim("sb@setlist", function () {
@@ -1113,13 +1113,13 @@ export class Machine extends CoreMachine {
     //  there, with what it resets, a caption after \stepcounter{figure} the next one, and a \label then named by it)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readCounterName(); this.pushArg(name); f.call(this, t);
         if (this.counterReg(name) < 0 || RENDER_OWNED.has(name)) this.mark({ k: "rsc", name, step: true });
         else this.mark({ k: "rsc", name, num: this.theText(name, true), ...(this.counts(name) ? { step: true } : {}) });
       }); }
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readCounterName(); this.pushArg(name); f.call(this, t);
         if (this.counterReg(name) < 0 || this.counts(name)) this.mark({ k: "ctrstep", name });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
@@ -1127,7 +1127,7 @@ export class Machine extends CoreMachine {
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
-        const name = this.readArgString(), r = this.counterReg(name), add = nm === "addtocounter"; let raw = this.readArgRaw(), src = this.toks2str(raw).trim();
+        const name = this.readCounterName(), r = this.counterReg(name), add = nm === "addtocounter"; let raw = this.readArgRaw(), src = this.toks2str(raw).trim();
         // (a value that is one counter's, \value{c}, \the\value{c}, \arabic{c} or \thec. A theorem's counter and an
         //  item's are the renderer's: such a value is passed by its name (from), and so is one kept from it,
         //  \setcounter{old}{\value{thm}})
