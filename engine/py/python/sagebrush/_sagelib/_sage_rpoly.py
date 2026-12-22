@@ -6,6 +6,7 @@ field's.  The rules (parents, printing, the order of the arithmetic) are Sage's,
 probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -1269,10 +1270,10 @@ _REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement",)),
 _FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)
 
 
-def equals_number(coeffs, other):
+def equals_number(coeffs, other, op=_operator.eq):
     """Whether the polynomial over ZZ or QQ with these coefficients (an
     iterator, the constant term first) equals other, a number of another
-    parent; None where other isn't one. They compare in the polynomials over
+    parent (op _operator.ne: differs from it); None where other isn't one. They compare in the polynomials over
     other's parent, as in Sage: a constant as the number it is, over RR
     rounded to its precision; ZZ[t] by its residues with GF(p).
 
@@ -1291,20 +1292,14 @@ def equals_number(coeffs, other):
         return None
     sa = _sa()
     c = next(coeffs, 0)
+    ne = op is _operator.ne
     if finite:
         P = other.parent()
-        return bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)
+        return (bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)) != ne
     if any(a != 0 for a in coeffs):
-        return False
-    c = sa.Integer(c) if isinstance(c, int) else sa.QQ(c)
-    if t is float or t is complex:
-        P = sa.RDF if t is float else sa.CDF
-        other = P(other)
-    elif _known(t, _LIFT_NUMBERS):
-        P = other.parent()
-    else:
-        return bool(c == other)
-    return bool(P(c) == other)
+        return ne
+    # (a rational, not an integer: it rounds to other's field)
+    return bool(op(sa.QQ(c), other))
 
 
 def lift(p, other):

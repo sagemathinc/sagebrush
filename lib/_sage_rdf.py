@@ -1066,7 +1066,11 @@ class ComplexDoubleElement:
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
-        v = self._c(o)
+        try:
+            v = self._c(o)
+        except OverflowError:
+            # (a rational or an integer past the doubles is an infinity in CDF)
+            v = complex(float("inf") if o > 0 else float("-inf"))
         if v is None and type(o).__name__ in ("Polynomial", "MPolynomial", "PolynomialInexact"):
             return NotImplemented  # (a constant polynomial: it compares, CDF(1) == R(1))
         return v is not None and v == self._z

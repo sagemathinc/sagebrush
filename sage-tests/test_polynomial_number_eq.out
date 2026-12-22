@@ -23,3 +23,8 @@ Multivariate Polynomial Ring in t, u over Integer Ring
 [True, True, False, True, True, True, False, True]
 [True, True, False, True, True, True, True, False]
 True True 1 True
+['FTFT', 'FTFT', 'FTFT', 'FTFT', 'FTFT', 'TFTF', 'TFTF'] ['TFTF', 'TFTF', 'TFTF', 'TFTF', 'FFFF', 'FTFT', 'FTFT'] FTFT
+['FTFT', 'FTFT', 'FTFT', 'FTFT', 'FTFT', 'TFTF', 'TFTF'] ['TFTF', 'TFTF', 'TFTF', 'TFTF', 'FTFT', 'FTFT', 'FTFT'] FTFT
+['FTFT', 'FTFT', 'FTFT', 'FTFT', 'FTFT', 'TFTF', 'TFTF'] ['TFTF', 'TFTF', 'TFTF', 'TFTF', 'FFFF', 'FTFT', 'FTFT'] FTFT
+['FTFT', 'FTFT', 'TFTF', 'FTFT'] ['FFFF', 'TFTF', 'TFTF', 'TFTF', 'TFTF', 'FTFT', 'TFTF', 'TFTF', 'TFTF', 'TFTF']
+False 1

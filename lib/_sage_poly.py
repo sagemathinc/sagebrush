@@ -4,6 +4,7 @@ factorization (sagebrush.poly: the Rust engine's Zassenhaus factoring),
 printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
+import operator as _operator
 import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
@@ -1695,22 +1696,24 @@ class Polynomial:
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
     def __eq__(self, other):
+        return self._equal(other, _operator.eq)
+
+    def __ne__(self, other):
+        return self._equal(other, _operator.ne)
+
+    def _equal(self, other, op):
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
-            return False
+            return op is _operator.ne
         if o is None:
             import _sage_rpoly
             if self._ring._base is not ZZ and _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
                 return NotImplemented
-            r = _sage_rpoly.equals_number(iter(self._c), other)
+            r = _sage_rpoly.equals_number(iter(self._c), other, op)
             return NotImplemented if r is None else r
-        return self._c == o._c
-
-    def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
+        return op(self._c, o._c)
 
     def quo_rem(self, other):
         """(q, r) with self = q other + r, deg r < deg other over QQ; over ZZ

@@ -1838,9 +1838,7 @@ class MPolynomial:
             # (a real or complex number, or one of GF(p): over its parent)
             import _sage_rpoly
             if self._ring._base is _sa().ZZ or not _sage_rpoly._known(t, _sage_rpoly._FINITE):
-                zero = (0,)*self._ring._n
-                r = _sage_rpoly.equals_number(
-                    iter([self._d.get(zero, 0)] + [c for e, c in self._d.items() if e != zero]), o)
+                r = _sage_rpoly.equals_number(self._constant_first(), o)
                 if r is not None:
                     return r
         o2 = self._coerce(o)
@@ -1851,6 +1849,13 @@ class MPolynomial:
             if r is not None:
                 return r
         return self._d == o2._d
+
+    def _constant_first(self):
+        zero = (0,)*self._ring._n
+        yield self._d.get(zero, 0)
+        for e, c in self._d.items():
+            if e != zero:
+                yield c
 
     def __ne__(self, o):
         r = self.__eq__(o)

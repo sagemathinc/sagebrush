@@ -597,6 +597,12 @@ def _q_double(q):
         return float("inf") if q > 0 else float("-inf")
 
 
+def _past_doubles(q, a):
+    """Whether the double q nearest the rational a is not a's value in RR or
+    CC, whose exponents have no such bounds: an infinity, 0 or a subnormal."""
+    return q in (float("inf"), float("-inf")) or -2.0**-1022 < q < 2.0**-1022 and a != 0
+
+
 def _rational_cmp(name):
     # Rational's comparisons: exact with an integer or a rational; with a
     # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is
@@ -622,8 +628,14 @@ def _rational_cmp(name):
             return NotImplemented
         if issubclass(t, float) and (_real_kind(b) == "float"
                                      or t.__name__ in ("RealNumber", "_RealLiteral", "RealDoubleElement")):
-            return cmp(_q_double(a), b if t is float else float.__float__(b))
+            q = _q_double(a)
+            if t.__name__ in ("RealNumber", "_RealLiteral") and _past_doubles(q, a):
+                r = fop(a, b)
+                return not r if negate else r
+            return cmp(q, b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if t.__name__ == "ComplexNumber" and _past_doubles(_q_double(a), a):
+                return negate if negate or cmp is _operator.eq else NotImplemented
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
