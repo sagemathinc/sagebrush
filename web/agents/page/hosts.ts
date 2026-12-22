@@ -1,0 +1,143 @@
+// The Agents page's hosts (P1): pairing this browser with one of the person's hosts from the link the host shows in its
+// own terminal or panel, and the hosts this browser is paired with (web/workspace/hostlink). Chats on hosts come in a
+// later slice; until then the list is behind the "Agent hosts (preview)" switch (localStorage sb-hosts-preview = 1),
+// while a pairing link always works.
+//
+// - The link's fields are in its fragment (never sent to a server); they are taken out of the address bar as soon as
+//   this module runs, before anything else can read or report the URL.
+// - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
+//   terminal or panel, never from a message.
+import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
+import { pageRelays, readPairing, scrubbed, type Pairing } from "../../workspace/hostlink/pair-url";
+import { esc, toast } from "./dom";
+import { hooks } from "./hooks";
+
+declare const __SB_RELAYS__: string[] | undefined;
+declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
+/** The relays this page may use: the origins this site's build names (the same exact origins as its policy's
+ *  connect-src), and this page's own origin on the hosts the build names for that (DEV's: the site serves the hosted
+ *  relay under /relay, and 'self' already admits it). */
+export const RELAYS: readonly string[] = pageRelays(typeof __SB_RELAYS__ === "undefined" ? [] : __SB_RELAYS__,
+  typeof __SB_RELAY_SELF_HOSTS__ === "undefined" ? [] : __SB_RELAY_SELF_HOSTS__, typeof location === "undefined" ? undefined : location);
+/** The relay's admission: the account's sign-in token for it, when the site has one. TODO: nothing sets it yet, so a
+ *  relay admits this page only by its session, on the relay's own origin (web/cloud/hostrelay/README.md, "Known gap"). */
+export const hostLinkAuth: { token?: () => Promise<string | undefined> } = {};
+
+const WARNING = "Only use a pairing link from your host's own terminal or panel. Never use one that someone sent you in a message, an email or a chat: whoever made that link would get your browser instead of you getting theirs.";
+
+// (the link, read and taken out of the address bar at once)
+const found = typeof location === "undefined" ? { none: true as const } : readPairing(location.href);
+if (typeof location !== "undefined" && !("none" in found)) {
+  try { history.replaceState(history.state, "", scrubbed(location.href)); } catch { /* (the code is single use and short-lived either way) */ }
+}
+
+function dialog(): HTMLDialogElement {
+  const d = document.createElement("dialog");
+  d.className = "arts-dlg sb-hosts-dlg";
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  return d;
+}
+
+function hostsList(d: HTMLDialogElement) {
+  const list = hostRecords();
+  const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
+  if (!box) return;
+  box.innerHTML = list.length
+    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><button type="button" class="sb-forget">Forget</button></div>`).join("")
+    : `<p class="muted">This browser isn't paired with any host yet.</p>`;
+  for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-forget")) {
+    b.onclick = async () => {
+      const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
+      const h = list.find((x) => x.id === id) as HostRecord;
+      b.disabled = true; b.textContent = "Forgetting…";
+      const r = await forgetHost(h, { relays: RELAYS, token: hostLinkAuth.token });
+      hostsList(d);
+      toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. It couldn't be reached, so remove this browser on the host too.`, 4000);
+    };
+  }
+}
+
+/** The hosts this browser is paired with, each with Forget. */
+export function openHostsDialog() {
+  const d = dialog();
+  d.innerHTML = `<h3>Your hosts</h3><div class="arts-list sb-hosts-list"></div><p class="muted small">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class="row"><button type="button" class="sb-close">Close</button></div>`;
+  (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
+  hostsList(d);
+  d.showModal();
+}
+
+function askToPair(p: Pairing) {
+  const d = dialog();
+  const via = p.relay ? `through the relay ${p.relay}` : `on this computer (port ${p.port})`;
+  d.innerHTML = `<h3>Pair this browser with a host?</h3>
+    <p>The link names a host reached ${esc(via)}.</p>
+    <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>
+    <p class="muted small">Once paired, the host knows this browser by a key that stays in this browser and can't be copied out of it.</p>
+    <p class="sb-hosts-msg" role="status"></p>
+    <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
+  const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
+  const no = d.querySelector(".sb-no") as HTMLButtonElement;
+  no.onclick = () => d.close();
+  const yes = d.querySelector(".sb-yes") as HTMLButtonElement;
+  // (while pairing, the dialog can't be dismissed: once the host has the code the pairing is under way, and Cancel
+  //  would only hide it)
+  let busy = false;
+  d.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });
+  yes.onclick = async () => {
+    busy = true; yes.disabled = true; no.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
+    let r: Awaited<ReturnType<typeof pairFromLink>>;
+    try { r = await pairFromLink(p, { relays: RELAYS, token: hostLinkAuth.token, name: browserName() }); }
+    catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
+    finally { busy = false; no.disabled = false; }
+    if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
+    d.close();
+    toast(`Paired with ${r.record.name}. The host's log shows this browser as ${r.fingerprint}.`, 5000);
+  };
+  d.showModal();
+}
+
+function refused(message: string) {
+  const d = dialog();
+  d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class="muted small">${esc(WARNING)}</p><div class="row"><button type="button" class="sb-close">Close</button></div>`;
+  (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
+  d.showModal();
+}
+
+/** A name the host lists this browser by (the person can tell their browsers apart in the host's device list). */
+function browserName(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${b} on ${os}` : b;
+}
+
+const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
+
+// (the header's Hosts button, behind the preview switch; once)
+hooks.headerRender.push(() => {
+  if (!preview() || document.getElementById("sb-hosts-btn")) return;
+  const at = document.querySelector(".top .top-actions") as HTMLElement | null;
+  if (!at) return;
+  const b = document.createElement("button");
+  b.id = "sb-hosts-btn"; b.type = "button"; b.className = "ghost"; b.textContent = "Hosts";
+  b.title = "The hosts this browser is paired with";
+  b.onclick = openHostsDialog;
+  at.append(b);
+});
+
+// (the link this page was opened with, once the page is up)
+const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };
+if (typeof document !== "undefined" && !("none" in found)) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => show(found), { once: true }); else queueMicrotask(() => show(found));
+}
+// (a pairing link opened in a tab already on this page changes only the fragment: no load, so it's read here, taken
+//  out of the address bar at once the same way, and asked about)
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", () => {
+    const f = readPairing(location.href);
+    if ("none" in f) return;
+    try { history.replaceState(history.state, "", scrubbed(location.href)); } catch {}
+    show(f);
+  });
+}
