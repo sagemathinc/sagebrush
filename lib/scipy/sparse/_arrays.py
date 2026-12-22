@@ -1084,53 +1084,90 @@ class _Sparse:
         return axis % self.ndim if self.ndim == 2 else None
 
     def _reduce_result(self, a, axis, out):
-        if out is not None:
-            _unsupported("sparse reduction out")
         if self._matrix and axis is not None:
-            return matrix(a.reshape((1, -1) if axis == 0 else (-1, 1)))
-        return a
+            a = a.reshape((1, -1) if axis == 0 else (-1, 1))
+        if out is not None:
+            return self._deliver(a, out)
+        return matrix(a) if self._matrix and axis is not None else a
 
     def count_nonzero(self, axis=None):
-        axis = self._axis(axis)
-        if self.format in ("csr", "coo", "csc"):
-            self.sum_duplicates()
-        if axis is None:
-            return np.int64(sum(1 for i, j, v in self._entries() if v != 0))
-        if self.format == "dia":
+        if self.format == "dia" and axis is not None:
             raise NotImplementedError("count_nonzero over an axis is not implemented for DIA format")
+        if axis is None:
+            if isinstance(self, _Numeric):
+                return np.int64(np.count_nonzero(self._dedupe().data))
+            if self.format == "dia":
+                return np.int64(sum(1 for i, j, v in self._entries()))
+            count = sum(1 for i, j, v in self._entries() if v != 0)
+            return np.int64(count) if self.nnz or self.format == "lil" and self.shape[0] else count
+        if self.format in ("dok", "bsr"):
+            return (self.tocoo() if self.format == "dok" else self.tocsr()).count_nonzero(axis=axis)
+        return self._counts(axis, True)
+
+    def _counts(self, axis, nonzero):
+        """Stored (or nonzero) entries along an axis."""
+        if axis < 0:
+            axis += self.ndim
+        if not 0 <= axis < self.ndim:
+            raise ValueError("axis out of bounds")
+        if self.ndim == 1 and self.format == "csr":
+            return np.count_nonzero(self._dedupe().data) if nonzero else self.nnz
+        size = self.shape[1 - axis]
+        rows, cols, data = (self._dedupe() if nonzero else self)._triples()
+        index = rows if axis else cols
+        if nonzero:
+            index = index[data != 0]
+        counts = np.bincount(index, minlength=size)
         major = (self.format == "csr" and axis == 1) or (self.format == "csc" and axis == 0)
-        counts = np.zeros(self.shape[1 - axis], dtype=self._index if major else np.int64)
-        for i, j, v in self._entries():
-            if v != 0:
-                counts[i if axis else j] += 1
-        return counts
+        return counts.astype(self._index) if major and (not nonzero or data.all()) else counts
 
     def sum(self, axis=None, dtype=None, out=None):
+        # Within a compressed row or column repeated entries are cast before they are added, otherwise after.
+        within = self.ndim == 2 and (self.format == "csr" and axis in (1, -1) or self.format == "csc" and axis in (0, -2))
         axis = self._axis(axis)
+        if dtype is not None:
+            total = (self if within else self._dedupe()).astype(dtype, copy=False).sum(axis=axis, out=out)
+            return total if out is not None else total.astype(dtype)
+        dtype = np.zeros(1, dtype=self.dtype).sum().dtype
         if axis is None:
             if self.format == "dia":
-                rows = self.sum(axis=1, dtype=dtype)
-                values = rows.A if self._matrix else rows
-                return self._reduce_result(values.sum(dtype=dtype), axis, out)
-            if self.format in ("coo", "csr", "csc"):
-                # Coalesce in the storage dtype before promoting the sum.
-                self.sum_duplicates()
-            data = self.data if self.format in ("coo", "csr", "csc") else np.array(
-                [v for i, j, v in self._entries()], dtype=self.dtype)
-            return self._reduce_result(data.sum(dtype=dtype), axis, out)
-        if dtype is None:
-            dtype = np.zeros(1, dtype=self.dtype).sum().dtype
+                rows = self.sum(axis=1)
+                return (rows.A if self._matrix else rows).sum(out=out)
+            if not self.nnz:
+                return np.zeros(1, dtype=dtype).sum(out=out)
+            # Coalesce in the storage dtype before promoting the sum.
+            return self._dedupe()._triples()[2].sum(out=out)
+        rows, cols, data = self._triples()
         values = np.zeros(self.shape[1 - axis], dtype=dtype)
-        for i, j, v in self._entries():
-            values[i if axis else j] += v
+        np.add.at(values, rows if axis else cols, data.astype(dtype))
         return self._reduce_result(values, axis, out)
 
     def mean(self, axis=None, dtype=None, out=None):
         axis = self._axis(axis)
         n = self.shape[axis] if axis is not None else self.shape[-1] * (self.shape[0] if self.ndim == 2 else 1)
-        if dtype is None:
-            dtype = float if self.dtype.kind in "biu" else self.dtype
-        return (self.astype(dtype) * (1.0 / n)).sum(axis=axis, dtype=dtype, out=out)
+        within = np.dtype(float) if self.dtype.kind in "biu" else self.dtype
+        if dtype is not None and np.dtype(dtype).kind in "fc":
+            # SciPy rounds to the array's own precision before a wider dtype.
+            within = np.result_type(within, dtype)
+        a = self.astype(within, copy=False)
+        if self.dtype.kind in "biu" and n:
+            # The sum of integers is exact below 2**53, so one division rounds correctly. SciPy scales
+            # every element by 1/n first.
+            result = a.sum(axis=axis)
+            if out is None:
+                result = matrix(result.A / n) if isinstance(result, matrix) else result / n
+            else:
+                values = result.A if isinstance(result, matrix) else result
+                result = self._deliver(np.asarray(values / n), out)
+        else:
+            result = a._scale(1.0 / n).sum(axis=axis, out=out)
+        return result if dtype is None or out is not None else result.astype(dtype)
+
+    def _deliver(self, values, out):
+        if out.shape != values.shape:
+            raise ValueError("out dimensions do not match shape")
+        out[...] = values
+        return out
 
     def _scale(self, factor):
         factor = _operand(factor)
@@ -1828,6 +1865,8 @@ class _Numeric(_Data):
         return self._sorted(True)
 
     def _extreme(self, op, axis, out, explicit, arg):
+        if out is not None:
+            raise ValueError("Sparse %s does not support an 'out' parameter." % ("arg" + op if arg else "min/max"))
         axis = self._axis(axis)
         width = self.shape[-1]
         n = self.shape[axis] if axis is not None else width * (self.shape[0] if self.ndim == 2 else 1)
@@ -1858,21 +1897,21 @@ class _Numeric(_Data):
                 if explicit and axis is None:
                     if not positions:
                         raise ValueError("Cannot apply arg%s to zero matrix when explicit=True." % op)
-                    return self._reduce_result(getattr(a, "arg" + op)(), axis, out)
+                    return getattr(a, "arg" + op)()
                 if missing is not None and np.isnan(a).any():
                     v = missing
                 else:
                     v = positions[int(getattr(a, "arg" + op)())] if positions else 0
             else:
-                v = getattr(a, op)() if positions else self.dtype.type(0)
+                v = _reducers[op](a) if positions else self.dtype.type(0)
             if axis is None:
-                return self._reduce_result(v, axis, out)
+                return v
             if arg:
                 result[key] = v
             elif v != 0:
                 entries.append((key, 0, v) if axis and self._matrix else (0, key, v))
         if arg:
-            return self._reduce_result(result, axis, out)
+            return self._reduce_result(result, axis, None)
         shape = (self.shape[1 - axis],)
         if self._matrix:
             shape = shape + (1,) if axis else (1,) + shape
@@ -1883,6 +1922,12 @@ class _Numeric(_Data):
 
     def min(self, axis=None, out=None, *, explicit=False):
         return self._extreme("min", axis, out, explicit, False)
+
+    def nanmax(self, axis=None, out=None, *, explicit=False):
+        return self._extreme("nanmax", axis, out, explicit, False)
+
+    def nanmin(self, axis=None, out=None, *, explicit=False):
+        return self._extreme("nanmin", axis, out, explicit, False)
 
     def argmax(self, axis=None, out=None, *, explicit=False):
         return self._extreme("max", axis, out, explicit, True)
@@ -2030,8 +2075,9 @@ class spmatrix:
         axis = self._axis(axis)
         if axis is None:
             return self.nnz
-        if self.format == "dia":
-            _unsupported("DIA getnnz(axis)")
+        if self.format in ("dia", "bsr", "dok"):
+            raise NotImplementedError("_getnnz over an axis is not implemented for %s format" % self.format.upper()
+                                      + ("." if self.format == "dok" else ""))
         major = (self.format == "csr" and axis == 1) or (self.format == "csc" and axis == 0)
         counts = np.zeros(self.shape[1 - axis], dtype=self._index if major else np.int64)
         for i, j, v in self._entries():
