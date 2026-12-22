@@ -426,10 +426,14 @@ def dollar_assign(sess, call, args):
                 return x
             at = old.index(name)
             kept = list(old[:at]) + list(old[at + 1:])
-            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
+            return _grouped_again(x, name, RList(x.data[:at] + x.data[at + 1:],
+                                                 dict(x.attrs, names=RVector("character", kept))))
     if not _column_ok(value):
         raise NotSupported("$<- with this kind of value")
     n, k = nrow_of(x), len(value.data)
+    if k not in (1, n) and "tbl_df" in x.attrs["class"].data:
+        # (a tibble recycles one value only, and its error for another length isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value of another length than 1 or its rows")
     # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
     if k != n and (k == 0 or n == 0 or n % k):
         from .values import Lang, sym
@@ -451,7 +455,17 @@ def dollar_assign(sess, call, args):
         else:
             cols.append(col)
             names.append(name)
-        return RList(cols, dict(x.attrs, names=RVector("character", names)))
+        return _grouped_again(x, name, RList(cols, dict(x.attrs, names=RVector("character", names))))
+
+
+def _grouped_again(x, name, out):
+    """out, x with column `name` replaced or removed: a grouped tibble whose grouping variable it is grouped again by
+    those still columns, as dplyr 1.2.1 does (its groups kept, summarise() would answer for the old values)."""
+    if "groups" not in x.attrs:
+        return out
+    from .dplyr.groups import group_vars_of, regroup
+    by = group_vars_of(x)
+    return regroup(out, [g for g in by if g in out.attrs["names"].data]) if name in by else out
 
 
 def _subset2_error(message):

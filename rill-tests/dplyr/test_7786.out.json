@@ -1,0 +1,547 @@
+{
+ "cases": [
+  {
+   "id": "x-1-2-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n"
+  },
+  {
+   "id": "group-vars-x-1-2-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\"\n"
+  },
+  {
+   "id": "x-1-2-v-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 1\n      v\n  <int>\n1     1\n2     2\n"
+  },
+  {
+   "id": "x-g-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n# Groups:   g [2]\n      g\n  <dbl>\n1     1\n2     2\n3     1\n4     2\n"
+  },
+  {
+   "id": "x-v-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n      v\n  <int>\n1     1\n2     2\n3     3\n4     4\n"
+  },
+  {
+   "id": "x-c-v-h-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n      v h    \n  <int> <chr>\n1     1 a    \n2     2 b    \n3     3 b    \n4     4 b    \n"
+  },
+  {
+   "id": "x-c-true-false-true-true-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     1 b         3\n3     2 b         4\n"
+  },
+  {
+   "id": "x-0-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 3\n# Groups:   g [0]\n# ℹ 3 variables: g <dbl>, h <chr>, v <int>\n"
+  },
+  {
+   "id": "x-1-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         2\n2     1 b         3\n3     2 b         4\n"
+  },
+  {
+   "id": "x-1-drop-true-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n"
+  },
+  {
+   "id": "x-1-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n# Groups:   g [2]\n      g\n  <dbl>\n1     1\n2     2\n3     1\n4     2\n"
+  },
+  {
+   "id": "x-1-drop-true-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2\n"
+  },
+  {
+   "id": "x-2-drop-true-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"b\" \"b\"\n"
+  },
+  {
+   "id": "x-1-2-1-2-drop-true-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g h    \n  <dbl> <chr>\n1     1 a    \n2     2 b    \n"
+  },
+  {
+   "id": "x-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "x-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "x-c-4-1-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         4\n2     1 a         1\n"
+  },
+  {
+   "id": "x-3-2-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n      v h    \n  <int> <chr>\n1     1 a    \n2     2 b    \n3     3 b    \n4     4 b    \n"
+  },
+  {
+   "id": "x-x-v-1-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         2\n2     1 b         3\n3     2 b         4\n"
+  },
+  {
+   "id": "x-g-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2\n"
+  },
+  {
+   "id": "x-1-2-summarise-s-sum-v-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g     s\n  <dbl> <int>\n1     1     1\n2     2     2\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-c-1-1-1-1-y-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [1]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     1 b         2\n3     1 b         3\n4     1 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-c-1-1-1-1-group-vars-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\"\n# A tibble: 1 × 2\n      g     s\n  <dbl> <int>\n1     1    10\n"
+  },
+  {
+   "id": "y-set-x-y-v-set-0-y-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <dbl>\n1     1 a         0\n2     2 b         0\n3     1 b         0\n4     2 b         0\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-null-y-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n3 b         3\n4 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-null-group-vars-y-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "y-set-x-y-new-set-1-4-y-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 4\n# Groups:   g [2]\n      g h         v   new\n  <dbl> <chr> <int> <int>\n1     1 a         1     1\n2     2 b         2     2\n3     1 b         3     3\n4     2 b         4     4\n"
+  },
+  {
+   "id": "y-set-x-names-y-set-c-g-h-v-y-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   G [2]\n      G H         V\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-names-y-set-c-g-h-v-group-va-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"G\"\n"
+  },
+  {
+   "id": "y-set-x-names-y-3-set-w-y-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         w\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-names-y-1-set-k-group-vars-y-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\"\n"
+  },
+  {
+   "id": "y-set-x-rownames-y-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n"
+  },
+  {
+   "id": "y-set-x-transform-y-v-1-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h v\n1 1 a 1\n2 2 b 1\n3 1 b 1\n4 2 b 1\n"
+  },
+  {
+   "id": "y-set-x-class-y-1-2-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"grouped_df\" \"tbl_df\"     \"tbl\"        \"data.frame\"\n"
+  },
+  {
+   "id": "y-set-x-y-order-y-v-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         4\n2     1 b         3\n3     2 b         2\n4     1 a         1\n"
+  },
+  {
+   "id": "y-set-x-y-h-set-c-a-a-b-b-y-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 a         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-factor-c-u-v-u-v-y-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n  g     h         v\n  <fct> <chr> <int>\n1 u     a         1\n2 v     b         2\n3 u     b         3\n4 v     b         4\n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-2-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-g-set-1-z-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     1 b         2\n3     1 b         3\n4     1 b         4\n"
+  },
+  {
+   "id": "z-set-ungroup-x-names-z-1-set-k-z-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n      k h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-1-2-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g, h [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-h-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n# Groups:   h [2]\n  h    \n  <chr>\n1 a    \n2 b    \n3 b    \n4 b    \n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-c-h-v-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   h [2]\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n3 b         3\n4 b         4\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-g-set-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   h [2]\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n3 b         3\n4 b         4\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-3-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n      v\n  <int>\n1     1\n2     2\n3     3\n4     4\n"
+  },
+  {
+   "id": "x-c-3-1-g-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 1\n# Groups:   g [1]\n      g\n  <dbl>\n1     1\n2     1\n"
+  },
+  {
+   "id": "x-v-2-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "x-2-2-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 1\n  h    \n  <chr>\n1 b    \n"
+  },
+  {
+   "id": "x-2-2-drop-true-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "x-2-1-drop-true-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "x-v-drop-true-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  },
+  {
+   "id": "x-1-drop-false-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n# Groups:   g [1]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n"
+  },
+  {
+   "id": "x-1-3-c-v-g-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 2\n# Groups:   g [2]\n      v     g\n  <int> <dbl>\n1     1     1\n2     2     2\n3     3     1\n"
+  },
+  {
+   "id": "x-c-v-h-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n      v h    \n  <int> <chr>\n1     1 a    \n2     2 b    \n3     3 b    \n4     4 b    \n"
+  },
+  {
+   "id": "x-1-3-h-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 1\n  h    \n  <chr>\n1 a    \n2 b    \n3 b    \n"
+  },
+  {
+   "id": "x-c-v-g-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   g [2]\n      v     g\n  <int> <dbl>\n1     1     1\n2     2     2\n3     3     1\n4     4     2\n"
+  },
+  {
+   "id": "y-set-x-1-2-y-v-set-0-y-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <dbl>\n1     1 a         0\n2     2 b         0\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-c-p-q-p-p-summarise-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         n\n  <chr> <int>\n1 p         3\n2 q         1\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-1-group-vars-y-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\"\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-c-1-1-1-1-y-g-set-nu-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n3 b         3\n4 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-h-set-null-y-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   g [2]\n      g     v\n  <dbl> <int>\n1     1     1\n2     2     2\n3     1     3\n4     2     4\n"
+  },
+  {
+   "id": "y-set-x-y-v-set-null-y-h-set-null-y-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 1\n# Groups:   g [2]\n      g\n  <dbl>\n1     1\n2     2\n3     1\n4     2\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-c-na-1-na-1-y-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1    NA a         1\n2     1 b         2\n3    NA b         3\n4     1 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-factor-c-u-v-u-v-lev-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         n\n  <fct> <int>\n1 v         2\n2 u         2\n"
+  },
+  {
+   "id": "y-set-x-y-rows-set-1-group-vars-y-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\"\n"
+  },
+  {
+   "id": "y-set-x-y-zz-set-null-y-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-h-set-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g, h [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 b         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-h-set-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"tbl_df\"     \"tbl\"        \"data.frame\"\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-c-h-g-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 2\n# Groups:   g, h [3]\n  h         g\n  <chr> <dbl>\n1 a         1\n2 b         2\n3 b         1\n4 b         2\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-w-h-b-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n      g h         s\n  <dbl> <chr> <int>\n1     1 b         3\n2     2 b         6\n"
+  },
+  {
+   "id": "w-set-group-by-x-h-add-true-w-w-h-b-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g, h [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         2\n2     1 b         3\n3     2 b         4\n"
+  },
+  {
+   "id": "filter-x-2-4-v-max-v-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 b         3\n2     2 b         4\n"
+  },
+  {
+   "id": "mutate-x-2-4-m-mean-v-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 4\n# Groups:   g [2]\n      g h         v     m\n  <dbl> <chr> <int> <dbl>\n1     2 b         2     3\n2     1 b         3     3\n3     2 b         4     3\n"
+  },
+  {
+   "id": "x-filter-v-1-1-2-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     2 b         2\n2     1 b         3\n"
+  },
+  {
+   "id": "y-set-x-names-y-1-set-v2-y-1-2-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   v2 [2]\n     v2 h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n"
+  },
+  {
+   "id": "nrow-x-0-group-vars-x-0-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] \"g\"\n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-drop-true-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-2-1-2-drop-true-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g h    \n  <dbl> <chr>\n1     1 a    \n2     2 b    \n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-2-1-drop-true-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-1-2-drop-true-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 2\n      g h    \n  <dbl> <chr>\n1     1 a    \n"
+  },
+  {
+   "id": "z-set-ungroup-x-z-1-2-drop-true-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "transform-x-g-1-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h v\n1 1 a 1\n2 1 b 2\n3 1 b 3\n4 1 b 4\n"
+  },
+  {
+   "id": "summarise-transform-x-g-1-n-n-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n\n1 4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-1-count-y-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 2\n# Groups:   g [1]\n      g     n\n  <dbl> <int>\n1     1     4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-rev-y-g-mutate-y-m-s-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 4\n# Groups:   g [2]\n      g h         v     m\n  <dbl> <chr> <int> <int>\n1     2 a         1     4\n2     1 b         2     6\n3     2 b         3     4\n4     1 b         4     6\n"
+  },
+  {
+   "id": "f-set-function-d-d-g-set-1-d-f-x-x-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [1]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     1 b         2\n3     1 b         3\n4     1 b         4\n# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-y-g-set-1-x-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-names-y-1-set-q-x-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-x-g-set-1-group-vars-y-y-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\"\n# A tibble: 4 × 3\n# Groups:   g [2]\n      g h         v\n  <dbl> <chr> <int>\n1     1 a         1\n2     2 b         2\n3     1 b         3\n4     2 b         4\n"
+  },
+  {
+   "id": "y-set-x-1-2-y-g-set-null-summarise-y-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 1\n      s\n  <int>\n1     3\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7786.R",
+ "format": "rill-out",
+ "v": 1
+}
