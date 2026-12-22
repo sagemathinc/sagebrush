@@ -6,6 +6,14 @@
 import json
 from _cases import case
 
+
+def each(cid, names):
+    """A list, one name per line, so that two branches that each add one can merge."""
+    case(cid, lambda: len(names()) > 0)
+    for name in names():
+        print("  " + name)
+
+
 known = json.load(open("../known.json"))
 div = known["divergences"]
 
@@ -24,7 +32,9 @@ case("no-test-exempted", lambda: known["tests"])
 case("entry-fields", lambda: [d.get("case") for d in div if sorted(d) != ["case", "message", "reason"]])
 case("entry-text", lambda: [d["case"] for d in div if not all(isinstance(d[k], str) and d[k].strip() for k in d)])
 case("unique", lambda: len(div) == len({d["case"] for d in div}))
-case("count", lambda: (len(div), len(raised)))
+# (a floor, not the totals, which every new refusal changed: it shows that both lists were read. The next three compare
+# them, case by case)
+case("count-at-least-300", lambda: len(div) >= 300 and len(raised) >= 300)
 case("missing", lambda: sorted(set(raised) - {d["case"] for d in div}))
 case("extra", lambda: sorted({d["case"] for d in div} - set(raised)))
 case("message", lambda: [d["case"] for d in div if raised.get(d["case"], d["message"]) != d["message"]])
@@ -34,7 +44,7 @@ vdiv = known["value_divergences"]
 case("value-entry-fields", lambda: [d.get("case") for d in vdiv if sorted(d) != ["case", "reason", "where"]])
 case("value-entry-text", lambda: [d["case"] for d in vdiv if not all(isinstance(d[k], str) and d[k].strip() for k in d)])
 case("value-unique", lambda: len(vdiv) == len({d["case"] for d in vdiv}) and not ({d["case"] for d in vdiv} & {d["case"] for d in div}))
-case("value-cases", lambda: [d["case"] for d in vdiv])
+each("value-cases", lambda: [d["case"] for d in vdiv])
 # (each one pinned by a case of test_groupby_blocks.py, test_corr_divergences.py, test_value_counts_divergences.py or
 # test_concat_divergences.py, whose .out are Sagebrush's: a change in the values shows there)
 pinned = [l[3:] for t in ["test_groupby_blocks.out", "test_corr_divergences.out", "test_value_counts_divergences.out",
@@ -51,7 +61,7 @@ import os
 only = [l.strip() for l in open("sagebrush-only.txt") if l.strip() and not l.startswith("#")]
 tests = sorted(f for f in os.listdir(".") if f.startswith("test_") and f.endswith(".py"))
 oracle = sorted(f[:-4] + ".py" for f in os.listdir("oracle") if f.endswith(".txt"))
-case("sagebrush-only", lambda: sorted(only))
+each("sagebrush-only", lambda: sorted(only))
 case("sagebrush-only-unknown", lambda: sorted(set(only) - set(tests)))
 case("oracle-and-sagebrush-only", lambda: sorted(set(only) & set(oracle)))
 case("neither", lambda: sorted(set(tests) - set(only) - set(oracle)))
