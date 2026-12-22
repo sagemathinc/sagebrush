@@ -575,7 +575,15 @@ class _AlgebraicField(_ParentMethods):
 
             sage: AA['s,t'].gens(), QQbar['u,v'].gens()
             ((s, t), (u, v))
+
+        A list of names gives a power series ring::
+
+            sage: AA[['t']], QQbar[['t']].gen()^2
+            (Power Series Ring in t over Algebraic Real Field, t^2)
         """
+        if isinstance(names, list):
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
         return _sage_poly.PolynomialRing(self, names)
 

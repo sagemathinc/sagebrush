@@ -212,7 +212,15 @@ class Vector(list):
             return None
         return _sa().vector(F, list(self))
 
+    def _series_multiple(self, s, left):
+        # (a power or Laurent series times each entry: a vector over their common series ring)
+        r = [s * a if left else a * s for a in self]
+        R = r[0].parent() if r else s.parent()
+        return SeriesVector(R, r)
+
     def __mul__(self, other):
+        if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
+            return self._series_multiple(other, False)
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
@@ -241,6 +249,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
+        if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
+            return self._series_multiple(other, True)
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
@@ -5515,6 +5525,10 @@ def _cc_or_none(o):
         # (a coarser field's number: the operation is in that field, its own
         # reflected one, as Sage's coercion: CC(1) + ComplexField(20)(1))
         return None
+    if type(o).__name__ == "RealIntervalElement":
+        # (no coercion between CC and an interval field, as Sage: complex() of an
+        # interval is its midpoint, which loses the enclosure)
+        return None
     try:
         return _cc(o)
     except (TypeError, ValueError):
@@ -6152,7 +6166,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarser_real(o, lambda x, y: x + y)
         return _cc_sum(complex(self) + c, complex(self), c, "+")
 
     __radd__ = __add__
@@ -6162,7 +6176,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarser_real(o, lambda x, y: x - y)
         return _cc_sum(complex(self) - c, complex(self), c, "-")
 
     def __rsub__(self, o):
@@ -6170,8 +6184,12 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarser_real(o, lambda x, y: y - x)
         return _cc_sum(c - complex(self), c, complex(self), "-")
+
+    def _coarser_real(self, o, op):
+        # (an element of RealField(p), p < 53: the sum is in ComplexField(p), as the product)
+        return self._mp_op(o, op) if type(o).__name__ == "RealNumberMP" else NotImplemented
 
     def _as_mp(self):
         from _sage_real import _complex_mp_field

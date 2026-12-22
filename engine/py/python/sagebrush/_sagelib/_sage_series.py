@@ -526,6 +526,43 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+def _is_container(o):
+    """Whether o is a vector, a matrix, a list, a tuple, a dict or a string: R([1, 2]) converts one,
+    but no arithmetic or comparison takes it for a series; a vector or matrix multiplies each of its
+    entries itself."""
+    return isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("FFVector", "Matrix", "FFMatrix", "PadicMatrix")
+
+
+def _no_operand(o, B):
+    """Whether o takes no part in arithmetic with a series over B: a container, or a symbolic expression
+    unless B holds SR (R(x) reads the symbol x as a polynomial, so t*x was t^2; Sage has no coercion
+    between R and SR)."""
+    if _is_container(o):
+        return True
+    if type(o).__name__ != "Expression":
+        return False
+    while _poly_base(B):
+        B = B.base_ring()
+    return type(B).__name__ != "_SymbolicRing"
+
+
+def _finite_scalar_ring(o, name=None):
+    """The parent of o when o is an element of Z/nZ or of a finite field, else None.  Given the series
+    variable, the ring of coefficients of a series, or a polynomial in it, over such a ring too."""
+    if type(o).__name__.startswith("IntegerMod_") or type(o).__name__ in ("IntegerMod", "FiniteFieldElement"):
+        return o.parent()
+    if name is not None:
+        if isinstance(o, Series):
+            B = o._R._base
+        elif type(o).__name__ == "Polynomial_ff" and o.parent().variable_name() == name:
+            B = o.parent().base_ring()
+        else:
+            return None
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B
+    return None
+
+
 def _names(R):
     """A ring's variable names as a tuple."""
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
@@ -1340,6 +1377,8 @@ class Series:
 
     # ---- arithmetic
     def _coerce(self, o):
+        if _no_operand(o, self._R._base):
+            return None
         if isinstance(o, Series):
             if o._R is self._R:
                 return o
@@ -1394,6 +1433,14 @@ class Series:
         pushout.  ZZ: the fraction field when o needs it (ZZ[[z]] meets 1/2
         or a series over QQ in QQ[[z]]).  Otherwise the base."""
         B = self._R._base
+        if _no_operand(o, B):
+            return B
+        S = _finite_scalar_ring(o, self._R._name)
+        if S is not None and S is not B and not _poly_base(B):
+            # a residue: the coefficients reduce to its ring where they coerce into it (ZZ[[t]] with
+            # GF(5)(3) is over GF(5), Zmod(6)[[t]] with GF(3)(2) over GF(3)); QQ with GF(p) too, for a
+            # product or quotient only (Sage's action)
+            return self._residue_base(S, op, scalar=not isinstance(o, Series) and not _poly_elt(o))
         if _is_padic(B):
             if isinstance(o, Series):
                 P = o._R._base
@@ -1431,6 +1478,27 @@ class Series:
         except (TypeError, ValueError, ArithmeticError):
             return B
         return F
+
+    def _residue_base(self, S, op, scalar=True):
+        """The ring where the base and the finite ring S meet, or Sage's TypeError."""
+        B, sa = self._R._base, _sa()
+        if B is sa.ZZ:
+            return S
+        if B is sa.QQ:
+            if scalar and op in ("*", "/") and S.is_field():
+                return S
+        elif _finite_scalar_ring(B(0)) is not None:
+            if B.has_coerce_map_from(S):
+                return B
+            if S.has_coerce_map_from(B):
+                return S
+            try:
+                return (B(0) + S(0)).parent()  # (their common field, or Z/gcd(m, n))
+            except TypeError:
+                pass
+        elif type(B).__name__ != "_SymbolicRing" and B.characteristic() != 0:
+            return B  # (a fraction field over GF(p), ...: its own conversion decides)
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op or "+").lstrip("r"), self._R, S))
 
     def _poly_target(self, o, op=None):
         """The base of self's parent with o when the base B is a polynomial ring k[V], as Sage
@@ -1561,7 +1629,8 @@ class Series:
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
-        series = isinstance(o, Series)
+        # (a polynomial in the series variable is a series: 0 of ZZ['t'] is the exact zero)
+        series = isinstance(o, Series) or (not _no_operand(o, self._R._base) and self._R._var_poly(o))
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1601,7 +1670,14 @@ class Series:
 
     def __truediv__(self, o):
         self._check_var(o, "/")
+        if _no_operand(o, self._R._base):
+            return NotImplemented
         B = self._R._base
+        S = _finite_scalar_ring(o, self._R._name)
+        if S is not None and S is not B and not _poly_base(B):
+            T = self._residue_base(S, "/", scalar=not isinstance(o, Series) and not _poly_elt(o))
+            if T is not B:
+                return self._over(T).__truediv__(o)
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
         if scalar and _inexact_parent(o) is not None:
@@ -1946,6 +2022,18 @@ class Series:
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
         """
+        if isinstance(o, Series) and o._R._name != self._R._name:
+            return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
+        S = _finite_scalar_ring(o, self._R._name)
+        if S is not None and S is not self._R._base and not _poly_base(self._R._base):
+            # (in the ring where they meet, as Sage: 6 over ZZ[[t]] is GF(5)(1), t over ZZ and over
+            # Zmod(6) is t; none: unequal)
+            try:
+                T = self._residue_base(S, "==")
+            except TypeError:
+                return False
+            if T is not self._R._base:
+                return self._over(T) == o
         o = self._coerce(o)
         if o is None:
             return False

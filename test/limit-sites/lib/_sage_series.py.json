@@ -54,6 +54,10 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
+ "lib/_sage_series.py :: Series._residue_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, S)) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_series.py :: Series._slice :: raise NotImplementedError(\"slices of Laurent series\") #0": {
   "class": "coverage",
   "owner": "series rings",
