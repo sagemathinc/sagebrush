@@ -1165,6 +1165,57 @@ impl num_integer::Integer for BigUint {
     }
 }
 
+/// r = floor(a^(1/k)) for a >= 1 and k >= 2, and how many Newton steps it
+/// took from `start` >= 1.
+///
+/// The step x -> floor(((k-1) x + floor(a / x^(k-1))) / k) never gives less
+/// than r (the inequality of the means), and it goes down from any x > r.  So
+/// after the first step x is at least r, and the first x whose step doesn't go
+/// down is r: whatever the start, which only decides how many steps there are.
+fn newton_root(a: &UBig, k: u32, start: UBig) -> (UBig, usize) {
+    let step = |x: &UBig| (x * (k - 1) + a / x.pow(k as usize - 1)) / k;
+    let mut x = step(&start);
+    let mut steps = 1;
+    loop {
+        let y = step(&x);
+        steps += 1;
+        if y >= x {
+            return (x, steps);
+        }
+        x = y;
+    }
+}
+
+/// The k-th root of a, rounded down, and how many Newton steps it took.
+///
+/// The start is just above the root.  Below a small root it would cost many
+/// steps: for k = 437 and the root 7.86, the step from 7 goes up by about
+/// (7.86/7)^436 / 437, and then comes down by a factor 1 - 1/k a step.
+fn nth_root(mut a: UBig, mut k: u32) -> (UBig, usize) {
+    // (square roots are the fastest, and rounding down between them loses
+    // nothing: r^(2j) <= a exactly when r^j <= floor(sqrt(a)))
+    while k % 2 == 0 && a.bit_len() > 1 {
+        a = a.sqrt();
+        k /= 2;
+    }
+    let bits = a.bit_len();
+    if k == 1 || bits <= 1 {
+        return (a, 0);
+    }
+    if k as usize >= bits {
+        return (UBig::ONE, 0); // a < 2^bits <= 2^k
+    }
+    // a^(1/k) = 2^whole (1 + m / 2^52), to about bits / k 2^-52
+    let shift = bits.saturating_sub(64);
+    let top = u64::try_from(&a >> shift).expect("at most 64 bits") as f64;
+    let lg = (top.log2() + shift as f64) / k as f64;
+    let whole = lg.floor();
+    let m = (((lg - whole).exp2() * (1u64 << 52) as f64) as u64).clamp(1 << 52, 1 << 53);
+    let (whole, m) = (whole as usize, m + (m >> 30) + 1);
+    let start = if whole < 52 { UBig::from((m >> (52 - whole)) + 1) } else { UBig::from(m) << (whole - 52) };
+    newton_root(&a, k, start)
+}
+
 impl num_integer::Roots for BigInt {
     /// The n-th root, truncated toward zero (num-bigint panics for an even
     /// root of a negative number; so does this).
@@ -1172,9 +1223,9 @@ impl num_integer::Roots for BigInt {
         assert!(n > 0, "root degree 0");
         if self.0 < IBig::ZERO {
             assert!(n % 2 == 1, "even root of a negative number");
-            return BigInt(-IBig::from((&self.0).unsigned_abs().nth_root(n as usize)));
+            return BigInt(-IBig::from(nth_root((&self.0).unsigned_abs(), n).0));
         }
-        BigInt(IBig::from((&self.0).unsigned_abs().nth_root(n as usize)))
+        BigInt(IBig::from(nth_root((&self.0).unsigned_abs(), n).0))
     }
     fn sqrt(&self) -> Self {
         BigInt::sqrt(self)
@@ -1518,4 +1569,87 @@ pub fn from_num(x: &num_bigint::BigInt) -> BigInt {
         num_bigint::Sign::Plus => Sign::Plus,
     };
     BigInt::from_bytes_le(sign, &bytes)
+}
+
+#[cfg(test)]
+mod nth_root_tests {
+    use super::*;
+
+    /// The root, checked against its definition, and its step count, bounded.
+    fn check(a: &UBig, k: u32) -> UBig {
+        let (r, steps) = nth_root(a.clone(), k);
+        assert!(r.pow(k as usize) <= *a, "root {k} of {a} is not {r}, but less");
+        assert!((&r + UBig::ONE).pow(k as usize) > *a, "root {k} of {a} is not {r}, but more");
+        // (about 30 good bits at the start, twice as many after each step)
+        let bound = 4 + (r.bit_len() / 24 + 1).ilog2() as usize;
+        assert!(steps <= bound, "root {k} of a {} bit number: {steps} steps, not {bound}", a.bit_len());
+        r
+    }
+
+    #[test]
+    fn small_numbers_every_degree() {
+        for a in 0u32..3000 {
+            for k in 1..15 {
+                check(&UBig::from(a), k);
+            }
+        }
+        for a in [0u32, 1, 2, 3] {
+            assert_eq!(check(&UBig::from(a), 4_000_000_000).to_string(), if a == 0 { "0" } else { "1" });
+        }
+    }
+
+    #[test]
+    fn any_start_gives_the_root() {
+        for a in (1u32..400).chain([1 << 20, (1 << 20) - 1, 65_535]) {
+            let a = UBig::from(a);
+            for k in 2..12 {
+                let r = check(&a, k);
+                for start in [1u32, 2, 3, 7, 1000, 1_000_000] {
+                    assert_eq!(newton_root(&a, k, UBig::from(start)).0, r, "root {k} of {a} from {start}");
+                }
+                assert_eq!(newton_root(&a, k, r.clone()).0, r);
+            }
+        }
+    }
+
+    // Degrees whose root is just above an integer, or just below, took one
+    // step for each part in k: 25 s for the 437th root of 2^1299 - 1.
+    #[test]
+    fn every_degree_takes_few_steps() {
+        for bits in [64usize, 65, 200, 400, 700, 1299] {
+            let two = UBig::ONE << bits;
+            let mixed = UBig::from(3u8).pow(bits * 53 / 84) * UBig::from(1_000_003u32);
+            for k in 2..bits as u32 + 3 {
+                check(&(&two - UBig::ONE), k);
+                check(&two, k);
+                check(&mixed, k);
+            }
+        }
+    }
+
+    #[test]
+    fn at_and_beside_exact_powers() {
+        for (r, ks) in [("2", 2..900), ("3", 2..600), ("7", 2..450), ("8", 2..450), ("4503599627370495", 2..40),
+                        ("4503599627370497", 2..40), ("18446744073709551615", 2..40), ("18446744073709551617", 2..40),
+                        ("1000000000000000000000000000000000000000000000000000000000057", 2..20)] {
+            let r: UBig = r.parse().unwrap();
+            for k in ks {
+                let a = r.pow(k as usize);
+                assert_eq!(check(&a, k), r);
+                assert_eq!(check(&(&a + UBig::ONE), k), r);
+                assert_eq!(check(&(&a - UBig::ONE), k), &r - UBig::ONE);
+            }
+        }
+    }
+
+    #[test]
+    fn long_numbers() {
+        for bits in [10_000usize, 60_000] {
+            let a = UBig::from(3u8).pow(bits * 53 / 84);
+            for k in [2u32, 3, 5, 17, 100, 1001, 9_999] {
+                check(&a, k);
+                check(&((UBig::ONE << bits) - UBig::ONE), k);
+            }
+        }
+    }
 }
