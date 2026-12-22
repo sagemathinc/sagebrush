@@ -76,8 +76,9 @@ export class ChatSession {
   private readonly atEnd = new Map<string, () => void>(); // what stopThen does as a thread's turn ends
   /** the messages that went to the paired agent and no turn has begun for, by thread, in the order it runs them, each with
    *  the run of the agent it went to: the turn that begins next answers the first (`has`: the agent said it has it; one
-   *  only sent may be lost with the connection, and is the agent's again once its log says so) */
-  private readonly went = new Map<string, { id: string; run?: string; has: boolean }[]>();
+   *  only sent may be lost with the connection, and is the agent's again once its log says so; `steer`: a steer whose
+   *  receipt hasn't come, holding its place: no turn answers it unless the agent says it queued it) */
+  private readonly went = new Map<string, { id: string; run?: string; has: boolean; steer?: true }[]>();
 
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
@@ -254,10 +255,18 @@ export class ChatSession {
     return true;
   }
 
-  /** A message is the agent's to run (sent to it, or in its log): kept until its turn begins. */
+  /** A message is the agent's to run (sent to it, or in its log): kept until its turn begins. A steer still without its
+   *  receipt went before it: should the agent have queued it (its turn ended first), the agent runs it first, though its
+   *  receipt comes after this message went; so its place is kept here. */
   private goes(thread: Thread, message: string, has: boolean) {
     const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run);
-    if (!q.some((x) => x.id === message) && !thread.entries.some((e) => e.kind === "turn" && e.answers === message)) q.push({ id: message, run, has });
+    const add = (x: { id: string; has: boolean; steer?: true }) => { if (!q.some((y) => y.id === x.id) && !thread.entries.some((e) => e.kind === "turn" && e.answers === x.id)) q.push({ ...x, run }); };
+    const kept = q.find((x) => x.id === message);
+    if (kept) { kept.has ||= has; delete kept.steer; }
+    else {
+      for (const e of thread.entries) if (e.kind === "user" && e.mode === "steer" && e.id !== message && (!e.receipt || e.receipt === "steering")) add({ id: e.id, has: false, steer: true });
+      add({ id: message, has });
+    }
     this.went.set(thread.id, q);
   }
 
@@ -464,9 +473,9 @@ export class ChatSession {
     const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === p.turn_id);
     if (turn && !turn.agent) turn.agent = this.host.pairing()?.hello?.agent.name ?? "agent";
     if (turn && !known) {
-      const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run), m = q.shift();
+      const run = this.resumable(), q = (this.went.get(thread.id) ?? []).filter((x) => x.run === run), k = q.findIndex((x) => !x.steer);
+      if (k >= 0) turn.answers = q.splice(k, 1)[0].id;
       this.went.set(thread.id, q);
-      if (m) turn.answers = m.id;
     }
     if (p.event.type === "turn_finished") {
       this.liveRunning.delete(thread.id);
@@ -550,6 +559,6 @@ export class ChatSession {
     }
     this.liveRunning.clear();
     // (what the agent didn't say it has: its log says, if it keeps one, once connected again)
-    for (const [tid, q] of this.went) this.went.set(tid, resumable ? q.filter((x) => x.has) : []);
+    for (const [tid, q] of this.went) this.went.set(tid, resumable ? q.filter((x) => x.has || x.steer) : []);
   }
 }
