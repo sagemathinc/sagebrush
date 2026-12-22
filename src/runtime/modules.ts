@@ -27,6 +27,11 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
+  // Notebook import dependencies, including negative searches and sys.modules hits.
+  search?: (base: string, isPackage: boolean) => void;
+  cached?: (module: any, name?: string) => void;
+  // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
+  admit?: (name: string, file: string, source: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
@@ -191,6 +196,7 @@ export function importModule(name: string): any {
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
     // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; the hardening review's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
+    loader.cached?.(existing, name);
     return existing;
   }
   const dot = name.lastIndexOf(".");
@@ -500,7 +506,11 @@ export function importFrom(m: any, name: string): any {
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
-  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) {
+    // A previously imported child can already be bound on the package.
+    loader.cached?.(v);
+    return v;
+  }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
     const lv = lazyName(m[NS_LAZY], name);
@@ -2577,7 +2587,7 @@ newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2678,6 +2688,11 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
+  // (importlib.reload's source, about to run in a module's namespace: as an import's, loader.admit may refuse it)
+  fn(m, "admit_module", (name: any, path: any, source: any) => {
+    loader.admit?.(String(name), require("path").resolve(String(at(path))), String(source));
+    return null;
+  });
   // Denied by a sandbox counts as absent, as os.path.exists does for EACCES.
   const quiet = (f: () => boolean) => {
     try {
@@ -2688,7 +2703,9 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
+  // Exclusive creation is a write, even though it must first check for a collision.
+  fn(m, "exists_for_create", (path: string) => quiet(() => fs.existsSync(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2699,7 +2716,7 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.existsSync(at(path)) && fs.statSync(at(path)).isDirectory()));
+  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a

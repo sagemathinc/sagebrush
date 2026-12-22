@@ -273,6 +273,11 @@ try {
     await put("sagebrush", "files", new Uint8Array([1, 2, 3]), "/Old huge.bin");
     await put("sagebrush-workspace", "entries", { path: "/Old huge.bin", kind: "file", ref: "/Old huge.bin", size: 300 * 2 ** 20, rev: 0, fid: "0123456789abcdef", created: 1, updated: 1, unmoved: "too large to move" });
     await ${W}.mkdir("/refresh-list");
+    const k = sagebrush.kernel, post = k.post.bind(k);
+    k.post = (m) => {
+      if (m.fsPut === "/Old huge.bin" && m.data === null) { window.__discarded = true; k.post = post; }
+      post(m);
+    };
     return 1;
   })()`);
   check(await until(`!!document.querySelector(${JSON.stringify(rowSel("/Old huge.bin"))})`), "(a file too large to move, listed)");
@@ -280,6 +285,7 @@ try {
   await menu("Move to Trash");
   check(await until(`${W}.stat("/Old huge.bin").then((e) => !e)`) && !(await ev(`${W}.stat("/Trash/Old huge.bin").then((e) => !!e)`)), "Delete on a file too large to move: deleted for good (confirmed), not put in Trash");
   check(await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const q = r.result.transaction("files").objectStore("files").getKey("/Old huge.bin"); q.onsuccess = () => { r.result.close(); ok(q.result === undefined); }; }; })`), "…its old bytes gone too");
+  check(await until("window.__discarded"), "…and the live interpreter was told to drop it");
   // search
   await ev(`(() => { const i = document.querySelector("#wssidebar .fsearch"); i.value = "sylow"; i.dispatchEvent(new Event("input")); return 1; })()`);
   check(await until(`document.querySelectorAll("#wssidebar .frow").length === 1 && !!document.querySelector(${JSON.stringify(rowSel("/Sylow theorems.board.json"))})`), "search shows what matches");

@@ -4,6 +4,7 @@
 // the page terminates it.
 //
 // Also in:  {files: [[path, bytes]]}   the page's saved files, as the worker starts
+//           {fsDir: path, present}     a workspace directory created or removed
 //           {fsPut: path, data, tok?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the journal's)
 //           {fsWrite: {epoch, state, trees}}  what this document may change (confinement phase 2: below)
 //           {fsAskable: true}          the page answers a change a run waits on ({fsAsk} below); else refused at once
@@ -66,17 +67,19 @@ wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 import "../build/cli/lib-meta.gen.js";
 import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scratch, setWritable, startIn } from "./shims/fs";
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
-import { raise, T } from "../src/runtime/object";
+import { dictDelete, raise, T } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
 import { R, onOptionalUse } from "../src/compile";
 import { setStreamClock } from "../src/runtime/builtins";
 import { notebookSession } from "../src/notebook-session";
+import { affectedRoots, type CachedModule } from "../src/notebook-modules";
+import { sha256Hex } from "../src/runtime/sha256";
 import { waitForLine } from "../src/stdin-wait";
 import { LIVE_DEADLINE_MS, LIVE_MAX_BYTES, waitForAnswer, type LiveAnswer } from "../src/live-data";
 import type { LiveRequest } from "../src/notebook-session";
@@ -89,8 +92,188 @@ import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 // The files each run reads and writes (the reactive notebook's file edges):
 // sent with its `done` as {files: {reads, writes}}.  (The runtime's own
 // library, under /$pyjs, is not a file of the notebook.)
-let reads = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
+let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
 const mine = (p: string) => !p.startsWith("/$pyjs");
+// Module source is a stale-only dependency. Never treat a search as a data read:
+// putting a Python file in the workspace must not cause code to run.
+const moduleDeps = new WeakMap<object, CachedModule>();
+const loading = new Set<string>();
+let cacheChanged = false;
+let imports = new Set<string>(), roots = new Set<string>(), namespaceDirs: string[] = [];
+
+// THE IMPORT RULE (the security review's ruling on PR #15107). A file appearing or changing in
+// the workspace must never make workspace code run by itself: only a run the
+// person started (Run, Run stale, Run all, an agent's explicit run) may.
+// - An AUTOMATIC run (any other trigger: a data or file change, an upstream
+//   rerun, a follow-up) may run a WORKSPACE module file (an import, a package
+//   __init__.py, a submodule, importlib.import_module, __import__, a lazy
+//   import inside library code, importlib.reload) only if an EXPLICIT run in
+//   this session loaded that same (module name, resolved path, content
+//   sha256). Otherwise the import raises ImportError before any of the file
+//   runs, and the refusal is recorded here (so the cell is marked stale, kind
+//   "module", even if its own try/except swallows the error).
+// - An automatic run also refuses a cached workspace module built from a source
+//   changed since the last explicit run (it would show the old module's results
+//   as current).
+// - Cached modules are evicted only before explicit runs. An automatic run keeps
+//   the module cache of the last explicit run, so a workspace file named like an
+//   already-imported library module never replaces it there.
+// - Keyed on what explicit runs actually loaded, by hash, never on file age:
+//   a shadow planted before an explicit run that didn't import it is refused.
+// - Library modules (under /$pyjs) are not affected; in an explicit run
+//   Python's normal path order applies unchanged.
+// Enforced here, in the loader (R.loader.admit, src/compile.ts), not in the
+// graph's recorded imports, so imports no earlier run recorded are covered too.
+let explicitRun = true;
+const loadedExplicitly = new Set<string>(), everLoaded = new Set<string>();
+// The workspace source files each cached module was built from, with their hashes (its own and its imports').
+const moduleSources = new WeakMap<object, Set<string>>();
+let found = new Set<string>();
+let refused = new Map<string, string>();
+const utf8 = new TextEncoder();
+function refuse(name: string, path: string, changed: boolean): never {
+  refused.set(path, name);
+  const why = changed ? "changed since the last run you started" : "has not been loaded by a run you started";
+  return raise(T.ImportError, `${path} ${why}; run this cell to use it`);
+}
+R.loader.admit = (name: string, path: string, source: string) => {
+  if (!mine(path)) return;
+  found.add(path);
+  const key = `${name}\0${path}\0${sha256Hex(utf8.encode(source))}`;
+  if (explicitRun) {
+    loadedExplicitly.add(key);
+    everLoaded.add(path);
+    return;
+  }
+  if (!loadedExplicitly.has(key)) refuse(name, path, everLoaded.has(path));
+};
+function admitCached(m: any, name: string) {
+  const srcs = moduleSources.get(m);
+  if (!srcs) return;
+  for (const p of srcs) {
+    found.add(p);
+    if (!explicitRun && changedModules.has(p)) refuse(name || String(m?.__name__ ?? ""), p, true);
+  }
+}
+R.loader.search = (base: string, isPackage: boolean) => {
+  if (!mine(base)) return;
+  if (!isPackage) imports.add(base + ".py");
+  namespaceDirs.push(base);
+  imports.add(base + "/__init__.py");
+};
+// (module freshness, round 14: the workspace modules a run used, by name, each with the workspace modules its own
+// loading used; the scheduler checks each cell's view against what Run all would build, src/notebook-reactive.ts)
+const nameDeps = new Map<string, string[]>();
+let usedNames = new Set<string>(), loadedNames: [string, string[]][] = [], evictedNames = new Set<string>();
+function useModule(m: any, name: string) {
+  if (!name || !moduleSources.has(m)) return;
+  usedNames.add(name);
+  for (const d of nameDeps.get(name) ?? []) usedNames.add(d);
+}
+function includeModule(m: any) {
+  const dep = moduleDeps.get(m);
+  if (!dep) return;
+  roots.add(dep.root);
+  for (const root of dep.uses) roots.add(root);
+  for (const p of dep.paths) imports.add(p);
+}
+R.loader.cached = (m: any, name = "") => {
+  includeModule(m);
+  // A circular import sees the module before its dependency record exists.
+  if (loading.has(name)) roots.add(name.split(".")[0]);
+  // A cached dotted import skips loading its parents too.
+  for (let dot = name.indexOf("."); dot >= 0; dot = name.indexOf(".", dot + 1)) {
+    const parent = R.sysModules.$m.get(name.slice(0, dot));
+    includeModule(parent);
+    admitCached(parent, name.slice(0, dot));
+    useModule(parent, name.slice(0, dot));
+  }
+  admitCached(m, name);
+  useModule(m, name || String(m?.__name__ ?? ""));
+};
+// Remember a module's own search and the imports its initialization used.
+// Pass them to the enclosing import (or cell), even on an ImportError.
+const loadModule = R.loader.load;
+R.loader.load = (name: string) => {
+  const outer = imports, outerRoots = roots, dirs = namespaceDirs, outerFound = found, outerUsed = usedNames;
+  imports = new Set();
+  roots = new Set();
+  namespaceDirs = [];
+  found = new Set();
+  usedNames = new Set();
+  loading.add(name);
+  try {
+    const m = loadModule(name);
+    if (m && found.size) {
+      moduleSources.set(m, new Set(found));
+      // (a workspace module loaded: its code ran now, with these workspace modules)
+      usedNames.delete(name);
+      nameDeps.set(name, [...usedNames]);
+      loadedNames.push([name, [...usedNames]]);
+      usedNames.add(name);
+    }
+    // Only without a regular module can a directory alone supply a
+    // namespace package, including a missing parent of a dotted import.
+    if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
+    if (m && imports.size) {
+      const root = name.split(".")[0];
+      moduleDeps.set(m, { root, paths: [...imports], uses: [...roots] });
+      cacheChanged = true;
+      outerRoots.add(root);
+    }
+    return m;
+  } finally {
+    loading.delete(name);
+    for (const p of imports) outer.add(p);
+    for (const root of roots) outerRoots.add(root);
+    imports = outer;
+    roots = outerRoots;
+    namespaceDirs = dirs;
+    for (const p of found) outerFound.add(p);
+    found = outerFound;
+    for (const n of usedNames) outerUsed.add(n);
+    usedNames = outerUsed;
+  }
+};
+
+function cachedModules(): CachedModule[] {
+  const modules: CachedModule[] = [];
+  for (const [name, m] of R.sysModules.$m) {
+    const dep = moduleDeps.get(m);
+    if (typeof name !== "string" || !dep) continue;
+    const root = name.split(".")[0];
+    modules.push(root === dep.root ? dep : { ...dep, root });
+  }
+  return modules;
+}
+const changedModules = new Set<string>();
+// (the modules the scheduler asks to load afresh before an explicit run, with every cached workspace module that used
+// one of them, transitively; "*": every workspace module, before Run all's first run)
+function evictModules(evict: string[]) {
+  const gone = new Set(evict);
+  if (gone.has("*")) for (const [name, mod] of R.sysModules.$m) if (typeof name === "string" && moduleSources.has(mod)) gone.add(name);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [n, deps] of nameDeps) if (!gone.has(n) && deps.some((d) => gone.has(d))) { gone.add(n); grew = true; }
+  }
+  for (const name of gone) {
+    const mod = R.sysModules.$m.get(name);
+    if (mod !== undefined && moduleSources.has(mod)) { dictDelete(R.sysModules, name); evictedNames.add(name); }
+  }
+  cacheChanged = true;
+}
+function forgetChangedModules() {
+  if (!changedModules.size) return;
+  const stale = affectedRoots(cachedModules(), changedModules);
+  if (stale.size) {
+    cacheChanged = true;
+    for (const name of [...R.sysModules.$m.keys()]) {
+      if (typeof name === "string" && stale.has(name.split(".")[0])) { dictDelete(R.sysModules, name); evictedNames.add(name); }
+    }
+  }
+  changedModules.clear();
+}
+
 // The init gate: awaiting-init -> validating -> ready | failed.  The session's
 // runtime waits for the init message's limits, and runs nothing before it is
 // given them (src/notebook-session.ts); runs that come earlier wait; failed
@@ -147,7 +330,23 @@ const session = notebookSession((m) => postMessage(m), {
       adopt();
       running = true;
       askRun = Number.isInteger(m.id) ? m.id : null;
+      // (a reactive run is explicit only when the scheduler says so: the person's; a plain run, a non-reactive
+      // notebook's or the Console's, is always the person's)
+      explicitRun = !m.mangle || m.explicit === true;
+      usedNames = new Set();
+      loadedNames = [];
+      evictedNames = new Set();
+      if (m.mangle && explicitRun) {
+        // (modules the scheduler asks to load afresh: every workspace module, before Run all's first run)
+        if (Array.isArray(m.evict)) evictModules(m.evict.filter((r: unknown): r is string => typeof r === "string"));
+        forgetChangedModules();
+      } else if (!m.mangle && m.cell) changedModules.clear();
+      refused = new Map();
+      found = new Set();
+      imports = new Set();
+      roots = new Set();
       reads = new Set();
+      missing = new Set();
       writes = new Set();
       sources = new Set();
       replayEnv.begin(m.clock);
@@ -156,7 +355,21 @@ const session = notebookSession((m) => postMessage(m), {
       running = false;
       askRun = null;
       adopt();
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size ? { files: { reads: [...reads], writes: [...writes], ...(sources.size ? { sources: [...sources] } : {}) } } : {}) };
+      // The graph needs every path, even a failed lookup. Only files actually found can be shared.
+      const files = {
+        reads: [...reads], writes: [...writes],
+        ...(imports.size ? { imports: [...imports] } : {}),
+        ...(roots.size ? { roots: [...roots] } : {}),
+        ...(cacheChanged ? { moduleCache: cachedModules() } : {}),
+        ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
+        ...(sources.size ? { sources: [...sources] } : {}),
+        ...(refused.size ? { refused: [...refused.keys()] } : {}),
+        ...(usedNames.size ? { mods: [...usedNames] } : {}),
+        ...(loadedNames.length ? { loaded: loadedNames } : {}),
+        ...(evictedNames.size ? { evicted: [...evictedNames] } : {}),
+      };
+      cacheChanged = false;
+      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
     },
   },
 });
@@ -165,6 +378,7 @@ __hooks.changed = (path, data) => {
   // (scratch, for a document that may not change everything: kept in this worker only, never sent to the page)
   if (policySet && held?.state !== "on" && scratch(path)) return;
   if (mine(path)) writes.add(path);
+  if (path.endsWith(".py")) changedModules.add(path);
   postMessage({ fsChanged: path, data });
 };
 // (a change refused: the page shows its prompt for that path; `why` "changed": the permissions changed meanwhile)
@@ -220,8 +434,13 @@ let policySet = false, running = false, delivered = 0;
 let held: Policy | null = null, pending: Policy | null = null;
 function adopt() { if (pending) { held = pending; pending = null; } }
 setWritable((p) => (policySet ? decide(held, epochWord ? Atomics.load(epochWord, 0) : delivered, p) : true));
-__hooks.read = (path, origin) => {
-  if (mine(path)) reads.add(path);
+__hooks.source = (origin) => sources.add(origin);
+__hooks.read = (path, origin, missed) => {
+  if (mine(path)) {
+    if (missed && !reads.has(path)) missing.add(path);
+    if (!missed) missing.delete(path);
+    reads.add(path);
+  }
   // (the versions of the page's files whose own bytes the run read: the replay bundle carries only these, web/notebook/bundle-blobs.mjs)
   if (origin !== undefined) sources.add(origin);
 };
@@ -406,8 +625,18 @@ self.onmessage = async (ev: MessageEvent) => {
     listingEpoch.n++;
     return;
   }
-  if (m.files) return loadFiles(m.files);
-  if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
+  if (m.fsDir !== undefined) {
+    changedModules.add(m.fsDir);
+    return putDir(m.fsDir, m.present);
+  }
+  if (m.files) {
+    for (const p of m.folders ?? []) putDir(p, true);
+    return loadFiles(m.files);
+  }
+  if (m.fsPut !== undefined) {
+    if (m.fsPut.endsWith(".py")) changedModules.add(m.fsPut);
+    return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
+  }
   if (m.mount) return mount(m.mount);
   const mode = modeOfFlags(m);
   if (mode) {

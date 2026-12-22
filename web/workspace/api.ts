@@ -349,8 +349,8 @@ const LOCK = "sagebrush-workspace";
  * reducer's `name (k)`): its kind, ref (a document's) or fid, and the path it had and has. */
 export type SyncRenamed = { kind: Entry["kind"]; ref: string | null; fid?: string; from: string; to: string };
 /** A change: its ops; and `renamed`, this device's own entries sync renamed in it (sync-confirmed's applyConfirmed),
- * so a page with one open can say so. */
-type Change = { ops: Op[]; renamed?: SyncRenamed[] };
+ * so a page with one open can say so. `installed` names a synced file whose bytes just arrived without a new op. */
+type Change = { ops: Op[]; renamed?: SyncRenamed[]; installed?: string };
 /** The workspace's identity, in meta (design/workspace-durability.md A.1): its own id, and the generation a
  * deliberate reset bumps.  The witnesses kept outside IndexedDB are compared with it. */
 export type Identity = { workspace: string; generation: number };
@@ -827,7 +827,7 @@ export class Workspace {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => {
         if (ev.data?.from === this.tab) return;
-        if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
+        if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(typeof ev.data.installed === "string" ? { installed: ev.data.installed } : {}), ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
         if (ev.data?.quarantine) this.adoptQuarantine(ev.data.quarantine);
         // (reset in another tab: this page's workspace is no longer the workspace; reload, as after an upgrade)
         if (ev.data?.reset && (ev.data.reset.workspace !== this.identity.workspace || ev.data.reset.generation !== this.identity.generation)) this.closedElsewhere();
@@ -2738,10 +2738,10 @@ export class Workspace {
   }
 
   /** A data file written at `p`: made if it isn't there, else written over (its old bytes kept as a version, §2.5).  What Python's writes and the Files panel's uploads go through.  `opts.admit` (the host's, AdmitCheck): asked holding the lock by whichever verb makes the change, create's or write's, the race's write included. */
-  async putFile(p: string, bytes: unknown, opts: { keepEmpty?: boolean } & Admitted = {}): Promise<Entry> {
+  async putFile(p: string, bytes: unknown, opts: { keepEmpty?: boolean } & Collect & Admitted = {}): Promise<Entry> {
     const q = path(p), admit = admitOf(opts.admit);
     const e = await this.stat(q);
-    if (!e) return this.create(q, { content: bytes, ...(admit ? { admit } : {}) }).catch(async (err) => {
+    if (!e) return this.create(q, { content: bytes, collect: opts.collect, ...(admit ? { admit } : {}) }).catch(async (err) => {
       // (made meanwhile, by another tab: written over instead)
       if (err instanceof WorkspaceError && err.code === "exists" && (await this.stat(q))) return (await this.write(q, bytes, opts)).entry;
       throw err;
@@ -3773,8 +3773,14 @@ export class Workspace {
   }
 
   /** Every data file not in Trash, with its bytes (where they are): what a notebook's interpreter is given when it starts. */
-  async dataFiles(): Promise<[string, Uint8Array][]> {
-    const all = (await this.list("/", { recursive: true })).filter((e) => e.kind === "file");
+  async dataFiles(folders?: string[]): Promise<[string, Uint8Array][]> {
+    const entries = await this.list("/", { recursive: true });
+    if (folders) for (const e of entries) if (e.kind === "folder") folders.push(e.path);
+    return this.readDataFiles(entries.filter((e) => e.kind === "file"));
+  }
+
+  /** Read the files of a listing together (also used in chunks for a folder move). */
+  async readDataFiles(all: Entry[]): Promise<[string, Uint8Array][]> {
     // (the bytes kept beside the index read in one transaction, not one each: what a kernel's start waits for;
     // any other, or all of them if that transaction fails, read one at a time as before)
     const kept = all.filter((e) => e.blob === undefined && e.migrated && !e.remote && e.fid !== undefined);
@@ -4475,10 +4481,10 @@ export class Workspace {
 
   /** Changes told to this tab's watchers, and (made here) to the other tabs. */
   tell(c: Change, broadcast = true) {
-    if (!c.ops.length && !c.renamed?.length) return;
+    if (!c.ops.length && !c.renamed?.length && !c.installed) return;
     // (this page's own commits, during a call that collects: each local op's seq, once, before the call returns)
     if (broadcast && this.sink) for (const o of c.ops) if (o.origin !== "server" && o.seq !== undefined) this.sink.push(o.seq);
-    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
+    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
     for (const f of this.subs) try { f(c); } catch (e) { console.warn("workspace watcher:", e); }
   }
 }

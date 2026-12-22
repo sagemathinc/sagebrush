@@ -1,18 +1,23 @@
 {
- "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
+ "src/notebook-reactive.ts ::  :: | { state: \"stale\"; why: \"module\" | \"budget\" | \"manual\" | \"ancestor\" | \"raised\" | \"loaded\" | \"restart\" | \"interrupted\" | \"approval\"; note?: string } #0": {
   "class": "none",
   "owner": "remote compute",
-  "reason": "The stale states the scheduler reports, \"budget\" among them (its automatic-run time budget); \"raised\" added, a Run all stopped below a failed R cell. It refuses nothing."
+  "reason": "The existing automatic-run budget is one reason for staleness. The added reasons record a module change and an ancestor that raised; they set no limit."
  },
  "src/notebook-reactive.ts :: families :: private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> { #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
- "src/notebook-reactive.ts :: families :: return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
+ "src/notebook-reactive.ts :: families :: return await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
+ },
+ "src/notebook-reactive.ts :: filesChanged :: const r = await this.execute(new Set(), optional, this.budget, false); #0": {
+  "class": "none",
+  "owner": "notebook",
+  "reason": "Passes the existing automatic-run time budget to data readers. The caller includes stale imports in the same report."
  },
  "src/notebook-reactive.ts :: forgetFirst :: budget: number, all: boolean, followAgain: boolean): Promise<RunReport> { #0": {
   "class": "none",
@@ -59,17 +64,17 @@
   "owner": "remote compute",
   "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
  },
- "src/notebook-reactive.ts :: mutateAndRun :: private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> { #0": {
+ "src/notebook-reactive.ts :: mutateAndRun :: private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], refresh = false): Promise<RunReport> { #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
  },
- "src/notebook-reactive.ts :: restarted :: return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [])); #0": {
+ "src/notebook-reactive.ts :: restarted :: return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], !!opts.stale)); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
  },
- "src/notebook-reactive.ts :: restarted :: run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[] } = {}): Promise<RunReport> { #0": {
+ "src/notebook-reactive.ts :: restarted :: run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; stale?: boolean } = {}): Promise<RunReport> { #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."

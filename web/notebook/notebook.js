@@ -1858,11 +1858,11 @@ export function createNotebook(root, opts = {}) {
       cls.remove("cancelled");
       if (cell.metadata?.sagebrush?.failed !== true) cls.remove("error");
       const ms = kernel?.reactive?.times.get(cell.id);
-      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
+      const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
       cls.add("stale");
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
-      cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" ? ": " + why : "") + est;
+      cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
@@ -4052,14 +4052,14 @@ export function createNotebook(root, opts = {}) {
     /** Files changed outside the notebook's cells (uploaded, deleted): the cells that read them rerun (the reactive notebook). */
     filesChanged(paths) { return reactive() && kernel.reactive ? kernel.reactive.filesChanged(paths) : Promise.resolve(null); },
     // (what each cell's last run read, by cell id: the Share dialog's runtime evidence, share-ux-plan r2 §2.1)
-    fileReads() { return reactive() && kernel.reactive ? new Map([...kernel.reactive.files].map(([id, io]) => [id, [...io.reads]])) : new Map(); },
+    fileReads() { return reactive() && kernel.reactive ? new Map([...kernel.reactive.files].map(([id, io]) => [id, [...(io.found ?? io.reads)]])) : new Map(); },
     /**
      * Each code cell's output key, time from root, whether a widget moved
      * since it ran, and how many files its last run, and those of the cells
      * it depends on, read (design/outputs.md):
      * {id: {key, ms, fromRoot, untimed, widget, reads}}, or null when the
      * notebook is not reactive.  A key is null for
-     * a cell with an error, or reading from one.
+     * a cell with an error or a missing file lookup, or reading from one.
      */
     async outputKeys() {
       const r = reactive() ? kernel.reactive : null;
@@ -4070,9 +4070,14 @@ export function createNotebook(root, opts = {}) {
       return Object.fromEntries(cells().filter((c) => c.type === "code").map((c) => {
         const { ms, untimed } = r.fromRoot(c.id);
         // (files read by it or by anything it depends on: its key doesn't say their bytes, SEC-B88-2)
-        let reads = 0;
-        for (const a of r.graph.closure([c.id], { children: false })) reads += r.files.get(a)?.reads?.length ?? 0;
-        return [c.id, { key: keys.get(c.id) ?? null, ms: r.times.get(c.id) ?? null, fromRoot: ms, untimed, widget: r.widgetDriven.has(c.id), reads }];
+        let reads = 0, key = keys.get(c.id) ?? null;
+        for (const a of r.graph.closure([c.id], { children: false })) {
+          const io = r.files.get(a);
+          if (!io) continue;
+          reads += (io.found ?? io.reads).length;
+          if (io.found) key = null; // a missing path can appear: don't cache this output either
+        }
+        return [c.id, { key, ms: r.times.get(c.id) ?? null, fromRoot: ms, untimed, widget: r.widgetDriven.has(c.id), reads }];
       }));
     },
     /** Run cells (ids) and delete others as one action, then what depends on them (the reactive notebook; resolves to its report). */

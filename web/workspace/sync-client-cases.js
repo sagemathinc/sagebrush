@@ -1693,6 +1693,8 @@ async function downloadStale() {
   // (C5, a GET held open: a local overwrite meanwhile: the fetched bytes are discarded, the local ones kept; a rename
   // meanwhile: installed at the new path)
   const { a, b, ca, cb } = await twoDevices();
+  const installed = [];
+  const unwatch = b.watch((c) => { if (c.installed) installed.push(c.installed); });
   try {
     await ctl("set", { set: { holdGet: true } });
     await a.create("/s.bin", { content: bytes(2000, 1) });
@@ -1708,7 +1710,9 @@ async function downloadStale() {
     check(await until(async () => cb.stats.installed + cb.stats.stale >= 2, 10_000), "download stale: both fetches answered: " + J({ installed: cb.stats.installed, stale: cb.stats.stale }));
     check(sameBytes(await b.contents(await b.stat("/s.bin")), mine) && !(await b.stat("/s.bin")).remote, "download stale: the local overwrite kept; the download discarded");
     check(cb.stats.stale === 1 && sameBytes(await b.contents(await b.stat("/r2.bin")), bytes(2000, 2)), "download stale: the renamed one installed at its new path");
+    check(J(installed) === '["/r2.bin"]', "download stale: watchers see only the installed bytes, at their new path: " + J(installed));
   } finally {
+    unwatch();
     await ctl("set", { set: { holdGet: false } });
     await ctl("release");
     await stop(ca);
