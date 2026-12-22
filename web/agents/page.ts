@@ -300,7 +300,7 @@ installAgentHistory({
 let retrying = false;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
-  let why = "";
+  let why = "", locked = false;
   try {
     setWorkspace(await Workspace.open());
     // (this browser's account sync, as the notebook page starts it: a client only while sync is on here for the account
@@ -317,6 +317,8 @@ async function openWorkspace(again = false): Promise<boolean> {
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
+    // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
+    locked = (e as { code?: string })?.code === "locked";
   }
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
@@ -324,14 +326,14 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#ws-error").hidden = !!workspace;
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
     await new Promise((r) => setTimeout(r, 100));
   }
   setText(t, msg);
-  setText($("#ws-error-why"), workspace ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
+  setText($("#ws-error-why"), workspace || locked ? "" : `(${why.replace(/^this browser's storage can't be opened: /, "")})`);
   return !!workspace;
 }
 await openWorkspace();

@@ -233,7 +233,7 @@ const ws: Workspace | null = embedded() || q.has("items") || q.has("strokes") ||
 }).catch((e) => {
   console.warn("workspace:", e);
   // (the workspace can't be opened: said, never taken for a first visit)
-  showLossNotice({ durability: { state: "unknown", why: String((e as Error)?.message ?? e) } });
+  showLossNotice({ durability: { state: (e as { code?: string })?.code === "locked" ? "locked" : "unknown", why: String((e as Error)?.message ?? e) } });
   return null;
 }), 5000, null);
 if (!ws) wsAbandoned = true;

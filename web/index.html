@@ -911,6 +911,7 @@ import { uiNextOn } from "./workspace/ui-next-read.ts";
 import { installAgentHistory, takeMissed, Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
+import { filesLocked } from "./workspace/signed-in.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
 import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
@@ -5775,6 +5776,9 @@ globalThis.__sbLeaveTo = (url) => (codePageUp ? leaveCodePage(url) : leaveTo(url
 // app's disk mirror, so the page's ways out meet its drain, and what each way out asked of leaveTo)
 let leaveSeen = null;
 if (!TAURI && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__sbTestDiskMirror = (m, seen = null) => { diskMirror = m; leaveSeen = seen; };
+// (whether this browser's files are closed here (signed-in.ts), as the page chose its notebooks' store by; the workspace's
+//  own answer, once it's open, is what counts: a page that chose the other store loads again)
+const lockedAtLoad = filesLocked();
 const wsReady = (async () => {
   try {
     const w = await Workspace.open();
@@ -5799,6 +5803,7 @@ const wsReady = (async () => {
       // (in the quit's and the leave's barrier, as the settings' flush is: disk-mirror.ts keepAll)
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
+    if (lockedAtLoad && !filesLocked()) { location.reload(); return null; }
     ws = w;
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
@@ -5824,11 +5829,12 @@ const wsReady = (async () => {
     return w;
   } catch (e) {
     console.warn("workspace:", e);
+    if (e?.code === "locked" && !lockedAtLoad && filesLocked()) location.reload();
     // (the workspace can't be opened: said, never taken for a first visit)
-    showLossNotice({ durability: { state: "unknown", why: String(e?.message ?? e) } });
+    showLossNotice({ durability: { state: e?.code === "locked" ? "locked" : "unknown", why: String(e?.message ?? e) } });
     // (and nothing saved, the notebooks' history included: a page without its workspace has no fence to check, so its
     // writes could go over a journal it can't see (fail closed); a reload opens it again)
-    setSaveGate(() => "this browser's storage for your workspace couldn't be opened here: reload this page");
+    setSaveGate(() => (e?.code === "locked" ? e.message : "this browser's storage for your workspace couldn't be opened here: reload this page"));
     return null;
   }
   finally { wsSettled = true; }
@@ -6507,7 +6513,9 @@ wsReady.then(async (w) => {
 
 // (a newer version of the page, in another tab, needs the database: let it go)
 const updated = () => { statusEl.textContent = "Sagebrush was updated in another tab: reload this page to keep saving here"; };
-const dbReady = openDb("sagebrush", { onVersionChange: () => { db = null; updated(); } });
+// (the files here an account's My files, and it isn't signed in: its notebooks aren't opened either (signed-in.ts); the
+//  page starts on an empty store of its own, and says so)
+const dbReady = openDb(lockedAtLoad ? "sagebrush-signed-out" : "sagebrush", { onVersionChange: () => { db = null; updated(); } });
 // (the code page, /?code=<fid>, has this page (web/code/boot.ts): a notebook or board opened from it goes to its own
 // page (loaded here underneath, a notebook would stay hidden behind the code page), by the code page's own way out,
 // which saves its edits first and asks before dropping any it couldn't save)

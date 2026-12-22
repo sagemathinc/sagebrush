@@ -56,7 +56,7 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  * other request, WebSocket upgrades included, to the sync Worker at `target` (startCloud's url) AS THIS DEVICE: with the
  * device's session cookie (a `name=value` from signIn) and the Worker's own Origin, which it checks. A browser can't
  * hold a `__Host-` cookie on plain http, and two devices must not share one, so each device gets its own origin; its
- * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), close() }.
+ * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), session(cookie), close() }.
  */
 /** `files`: a directory (a built site, web/dist) whose files are served too, for a GET of a path that is one of them
  *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before. */
@@ -68,6 +68,7 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null })
   const t = new URL(target);
   const headersFor = (req) => {
     const h = { ...req.headers, host: t.host, origin: t.origin, cookie };
+    if (!cookie) delete h.cookie;
     delete h["proxy-connection"];
     return h;
   };
@@ -115,6 +116,8 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null })
   return {
     origin,
     rewrite: (fn) => { rewrite = fn; },
+    // (someone else signed in on this device, or nobody (""), from the next request on)
+    session: (c) => { cookie = c; },
     close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
   };
 }

@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { setSignedInHere } from "./signed-in";
+import { accountAsked, filesLocked, forgetPassphrases, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -157,6 +157,25 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
   return dlg;
 }
 
+// (this browser's files are My files' of one account, open only while it is signed in here (signed-in.ts): whether they
+//  were as this page loaded)
+const lockedAtLoad = filesLocked();
+let leaving = false, listening = false;
+/** Another account, or nobody, is signed in here now: a page that has the files open saves what it can and loads again,
+ *  without them; an edit that couldn't be saved is asked about first (stay: the page lets go of the files all the same,
+ *  the text still there to copy). `back`: also a page without them, when their account is signed in again. */
+async function followLock(back: boolean) {
+  const locked = filesLocked();
+  if (leaving || locked === lockedAtLoad || (!locked && !back)) return;
+  leaving = true;
+  if (locked) {
+    await flushPage(3000);
+    const k = unsavedOpen();
+    if (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?"))) return void pageHooks().close?.();
+  }
+  location.reload();
+}
+
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
 export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
   if (!document.getElementById("sbacct-css")) {
@@ -165,8 +184,17 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     st.textContent = CSS;
     document.head.append(st);
   }
+  if (!listening) {
+    listening = true;
+    // (signed in or out in another tab: this one follows)
+    addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) { forgetPassphrases(); void followLock(false); } });
+  }
   slot.classList.add("sbacct");
   slot.hidden = true;
+  // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
+  const asked = accountAsked();
+  // (a tab restored since: what it kept for an account no longer signed in goes)
+  if (filesLocked()) forgetPassphrases();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
   const draw = (a: AccountState) => {
@@ -260,9 +288,10 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
     // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
-    if (a.state === "in") await setSignedInHere(a.id).catch(() => {});
-    else if (a.state === "out") await setSignedInHere(null).catch(() => {});
+    if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
+    else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
     if (!gone) draw(a);
+    if (a.state !== "none") void followLock(true);
     return a;
   });
   return {
@@ -278,7 +307,8 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
  *  files' changes; `unsent` counts the changes still not in Cloud after; `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
-type PageHooks = { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
+/** `close`: lets go of the workspace. */
+type PageHooks = { close?: () => void; flush?: () => Promise<unknown>; unsent?: () => Promise<number>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };

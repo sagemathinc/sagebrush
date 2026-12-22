@@ -30,7 +30,9 @@ import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { passphraseProblem } from "./cloud-mount";
 import { myFilesFiles, identOf, DRIVE_FOLDER } from "./my-files-ws";
 import { readMyFiles, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
-import { signedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, PASS_PREFIX, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
+import { WS_DB } from "./db";
+import { TRASH } from "./paths";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -43,16 +45,25 @@ export const MY_FILES = {
   /** one request to Cloud at most (its body read included): a connection that hangs fails the sync, which is tried
    *  again, never one that waits for good */
   requestMs: 120_000,
+  /** …and this much longer for its body, sent or read: at this many bytes a ms (a slow connection, not a dead one) */
+  minRate: 16,
   /** a start that failed (Cloud didn't answer, or answered an error) tried again this long after, as well as when the
    *  browser is back online */
   retryMs: 15_000,
 };
 
-/** fetch, each request given up after MY_FILES.requestMs (its body too: the abort reaches a body still being read). */
-const timedFetch = (input: string, init: RequestInit = {}): Promise<Response> => {
+/** fetch, each request given up after MY_FILES.requestMs, and longer by its body's size (a file going up or coming down
+ *  on a slow connection gets there); its body too: the abort reaches a body still being read. */
+export const timedFetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
   const c = new AbortController();
-  setTimeout(() => c.abort(new Error("Cloud didn't answer in time")), MY_FILES.requestMs);
-  return fetch(input, { ...init, signal: c.signal });
+  const giveUp = (bytes: number) => setTimeout(() => c.abort(new Error("Cloud didn't answer in time")), MY_FILES.requestMs + bytes / MY_FILES.minRate);
+  const t = giveUp(init.body instanceof Uint8Array ? init.body.byteLength : 0);
+  try {
+    const r = await fetch(input, { ...init, signal: c.signal });
+    const part = /^bytes=(\d+)-(\d+)$/.exec((init.headers as Record<string, string> | undefined)?.range ?? "");
+    giveUp(Number(r.headers.get("content-length")) || (part ? Number(part[2]) - Number(part[1]) : 0));
+    return r;
+  } finally { clearTimeout(t); }
 };
 
 export type MyFilesState =
@@ -75,6 +86,8 @@ export type MyFilesView = {
   held: number;
   /** files over the volume's per-file limit: kept here, never sent (not counted as waiting) */
   tooLarge?: string[];
+  /** files in Cloud this browser can't take (a document of a later version, a name not allowed here): only there */
+  unread?: string[];
   /** whether this tab is the one that syncs */
   holder: boolean;
   /** the status line's words */
@@ -115,7 +128,7 @@ const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? o
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | "message" | "quota" | "tooLarge">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -133,6 +146,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | 
   }
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
+  if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
   return s;
 }
 
@@ -161,14 +175,18 @@ export class MyFiles {
   private timers: (() => void)[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
   private counting: ReturnType<typeof setTimeout> | null = null;
+  /** something changed while the count was read: read again */
+  private countAgain = false;
+  /** when the sync now running started */
+  private askedAt = 0;
   private syncState: SyncState | null = null;
   /** files too large for Cloud, by path, at the SHA-256 they were too large at (a file changed since is waiting again) */
   private tooLarge = new Map<string, string>();
   private unlocking: Promise<boolean> | null = null;
   /** this account's hash */
   private me = "";
-  /** files made here from this time are this account's (Infinity: not while another, or nobody, is signed in here) */
-  private since = Infinity;
+  /** files made here from this time are this account's, while it is the one signed in here */
+  private since: number | null = null;
   private observing = false;
   private claiming: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
@@ -208,8 +226,9 @@ export class MyFiles {
   }
   private async startOnce(): Promise<MyFilesView> {
     const { ws } = this.h;
-    const me = (this.me = await accountHash(this.h.account));
-    if (!this.observing && this.signedIn() === me) this.since = this.h.since ?? Date.now();
+    // (every request says this account: Cloud refuses it once another's session is the one signed in here)
+    const me = (this.me = this.client.account = await accountHash(this.h.account));
+    this.since ??= this.h.since ?? Date.now();
     let bound = await readMyFiles(ws);
     if (bound === "unreadable") { this.set({ state: "error", message: "this browser's My files record can't be read; nothing is synced (reload, or see Storage)" }); return this.view; }
     // (another account's copy: nothing synced; the files made here meanwhile are this account's, never the other's)
@@ -219,7 +238,7 @@ export class MyFiles {
     let own: string | null | undefined;
     try { own = await this.client.ownVolume(); }
     catch (e) {
-      if (e instanceof CloudError && (e.status === 404 || e.status === 401 || e.status === 403) && !bound) { this.set({ state: "unavailable" }); return this.view; }
+      if (e instanceof CloudError && (e.status === 404 || e.status === 401 || (e.status === 403 && e.code !== "account")) && !bound) { this.set({ state: "unavailable" }); return this.view; }
       if (!bound) { this.set({ state: "offline", message: e instanceof Error ? e.message : String(e) }); this.retryStart(); return this.view; }
     }
     let repo: Repo | null = null;
@@ -238,6 +257,7 @@ export class MyFiles {
       return this.view;
     }
     this.binding = bound;
+    if (ws.ws.name === WS_DB) setFilesBound(me);
     this.observe();
     this.attach(vid!, repo);
     return this.view;
@@ -245,16 +265,17 @@ export class MyFiles {
 
   // ---- whose files are whose (my-files-bind.ts owners)
   private signedIn(): string | null { return this.h.signedIn ? this.h.signedIn() : signedInHere(); }
-  /** Whether files made now are this account's: it is the one signed in here (never one this tab only remembers). The
-   *  time they are from moves on whenever another account (or nobody) was signed in between. */
-  private following(): boolean {
-    if (!this.me || this.signedIn() !== this.me) { this.since = Infinity; return false; }
-    if (this.since === Infinity) this.since = Date.now();
-    return true;
+  /** Whether files made now are this account's: it is the one signed in here (never one this tab only remembers). */
+  private following(): boolean { return !!this.me && this.signedIn() === this.me; }
+  /** Made while this account was signed in here: since it was read as the one (moved on whenever another account, or
+   *  nobody, was in between). */
+  private madeHere(e: Entry): boolean {
+    return e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1)) && this.following() && e.created >= Math.max(this.since ?? Infinity, signedInSince());
   }
-  private claimable(e: Entry): boolean {
-    return e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1)) && e.created >= this.since && this.following();
-  }
+  private claimable(e: Entry): boolean { return this.madeHere(e) && e.created < unreadSince(); }
+  /** Made while a page here has asked who is signed in and has no answer yet: this account's once it's read as the same
+   *  one, another's if not. Counted as waiting until then, and not sent. */
+  private undecided(e: Entry): boolean { return this.madeHere(e) && e.created >= unreadSince(); }
   /** The files made here while this account is signed in, given to it (those nobody owns, not held): the binding after. */
   private async claim(entries: Entry[]): Promise<MyFilesBinding | null> {
     const { ws } = this.h;
@@ -282,6 +303,15 @@ export class MyFiles {
   private async adopt(e: Entry) {
     await updateMyFiles(this.h.ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me ? claimFor(cur, this.me, [identOf(e)]) : undefined));
   }
+  /** A file of this account's changed while another was signed in here: held back, until the person moves it. */
+  private async disown(e: Entry) {
+    const id = identOf(e);
+    await updateMyFiles(this.h.ws, (cur) => {
+      if (!cur || cur === "unreadable") return undefined;
+      const owners = Object.fromEntries(Object.entries(cur.owners ?? {}).map(([a, ids]) => [a, ids.filter((x) => x !== id)]));
+      return { ...cur, owners, held: [...cur.held.filter((x) => x !== id), id] };
+    });
+  }
   /** Files made in any tab, given to the account signed in here as they're made; who is signed in followed as it changes. */
   private observe() {
     if (this.observing) return;
@@ -297,7 +327,7 @@ export class MyFiles {
     };
     this.timers.push(ws.watch(soon));
     if (typeof addEventListener === "function") {
-      const storage = (ev: StorageEvent) => { if (ev.key === SIGNED_IN_KEY || ev.key === null) this.following(); };
+      const storage = (ev: StorageEvent) => { if (ev.key === SIGNED_IN_KEY || ev.key === UNREAD_KEY || ev.key === null) { this.lockIfAway(); soon(); this.recount(); this.kick(MY_FILES.settleMs); } };
       addEventListener("storage", storage);
       this.timers.push(() => removeEventListener("storage", storage));
     }
@@ -335,15 +365,46 @@ export class MyFiles {
     }
     return null;
   }
-  private passKey = (vid: string) => "sagebrush-myfiles-pass:" + vid;
-  private keptPass(vid: string): string | null { try { return this.h.session?.getItem(this.passKey(vid)) ?? null; } catch { return null; } }
-  private keepPass(vid: string, p: string) { try { this.h.session?.setItem(this.passKey(vid), p); } catch {} }
+  /** Another account, or nobody, is signed in here now: the passphrase forgotten and the volume closed, in every tab; this
+   *  account signed in again, it's asked for. */
+  private lockIfAway() {
+    const who = this.signedIn();
+    if (!this.sync || who === null || who === this.me) return;
+    this.forgetPass(this.sync.vid);
+    this.sync.setRepo(null);
+    this.onSyncState(this.syncState);
+  }
+  private passKey = (vid: string) => PASS_PREFIX + vid;
+  /** Kept with its time, for this sign-in only: a tab the browser had put away meanwhile heard of no sign-out. */
+  private keptPass(vid: string): string | null {
+    try {
+      const m = /^(\d+) ([^]*)$/.exec(this.h.session?.getItem(this.passKey(vid)) ?? "");
+      if (!m) return null;
+      if (this.following() && Number(m[1]) >= signedInSince()) return m[2];
+      this.forgetPass(vid);
+    } catch {}
+    return null;
+  }
+  private keepPass(vid: string, p: string) { if (this.following()) try { this.h.session?.setItem(this.passKey(vid), `${Date.now()} ${p}`); } catch {} }
   private forgetPass(vid: string) { try { this.h.session?.removeItem(this.passKey(vid)); } catch {} }
 
-  /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back. */
+  /** Every file here given the id it is known by from now on, before whose it is is written down: a file from before files
+   *  had ids is known by its path only until it's moved to the new store. */
+  private async withIds() {
+    const { ws } = this.h;
+    for (const e of await this.everything()) if (e.kind === "file" && !e.fid) await ws.locked(() => ws.migrateOne(e));
+  }
+  /** Every entry here, Trash's too. */
+  private async everything(): Promise<Entry[]> {
+    const { ws } = this.h;
+    return [...(await ws.list("/", { recursive: true })), ...(await ws.list(TRASH, { recursive: true }))];
+  }
+  /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back, those in Trash too
+   *  (one restored later is held, like any other from before). */
   private async bindNow(account: string, vid: string): Promise<MyFilesBinding | "unreadable" | null> {
     const { ws } = this.h;
-    const here = (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => identOf(e));
+    await this.withIds();
+    const here = (await this.everything()).filter((e) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => identOf(e));
     const after = await updateMyFiles(ws, (cur) => (cur === null ? { account, vid, at: Date.now(), held: here } : undefined));
     // (the workspace sync's owners, in every tab, look again: bound now, they stop)
     this.h.nudgeWorkspaceSync?.();
@@ -382,7 +443,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private attach(vid: string, repo: Repo | null) {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.store ? { store: this.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     this.sync = sync;
     this.set({ vid, state: repo ? "syncing" : "locked" });
@@ -418,7 +479,13 @@ export class MyFiles {
     addEventListener("online", kick);
     addEventListener("offline", offline);
     document.addEventListener("visibilitychange", visible);
-    const t = setInterval(() => { if (document.visibilityState === "visible") kick(); }, MY_FILES.pullMs);
+    // (never asked again of a sync still running: on a connection slower than pullMs a sync, it would run on for good,
+    //  never saying saved. This page hidden, the person may be working in another tab: its changes still go up)
+    const t = setInterval(() => {
+      const seen = document.visibilityState === "visible";
+      if (!seen) this.recount();
+      if ((seen || this.view.pending > 0) && !this.sync?.busy) kick();
+    }, MY_FILES.pullMs);
     this.timers.push(() => { removeEventListener("online", kick); removeEventListener("offline", offline); document.removeEventListener("visibilitychange", visible); clearInterval(t); });
     kick();
   }
@@ -451,6 +518,7 @@ export class MyFiles {
   /** Syncs now and waits for it, up to `ms`: the changes still waiting after (before a sign-out, a sign-in). */
   async flush(ms = 8000): Promise<number> {
     if (!this.sync) return 0;
+    this.sync.files.fresh?.();
     const deadline = new Promise<void>((r) => setTimeout(r, ms));
     if (this.view.holder) {
       if (this.online() && (await this.ensureRepo())) await Promise.race([this.sync.sync(), deadline]);
@@ -468,7 +536,11 @@ export class MyFiles {
   /** This browser's changes My files doesn't have yet (none when this browser isn't a copy). */
   async pendingNow(): Promise<number> {
     if (!this.sync) return 0;
-    try { const p = await this.sync.pending(); return p.paths.filter((x) => !this.isTooLarge(x, p.shas[x])).length; } catch { return this.view.pending; }
+    try {
+      this.sync.files.fresh?.();
+      const p = await this.sync.pending(), { undecided } = await this.unowned(await this.h.ws.list("/", { recursive: true }));
+      return p.paths.filter((x) => !this.isTooLarge(x, p.shas[x])).length + undecided.length;
+    } catch { return this.view.pending; }
   }
   /** Too large for Cloud as it is now (the version the sync found too large; a file changed since is waiting again). */
   private isTooLarge(path: string, sha: string | null | undefined) {
@@ -503,18 +575,22 @@ export class MyFiles {
     if (!this.view.holder) {
       // (another tab syncs: its state, this tab's own count)
       const hv = this.holderView;
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? "waiting" : "offline", ...(hv?.message ? { message: hv.message } : {}), ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? "waiting" : "offline", ...(hv?.message ? { message: hv.message } : {}), unread: hv?.unread, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
     if (!this.online()) return this.set({ state: "offline" });
     if (!s) return;
     switch (s.state) {
-      case "pulling": case "pushing": this.set({ state: "syncing", message: undefined, quota: undefined }); break;
+      case "pulling": this.askedAt = Date.now(); // (and on, as pushing)
+      case "pushing": this.set({ state: "syncing", message: undefined, quota: undefined }); break;
       case "idle":
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined });
+        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.unread });
+        // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
+        forgetAway(this.me, this.askedAt);
+        if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.recount();
         break;
       case "error": {
@@ -538,41 +614,48 @@ export class MyFiles {
 
   /** The count of changes waiting, conflict copies still there and files held, read again (at most every countMs). */
   private recount() {
-    if (this.counting) return;
+    if (this.counting) { this.countAgain = true; return; }
     this.counting = setTimeout(async () => {
+      this.countAgain = false;
       try {
         if (!this.sync) return;
         const { ws } = this.h;
         const [p, entries] = await Promise.all([this.sync.pending(), ws.list("/", { recursive: true })]);
-        const paths = new Set(entries.map((e) => e.path.slice(1)));
+        const paths = new Set(entries.map((e) => e.path.slice(1).normalize("NFC")));
         const conflicts = this.keptConflicts().filter((c) => paths.has(c));
         if (conflicts.length !== this.keptConflicts().length) try { this.store?.set(this.conflictKey(), JSON.stringify(conflicts)); } catch {}
-        const held = (await this.heldOf(entries)).length;
+        const { held, undecided } = await this.unowned(entries);
         // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes, as it is)
         const tooLarge = p.paths.filter((x) => this.isTooLarge(x, p.shas[x]));
-        const pending = p.count - tooLarge.length;
+        const pending = p.count - tooLarge.length + undecided.length;
         const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
-        this.set({ pending, conflicts, held, state, tooLarge });
+        this.set({ pending, conflicts, held: held.length, state, tooLarge });
       } catch (e) {
         console.warn("my files: count", e);
       } finally {
         this.counting = null;
+        if (this.countAgain && !this.stopped) this.recount();
       }
     }, MY_FILES.countMs);
   }
 
   /** The files held back here (from before, or made while this account wasn't the one signed in here), never another
-   *  account's: as the binding says now (any tab may have moved them). */
-  private async heldOf(entries: Entry[]): Promise<Entry[]> {
+   *  account's: as the binding says now (any tab may have moved them); and those undecided yet. */
+  private async unowned(entries: Entry[]): Promise<{ held: Entry[]; undecided: Entry[] }> {
+    const held: Entry[] = [], undecided: Entry[] = [];
     const b = await readMyFiles(this.h.ws);
-    if (!b || b === "unreadable" || b.account !== this.me) return [];
-    const held = new Set(b.held), owners = ownersOf(b);
-    return entries.filter((e) => {
-      if (e.kind === "folder" || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) return false;
+    if (!b || b === "unreadable" || b.account !== this.me) return { held, undecided };
+    const kept = new Set(b.held), owners = ownersOf(b);
+    for (const e of entries) {
+      if (e.kind === "folder" || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) continue;
       const id = identOf(e);
-      return held.has(id) || (!owners.has(id) && !this.claimable(e));
-    });
+      if (kept.has(id)) held.push(e);
+      else if (owners.has(id) || this.claimable(e)) continue;
+      else (this.undecided(e) ? undecided : held).push(e);
+    }
+    return { held, undecided };
   }
+  private async heldOf(entries: Entry[]): Promise<Entry[]> { return (await this.unowned(entries)).held; }
   /** The files held back: their paths. */
   async heldFiles(): Promise<string[]> {
     return (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).map((e) => e.path).sort();
@@ -580,7 +663,9 @@ export class MyFiles {
   /** "Move them to Cloud": the files held back go into My files (uploaded by the next sync, from whichever tab syncs;
    *  where the volume has a file at the same path, both are kept). Never another account's. Returns how many. */
   async moveHeld(): Promise<number> {
-    const ids = (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).map((e) => identOf(e));
+    await this.withIds();
+    // (one whose contents aren't in this browser can't go up from here: it stays held, said)
+    const ids = (await this.heldOf(await this.h.ws.list("/", { recursive: true }))).filter((e) => !e.remote && !e.missing).map((e) => identOf(e));
     const move = new Set(ids);
     const after = await updateMyFiles(this.h.ws, (cur) => {
       if (!cur || cur === "unreadable" || cur.account !== this.me) return undefined;

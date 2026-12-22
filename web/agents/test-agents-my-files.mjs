@@ -15,7 +15,8 @@
 //   - an open file's edit that can't be saved (the file changed on the other device meanwhile, "Not saved"): Sign out
 //     asks first, and staying keeps the text in its pane;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
-//     again, My files starts by itself and the file goes up.
+//     again, My files starts by itself and the file goes up;
+//   - Not now on the notice, then another file held back: the notice is back.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/agents/test-agents-my-files.mjs
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -171,6 +172,21 @@ try {
     await quiet(b.until(`${W}.stat("/after-lookup-failed.txt").then((e) => !!e)`, 30000));
     ok(hits >= 1 && up && (await get(b, "/after-lookup-failed.txt")) === "made while the account couldn't be read", "a: the account's lookup failed (503) as the page loaded, a file made offline: back online, My files starts by itself and the file goes up", { hits, place: await line(a) });
     origins[0].rewrite(null);
+  }
+
+  // ---- Not now hides the files held back then; one held back since is said
+  {
+    const NOTE = `document.querySelector("#side-files-body .ft-notice")?.textContent ?? ""`;
+    const me = await a.ev(`localStorage.getItem("sagebrush-signed-in")`);
+    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ""), true)`);
+    await put(a, "/signed-out-1.txt", "one");
+    await a.until(`/^1 file is stored only/.test(${NOTE})`, 10000);
+    await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Not now").click()`);
+    await a.until(`${NOTE} === ""`, 5000);
+    await put(a, "/signed-out-2.txt", "two");
+    await quiet(a.until(`/^2 files are stored only/.test(${NOTE})`, 10000));
+    ok(/^2 files are stored only in this browser/.test(await a.ev(NOTE)), "a: Not now, then another file held back: said again", await a.ev(NOTE));
+    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ${J(me)}), true)`);
   }
   const errors = [...a.errors, ...b.errors].filter((e) => !/WebSocket|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED|net::/.test(String(e)));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));

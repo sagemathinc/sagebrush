@@ -8,12 +8,13 @@ import type { MyFiles, MyFilesView } from "../../workspace/my-files";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { signedInHere } from "../../workspace/signed-in";
+import { signedInHere, unreadSince } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
 
 // (who was signed in here as this page loaded, and when: a file made on this page before its account was read (offline,
-//  or the account's lookup failed) is that account's once it's read as the same one (signed-in.ts))
-const loadedAt = Date.now(), signedInAtLoad = signedInHere();
+//  or the account's lookup failed) is that account's once it's read as the same one (signed-in.ts); so is one made on a
+//  page loaded before that never had its account read, closed since)
+const loadedAt = Math.min(Date.now(), unreadSince()), signedInAtLoad = signedInHere();
 
 let account: string | null = null;
 let mf: MyFiles | null = null;
@@ -39,6 +40,7 @@ const flushOpen = () => Promise.all([...hosts.values()].map((h) => Promise.resol
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
   flush: async () => { await flushOpen(); if (mf) await mf.flush(8000); },
   unsent: async () => (mf ? mf.pendingNow() : 0),
+  close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
 

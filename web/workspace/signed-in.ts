@@ -2,17 +2,108 @@
 // reads the account (the account's hash, accountHash; "" signed out), and clears it before a sign-in or a sign-out leaves
 // the page, so every tab of this browser reads the same answer (localStorage; another tab hears it change). My files
 // (my-files.ts) gives a file made here to the account signed in when it was made, never to one a tab only remembers.
+//
+// A sign-in can also come without that (the sign-in's own address opened): until a page has read the account, nobody
+// here knows who is signed in. So a page says it has asked (accountAsked) as it loads, and from then until an answer
+// what is made here is undecided (unreadSince): the account read next has it, never the one read before. Whose turn it
+// was when is kept too (TURNS_KEY), so a change made to one account's file in another's turn is known for that (awayFrom).
+//
+// Once this browser's files are an account's copy of its My files (my-files-bind.ts), they are that account's only while
+// it is signed in here: signed out, or another account in, the workspace doesn't open (filesLocked; Workspace.open), and a
+// page that had it open lets it go (account.ts). The account that is known here without the network counts as signed in,
+// so all of it works offline. The passphrases a tab keeps go with the account too (forgetPassphrases).
 import { accountHash } from "../sync-protocol/protocol";
 
 export const SIGNED_IN_KEY = "sagebrush-signed-in";
+/** "<first> <last>": when the pages that asked for the account and haven't had an answer did */
+export const UNREAD_KEY = "sagebrush-signed-in-unread";
+/** the account whose My files copy this browser's workspace is (its hash), as the workspace says (the binding there is
+ *  what counts; this is for what must know before it's open) */
+const BOUND_KEY = "sagebrush-myfiles-bound";
+/** what a tab keeps My files' passphrase under, by volume (sessionStorage) */
+export const PASS_PREFIX = "sagebrush-myfiles-pass:";
+const TURNS_KEY = "sagebrush-signed-in-turns", MAX_TURNS = 50;
+/** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
+ *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
+type Turn = { who: string; read: number; from: number; to: number | null };
+
+const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
+const put = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+function turns(): Turn[] {
+  try { const v = JSON.parse(get(TURNS_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((t) => t && typeof t.who === "string" && typeof t.read === "number" && typeof t.from === "number") : []; } catch { return []; }
+}
+function unread(): { first: number; last: number } | null {
+  const m = /^(\d+) (\d+)$/.exec(get(UNREAD_KEY) ?? "");
+  return m ? { first: Number(m[1]), last: Number(m[2]) } : null;
+}
 
 /** The account signed in here (its hash), "" none, null not known. */
-export function signedInHere(): string | null {
-  try { return typeof localStorage === "undefined" ? null : localStorage.getItem(SIGNED_IN_KEY); } catch { return null; }
+export const signedInHere = (): string | null => get(SIGNED_IN_KEY);
+/** When that was read (what was made here before isn't that account's by it), or 0. */
+export const signedInSince = (): number => turns().at(-1)?.read ?? 0;
+/** What is made here from this time on is undecided: a page asked for the account and has no answer yet (Infinity: none). */
+export const unreadSince = (): number => unread()?.first ?? Infinity;
+
+/** A page asks for the account now (before it does): when, for the answer (setSignedInHere, accountStill). */
+export function accountAsked(): number {
+  const now = Date.now();
+  put(UNREAD_KEY, `${unread()?.first ?? now} ${now}`);
+  return now;
+}
+/** An answer to what was asked at `asked`: the pages that asked later still have none. */
+function answered(asked: number) {
+  const u = unread();
+  if (u && asked >= u.first) put(UNREAD_KEY, u.last <= asked ? null : `${asked + 1} ${u.last}`);
 }
 
-/** Written as a page reads the account: its hash, or "" (signed out, or leaving to sign in or out). */
-export async function setSignedInHere(account: string | null): Promise<void> {
-  const v = account ? await accountHash(account) : "";
-  try { localStorage.setItem(SIGNED_IN_KEY, v); } catch {}
+/** Written as a page reads the account: its hash, or "" (signed out, or leaving to sign in or out). `asked`: when it was
+ *  asked for; an answer older than what is known here is left out. */
+export async function setSignedInHere(account: string | null, asked = Date.now()): Promise<void> {
+  const who = account ? await accountHash(account) : "";
+  const all = turns(), cur = all.at(-1), now = Date.now();
+  if (cur && cur.read > asked) return;
+  if (!cur || cur.who !== who || signedInHere() !== who) {
+    if (cur && cur.to === null) cur.to = now;
+    all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
+    put(TURNS_KEY, JSON.stringify(all.slice(-MAX_TURNS)));
+    put(SIGNED_IN_KEY, who);
+    forgetPassphrases();
+  }
+  answered(asked);
 }
+/** Cloud answered as the account `who` to what was asked at `asked`: it is still the one signed in. Whether that decided
+ *  anything. */
+export function accountStill(who: string, asked: number): boolean {
+  const u = unread();
+  if (!who || signedInHere() !== who || !u || asked < u.first) return false;
+  answered(asked);
+  return true;
+}
+
+/** Whether another account than `who` was signed in here at `at` (null: a time not known, so at any time kept here). */
+export function awayFrom(who: string, at: number | null): boolean {
+  return turns().some((t) => t.who !== "" && t.who !== who && (at === null || (at >= t.from && at <= (t.to ?? Infinity))));
+}
+/** `who`'s changes are all in Cloud, as of `before`: the other accounts' turns that ended by then are forgotten. */
+export function forgetAway(who: string, before: number) {
+  const all = turns(), kept = all.filter((t) => t.who === "" || t.who === who || t.to === null || t.to >= before);
+  if (kept.length !== all.length) put(TURNS_KEY, JSON.stringify(kept));
+}
+
+/** The passphrases this tab keeps, forgotten: another account, or nobody, is signed in here now. */
+export function forgetPassphrases() {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(PASS_PREFIX)) sessionStorage.removeItem(k);
+  } catch {}
+}
+/** This browser's workspace is `account`'s copy of its My files (null: nobody's). */
+export function setFilesBound(account: string | null) {
+  if (get(BOUND_KEY) !== account) put(BOUND_KEY, account);
+}
+/** Whether files bound to `account` are closed here now: another account is signed in, or nobody (not known: no). */
+export const lockedFor = (account: string): boolean => { const who = signedInHere(); return who !== null && who !== account; };
+/** Whether this browser's workspace is closed here now. */
+export const filesLocked = (): boolean => { const b = get(BOUND_KEY); return !!b && lockedFor(b); };
+/** What a page says then. */
+export const LOCKED_WHY = "the files in this browser are an account's My files: sign in as that account to use them here. Nothing of them is lost";

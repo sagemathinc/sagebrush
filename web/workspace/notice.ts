@@ -87,7 +87,8 @@ export function showLossNotice(w: { durability: any; witnessDown?: { local?: str
   const down = wd.local && wd.opfs ? [wd.local, wd.opfs].map(clause).join("; ") : "";
   const loss = d.state === "confirmed" || d.state === "suspected";
   // (a loss that can't be detected here: from the open, or a witness that couldn't be written since, a first save's included)
-  const info = d.state === "unknown" ? d.why : d.state === "resetting" || d.state === "purging" ? d.state : d.unavailable || down || "";
+  // ("locked": the files are an account's My files, and it isn't signed in here (signed-in.ts))
+  const info = d.state === "unknown" || d.state === "locked" ? d.why : d.state === "resetting" || d.state === "purging" ? d.state : d.unavailable || down || "";
   doc.getElementById(LOSS_ID)?.remove();
   if (!loss && !info) return null;
   const box = doc.createElement("div");
@@ -103,6 +104,7 @@ export function showLossNotice(w: { durability: any; witnessDown?: { local?: str
     d.state === "confirmed" ? `This browser's copy of your workspace was lost (${d.why}).${wit ? ` It had ${wit.entries} entries when last recorded, ${when}.` : ""} Nothing can be changed until you choose.`
     : d.state === "suspected" ? `Some recent changes to your workspace are missing from this browser (${d.why}).${wit ? ` Last recorded ${when}.` : ""} Nothing can be changed until you choose.`
     : d.state === "resetting" || d.state === "purging" ? `This browser's workspace is being reset: ${w.resetRemoved ?? 0} records removed so far. Nothing can be changed until it is done.`
+    : d.state === "locked" ? `${d.why.charAt(0).toUpperCase()}${d.why.slice(1)}. What you make on this page meanwhile isn't kept there.`
     : `A lost workspace can't be detected in this browser: ${clause(info)}.`;
   box.append(msg);
   const button = (text: string, onClick: () => unknown, sbb: string) => {

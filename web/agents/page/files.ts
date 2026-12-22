@@ -444,7 +444,8 @@ function myFilesNotice() {
   const box = (noticeBox ??= el("div", { className: "ft-notice", role: "status" }));
   const acts = (...b: HTMLElement[]) => { const r = el("div", { className: "ft-notice-acts" }); r.append(...b); return r; };
   let notNow = false;
-  try { notNow = sessionStorage.getItem(NOT_NOW) === "1"; } catch {}
+  // (as many as were there then: one held back since is said)
+  try { notNow = !!v && v.held <= Number(sessionStorage.getItem(NOT_NOW) ?? 0); } catch {}
   if (v && m && v.held > 0 && !notNow) {
     const n = v.held;
     const move = button("Move them to Cloud", "Into My files, where they are now, then uploaded", true);
@@ -460,7 +461,7 @@ function myFilesNotice() {
         treeToast(`Not moved: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was lost; try again.`, { ms: 8000 });
       } finally { noticeBusy = false; noticeKey = ""; myFilesNotice(); }
     };
-    later.onclick = () => { try { sessionStorage.setItem(NOT_NOW, "1"); } catch {} myFilesNotice(); };
+    later.onclick = () => { try { sessionStorage.setItem(NOT_NOW, String(n)); } catch {} myFilesNotice(); };
     box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? " is" : "s are"} stored only in this browser.` }), acts(move, later));
     tree.notice(box);
     return;

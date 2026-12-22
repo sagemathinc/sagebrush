@@ -51,6 +51,9 @@ export class CloudClient {
   private readonly now: () => number;
   private token: { value: string; expires: number } | null = null;
   private tokenLoad: Promise<string> | null = null;
+  /** the account this page is for (its hash): said with every request, which the route refuses (403 "account") when
+   *  another one's session is signed in; null: whichever is */
+  account: string | null = null;
 
   /** origin: "" for this page's own; fetchFn and now: for tests (a test front's headers; a fake clock). */
   constructor(origin = "", o: { fetch?: Fetch; now?: () => number } = {}) {
@@ -96,7 +99,7 @@ export class CloudClient {
     let used = "";
     const send = async (failed?: string) => {
       used = await this.bearer(failed);
-      const headers: Record<string, string> = { authorization: "Bearer " + used, ...(o.headers ?? {}) };
+      const headers: Record<string, string> = { authorization: "Bearer " + used, ...(this.account ? { "x-sagebrush-account": this.account } : {}), ...(o.headers ?? {}) };
       let body: BodyInit | undefined;
       if (o.json !== undefined) {
         body = JSON.stringify(o.json);
@@ -122,9 +125,15 @@ export class CloudClient {
     return (await this.parse(await this.call("POST", "volumes", { json: v }))) as { vid: string; generation: number; key?: string };
   }
 
+  /** The volume an answer of `own` names, which must be this page's account's. */
+  private owned(r: unknown): unknown {
+    const { vid, account } = r as { vid?: unknown; account?: unknown };
+    if (this.account && account !== this.account) throw new CloudError(403, "account", "another account is signed in here now: reload this page");
+    return vid;
+  }
   /** The account's own volume (its My files), or null if it has none yet (GET own). */
   async ownVolume(): Promise<string | null> {
-    const v = ((await this.parse(await this.call("GET", "own"))) as { vid?: unknown }).vid;
+    const v = this.owned(await this.parse(await this.call("GET", "own")));
     if (v === null) return null;
     if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
     return v;
@@ -132,7 +141,7 @@ export class CloudClient {
   /** Claims `vid` as the account's own volume if it has none: the own volume after (the first claim's, if another browser
    *  claimed one first). */
   async claimOwnVolume(vid: string): Promise<string> {
-    const v = ((await this.parse(await this.call("POST", "own", { json: { vid: CloudClient.vid(vid) } }))) as { vid?: unknown }).vid;
+    const v = this.owned(await this.parse(await this.call("POST", "own", { json: { vid: CloudClient.vid(vid) } })));
     if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
     return v;
   }
