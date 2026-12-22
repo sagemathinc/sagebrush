@@ -5970,7 +5970,7 @@ def reset(vars=None, attached=False):
         forget()
         if attached:
             _attached.clear()
-    _restore(ns, vars)
+    _restore(ns, vars, every=True)
 
 
 __all__ += ["load", "attach", "detach", "attached_files", "save", "restore", "reset"]

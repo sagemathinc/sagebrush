@@ -4850,6 +4850,8 @@ def _block(b, nrows, ncols, base):
     """A block of block_matrix: a matrix, or a scalar times the identity."""
     if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
         return b
+    if base is _sa().SR and isinstance(b, (float, complex)):
+        b = base(b)  # (a float stays one, not the rational it equals)
     return Matrix(base, [[b if i == j else 0 for j in range(ncols)] for i in range(nrows)])
 
 
@@ -4903,8 +4905,12 @@ def _entry_parent(b):
     if type(b) in _PY_FLOAT_PARENTS:
         return _PY_FLOAT_PARENTS[type(b)]
     f = getattr(b, "parent", None)
+    if not callable(f):
+        # (a NumPy scalar is a float or complex as Python's)
+        t = float if isinstance(b, float) else complex if isinstance(b, complex) or type(b).__name__ in ("complex64", "complex128") else None
+        return _PY_FLOAT_PARENTS.get(t)
     try:
-        return f() if callable(f) else None
+        return f()
     except Exception:
         return None
 
@@ -4965,7 +4971,7 @@ def _check_denominators(b, base):
 
 def _ff_block_matrix(grid, heights, row_widths, ncols, base):
     """block_matrix over a finite or number field: the blocks' rows, a scalar
-    block as that multiple of the identity, as an FFMatrix (no subdivisions).
+    block as that multiple of the identity, as an FFMatrix.
     row_widths[i][j] is the width of block j in block row i."""
     from _sage_ffmat import FFMatrix
     rows = []
@@ -5208,6 +5214,10 @@ def block_matrix(*args, **kwds):
         and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
     if base is None and one_float_field:
         base = others[0]
+    elif base is None and floats and not others:
+        # (a Python float or complex with integers and rationals only: over RDF or CDF, as Sage; it was read as
+        # an exact rational, #19635)
+        base = sa.CDF if any(str(P).startswith("Complex") for P in floats) else sa.RDF
     elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
@@ -5220,17 +5230,24 @@ def block_matrix(*args, **kwds):
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
-    if base is not None and _field_base(base):
-        return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+    elif base is None and others:
+        # (symbolic or polynomial entries: their ring, which was given as QQ or ZZ)
+        if any("Symbolic Ring" == str(P) for P in others):
+            base = sa.SR
+        elif not floats and all(P == others[0] for P in others):
+            base = others[0]
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
-    rows = []
-    for i, r in enumerate(grid):
-        bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
-        for t in range(heights[i]):
-            rows.append([x for b in bs for x in b._rows[t]])
-    m = Matrix(base, rows, total)
+    if _field_base(base):
+        m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+    else:
+        rows = []
+        for i, r in enumerate(grid):
+            bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
+            for t in range(heights[i]):
+                rows.append([x for b in bs for x in b._rows[t]])
+        m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:

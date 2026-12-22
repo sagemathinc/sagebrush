@@ -4321,6 +4321,11 @@ def groebner_basis(F, R):
     F = [f for f in F if f._d]
     if not F:
         return []
+    if not R._order.is_global():
+        # (a polynomial that doesn't vanish at the origin is a unit there, and an ideal is the whole ring only if a
+        # generator is one. Division by it below never ended, #21655; any other division in a local order is refused)
+        if any(not any(f._leading()[0]) for f in F):
+            return [R(1)]
     # over QQ the engine checks its basis exactly unless proof.polynomial()
     # is off (Sage's proof flags)
     from _sage_lang import proof
@@ -4771,6 +4776,25 @@ class MPolynomialIdeal:
         self._over_field("is_one")
         return 1 in self
 
+    def _local_leading_exponents(self):
+        """The leading exponents of a standard basis of this ideal at the
+        origin (order negdeglex; the dimension is the same in every local
+        order), by homogenization: a Groebner basis of the homogenized
+        generators in total degree, then the most of the new variable, then
+        lex.  With the new variable set to 1 it is such a standard basis."""
+        S = self._field_ring()
+        names = [str(v) for v in S.variable_names()]
+        h = "h"
+        while h in names:
+            h += "h"
+        T = _sa().PolynomialRing(S.base_ring(), [h] + names, order="deglex")
+        F = []
+        for g in self._gens:
+            if g._d:
+                d = max(sum(e) for e in g._d)
+                F.append(MPolynomial(T, {(d - sum(e),) + tuple(e): c for e, c in g._d.items()}))
+        return [g._leading()[0][1:] for g in groebner_basis(F, T)]
+
     def dimension(self, singular=None):
         """The Krull dimension of R/I: the largest set of variables with no
         leading monomial of the Groebner basis in them alone.
@@ -4780,14 +4804,32 @@ class MPolynomialIdeal:
             sage: R.<x,y,z> = QQ[]
             sage: R.ideal(x*y, z).dimension(), R.ideal(x - 1, y - 2, z).dimension()
             (1, 0)
+
+        In a local term order the ring is the localization at the origin, and
+        a component that misses the origin doesn't count::
+
+            sage: R.<x,y> = PolynomialRing(QQ, order='neglex')
+            sage: R.ideal(x - 1, y).dimension(), R.ideal(x*(y - 1), y*(x - 1)).dimension()
+            (-1, 0)
+
+        A polynomial that doesn't vanish at the origin is a unit there, so it
+        generates the whole ring (Sage 10.10 gives 1 for the one generator,
+        and -1 for the same ideal as R.ideal(f, 0))::
+
+            sage: R.ideal((x - 1)*(y - 1)).dimension()  # sagebrush only
+            -1
         """
         self._over_field("dimension")
-        G = self._groebner()
         R = self._ring
-        if any(g.is_constant() and g._d for g in G):
-            return _sa().Integer(-1)
-        lms = [g._leading()[0] for g in G]
+        if not R._base.is_field():
+            raise ValueError("the dimension needs a coefficient field, not %s" % (R._base,))
         n = R._n
+        if R._order.is_global():
+            lms = [g._leading()[0] for g in self._groebner()]
+        else:
+            lms = self._local_leading_exponents()
+        if any(not any(e) for e in lms):
+            return _sa().Integer(-1)
         from itertools import combinations
         for k in range(n, -1, -1):
             for S in combinations(range(n), k):
@@ -5104,6 +5146,9 @@ class MPolynomialIdeal:
             points = I.variety(R._base if ring is None else ring)
             return [{R(k): v for k, v in pt.items()} for pt in points]
         dim = self.dimension()
+        if dim != -1 and not R._order.is_global():
+            # (the points are those of the localization at the origin, not the ideal's: refused, as Sage does)
+            raise TypeError("the variety needs a global term order such as 'degrevlex', not %s" % (R._order,))
         if dim == -1:
             return []
         if dim != 0:

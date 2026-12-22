@@ -249,13 +249,23 @@ def _session_of(ns):
     return None if hook is None else hook(ns)
 
 
-def _restore(ns, names):
-    """Restore session bindings, including deleted and still-lazy names."""
+# The session's names that aren't Sage 10.10's globals: restore() leaves a user's value of one alone, as Sage
+# does; restore('digits') brings it back
+_NOT_SAGE_GLOBALS = frozenset((
+    "Animation", "Graphics3d", "HilbertModularForms", "bsgs", "ceiling", "checkbox", "color_selector", "digits",
+    "discrete_log_generic", "input_box", "integrate_steps", "interact", "newform_orbits", "range_slider", "selector",
+    "slider", "symbolic_sum", "text_control"))
+
+
+def _restore(ns, names, every=False):
+    """Restore session bindings, including deleted and still-lazy names (every: with names None, all of them, for
+    reset(), which has deleted them)."""
     import sage_all
     s = _session_of(ns)
     defaults = s._names if s is not None else frozenset(sage_all.__all__)
     if names is None:
-        names = defaults
+        # (what Sage has as globals too: a user's own digits is theirs, #20831)
+        names = defaults if every else defaults - _NOT_SAGE_GLOBALS
     elif isinstance(names, str):
         names = names.split(",") if "," in names else names.split()
     for name in names:

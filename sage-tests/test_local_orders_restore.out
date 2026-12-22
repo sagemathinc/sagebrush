@@ -1,0 +1,34 @@
+[1, 2, 3] 5 Integer Ring 2^2 * 3
+Integer Ring
+QQ, float | ([1.0, 2.5], Real Double Field)
+ZZ, float | ([1.0, 0.1], Real Double Field)
+float first | ([0.1, 1.0], Real Double Field)
+QQ, complex | ([1.0, 1.0*I], Complex Double Field)
+QQ, literal | ([1.00000000000000, 0.100000000000000], Real Field with 53 bits of precision)
+RR, float | ([1.00000000000000, 0.500000000000000], Real Field with 53 bits of precision)
+QQ, int | ([1, 3], Rational Field)
+neglex | [-1, 1, 2, 3, -1, 1, 2, 1, 0, 1, 2, 1]
+negdegrevlex | [-1, 1, 2, 3, -1, 1, 2, 1, 0, 1, 2, 1]
+negdeglex | [-1, 1, 2, 3, -1, 1, 2, 1, 0, 1, 2, 1]
+global | [1, 2, 2, -1]
+GF(7) | [-1, 1, 0]
+one generator | [[y^3 - x^2], [1], [x], [y^2 + x]]
+one generator | [[x^2 - y^3], [1], [x], [x + y^2]]
+names h, hh | (-1, 0, 1)
+[1.0|0.5]
+[---+---]
+[0.5|1.0]
+([1], [1])
+[1|2]
+[-+-]
+[0|1]
+QQ, pi | ([1, pi], Symbolic Ring)
+QQ, pi, float | Symbolic Ring
+QQ, t | ([1, t], Univariate Polynomial Ring in t over Rational Field)
+ZZ, numpy | (([1.0, 2.5], Real Double Field), ([1.0, 2.5], Real Double Field), ([1.0, 2.5], Complex Double Field), ([1, 2], Integer Ring))
+redundant | [[x], [x], [x], [1], [1]]
+equal | (True, True)
+variety | ERR TypeError
+variety of the whole ring | []
+dimension over Z/4 | ERR ValueError
+dimension over Z/4 | ERR ValueError
