@@ -838,6 +838,12 @@ def one_extent(v):
     return dn is not None and dn.data[0] is not NULL and (set(v.attrs) == {"dim", "dimnames"} or is_by(v))
 
 
+def printable_extent(v):
+    """Whether a list's printing can show v, an array of one dimension: named, its title not NA."""
+    title = names_of(v.attrs["dimnames"])
+    return one_extent(v) and (title is None or title.data[0] is not None)
+
+
 def without_dim(v):
     """An array of one dimension as the vector or list it is, its dimnames as names; any other value as it is."""
     if not one_extent(v):

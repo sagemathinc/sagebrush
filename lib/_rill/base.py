@@ -1387,9 +1387,9 @@ def _printable_list_leaf(v):
     if not v.attrs or set(v.attrs) == {"names"}:
         return True
     from .mat import dims
-    if len(v.attrs.get("dim", ())) == 1 and "dimnames" in v.attrs:
-        from .group import one_extent
-        return one_extent(v)
+    if set(v.attrs) == {"dim", "dimnames"} and len(v.attrs["dim"]) == 1:
+        from .group import printable_extent
+        return printable_extent(v)
     return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
