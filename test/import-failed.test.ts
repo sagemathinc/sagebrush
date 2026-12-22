@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // A module whose import raised leaves sys.modules, as CPython's _load_unlocked
 // deletes the entry (`except: del sys.modules[spec.name]`, whatever the entry
@@ -32,7 +35,7 @@ test("import failed: a sys.meta_path loader that raises (KeyboardInterrupt, an e
   ].join("\n"));
 });
 
-test("import failed: a Python file that raises (KeyboardInterrupt, an error), as CPython 3.14.4", () => {
+test("import failed: a Python file that raises (KeyboardInterrupt, an error) or does not compile, as CPython 3.14.10", () => {
   assert.equal(run([CASES + "import_failed_file_cases.py"]), [
     "KeyboardInterrupt raised KeyboardInterrupt",
     "KeyboardInterrupt left in sys.modules: False",
@@ -40,6 +43,9 @@ test("import failed: a Python file that raises (KeyboardInterrupt, an error), as
     "ValueError raised ValueError",
     "ValueError left in sys.modules: False",
     "ValueError then imported again, complete: 1 2",
+    "SyntaxError raised SyntaxError",
+    "SyntaxError left in sys.modules: False",
+    "SyntaxError then imported again, complete: 1 2",
     "",
   ].join("\n"));
 });
@@ -82,4 +88,24 @@ test("import failed: from pkg import sub reports what sub itself failed on, as C
     "p_halted left in sys.modules: False True",
     "",
   ].join("\n"));
+});
+
+// (the import cleanup above must not take the program's own module away: after `-i` on a program that doesn't
+// compile, or that raises, the prompt's __main__ is still sys.modules['__main__'], as CPython 3.14.10's, so
+// `import __main__` and pickling a class defined at the prompt work)
+test("import failed: after -i on a program that doesn't compile or raises, the prompt's __main__ is in sys.modules", () => {
+  const dir = mkdtempSync(join(tmpdir(), "import-failed-main-"));
+  try {
+    for (const [label, src] of [["SyntaxError", "x = (\n"], ["ValueError", "raise ValueError('oops')\n"]]) {
+      const file = join(dir, "bad.py");
+      writeFileSync(file, src);
+      const input = "v = 42\nprint(__import__('__main__').v)\nimport pickle\nclass A: pass\nprint(type(pickle.loads(pickle.dumps(A()))).__name__)\n";
+      const r = spawnSync(process.execPath, [CLI, "-q", "-i", file], { input, encoding: "utf8" });
+      assert.match(r.stderr, new RegExp(label), label);
+      assert.doesNotMatch(r.stderr, /ModuleNotFoundError|PicklingError/, label);
+      assert.match(r.stdout, /42\n[^]*A\n/, label);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

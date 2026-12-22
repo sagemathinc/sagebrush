@@ -70,6 +70,16 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -94,11 +104,6 @@
    "class": "libm-rounding",
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
-  },
-  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
-   "class": "not-implemented",
-   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
-   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
   },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
@@ -129,6 +134,16 @@
    "class": "not-implemented",
    "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
    "sha256": "29c5871c4a0f56104a4a6097f07df4847be075a5a5d843a4c40f7571c5b9c57c"
+  },
+  "rill-tests/dplyr/test_1.R#error-filter-top-level": {
+   "class": "not-implemented",
+   "reason": "rlang's backtrace after a top-level dplyr error (dplyr's internal call tree; the error's own lines match): not in phase D",
+   "sha256": "904d4a3f8adc28a03a8be28acda66433433f4e975f3c7f54715553a14240a62f"
+  },
+  "rill-tests/dplyr/test_1.R#library-tidyverse": {
+   "class": "not-implemented",
+   "reason": "readr, forcats, lubridate, purrr, stringr are beyond phase D: the banner lists the packages Rill attaches and names the rest (rlead's ruling, Dec 7 2026)",
+   "sha256": "79a4e0198cff9e173c3976e0fd7200eea70d1e091e61a9628a34a23f2b884bc2"
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
@@ -602,8 +617,8 @@
   },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
-   "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
-   "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
+   "reason": "R's help system (help.search): Rill's help, ?, example and demo are soft refusals (helpstub.py), a note and the session goes on",
+   "sha256": "1186619809ed600ba3b22c2a8a59368a9df6b4177ee049a99c17f32b6b6cd570"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
@@ -820,6 +835,11 @@
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
   },
+  "rill-tests/table/test_3.R#table-class-without-dim-arith": {
+   "class": "not-implemented",
+   "reason": "class<- is not implemented; pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it is (B)",
+   "sha256": "ffbf729fc17a9698b231593f26e11f6d4a8cbd7612334b267394cfbb30adcc5e"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
@@ -839,6 +859,71 @@
    "class": "rng-stream",
    "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
    "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
+  },
+  "rill-tests/dates/test_1.R#subassign-date-bad-string-refused": {
+   "class": "not-implemented",
+   "reason": "a string that isn't a date assigned into a Date: R 4.5.3's as.Date error under `[<-.Date`'s calls (not fitted); refused (B)",
+   "sha256": "c8f9c95fd5c8e5b7368cc2b7265a0fd58baa79b193828f8bcf7c1db82c686034"
+  },
+  "rill-tests/dates/test_1.R#subassign-date-unconvertible-refused": {
+   "class": "not-implemented",
+   "reason": "a value as.Date() can't convert (TRUE) assigned into a Date: R 4.5.3's as.Date.default error under `[<-.Date`'s calls (not fitted); refused (B)",
+   "sha256": "37c5249a3dc0e1cbd1b7bd98a900f6d3e8e05930f4e9cf230b9bb5ba3e0291ab"
+  },
+  "rill-tests/dates/test_1.R#subassign-difftime-string-refused": {
+   "class": "not-implemented",
+   "reason": "a string assigned into a time difference: R 4.5.3 makes a character difftime (its printing not fitted); refused, not stored classless (B)",
+   "sha256": "cfbe03ad0dcea04b74923f7648b6f0bd651f69e426f8fcdbd7a7dbd6fd284e5b"
+  },
+  "rill-tests/dates/test_1.R#subassign2-date-string-refused": {
+   "class": "not-implemented",
+   "reason": "a string into a Date by [[<-: R 4.5.3 has no Date method there and coerces it (NA, with a POSIXlt warning; not fitted); refused (B)",
+   "sha256": "8c8105f2296b9a4cfdf69bc10c78d8d8b833d3f9621284586312d94a92d98631"
+  },
+  "rill-tests/dates/test_1.R#subassign-date-by-name-refused": {
+   "class": "not-implemented",
+   "reason": "`[<-`(d, i, v) with the value unnamed: R 4.5.3's `[<-.Date` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
+   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/fac/test_1.R#subassign-factor-by-name-refused": {
+   "class": "not-implemented",
+   "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
+   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/arr/test_1.R#subassign-matrix-coordinates-refused": {
+   "class": "not-implemented",
+   "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
+   "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
+  },
+  "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (quote(a)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "fc7156a464410377edfe5869d9a17b1b0571e6f5d4e0b14d45b00133b06b2027"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-direct": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-if": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-sum-brace": {
+   "class": "not-implemented",
+   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
+   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
+  },
+  "rill-tests/syntax-shadow/test_1.R#missing-do-call": {
+   "class": "not-implemented",
+   "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
+   "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
+  },
+  "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
+   "class": "not-implemented",
+   "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
+   "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   }
  },
  "format": 1

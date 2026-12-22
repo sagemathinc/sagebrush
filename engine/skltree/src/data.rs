@@ -1,5 +1,5 @@
 //! Datasets: X, y and the missing-value mask, handed over once and kept by
-//! handle (design note sklearn-trees r3 §3).
+//! handle (the decision-tree design note r3 §3).
 //!
 //! The host makes a dataset in three steps: [`Table::create`] allocates its
 //! three buffers (fallibly: a refused allocation is [`Error::Memory`], never a

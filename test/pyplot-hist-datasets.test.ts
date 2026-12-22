@@ -105,3 +105,8 @@ test("hist's final-round cases, as matplotlib's: a 2-D array without columns (on
     "sfedge {} (None, None)\n" +
     "sfedge multi [('#ff0000', None), ('#ff0000', None)]\n");
 });
+
+test("hist of several empty datasets with density=True: NaN densities (0 / 0, as NumPy's divide), stacked or not, cumulative or not, not a ZeroDivisionError (#3893)", () => {
+  const out = run("import warnings\nimport matplotlib.pyplot as plt\nwarnings.simplefilter('ignore')\nfor kw in [dict(stacked=True), dict(stacked=True, cumulative=True), dict(stacked=True, cumulative=-1), dict(histtype='step', stacked=True), dict()]:\n    print(plt.hist([[], []], bins=[0, 1, 2], density=True, **kw)[0].tolist())\n    plt.close('all')");
+  assert.equal(out, "[[nan, nan], [nan, nan]]\n".repeat(5));
+});

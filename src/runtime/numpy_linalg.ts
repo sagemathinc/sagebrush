@@ -12,7 +12,8 @@ import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./
 import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
-import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
+import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
+import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
 
@@ -39,17 +40,19 @@ function out(data: Float64Array | number[], shape: number[]): NDArray {
   r.data.set(data);
   return r;
 }
+// (upper_inverse's columns by its own loops in this session, for the tests: _upper_inverse_columns)
+let upperInverseColumns = 0;
 // The smallest n at which cholesky runs on engine/nd, where that runs: below it the TypeScript loop is faster
-// (the public call, Node: n = 40 0.026 vs 0.028 ms, n = 48 0.038 vs 0.035; daybreak2's VM1 PERF, n = 16 slower on
-// engine/nd; /scratch/matlab-speed/chol1b-xover). Per input, so a given matrix always takes the same path.
+// (the public call, Node: n = 40 0.026 vs 0.028 ms, n = 48 0.038 vs 0.035; the hardening review's VM1 PERF, n = 16 slower on
+// engine/nd; a local benchmark). Per input, so a given matrix always takes the same path.
 const CHOL_ND_MIN = 48;
 // The smallest n at which solve, det, slogdet and inv run on engine/nd's LU, where that runs; below it, and for an
 // A or B with an Inf or NaN (which the module doesn't compute), lu() and luSolve() run, as before. Steady calls win
 // from n = 32 (solve) and 64 (det, slogdet, inv), but a session's first call there also pays the module's loading,
-// about 2 ms: first calls are slower until about n = 256 and clearly faster from 512 (daybreak4's cold PERF on #684;
-// @sagebrush's ruling: one threshold, never slower cold). The notebook worker's compile-ahead (src/runtime/nd.ts
+// about 2 ms: first calls are slower until about n = 256 and clearly faster from 512 (the hardening review's cold PERF on #684;
+// the coordinator's ruling: one threshold, never slower cold). The notebook worker's compile-ahead (src/runtime/nd.ts
 // ndWarm) removes the compile but not the memory and instance, so first calls there are still slower below 256
-// (daybreak4's PERF on #703): the threshold comes down only after a full idle preparation, in its own PR.
+// (the hardening review's PERF on #703): the threshold comes down only after a full idle preparation, in its own PR.
 const LU_ND_MIN = 256;
 
 // A 2-D float64 matrix's elements, row-major: its own data when contiguous float64, else a copy
@@ -2296,6 +2299,44 @@ newBuiltinModule("_nplinalg", (m) => {
     const X = luSolve(L, n, B, bc);
     return out(X, vec ? [n] : [n, bc]);
   });
+  fn("upper_inverse", (a: NDArray) => {
+    // U^-1 for the upper triangle of the real square U (Rill's chol2inv, lib/_rill/mat.py): column by column, rows
+    // c down to 0, x[i][c] = (0 - u[i][i+1] x[i+1][c] - ... - u[i][c] x[c][c]) / u[i][i] (x[c][c] = 1 / u[c][c]),
+    // each product subtracted in that order, never fused; X's strictly lower part 0. engine/nd's trinv where its
+    // module has it (one built before it, from an older pin, hasn't), these loops elsewhere: the same IEEE operations
+    // in the same order, so the same bits. Only the upper triangle is read; None if it has an Inf or NaN or its
+    // diagonal a zero. Stop is checked between engine/nd's pieces and after each column here. (Memory: U's view or
+    // copy, X and the result, 3 n^2; on engine/nd also its operands, 2 n^2)
+    const [n, c0] = dims(a);
+    if (a.ndim !== 2 || n !== c0) raise(T.ValueError, "upper_inverse: U must be square");
+    const nd = useNd() && ndHasUpperInverse();
+    work(3 * n * n + (nd ? 2 * n * n : 0), "upper_inverse");
+    const U = view(a);
+    if (nd) {
+      // (past the module's memory's maximum, or a grow refused: a MemoryError, never the loops below)
+      const X = ndUpperInverse(U, n, pollInterrupt);
+      return X ? out(X, [n, n]) : null;
+    }
+    for (let i = 0; i < n; i++) {
+      if (U[i * n + i] === 0) return null;
+      for (let j = i; j < n; j++) if (!isFinite(U[i * n + j])) return null;
+    }
+    const X = new Float64Array(n * n);
+    for (let c = 0; c < n; c++) {
+      for (let i = c; i >= 0; i--) {
+        let acc = i === c ? 1 : 0;
+        for (let j = i + 1; j <= c; j++) acc -= U[i * n + j] * X[j * n + c];
+        X[i * n + c] = acc / U[i * n + i];
+      }
+      upperInverseColumns++;
+      pollInterrupt();
+    }
+    return out(X, [n, n]);
+  });
+  // (how many inverses, or pieces of one, upper_inverse has computed on engine/nd in this session, and how many
+  // columns its own loops have: the tests' check of the backend, and of where a Stop ended it)
+  fn("_upper_inverse_calls", () => ndUpperInverseCalls());
+  fn("_upper_inverse_columns", () => upperInverseColumns);
   fn("mldivide", (a: NDArray, b: NDArray) => {
     // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
     // rcond) with code 1 solved, 2 singular (X holds MATLAB's Inf and NaN), 3 an
@@ -2414,7 +2455,7 @@ newBuiltinModule("_nplinalg", (m) => {
   // MATLAB's lu, det, rcond and eigs' shift-invert (lib/_matlab.py _lu_engine): the m x n real A's factors as
   // luMatlab forms them (with `divide` and `stop` as there), (LU, perm, sign, info, blocked). With `blocked` (lu
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
-  // schedule rounds differently, within about n*eps*growth: @sagebrush's ruling, Dec 8), `blocked` true in the
+  // schedule rounds differently, within about n*eps*growth: the coordinator's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
   fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false) => {
     const [m, n] = dims(a);
@@ -2470,6 +2511,35 @@ newBuiltinModule("_nplinalg", (m) => {
       }
     }
     return out(X, [n, r]);
+  });
+  // One of rcond's triangular solves with lu_factors' packed factors of a square A, as lib/_matlab.py _tri_solve
+  // computes it: x[i] = (x[i] - dot) / diagonal, each dot summed in order from 0 (as numpy's 1-D dot here).
+  // `kind`: 0 L \\ x (L's unit diagonal), 1 U \\ x, 2 U' \\ x, 3 L' \\ x.
+  fn("lu_tri", (lu: NDArray, b: NDArray, kind: any) => {
+    const [n] = dims(lu), k = Number(kind);
+    if (b.ndim !== 1 || b.shape[0] !== n) raise(T.ValueError, "lu_tri: x must have as many elements as the factors' rows");
+    // (the factors read in place where they are contiguous float64, as lu_factors returns them; x's copy)
+    work(n * n + 2 * n, "lu_tri");
+    const F = view(lu), x = Float64Array.from(ascontig(b.dt.name === "float64" ? b : npcopy(b, F64())).data.subarray(0, n));
+    // (M's element (i, c): L or U itself, or its transpose)
+    const M = k >= 2 ? (i: number, c: number) => F[c * n + i] : (i: number, c: number) => F[i * n + c];
+    const unit = k === 0 || k === 3;
+    if (k === 0 || k === 2) {
+      for (let i = 0; i < n; i++) {
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = 0; c < i; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    } else {
+      for (let i = n - 1; i >= 0; i--) {
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = i + 1; c < n; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    }
+    return out(x, [n]);
   });
   fn("inv", (a: NDArray) => {
     // (as det's, and the identity, the solution and the output)
@@ -2539,14 +2609,14 @@ newBuiltinModule("_nplinalg", (m) => {
   // > 0, NaN included (real MATLAB R2026b: chol of a NaN pivot is MATLAB:posdef, an Inf pivot passes)
   fn("cholesky", (a: NDArray, reportFailure = false, nanPivots = false) => {
     // (square and 2-D before anything is admitted or the module loaded: np.linalg.cholesky checks this, but this
-    // backend function can be called directly; astra ND657-ADMIT-2)
+    // backend function can be called directly; the correctness review ND657-ADMIT-2)
     if (a.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${a.ndim}-dimensional array given. Array must be two-dimensional`);
     if (a.shape[0] !== a.shape[1]) linalgError("Last 2 dimensions of the array must be square");
     const [r0, c0] = dims(a);
     // engine/nd's blocked Cholesky, where it runs in this session (src/runtime/nd.ts: decided at the first call,
     // then fixed); else the loop below. Either way 5 n^2 (and on engine/nd its scratch): the loop's are mat's two
     // copies, L and the output; engine/nd's are A as contiguous float64 (a copy only when it isn't one already),
-    // A and the work in the module's memory, L and the output (astra ND657-ADMIT-1). Below CHOL_ND_MIN rows the
+    // A and the work in the module's memory, L and the output (the correctness review ND657-ADMIT-1). Below CHOL_ND_MIN rows the
     // loop is faster than the module's fixed cost, so it runs there, without loading the module.
     // The status-reporting call needs the completed leading factor on failure,
     // which engine/nd does not return. Keep that internal call on the loop.
@@ -2562,7 +2632,7 @@ newBuiltinModule("_nplinalg", (m) => {
         if (typeof F !== "number") return out(F, [n, n]);
         // (engine/nd refuses a NaN pivot; NumPy's rule passes it: the loop below then gives OpenBLAS's NaN pattern, the
         // trailing triangle from that pivot. Only a refused matrix with a NaN in it takes this path. An indexed loop,
-        // not .some: a callback per element costs about 10x on this refusal path, daybreak4 PERF-P1)
+        // not .some: a callback per element costs about 10x on this refusal path, the hardening review PERF-P1)
         let nan = false;
         if (nanPivots) for (let i = 0, d = c.data, m = n * n; i < m; i++) if (d[i] !== d[i]) { nan = true; break; }
         if (!nan) linalgError("Matrix is not positive definite");

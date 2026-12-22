@@ -74,9 +74,9 @@ try {
   const head = await get(mf, `${ORIGIN}/healthz`, { method: "HEAD" });
   ok(head.status === 200 && head.body === "" && headersOk(head), "K1: HEAD /healthz: 200, no body");
   const post = await get(mf, `${ORIGIN}/healthz`, { method: "POST", body: "x" });
-  ok(post.status === 405 && headersOk(post), "K1: POST /healthz: 405");
+  ok(post.status === 405 && headersOk(post) && post.headers.get("allow") === "GET, HEAD", "K1: POST /healthz: 405, Allow: GET, HEAD");
   // K2: everything else is 404, with the same headers (no page, no script, no site route outside the table)
-  for (const path of ["/", "/index.html", "/auth/dev", "/auth/logout-everywhere", "/api/share/me", "/api/sync/v1/chain", "/api/admin/x", "/api/fleet/v1/host/lease", "/healthz/", "/healthz?x=1", "/HEALTHZ", "/assets/app.js"]) {
+  for (const path of ["/?", "/?x=1", "/index.html", "/auth/dev", "/auth/logout-everywhere", "/api/share/me", "/api/sync/v1/chain", "/api/admin/x", "/api/fleet/v1/host/lease", "/healthz/", "/healthz?x=1", "/HEALTHZ", "/assets/app.js"]) {
     const r = await get(mf, `${ORIGIN}${path}`);
     ok(r.status === 404 && r.body === "" && headersOk(r), `K2: ${path}: 404, empty, with the headers`, { status: r.status });
   }
@@ -96,14 +96,25 @@ try {
     ok(hd.status === 200 && hd.body === "" && pageHeadersOk(hd), `P1: HEAD ${path}: 200, no body`);
     for (const method of ["POST", "PUT", "DELETE"]) {
       const w = await get(mf, `${ORIGIN}${path}`, { method, ...(method === "POST" || method === "PUT" ? { body: "x" } : {}) });
-      ok(w.status === 405 && w.body === "" && headersOk(w), `P2: ${method} ${path}: 405, with the origin's own CSP`, { status: w.status });
+      ok(w.status === 405 && w.body === "" && headersOk(w) && w.headers.get("allow") === "GET, HEAD", `P2: ${method} ${path}: 405, Allow: GET, HEAD, with the origin's own CSP`, { status: w.status, allow: w.headers.get("allow") });
     }
   }
   // P3: only those three paths, exactly: a near miss is the plain 404, with the origin's CSP (nothing served)
-  for (const path of ["/fleet", "/fleet/?x=1", "/fleet/?", "/fleet/fleet.js?", "/fleet/fleet.css?", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
+  for (const path of ["/fleet?", "/fleet?x=1", "/fleet/?x=1", "/fleet/?", "/fleet/fleet.js?", "/fleet/fleet.css?", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
     const r = await get(mf, `${ORIGIN}${path}`);
     ok(r.status === 404 && r.body === "" && headersOk(r), `P3: ${path}: 404, nothing served`, { status: r.status });
   }
+  // P7: / and /fleet, exactly, redirect to /fleet/ (a sign-in's return lands on one of them), with the origin's headers;
+  // any other method is 405, and with a query (even a bare "?") they are the plain 404 above
+  for (const path of ["/", "/fleet"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const r = await get(mf, `${ORIGIN}${path}`, { method, redirect: "manual" });
+      ok(r.status === 302 && r.headers.get("location") === "/fleet/" && r.body === "" && headersOk(r), `P7: ${method} ${path}: 302 to /fleet/`, { status: r.status, location: r.headers.get("location") });
+    }
+    const w = await get(mf, `${ORIGIN}${path}`, { method: "POST", body: "x" });
+    ok(w.status === 405 && w.body === "" && headersOk(w) && w.headers.get("allow") === "GET, HEAD", `P7: POST ${path}: 405, Allow: GET, HEAD`, { status: w.status, allow: w.headers.get("allow") });
+  }
+  ok((await get(mf, "https://dev.sagebrush.space/fleet", { redirect: "manual" })).status === 421, "P7: /fleet under another host: 421, not redirected");
   // P4: the page from another origin's name is refused like everything else (the host check comes first)
   ok((await get(mf, "https://dev.sagebrush.space/fleet/")).status === 421, "P4: /fleet/ under another host: 421");
   // P5: the HTML loads only its own two files, by those paths: no inline script or style, no handler attribute, no other
@@ -172,8 +183,11 @@ try {
   const unforwarded = (r) => r.status === 404 && r.text === "" && r.echo === null && headersOk(r);
   const valid = { "/auth/login": "?return=%2Ffleet&reauth=1", "/auth/callback": "?code=abc&state=def", "/api/fleet/v1/chain": "?after=12" };
   // F1 (H1): the table, iterated: each entry is forwarded, exactly; its near-misses are 404 and reach nothing
-  ok(allow.SIGNER_ROUTES.length === 10, "F1: the shared table has G2's ten routes", allow.SIGNER_ROUTES.length);
-  for (const route of allow.SIGNER_ROUTES) {
+  ok(allow.SIGNER_ROUTES.length === 11, "F1: the shared table has G2's ten routes and the host grant's", allow.SIGNER_ROUTES.length);
+  // (a "{host}" segment, sent as a real fleet id)
+  const HOST = "rwpehpiivqhr3i2qqz45o4gqx4";
+  for (const r0 of allow.SIGNER_ROUTES) {
+    const route = { ...r0, path: r0.path.replace("{host}", HOST) };
     const q = route.method === "GET" ? (valid[route.path] ?? "") : "";
     const init = (method) => ({ method, ...(method === "POST" ? { body: "{}" } : {}) });
     const r = await send(route.path + q, init(route.method));
@@ -185,6 +199,9 @@ try {
     ok(unforwarded(await send(route.path + (q ? q + "&zz=1" : "?zz=1"), init(route.method))), `F1: ${route.method} ${route.path} with an extra query key: 404, not forwarded`);
     ok(unforwarded(await send(route.path.replace("/v1/", "/v2/").replace("/auth/", "/Auth/") + q, init(route.method))), `F1: ${route.method} a near path of ${route.path}: 404`);
   }
+  // F1b: the "{host}" segment forwards exactly a fleet id: anything else there is 404, not forwarded
+  for (const seg of ["x", HOST.toUpperCase(), HOST + "a", HOST.slice(1), "..", "%2e%2e", `${HOST}/x`])
+    ok(unforwarded(await send(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", body: "{}" })), `F1b: POST /api/fleet/v1/hosts/${seg}/grants: 404, not forwarded`);
   // F2 (H3): the closed query schemas
   for (const q of ["?after=1234567890123456", "?after=", "?after=1&after=2", "?after=-1", "?before=1"]) ok(unforwarded(await send(`/api/fleet/v1/chain${q}`)), `F2: GET /chain${q}: 404, not forwarded`);
   ok((await send("/api/fleet/v1/chain?after=123456789012345")).status === 299, "F2: GET /chain?after= with 15 digits: forwarded");

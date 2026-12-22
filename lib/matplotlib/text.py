@@ -18,6 +18,21 @@ _SCALINGS = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1.0,
 _ALIASES = {"ha": "horizontalalignment", "va": "verticalalignment", "size": "fontsize", "c": "color"}
 
 
+def _rotation(r):
+    """A text's rotation as matplotlib keeps it: degrees in [0, 360) ('horizontal' 0, 'vertical' 90, None 0)."""
+    if r is None or r == "horizontal":
+        return 0.0
+    if r == "vertical":
+        return 90.0
+    try:
+        return float(r) % 360
+    except (TypeError, ValueError):
+        raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,)) from None
+
+
+_PT = 100 / 72  # (pixels per point at 100 dpi, as pyplot's PT)
+
+
 def _font_size(size):
     """A font size as matplotlib's FontProperties.set_size reads it: points, a
     name of _SCALINGS times rcParams["font.size"], at least 1.  Ported from
@@ -84,12 +99,22 @@ class Text:
             _check_color(color)
         self._color = rcParams["text.color"] if color is None else color
         self._visible = bool(visible)
+        # (what an Axes draws it with, Axes.add_artist: its rotation in degrees, box, zorder (3), clipping, alpha and
+        # coordinates (transData, or transAxes))
+        self._rotation = _rotation(kwargs.pop("rotation", 0))
+        self._bbox = kwargs.pop("bbox", None)
+        self._zorder = kwargs.pop("zorder", 3)
+        self._clip_on = kwargs.pop("clip_on", False)
+        self._alpha = kwargs.pop("alpha", None)
+        self._transform = kwargs.pop("transform", None)
+        self._prim, self.axes = None, None
 
     @classmethod
-    def _bound(cls, get, set_):
-        # (a text another artist owns: get() and set_(s) its string there, as a legend's entry)
+    def _bound(cls, get, set_, own=()):
+        # (a text another artist owns: get() and set_(s) its string there, as a legend's entry; own, the properties
+        # it keeps itself, which the owner draws it with: a legend title's fontsize)
         t = cls()
-        t._get, t._set = get, set_
+        t._get, t._set, t._owns = get, set_, frozenset(own)
         return t
 
     def get_text(self):
@@ -105,8 +130,9 @@ class Text:
             self._text = s
 
     def _own(self, what):
-        if self._get is not None:
-            raise NotImplementedError("set_%s of a legend's text is not in Sagebrush yet" % what)
+        if self._get is not None and what not in self.__dict__.get("_owns", ()):
+            raise NotImplementedError("set_%s of a legend's, a title's or an axis label's text is not in Sagebrush yet"
+                                      % what)
 
     def get_horizontalalignment(self):
         return self._ha
@@ -152,6 +178,49 @@ class Text:
     def set_position(self, xy):
         self._own("position")
         self._x, self._y = xy
+
+    def get_rotation(self):
+        return self._rotation
+
+    def set_rotation(self, s):
+        self._rotation = _rotation(s)
+
+    def get_zorder(self):
+        return self._zorder
+
+    def set_zorder(self, z):
+        self._zorder = z
+        if self._prim is not None:
+            self._prim.options["zorder"] = z
+
+    def get_transform(self):
+        return self._transform
+
+    def set_transform(self, t):
+        self._transform = t
+
+    def draw(self, renderer):
+        """As matplotlib's, when its Axes is drawn (Figure._predraw): what it draws, its string, position and
+        rotation as they are now; a subclass may place it first."""
+        if self._prim is not None:
+            from _graphics import to_color
+            o = self._prim.options
+            self._prim.x, self._prim.y = float(self._x), float(self._y)
+            self._prim.string = self.get_text()
+            o["rotation"] = self._rotation
+            # (its color, alpha, visibility, size and alignment as they are now: set_color, set_visible, set_alpha
+            # after it was added are drawn, as matplotlib's)
+            o["color"] = to_color(self._color)
+            o["alpha"] = None if self._alpha is None else float(self._alpha)
+            o["hidden"] = not self._visible
+            o["fontsize"] = float(self._size) * _PT
+            o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va
+
+    def get_alpha(self):
+        return self._alpha
+
+    def set_alpha(self, alpha):
+        self._alpha = None if alpha is None else float(alpha)
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())

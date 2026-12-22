@@ -75,7 +75,7 @@ const revocationOf = (f, what, id, signer = { s: f.sN, k: f.N }) => core.seal("s
   // (an entry for a seq already taken: the core's own refusal)
   const stale = await core.seal("sb.device-chain.v1", f.sN, { ...f.body("policy", { policy: { require_native_for_widening: true } }), seq: 1, prev: (await all("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = 0", f.fleet))[0].hash }, f.N);
   ok((await codeOf(f.append(stale))) === "chain_fork", "W-1: an entry for a taken seq: chain_fork");
-  ok((await codeOf(f.append(await core.seal("sb.device-chain.v1", f.sN, { ...f.body("policy", { policy: { require_native_for_widening: true } }), auth_time_ms: NOW - 5 * 60_000 - 1 }, f.N)))) === "stale_auth", "W-1: a sign-in older than 5 minutes: stale_auth");
+  ok((await codeOf(f.append(await core.seal("sb.device-chain.v1", f.sN, { ...f.body("policy", { policy: { require_native_for_widening: true } }), auth_time_ms: NOW - 15 * 60_000 - 1 }, f.N)))) === "stale_auth", "W-1: a sign-in older than 15 minutes: stale_auth");
   // the batch's own head CAS: another entry lands between this one's verification and its batch
   const before = await snapshot();
   const mine = await f.entry("policy", { policy: { require_native_for_widening: true } });

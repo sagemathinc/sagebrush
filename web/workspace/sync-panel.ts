@@ -40,7 +40,7 @@ export const PANEL = {
 
 export type Status = { available: boolean; reason?: string; state: string; generation?: number; retry_after?: number; message?: string; limit_bytes?: number | null; used_bytes?: number; account?: string };
 /** A status answer; `life`, the lifecycle of this browser it was read under (the panel's reads: an answer read across
- * a lifecycle change is "stale", never applied: astra3's CORR-PR130-3). */
+ * a lifecycle change is "stale", never applied: the correctness review's CORR-PR130-3). */
 /** `verified`: the server named the account it computed the answer for (its echo) and it is the session's; an old
  * server names none: the answer is shown, but its limit is not taken and no delete is offered from it.  "mismatch":
  * the echo names another account: never applied, asked again after the poll's backoff (no immediate retry). */
@@ -145,7 +145,7 @@ function retryOf(r: Response, body: { retry_after?: unknown } | null): number | 
 /** One status, with the session's account (its hash, from /api/share/me) read with it: the panel's confirmations
  * are bound to both.  The account is read before the status and again after it (its body read): a session that
  * changed across the read (another tab signed in as another account) makes the answer "stale", never applied, and
- * it is asked again (astra3's CORR-PR130-4). */
+ * it is asked again (the correctness review's CORR-PR130-4). */
 export async function askStatus(f: Fetch, signal: AbortSignal): Promise<Answer> {
   try {
     let email: string | null = null;
@@ -162,7 +162,7 @@ export async function askStatus(f: Fetch, signal: AbortSignal): Promise<Answer> 
     if ((await who()) !== id) return { ok: false, why: "stale" };
     const account = id !== null ? await accountHash(id) : null;
     // (the server's echo: the account it computed this answer for, from the same request's session; a session that
-    // went to another account and back across the read (A, B, A) is caught here, astra3's CORR-PR130-4)
+    // went to another account and back across the read (A, B, A) is caught here, the correctness review's CORR-PR130-4)
     if (typeof status.account === "string" && status.account !== account) return { ok: false, why: "mismatch" };
     return { ok: true, status, account, email, verified: typeof status.account === "string" && account !== null };
   } catch {
@@ -205,7 +205,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   // (a reset of this browser's sync running: its button disabled meanwhile)
   let resetting = false;
   // (each draw's generation: a details read started by an older draw, or after close, never touches the panel:
-  // daybreak3's CORR-PR130-1)
+  // the hardening review's CORR-PR130-1)
   let renderGen = 0;
   const readDetails: DetailsRead = opts.readDetails ?? ((ns) => new Promise((ok, no) => {
     const meta = w.ws.transaction("meta").objectStore("meta");
@@ -214,7 +214,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   const markSeen: MarkSeen = opts.markSeen ?? ((ns, n) => raiseSeen(w.ws, ns, n));
   const readUnacked: ReadUnacked = opts.readUnacked ?? unackedNotebooks;
   // (every status read bound to the lifecycle it started under: one that a lifecycle change overtook is dropped and
-  // asked again, never applied (astra3's CORR-PR130-3))
+  // asked again, never applied (the correctness review's CORR-PR130-3))
   const boundStatus = async (signal: AbortSignal): Promise<Answer> => {
     const before = await readLife(w);
     const a = await askStatus(f, signal);
@@ -413,7 +413,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       if (current()) box.replaceChildren(h("p", { className: "note", textContent: "This browser's sync details can't be read now" }));
     }
   }
-  /** syncOff as a compare-and-set against the lifecycle the action saw (astra3's CORR-PR130-1): a late answer never
+  /** syncOff as a compare-and-set against the lifecycle the action saw (the correctness review's CORR-PR130-1): a late answer never
    * turns off a newer lifecycle.  Returns whether it applied; when it didn't, the note says so. */
   async function offIf(mark: LifeMark, kind: "off" | "deleting"): Promise<boolean> {
     const applied = await syncOffIf(w, mark, kind === "deleting" ? "deleted" : undefined);
@@ -445,7 +445,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const lim = supported && st.limit_bytes !== null && st.limit_bytes !== undefined ? `\nYour plan's storage: ${fmt(st.used_bytes ?? 0)} of ${fmt(st.limit_bytes)} used.` : "";
     const warn = supported ? "" : "\nIf another tab signs in as another account meanwhile, check the account here afterwards.";
     // (sync used here before (its off lease kept, #375): the files may include ones fetched from other devices, which
-    // are uploaded again as they are (sync-docs' ruling (5)); said, not counted: @sagebrush's ruling (b); not beside
+    // are uploaded again as they are (sync-docs' ruling (5)); said, not counted: the coordinator's ruling (b); not beside
     // "0 data files")
     const fetched = owner.view().s.used && use.files.count > 0 ? " (files fetched from your other devices included)" : "";
     const docs = await syncConfirmDocs(location.origin, f);
@@ -570,14 +570,14 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     note = "Couldn't confirm the deletion";
     // (applied only to the lifecycle the action saw, or to this action's own change of it: when the compare-and-set
     // refuses (another tab changed it meanwhile), or the read was overtaken, the answer is stale: dropped, and the
-    // status asked afresh (astra3's CORR-PR130-3))
+    // status asked afresh (the correctness review's CORR-PR130-3))
     const stale = () => {
       note = "Couldn't confirm the deletion. This browser's sync changed meanwhile (another tab), so it was left as it is";
       poll.request();
     };
     let own = false;
     // (only a verified answer (its echo the session's account) may turn sync off here or follow the deletion: an
-    // answer without an echo (an old, mixed or rolled-back server) is shown, nothing done (astra3's CORR-PR130-5))
+    // answer without an echo (an old, mixed or rolled-back server) is shown, nothing done (the correctness review's CORR-PR130-5))
     if (a.ok && !a.verified && a.account === account) note = "Couldn't confirm the deletion: the server didn't say which account its status is for; Delete again to send it once more";
     if (a.ok && a.verified && a.account === account) {
       if (a.status.state === "deleting") {

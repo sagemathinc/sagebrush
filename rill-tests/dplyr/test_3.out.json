@@ -1,0 +1,247 @@
+{
+ "cases": [
+  {
+   "id": "group-by-prints-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 5 × 3\n# Groups:   team [3]\n  team  score  turn\n  <chr> <dbl> <int>\n1 x         3     1\n2 y         5     2\n3 x         4     3\n4 z         1     4\n5 y         2     5\n[1] \"grouped_df\" \"tbl_df\"     \"tbl\"        \"data.frame\"\n[1] \"team\"\n# A tibble: 5 × 4\n# Groups:   team, turn > 2 [5]\n  team  score  turn `turn > 2`\n  <chr> <dbl> <int> <lgl>     \n1 x         3     1 FALSE     \n2 y         5     2 FALSE     \n3 x         4     3 TRUE      \n4 z         1     4 TRUE      \n5 y         2     5 TRUE      \n"
+  },
+  {
+   "id": "group-by-key-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 5 × 3\n  k     total  rows\n  <chr> <dbl> <int>\n1 B         4     1\n2 _         6     1\n3 a         8     2\n4 b         1     1\n5 <NA>      2     1\n# A tibble: 3 × 3\n# Groups:   p, q [3]\n      p q         n\n  <dbl> <lgl> <int>\n1     1 NA        1\n2     2 TRUE      2\n3    NA FALSE     1\n"
+  },
+  {
+   "id": "group-by-factor-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 2\n  f         s\n  <fct> <int>\n1 lo        4\n2 hi        2\n3 <NA>      4\n"
+  },
+  {
+   "id": "group-by-computed-and-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   big [2]\n      a b     big  \n  <dbl> <chr> <lgl>\n1     1 u     FALSE\n2     2 v     FALSE\n3     3 u     TRUE \n4     4 v     TRUE \n[1] \"b\" \"a\"\n# A tibble: 4 × 2\n      a b    \n  <dbl> <chr>\n1     1 u    \n2     2 v    \n3     3 u    \n4     4 v    \n"
+  },
+  {
+   "id": "summarise-regroups",
+   "status": 0,
+   "stderr": "`summarise()` has regrouped the output.\nℹ Summaries were computed grouped by g and h.\nℹ Output is grouped by g.\nℹ Use `summarise(.groups = \"drop_last\")` to silence this message.\nℹ Use `summarise(.by = c(g, h))` for per-operation grouping\n  (`?dplyr::dplyr_by`) instead.\n`summarise()` has regrouped the output.\nℹ Summaries were computed grouped by g, h, and v.\nℹ Output is grouped by g and h.\nℹ Use `summarise(.groups = \"drop_last\")` to silence this message.\nℹ Use `summarise(.by = c(g, h, v))` for per-operation grouping\n  (`?dplyr::dplyr_by`) instead.\n",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n  g         h     m\n  <chr> <dbl> <dbl>\n1 a         1    10\n2 a         2    20\n3 b         1    35\n4 b         2    50\n[1] \"g\"\n# A tibble: 4 × 3\n  g         h     m\n  <chr> <dbl> <dbl>\n1 a         1    10\n2 a         2    20\n3 b         1    35\n4 b         2    50\n[1] \"g\" \"h\"\n[1] \"g\" \"h\"\n"
+  },
+  {
+   "id": "summarise-ungrouped-and-alias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  mean_v n top\n1      5 3   3\n# A tibble: 1 × 1\n  total\n  <dbl>\n1    15\n  sum(v)    sd(v)\n1     15 3.605551\n"
+  },
+  {
+   "id": "summarise-sees-earlier-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 4\n  g         m twice share\n  <chr> <dbl> <dbl> <dbl>\n1 p         2     4   0.5\n2 q         4     8   0.5\n"
+  },
+  {
+   "id": "summarise-size-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `r = range(v)`.\nℹ In group 1: `g = \"p\"`.\nCaused by error:\n! `r` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nℹ In argument: `r = range(v)`.\nCaused by error:\n! `r` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
+  },
+  {
+   "id": "n-outside-verbs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must only be used inside data-masking verbs like `mutate()`, `filter()`,\nand `group_by()`. \n  v rows id\n1 5    3  1\n2 6    3  2\n3 7    3  3\n"
+  },
+  {
+   "id": "grouped-mutate-and-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 5 × 4\n# Groups:   g [3]\n  g         v centred  size\n  <chr> <dbl>   <dbl> <int>\n1 a         1      -1     2\n2 b        10     -10     2\n3 a         3       1     2\n4 b        30      10     2\n5 c         7       0     1\n# A tibble: 3 × 2\n# Groups:   g [3]\n  g         v\n  <chr> <dbl>\n1 a         3\n2 b        30\n3 c         7\n# A tibble: 4 × 2\n# Groups:   g [2]\n  g         v\n  <chr> <dbl>\n1 a         1\n2 b        10\n3 a         3\n4 b        30\n"
+  },
+  {
+   "id": "grouped-arrange-and-select",
+   "status": 0,
+   "stderr": "Adding missing grouping variables: `g`\n",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [2]\n  g         v     w\n  <chr> <dbl> <int>\n1 a         1     4\n2 b         2     3\n3 a         3     2\n4 b         4     1\n# A tibble: 4 × 2\n# Groups:   g [2]\n  g         w\n  <chr> <int>\n1 b         1\n2 a         2\n3 b         3\n4 a         4\n# A tibble: 4 × 2\n# Groups:   g [2]\n  g         v\n  <chr> <dbl>\n1 b         4\n2 a         3\n3 b         2\n4 a         1\n"
+  },
+  {
+   "id": "count-and-tally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  colour n\n1   blue 1\n2    red 3\n3   <NA> 1\n  colour size n\n1    red    s 2\n2   blue    l 1\n3    red    l 1\n4   <NA>    s 1\n  colour how_many\n1   blue        1\n2    red        3\n3   <NA>        1\n  n\n1 5\n# A tibble: 2 × 2\n  size      n\n  <chr> <int>\n1 l         2\n2 s         3\n# A tibble: 2 × 2\n  size      n\n  <chr> <int>\n1 l         2\n2 s         3\n# A tibble: 4 × 3\n# Groups:   size [2]\n  size  colour     n\n  <chr> <chr>  <int>\n1 l     blue       1\n2 l     red        1\n3 s     red        2\n4 s     <NA>       1\n"
+  },
+  {
+   "id": "n-distinct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n[1] 2\n# A tibble: 2 × 2\n  g         d\n  <chr> <int>\n1 x         1\n2 y         1\n"
+  },
+  {
+   "id": "pipe-group-summarise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 4\n  dept  hours tasks  rate\n  <chr> <dbl> <int> <dbl>\n1 dev      15     8 0.533\n2 ops      15     5 0.333\n# A tibble: 2 × 2\n  dept      n\n  <chr> <int>\n1 dev       2\n2 ops       2\n"
+  },
+  {
+   "id": "glimpse-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Rows: 3\nColumns: 4\n$ n <dbl> 1.50, 22.25, 3.00\n$ i <int> 1, 2, 3\n$ s <chr> \"a\", NA, \"say \\\"hi\\\"\"\n$ l <lgl> TRUE, FALSE, NA\nRows: 2\nColumns: 3\n$ d <date> 2024-03-01, 2024-03-02\n$ f <fct> \"a,b\", \"c\"\n$ g <fct> p, NA\n"
+  },
+  {
+   "id": "glimpse-long-and-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Rows: 600\nColumns: 2\n$ x     <dbl> 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5,…\n$ label <chr> \"first\", \"second\", \"third\", \"first\", \"second\", \"third\", \"first\",…\nRows: 40\nColumns: 2\n$ `a long column name` <int> 1, 2, 3, …\n$ b                    <int> 40, 39, 3…\n"
+  },
+  {
+   "id": "glimpse-grouped-and-returns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Rows: 3\nColumns: 2\nGroups: g [2]\n$ g <chr> \"a\", \"b\", \"a\"\n$ v <dbl> 1, 2, 3\n[1] \"g\"\n"
+  },
+  {
+   "id": "glimpse-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Rows: 32\nColumns: 11\n$ mpg  <dbl> 21.0, 21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8,…\n$ cyl  <dbl> 6, 6, 4, 6, 8, 6, 8, 4, 4, 6, 6, 8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 8,…\n$ disp <dbl> 160.0, 160.0, 108.0, 258.0, 360.0, 225.0, 360.0, 146.7, 140.8, 16…\n$ hp   <dbl> 110, 110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 180, 180…\n$ drat <dbl> 3.90, 3.90, 3.85, 3.08, 3.15, 2.76, 3.21, 3.69, 3.92, 3.92, 3.92,…\n$ wt   <dbl> 2.620, 2.875, 2.320, 3.215, 3.440, 3.460, 3.570, 3.190, 3.150, 3.…\n$ qsec <dbl> 16.46, 17.02, 18.61, 19.44, 17.02, 20.22, 15.84, 20.00, 22.90, 18…\n$ vs   <dbl> 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0,…\n$ am   <dbl> 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,…\n$ gear <dbl> 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 3, 3,…\n$ carb <dbl> 4, 4, 1, 1, 2, 1, 4, 2, 2, 4, 4, 3, 3, 3, 4, 4, 4, 1, 2, 1, 1, 2,…\n# A tibble: 8 × 3\n    cyl  gear   mpg\n  <dbl> <dbl> <dbl>\n1     4     3  21.5\n2     4     4  26.9\n3     4     5  28.2\n4     6     3  19.8\n5     6     4  19.8\n6     6     5  19.7\n7     8     3  15.0\n8     8     5  15.4\n"
+  },
+  {
+   "id": "summarise-common-statistics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 10\n  g         n  mean   sum   min   max    sd   med     f     l\n  <chr> <int> <dbl> <int> <dbl> <dbl> <dbl> <dbl> <dbl> <int>\n1 a         3     4     5     3     5     1     4     3     2\n2 b         2     1    15     1     1     0     1     1     8\n"
+  },
+  {
+   "id": "first-last-nth",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int NA\n chr NA\n num NA\n num 2\n num 9\n int 5\n int NA\n Factor w/ 2 levels \"x\",\"y\": 2\n[1] \"2024-01-02\"\n num 1\nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \n`default` must have size 1, not size 2. \n[1] 1\n"
+  },
+  {
+   "id": "group-keys-na-nan-distinct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n# A tibble: 3 × 2\n      g     n\n  <dbl> <int>\n1     1     1\n2   NaN     2\n3    NA     1\n    g n\n1   1 1\n2 NaN 2\n3  NA 1\n"
+  },
+  {
+   "id": "summarise-replaces-grouping-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         n\n  <chr> <int>\n1 z         2\n2 z         1\n# A tibble: 3 × 3\n  g         h     s\n  <chr> <dbl> <int>\n1 a        10     1\n2 a        20     3\n3 b        10     2\n"
+  },
+  {
+   "id": "empty-grouped-summarise-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, s <int>\n# A tibble: 0 × 3\n# Groups:   g [0]\n# ℹ 3 variables: g <chr>, v <int>, w <dbl>\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, v <int>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, nn <int>\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, n <int>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, n <int>\n"
+  },
+  {
+   "id": "select-renames-grouping-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   h [2]\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n[1] \"h\"\n# A tibble: 2 × 1\n# Groups:   h [2]\n  h    \n  <chr>\n1 a    \n2 b    \n"
+  },
+  {
+   "id": "first-last-nth-default-cast",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 9\n int 9\n logi TRUE\n[1] 1\nCan't convert from `default` <double> to `x` <integer> due to loss of precision.\n• Locations: 1 \nCan't convert `default` <character> to match type of `x` <integer>. \nCan't convert `default` <double> to match type of `x` <character>. \n"
+  },
+  {
+   "id": "first-last-nth-default-list-and-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 1\n int 0\n chr \"z\"\n[1] \"2024-01-02\"\n[1] \"2024-01-01\"\n[1] NA\n[1] b\nLevels: a b\n"
+  },
+  {
+   "id": "grouped-mutate-mixed-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `v = if (n() == 2) NULL else v`.\nℹ In group 1: `g = 1`.\nCaused by error:\n! `v` must return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results. \nℹ In argument: `v = if (n() == 1) NULL else v`.\nℹ In group 2: `g = 2`.\nCaused by error:\n! `v` must return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results. \n# A tibble: 4 × 1\n# Groups:   g [3]\n      g\n  <dbl>\n1     1\n2     1\n3     2\n4     3\n"
+  },
+  {
+   "id": "summarise-later-sees-common-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n      g     a kind  \n  <int> <dbl> <chr> \n1     1     1 double\n2     2     2 double\n3     3     2 double\n# A tibble: 3 × 4\n      g     a k           s\n  <int> <dbl> <chr>   <dbl>\n1     1   1   numeric     2\n2     2   3   numeric     6\n3     3   4.5 numeric     9\n"
+  },
+  {
+   "id": "summarise-overwrite-keeps-position",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 2\n      a     b\n  <dbl> <dbl>\n1     3     2\n# A tibble: 2 × 3\n      g     a     b\n  <int> <dbl> <dbl>\n1     1     4     2\n2     2     5     2\n"
+  },
+  {
+   "id": "count-name-taken-by-key",
+   "status": 0,
+   "stderr": "Storing counts in `nn`, as `n` already present in input\nℹ Use `name = \"new_name\"` to pick a new name.\nStoring counts in `nnn`, as `n` already present in input\nℹ Use `name = \"new_name\"` to pick a new name.\nStoring counts in `nn`, as `n` already present in input\nℹ Use `name = \"new_name\"` to pick a new name.\n",
+   "stdout": "# A tibble: 2 × 2\n      n    nn\n  <dbl> <int>\n1     5     2\n2     8     1\n# A tibble: 2 × 3\n# Groups:   n [2]\n      n    nn   nnn\n  <dbl> <dbl> <int>\n1     5     1     2\n2     8     1     1\n# A tibble: 2 × 2\n      n    nn\n  <dbl> <int>\n1     5     2\n2     8     1\n# A tibble: 1 × 1\n      n\n  <int>\n1     2\n"
+  },
+  {
+   "id": "count-computed-keeps-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n      g bucket     n\n  <dbl>  <int> <int>\n1     1      3     2\n2     2      3     1\n# A tibble: 3 × 4\n# Groups:   g [2]\n      g h     z         n\n  <dbl> <chr> <lgl> <int>\n1     1 a     TRUE      1\n2     1 b     TRUE      1\n3     2 b     TRUE      1\n"
+  },
+  {
+   "id": "count-row-names-reset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 a 1\n2 b 1\n  n\n1 2\n  n\n1 2\n"
+  },
+  {
+   "id": "group-by-computed-keys-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 2\n# Groups:   k [2]\n      v k    \n  <int> <lgl>\n1     1 FALSE\n2     2 TRUE \n3     3 TRUE \n# A tibble: 2 × 2\n  k         n\n  <lgl> <int>\n1 FALSE     1\n2 TRUE      2\n# A tibble: 3 × 2\n# Groups:   k [3]\n      v     k\n  <int> <dbl>\n1     1     3\n2     2     5\n3     3     7\nMust group by variables found in `.data`.\n✖ Column `k` is not found. \nMust group by variables found in `.data`.\n✖ Column `k` is not found. \n"
+  },
+  {
+   "id": "group-by-rows-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Column name `.rows` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \".rows\" at locations 1 and 2. \nColumn name `.rows` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \".rows\" at locations 1 and 2. \n"
+  },
+  {
+   "id": "n-distinct-sizes-and-matrices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 2\n[1] 3\n[1] 1\n[1] 10000\nCan't recycle `..1` (size 3) to match `..2` (size 0). \nCan't recycle `..2` (size 3) to match `..3` (size 2). \nCan't recycle `..1` (size 2) to match `..3` (size 3). \n"
+  },
+  {
+   "id": "first-default-type-size-and-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 5\n num [1:2] 4 5\n num 1\n NULL\n[1] \"name\"\nNULL\nNULL\n[1] \"b\"\nCan't convert `default` <character> to match type of `x` <integer>. \n"
+  },
+  {
+   "id": "nth-index-conversion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NA\n[1] NA\n[1] 2\nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \n`n` can't be `NA`. \n`n` can't be `NA`. \n`n` can't be `NA`. \n`n` must have size 1, not size 2. \nCan't convert `n` <character> to <integer>. \nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \n"
+  },
+  {
+   "id": "first-of-a-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 2\n      a     b\n  <int> <int>\n1     1     3\n  a b\n1 2 y\n# A tibble: 1 × 1\n      a\n  <int>\n1    NA\n# A tibble: 1 × 1\n      a\n  <int>\n1    NA\n  a\n1 2\n# A tibble: 1 × 1\n# Groups:   g [1]\n      g\n  <int>\n1     1\n# A tibble: 1 × 2\n  f     d         \n  <fct> <date>    \n1 v     2024-01-02\n"
+  },
+  {
+   "id": "glimpse-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Rows: 7\nColumns: 1\n$ x <chr> \"\\b\", \"\\f\", \"\\v\", \"\\a\", \"\\001\", \"\\177\", \"\\t\\r\\n\"\n"
+  },
+  {
+   "id": "empty-groups-check-sizes-and-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `a = 1:2`.\nCaused by error:\n! `a` must be size 0 or 1, not 2. \nCan't recycle `a` (size 2) to size 0. \nℹ In argument: `missing_column > 0`.\nCaused by error:\n! object 'missing_column' not found \n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <int>, a <dbl>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <int>, a <int>\n# A tibble: 0 × 1\n# Groups:   g [0]\n# ℹ 1 variable: g <int>\nCan't convert `default` <integer[,1]> to match type of `x` <integer>.\nCan't decrease dimensionality from 2 to 1. \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

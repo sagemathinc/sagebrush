@@ -398,16 +398,27 @@ try {
   }
   check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
-  // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
-  // Fit width fits it in the viewer, below the least zoom)
+  // (zoom, through the viewer's own drawing: a small page's Fit width is past the largest zoom, and Zoom in from it
+  // draws it no smaller. Deterministic (#13505): the scroll area's scrollbar is kept on, so its width can't change
+  // between the two, and each reading waits for the viewer's next drawing (data-draws), never for a time. The rule's
+  // arithmetic, and a width changed between Fit width and Zoom in: web/pdf/test-pdf-zoom.mjs, no browser)
   await openRow("/small.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  const small0 = await ev(`parseFloat(${V}.querySelector("canvas").style.width)`);
+  const SV = `${V}.querySelector(".sbpdf-view")`;
+  const zoomRead = `[parseFloat(${V}.querySelector("canvas").style.width), Number(${V}.dataset.scale), ${SV}.clientWidth]`;
+  const drawCount = async () => Number(await ev(`${V}.dataset.draws ?? 0`));
+  await ev(`(() => { const v = ${SV}; v.style.overflowY = "scroll"; return 1; })()`);
+  let zd = await drawCount();
+  await pdfButton("Fit width");
+  await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  const [zw0, zs0, zv0] = await ev(zoomRead);
+  zd = await drawCount();
   await pdfButton("Zoom in");
-  await sleep(500);
-  const small1 = await ev(`parseFloat(${V}.querySelector("canvas").style.width)`);
-  check(small0 > 0 && small1 >= small0, "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify([small0, small1]));
+  const zoomDrawn = await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  const [zw1, zs1, zv1] = await ev(zoomRead);
+  check(zoomDrawn && zv0 === zv1 && zw0 > 0 && zw1 >= zw0 && zs1 >= zs0, "a 72-point page at Fit width: Zoom in draws it no smaller: " + JSON.stringify({ zoomDrawn, zw0, zw1, zs0, zs1, zv0, zv1 }));
   await closePanel();
+  // (on a very wide page Fit width fits it in the viewer, below the least zoom)
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
   await pdfButton("Zoom in");
@@ -428,6 +439,23 @@ try {
   await closePanel();
   await sleep(1500);
   check(!(await ev(`!!document.querySelector(".sbpdf")`)), "a PDF's preview closed at once: no viewer drawn after it");
+  // (closed while mountPdfViewer loads: the panel's close aborts the signal the Files panel passes it, which stops the
+  //  load (the loading task destroyed) and so draws nothing into the closed panel (#6346). PDF.js's worker held: what the
+  //  page posts it delayed 2.4 s, in order, so the load waits; the panel closed once that worker is made, then waited on
+  //  until the worker is let go of (terminated: once the abort's destroy reaches it, or, without the signal, only after
+  //  the viewer was drawn and disposed). The closed panel is detached, so a query of the document can't see it: kept,
+  //  and watched for anything added to it after the close, each with its ms after the close. The load stopped: after
+  //  the close the worker sends nothing of its own (a message with an action, its "ready" handshake aside), only
+  //  replies; a load left running reports the document read (DataLoaded, GetDoc) though nothing is drawn after)
+  await ev(`(() => { const W0 = window.Worker; window.__W0 = W0; window.__pdfWorkers = 0; window.__ended = undefined; window.__t0 = undefined; window.__said = []; window.Worker = class extends W0 { constructor(u, o) { super(u, o); if (!/sagebrush-pdf-worker/.test(String(u))) return; window.__pdfWorkers++; this.addEventListener("message", (e) => { const a = e.data?.action; if (window.__t0 !== undefined && a && a !== "ready") window.__said.push(a + "@" + Math.round(performance.now() - window.__t0)); }); this.postMessage = (...a) => setTimeout(() => W0.prototype.postMessage.apply(this, a), 2400); this.terminate = () => { window.__ended ??= Math.round(performance.now() - window.__t0); W0.prototype.terminate.call(this); }; } }; return 1; })()`);
+  await openRow("/doc.pdf");
+  const loading = await until(`window.__pdfWorkers > 0 && !!${P}?.querySelector(".pdf")`);
+  await ev(`(() => { window.__added = []; window.__watch = new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) window.__added.push((x.className || x.nodeName) + "@" + Math.round(performance.now() - window.__t0)); }); window.__watch.observe(${P}, { childList: true, subtree: true }); window.__t0 = performance.now(); return 1; })()`);
+  await closePanel();
+  await until(`window.__ended !== undefined`, 30000);
+  await sleep(500);
+  const held = await ev(`(() => { window.__watch.disconnect(); window.Worker = window.__W0; return { added: window.__added, said: window.__said, ended: window.__ended ?? null }; })()`);
+  check(loading && held.ended !== null && held.added.length === 0 && held.said.length === 0, "a PDF's preview closed while the PDF loads (its worker held): its load stopped (the worker reports nothing after), nothing added to the closed panel after: " + JSON.stringify({ loading, ...held }));
   const ab = await ev(`(async () => {
     const m = await import(new URL("sagebrush-pdf.js", location.href).href), host = document.createElement("div"), c = new AbortController();
     document.body.append(host);

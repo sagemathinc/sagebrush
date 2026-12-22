@@ -1,0 +1,80 @@
+items in False True False False False
+items xor [] [('a', 1), ('b', 2)]
+dict of subclass {'a': 1} {'a': 1}
+update {'a': 1}
+dict keeping __iter__ {'z': 1}
+parameters () (~T, ~U)
+same list twice (~T,)
+unpacked args list[str]
+iteration [9] [9] [9] (9,) [0, 9, 9]
+plain subclass (~T,) (1, 2) [3]
+new_class bases Bases True
+type bases (<class '__main__.C2'>, <class 'int'>, <class 'object'>) True True (<class 'object'>,)
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute '__dict__'
+object dict False
+TypeError vars() argument must have __dict__ attribute
+orig_class None None __main__.Plain[int]
+del NoneType 'NoneType' object has no attribute 'zz' and no __dict__ for setting new attributes
+del int 'int' object has no attribute 'zz' and no __dict__ for setting new attributes
+del str 'str' object has no attribute 'zz' and no __dict__ for setting new attributes
+del function 'function' object has no attribute 'zz'
+del Plain 'Plain' object has no attribute 'zz'
+translate (?s:a)\z (?s:a)\z {'pat': 'a'}
+TypeError keywords must be strings
+TypeError keywords must be strings
+seps (?s:[^/.][^/]*)\z str
+1 bases iter (True, True)
+2 set_name bases (True, True, True)
+2 reader (True, True)
+3 instance keys ({'actual': 1}, {'actual': 1}, {'actual': 1}, [])
+4 empty xor ([], [('virtual', 5)])
+5 escape ('translated', '(?s:[^translated.][^translated]*)\\z')
+6 star list LL ValueError __len__() should return >= 0
+6 star tuple LL ValueError __len__() should return >= 0
+6 iadd LL ValueError __len__() should return >= 0
+6 extend LL ValueError __len__() should return >= 0
+6 list() LL ValueError __len__() should return >= 0
+6 tuple() LL (9,)
+6 star list TT ValueError __len__() should return >= 0
+6 star tuple TT ValueError __len__() should return >= 0
+6 iadd TT ValueError __len__() should return >= 0
+6 extend TT ValueError __len__() should return >= 0
+6 list() TT ValueError __len__() should return >= 0
+6 tuple() TT (9,)
+7 partial ([0, 9], [0, 9], [0, 9])
+9 builtin delattr AttributeError 'builtin_function_or_method' object has no attribute 'missing' and no __dict__ for setting new attributes
+9 function delattr AttributeError 'function' object has no attribute 'missing'
+9 object delattr AttributeError 'object' object has no attribute 'missing' and no __dict__ for setting new attributes
+[*x] ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+(*x,) ['(0,)', '(0,)', 'NotImplementedError', 'ValueError']
+list ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+tuple ['(0,)', '(0,)', "(b'a', b'b')", '(9,)']
+extend ['[0]', '[0]', 'NotImplementedError', 'ValueError']
++= ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+f(*x) ['(0,)', '(0,)', "(b'a', b'b')", '(9,)']
+sorted ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+set ['[0]', '[0]', "[b'a', b'b']", '[9]']
+isdisjoint ['True', 'True', 'True', 'False']
+min ['0', '0', "b'a'", '9']
+sum ['0', '0', 'TypeError', '9']
+zip ['[(0,)]', '[(0,)]', "[(b'a',), (b'b',)]", '[(9,)]']
+dict.fromkeys ['{0: None}', '{0: None}', "{b'a': None, b'b': None}", '{9: None}']
+str.join ["'0'", "'0'", '"b\'a\'-b\'b\'"', "'9'"]
+enumerate ['[(0, 0)]', '[(0, 0)]', "[(0, b'a'), (1, b'b')]", '[(0, 9)]']
+dict pairs {'a': 1}
+update pairs {'a': 1}
+dict N keys {'a': 1}
+splat N keys {'a': 1}
+xor N keys [('a', 1)]
+lh star ValueError __length_hint__() should return >= 0
+lh ext ValueError __length_hint__() should return >= 0
+gen star ValueError __len__() should return >= 0
+gen ext ValueError __len__() should return >= 0
+inherit ValueError __len__() should return >= 0
+6 keys property missing ({'a': 1}, {'a': 1})
+6 items xor copy requires keys AttributeError keys missing
+6 items xor hashes (set(), 2)
+7 self-extension ([7, 7], [7, 7])

@@ -229,9 +229,14 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
         e.stopPropagation();
         items[to].focus();
       };
+      // (the focus leaving it for anything outside its slot, Shift+Tab back to a board's File say, closes it, as a click
+      //  there does (#6462); a focus going nowhere (the window left, or a browser that doesn't focus a clicked button)
+      //  leaves it open)
+      const leave = (e: FocusEvent) => { const to = e.relatedTarget as Node | null; if (to && !slot.contains(to)) close(); };
       document.addEventListener("pointerdown", down, true);
       document.addEventListener("keydown", key, true);
-      offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); };
+      slot.addEventListener("focusout", leave);
+      offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); slot.removeEventListener("focusout", leave); };
     };
     slot.append(btn, menu);
   };
@@ -248,7 +253,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
 }
 
+/** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
+ *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
+const SITE_KEY_DB = "sagebrush-site-key-v1";
 async function signOut(): Promise<void> {
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();
 }

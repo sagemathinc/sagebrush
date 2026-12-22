@@ -4,7 +4,7 @@
 // suffix gets (a) every cumulative counter reconciled and (b) unread-but-changed counter-class keys
 // propagated until the first later writer. The correctness oracle compares canonical STRUCTURE
 // (names, tokens, delimiters, flags, register values, group save stacks, reader continuations), not only
-// the fast hashes, against an independent cold run with its own fresh intern (astra4/daybreak2 D4 r1).
+// the fast hashes, against an independent cold run with its own fresh intern (the correctness review/the hardening review D4 r1).
 import { Machine, Intern, BoundError, StopError, setCurrentIntern } from "./machine.mjs";
 import { valueHash } from "./pmap.mjs";
 
@@ -44,7 +44,7 @@ function canonGroups(gs, I) {
 }
 function canonReaders(rs) { return JSON.stringify(rs.map((r) => [r.path, r.pos, r.lineStart, r.li, r.st, r.partial, !!r.endinput])); }
 const canonSeen = (m) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
-// every cumulative / continuation field that restore() reads must agree (astra4/daybreak2 D4 r2)
+// every cumulative / continuation field that restore() reads must agree (the correctness review/the hardening review D4 r2)
 const ckCounters = (c) => [c.work, c.srcTokens, c.filesRead, c.memBytes || 0, c.logN || 0, c.nCheckpoints || 0, canonSeen(c.srcSeen)].join("|");
 function readersKey(ck, main) { return ck.readers.map((r) => r.path + "@" + (r.path === main ? "" : r.pos) + ":" + (r.partial ? "p" + r.li + "/" + r.st : "l")).join("|"); }
 const unitDigest = (u) => u.out.h1 + ":" + u.out.h2 + ":" + u.out.n;
@@ -117,7 +117,7 @@ export function incremental(prev, edit) {
       // point (main-file offsets shifted by delta); otherwise the suffix's counting could differ from cold
       { const shifted = new Map(old.srcSeen); if (shifted.has(prev.main)) shifted.set(prev.main, shifted.get(prev.main) + delta);
         if (canonSeen(shifted) !== canonSeen(ck.srcSeen)) return decline("srcSeen"); }
-      // EVERY enforced cumulative bound (astra4 D4 r3 R2 audit). All of these counters only grow, so the
+      // EVERY enforced cumulative bound (the correctness review D4 r3 R2 audit). All of these counters only grow, so the
       // shifted FINAL total is the suffix's maximum; per-unit, depth, group, conditional and token-list bounds
       // depend only on state, which is equal here, so the reused suffix meets them as it did before.
       const L = mach.limits, dW = ck.work - old.work;

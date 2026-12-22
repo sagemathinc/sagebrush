@@ -1,0 +1,82 @@
+// The Agents page's shared state (web/agents/page.ts): what more than one of its modules sets, each with its setter,
+// and the handles the page makes as it starts. State only one module sets is that module's, exported read only.
+import type { mountDictation } from "../dictation";
+import type { AgentPairing } from "../../workspace/agent-pair";
+import type { Workspace } from "../../workspace/api";
+import type { AgentCells } from "../notebook-artifact";
+import type { mountComposer } from "../../workspace/agent-chat/composer";
+import type { chatHere } from "../chat-here";
+import type { DelegateTasks } from "../delegate";
+import type { mountDelegate } from "../delegate-ui";
+import type { Host } from "./pane";
+
+// (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
+export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
+type LinuxAgents = {
+  agentOf(chat: string): { name: string; short: string } | null;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
+  choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
+  showChat(chat: string): void;
+  clear?(chat: string): void;
+  setPreamble?(chat: string, log: string): void;
+};
+export let linuxClaude: LinuxAgents | null = null;
+/** The chat's in-browser agent, if it has one. */
+export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+// (the message typed before Claude in browser was running: sent once it is signed in and ready)
+export let pendingFirst: string | null = null;
+// (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
+export let placeholderTo: ((text: string) => void) | null = null;
+
+export const STORE = "sagebrush-agents-preview-v1";
+/** The chat whose draft the composer holds (null until the composer is up). */
+export let draftOf: string | null = null;
+export let pairing: AgentPairing | null = null;
+export let workspace: Workspace | null = null; // this browser's workspace: where the paired agent's files are
+export let openArtifact: string | null = null;
+export let fullscreen = false;
+export const hosts = new Map<string, Host>();
+export let headKey = "";
+// The cells the agent wrote in each notebook (path -> cell id -> source), for the written-by label.
+export const agentCellsByPath = new Map<string, Promise<AgentCells | null>>();
+// (connected on this page, or a reload record found: a chat made since isn't the demo's either)
+export let connectedHere = false;
+// (an attempt to one of your computers, between Chat here and its agent.ready: the header's "Connecting to …")
+export let connectingTo: string | null = null;
+export let waitingFor = false; // (its runner not connected yet: the header says it waits)
+// (the person in another artifact: the one shown is the one they last used in the pane (focused, pointed at, typed in);
+//  an artifact of the agent's own left shown, untouched, is no reason to keep the pane there)
+export let personIn: string | null = null;
+
+// (a press in the chat list holds the pane's redraw too: renderArtifacts asks for it, the release draws it)
+export let artifactsPending = false;
+
+// The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate, Chat here's
+// section), each given here at once, for the modules that use them after.
+export let editor: ReturnType<typeof mountComposer>;
+export let dictation: ReturnType<typeof mountDictation>;
+export let delegateTasks: DelegateTasks;
+export let delegateUi: ReturnType<typeof mountDelegate>;
+export let chatHereSection: ReturnType<typeof chatHere>;
+
+// The setters: another module changes these through them (an imported binding can't be assigned).
+export function setLinuxClaude(v: typeof linuxClaude) { linuxClaude = v; }
+export function setPendingFirst(v: typeof pendingFirst) { pendingFirst = v; }
+export function setPlaceholderTo(v: typeof placeholderTo) { placeholderTo = v; }
+export function setDraftOf(v: typeof draftOf) { draftOf = v; }
+export function setPairing(v: typeof pairing) { pairing = v; }
+export function setWorkspace(v: typeof workspace) { workspace = v; }
+export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
+export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
+export function setHeadKey(v: typeof headKey) { headKey = v; }
+export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
+export function setConnectingTo(v: typeof connectingTo) { connectingTo = v; }
+export function setWaitingFor(v: typeof waitingFor) { waitingFor = v; }
+export function setPersonIn(v: typeof personIn) { personIn = v; }
+export function setArtifactsPending(v: typeof artifactsPending) { artifactsPending = v; }
+export function setEditor(v: typeof editor) { editor = v; }
+export function setDictation(v: typeof dictation) { dictation = v; }
+export function setDelegateTasks(v: typeof delegateTasks) { delegateTasks = v; }
+export function setDelegateUi(v: typeof delegateUi) { delegateUi = v; }
+export function setChatHereSection(v: typeof chatHereSection) { chatHereSection = v; }

@@ -3,7 +3,7 @@
 // reopen matched to the results file by (kind, code hash, ordinal). Pure; test-latex-cells.mjs checks it against a
 // reference that tracks each character's identity.
 //
-// The identity rule (r4b, daybreak3's CLEAR): after a change set, an old item keeps its id only through a unique,
+// The identity rule (r4b, the hardening review's CLEAR): after a change set, an old item keeps its id only through a unique,
 // one-to-one correspondence of the same kind: some of its characters survive inside exactly one new item, and that new
 // item holds surviving characters of no other old item. Every other case (an item wholly replaced, split across two,
 // two merged into one, a kind changed, a new item) gets a fresh id; so does every item a non-unique correspondence
@@ -149,7 +149,7 @@ export function reopenIds(items: Item[], saved: Saved[], hash: (code: string) =>
 /** The largest id number the results file accepts (i1 ... i999999: savedIdentities). */
 export const ID_MAX = 999999;
 /** A fresh-id source: i1, i2, ... past every id already used, never past ID_MAX (then the smallest number no used id
- * has), so every id it gives is one the results file reads back (daybreak3's #555 HOLD), and never one in use. */
+ * has), so every id it gives is one the results file reads back (the hardening review's #555 HOLD), and never one in use. */
 export function idSource(used: Iterable<string>): () => string {
   const taken = new Set<number>();
   for (const id of used) { const m = /^i(\d{1,6})$/.exec(id); if (m) taken.add(Number(m[1])); }
