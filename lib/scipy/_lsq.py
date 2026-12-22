@@ -7,7 +7,9 @@ from warnings import warn
 import numpy as np
 from scipy.optimize import (Bounds, OptimizeResult, approx_derivative,
                             _call_callback_maybe_halt, _unsupported, _wrap_callback)
-from scipy._minpack import EPS, lm, multiply_add, workspace
+from scipy._minpack import c_double, c_int, lm, multiply_add, workspace
+
+EPS = np.finfo(float).eps
 
 
 TERMINATION_MESSAGES = {
@@ -605,6 +607,8 @@ def call_minpack(vector, x0, f0, ftol, xtol, gtol, max_nfev, x_scale):
     diag = None if isinstance(x_scale, str) else (1 / x_scale).tolist()
     if max_nfev is None:
         max_nfev = 100 * x0.size
+    ftol, xtol, gtol = c_double(ftol), c_double(xtol), c_double(gtol)
+    max_nfev = c_int(max_nfev)
 
     def residual(x):
         f = vector.residual(np.array(x))
@@ -653,7 +657,10 @@ def project(J, f, m):
         _, inverse, singular, _ = _mvn_diagonal(np.diag(beta), 'svd')
         order = np.argsort(inverse)
         uf = ((1 - tau) * f[:n])[order]
-        V = np.diag(np.where(beta < 0, -1.0, 1.0))
+        # dbdsdc (n > 25) raises tiny values to its eps keeping the sign,
+        # also that of -0.0; dbdsqr leaves a zero alone.
+        negative = np.signbit(beta) if n > 25 and largest else beta < 0
+        V = np.diag(np.where(negative, -1.0, 1.0))
         return uf, singular[order], V[:, order]
     h, tau = np.linalg.qr(J, mode='raw')
     u = h[0].copy()
@@ -852,7 +859,8 @@ def least_squares(
         if method == 'lm':
             raise ValueError("method='lm' does not support `jac_sparsity`.")
         _unsupported("least_squares jac_sparsity")
-    if max_nfev is not None and int(max_nfev) != max_nfev:
+    if max_nfev is not None and method != 'lm' and max_nfev != np.inf and int(max_nfev) != max_nfev:
+        # (SciPy stops when the count equals the limit, so never)
         _unsupported("least_squares with non-integer max_nfev")
     if not x0.size:
         _unsupported("least_squares with empty x0")

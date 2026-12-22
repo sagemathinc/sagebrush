@@ -6,6 +6,7 @@ as returned to Python in fjac. The scalar sums in the QR and update loops
 must accumulate from left to right, without a compensated sum or BLAS.
 """
 from math import sqrt, fsum, isfinite
+from operator import index as _index
 from warnings import warn
 import numpy as np
 from scipy.optimize import (MemoizeJac, OptimizeResult, _admit, _unsupported,
@@ -184,9 +185,13 @@ def rank_one(r, q, qtf, u, v):
                 r[j][i] = c * x + s * y
                 w[i] = -s * x + c * y
             if abs(a) < abs(b):
-                tau = 1.0 / c if abs(c) * 1.7976931348623157e308 > 1.0 else 1.0
-                c = 1.0 / tau
-                s = sqrt(1.0 - c * c)
+                if abs(c) * 1.7976931348623157e308 > 1.0:
+                    c = 1.0 / (1.0 / c)
+                    s = sqrt(1.0 - c * c)
+                else:
+                    # r1updt stores 1 here, which r1mpyq reads as the sine
+                    # (a zero diagonal, as in a singular Jacobian).
+                    c, s = 0.0, 1.0
                 if first:
                     s = -s
             else:
@@ -460,13 +465,24 @@ def lm(fun, jac, x, f, diag, factor, ftol, xtol, gtol, maxfev):
 def multiply_add(x, y, total):
     # One rounding as on the pinned Haswell kernels, using the same
     # error-free product as optimize's scaled norm.
-    if not x or not y:
+    if not x or not y or not (isfinite(x) and isfinite(y) and isfinite(total)):
         return x * y + total
-    if (not 2.0**-900 <= abs(x * y) <= 2.0**1000
-            or max(abs(x), abs(y)) > 2.0**995 or not isfinite(total)):
-        _unsupported("optimization with extreme-scale fused products")
-    p, e = _lb_two_prod(x, y)
-    return fsum((p, e, total))
+    p = abs(x * y)
+    if 2.0**-900 <= p <= 2.0**900 and max(abs(x), abs(y)) <= 2.0**995 and abs(total) <= 2.0**1000:
+        p, e = _lb_two_prod(x, y)
+        return fsum((p, e, total))
+    # Near the ends of the range, round the exact sum. Its denominator is a
+    # power of two.
+    a, b = x.as_integer_ratio()
+    c, d = y.as_integer_ratio()
+    e, f = total.as_integer_ratio()
+    num = a * c * f + e * b * d
+    if not num:
+        return x * y + total if not total else 0.0
+    try:
+        return num / (b * d * f)
+    except OverflowError:
+        return float('inf') if num > 0 else -float('inf')
 
 
 def covariance(r, perm):
@@ -531,12 +547,85 @@ def root(fun, x0, args, method, jac, tol, callback, options):
     opts = {} if options is None else dict(options)
     if tol is not None:
         opts.setdefault('xtol', tol)
-    return solve(fun, x0, args, meth, jac, **opts)
+    calls = [0]
+
+    def _wrapped_fun(*fargs):
+        calls[0] += 1
+        return counted(*fargs)
+
+    counted = fun
+    sol = solve(_wrapped_fun, x0, args, meth, jac, **opts)
+    sol.nfev = calls[0]
+    return sol
+
+
+def c_int(v):
+    # PyArg_ParseTuple's "i"
+    if not hasattr(type(v), '__index__'):
+        raise TypeError("'%s' object cannot be interpreted as an integer" % _type_name(v))
+    v = _index(v)
+    if not -2**63 <= v < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if v >= 2**31:
+        raise OverflowError("signed integer is greater than maximum")
+    if v < -2**31:
+        raise OverflowError("signed integer is less than minimum")
+    return v
+
+
+def c_double(v):
+    # and its "d"
+    if not (hasattr(type(v), '__float__') or hasattr(type(v), '__index__')):
+        raise TypeError("must be real number, not %s" % _type_name(v))
+    return float(v)
+
+
+def _type_name(v):
+    t = type(v)
+    return 'numpy.' + t.__name__ if isinstance(v, np.generic) else t.__name__
+
+
+def safe_array(v):
+    # PyArray_ContiguousFromObject(v, NPY_DOUBLE): an array is cast by the
+    # safe rule, a list's items are converted one by one.
+    if isinstance(v, (np.ndarray, np.generic)):
+        v = np.asarray(v)
+        if v.dtype.kind not in 'biuf':
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % v.dtype)
+    return np.asarray(v, dtype=float)
+
+
+def proper_array(v, dim):
+    # The callback's result, with dim - 1 or dim dimensions.
+    try:
+        v = safe_array(v)
+    except (TypeError, ValueError):
+        v = None
+    if v is None or not dim - 1 <= v.ndim <= dim:
+        raise error("Result from function call is not a proper array of floats.")
+    return v
+
+
+def check_func(checker, argname, fn, x0, args, output_shape=None):
+    res = np.atleast_1d(fn(x0, *args))
+    if output_shape is not None and res.shape != output_shape and output_shape[0] != 1:
+        if len(output_shape) > 1 and output_shape[1] == 1:
+            return res
+        name = getattr(fn, '__name__', None)
+        name = " '%s'" % name if name else ''
+        raise TypeError(f"{checker}: there is a mismatch between the input and output shape of the "
+                        f"'{argname}' argument{name}. Shape should be {output_shape} but it is {res.shape}.")
+    return res
+
+
+_DEFAULT = object()
 
 
 def solve(fun, x0, args, meth, jac, col_deriv=False, xtol=1.49012e-08,
-          eps=None, factor=100, diag=None, **opts):
+          eps=_DEFAULT, factor=100, diag=None, **opts):
     hybr = meth == 'hybr'
+    if eps is _DEFAULT:
+        eps = None if hybr else 0.0
     if hybr:
         maxfev = opts.pop('maxfev', 0)
         band = opts.pop('band', None)
@@ -548,99 +637,120 @@ def solve(fun, x0, args, meth, jac, col_deriv=False, xtol=1.49012e-08,
     _check_unknown_options(opts)
     x0 = np.asarray(x0).flatten()
     n = len(x0)
-    if not n or np.iscomplexobj(x0):
-        _unsupported("root with empty or complex x0")
-    if maxfev != int(maxfev):
-        _unsupported("root with non-integer evaluation limit")
-    if not maxfev:
-        maxfev = (200 if jac is None else 100) * (n + 1)
-    if maxfev < 0 or factor <= 0 or xtol < 0 or (not hybr and min(ftol, gtol) < 0):
-        _unsupported("root with invalid MINPACK parameters")
-    if diag is not None:
-        diag = np.asarray(diag, dtype=float)
-        if diag.shape != (n,) or not np.all(diag > 0) or not np.all(np.isfinite(diag)):
-            _unsupported("root with invalid diag")
-        diag = diag.tolist()
-    f0 = np.atleast_1d(fun(x0.copy(), *args))
-    m = f0.size
-    if f0.ndim != 1 and (not hybr or n == 1):
-        raise error("Result from function call is not a proper array of floats.")
-    if hybr and f0.shape != (n,):
-        if n == 1:
-            raise ValueError("The array returned by a function changed size between calls")
-        raise TypeError("fsolve: there is a mismatch between the input and output shape of the "
-                        f"'func' argument '_wrapped_fun'. Shape should be {(n,)} but it is {f0.shape}.")
+    name = 'fsolve' if hybr else 'leastsq'
+    f0 = check_func(name, 'func', fun, x0, args, (n,) if hybr else None)
+    m = f0.shape[0]
     if not hybr and n > m:
         raise TypeError(f"Improper input: func input vector length N={n} must"
                         f" not exceed func output vector length M={m}")
-    if np.iscomplexobj(f0):
-        _unsupported("root with complex residual")
+    if not n:
+        _unsupported("root with empty x0")
     workspace(m, n)
-    if jac is not None:
-        shape = (n, m) if col_deriv else (m, n)
-        check = np.atleast_1d(jac(x0.copy(), *args))
-        if check.shape != shape and shape[0] != 1 and shape[1] != 1:
-            name = 'fsolve' if hybr else 'leastsq'
-            arg = 'fprime' if hybr else 'Dfun'
-            fn = getattr(jac, '__name__', None)
-            suffix = f" '{fn}'" if fn else ''
-            raise TypeError(f"{name}: there is a mismatch between the input and output "
-                            f"shape of the '{arg}' argument{suffix}. Shape should be {shape} but it is {check.shape}.")
-    elif eps is None:
+    if eps is None:
         eps = np.finfo(f0.dtype).eps if np.issubdtype(f0.dtype, np.inexact) else EPS
+    # From here on, SciPy's C parser converts the options, in its order.
     ml = mu = n - 1
-    if band is not None and jac is None:
-        ml, mu = band[:2]
-        if ml < 0:
-            ml = n - 1
-        if mu < 0:
-            mu = n - 1
-    stride = min(n, ml + mu + 1)
+    if jac is None:
+        if band is not None:
+            ml, mu = band[:2]
+        maxfev = 200 * (n + 1) if maxfev == 0 else maxfev
+    else:
+        check_func(name, 'fprime' if hybr else 'Dfun', jac, x0, args,
+                   (n, n) if hybr else (n, m) if col_deriv else (m, n))
+        maxfev = 100 * (n + 1) if maxfev == 0 else maxfev
+        col_deriv = c_int(col_deriv)
+        shape = (n, m) if col_deriv else (m, n)
+    if hybr:
+        tols = c_double(xtol),
+        limit = c_int(maxfev)
+        if jac is None:
+            ml, mu = c_int(ml), c_int(mu)
+    else:
+        tols = c_double(ftol), c_double(xtol), c_double(gtol)
+        limit = c_int(maxfev)
+    if jac is None:
+        eps = c_double(eps)
+    factor = c_double(factor)
+    x = safe_array(x0)
+    if limit < 0:
+        limit = (200 if jac is None else 100) * (n + 1)
+    ml = n - 1 if ml < 0 else ml
+    mu = n - 1 if mu < 0 else mu
+
+    def call(fn, x, dim, size):
+        # The callback sees MINPACK's own vector, so what it writes there stays.
+        v = np.array(x)
+        y = proper_array(fn(v, *args), dim)
+        after = v.tolist()
+        if after != x:
+            x[:] = after
+        if size is not None and y.size != size:
+            raise ValueError("The array returned by a function changed size between calls")
+        return y
+
+    x = x.tolist()
+
+    def scale():
+        d = safe_array(diag)
+        if d.ndim != 1:
+            raise ValueError("object %s for desired array" % ("of too small depth" if d.ndim < 1 else "too deep"))
+        # MINPACK leaves its outputs unset for these.
+        if len(d) < n or not np.all(d > 0) or not np.all(np.isfinite(d)):
+            _unsupported("root with invalid diag")
+        return d.tolist()[:n]
+
+    # _minpackmodule.c reads diag after the first call for hybr, before it for lm.
+    if diag is not None and not hybr:
+        diag = scale()
+    first = call(fun, x, 1, None)
+    if first.size != m:
+        _unsupported("root with a residual that changes size at x0")
+    if diag is not None and hybr:
+        diag = scale()
+    if limit == 0 or factor <= 0 or (factor != factor and not hybr) or any(t < 0 for t in tols):
+        _unsupported("root with invalid MINPACK parameters")
 
     def residual(x):
-        y = np.atleast_1d(fun(np.array(x), *args))
-        if y.shape != (m,):
-            raise ValueError("The array returned by a function changed size between calls")
-        return y.astype(float).tolist()
+        return call(fun, x, 1, m).ravel().tolist()
+
+    stride = min(n, ml + mu + 1)
 
     def derivative(x, f):
         if jac is not None:
-            a = np.asarray(jac(np.array(x), *args), dtype=float)
-            if a.ndim not in (1, 2):
-                raise error("Result from function call is not a proper array of floats.")
-            if a.size != m * n:
-                raise ValueError("The array returned by a function changed size between calls")
-            a = a.reshape(shape)
+            a = call(jac, x, 2, m * n).reshape(shape)
             return (a if col_deriv else a.T).tolist(), 0
         h = sqrt(max(EPS, eps))
-        steps = [h * abs(v) or h for v in x]
         a = [[0.0] * m for _ in range(n)]
         for k in range(stride):
-            trial = x.copy()
-            for j in range(k, n, stride):
-                trial[j] += steps[j]
-            y = residual(trial)
-            for j in range(k, n, stride):
+            cols = range(k, n, stride)
+            saved = [x[j] for j in cols]
+            steps = [h * abs(v) or h for v in saved]
+            for j, v, d in zip(cols, saved, steps):
+                x[j] = v + d
+            y = residual(x)
+            for j, v in zip(cols, saved):
+                x[j] = v
+            for j, d in zip(cols, steps):
                 for i in range(m):
                     if stride == n or j - mu <= i <= j + ml:
-                        a[j][i] = (y[i] - f[i]) / steps[j]
+                        a[j][i] = divide(y[i] - f[i], d)
         return a, stride
 
-    x = x0.astype(float).tolist()
-    residual(x)  # _minpack checks the result before the first iteration.
     f = residual(x)
     if hybr:
-        x, f, status, nf, nj, a, r, qtf = hybrid(residual, derivative, x, f, diag, factor, xtol, maxfev)
+        x, f, status, _, nj, a, r, qtf = hybrid(residual, derivative, x, f, diag, factor, tols[0], limit)
+        format(xtol, 'f')  # SciPy formats every message, whichever is used
         message = HYBR_MESSAGES[status].format(xtol=xtol, maxfev=maxfev)
         sol = OptimizeResult(x=np.array(x), success=status == 1, status=status, method=meth)
     else:
-        x, f, status, nf, nj, a, perm, qtf = lm(residual, derivative, x, f, diag, factor, ftol, xtol, gtol, maxfev)
+        x, f, status, _, nj, a, perm, qtf = lm(residual, derivative, x, f, diag, factor, *tols, limit)
+        format(ftol, 'f'), format(xtol, 'f'), format(gtol, 'f')
         message = LM_MESSAGES[status].format(xtol=xtol, ftol=ftol, gtol=gtol, maxfev=maxfev)
         success = status in (1, 2, 3, 4)
         cov = covariance(a, perm) if success else None
         sol = OptimizeResult(x=np.array(x), message=message, status=status, success=success,
-                             cov_x=cov, fun=np.array(f), method=meth)
-    sol.nfev = nf + 2
+                             cov_x=cov, fun=None, method=meth)
+    sol.nfev = 0
     if jac is not None:
         sol.njev = nj
     sol.fjac = np.array(a)
@@ -649,8 +759,9 @@ def solve(fun, x0, args, meth, jac, col_deriv=False, xtol=1.49012e-08,
     else:
         sol.ipvt = np.array(perm, dtype=np.int32)
     sol.qtf = np.array(qtf)
+    # (a residual returned as a scalar stays one)
+    sol.fun = np.array(f) if first.ndim else np.float64(f[0])
     if hybr:
-        sol.fun = np.array(f)
         sol.message = message
     return sol
 

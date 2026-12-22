@@ -117,7 +117,40 @@ def edges():
     show(least_squares(lambda x: x, [1., 2.], max_nfev=1, verbose=2))
 
 
-for case in [guide_model, reductions, diagonal, lambda: seeded('lm', 329), lambda: seeded('trf', 330), edges,
+class Index:
+    def __init__(self, n):
+        self.n = n
+
+    def __index__(self):
+        return self.n
+
+
+def limits():
+    f = lambda x: x**2 - 2
+    for method in ('trf', 'lm'):
+        for value in (Index(3), 4.0, np.int64(4), True, float('inf')):
+            print(method, type(value).__name__)
+            try:
+                show(least_squares(f, [1.], method=method, max_nfev=value))
+            except Exception as exc:
+                print(type(exc).__name__, str(exc))
+
+
+def wide():
+    """Diagonal Jacobians either side of n = 25, where dbdsdc changes from
+    dbdsqr to divide and conquer, with columns that vanish at the solution."""
+    for n, seed, bounds in [(24, 1, 0), (26, 2, 0), (28, 3, 0), (29, 4, 1), (30, 5, 0), (30, 6, 1), (33, 7, 0)]:
+        rng = np.random.default_rng(seed)
+        a = np.round(rng.standard_normal(n) * 4)
+        b = rng.standard_normal(n)
+        x0 = rng.uniform(-1, 1, n)
+        for jac in ('2-point', lambda x: np.diag(a + 0.75*x*x)):
+            r = least_squares(lambda x: a*x - b + 0.25*x*x*x, x0, jac=jac, loss=['linear', 'soft_l1'][seed % 2],
+                              bounds=(x0 - 0.5, x0 + 0.7) if bounds else (-np.inf, np.inf))
+            show(r)
+
+
+for case in [guide_model, reductions, diagonal, lambda: seeded('lm', 329), lambda: seeded('trf', 330), edges, limits, wide,
              lambda: least_squares(lambda x: x, 1., method='lm', bounds=(0, 3)),
              lambda: least_squares(lambda x: x, 1., method='lm', loss='huber'),
              lambda: least_squares(lambda x: x, 1., x_scale=0),

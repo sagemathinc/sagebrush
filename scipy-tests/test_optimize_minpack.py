@@ -82,7 +82,66 @@ def edges():
     show(root(lambda x: [x[0], 0.0], [2., 1.], method='lm'))
 
 
-for case in [guide, covariance, lambda: seeded('hybr', 327), lambda: seeded('lm', 328), edges,
+class Index:
+    def __init__(self, n):
+        self.n = n
+
+    def __index__(self):
+        return self.n
+
+    def __repr__(self):
+        return f"Index({self.n})"
+
+
+def attempt(name, call):
+    print(name)
+    try:
+        show(call())
+    except Exception as exc:
+        print(type(exc).__name__, str(exc))
+
+
+def arguments():
+    """What _minpackmodule.c accepts, and the paths NaN, zero and huge data take."""
+    f = lambda x: np.array([x[0]**2 + x[1] - 3, x[0] - x[1]**2 + 1])
+    J = lambda x: np.array([[2*x[0], 1.], [1., -2*x[1]]])
+    nan, inf = float('nan'), float('inf')
+
+    def mutate(x):
+        r = f(x)
+        x.fill(9)
+        return r
+
+    for m in ('hybr', 'lm'):
+        limit = 'maxfev' if m == 'hybr' else 'maxiter'
+        for value in (Index(5), np.int64(6), True, -1, 5.0, None, '5', [1, 1]):
+            attempt(f'{m} {limit}', lambda: root(f, [1., 2.], method=m, options={limit: value}))
+        for value in (0, 1, Index(1), 1.0, None):
+            attempt(f'{m} col_deriv', lambda: root(f, [1., 2.], method=m, jac=J, options={'col_deriv': value}))
+        for name, value in (('eps', nan), ('eps', Index(1)), ('eps', '1'), ('factor', Index(5)), ('factor', '5'),
+                            ('xtol', nan), ('xtol', inf), ('diag', 1.0), ('diag', (1, 1)), ('diag', np.array([1., 2.]))):
+            attempt(f'{m} {name}', lambda: root(f, [1., 2.], method=m, options={name: value}))
+        if m == 'hybr':
+            for value in ((1, 1), (1.5, 0), (Index(1), Index(1)), (1,), 1):
+                attempt('band', lambda: root(f, [1., 2.], options={'band': value}))
+        for x0 in (range(1, 3), [True, True], [[1., 2.]], np.array([1, 2], 'f'), np.array([1.5, 2], dtype=object),
+                   [1j, 2.], [nan, 1.], [inf, 1.], [-0.0, 0.0]):
+            attempt(f'{m} x0', lambda: root(f, x0, method=m))
+        for g in (lambda x: f(x).astype('f'), lambda x: np.round(f(x)).astype(int), mutate, lambda x: f(x)[None],
+                  lambda x: f(x) + 0j, lambda x: np.full(2, nan), lambda x: np.array([nan, 0.]),
+                  lambda x: f(x) * 1e160, lambda x: f(x) * 1e-170, lambda x: -np.zeros(2), lambda x: range(2)):
+            attempt(f'{m} fun', lambda: root(g, [1., 2.], method=m))
+            attempt(f'{m} fun, jac', lambda: root(g, [1., 2.], method=m, jac=J))
+        attempt(f'{m} scalar fun', lambda: root(lambda x: float(x[0]**2 - 2), 3.0, method=m))
+        # A zero or rank-one Jacobian: the rotation with tau = 1 is sin = 1, cos = 0.
+        for K in (np.zeros((2, 2)), np.ones((2, 2)), np.array([[0., 1.], [0., 1.]]), np.full((2, 2), nan)):
+            attempt(f'{m} singular', lambda: root(f, [1., 2.], method=m, jac=lambda x: K))
+        attempt(f'{m} singular 3', lambda: root(lambda x: np.floor(x*x) - 2, [1., 2.5, 3.], method=m))
+    # The forward step of lm: eps=0 means the double epsilon whatever the dtype.
+    attempt('lm f4', lambda: root(lambda x: (x**2 - 2).astype('f'), np.array([1, 3], 'f'), method='lm'))
+
+
+for case in [guide, covariance, lambda: seeded('hybr', 327), lambda: seeded('lm', 328), edges, arguments,
              lambda: root(func, 1., method='bad'), lambda: root(lambda x: 1, [1, 2]),
              lambda: root(lambda x: 1, [1, 2], method='lm')]:
     try:

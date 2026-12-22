@@ -249,3 +249,34 @@ for case in [
     "",
   ].join("\n"));
 });
+
+// A deliberate difference from SciPy 1.18.1. MINPACK keeps the residual
+// SciPy hands it by reference, so a function that fills and returns one
+// buffer overwrites the accepted residual at every trial point, and SciPy
+// reports convergence where there is none. Here each result is copied.
+// The proof is in the assertions: at the returned x the residual,
+// evaluated afresh, is zero, or J^T f is (the least-squares optimum).
+test("scipy.optimize: a residual function that reuses its buffer converges (SciPy's does not)", () => {
+  const out = py(`
+import numpy as np
+from scipy.optimize import least_squares, root
+buf = np.zeros(2)
+def f(x):
+    buf[0] = x[0]**2 + x[1] - 3
+    buf[1] = x[0] - x[1]**2 + 1
+    return buf
+def fresh(x):
+    return f(x).copy()
+for method in ("hybr", "lm"):
+    r = root(f, [1.0, 2.0], method=method)
+    print(method, r.success, np.max(np.abs(fresh(r.x))) < 1e-9, r.x.tolist() == root(fresh, [1.0, 2.0], method=method).x.tolist())
+A, b, three = np.array([1.0, 2.0, 3.0]), np.array([1.0, 1.0, 5.0]), np.zeros(3)
+def g(x):
+    three[:] = A * x[0] - b
+    return three
+for method in ("trf", "lm"):
+    r = least_squares(g, [4.0], method=method)
+    print(method, r.success, abs(np.dot(A, A * r.x[0] - b)) < 1e-6)
+`);
+  assert.equal(out, "hybr True True True\nlm True True True\ntrf True True\nlm True True\n");
+});
