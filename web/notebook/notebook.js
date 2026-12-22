@@ -15,7 +15,7 @@
 //
 // See web/notebook/README.md.
 import css from "./notebook.css" with { type: "text" };
-import { render as renderMarkdown } from "../markdown.ts";
+import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
@@ -2307,11 +2307,47 @@ export function createNotebook(root, opts = {}) {
     edit(parts.length === 3 ? nextCell(cell) : lastNew, "start");
     announce("Cell split");
   }
+  // (a Markdown or raw cell's attachments are its content: the clipboard and a merge carry them, as deep copies, so two
+  //  pasted cells never share one; a code cell has none, #21932 #21933)
+  const keepsAttachments = (type) => type === "markdown" || type === "raw";
+  const copyAttachments = (a) => (a && Object.keys(a).length ? JSON.parse(JSON.stringify(a)) : null);
+  // The lower cell's attachments added to the upper's: a name both hold with the same content is kept once; with other
+  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both). -> {attachments, renames}
+  function mergeAttachments(upper, lower) {
+    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {}, renames = {};
+    for (const [name, value] of Object.entries(add)) {
+      if (!(name in out)) { out[name] = value; continue; }
+      if (JSON.stringify(out[name]) === JSON.stringify(value)) continue;
+      const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+      let k = 2, fresh = `${stem}-${k}${ext}`;
+      while (fresh in out || fresh in add) fresh = `${stem}-${++k}${ext}`;
+      out[fresh] = value;
+      renames[name] = fresh;
+    }
+    return { attachments: Object.keys(out).length ? out : null, renames };
+  }
   // Merge with the cell below (Shift+M in command mode).
   function merge(cell) {
     const below = nextCell(cell);
     if (!below) return;
-    setText(cell, [cell.ta.value, below.ta.value].filter((s) => s.trim()).join("\n"));
+    let lowerText = below.ta.value;
+    if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
+      const m = mergeAttachments(cell.attachments, below.attachments);
+      // (a Markdown cell and a raw cell whose attachments clash: refused, nothing changed. The merged cell takes the
+      //  upper's type, so the raw text's reference would show the other cell's image once rendered as Markdown, and
+      //  a raw text is never rewritten)
+      if (cell.type !== below.type && Object.keys(m.renames).length) { announce("Not merged: a Markdown cell and a raw cell whose images share a name"); return; }
+      // (two Markdown cells: the lower text's references to a renamed attachment follow it, only the images the page
+      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses
+      //  the merge, nothing changed. Two raw cells: the texts have no references, kept as they are)
+      if (below.type === "markdown" && cell.type === "markdown" && Object.keys(m.renames).length) {
+        const text = renameAttachmentRefs(lowerText, m.renames);
+        if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
+        lowerText = text;
+      }
+      cell.attachments = m.attachments;
+    }
+    setText(cell, [cell.ta.value, lowerText].filter((s) => s.trim()).join("\n"));
     below.el.remove();
     forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = "";
     autosize(cell.ta); paint(cell); relabel();
@@ -2434,6 +2470,7 @@ export function createNotebook(root, opts = {}) {
     let at = cell, first = null;
     for (const c of above ? [...clip].reverse() : clip) {
       const n = addCell(c.code, above ? { before: (first ?? at).el } : { after: at.el }, false, c.type);
+      if (keepsAttachments(n.type)) n.attachments = copyAttachments(c.attachments);
       if (n.type === "markdown") renderMd(n);
       if (above) first = n; else at = n;
     }
@@ -2463,7 +2500,7 @@ export function createNotebook(root, opts = {}) {
       case "Enter": if (ro) return; if (cell.el.classList.contains("rendered")) editMd(cell); else edit(cell); break;
       case "ArrowUp": case "k": select(prevCell(cell) ?? cell); break;
       case "ArrowDown": case "j": select(nextCell(cell) ?? cell); break;
-      case "c": clip = [{ type: cell.type, code: cell.ta.value }]; announce("Cell copied"); break;
+      case "c": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; announce("Cell copied"); break;
       case "i": if (twice("i")) interrupt(); break;
       case "0": if (twice("0")) api.restart(); break;
       case "h": keysDlg.showModal(); break;
@@ -2474,7 +2511,7 @@ export function createNotebook(root, opts = {}) {
           case "b": select(addCell("", { after: cell.el })); break;
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
-          case "x": clip = [{ type: cell.type, code: cell.ta.value }]; remove(cell, true); break;
+          case "x": clip = [{ type: cell.type, code: cell.ta.value, attachments: copyAttachments(cell.attachments) }]; remove(cell, true); break;
           case "v": paste(cell, e.shiftKey); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
