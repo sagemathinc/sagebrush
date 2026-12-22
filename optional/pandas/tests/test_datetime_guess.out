@@ -110,45 +110,45 @@
 == scalar.'nan'.coerce
 (NaT, [])
 == scalar.' '
-!! DateParseError: Unable to parse datetime string:  
+('DateParseError', 'Unable to parse datetime string:  ')
 == scalar.' '.coerce
 (NaT, [])
 == scalar.'NaT '
-!! DateParseError: Unknown datetime string format, unable to parse: NaT 
+('DateParseError', 'Unknown datetime string format, unable to parse: NaT ')
 == scalar.'NaT '.coerce
 (NaT, [])
 == scalar.'2020-1-2 3:04:05'
 (Timestamp('2020-01-02 03:04:05'), [])
 == scalar.'2020-1-2 3:04:05'.coerce
 (Timestamp('2020-01-02 03:04:05'), [])
-== format.'2020-01-01 '.%Y-%m-%d
+== format.'2020-01-01 '.'%Y-%m-%d'
 !! ValueError: unconverted data remains when parsing with format "%Y-%m-%d": " ". You might want to try:
     - passing `format` if your strings have a consistent format;
     - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
     - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
 == format.'2020-01-01 '.%Y-%m-%d.coerce
 [NaT]
-== format.'2020  01 01'.%Y %m %d
+== format.'2020  01 01'.'%Y %m %d'
 Timestamp('2020-01-01 00:00:00')
 == format.'2020  01 01'.%Y %m %d.coerce
 [Timestamp('2020-01-01 00:00:00')]
-== format.'2020\t1'.%Y %m
+== format.'2020\t1'.'%Y %m'
 Timestamp('2020-01-01 00:00:00')
 == format.'2020\t1'.%Y %m.coerce
 [Timestamp('2020-01-01 00:00:00')]
-== format.'2020T01'.%Yt%m
+== format.'2020T01'.'%Yt%m'
 Timestamp('2020-01-01 00:00:00')
 == format.'2020T01'.%Yt%m.coerce
 [Timestamp('2020-01-01 00:00:00')]
-== format.'2020-01-01 00:00:00.1234560'.%Y-%m-%d %H:%M:%S.%f
+== format.'2020-01-01 00:00:00.1234560'.'%Y-%m-%d %H:%M:%S.%f'
 Timestamp('2020-01-01 00:00:00.123456')
 == format.'2020-01-01 00:00:00.1234560'.%Y-%m-%d %H:%M:%S.%f.coerce
 [Timestamp('2020-01-01 00:00:00.123456')]
-== format.'nan'.%Y
+== format.'nan'.'%Y'
 NaT
 == format.'nan'.%Y.coerce
 [NaT]
-== format.'2020 '.%Y 
+== format.'2020 '.'%Y '
 Timestamp('2020-01-01 00:00:00')
 == format.'2020 '.%Y .coerce
 [Timestamp('2020-01-01 00:00:00')]

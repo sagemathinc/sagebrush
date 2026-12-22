@@ -4,7 +4,20 @@ import datetime as dt
 import warnings
 import numpy as np
 import pandas as pd
-from _cases import case
+from _cases import case as _case
+
+
+def case(name, f):
+    # (a frame as its lines: an index's name leaves spaces at the end of its own)
+    def lines():
+        try:
+            r = f()
+        except ValueError as e:
+            if not str(e).endswith(" "):
+                raise
+            return type(e).__name__, str(e)
+        return [line.rstrip() for line in repr(r).split("\n")] if isinstance(r, (pd.Series, pd.DataFrame)) else r
+    _case(name, lines)
 
 
 def told(fn):
@@ -33,7 +46,7 @@ for s in ["2020-1-2", "13/2/2020", "13/13/2020", "0/1/2020", " 2020-01-02 ", "na
     case("scalar.%r.coerce" % s, lambda: told(lambda: T(s, errors="coerce")))
 for s, f in [("2020-01-01 ", "%Y-%m-%d"), ("2020  01 01", "%Y %m %d"), ("2020\t1", "%Y %m"), ("2020T01", "%Yt%m"),
              ("2020-01-01 00:00:00.1234560", "%Y-%m-%d %H:%M:%S.%f"), ("nan", "%Y"), ("2020 ", "%Y ")]:
-    case("format.%r.%s" % (s, f), lambda: T(s, format=f))
+    case("format.%r.%r" % (s, f), lambda: T(s, format=f))
     case("format.%r.%s.coerce" % (s, f), lambda: T([s], format=f, errors="coerce").tolist())
 case("unit.fraction", lambda: [T(x, unit=u) for x, u in [(1.5, "D"), (1.000001, "s"), (-1.5, "s"), (2.25, "ms")]])
 case("unit.list", lambda: T([1, 2], unit="s", errors="coerce"))

@@ -4,7 +4,15 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from _cases import case
+from _cases import case as _case
+
+
+def case(name, f):
+    # (a frame as its lines: an index's name leaves spaces at the end of its own)
+    def lines():
+        r = f()
+        return [line.rstrip() for line in repr(r).split("\n")] if isinstance(r, (pd.Series, pd.DataFrame)) else r
+    _case(name, lines)
 
 nan = float("nan")
 
