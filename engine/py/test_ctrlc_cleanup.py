@@ -264,7 +264,13 @@ def test_gc():
     p.wait()
     open(os.path.join(host, "%d-1" % p.pid), "w").close()
     open(os.path.join(host, "%d-1" % os.getppid()), "w").close()
-    P3._gc_temps(root)
+    # (real time: a pass may stop at its deadline before reaching the new entries, after the earlier passes' cursor,
+    # on a slow runner; so passes until one completes, as the collection is meant to work: bounded)
+    for _ in range(1000):
+        rec = P3._gc_temps(root)
+        if not rec["stopped"] and not rec.get("cursor_lost"):
+            break
+    assert not rec["stopped"], rec
     assert not os.path.exists(os.path.join(host, "%d-1" % p.pid)) or P3._pid_alive(p.pid)  # (unless the pid was reused already)
     assert os.path.exists(os.path.join(host, "%d-1" % os.getppid()))
     print("gc: live, own and foreign kept; dead removed; the cursor progresses; one log backup: ok")
