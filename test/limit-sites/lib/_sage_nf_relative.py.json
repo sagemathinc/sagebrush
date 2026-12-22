@@ -39,15 +39,25 @@
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute discriminants."
  },
+ "lib/_sage_nf_relative.py :: _TowerField.extension :: raise NotImplementedError(\"extensions of a tower by a polynomial with irrational coefficients\") from None #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower of three or more fields is built here only from a rational top polynomial; coefficients in the relative base field need arithmetic over that base."
+ },
  "lib/_sage_nf_relative.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute polynomials."
  },
- "lib/_sage_nf_relative.py :: _TowerField.relative_discriminant :: raise NotImplementedError(\"relative discriminant ideal requires additional local data\") #0": {
+ "lib/_sage_nf_relative.py :: _TowerOverTower.automorphisms :: raise NotImplementedError(\"automorphisms of a tower of three or more fields\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "The discriminant ideal needs local computations beyond coprime discriminants and the quadratic norm argument."
+  "reason": "Automorphisms and embeddings need roots over a relative base field, which this tower class does not compute."
+ },
+ "lib/_sage_nf_relative.py :: _TowerOverTower.relative_discriminant :: raise NotImplementedError(\"relative discriminants over a relative base field\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The relative different is computed only over an absolute base; ideals of a relative base field are not available."
  },
  "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
   "class": "coverage",
@@ -59,14 +69,19 @@
   "owner": "number fields",
   "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
  },
+ "lib/_sage_nf_relative.py :: _different :: its maximal order (Neukirch, Algebraic Number Theory, III.2).\"\"\" #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical term maximal order in a docstring, a name or a map."
+ },
+ "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the generators of a tower of three or more fields\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Embeddings given for a tower of three or more fields are refused rather than ignored."
+ },
  "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the top generator of a relative field\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "The top generator has no numerical embedding in the relative representation."
- },
- "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"towers over a relative base field are not available\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "The quotient implementation requires an absolute base field."
  }
 }

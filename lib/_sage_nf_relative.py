@@ -116,8 +116,20 @@ def _relative_op(method, reflected):
             if other.base_ring() in (_sa().ZZ, _sa().QQ, self._S.base_field()):
                 return getattr(other.change_ring(self._S), reflected)(self)
             return NotImplemented
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            # (same element type, so no reflected call: lift self up the tower)
+            return method(other._S(self), other)
         return method(self, other)
     return op
+
+
+def _below(L, F):
+    """Whether F is a base field of L, at any depth."""
+    while isinstance(L, NumberField_relative) and L is not F:
+        L = L.base_field()
+        if L is F:
+            return True
+    return False
 
 
 def _exact_floor(division):
@@ -161,6 +173,8 @@ class _RelativeElement(QuotientElement):
         if m is not None and isinstance(other, m.MPolynomial):
             # (a multivariate polynomial equals an element only as a constant, (v + p) - p == v)
             return other.is_constant() and self == other.constant_coefficient()
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            return other._S(self) == other
         return super().__eq__(other)
 
     def __hash__(self):
@@ -231,10 +245,13 @@ def _tower(polynomials, names, embedding=None):
         raise TypeError("expected one embedding per generator")
     if len(polynomials) == 1:
         return NumberField(polynomials[0], names[0], embedding=None if embedding is None else embedding[0])
-    if len(polynomials) != 2:
-        raise NotImplementedError("towers over a relative base field are not available")
-    if names[0] == names[1]:
+    if len(set(names)) != len(names):
         raise ValueError("the generator names must be distinct")
+    if len(polynomials) > 2:
+        # (each field over the tower of the ones after it)
+        if embedding is not None and any(e is not None for e in embedding):
+            raise NotImplementedError("embedding the generators of a tower of three or more fields")
+        return _tower(polynomials[1:], names[1:]).extension(polynomials[0], names[0])
     # The last polynomial defines the base. The first must stay
     # irreducible there, not just over QQ.
     K = NumberField(polynomials[1], names[1], embedding=None if embedding is None else embedding[1])
@@ -286,6 +303,24 @@ class _TowerField(NumberField_relative):
     def automorphisms(self):
         a = self.gen(1)
         return _MapList(h for h in self.embeddings(self) if h(a) == a)
+
+    def extension(self, polynomial, name=None, names=None):
+        """This field's extension by a root of a rational polynomial."""
+        from _sage_nf import _generator_name, _sa
+        name = _generator_name(name, names)
+        try:
+            c = [_sa().QQ(t) for t in (polynomial if isinstance(polynomial, list) else polynomial.list())]
+        except (TypeError, AttributeError):
+            raise NotImplementedError("extensions of a tower by a polynomial with irrational coefficients") from None
+        key = ("tower", self, tuple(c), name)
+        from _sage_nf import _FIELDS
+        if key not in _FIELDS:
+            # (irreducible over this field exactly when over its absolute field)
+            if not self.absolute_field("z")["t"](c).is_irreducible():
+                raise ValueError("defining polynomial must be irreducible over the base field")
+            R = self["x"]
+            _FIELDS[key] = _TowerOverTower(R, R(c), name)
+        return _FIELDS[key]
 
     def relative_discriminant(self):
         from _sage_nf import NumberField_absolute, _gcd_int
@@ -438,8 +473,11 @@ class _TowerElement(_RelativeElement):
     def __hash__(self):
         # Sage hashes rational constants as rationals, but the image
         # of a nonrational base element in the tower as a relative element.
-        if self._p.degree() <= 0 and not any(self._p[0]._c[1:]):
-            return hash(self._p[0])
+        if self._p.degree() <= 0:
+            try:
+                return hash(self._p[0]._rational_())
+            except TypeError:
+                pass
         return hash((self._S, tuple(self.list())))
 
     def __abs__(self):
@@ -455,13 +493,19 @@ class _TowerElement(_RelativeElement):
         from _sage_poly import Polynomial
         if isinstance(other, (list, tuple, Polynomial)) or _is_nf_polynomial(other):
             return None
+        if isinstance(other, _RelativeElement) and _below(self._S, other._S):
+            return self._S(other)
         return super()._coerce(other)
 
     def lift(self, var="x"):
         return self._S.base_field()[var](self.list())
 
+    def is_zero(self):
+        return not self
+
     def _coordinates(self):
-        return [q for a in self.list() for q in a._c]
+        # (rational coordinates, through every level of the tower)
+        return [q for a in self.list() for q in (a._coordinates() if isinstance(a, _TowerElement) else a._c)]
 
     def polynomial(self, var="x"):
         from _sage_nf import _sa
@@ -516,6 +560,53 @@ class _TowerElement(_RelativeElement):
 
 
 _TowerField._element = _TowerElement
+
+
+class _TowerOverTower(_TowerField):
+    """A rational top equation over a tower: three or more fields."""
+
+    def __call__(self, x=0):
+        from _sage_nf import NumberFieldElement
+        if isinstance(x, (_RelativeElement, NumberFieldElement)) and x.parent() is not self:
+            # (an element lower in the tower: through the base field)
+            x = self._R([self.base_field()(x)])
+        if type(x).__name__ == "Polynomial_ff" and x.parent() is self._R:
+            return self._element(self, super(NumberField_relative, self).__call__(x).lift())
+        return super().__call__(x)
+
+    def variable_names(self):
+        return (self._name,) + tuple(self.base_field().variable_names())
+
+    def gens(self):
+        return (self.gen(),) + tuple(self(g) for g in self.base_field().gens())
+
+    def gen(self, i=0):
+        return super().gen() if i == 0 else self.gens()[i]
+
+    def _first_ngens(self, k):
+        return self.gens()[:k]
+
+    def absolute_degree(self):
+        return self.relative_degree() * self.base_field().absolute_degree()
+
+    def _primitive(self):
+        return self.gen() - self(self.base_field()._primitive())
+
+    def __contains__(self, x):
+        if isinstance(x, _RelativeElement) and x.parent() is not self:
+            return x in self.base_field()
+        return super().__contains__(x)
+
+    def automorphisms(self):
+        raise NotImplementedError("automorphisms of a tower of three or more fields")
+
+    embeddings = hom = automorphisms
+
+    def relative_discriminant(self):
+        raise NotImplementedError("relative discriminants over a relative base field")
+
+    def __reduce__(self):
+        return _TowerField.extension, (self.base_field(), [c._rational_() for c in self._f.list()], self._name)
 
 
 def _evaluate_user(coeffs, image, target):
