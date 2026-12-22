@@ -974,6 +974,16 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     s.onAgent(...replay(t, 7, [entry(t, 5, "T1", delta("B")), entry(t, 7, "T1", delta("C"))], { running: ["T1"] }));
     check(text(t) === "ABC", "what waited over a connection that ended is taken from the next one's log, once", text(t));
   }
+  {
+    // (the agent itself started again meanwhile: what waited is of its earlier run, so it says nothing in the new one)
+    const { h, s, t } = setup();
+    s.onAgent(...ev(t, 7, "T9", { type: "turn_started" }));
+    s.endLive(true);
+    h.pairing = resumable("bbbbbbbbbbbbbbbb");
+    s.resume();
+    s.onAgent("chat.replay", { conversation: t.id, instance: "bbbbbbbbbbbbbbbb", last: 0, reset: true, done: true, running: [], events: [] });
+    check(!turnOf(t, "T9") && turnOf(t, "T1").outcome === "interrupted" && !s.isRunning(t), "what waited over a connection that ended isn't applied over the next one", t.entries.map((e) => e.turn_id));
+  }
 
   // the queue over a reconnect or a reload: each message goes once, in its turn
   const end = (t, seq, turn = "T1") => entry(t, seq, turn, { type: "turn_finished", outcome: "completed" });
