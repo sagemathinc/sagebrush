@@ -106,8 +106,11 @@ try {
   check(cb?.mdPlaces?.text === true, "Shift+M, the same image in two list items and two table cells, and a table's code cell beside an image: each reference renamed in its own place, the code cell untouched", cb?.mdPlaces);
   check(cb?.mdPlaces?.attachments === true && cb.mdPlaces.reloaded === true, "Shift+M, list items and table cells: both attachments kept, saved and reloaded", cb?.mdPlaces);
   check(cb?.mdPlaces?.shown === true, "Shift+M, list items and table cells: each image shown is the right attachment", cb?.mdPlaces);
-  check(cb?.mdRaw?.text === true, "Shift+M, a Markdown cell over a raw cell: the raw text kept exactly", cb?.mdRaw);
-  check(cb?.mdRaw?.attachments === true && cb.mdRaw.reloaded === true, "Shift+M, a Markdown cell over a raw cell: both attachments kept (the raw one renamed), saved and reloaded", cb?.mdRaw);
+  for (const [k, what] of [["mdOverRaw", "a Markdown cell over a raw cell"], ["rawOverMd", "a raw cell over a Markdown cell"]]) {
+    check(cb?.[k]?.refused === true, `Shift+M, ${what} whose attachments share a name: refused, with a message`, cb?.[k]);
+    check(cb?.[k]?.kept === true && cb[k].reloaded === true, `Shift+M refused, ${what}: both cells as they were, saved and reloaded`, cb?.[k]);
+  }
+  check(cb?.mixedOk?.text === true && cb.mixedOk.attachments === true && cb.mixedOk.reloaded === true, "Shift+M, a Markdown cell over a raw cell with no clashing names: merged, the raw text kept exactly, both attachments kept and reloaded", cb?.mixedOk);
   check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

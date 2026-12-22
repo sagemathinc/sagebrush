@@ -357,9 +357,10 @@ window.runClipboard = async () => {
     attachments: J(c6?.cells?.[0]?.attachments ?? null) === J(wantAtt),
     shown: shown.length === 4 && [Q1, Q3, Q2, Q4].every((q, i) => shown[i].endsWith(b64(q))), srcs: shown.map((x) => x.slice(-40, -24)),
     reloaded: again6?.cells?.[0]?.code === wantText && J(again6?.cells?.[0]?.attachments ?? null) === J(wantAtt) };
-  // Shift+M on a notebook of two cells, upper then lower: the merged cell as stored, its images' sources as shown
-  // (when it is a Markdown cell), and the merged cell after a new store's load
-  const mergeTwo = async (path, upper, lower) => {
+  // Shift+M on a notebook of two cells, upper then lower: the record as stored (once merged, or once a refusal is
+  // announced when `refused`), the merged cell's images' sources as shown (when it is a Markdown cell), the cells left
+  // on the page, the announcement, and the record after a new store's load
+  const mergeTwo = async (path, upper, lower, refused = false) => {
     const id = (await w.create(path, { content: { name: path.slice(1, -6), mode: "python", cells: [{ id: "u", ...upper }, { id: "l", ...lower }] } })).ref;
     const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
     const t = store(); await t.load(); await t.release();
@@ -369,14 +370,20 @@ window.runClipboard = async () => {
     await nb.attach(st);
     const el = [...host.querySelectorAll(".cell")][0];
     el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
-    const rec = await until(async () => { const r = await get(w.main, "notebooks", id); return r?.cells?.length === 1 ? r : null; });
-    if (upper.type === "markdown") await until(async () => el.cell.md.querySelectorAll("img").length > 0, 5000);
+    const said = () => host.querySelector(".sbnb-sr")?.textContent ?? "";
+    const rec = refused
+      ? (await until(async () => said().startsWith("Not merged"), 5000), await get(w.main, "notebooks", id))
+      : await until(async () => { const r = await get(w.main, "notebooks", id); return r?.cells?.length === 1 ? r : null; });
+    if (!refused && upper.type === "markdown") await until(async () => el.cell.md.querySelectorAll("img").length > 0, 5000);
     const shown = [...el.cell.md.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");
+    const onPage = host.querySelectorAll(".cell").length, announced = said();
     nb.destroy();
     await st.release();
     const s2 = store(); const again = await s2.load(); await s2.release();
-    return { cell: rec?.cells?.[0] ?? null, shown, again: again?.cells?.[0] ?? null };
+    return { cell: rec?.cells?.[0] ?? null, cells: rec?.cells ?? [], shown, onPage, announced, again: again?.cells?.[0] ?? null, againCells: again?.cells ?? [] };
   };
+  // (both cells as they were: type, text and attachments)
+  const unchanged = (cells, upper, lower) => cells.length === 2 && [upper, lower].every((c, i) => cells[i].type === c.type && cells[i].code === c.code && J(cells[i].attachments ?? null) === J(c.attachments));
   const shows = (shown, qs) => shown.length === qs.length && qs.every((q, i) => shown[i].endsWith(q["image/png"]));
   // (7) the same image twice, in two list items and in two table cells, and a table's code cell beside a real image:
   // each real reference renamed once, in its own place; the code cell untouched
@@ -393,15 +400,26 @@ window.runClipboard = async () => {
       shown: shows(r.shown, [Q1, Q2, Q2, Q2, Q2, Q2]), srcs: r.shown.map((x) => x.slice(-40, -24)),
       reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
   }
-  // (8) a Markdown cell merged with a raw cell below whose attachment clashes: the raw text kept exactly, its attachment
-  // renamed and kept
+  // (8) a Markdown cell and a raw cell whose attachments share a name, in either order: Shift+M refused, nothing changed
+  // (the merged cell would show the raw text's reference as the other cell's image, and a raw text is never rewritten)
+  for (const [key, upper, lower, path] of [
+    ["mdOverRaw", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "raw", code: "raw ![](attachment:image.png) `attachment:image.png`", attachments: { "image.png": Q2 } }, "/clipboard-md-raw.ipynb"],
+    ["rawOverMd", { type: "raw", code: "raw ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "markdown", code: "lower ![](attachment:image.png)", attachments: { "image.png": Q2 } }, "/clipboard-raw-md.ipynb"],
+  ]) {
+    const r = await mergeTwo(path, upper, lower, true);
+    out[key] = { announced: r.announced, refused: r.announced.startsWith("Not merged") && r.onPage === 2, kept: unchanged(r.cells, upper, lower),
+      reloaded: unchanged(r.againCells, upper, lower), got: r.cells.map((c) => [c.type, c.code]) };
+  }
+  // (9) a Markdown cell over a raw cell whose attachments don't clash: merged, the raw text kept exactly, both kept
   {
-    const raw = "raw ![](attachment:image.png) `attachment:image.png`";
+    const raw = "raw ![](attachment:other.png) `attachment:other.png`";
     const want = "upper ![](attachment:image.png)\n" + raw;
-    const att = { "image.png": Q1, "image-2.png": Q2 };
-    const r = await mergeTwo("/clipboard-md-raw.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
-      { type: "raw", code: raw, attachments: { "image.png": Q2 } });
-    out.mdRaw = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
+    const att = { "image.png": Q1, "other.png": Q2 };
+    const r = await mergeTwo("/clipboard-md-raw-ok.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "raw", code: raw, attachments: { "other.png": Q2 } });
+    out.mixedOk = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
       reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
   }
   return out;

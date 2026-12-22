@@ -2333,11 +2333,14 @@ export function createNotebook(root, opts = {}) {
     let lowerText = below.ta.value;
     if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
       const m = mergeAttachments(cell.attachments, below.attachments);
-      // (when the lower cell is Markdown, its text's references to a renamed attachment follow it: only the images
-      //  the page resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly
-      //  refuses the merge, nothing changed. A raw lower cell's text has no references: kept as it is, whatever the
-      //  upper cell is)
-      if (below.type === "markdown" && Object.keys(m.renames).length) {
+      // (a Markdown cell and a raw cell whose attachments clash: refused, nothing changed. The merged cell takes the
+      //  upper's type, so the raw text's reference would show the other cell's image once rendered as Markdown, and
+      //  a raw text is never rewritten)
+      if (cell.type !== below.type && Object.keys(m.renames).length) { announce("Not merged: a Markdown cell and a raw cell whose images share a name"); return; }
+      // (two Markdown cells: the lower text's references to a renamed attachment follow it, only the images the page
+      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses
+      //  the merge, nothing changed. Two raw cells: the texts have no references, kept as they are)
+      if (below.type === "markdown" && cell.type === "markdown" && Object.keys(m.renames).length) {
         const text = renameAttachmentRefs(lowerText, m.renames);
         if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
         lowerText = text;
