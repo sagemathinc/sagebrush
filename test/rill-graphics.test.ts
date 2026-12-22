@@ -274,5 +274,13 @@ out["na"] = ">NA<" in svg('plot(1:3); legend("top", c("a", NA), lty = 1)')
 out["table"] = [svg('plot(table(c(%s)))' % v).count("<rect") for v in ('"a", "b"', "1, 2")]
 print(json.dumps(out))
 `);
-  console.error(JSON.stringify(got));
+  // One box, the empty group's name under its place, and no numbers on the groups' axis.
+  for (const k of ["empty", "notch", "level"]) assert.deepEqual(got[k], [1, true, false], k);
+  assert.equal(got.lone, false, "a lone box has no name under it, whatever names = is");
+  assert.deepEqual(got.border, [12, true, true], "the border's colour on every line; the median 3 wide; dashed whiskers");
+  assert.equal(got.none, false, "border = NA draws no outliers");
+  assert.deepEqual(got.lwd, [3, 3, 0, 3], "lwd is the outline's width; pch 16 has no outline");
+  assert.deepEqual(got.legend, [2, 3, 1], "lwd on symbols; the title in text.col; no box for an NA fill");
+  assert.equal(got.na, false, "an NA label isn't drawn");
+  assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
 });

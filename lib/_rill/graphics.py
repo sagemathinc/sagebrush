@@ -3620,7 +3620,11 @@ def _boxplot(sess, call, args, groups=None):
     if not add:
         # (the groups' axis: their names at their places, and no numbers)
         order = sorted(shown, key=lambda pair: pair[0])
-        setattr(page, "yaxis" if horiz else "xaxis", ([p for p, _ in order], [w for _, w in order]))
+        ticks = [p for p, _ in order], [w for _, w in order]
+        if horiz:
+            page.yaxis = ticks
+        else:
+            page.xaxis = ticks
     elif shown:
         put(("axis", 2 if horiz else 1, [p for p, _ in shown], [w for _, w in shown], None))
     sess.visible = False
