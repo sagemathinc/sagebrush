@@ -84,8 +84,8 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
-// (math 3,363 / 1,511 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,447 measured + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [25465, 10343], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [14572, 6102], FIGURES: [56790, 21494], MATH: [3363, 1511], GEOMETRY: [4562, 2019], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+// (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [25465, 10343], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [14572, 6102], FIGURES: [56790, 21494], MATH: [3363, 1521], GEOMETRY: [4562, 2019], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
