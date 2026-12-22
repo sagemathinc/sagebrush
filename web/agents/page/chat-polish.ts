@@ -24,16 +24,18 @@ export function mountChatPolish() {
 // ---- Retry (a failed or interrupted turn): the person's message it answered, sent again as a new turn below
 
 const asks = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.marker && e.mode !== "note";
-/** The person's message a turn answered, as the turn says. One kept from before turns said it: the only message between
- *  it and the turn before it; with more than one there (some were queued), not known: null. */
+/** The person's message a turn answered, as the turn says. One kept from before turns said it: the only message sent
+ *  between it and the turn before it; with none there (one still queued was never sent), or more than one (some were
+ *  queued behind another turn), not known: null. A steer the agent queued had a turn of its own; one whose fate isn't
+ *  known may have. */
 function messageOf(t: Thread, turn: Turn): UserEntry | null {
   if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && e.id === turn.answers) ?? null;
   let one: UserEntry | null = null;
   for (let k = t.entries.indexOf(turn) - 1; k >= 0; k--) {
     const e = t.entries[k];
     if (e.kind === "turn") { if (e.retried) continue; break; }
-    if (!asks(e) || e.mode === "steer") continue;
-    if (one) return null;
+    if (!asks(e) || e.mode === "queued" || (e.mode === "steer" && (e.receipt === "delivered" || e.receipt === "rejected"))) continue;
+    if (one || (e.mode === "steer" && e.receipt !== "queued")) return null;
     one = e;
   }
   return one;

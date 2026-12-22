@@ -257,6 +257,19 @@ try {
   await fresh({ threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [said("u1", "one"), ended("T1"), said("u2", "two"), said("u3", "three"), ended("T2")] }] } });
   await until(`document.querySelectorAll('#log .turn').length === 2`, 10000);
   ok("RT-unknown", (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "a turn kept from before turns said which message they answer, with two before it: no Retry");
+  // (a chat the page kept before turns said it: three messages queued behind the first, the last while the second ran, and
+  //  the page closed in the third's turn. The only message between that turn and the one before is the fourth, still
+  //  queued, never sent)
+  const old = [said("u1", "Review the introduction"), ended("T1", null, "completed"), said("u2", "Check the references"), said("u3", "Suggest a title"), ended("T2", null, "completed")];
+  await fresh({ speed: 0.1, threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [...old, said("u4", "Write a cover letter", "queued"), ended("T3")] }] } });
+  await until(`document.querySelectorAll('#log .turn').length === 3`, 10000);
+  const wrong = await ev(`document.querySelectorAll('#log button.retry').length`);
+  if (wrong) { await click("#log button.retry"); await maybe(`document.querySelectorAll('#log .turn').length === 4`, 5000); }
+  ok("RT-still-queued", wrong === 0, "…or with only one before it that was never sent (still queued): no Retry", { retries: wrong, sent: (await chats()).threads[0].entries.at(-1).answers });
+  // (and a message a steer's turn came before: the agent queued the steer, and ran it first)
+  await fresh({ speed: 0.1, threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [said("u1", "one"), ended("T1", null, "completed"), { ...said("s1", "steered", "steer"), receipt: "queued" }, said("u2", "two"), ended("T2")] }] } });
+  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000);
+  ok("RT-steer-queued", (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "…or after a steer the agent queued and a message: no Retry");
   await fresh({ speed: 0.1 });
   await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
 
