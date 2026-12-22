@@ -8,7 +8,7 @@
 //   node scripts/change-notes/generate.mjs --sample N --fetch-only --out PRS.json   just read them (gh), for a later run
 //   node scripts/change-notes/generate.mjs --input PRS.json [--out FILE]          notes for pull requests read before
 //   options: --runner codex|claude (default codex), --model NAME, --private FILE (names never to show, one a line,
-//            kept outside the repository), --repo OWNER/NAME (default sagemathinc/sagebrush)
+//            kept outside the repository; every run that makes notes gives it, or says --no-private), --repo OWNER/NAME (default sagemathinc/sagebrush)
 //
 // A run is a fresh model session with no tools and no memory of the others (codex: the user's config not loaded, its
 // shell, apps, plugins, browser, images and web search turned off, a read-only sandbox in an empty directory, nothing
@@ -21,7 +21,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { stdout } from "node:process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_NOTE, makeNote, newestMerged, noNote, plain } from "./notes.mjs";
+import { NO_NOTE, makeNote, newestMerged, noNote, privateNames } from "./notes.mjs";
 
 const args = process.argv.slice(2);
 // (every option known, with its value, and given once (--pr as often as wanted): a mistyped or valueless one is an
@@ -29,7 +29,7 @@ const args = process.argv.slice(2);
 const given = new Map();
 for (let i = 0; i < args.length; i++) {
   const name = args[i];
-  if (name === "--fetch-only") continue;
+  if (name === "--fetch-only" || name === "--no-private") continue;
   if (!["--pr", "--sample", "--input", "--out", "--runner", "--model", "--private", "--repo"].includes(name)) throw new Error("an argument that isn't one of the options (each is written --name VALUE)");
   const value = args[++i];
   if (value === undefined || !value.trim() || value.startsWith("--")) throw new Error(`${name} needs a value`);
@@ -45,7 +45,9 @@ const model = opt("--model");
 const out = opt("--out");
 const privateFile = opt("--private");
 if (privateFile && !existsSync(privateFile)) throw new Error("--private: no such file (refusing to run without the private names)");
-const extra = privateFile ? readFileSync(privateFile, "utf8").split(/\r\n|\r|\n/).filter((s) => plain(s)) : [];
+const extra = privateFile ? privateNames(readFileSync(privateFile, "utf8")) : [];
+if (!privateFile && !args.includes("--no-private") && !args.includes("--fetch-only")) throw new Error("--private FILE, or --no-private to say that no names are kept private");
+if (privateFile && args.includes("--no-private")) throw new Error("--private and --no-private together");
 if (privateFile && !extra.length) throw new Error("--private: no names in the file (refusing to run without the private names)");
 if (extra.some((s) => /[\0\ufffd]/.test(s))) throw new Error("--private: the file isn't UTF-8 text");
 if (!["codex", "claude"].includes(runner)) throw new Error(`--runner codex or claude, not ${runner}`);
@@ -114,6 +116,7 @@ if (args.includes("--fetch-only")) {
 if (out) writeFileSync(out, "");
 for (const item of prs) {
   let pr;
+  if (item === null || typeof item !== "object" ? typeof item !== "number" : !Number.isSafeInteger(item.number)) { console.error("an entry that isn't a pull request, skipped"); process.exitCode = 1; continue; }
   try { pr = typeof item === "object" ? item : readPr(item); }
   catch { console.error(`#${item}: could not be read, skipped`); process.exitCode = 1; continue; }
   const n = pr.number;
