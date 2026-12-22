@@ -107,6 +107,7 @@ export const socketHandlers = {
       send: (d) => raw.send(d as never) !== 0 || Buffer.byteLength(d as string) === 0,
       close: (c, r) => raw.close(c, r),
       buffered: () => raw.getBufferedAmount(),
+      terminate: () => raw.terminate(),
     });
   },
   message(raw: ServerWebSocket<Data>, message: string | Buffer) {
@@ -296,7 +297,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // RELAY_WAITING_PER from one address, and as many again of browsers signed in here, by account.  Past that the oldest is
   // closed for the new one, never the new one refused: a host or a client is admitted a moment after it connects, so
   // strangers who hold sockets open, from the one address everyone shares behind an untrusted proxy too, can't keep it
-  // out this way.  (A host's accept socket isn't counted: it opens only for a pipe that waits for it, by the pipe's secret id.)
+  // out this way.  (A burst in that moment still pushes it out, and it tries again: the limit on connections a minute
+  // bounds how often.)  (A host's accept socket isn't counted: it opens only for a pipe that waits for it, by the pipe's secret id.)
   const waiting = new Map<PortableWebSocket, { person: boolean; who: string }>();
   type Waiting = { k?: string; state?: string; session?: string };
   const waits = (w: PortableWebSocket) => w.readyState === 1 && ["new", "checking"].includes((w.deserializeAttachment() as Waiting).state ?? "");
@@ -310,10 +312,12 @@ export async function startSyncServer(opts: SyncServerOptions) {
     let all = 0;
     for (const [w, x] of waiting) if (x.person === person) { all++; by.set(x.who, [...(by.get(x.who) ?? []), w]); }
     const own = by.get(who)!;
-    // (oldest first, as they were added; over the cap in all, from whoever has the most)
-    const most = [...by.values()].reduce((m, x) => (x.length > m.length ? x : m), own);
-    const old = own.length > RELAY_WAITING_PER ? own[0] : all > RELAY_WAITING ? most.find((w) => w !== ws) : undefined;
-    if (old) { waiting.delete(old); old.closeNow(4408, "too many connections waiting"); }
+    // (oldest first, as they were added; over the cap in all, the oldest of whoever has the most, so with one each it's
+    // the oldest of all.  Dropped, not closed: one that ignores the close would keep what it sent)
+    const most = Math.max(...[...by.values()].map((x) => x.length));
+    const old = own.length > RELAY_WAITING_PER ? own[0]
+      : all > RELAY_WAITING ? [...waiting].find(([w, x]) => w !== ws && x.person === person && by.get(x.who)!.length === most)?.[0] : undefined;
+    if (old) { waiting.delete(old); old.dropNow(); }
   };
   let proxyWarned = false;
   /** After a disk error: every request on either origin, refused (disk-gate.ts), whatever it asks for */

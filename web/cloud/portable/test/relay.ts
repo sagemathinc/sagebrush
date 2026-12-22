@@ -189,8 +189,8 @@ ok(H.ok && H.ch.origin === wsOrigin, "a host registers with its token, signing f
 
 // ---- a reader that stopped reading
 /** A WebSocket client by hand, so it can stop reading: its socket, once upgraded */
-const byHand = (path: string, headers: Record<string, string>, first: string | null) => new Promise<Socket>((resolve, reject) => {
-  const t = tcp(port, "127.0.0.1", () => t.write(`GET ${path} HTTP/1.1\r\n${Object.entries({ host, ...upgrade, ...headers }).map(([k, v]) => `${k}: ${v}\r\n`).join("")}\r\n`));
+const byHand = (path: string, headers: Record<string, string>, first: string | null, allowHalfOpen = false) => new Promise<Socket>((resolve, reject) => {
+  const t = tcp({ port, host: "127.0.0.1", allowHalfOpen }, () => t.write(`GET ${path} HTTP/1.1\r\n${Object.entries({ host, ...upgrade, ...headers }).map(([k, v]) => `${k}: ${v}\r\n`).join("")}\r\n`));
   t.once("error", reject);
   t.once("data", (b) => {
     if (!String(b).startsWith("HTTP/1.1 101")) return reject(new Error(String(b)));
@@ -430,6 +430,12 @@ s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1e6, 60], HOST_R
   await until(() => rest.filter((c) => c.code !== null).length >= 91 - RELAY_WAITING);
   ok(rest.filter((c) => c.code === null).length === RELAY_WAITING - 1 && one.code === null, `at most ${RELAY_WAITING} from all addresses, and one with a single socket keeps it`, { left: rest.filter((c) => c.code === null).length, one: one.code });
   for (const c of [one, ...rest]) c.ws.close();
+  await Bun.sleep(300);
+  const each: Sock[] = [];
+  for (let i = 0; i < RELAY_WAITING + 26; i++) each.push(await from(`203.0.113.${i + 10}`));
+  await until(() => each.filter((c) => c.code !== null).length >= 26);
+  ok(each.slice(0, 26).every((c) => c.code !== null) && each.slice(26).every((c) => c.code === null), `one from each of ${each.length} addresses: still at most ${RELAY_WAITING}, the oldest go`, { left: each.filter((c) => c.code === null).length });
+  for (const c of each) c.ws.close();
 }
 
 // ---- how much a visitor without an account can have the server hold: sockets waiting, and one message's bytes
@@ -438,7 +444,14 @@ s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1e6, 60], HOST_R
   const silent: Sock[] = [];
   for (let i = 0; i < RELAY_WAITING_PER + 8; i++) { const c = sock(`/relay/v1/${i % 2 ? "host" : "connect"}?host=${idOf(newHost().pub)}`); await c.opened; silent.push(c); }
   await until(() => silent.filter((c) => c.code !== null).length === 8);
-  ok((await waitingNow()) === RELAY_WAITING_PER && silent.slice(0, 8).every((c) => c.code === 4408) && silent.slice(8).every((c) => c.code === null), `one address holds at most ${RELAY_WAITING_PER} sockets not admitted: the oldest go`, silent.map((c) => c.code));
+  ok((await waitingNow()) === RELAY_WAITING_PER && silent.slice(0, 8).every((c) => c.code === 1006) && silent.slice(8).every((c) => c.code === null), `one address holds at most ${RELAY_WAITING_PER} sockets not admitted: the oldest go`, silent.map((c) => c.code));
+  // (one that never answers a close, and leaves its own half open: gone at once all the same, so what it sent is let go)
+  const deaf = await byHand(`/relay/v1/connect?host=${idOf(newHost().pub)}`, {}, null, true);
+  let reset = false, over = false;
+  deaf.on("end", () => (over = true)); deaf.on("error", () => (reset = true)); deaf.resume();
+  for (let i = 0; i < RELAY_WAITING_PER; i++) { const c = sock(`/relay/v1/connect?host=${idOf(newHost().pub)}`); await c.opened; silent.push(c); }
+  ok(await until(() => { if (over && !reset) deaf.write(Buffer.from([0])); return reset; }, 1500), "one let go for the cap that ignores it: its connection is over at once, not only closing", { over, reset });
+  deaf.destroy();
   const k = newHost(), h = await register(k, annT.token), mine = sock(`/relay/v1/connect?host=${idOf(k.pub)}`, { origin, cookie: annC });
   await mine.opened;
   for (let i = 0; i < RELAY_WAITING_PER; i++) { const c = sock(`/relay/v1/connect?host=${idOf(newHost().pub)}`); await c.opened; silent.push(c); }

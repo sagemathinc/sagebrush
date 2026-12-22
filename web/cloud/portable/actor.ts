@@ -120,6 +120,8 @@ export interface RawSocket {
   send(data: string | ArrayBuffer | Uint8Array): boolean | void;
   /** the bytes sent that wait for the peer to read */
   buffered?(): number;
+  /** ends the connection at once, with no closing handshake */
+  terminate?(): void;
   close(code?: number, reason?: string): void;
 }
 
@@ -809,15 +811,22 @@ export class PortableWebSocket {
     this.readyState = 2;
     this.closeRaw(code, reason);
   }
+  /** Let go of the connection at once: a peer that never answers a close would keep it, and what it had sent of an
+   *  unfinished message, for some seconds more.  The peer sees 1006, not a reason. */
+  dropNow(): void {
+    this.readyState = 2;
+    this.closeRaw(1006, "", true);
+  }
   /** whether the underlying socket was closed: once only */
   private rawClosed = false;
-  private closeRaw(code?: number, reason?: string): void {
+  private closeRaw(code?: number, reason?: string, drop = false): void {
     if (this.rawClosed) return;
     this.rawClosed = true;
     this.readyState = 3;
     this.rawDo((r) => {
       try {
-        r.close(code, reason);
+        if (drop && r.terminate) r.terminate();
+        else r.close(code, reason);
       } catch {}
     });
   }
