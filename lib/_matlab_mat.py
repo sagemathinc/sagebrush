@@ -345,7 +345,7 @@ def _array(name, v):
     flags = 0
     if t is _m.Str or t is _m.StrArr:
         _m.warning_("'%s' is a string: saved as a char array (strings are MATLAB objects in a MAT-file)" % name, note=True)
-        v = _m.char_n(v)
+        v = _m.char_(v)
         t = _m.Char
         dims = list(_m._dims(v))
     head = lambda cls, fl: _elem(miUINT32, struct.pack("<II", cls | (fl << 8), 0)) + _elem(miINT32, _pack("i", dims)) + _elem(miINT8, name.encode("latin1"))
