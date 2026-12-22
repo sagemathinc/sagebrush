@@ -1570,12 +1570,32 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", N, PT + S("aa"), E(A, B), "(Ann 2000; Bob 2001) Ann (2000); Bob (2001) References A. B."],
           ["{article}", N, PT + S("nature"), E(A, B), "1,2 Ann 1, Bob 2 References 1. A. 2. B."],
           ["{article}", N, PT + S("esa"), E(A, B), "(Ref. 1, 2) Ann (Ref. 1), Bob (Ref. 2) References 1. A. 2. B."],
+          // (a second review's: the labels apalike, chicago and named write; natbib asked for under a class that loads it;
+          //  a title's \\thanks set after the title; natbib after the list, which stops pdflatex)
+          ...["", "[numbers]", "[super]"].map((o, i) => ["{article}", "\\usepackage" + o + "{natbib}", "\\citep{a,b,c} \\citet{b,c}", E(["a", "Ann et~al., 2000"], ["b", "Bob and Cat, 2001a"], ["c", "Bob and Cat, 2001b"]),
+            ["(Ann et al., 2000; Bob and Cat, 2001a,b) Bob and Cat (2001a,b) References A. B. C.", "[1, 2, 3] Bob and Cat [2, 3] References [1] A. [2] B. [3] C.", "1;2;3 Bob and Cat2,3 References [1] A. [2] B. [3] C."][i]]),
+          ["{elsarticle}", "", PT, E(["a", "Ann et~al., 2000"], ["b", "Bob, 2001"]), "[1, 2] Ann et al. [1], Bob [2] References [1] A. [2] B."],
+          ["{article}", N, PT, E(["a", "Ann, 2000"], B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
+          ["{article}", N, PT, E(["a", "Ann,2000"], B), "(Ann,2000; 2) (author?) (Ann,2000); Bob (2) References [Ann,2000] A. [2] B."],
+          ["{article}", N, PT + "\\citep*{a}", E(["a", "\\protect\\citeauthoryear{Ann, Al, and Abe}{Ann et~al.}{2000}"], ["b", "\\protect\\citeauthoryear{Bob}{2001}"]), "(Ann et al., 2000; Bob, 2001) Ann et al. (2000); Bob (2001) (Ann, Al, and Abe, 2000) References A. B."],
+          ["{article}", "\\usepackage[numbers]{natbib}", PT, E(["a", "\\protect\\citeauthoryear{Ann, Al, and Abe}{Ann et~al.}{2000}"], B), "[1, 2] Ann et al. [1], Bob [2] References [1] A. [2] B."],
+          ["{article}", N, PT, E(["a", "\\protect\\astroncite{Ann}{2000}"], ["b", "\\protect\\citename{Bob, }2001"]), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
+          ["{revtex4-2}", N, PT, E(L, B), "[1, 2] Ann [1], Bob [2] References [1] A. [2] B."],
+          ["{revtex4-2}", "\\usepackage[round]{natbib}", "\\citep{a,b}", E(["a", null], ["b", null]), "[1, 2] References [1] A. [2] B."],
+          ["[authoryear]{revtex4-2}", N, "\\citep{a,b}", E(L, B), "[1, 2] References [1] A. [2] B."],
+          ["{acmart}", N, "\\citep{a,b}", E(["a", null], ["b", null]), "[1, 2] References [1] A. [2] B."],
+          ["[natbib=false]{acmart}", N, "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\usepackage[round]{natbib}\\usepackage[square]{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\usepackage[longnamesfirst]{natbib}\\title{T\\thanks{N \\citep{a}} \\citet{a}}\\date{}", "\\maketitle", E(L), "T\u2217 Ann and Al (2000) References A. \u2217 N (Ann, 2000)"],
+          ["{article}", "", "\\cite{a}", E(["a", "AB"]) + N, "[AB] References [AB] A."],
           ["{article}", "\\usepackage[round]{natbib}", PT + S("plainnat"), E(A, B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
           ["[authoryear]{elsarticle}", "", PT + S("plainnat"), E(A, B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
         ]) {
           const got = new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + body + "\n" + lists + "\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
           if (got.replace(/\s+/g, "") !== want.replace(/\s+/g, "")) bad.push([cls, pre, body, got, want]);
         }
+        let rec = ""; try { rec = new Engine().update("\\documentclass{article}\n" + N + "\\title{A\\maketitle}\n\\begin{document}\n\\maketitle Text.\n\\end{document}\n", { cold: true }).chunks.join(""); } catch (e) { rec = String(e); }
+        check("natbib-maketitle-inside-its-title-ends", rec.includes("Text.") && !/RangeError/.test(rec), rec.slice(0, 200));
         check("natbib-whole-documents-as-pdflatex", bad.length === 0, [bad.length, ...bad]);
       }
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
