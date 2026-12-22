@@ -45,7 +45,7 @@ show("divmod", lambda: divmod(np.float64(7), [2, 3]))
 # methods and attributes
 METHODS = {"clip": lambda u: u.clip(0, 1), "clip max": lambda u: u.clip(max=1), "squeeze": lambda u: u.squeeze(),
            "conj": lambda u: u.conj(), "conjugate": lambda u: u.conjugate(), "flat": lambda u: list(u.flat),
-           "astype": lambda u: u.astype(complex, copy=False), "real": lambda u: u.real, "imag": lambda u: u.imag,
+           "astype": lambda u: u.astype(complex, copy=False), "astype keyword": lambda u: u.astype(dtype="c16", casting="safe"), "real": lambda u: u.real, "imag": lambda u: u.imag,
            "real of real": lambda u: u.real.sum(), "max initial": lambda u: u.max(initial=9),
            "min initial": lambda u: u.min(initial=0), "prod initial": lambda u: u.prod(initial=2),
            "fill": lambda u: u.fill(1), "setflags": lambda u: u.setflags(write=False), "base": lambda u: u.base,
@@ -87,11 +87,18 @@ class Plain(Quantity):
 for op in ("eq", "ne", "lt", "le", "gt", "ge", "radd", "rsub", "rmul", "rtruediv", "rfloordiv", "rmod", "rpow",
            "rmatmul", "rand", "ror", "rxor", "rlshift", "rrshift", "rdivmod"):
     setattr(Quantity, f"__{op}__", (lambda op: lambda s, o: op)(op))
+
+
+class ListQuantity(list):
+    __array_priority__ = 3
+
+
 for a in (np.array([1, 2]), np.array(3), np.array([None, 1], dtype=object), np.array([1.5])[0, ...], np.bool_(True)):
     for op in OPS + ("matmul",) + (("iadd", "isub", "imul", "itruediv", "iand") if isinstance(a, np.ndarray) else ()):
         if op == "matmul" and not isinstance(a, np.ndarray):
             continue
         show(f"{np.shape(a)} {op} Quantity", lambda: getattr(operator, op)(a, Quantity()))
+    show("list Quantity", lambda: a.__add__(ListQuantity([1])) if isinstance(a, np.ndarray) else None)
     show("divmod Quantity", lambda: divmod(a, Quantity()))
 for op in ("add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "and_", "or_", "xor", "lshift", "rshift"):
     show(f"0-d {op} Plain", lambda: getattr(operator, op)(np.array(3), Plain()))

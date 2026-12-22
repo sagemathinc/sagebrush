@@ -9447,7 +9447,7 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au;
     if (Obj.lookupType(t, "__array_wrap__") == null) return undefined;
     // A higher priority wrapper gets its reflected operator first.
-    return forward && priorityDefers(o) ? DEFER : true;
+    return forward && arrayPriority(o) > 0 ? DEFER : true;
   };
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
@@ -9462,9 +9462,9 @@ newBuiltinModule("_numpy", (m) => {
   // (NumPy's legacy deferral, binop_should_defer: an operand without __array_ufunc__ whose __array_priority__ (read as
   // a float, -1e6 where it has none or it doesn't convert) is above an ndarray's 0.0 is given the forward operator:
   // NotImplemented, so that Python asks its reflected method, whether or not it has one; the in-place operators too.
-  // Reflected methods never defer. An ndarray, a Python or NumPy scalar or a list never has a priority: a lookup only for other objects)
+  // Reflected methods never defer. An ndarray, a Python or NumPy scalar, an exact list or tuple never has a priority: a lookup only for other objects)
   const priorityDefers = (o: any): boolean =>
-    o !== null && typeof o === "object" && !Array.isArray(o) && !(o instanceof NDArray) && pyScalar(o, true) === null && arrayPriority(o) > 0;
+    !(o instanceof NDArray) && hookType(o) !== undefined && arrayPriority(o) > 0;
   const arrayPriority = (o: any): number => {
     // (NumPy reads it with PyFloat_AsDouble: a number, or an object with __float__ or __index__, never a str or
     // bytes; an error from the lookup or the conversion is cleared, as no priority)

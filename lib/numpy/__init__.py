@@ -133,8 +133,15 @@ class generic:
 
     __iter__ = None
 
-    def astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-        return array(self).astype(dtype, order, casting, subok, copy)[()]
+    # (dt: the first argument's name before it was NumPy's, still taken)
+    def astype(self, dt=None, order="K", casting="unsafe", subok=True, copy=True, **kw):
+        if kw:
+            if set(kw) != {"dtype"} or dt is not None:
+                raise TypeError("astype() got an unexpected keyword argument %r" % sorted(kw)[0])
+            dt = kw["dtype"]
+        elif dt is None:
+            raise TypeError("astype() missing required argument 'dtype' (pos 1)")
+        return array(self).astype(dt, order, casting, subok, copy)[()]
 
     def tobytes(self, order="C"):
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
