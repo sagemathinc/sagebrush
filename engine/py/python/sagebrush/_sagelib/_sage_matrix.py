@@ -120,7 +120,14 @@ class Vector(list):
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
-        list.__init__(self, _bounded_list(entries))
+        items = _bounded_list(entries)
+        # Scalar products can mix symbolic and fraction-field entries too.
+        from _sage_frac import FractionFieldElement
+        if any(isinstance(x, FractionFieldElement) for x in items):
+            if not any(isinstance(x, _sa()._Expr) for x in items):
+                _fraction_field_vector()
+            items = [_sa().SR(x) for x in items]
+        list.__init__(self, items)
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -207,6 +214,11 @@ class Vector(list):
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
+        from _sage_frac import FractionFieldElement
+        if isinstance(other, FractionFieldElement):
+            if self.base_ring() is _sa().SR:
+                return None
+            _fraction_field_vector()
         F = _inexact_parent(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
@@ -3779,6 +3791,33 @@ class _AmbientOther:
         return self._R
 
 
+def _fraction_field_vector(*args, **kwds):
+    raise NotImplementedError("vectors over univariate fraction fields are not available in sagebrush yet")
+
+
+class _FractionFieldSpace(_AmbientOther):
+    """Only the ambient space is supported, not its elements."""
+
+    def dimension(self):
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
+    def __eq__(self, other):
+        return (isinstance(other, _FractionFieldSpace)
+                and self._n == other._n and self._R == other._R)
+
+    def __hash__(self):
+        return hash((self._R, self._n))
+
+    __call__ = __contains__ = __iter__ = _fraction_field_vector
+    zero = zero_vector = gen = gens = gens_dict = _fraction_field_vector
+    basis = basis_matrix = echelonized_basis = _fraction_field_vector
+    coordinates = coordinate_vector = linear_combination_of_basis = _fraction_field_vector
+    span = subspace = submodule = _fraction_field_vector
+    an_element = random_element = _fraction_field_vector
+
+
 def _poly_at(g, A):
     """g(A) for a polynomial g over ZZ or QQ and a square matrix A over QQ, by Horner's rule."""
     n = A.nrows()
@@ -3998,7 +4037,7 @@ def _matrix_data(entries, m, n, admit):
 
 
 
-def vector(*args):
+def vector(*args, **kwds):
     """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
 
     EXAMPLES::
@@ -4016,6 +4055,19 @@ def vector(*args):
         ...
         TypeError: unable to find a common ring for all elements
     """
+    from _sage_frac import _FractionField, FractionFieldElement
+    if args and isinstance(args[0], _FractionField):
+        _fraction_field_vector()
+    if len(args) == 1 and isinstance(args[0], dict):
+        if any(isinstance(x, FractionFieldElement) for x in args[0].values()):
+            if not any(isinstance(x, _sa()._Expr) for x in args[0].values()):
+                _fraction_field_vector()
+            entries = args[0]
+            size = max(_vector_dim(i) for i in entries) + 1
+            _shape(1, size)
+            args = ([entries.get(i, 0) for i in range(size)],)
+    if kwds:
+        raise TypeError("vector() got an unexpected keyword argument %r" % next(iter(kwds)))
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
@@ -4030,6 +4082,8 @@ def vector(*args):
     # test, then empty)
     entries = _bounded_list(args[0])
     sa = _sa()
+    if ring is sa.SR and any(isinstance(x, FractionFieldElement) for x in entries):
+        entries = [sa.SR(x) for x in entries]
     if ring is sa.ZZ or ring is sa.QQ:
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
@@ -4281,10 +4335,17 @@ class SeriesModule:
 
 
 def _inferred_field(rows):
-    """Resolve the common parent when entries include a modular or inexact scalar."""
+    """Resolve the common parent before building vectors or matrix rows."""
     import _sage_ff
     import _sage_ffmat
+    from _sage_frac import FractionFieldElement
     from itertools import chain
+
+    # A symbolic entry promotes the entire matrix, including rows that
+    # would need a fraction field if they stood alone.
+    if (any(isinstance(x, FractionFieldElement) for x in chain.from_iterable(rows))
+            and any(isinstance(x, _sa()._Expr) for x in chain.from_iterable(rows))):
+        return _sa().SR
 
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
                or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)

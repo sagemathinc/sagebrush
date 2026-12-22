@@ -1,7 +1,7 @@
 """sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
 own symbolic engine.
 
-It covers symbols (sympy.abc's letters and symbols()), exact Rational
+It covers symbols (sympy.abc's letters and symbols()), undefined functions of one variable, exact Rational
 numbers, N and evalf (also .n), sqrt, pi, sympify of a string, comparisons
 of numbers, arithmetic with integer and float powers, diff (partial
 derivatives too), subs, expand, solve of a polynomial in one symbol with
@@ -1324,6 +1324,9 @@ def _engine(x):
     """The engine value of an operand, or None."""
     if isinstance(x, Expr):
         return x._e
+    # Exact quotients in Sage mode, including coefficients of function calls.
+    if isinstance(x, _E._Fraction):
+        return _E.SR(x)
     v = _number(x)
     if v is None:
         return None
@@ -1407,6 +1410,8 @@ def _engine_number(e):
 def _wrap(e):
     """A SymPy value for engine expression e: an Integer, Rational or Float
     when it is a number, an Expr otherwise."""
+    if e._s in _BOOLEAN_ATOMS:
+        return _BOOLEAN_ATOMS[e._s]
     if e.is_numeric():
         k = _engine_number(e)
         if isinstance(k, int):
@@ -1962,7 +1967,7 @@ class Expr(object):
     def _bin(self, other, f, name=None):
         if isinstance(other, _Float53):
             return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
-        o = _engine(other)
+        o = _IMAGINARY_UNIT if other is _E.I else _engine(other)
         if o is None:
             return NotImplemented
         if name in ("__mul__", "__truediv__") and isinstance(other, Expr):
@@ -1984,7 +1989,7 @@ class Expr(object):
                     return _float53_from(_round53(Fraction(other) * _round53(1 / q)))
                 if not (float(other) == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
-        return _wrap(f(self._e, o))
+        return _wrap(_reduce_i(f(self._e, o)))
 
     def __add__(self, o):
         return self._bin(o, lambda a, b: a + b, "__add__")
@@ -2248,6 +2253,119 @@ def _symbol(name):
     return Symbol(name, real=True) if name in _REAL_NAMES and name not in _PLAIN_NAMES else Symbol(name)
 
 
+# Keep undefined names outside both the engine's builtins (abs, sqrt, ...)
+# and the arithmetic operator names used by this module.
+_UNDEFINED = "sympy:"
+_BOOLEAN = "sympy.bool:"
+_IMAGINARY_UNIT = _E._one("fun", "sympy.const:I")
+
+
+def _i_sum(terms):
+    """Split an exact a + b*I into its real term, imaginary term and coefficient b."""
+    if len(terms) != 2:
+        return None
+    a, imag = terms
+    if _IMAGINARY_UNIT._s in a._s:
+        a, imag = imag, a
+    if _frac(a) is None:
+        return None
+    if imag._s == _IMAGINARY_UNIT._s:
+        return a, imag, _E.SR(1)
+    if _kind(imag) == "mul":
+        rest = [f for f in imag.operands() if f._s != _IMAGINARY_UNIT._s]
+        if len(rest) == 1 and _frac(rest[0]) is not None:
+            return a, imag, rest[0]
+    return None
+
+
+def _reduce_i(e):
+    """Reduce integer powers while keeping I available to the next substitution."""
+    if _IMAGINARY_UNIT._s not in e._s or e._s == _IMAGINARY_UNIT._s:
+        return e
+    rules = []
+    for a in e.operands():
+        b = _reduce_i(a)
+        if b._s != a._s:
+            rules.extend((a._s, b._s))
+    if rules:
+        # Rebuilding a product can combine factors into a fresh power of I
+        # below the root, as in I*(I**2 + I + 1) + 1 becoming I**2 + 1.
+        rebuilt = _E._one("subs", e._s, *rules)
+        if rebuilt._s == e._s:
+            raise TypeError("cannot reduce powers of I exactly")
+        return _reduce_i(rebuilt)
+    if _kind(e) == "pow":
+        base, exponent = e.operands()
+        k = _engine_number(exponent)
+        if isinstance(k, int):
+            if base._s == _IMAGINARY_UNIT._s:
+                return (_E.SR(1), _IMAGINARY_UNIT, _E.SR(-1), -_IMAGINARY_UNIT)[k % 4]
+            # Invert a + b*I using I**2 = -1. Leave the conjugate symbolic
+            # so that (1 + I)**-1 still contains I after reducing the norm.
+            if k == -1 and _kind(base) == "add":
+                parts = _i_sum(base.operands())
+                if parts is not None:
+                    a, imag, b = parts
+                    return (a - imag) / (a * a + b * b)
+    return e
+
+
+class _BooleanAtom(Expr):
+    def __bool__(self):
+        return self is true
+
+    def __eq__(self, other):
+        return self is other or (isinstance(other, bool) and bool(self) == other)
+
+    def __hash__(self):
+        return hash(bool(self))
+
+
+false = _BooleanAtom(_E._one("fun", _BOOLEAN + "False"))
+true = _BooleanAtom(_E._one("fun", _BOOLEAN + "True"))
+_BOOLEAN_ATOMS = {a._e._s: a for a in (false, true)}
+
+
+def _function_arg(x):
+    # Booleans in calls are atoms, even though _number treats them as integers.
+    if isinstance(x, bool):
+        return (true if x else false)._e
+    if isinstance(x, _E.Expression):
+        # Keep I atomic through successive substitutions. Otherwise replacing
+        # e in e + I by 3 would fold 3 + I into one complex number.
+        if x._s.startswith("z"):
+            return x.real_part() + x.imag_part() * _IMAGINARY_UNIT
+        return x.subs({_E.I: _IMAGINARY_UNIT}) if _E.I._s in x._s else x
+    return _engine(x)
+
+
+def Function(name, **options):
+    """An undefined function of one symbolic argument."""
+    if options or not isinstance(name, str) or not name.isidentifier():
+        raise _not_covered("Function(%r)" % (name,))
+    return _UndefinedFunction(name)
+
+
+class _UndefinedFunction:
+    def __init__(self, name):
+        self.__name__ = name
+
+    def __eq__(self, other):
+        return isinstance(other, _UndefinedFunction) and self.__name__ == other.__name__
+
+    def __hash__(self):
+        return hash(self.__name__)
+
+    def __call__(self, *args):
+        name = self.__name__
+        if len(args) != 1:
+            raise _not_covered("Function(%r) with multiple or no arguments" % name)
+        e = _function_arg(args[0])
+        if e is None:
+            raise _not_covered("Function(%r) with this argument" % name)
+        return _wrap(_E._one("fun", _UNDEFINED + name, e._s))
+
+
 class Symbol(Expr):
     """A symbol; sympy.abc has one for every letter.  Symbol(name,
     real=True) is a real symbol (but equal to the plain one of its name)."""
@@ -2391,6 +2509,12 @@ def _is_number(e):
     return e.is_numeric() and e.operator() is None
 
 
+# SymPy class and printed names for ordering and displaying constant keys.
+_CONSTANTS = {_E.pi._s: ("Pi", "pi"), _E.e._s: ("Exp1", "E"),
+              _E.euler_gamma._s: ("EulerGamma", "EulerGamma"), _IMAGINARY_UNIT._s: ("ImaginaryUnit", "I"),
+              "c+": ("Infinity", "oo"), "c-": ("NegativeInfinity", "-oo")}
+
+
 def _kind(e):
     if _is_number(e):
         return "num"
@@ -2410,6 +2534,12 @@ def _key(e):
         return ("i", v) if isinstance(v, int) else ("f", v)
     if k == "sym":
         return ("s", str(e))
+    if k is None:
+        # Constants have neither an operator nor operands.
+        return ("constant", e._s)
+    if e._s.startswith("D"):
+        # The operator alone omits the order and argument indices.
+        k = e._s.partition("{")[0]
     ks = [_key(o) for o in e.operands()]
     if k in ("add", "mul"):
         ks.sort(key=repr)
@@ -2461,6 +2591,10 @@ def _sub(e, old, new):
     if _same(e, old):
         return new
     k = _kind(e)
+    if e._s.startswith("D") and k == _kind(old) and _key(e)[1:] == _key(old)[1:]:
+        # Replacing the differentiated call itself needs an unevaluated
+        # derivative of the replacement, which the engine cannot represent.
+        raise _subs_refused("inside a derivative")
     if k == "num":
         # (SymPy's Number._eval_subs: old the negative of the number gives -new, (4*Y + 1).subs(-1, Z) is 4*Y - Z)
         return -new if _same(old, -e) else e
@@ -2494,6 +2628,8 @@ def _sub(e, old, new):
         return _prod(args)
     if k == "pow":
         return args[0] ** args[1]
+    if k and k.startswith(_UNDEFINED) and e._s.startswith("F"):
+        return _E._one("fun", k, args[0]._s)
     raise _subs_refused("of %s in %s" % (_show(old), e))
 
 
@@ -2742,7 +2878,8 @@ def _nodes(e):
     if k in ("num", "sym"):
         # (a Float counts half, as SymPy's _node_count)
         return 0.5 if k == "num" and isinstance(_num(e), float) else 1
-    return 1 + sum(_nodes(o) for o in e.operands())
+    # In a dict, substitute a derivative before its differentiated call.
+    return 1 + int(e._s.startswith("D")) + sum(_nodes(o) for o in e.operands())
 
 
 _ONE_KEY = ((1, 0, "Number"), (0, ()), (), 1)
@@ -2762,6 +2899,10 @@ def _class_key(e):
     if k == "pow":
         e = e.operands()[0]
         k = _kind(e)
+    if e._s in ("c+", "c-"):
+        return (1, 0, "Number")
+    if e._s in _CONSTANTS:
+        return (2, 0, _CONSTANTS[e._s][0])
     keys = {"num": (1, 0, "Number"), "sym": (2, 0, "Symbol"), "add": (3, 1, "Add"), "mul": (3, 0, "Mul")}
     return keys.get(k, (9,))
 
@@ -2770,6 +2911,10 @@ def _sort_key(e):
     """SymPy's default_sort_key of e for numbers, symbols, and products of
     powers of symbols with number exponents; None for anything else."""
     k = _kind(e)
+    if e._s in ("c+", "c-"):
+        return (_class_key(e), (0, ()), (), float("inf" if e._s == "c+" else "-inf"))
+    if e._s in _CONSTANTS:
+        return (_class_key(e), (1, (_CONSTANTS[e._s][1],)), _ONE_KEY, 1)
     if k == "num":
         v = _frac(e)
         return ((1, 0, "Number"), (0, ()), (), float(_num(e)) if v is None else v)
@@ -2880,7 +3025,7 @@ def _subs_pairs(e, args):
         raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
     seq = []
     for old, new in items:
-        o, n = _engine(old), _engine(new)
+        o, n = _function_arg(old), _function_arg(new)
         if o is None or n is None:
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
         if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
@@ -2922,7 +3067,7 @@ def _subs_pairs(e, args):
     for s in orders:
         r = e
         for o, n, _ in s:
-            r = _subs1(r, o, n)
+            r = _reduce_i(_subs1(r, o, n))
         results.append(r)
     if any(not _same(r, results[0]) for r in results[1:]):
         raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
@@ -2972,6 +3117,8 @@ def diff(f, *symbols):
     spec = []
     last = None
     for s in symbols:
+        if isinstance(s, _E.Expression) and s.is_symbol():
+            s = _wrap(s)
         if isinstance(s, tuple) and len(s) == 2 and isinstance(s[0], Expr):
             spec.append([s[0], _order(s[1])])
             last = s
@@ -3352,7 +3499,11 @@ def _gen_key(g):
         if b.is_symbol() and x.is_numeric():
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
-    return (2, str(g), 0.0, 0)
+    if g._s == _IMAGINARY_UNIT._s:
+        return (4,)
+    if g._op()[0].startswith("fun:") and not g._s.startswith("D"):
+        return (2, _opname(g), tuple(_factor_key(a) for a in g.operands()))
+    return (3, str(g), 0.0, 0)
 
 
 def _term_gen_key(g):
@@ -3392,7 +3543,7 @@ def _expr_sort_key(e):
 
 def _expr_sort_key_of(e):
     k = _kind(e)
-    if k == "num":
+    if k == "num" or e._s in _CONSTANTS:
         return _sort_key(e)
     coeff, factors = 1, [e]
     if k == "mul":
@@ -3474,6 +3625,15 @@ def _monomial(t):
 
 def _ordered_terms(e, gen_key=None):
     terms = list(e.operands())
+    # In a + b*I the numeric real part prints first.
+    if _IMAGINARY_UNIT._s in e._s:
+        parts = _i_sum(terms)
+        if parts is not None:
+            return list(parts[:2])
+    # A sum of real number symbols and numbers is printed in numeric order.
+    if any(t._s in _CONSTANTS for t in terms) and all(
+            t.is_numeric() or t._s in (_E.pi._s, _E.e._s, _E.euler_gamma._s) for t in terms):
+        return sorted(terms, key=float)
     mons = [_monomial(t) for t in terms]
     gens = {}
     for m in mons:
@@ -3578,6 +3738,8 @@ class _Printer(object):
     # expressions
 
     def expr(self, e):
+        if not self.latex and e._s in _CONSTANTS:
+            return _CONSTANTS[e._s][1]
         if e._s == _E.pi._s:
             return "\\pi" if self.latex else "pi"
         if e.is_numeric():
@@ -3591,6 +3753,23 @@ class _Printer(object):
             return self.mul(e)
         if op == "pow":
             return self.pow(e)
+        if not self.latex and e._op()[0].startswith("fun:"):
+            if op.startswith(_BOOLEAN):
+                return op[len(_BOOLEAN):]
+            name = op[len(_UNDEFINED):] if op.startswith(_UNDEFINED) else op
+            if e._s.startswith("D"):
+                args = e.operands()
+                if len(args) != 1:
+                    raise _not_covered("printing a multivariate derivative")
+                arg, = args
+                # D<bytes>:<name><order>,<indices>... records the order.
+                order = int(e._s.partition(":")[2][len(op):].partition(",")[0])
+                x = self.expr(arg)
+                v = x if arg.is_symbol() else "_xi_1"
+                spec = v if order == 1 else "(%s, %d)" % (v, order)
+                d = "Derivative(%s(%s), %s)" % (name, v, spec)
+                return d if arg.is_symbol() else "Subs(%s, %s, %s)" % (d, v, x)
+            return "%s(%s)" % (name, ", ".join(self.expr(a) for a in e.operands()))
         raise _not_covered("printing of %s" % (e,))
 
     def add(self, e):

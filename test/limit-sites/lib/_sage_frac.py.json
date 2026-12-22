@@ -1,4 +1,9 @@
 {
+ "lib/_sage_frac.py :: FractionField :: raise NotImplementedError(\"FractionField of %r is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
+ },
  "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if name == \"is_maximal\": #0": {
   "class": "none",
   "owner": "number theory",
