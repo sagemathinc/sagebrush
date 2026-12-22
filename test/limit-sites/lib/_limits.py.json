@@ -15,6 +15,16 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_limits.py ::  :: \"graphs.orientation_work\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
  "lib/_limits.py ::  :: \"matlab.lu_work\": (UNLIMITED, 10 ** 5, 2 ** 62), #0": {
   "class": "3",
   "owner": "MATLAB sparse linear algebra + configuration"

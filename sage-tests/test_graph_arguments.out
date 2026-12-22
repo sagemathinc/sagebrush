@@ -1,0 +1,287 @@
+1 2
+2 [1, 2]
+3 [1]
+4 [3]
+5 ValueError
+6 ValueError
+7 ValueError
+8 [1, 2]
+9 [1, 2]
+10 [1, 2]
+11 [1, 2]
+12 3
+13 ValueError
+14 2
+15 [1, 2]
+16 [2]
+17 [1, 2, 3, 4]
+18 0
+19 [0]
+20 ['a', 'b', 'c']
+21 2
+22 ValueError
+23 ValueError
+24 [(0, 1, None)]
+25 [(0, 1, 'b')]
+26 1
+27 ValueError
+28 ValueError
+29 ValueError
+30 0
+31 ValueError
+32 ValueError
+33 []
+34 [(0, 1, None)]
+35 ValueError
+36 ValueError
+37 [(0, 1, None)]
+38 [(0, 1, None)]
+39 [(0, 1, None)]
+40 [(0, 1, 'b')]
+41 [(0, 1, 'b')]
+42 [(0, 1, None), (1, 0, None)]
+43 [(0, 1, None), (1, 0, None)]
+44 [(0, 0, None)]
+45 [(0, 0, None)]
+46 ValueError
+47 ValueError
+48 ValueError
+49 ValueError
+50 [(0, 1, None)]
+51 ValueError
+52 [(0, 1, ['a', 'b'])]
+53 [(0, 1, ['a', 'b'])]
+54 ValueError
+55 [(0, 1, None)]
+56 [(0, 1, None), (1, 0, None)]
+57 ValueError
+58 [(0, 1)]
+59 ValueError
+60 ValueError
+61 [(0, 1, None)]
+62 [(0, 1, None)]
+63 [(0, 1, None)]
+64 [(0, 1, 'b')]
+65 [(0, 1, None)]
+66 Multi-graph on 3 vertices
+67 [(0, 1, None)]
+68 ValueError
+69 [(0, 1, None)]
+70 [(0, 1, 'b')]
+71 ValueError
+72 0
+73 0
+74 0
+75 0
+76 1
+77 0
+78 0
+79 1
+80 1
+81 0
+82 1
+83 ValueError
+84 0
+85 0
+86 +Infinity
+87 0
+88 0
+89 +Infinity
+90 ValueError
+91 ValueError
+92 ValueError
+93 <class 'int'>
+94 0
+95 [0, 2]
+96 [0, 2]
+97 ValueError
+98 2
+99 ValueError
+100 ValueError
+101 2
+102 4
+103 0
+104 1
+105 1
+106 3
+107 nan
+108 ValueError
+109 [3]
+110 3
+111 ValueError
+112 ValueError
+113 ValueError
+114 ValueError
+115 ValueError
+116 ValueError
+117 ValueError
+118 ValueError
+119 AttributeError
+120 []
+121 {0: [1], 1: [0]}
+122 {0: {1: 'a'}, 1: {0: 'a'}}
+123 {0: [1, 1], 1: [0, 0]}
+124 {0: {1: ['b', 'a']}, 1: {0: ['b', 'a']}}
+125 {0: [1], 1: []}
+126 {0: {1: 'a'}, 1: {}}
+127 {0: [1, 1], 1: []}
+128 {0: {1: ['b', 'a']}, 1: {}}
+129 {0: {1: 'a'}, 1: {0: 'a'}}
+130 {0: [1], 1: [0]}
+131 {0: {1: ['a']}, 1: {0: ['a']}}
+132 {0: [0, 1], 1: [0]}
+133 {0: {0: 'a', 1: None}, 1: {0: None}}
+134 {0: [0, 0, 1], 1: [0]}
+135 {0: {0: ['b', 'b', 'a', 'a']}}
+136 {0: [0, 0, 0, 0]}
+137 {0: [1], 1: [2], 2: []}
+138 {0: {1: None}, 1: {2: None}, 2: {}}
+139 {0: [], 1: []}
+140 {0: [1], 1: [0, 2, 3], 2: [1], 3: [1]}
+141 {0: {1: None}, 1: {0: None, 2: None, 3: None}, 2: {1: None}, 3: {1: None}}
+142 {0: {1: None}, 1: {0: None}}
+143 [(0, 1, 'y')]
+144 [(0, 1, 'a')]
+145 [(0, 1, 'a')]
+146 [(0, 1, 'a')]
+147 [(0, 1, 'a'), (1, 0, 'z')]
+148 RuntimeError
+149 [(0, 1, 'z')]
+150 ValueError
+151 [(0, 0, 'z')]
+152 [(0, 1, None)]
+153 ValueError
+154 [(0, 1)]
+155 [(0, 1)]
+156 RuntimeError
+157 RuntimeError
+158 RuntimeError
+159 RuntimeError
+160 [(0, 1)]
+161 RuntimeError
+162 [(0, 1)]
+163 [(0, 1)]
+164 [(0, 1)]
+165 RuntimeError
+166 [(0, 1), (0, 2), (1, 2)]
+167 []
+168 []
+169 [(0, 1), (0, 2), (1, 2)]
+170 RuntimeError
+171 []
+172 []
+173 []
+174 RuntimeError
+175 ValueError
+176 RuntimeError
+177 ValueError
+178 ValueError
+179 IndexError
+180 IndexError
+181 IndexError
+182 2
+183 1
+184 RuntimeError
+185 RuntimeError
+186 [(0, 1, {})]
+187 [(0, 1, None)]
+188 [(0, 1, {})]
+189 [(0, 1, {'w': 1})]
+190 [(0, 1, {'w': 1})]
+191 [(0, 1, {'w': 1}), (0, 1, {})]
+192 [(0, 1, {})]
+193 [(0, 1, None)]
+194 [(0, 1, {})]
+195 [(0, 1, {})]
+196 [(0, 1, None)]
+197 [(0, 1, {})]
+198 [(0, 1, {})]
+199 [(0, 1, ())]
+200 [(0, 1, None)]
+201 [(0, 0, {})]
+202 [(0, 1, {})]
+203 [(0, 1, None)]
+204 (Digraph on 6 vertices, 6)
+205 (Digraph on 6 vertices, 6)
+206 (Digraph on 6 vertices, 6)
+207 (Digraph on 6 vertices, 6)
+208 (Digraph on 6 vertices, 6)
+209 ['y']
+210 ValueError
+211 (Digraph on 6 vertices, 0)
+212 (Digraph on 6 vertices, 6)
+213 (Digraph on 6 vertices, 12, False, False)
+214 (Digraph on 4 vertices, 8)
+215 (Digraph on 6 vertices, 0)
+216 1
+217 ValueError
+218 ValueError
+219 ValueError
+220 ValueError
+221 [0, 1]
+222 [0]
+223 [0]
+224 ValueError
+225 [0]
+226 ValueError
+227 [0, 1, 2]
+228 ValueError
+229 ValueError
+230 ValueError
+231 ValueError
+232 3
+233 ValueError
+234 ValueError
+235 2
+236 ValueError
+237 ValueError
+238 ValueError
+239 ValueError
+240 ValueError
+241 [0, 1, 2]
+242 [0, 2]
+243 1
+244 [0, 1]
+245 56
+246 32
+247 3
+248 RuntimeError
+249 56
+250 3
+251 RuntimeError
+252 RuntimeError
+253 RuntimeError
+254 RuntimeError
+255 [(0, 1)]
+256 IndexError
+257 2
+258 RuntimeError
+259 ValueError
+260 ValueError
+261 ValueError
+262 ValueError
+263 ValueError
+264 ValueError
+265 ValueError
+266 [(0, 0)]
+267 ValueError
+268 TypeError
+269 3.14626436994197
+270 2
+271 Orientation of 
+272 3
+273 3
+274 3
+275 0
+276 ValueError
+277 1
+278 [1, 1, 1]
+279 [1, 1, 1]
+280 [1, 1, 1]
+281 [1, 2, 0]
+282 1
+283 1
+284 [1, 1, 1]
+285 [1, 1, 1]
+286 [1, 0]
+287 [1, 0]

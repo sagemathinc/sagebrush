@@ -15,7 +15,10 @@
 import { springSteps, MAX_NODES, MAX_EDGES, type SpringNode } from "./spring.ts";
 
 export type GraphNode = { label: string | null; x: number; y: number; color: string };
-export type GraphEdge = { s: number; t: number; color: string; label: string | null };
+/** bend: how far a parallel edge's curve is from the straight edge, to its
+ * left, in the edge's length; of a loop, how much its radius grows; 0 (or
+ * not given) for an edge alone. */
+export type GraphEdge = { s: number; t: number; color: string; label: string | null; bend: number };
 export type GraphData = {
   format: 1;
   directed: boolean;
@@ -64,7 +67,7 @@ export function check(raw: unknown): GraphData {
     label: label(v?.label, "vertex " + i + "'s label"), x: num(v?.x, "a position"), y: num(v?.y, "a position"), color: color(v?.color, "a vertex colour"),
   }));
   const end = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : no("has an edge to no vertex"));
-  const edges = d.edges.map((e: any, i: number) => ({ s: end(e?.s), t: end(e?.t), color: color(e?.color, "an edge colour"), label: label(e?.label, "edge " + i + "'s label") }));
+  const edges = d.edges.map((e: any, i: number) => ({ s: end(e?.s), t: end(e?.t), color: color(e?.color, "an edge colour"), label: label(e?.label, "edge " + i + "'s label"), bend: num(e?.bend ?? 0, "an edge's bend", -100, 100) }));
   const r = d.range;
   if (!Array.isArray(r) || r.length !== 4) no("has no range");
   const range = r.map((v: unknown) => num(v, "the range")) as [number, number, number, number];
@@ -153,20 +156,30 @@ export function mount(fig: HTMLElement, data: unknown): boolean {
   // (both arrows of u -> v and v -> u apart, as Python draws them: each to
   // its left by 1.2% of the vertices' extent, which a translation does not
   // change, CORR-4D6-3)
-  let pairs = new Set<string>(), off = 0;
+  const pairs = new Map<string, number>();
+  for (const e of g.edges) pairs.set(e.s + "," + e.t, (pairs.get(e.s + "," + e.t) ?? 0) + 1);
+  let off = 0;
   const geometry = () => {
-    pairs = new Set(g.edges.map((e) => e.s + "," + e.t));
     if (!g.nodes.length) return;
     const xs = g.nodes.map((v) => v.x), ys = g.nodes.map((v) => v.y);
     off = 0.012 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1e-9);
   };
   const dataEnds = (e: GraphEdge): [number, number, number, number] => {
     const a = g.nodes[e.s], b = g.nodes[e.t];
-    if (!(g.directed && pairs.has(e.t + "," + e.s))) return [a.x, a.y, b.x, b.y];
+    if (!(g.directed && pairs.get(e.t + "," + e.s) === 1 && pairs.get(e.s + "," + e.t) === 1)) return [a.x, a.y, b.x, b.y];
     const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = (-(b.y - a.y) / L) * off, ny = ((b.x - a.x) / L) * off;
     return [a.x + nx, a.y + ny, b.x + nx, b.y + ny];
   };
+
+  // (a parallel edge's curve and a loop's radius, as Python draws them: the
+  // points at k/20, an arrow's head on the straight part from the 14th on)
+  const curve = (e: GraphEdge, t: number): [number, number] => {
+    const a = g.nodes[e.s], b = g.nodes[e.t], s = Math.min(t, 1 - t);
+    const h = 2.5 * e.bend * (s <= 0.3 ? s : 0.4 - 2.5 * (0.5 - s) * (0.5 - s));
+    return [a.x + (b.x - a.x) * t - (b.y - a.y) * h, a.y + (b.y - a.y) * t + (b.x - a.x) * h];
+  };
+  const loopRadius = (e: GraphEdge) => g.loop * (1 + e.bend);
 
   function draw() {
     geometry();
@@ -196,12 +209,24 @@ export function mount(fig: HTMLElement, data: unknown): boolean {
         const v = g.nodes[e.s];
         c.beginPath();
         // (radius loop_size, through its vertex, up and to its left, as Python draws it)
-        c.arc(sx(v.x - g.loop / Math.SQRT2), sy(v.y + g.loop / Math.SQRT2), g.loop * base * k, 0, 2 * Math.PI);
+        const R = Math.max(0, loopRadius(e));
+        c.arc(sx(v.x - R / Math.SQRT2), sy(v.y + R / Math.SQRT2), R * base * k, 0, 2 * Math.PI);
         c.stroke();
         continue;
       }
-      const [ax, ay, bx, by] = ends(e);
-      if (!g.directed) {
+      let [ax, ay, bx, by] = ends(e);
+      if (e.bend) {
+        const last = g.directed ? 14 : 20;
+        c.beginPath(); c.moveTo(ax, ay);
+        for (let i = 1; i <= last; i++) {
+          const [x, y] = curve(e, i / 20);
+          c.lineTo(sx(x), sy(y));
+        }
+        c.stroke();
+        if (!g.directed) continue;
+        const [x, y] = curve(e, 0.7);
+        ax = sx(x); ay = sy(y);
+      } else if (!g.directed) {
         c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
         continue;
       }
@@ -228,7 +253,11 @@ export function mount(fig: HTMLElement, data: unknown): boolean {
       let x: number, y: number;
       if (e.s === e.t) {
         const v = g.nodes[e.s];
-        x = sx(v.x - Math.SQRT2 * g.loop); y = sy(v.y + Math.SQRT2 * g.loop);
+        const R = loopRadius(e);
+        x = sx(v.x - Math.SQRT2 * R); y = sy(v.y + Math.SQRT2 * R);
+      } else if (e.bend) {
+        const [mx, my] = curve(e, 0.5);
+        x = sx(mx); y = sy(my);
       } else {
         const [ax, ay, bx, by] = ends(e);
         x = (ax + bx) / 2; y = (ay + by) / 2;
@@ -332,12 +361,15 @@ export function mount(fig: HTMLElement, data: unknown): boolean {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const at = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
     for (const v of g.nodes) at(v.x, v.y);
-    const R = g.loop;
     for (const e of g.edges) {
       if (e.s === e.t) {
-        const v = g.nodes[e.s], cx = v.x - R / Math.SQRT2, cy = v.y + R / Math.SQRT2;
+        const R = loopRadius(e), v = g.nodes[e.s], cx = v.x - R / Math.SQRT2, cy = v.y + R / Math.SQRT2;
         at(cx - R, cy - R); at(cx + R, cy + R);
         if (e.label !== null) at(v.x - Math.SQRT2 * R, v.y + Math.SQRT2 * R);
+        continue;
+      }
+      if (e.bend) {
+        for (let i = 0; i <= 20; i++) if (!g.directed || i <= 14 || i === 20) at(...curve(e, i / 20));
         continue;
       }
       const [ax, ay, bx, by] = dataEnds(e);

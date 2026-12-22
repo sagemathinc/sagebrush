@@ -1059,8 +1059,8 @@ class Poset:
         indegree = {v: int(graph.in_degree(v)) for v in vertices}
         self._vertices = [v for v in vertices if indegree[v] == 0]
         for v in self._vertices:
-            for w in graph.neighbor_out_iterator(v):
-                indegree[w] -= 1
+            for w, edges in graph._adj[v].items():
+                indegree[w] -= len(edges)  # (parallel edges are one relation)
                 if indegree[w] == 0:
                     self._vertices.append(w)
         if len(self._vertices) != len(vertices):

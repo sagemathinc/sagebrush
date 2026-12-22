@@ -624,9 +624,9 @@ class PermutationGroup:
         group made from generators its gens(), labelled 0, 1, ...; other
         named groups need generators given. simple=True drops the loops and
         the labels; without it, the identity as a generator is Sage's error
-        (a loop). Groups of more than 10000 elements, side='twosided',
-        elements= and repeated generators (a multigraph, which Sagebrush's
-        graphs do not have) are refused.
+        (a loop). A generator given twice gives one edge, with its last
+        label. Groups of more than 10000 elements, side='twosided' and
+        elements= are refused.
 
         EXAMPLES::
 
@@ -680,10 +680,7 @@ class PermutationGroup:
             pairs = [(k, self(v)) for k, v in bounded(given.items())]
         else:
             pairs = [(self(s), self(s)) for s in bounded(given)]
-        gens = [g for _, g in pairs]
-        if not simple and len(set(gens)) != len(gens):
-            raise NotImplementedError("a Cayley graph with a repeated generator has multiple edges, which Sagebrush's graphs do not have")
-        if len(gens) * self.order() > 200000:
+        if len(pairs) * self.order() > 200000:
             raise NotImplementedError("a Cayley graph of more than 200000 edges is not supported in Sagebrush")
         G = DiGraph()
         elts = self.list()

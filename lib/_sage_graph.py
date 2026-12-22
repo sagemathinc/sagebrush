@@ -68,6 +68,9 @@ _FORMATS = ("graph6", "sparse6", "dig6", "rule", "list_of_edges", "vertices_and_
             "dict_of_lists", "Graph", "DiGraph", "int")
 
 
+_GRAPH_ONLY, _DIGRAPH_ONLY = ("graph6", "sparse6"), ("dig6",)
+
+
 def _graph_string(text, what):
     """(n, the bits that follow) of a graph6-family string: each character is
     six bits plus 63; n is one character, or ~ and 3, or ~~ and 6."""
@@ -106,13 +109,14 @@ class GenericGraph:
         self._weighted = weighted
         self._immutable = False
         self._pos = dict(kwds["pos"]) if kwds.get("pos") else None
-        self._fill(data, format, loops, multiedges, weighted, name)
+        if data is not None or format is not None:
+            self._fill(data, format, loops, multiedges, weighted, name, kwds.get("convert_empty_dict_labels_to_None"))
         self._loops = bool(self._loops)
         self._immutable = bool(kwds.get("immutable"))
 
-    def _fill(self, data, format, loops, multiedges, weighted, name):
+    def _fill(self, data, format, loops, multiedges, weighted, name, empty_to_none):
         """The constructor's data, by its format (found from the data itself when none is given)."""
-        if format is not None and format not in _FORMATS:
+        if format is not None and (format not in _FORMATS or format in (_GRAPH_ONLY if self._directed else _DIGRAPH_ONLY)):
             raise ValueError("Unknown input format '%s'" % (format,))
         if data is None:
             return
@@ -129,7 +133,7 @@ class GenericGraph:
             self._from_string(data, format, loops, multiedges)
             return
         if isinstance(data, dict):
-            self._from_adjacency(data, multiedges)
+            self._from_adjacency(data, multiedges, empty_to_none)
             return
         if hasattr(data, "nrows") and hasattr(data, "ncols"):
             if format is None:
@@ -168,18 +172,30 @@ class GenericGraph:
             self._multiedges = data._multiedges
         if weighted is None:
             self._weighted = data._weighted
-        self.add_vertices(data.vertices(sort=False))
-        orient_both = self._directed and not data._directed
-        for u, v, labels in data._edge_buckets():
-            if u == v and loops is False:
-                continue
-            reverse = orient_both and (u != v or data._multiedges)
-            if orient_both and multiedges is False and (len(labels) > 1 or (u == v and reverse)):
-                raise ValueError("no multiple edges but input digraph has multiple edges")
-            for label in labels:
-                self.add_edge(u, v, label)
-                if reverse:
-                    self.add_edge(v, u, label)
+        has_loops = data._loops and any(v in row for v, row in data._adj.items())
+        if self._directed and has_loops and loops is False:
+            # (a Graph leaves the loops out)
+            raise ValueError("the digraph was built with loops=False but input data has a loop")
+        if self._directed and multiedges is False and data._has_parallel_edges():
+            raise ValueError("no multiple edges but input digraph has multiple edges")
+        if self._directed == data._directed and (self._multiedges or not data._has_parallel_edges()):
+            self._adj, self._in = _copied(data._adj, data._in, data._directed)
+            if has_loops and loops is False:
+                for v in self._adj:
+                    self._adj[v].pop(v, None)
+        else:
+            self.add_vertices(data._adj)
+            orient_both = self._directed and not data._directed
+            for u, v, labels in data._edge_buckets():
+                if u == v and loops is False:
+                    continue
+                reverse = orient_both and (u != v or data._multiedges)
+                if multiedges is False and u == v and reverse:
+                    raise ValueError("no multiple edges but input digraph has multiple edges")
+                for label in labels:
+                    self._add_edge(u, v, label)
+                    if reverse:
+                        self._add_edge(v, u, label)
         if name is None:
             self._name = data._name
         if data._pos is not None and self._pos is None:
@@ -196,14 +212,14 @@ class GenericGraph:
         self.add_vertices(vertices)
         for i, u in enumerate(vertices):
             for v in vertices if self._directed else vertices[i:]:
-                if u == v and self._loops is False:
+                if u == v and self._loops is False and not self._directed:
                     continue
                 if rule(u, v):
                     if u == v:
-                        self._found_loop("")
-                    self.add_edge(u, v)
+                        self._found_loop("cannot add edge from %r to %r in graph without loops" % (u, v))
+                    self._add_edge(u, v, None)
 
-    def _from_adjacency(self, data, multiedges):
+    def _from_adjacency(self, data, multiedges, empty_to_none):
         nested = isinstance(next(iter(data.values()), None), dict)
         for row in data.values():
             if nested and not isinstance(row, dict):
@@ -219,6 +235,8 @@ class GenericGraph:
         if nested:
             if multiedges is None:
                 multiedges = any(data.values()) and all(isinstance(labels, list) for row in data.values() for labels in row.values())
+            def read(label):
+                return None if empty_to_none and isinstance(label, dict) and not label else label
             for u, row in data.items():
                 for v, labels in row.items():
                     self.add_vertex(v)
@@ -228,22 +246,28 @@ class GenericGraph:
                         if labels and (self._directed or not self.has_edge(u, v)):
                             self._multiedges = True
                             for label in labels:
-                                self.add_edge(u, v, label)
+                                self._add_edge(u, v, read(label))
                     else:
-                        self.add_edge(u, v, labels)
+                        self._add_edge(u, v, read(labels))
         else:
+            adj = self._adj
+            back = self._in if self._directed else adj
             for u, row in data.items():
-                counts = {}
-                for v in row:
-                    counts[v] = counts.get(v, 0) + 1
-                    if counts[v] > 1:
-                        if multiedges is False:
+                counts = dict.fromkeys(row, 1)
+                if len(counts) < len(row):
+                    counts = dict.fromkeys(row, 0)
+                    for v in row:
+                        counts[v] += 1
+                        if counts[v] > 1 and multiedges is False:
                             raise ValueError("non-multigraph got several edges %r" % ((u, v),))
-                        self._multiedges = True
+                    self._multiedges = True
+                there = adj[u]
                 for v, count in counts.items():
-                    if self._directed or not self.has_edge(u, v):
+                    if count == 1 and v is not None and v is not u and v in adj and v not in there and v != u:
+                        there[v] = back[v][u] = [None]
+                    elif self._directed or v not in there:
                         for _ in range(count):
-                            self.add_edge(u, v)
+                            self._add_edge(u, v, None)
 
     def _from_matrix(self, data, multiedges, format):
         nrows, ncols = data.nrows(), data.ncols()
@@ -329,12 +353,15 @@ class GenericGraph:
         self.add_edges((i, j) for i in range(n) for j in range(i + 1, n) if rows[i][j] == -1)
 
     def _from_string(self, text, format, loops, multiedges):
-        """A graph6 or sparse6 string (dig6 for a digraph): its first line."""
+        """A graph6 or sparse6 string (dig6 for a digraph): its first line.
+        A header is read when no format is given, and it says the format; a
+        sparse6 string's first character, a colon, is skipped unread."""
         text = text.split("\n", 1)[0]
-        for header in (">>graph6<<", ">>sparse6<<"):
-            if text.startswith(header):
-                text = text[len(header):]
-        sparse = not self._directed and format != "graph6" and text[0] == ":"
+        if format is None:
+            for header in ((">>dig6<<",) if self._directed else (">>graph6<<", ">>sparse6<<")):
+                if text.startswith(header):
+                    text, format = text[len(header):], header[2:-2]
+        sparse = format == "sparse6" or (format is None and not self._directed and text[0] == ":")
         n, bits = _graph_string(text[1:] if sparse else text, "string (%s)" % text)
         if sparse:
             _guard_graph_memory("A graph on %d vertices" % n, 256 * n, "one graph")
@@ -455,8 +482,13 @@ class GenericGraph:
             2
         """
         self._check_mutable()
+        adj, inn = self._adj, self._in
         for v in vs:
-            self.add_vertex(v)
+            if v is None:
+                self.add_vertex()
+            elif v not in adj:
+                adj[v] = {}
+                inn[v] = {}
 
     def add_edge(self, u, v=None, label=None):
         """Add an edge (u, v) with an optional label; an end None is a new vertex.
@@ -485,16 +517,16 @@ class GenericGraph:
             v = self.add_vertex()
         if u == v and not self._loops:
             raise ValueError("cannot add edge from %r to %r in graph without loops" % (u, v))
-        self.add_vertex(u)
-        self.add_vertex(v)
-        labels = self._adj[u].setdefault(v, [])
-        if not self._multiedges:
-            labels.clear()
-        labels.append(label)
-        if self._directed:
-            self._in[v][u] = labels
+        adj, inn = self._adj, self._in
+        for x in (u, v):
+            if x not in adj:
+                adj[x] = {}
+                inn[x] = {}
+        if self._multiedges and v in adj[u]:
+            adj[u][v].append(label)
         else:
-            self._adj[v][u] = labels
+            # (one list for the edge, shared by both of its ends' rows)
+            adj[u][v] = (inn if self._directed else adj)[v][u] = [label]
 
     def add_edges(self, edges):
         """Add several edges: pairs or (u, v, label) triples.
@@ -507,8 +539,19 @@ class GenericGraph:
             [((1, 2), (3, 4), 'a')]
         """
         self._check_mutable()
+        adj, inn = self._adj, self._in
+        back = inn if self._directed else adj
+        plain = not self._multiedges
         for e in edges:
-            self._add_edge(*_edge_spec(e, False))
+            if type(e) is tuple and len(e) == 3:
+                u, v, label = e
+            else:
+                u, v, label = _edge_spec(e, False)
+            # (_add_edge, unrolled for a new edge between two vertices there)
+            if plain and u in adj and v in adj and u != v and u is not None and v is not None:
+                adj[u][v] = back[v][u] = [label]
+            else:
+                self._add_edge(u, v, label)
 
     def delete_edge(self, u, v=None, label=None):
         """Remove an edge (u, v), given as two vertices or as one pair or
@@ -707,23 +750,24 @@ class GenericGraph:
     num_verts = n_vertices = order
 
     def _edge_buckets(self, sort_vertices=True):
-        seen = set()
-        for u, neighbors in self._adj.items():
-            for v, labels in neighbors.items():
-                if self._directed:
-                    yield u, v, labels
+        """[(u, v, labels)], the labels of all edges from u to v together."""
+        if self._directed:
+            return [(u, v, labels) for u, row in self._adj.items() for v, labels in row.items()]
+        # (each edge at the first of its ends)
+        out, seen = [], set()
+        for u, row in self._adj.items():
+            for v, labels in row.items():
+                if v in seen:
                     continue
-                pair = frozenset((u, v))
-                if pair in seen:
-                    continue
-                seen.add(pair)
                 swap = False
                 if sort_vertices:
                     try:
                         swap = v < u
                     except TypeError:
                         swap = repr(v) < repr(u)
-                yield (v, u, labels) if swap else (u, v, labels)
+                out.append((v, u, labels) if swap else (u, v, labels))
+            seen.add(u)
+        return out
 
     def _has_parallel_edges(self):
         return self._multiedges and any(len(labels) > 1 for row in self._adj.values() for labels in row.values())
@@ -746,9 +790,15 @@ class GenericGraph:
             raise ValueError("sort keyword is not True, yet a key function is given")
         if vertices is not None:
             vertices = {vertices} if self._has(vertices) else set(vertices)
-        out = [(u, v, label) for u, v, bucket in self._edge_buckets(sort_vertices)
-               if vertices is None or u in vertices or ((ignore_direction or not self._directed) and v in vertices)
-               for label in (_sorted(bucket) if sort and key is None and len(bucket) > 1 else reversed(bucket))]
+        out = self._edge_buckets(sort_vertices)
+        if vertices is not None:
+            ends = ignore_direction or not self._directed
+            out = [e for e in out if e[0] in vertices or (ends and e[1] in vertices)]
+        if self._multiedges:
+            out = [(u, v, label) for u, v, bucket in out
+                   for label in (_sorted(bucket) if sort and key is None and len(bucket) > 1 else reversed(bucket))]
+        else:
+            out = [(u, v, bucket[0]) for u, v, bucket in out]
         if not labels:
             out = [(a, b) for a, b, _ in out]
         if key is not None:
@@ -778,7 +828,12 @@ class GenericGraph:
             sage: graphs.PetersenGraph().size()
             15
         """
-        return _sa().Integer(len(self.edges(sort=False)))
+        rows = self._adj.values()
+        ends = sum(sum(map(len, row.values())) for row in rows) if self._multiedges else sum(map(len, rows))
+        if not self._directed:
+            loops = sum(len(row[v]) for v, row in self._adj.items() if v in row) if self._loops else 0
+            ends = (ends + loops) // 2
+        return _sa().Integer(ends)
 
     num_edges = n_edges = size
 
@@ -892,10 +947,14 @@ class GenericGraph:
             sage: graphs.CycleGraph(5).degree(), graphs.CycleGraph(5).degree(0)
             ([2, 2, 2, 2, 2], 2)
         """
+        Integer = _sa().Integer
+
+        def count(row):
+            return sum(map(len, row.values())) if self._multiedges else len(row)
+
         def deg(v):
-            d = sum(map(len, self._adj[v].values()))
-            d += sum(map(len, self._in[v].values())) if self._directed else len(self._adj[v].get(v, ()))
-            return _sa().Integer(d)
+            row = self._adj[v]
+            return Integer(count(row) + (count(self._in[v]) if self._directed else len(row[v]) if v in row else 0))
         if vertices is None:
             vs = self.vertices(sort=False)
             if labels:
@@ -1090,13 +1149,12 @@ class GenericGraph:
         for v in _sorted(self._adj):
             neighbors = self._adj[v]
             vs = _sorted(neighbors)
-            if edge_labels:
-                if multiple_edges:
-                    out[v] = {w: list(reversed(neighbors[w])) for w in vs}
-                else:
-                    out[v] = {w: neighbors[w][-1] for w in vs}
-            else:
-                out[v] = [w for w in vs for _ in neighbors[w]] if multiple_edges else vs
+            if not multiple_edges:
+                out[v] = {w: neighbors[w][0] for w in vs} if edge_labels else vs
+                continue
+            # (a loop has two ends at its vertex, and is there twice)
+            ends = {w: [label for label in reversed(neighbors[w]) for _ in range(1 if self._directed or w != v else 2)] for w in vs}
+            out[v] = ends if edge_labels else [w for w in vs for _ in ends[w]]
         return out
 
     def _check_ends(self, *vertices):
@@ -1104,29 +1162,59 @@ class GenericGraph:
             if not self._has(v):
                 raise ValueError("vertex '%s' is not in the (di)graph" % (v,))
 
-    def _dijkstra(self, u):
-        """(distance, predecessor) from u with the edge labels as weights
-        (1 for an edge without one)."""
-        import heapq
-        weights = {}
+    def _weights(self):
+        """(the edges' weights by their ends, None if the labels are the
+        weights as they are; whether one of them, not a loop's, is negative)."""
+        plain, negative = True, False
+        for x, row in self._adj.items():
+            for y, labels in row.items():
+                for label in labels:
+                    if type(label) is not int and label is not None and not isinstance(label, (int, float)):
+                        plain = False
+                    elif label is not None and label < 0 and x != y:
+                        negative = True
+            if not plain:
+                break
+        if plain:
+            return None, negative
+        weights, negative = {}, False
         for a, b, labels in self._edge_buckets():
             found = [_edge_weight(a, b, label) for label in labels]
             weights[a, b] = found[0] if len(found) == 1 else min(found)
+            negative = negative or (a != b and bool(weights[a, b] < 0))
             if not self._directed:
                 weights[b, a] = weights[a, b]
+        return weights, negative
+
+    def _dijkstra(self, u, target):
+        """(distance, predecessor) from u, as far as the target, with the edge
+        labels as weights (1 for an edge without one). Loops are on no
+        shortest path; another edge of negative weight that u reaches is a
+        ValueError."""
+        import heapq
+        weights, negative = self._weights()
         dist, prev, done = {u: 0}, {u: None}, set()
         heap, k = [(0, 0, u)], 0
         while heap:
             d, _, x = heapq.heappop(heap)
             if x in done:
                 continue
+            if x == target and not negative:
+                break
             done.add(x)
-            for y in self._adj[x]:
-                weight = weights[x, y]
-                if weight < 0:
+            for y, labels in self._adj[x].items():
+                if y in done and not negative:
+                    # (y may be settled at more than d + weight, computed: inexact
+                    # addition rounds; reopening it would close a cycle in prev)
+                    continue
+                if weights is not None:
+                    weight = weights[x, y]
+                else:
+                    weight = labels[0] if len(labels) == 1 else min(1 if label is None else label for label in labels)
+                    if weight is None:
+                        weight = 1
+                if negative and weight < 0 and x != y:
                     raise ValueError("the graph contains an edge with negative weight")
-                # (y may be settled at more than d + weight, computed: inexact
-                # addition rounds; reopening it would close a cycle in prev)
                 if y in done:
                     continue
                 candidate = d + weight
@@ -1148,11 +1236,11 @@ class GenericGraph:
             2
         """
         self._check_ends(u, v)
-        if by_weight:
-            dist, _ = self._dijkstra(u)
-            return dist[v] if v in dist else _sa().infinity
         if u == v:
             return _sa().Integer(0)
+        if by_weight:
+            dist, _ = self._dijkstra(u, v)
+            return dist[v] if v in dist else _sa().infinity
         seen = {u: 0}
         frontier = [u]
         while frontier:
@@ -1178,8 +1266,8 @@ class GenericGraph:
             [0, 2, 1]
         """
         self._check_ends(u, v)
-        if by_weight:
-            dist, prev = self._dijkstra(u)
+        if by_weight and u != v:
+            dist, prev = self._dijkstra(u, v)
             if v not in prev:
                 return []
             path = [v]
@@ -1341,7 +1429,7 @@ class GenericGraph:
         self._latex_options = kwds
 
     def set_edge_label(self, u, v, label):
-        """Set the label of the edge (u, v).
+        """Set the label of the edge (u, v); no such edge is ignored, as in Sage.
 
         EXAMPLES::
 
@@ -1350,12 +1438,9 @@ class GenericGraph:
         """
         if self._immutable:
             raise ValueError("graph is immutable; please change a copy instead (use function copy())")
-        if v not in self._adj.get(u, {}):
-            if not self._directed and u in self._adj.get(v, {}):
-                u, v = v, u
-            else:
-                raise ValueError("%r is not an edge" % ((u, v),))
-        labels = self._adj[u][v]
+        labels = self._adj.get(u, {}).get(v)
+        if labels is None:
+            return
         if len(labels) > 1:
             raise RuntimeError("cannot set edge label, since there are multiple edges from %s to %s" % (u, v))
         labels[0] = label
@@ -1426,11 +1511,23 @@ class GenericGraph:
 
         H = self if inplace else self.copy()
         adj = {mapping[v]: {mapping[w]: bundle for w, bundle in row.items()} for v, row in H._adj.items()}
-        inn = {mapping[v]: {mapping[w]: bundle for w, bundle in row.items()} for v, row in H._in.items()}
+        inn = {mapping[v]: {mapping[w]: bundle for w, bundle in row.items()} if row else {} for v, row in H._in.items()}
         pos = None if H._pos is None else {mapping[v]: p for v, p in H._pos.items() if v in mapping}
         H._adj, H._in, H._pos = adj, inn, pos
         if not inplace:
             return H
+
+
+def _copied(adj, inn, directed):
+    """Copies of a graph's two dictionaries of rows, with label lists of their
+    own (one for each edge, shared by its two rows as in the graph)."""
+    if directed:
+        out = {v: {w: list(labels) for w, labels in row.items()} for v, row in adj.items()}
+        return out, {v: {u: out[u][v] for u in row} for v, row in inn.items()}
+    out = {}
+    for v, row in adj.items():
+        out[v] = {w: out[w][v] if w in out else list(labels) for w, labels in row.items()}
+    return out, {v: {} for v in adj}
 
 
 def _equal_labels(left, right):
@@ -1452,17 +1549,35 @@ def _edge_weight(u, v, label):
         return 1
     if isinstance(label, (int, float)):
         return label
-    if isinstance(label, (str, bytes)) or not hasattr(label, "__add__") or not hasattr(label, "__lt__"):
-        raise ValueError("the weight function cannot find the weight of %r" % ((u, v, label),))
-    ring = getattr(label, "parent", None)
-    characteristic = getattr(ring() if callable(ring) else None, "characteristic", None)
-    if characteristic is not None and characteristic():
-        raise TypeError("the weight %s of the edge from %s to %s is in %s, which has no order" % (label, u, v, ring()))
+    from _sage_ff import IntegerMod
+    if isinstance(label, IntegerMod):
+        # (a residue is its lift, as in Sage: they have no order of their own)
+        return label.lift()
     try:
+        if isinstance(label, (str, bytes)) or not hasattr(label, "__add__"):
+            raise TypeError
+        # (a real number: not x, I, or an element of GF(9) or of Qp(5))
+        if not _is_real(label):
+            raise TypeError
+        float(label)
         bool(label < 0)
-    except TypeError:
+    except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError):
+        # (a complex number that is real, a constant polynomial)
+        real = _real_part(label)
+        if real is not None:
+            return _edge_weight(u, v, real)
         raise ValueError("the weight function cannot find the weight of %r" % ((u, v, label),)) from None
     return label
+
+
+def _real_part(label):
+    """The real number that a complex number with no imaginary part or a
+    constant polynomial is, or None."""
+    if type(label).__name__ in ("ComplexNumber", "ComplexDoubleElement") and not label.imag():
+        return label.real()
+    if type(label).__name__ in ("Polynomial", "MPolynomial") and label.degree() <= 0 and not label.parent().characteristic():
+        return label.constant_coefficient()
+    return None
 
 
 _NO_EDGE = object()  # "no such edge" (never equal to a user's label)
@@ -1697,20 +1812,33 @@ def _plot_graph(G, options):
                                           "(give a dict or a function of the label)")
             pal = dict(zip(_sorted(distinct), _rainbow(len(distinct))))
             colour_of = {i: pal[l] for i, (_, _, l) in enumerate(edges)}
-    # (the edges indexed once; every item read counted, HARD-856-2)
+    # (the edges indexed once, the parallel ones together; every item read
+    # counted, HARD-856-2)
     index = {}
     for i, e in enumerate(edges):
-        index[(e[0], e[1])] = i
-        if not G._directed:
-            index[(e[1], e[0])] = i
-    budget = [sp.MAX_EDGES]
+        index.setdefault((e[0], e[1]), []).append(i)
+        if not G._directed and e[0] != e[1]:
+            index.setdefault((e[1], e[0]), []).append(i)
+
+    def same(a, b):
+        try:
+            return a is b or bool(a == b)
+        except Exception:
+            return False
+    budget = [sp.MAX_EDGES, 100 * sp.MAX_EDGES]
     for c, es in _bounded((options.get("edge_colors") or {}).items(), sp.MAX_EDGES, "edge_colors"):
         got = _bounded(es, budget[0], "edge_colors")
         budget[0] -= len(got)
         for e in got:
-            hit = index.get((e[0], e[1]))
-            if hit is not None:
-                colour_of[hit] = c
+            # (a pair is every edge between its ends; a triple, among
+            # parallel edges, those with its label)
+            hits = index.get((e[0], e[1]), ())
+            budget[1] -= len(hits)
+            if budget[1] < 0:
+                raise NotImplementedError("Graph.plot: edge_colors naming this many parallel edges is not supported in Sagebrush")
+            for hit in hits:
+                if len(hits) == 1 or len(e) < 3 or same(edges[hit][2], e[2]):
+                    colour_of[hit] = c
     size = options.get("vertex_size", 200)
     r = math.sqrt(float(size)) * 0.9
     loop = float(options.get("loop_size", 0.075))
@@ -1721,8 +1849,36 @@ def _plot_graph(G, options):
     xs, ys = [p[0] for p in pos.values()] or [0.0], [p[1] for p in pos.values()] or [0.0]
     off = 0.012 * max(max(xs) - min(xs), max(ys) - min(ys), 1e-9)
 
+    # (parallel edges side by side: every edge between two vertices, either
+    # way, has a lane, and its curve's middle is bend times the edge's length
+    # to the left of the straight edge, the lanes at most 0.2 apart and all
+    # within half its length; the curve is straight up to 0.3 of the way and
+    # from 0.7 on, and a parabola with those tangents between. A pair of
+    # arrows, one each way, stays straight.
+    # A vertex's loops have radii growing by half of the first's at most.)
+    at = {v: i for i, v in enumerate(vs)}
+    between = {}
+    for i, (u, v, _) in enumerate(edges):
+        between.setdefault((min(at[u], at[v]), max(at[u], at[v])), []).append(i)
+    bend = [0.0] * len(edges)
+    for (a, b), es in between.items():
+        k = len(es)
+        if a == b:
+            for j, i in enumerate(es):
+                bend[i] = j * min(0.5, 5.0 / k)
+        elif k > 2 or (k == 2 and at[edges[es[0]][0]] == at[edges[es[1]][0]]):
+            for j, i in enumerate(es):
+                m = (j - (k - 1) / 2.0) * min(0.2, 1.0 / k)
+                bend[i] = m if at[edges[i][0]] == a else 0.0 - m
+
+    def curve(i, t):
+        (x0, y0), (x1, y1) = pos[edges[i][0]], pos[edges[i][1]]
+        s = min(t, 1 - t)
+        h = 2.5 * bend[i] * (s if s <= 0.3 else 0.4 - 2.5 * (0.5 - s) * (0.5 - s))
+        return (x0 + (x1 - x0) * t - (y1 - y0) * h, y0 + (y1 - y0) * t + (x1 - x0) * h)
+
     def ends(u, v):
-        if not (G._directed and (v, u) in index):
+        if not (G._directed and (v, u) in index and len(index[(u, v)]) == len(index[(v, u)]) == 1):
             return pos[u], pos[v]
         (x0, y0), (x1, y1) = pos[u], pos[v]
         L = math.hypot(x1 - x0, y1 - y0) or 1.0
@@ -1735,9 +1891,17 @@ def _plot_graph(G, options):
             # (a circle of radius loop_size through the vertex, up and to
             # its left, CORR-896-4)
             x, y = pos[u]
-            cx, cy, rr = x - loop / math.sqrt(2), y + loop / math.sqrt(2), loop
+            rr = loop * (1 + bend[i])
+            cx, cy = x - rr / math.sqrt(2), y + rr / math.sqrt(2)
             g += sa.line([(cx + rr * math.cos(2 * math.pi * k / 48), cy + rr * math.sin(2 * math.pi * k / 48)) for k in range(49)],
                          color=c, thickness=thickness, linestyle=style)
+        elif bend[i]:
+            # (an arrow's last, straight part has its head; 0.6: an arrow's
+            # line is 0.9 points wide at thickness 1, a line's 1.5)
+            g += sa.line([curve(i, k / 20.0) for k in range(15 if G._directed else 21)], color=c,
+                         thickness=thickness * 0.6 if G._directed else thickness, linestyle=style)
+            if G._directed:
+                g += sa.arrow(curve(i, 0.7), curve(i, 1.0), color=c, thickness=thickness, _head_clearance=r + 1, linestyle=style)
         elif G._directed:
             a, b = ends(u, v)
             g += sa.arrow(a, b, color=c, thickness=thickness, _head_clearance=r + 1, linestyle=style)
@@ -1785,7 +1949,10 @@ def _plot_graph(G, options):
             elabel[i] = str(l)
             if u == v:
                 x, y = pos[u]
-                xy = (x - math.sqrt(2) * loop, y + math.sqrt(2) * loop)
+                rr = loop * (1 + bend[i])
+                xy = (x - math.sqrt(2) * rr, y + math.sqrt(2) * rr)
+            elif bend[i]:
+                xy = curve(i, 0.5)
             else:
                 a, b = ends(u, v)
                 xy = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
@@ -1806,7 +1973,6 @@ def _plot_graph(G, options):
     for c, p in groups:
         for v in p:
             colour[v] = to_color(c, "#fec7b8")
-    at = {v: i for i, v in enumerate(vs)}
     # (a picture with options of its own (a title, a border, a size, ranges)
     # is the SVG only: the canvas draws none of them, CORR-4D6-2)
     if gopts or options.get("graph_border"):
@@ -1816,8 +1982,8 @@ def _plot_graph(G, options):
         "directed": bool(G._directed),
         "nodes": [{"label": vlabel.get(v), "x": pos[v][0], "y": pos[v][1],
                    "color": colour.get(v, "#fec7b8")} for v in vs],
-        "edges": [{"s": at[u], "t": at[v], "color": to_color(colour_of.get(i, edge_color), "black"),
-                   "label": elabel.get(i)} for i, (u, v, l) in enumerate(edges)],
+        "edges": [dict({"s": at[u], "t": at[v], "color": to_color(colour_of.get(i, edge_color), "black"),
+                        "label": elabel.get(i)}, **({"bend": bend[i]} if bend[i] else {})) for i, (u, v, l) in enumerate(edges)],
         "radius": r, "thickness": float(thickness), "dash": style, "loop": loop, "offset": off,
         "label_background": to_color(background) if background else None,
         "spring": pos_from_spring,
@@ -1888,16 +2054,16 @@ class Graph(GenericGraph):
         """
         vertices = self.vertices(sort=False)
         edges = self.edges(sort=True)
-        if self._has_parallel_edges():
-            raise ValueError("minimum_outdegree_orientation does not support graphs with multiedges")
-        if any(u == v for u, v, _ in edges):
-            raise ValueError("minimum_outdegree_orientation does not support graphs with loops")
+        # (as Sage: graphs that allow them, whether they have any or not)
+        for allowed, what in ((self._multiedges, "multiedges"), (self._loops, "loops")):
+            if allowed:
+                raise ValueError("minimum_outdegree_orientation does not support graphs that allow %s" % what)
         D = DiGraph(name="Orientation of " + self._name, weighted=self._weighted)
         D.set_pos(self._pos)
         D.add_vertices(vertices)
         weight_function = kwds.get("weight_function")
         if kwds.get("by_weight", use_edge_labels) or weight_function is not None:
-            D.add_edges(_weighted_orientation(vertices, edges, weight_function, kwds.get("check_weight", True), solver))
+            D.add_edges(_weighted_orientation(vertices, edges, weight_function, kwds.get("check_weight", True), solver, "by_weight" not in kwds))
             return D
 
         # Reverse paths from a vertex of highest out-degree to one whose
@@ -1947,13 +2113,9 @@ class Graph(GenericGraph):
             Cycle graph: Digraph on 3 vertices
         """
         D = DiGraph(name=self._name, weighted=self._weighted, multiedges=self._multiedges, loops=self._loops, pos=self._pos)
-        for v in self.vertices(sort=False):
-            D.add_vertex(v)
-        for u, v, labels in self._edge_buckets():
-            for label in labels:
-                D._add_edge(u, v, label)
-                if u != v or self._multiedges:
-                    D._add_edge(v, u, label)
+        D.add_vertices(self._adj)
+        D.add_edges(arc for u, v, labels in self._edge_buckets() for label in labels
+                    for arc in (((u, v, label), (v, u, label)) if u != v or self._multiedges else ((u, v, label),)))
         D._immutable = self._immutable
         return D
 
@@ -1981,76 +2143,138 @@ class Graph(GenericGraph):
         return _tutte(_sorted(self._adj), self.edges(sort=True, labels=False))
 
 
-def _weighted_orientation(vertices, edges, weight_function, check_weight, solver):
-    """The edges, directed so that the largest total weight leaving a vertex is as small as possible."""
-    from fractions import Fraction
+def _weighted_orientation(vertices, edges, weight_function, check_weight, solver, lenient):
+    """The edges, directed so that the largest total weight leaving a vertex is as small as possible.
+
+    Every answer is optimal for rational and floating-point weights. Other
+    real weights (sqrt(2)) are read to 200 bits after the point first, so
+    the largest load is then within len(edges) / 2^199 of the least. With
+    use_edge_labels=True (lenient), a label that is no real number (a string,
+    x, an element of GF(7)) weighs 1, as in Sage; with by_weight=True it is
+    refused, as in Sage."""
     from math import gcd
-    from _sage_milp import _frac
 
     if solver not in (None, "GLPK", "GLPK/exact"):
         raise NotImplementedError("minimum_outdegree_orientation does not support solver %r" % (solver,))
     weights = []
     for edge in edges:
         label = edge[2]
-        weight = weight_function(edge) if weight_function is not None else (1 if label is None else label)
+        if weight_function is not None:
+            weight = weight_function(edge)
+        else:
+            weight = 1 if label is None or (lenient and not _is_real(label)) else label
         try:
+            infinite = _infinite(weight)
+            if infinite:
+                weights.append(infinite * _INF)
+                continue
             if isinstance(weight, (str, bytes)):
                 if check_weight:
                     raise TypeError("an edge weight must be numeric")
                 weight = float(weight)
-            exact = Fraction(_frac(weight))
+            weights.append(_rational_weight(weight))
         except (TypeError, ValueError, OverflowError):
             if not check_weight:
                 raise
             raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
-        if not weight == exact:
-            raise NotImplementedError("minimum_outdegree_orientation needs rational or floating-point weights, not %s" % (weight,))
-        weights.append(exact)
+    if _INF in weights and -_INF in weights:
+        raise ValueError("the weights cannot be both +Infinity and -Infinity")
+    # (an infinite weight is more than twice all the finite ones together,
+    # which orders any two largest loads as infinity does; with +Infinity
+    # every orientation has the same, infinite one)
+    huge = 2 * sum(abs(w) for w in weights if abs(w) != _INF) + 1
+    weights = [w if abs(w) != _INF else huge if w > 0 else -huge for w in weights]
     index = {v: i for i, v in enumerate(vertices)}
     ends = [(index[u], index[v]) for u, v, _ in edges]
-    if any(w < 0 for w in weights):
-        tails = _signed_orientation(len(vertices), ends, weights)
-    else:
-        scale = 1
-        for w in weights:
-            scale = scale // gcd(scale, w.denominator) * w.denominator
-        tails = _balanced_orientation(len(vertices), ends, [int(w * scale) for w in weights])
+    scale = 1
+    for w in weights:
+        scale = scale // gcd(scale, w.denominator) * w.denominator
+    tails = _balanced_orientation(len(vertices), ends, [int(w * scale) for w in weights])
     return [(u, v, label) if t == index[u] else (v, u, label) for t, (u, v, label) in zip(tails, edges)]
 
 
-def _signed_orientation(n, ends, weights):
-    """The tails for weights of either sign, by integer programming: one binary variable for each edge."""
-    # (the dense simplex tableau: one load row per vertex and one bound row
-    # per binary variable, plus slack and possible artificial columns)
-    rows = n + len(ends)
-    _guard_graph_memory("A weighted graph orientation", 128 * (rows + 1) * (len(ends) + 2 * rows + 2), "one orientation")
-    p = _sa().MixedIntegerLinearProgram(maximization=False)
-    flip = p.new_variable(binary=True)
-    bound = p.new_variable(nonnegative=True)[0]
-    load = [0] * n
-    for e, ((u, v), weight) in enumerate(zip(ends, weights)):
-        term = flip[e] * weight
-        load[u] += weight - term
-        load[v] += term
-    for total in load:
-        p.add_constraint(total - bound, max=0)
-    p.set_objective(bound)
-    p.solve()
-    values = p.get_values(flip)
-    return [v if values[e] else u for e, (u, v) in enumerate(ends)]
+_INF = float("inf")
+
+
+def _infinite(weight):
+    """1 for +Infinity (of any ring), -1 for -Infinity, else 0 (10^400 too,
+    whose float is infinite)."""
+    try:
+        value = float(weight)
+    except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError):
+        return 0
+    if value not in (_INF, -_INF) or repr(weight).lower().strip("+-") not in ("inf", "infinity"):
+        return 0
+    return 1 if value > 0 else -1
+
+
+def _is_real(label):
+    """Whether a label is a real number: not None, a string, NaN, x, I, an
+    interval, or an element of GF(9) or Qp(5)."""
+    if isinstance(label, (int, float, complex)):
+        return label == label and (not isinstance(label, complex) or label.imag == 0)
+    kind = type(label)
+    if label is None or isinstance(label, (str, bytes)) or not hasattr(label, "__add__") or "Interval" in kind.__name__:
+        return False
+    if kind.__name__ == "NumberFieldElement":
+        return True  # (a real embedding's value, or refused: float() below)
+    if _real_part(label) is not None:
+        label = _real_part(label)
+    try:
+        value = float(label)
+        ring = getattr(label, "parent", None)
+        characteristic = getattr(ring() if callable(ring) else None, "characteristic", None)
+        return value == value and not (characteristic is not None and characteristic()) and kind.__module__ != "_sage_padic"
+    except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError):
+        return False
+
+
+def _rational_weight(weight):
+    """A weight as a Fraction: its value if it is rational or a float, else
+    that of a real number to 200 bits after the point."""
+    from fractions import Fraction
+    from _sage_ff import IntegerMod
+    from _sage_milp import _frac
+    if isinstance(weight, IntegerMod):
+        weight = weight.lift()
+    if isinstance(weight, complex) and weight.imag == 0:
+        weight = weight.real
+    if _real_part(weight) is not None:
+        weight = _real_part(weight)
+    if not _is_real(weight):
+        raise ValueError("%r is no real number" % (weight,))
+    try:
+        exact = Fraction(_frac(weight))
+        if weight == exact:
+            return exact
+    except (TypeError, ValueError):
+        pass
+    size = max(0, int(abs(float(weight)))).bit_length()  # (refuses what is no finite real number)
+    near = _sa().RealField(size + 220)(weight).exact_rational()
+    return Fraction(round(Fraction(int(near.numerator()), int(near.denominator())) * 2 ** 200), 2 ** 200)
 
 
 def _balanced_orientation(n, ends, weights):
     """The tail of each edge (ends[e] = (u, v)) in an orientation whose
-    largest outgoing load is least; the weights are nonnegative integers.
+    largest outgoing load is least; the weights are integers.
 
-    A search over the loads allowed. Every answer is optimal: a bound T is
-    given up only when no orientation keeps every load within T (_orient_within).
+    Every answer is optimal: from an orientation found by local moves on, one
+    of a smaller largest load is looked for (_orient_within) until there is
+    none. The problem is NP-hard: K_10 takes under a second, K_12 seconds
+    with small weights and minutes or longer with large ones. The limit
+    graphs.orientation_work (lib/_limits.py) stops it, if it is set.
+
+    An edge of weight -w is one of weight w the other way, both of its ends
+    having -w to begin with: these are the bases of the loads.
     """
-    incident = [[] for _ in range(n)]
+    incident, base, heavy = [[] for _ in range(n)], [0] * n, [abs(w) for w in weights]
     for e, (u, v) in enumerate(ends):
         incident[u].append(e)
         incident[v].append(e)
+        if weights[e] < 0:
+            base[u] += weights[e]
+            base[v] += weights[e]
+    work = [_orientation_work()]
     tails, seen = [None] * len(ends), [False] * n
     for start in range(n):
         if seen[start] or not incident[start]:
@@ -2064,31 +2288,34 @@ def _balanced_orientation(n, ends, weights):
                         seen[y] = True
                         component.append(y)
         edges = {e for x in component for e in incident[x]}
-        order = sorted(edges, key=lambda e: (-weights[e], e))
-        total = sum(weights[e] for e in edges)
-        low = max(weights[order[0]], -(-total // len(component)))
-        best, load = _light_orientation(component, order, incident, ends, weights, low)
-        high = max(load.values())
-        bound = low
-        while low < high:
-            found = _orient_within(component, order, incident, ends, weights, bound)
+        order = sorted(edges, key=lambda e: (-heavy[e], e))
+        total = sum(heavy[e] for e in edges) + sum(base[x] for x in component)
+        low = max([-(-total // len(component))] + [heavy[e] + min(base[x] for x in ends[e]) for e in edges])
+        best, load = _light_orientation(component, order, incident, ends, heavy, base, low)
+        while max(load.values()) > low:
+            found = _orient_within(component, order, incident, ends, heavy, base, max(load.values()) - 1, work)
             if found is None:
-                low = bound + 1
-            else:
-                best, load = found
-                high = max(load.values())
-            bound = (low + high) // 2
+                break
+            best, load = found
         for e, t in best.items():
-            tails[e] = t
+            u, v = ends[e]
+            tails[e] = t if weights[e] >= 0 else u + v - t
     return tails
 
 
-def _light_orientation(vertices, order, incident, ends, weights, low):
+def _orientation_work():
+    """The steps a search for an orientation may take: the session's
+    graphs.orientation_work, unlimited unless it is set."""
+    import _limits
+    return _limits.finalize()["graphs.orientation_work"]
+
+
+def _light_orientation(vertices, order, incident, ends, weights, base, low):
     """({edge: tail}, loads) with a small largest load, by local moves: the
     search's starting point (it stops at the lower bound low)."""
     import random
     rng = random.Random(1)
-    load, tail = dict.fromkeys(vertices, 0), {}
+    load, tail = {x: base[x] for x in vertices}, {}
 
     def flip(e):
         u, v = ends[e]
@@ -2133,18 +2360,18 @@ def _light_orientation(vertices, order, incident, ends, weights, low):
         now = max(load.values())
         if now < least:
             best, least = dict(tail), now
-    load = dict.fromkeys(vertices, 0)
+    load = {x: base[x] for x in vertices}
     for e, t in best.items():
         load[t] += weights[e]
     return best, load
 
 
-def _orient_within(vertices, order, incident, ends, weights, bound):
+def _orient_within(vertices, order, incident, ends, weights, base, bound, work):
     """({edge: tail}, loads) with every load at most bound, or None if there
     is none: every edge is tried both ways, except where one way is over the
     bound, or where a vertex has room for all its open edges (it then takes
-    them: that only lowers the other loads)."""
-    load = dict.fromkeys(vertices, 0)
+    them: that only lowers the other loads). work: [the steps left]."""
+    load = {x: base[x] for x in vertices}
     open_weight = {x: sum(weights[e] for e in incident[x]) for x in vertices}
     tail, trail, stack = {}, [], []
     left = sum(weights[e] for e in order)
@@ -2176,6 +2403,9 @@ def _orient_within(vertices, order, incident, ends, weights, bound):
 
     good, at = settle(list(vertices)), 0
     while True:
+        work[0] -= 1
+        if work[0] < 0:
+            raise NotImplementedError("this weighted orientation takes more than the limit graphs.orientation_work")
         if good:
             while at < len(order) and order[at] in tail:
                 at += 1
@@ -2313,11 +2543,8 @@ class DiGraph(GenericGraph):
             2
         """
         G = Graph(name=self._name, weighted=self._weighted, multiedges=self._multiedges, loops=self._loops, pos=self._pos)
-        for v in self.vertices(sort=False):
-            G.add_vertex(v)
-        for u, v, labels in self._edge_buckets():
-            for label in labels:
-                G._add_edge(u, v, label)
+        G.add_vertices(self._adj)
+        G.add_edges((u, v, label) for u, v, labels in self._edge_buckets() for label in labels)
         G._immutable = self._immutable
         return G
 
@@ -2333,11 +2560,8 @@ class DiGraph(GenericGraph):
             [(1, 0, None)]
         """
         D = DiGraph(name=self._name, weighted=self._weighted, multiedges=self._multiedges, loops=self._loops, pos=self._pos)
-        for v in self.vertices(sort=False):
-            D.add_vertex(v)
-        for u, v, labels in self._edge_buckets():
-            for label in labels:
-                D._add_edge(v, u, label)
+        D.add_vertices(self._adj)
+        D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in labels)
         D._immutable = self._immutable
         return D
 
@@ -2407,10 +2631,8 @@ class _GraphGenerators:
 
     def _make(self, name, n, edges, pos=None):
         G = Graph(name=name)
-        for v in (range(n) if isinstance(n, int) else n):
-            G.add_vertex(v)
-        for e in edges:
-            G.add_edge(*e)
+        G.add_vertices(range(n) if isinstance(n, int) else n)
+        G.add_edges(edges)
         G._pos = pos
         return G
 

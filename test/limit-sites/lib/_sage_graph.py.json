@@ -7,6 +7,26 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
+ "lib/_sage_graph.py :: _balanced_orientation :: graphs.orientation_work (lib/_limits.py) stops it, if it is set. #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph.py :: _balanced_orientation :: with small weights and minutes or longer with large ones. The limit #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
  "lib/_sage_graph.py :: _guard_graph_memory :: if need > memory_limit: #0": {
   "class": "2",
   "disposition": {
@@ -34,19 +54,89 @@
   },
   "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: _signed_orientation :: p = _sa().MixedIntegerLinearProgram(maximization=False) #0": {
+ "lib/_sage_graph.py :: _infinite :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
-  "owner": "Sage graphs"
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
  },
- "lib/_sage_graph.py :: _signed_orientation :: p.add_constraint(total - bound, max=0) #0": {
+ "lib/_sage_graph.py :: _is_real :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
-  "owner": "Sage graphs"
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _orient_within :: raise NotImplementedError(\"this weighted orientation takes more than the limit graphs.orientation_work\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph.py :: _orientation_work :: graphs.orientation_work, unlimited unless it is set.\"\"\" #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph.py :: _orientation_work :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph.py :: _orientation_work :: return _limits.finalize()[\"graphs.orientation_work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
+ "lib/_sage_graph.py :: _plot_graph :: budget = [sp.MAX_EDGES, 100 * sp.MAX_EDGES] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph.py :: _plot_graph :: budget[1] -= len(hits) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph.py :: _plot_graph :: if budget[1] < 0: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph.py :: _plot_graph :: raise NotImplementedError(\"Graph.plot: edge_colors naming this many parallel edges is not supported in Sagebrush\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
  },
  "lib/_sage_graph.py :: _weighted_orientation :: raise NotImplementedError(\"minimum_outdegree_orientation does not support solver %r\" % (solver,)) #0": {
-  "class": "coverage",
-  "owner": "Sage graphs"
- },
- "lib/_sage_graph.py :: _weighted_orientation :: raise NotImplementedError(\"minimum_outdegree_orientation needs rational or floating-point weights, not %s\" % (weight,)) #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  }

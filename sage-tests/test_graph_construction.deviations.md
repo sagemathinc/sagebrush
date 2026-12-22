@@ -11,5 +11,6 @@ Rows left out of test_graph_construction.sage, with the reason.
   they are one vertex, as they are one key of a dict.
 - The values of an adjacency dict can be any iterables (`{0: (1, 2)}`, `{0: {1, 2}}`); Sage takes lists only and
   refuses the others.
-- `minimum_outdegree_orientation` with weights such as `sqrt(2)` is NotImplementedError; Sage rounds them to floats.
+- `minimum_outdegree_orientation` reads weights such as `sqrt(2)` to 200 bits after the point, so the largest load is
+  within (number of edges) / 2^199 of the least; Sage rounds them to floats.
 - `DiGraph('A_')` has the loop its dig6 string says; Sage refuses the string unless loops=True is given.
