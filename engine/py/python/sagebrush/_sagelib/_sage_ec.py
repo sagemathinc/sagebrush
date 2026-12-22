@@ -329,9 +329,10 @@ def _lfun_point(s, prec):
 
 
 def _numpy_fraction(x):
-    """A real NumPy scalar as a Fraction of Python ints, exactly."""
+    """A real NumPy scalar (or a float, a part of a complex one) as a
+    Fraction of Python ints, exactly."""
     from fractions import Fraction
-    if x.dtype.kind in "iub":
+    if getattr(getattr(x, "dtype", None), "kind", "f") in "iub":
         return Fraction(int(x))
     if hasattr(x, "as_integer_ratio"):  # (longdouble: more than a double's bits)
         a, b = x.as_integer_ratio()
