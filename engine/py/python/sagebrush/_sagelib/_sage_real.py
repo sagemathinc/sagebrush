@@ -1604,8 +1604,10 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
-def _simplest_real(x):
-    """Search at the field's precision, even outside the double range."""
+def _simplest_real(x, plain=False):
+    """Search at the field's precision, even outside the double range.
+    plain=True reads x + 0 for a decimal literal x as the field's number,
+    as Sage does for the integer 0 one types, instead of refusing it."""
     v = x if isinstance(x, RealNumberMP) else x._as_mp()
     if v._special:
         raise ValueError("cannot convert NaN or infinity to rational number")
@@ -1622,7 +1624,8 @@ def _simplest_real(x):
     if need > allowance:
         import _memguard
         raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
-    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd,
+                                  None if plain and getattr(x, "_lit_ambiguous", None) is not None else _lit_of(x))
 
 
 class RealNumberMP:

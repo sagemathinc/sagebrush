@@ -247,6 +247,16 @@ def _mpc_value(w):
     return ComplexNumberMP(ComplexField(re._R._prec), re, im)
 
 
+def _exponent_number(v):
+    """_py_number's value of an exponent or an order, a real float that has
+    an exact short form as that rational (2.0 is 2, 0.5 is 1/2)."""
+    if isinstance(v, (float, int, _Fraction)) or type(v).__name__ == "RealNumberMP":
+        if v - v == 0 and _inexact(v):
+            from sage_all import QQ
+            return QQ(v.exact_rational() if hasattr(v, "exact_rational") else _Fraction(float(v)))
+    return v
+
+
 def _inexact(v):
     """Whether a value of _py_number is a floating-point number."""
     return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "ComplexNumberMP")
@@ -2130,7 +2140,7 @@ class Expression:
             points, n = args[:-1], args[-1]
         else:
             raise ValueError("taylor(x, a, n): expected a variable, a point and an order")
-        q = _py_number(_expr(n)._s)
+        q = _exponent_number(_py_number(_expr(n)._s))
         if _inexact(q) or q is None or q != int(q):
             raise NotImplementedError("Wrong arguments passed to taylor. See taylor? for more details.")
         n = int(q)
@@ -2722,9 +2732,24 @@ class Expression:
             (2, 1, 1)
             sage: (x + 1).coefficient(x, 1/2), (x*sin(x) + sin(x) + 1).coefficient(sin(x)), (x*sin(x) + x).coefficient(x)
             (0, x + 1, sin(x) + 1)
+
+        A product in place of x has all its factors in the term, each to the
+        same power. A rational factor in it matches nothing, as in Sage::
+
+            sage: var('y z'); (2*x*y*z + x*y + x^2*y).coefficient(x*y), (x^2*y).coefficient(x*y), (2*x*y).coefficient(2*x)
+            (y, z)
+            (2*z + 1, 0, 0)
+            sage: (3*x^2 + 1).coefficient(x, 2.0), (x + 5).coefficient(5)
+            (3, 0)
         """
+        if isinstance(n, str):
+            raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
         x, n = _expr(x), _expr(n)
-        q = _py_number(n._s)
+        q = _exponent_number(_py_number(n._s))
+        if q is not None:
+            n = _expr(q)
+            if isinstance(q, _Fraction) and q.denominator == 1:
+                q = int(q)
         if x.is_symbol():
             if isinstance(q, int) and q >= 0:
                 try:
@@ -2745,16 +2770,27 @@ class Expression:
         c*x^n: n (a serialization) the exponent of x among a term's factors,
         c the sum of the other factors' products, which may hold x inside
         (sin(x), 1/(x + 1)). x a variable or another expression."""
-        base, exp = x, _expr(1)
-        if x._op()[0] == "pow":
-            base, exp = x.operands()
-        f = self.expand()
-        out = {}
-        for t in f.operands() if f._op()[0] == "add" else [f]:
-            n, c = _expr(0), _expr(1)
+        def factors(t):
             for u in t.operands() if t._op()[0] == "mul" else [t]:
                 b, k = u.operands() if u._op()[0] == "pow" else (u, _expr(1))
-                if u._s == x._s or x.is_symbol() and b._s == x._s:
+                yield u, b, k
+        f = self.expand()
+        out = {}
+        if x._s[:1] in ("n", "z"):
+            return [("n0/1;", f)]
+        product = {b._s: k._s for u, b, k in factors(x)} if x._op()[0] == "mul" else None
+        if product and any(_py_number(b) is not None and k == "n1/1;" for b, k in product.items()):
+            return [("n0/1;", f)]
+        for t in f.operands() if f._op()[0] == "add" else [f]:
+            n, c = _expr(0), _expr(1)
+            if product is not None:
+                own = {b._s: k._s for u, b, k in factors(t)}
+                n = _expr(int(all(own.get(b) == k for b, k in product.items())))
+            for u, b, k in factors(t):
+                if product is not None:
+                    if n._s != "n1/1;" or b._s not in product:
+                        c = c * u
+                elif u._s == x._s or x.is_symbol() and b._s == x._s:
                     n = n + (k if x.is_symbol() else 1)
                 else:
                     c = c * u
@@ -2788,7 +2824,22 @@ class Expression:
             cs = self.list(x)
         except ValueError:
             # not a polynomial: other powers of x, by exponent
-            terms = self._power_terms(Expression(_sym_s(_var_name(x if x is not None else self._default_var()))))
+            v = _var_name(x if x is not None else self._default_var())
+            # (a factor (x + 1)^k or 2^x, not e^x, beside the power of x: the
+            # whole term is the coefficient of x^0, as in Sage)
+            terms, rest = [], []
+            for n, c in self._power_terms(Expression(_sym_s(v))):
+                for t in c.operands() if c._op()[0] == "add" else [c]:
+                    if any(v in k._names() and repr(b) != "e" or v in b._names() and b._op()[0] == "add"
+                            for u in (t.operands() if t._op()[0] == "mul" else [t]) if u._op()[0] == "pow"
+                            for b, k in [u.operands()]):
+                        rest.append(t * Expression(_sym_s(v)) ** Expression(n))
+                    else:
+                        terms.append((n, t))
+            byn = {}
+            for n, t in terms + [("n0/1;", t) for t in rest]:
+                byn[n] = byn[n] + t if n in byn else t
+            terms = list(byn.items())
             ns = [_py_number(n) for n, c in terms]
             if not sparse:
                 if any(not isinstance(n, int) for n in ns):

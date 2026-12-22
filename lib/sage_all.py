@@ -5109,6 +5109,8 @@ def continued_fraction(x, value=None):
         ([0; 10], [0; 10000000000000], [3; 7, 15, 1, 292, 1, 1, 1, 2, 1, 3, 1, 14, 3])
         sage: continued_fraction(AA(2).sqrt()).convergent(4), continued_fraction(1/2) == (0, 2)
         (41/29, False)
+        sage: continued_fraction(0.1 + 0), continued_fraction(RR(10^-20) + 0).value()
+        ([0; 10], 1/99999999999999997962)
     """
     if isinstance(x, (_ContinuedFraction, _ContinuedFractionReal)):
         return x
@@ -5140,7 +5142,7 @@ def continued_fraction(x, value=None):
         v = RealNumber(x) if type(x) is float or type(x).__name__ == "RealDoubleElement" else x
         if not isinstance(v, RealNumber) and type(v).__name__ not in ("RealNumberMP", "_RealLiteralMP"):
             raise TypeError("the continued fraction of %s is not available" % (x,))
-        x = _simplest_real(v)  # (ValueError for an infinity or NaN)
+        x = _simplest_real(v, plain=True)  # (ValueError for an infinity or NaN)
         q = v.exact_rational()
         if q.denominator() == 1:
             x = q

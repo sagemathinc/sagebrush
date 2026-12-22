@@ -97,6 +97,9 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
         from sage_all import ZZ
         try:
             q = (end - start) / step
+        except TypeError:
+            raise TypeError("a range from %r to %r by steps of %r is not defined" % (start, end, step)) from None
+        try:
             c = q.numerator().constant_coefficient() / q.denominator().constant_coefficient() if hasattr(q, "numerator") else q
             n = int(ZZ(c))
             if q != n:
