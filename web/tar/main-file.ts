@@ -2,7 +2,8 @@
 //   1. 00README.json: the first source with "usage": "toplevel";
 //   2. else 00README.XXX: the first `<file> toplevelfile` line;
 //   3. else every .tex file with \documentclass or \documentstyle outside comments: if one, that one; if several, those
-//      no other file \input's or \include's, then the first by name.
+//      no other file \input's or \include's, then the first by name. A file with \begin{document} that takes its
+//      \documentclass from a preamble it \input's counts as one with it.
 // A name from a 00README is only a hint: it must equal (after the same normalization) a .tex file that was kept, or
 // step 3 decides. A hint file over HINT_MAX bytes is ignored unread, and 00README.json is parsed with a bounded
 // parser (at most JSON_DEPTH deep, JSON_VALUES values); anything over is ignored. TeX files are scanned as bytes
@@ -17,7 +18,10 @@ const INPUTS_MAX = 1000, ARG_MAX = 256;
 const BS = 0x5c, PCT = 0x25, NL = 0x0a, CR = 0x0d;
 const isLetter = (b: number) => (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
 const enc = new TextEncoder();
-const CLASS = enc.encode("documentclass"), STYLE = enc.encode("documentstyle"), INPUT = enc.encode("input"), INCLUDE = enc.encode("include");
+const CLASS = enc.encode("documentclass"), STYLE = enc.encode("documentstyle"), INPUT = enc.encode("input"), INCLUDE = enc.encode("include"), BEGIN = enc.encode("begin"), DOCUMENT = enc.encode("document");
+/** How many files deep a \documentclass is looked for from the file with \begin{document} (each reads the TeX files
+ * once more, only in an archive with a \documentclass and no \begin{document} in one file). */
+const PREAMBLE_DEPTH = 2;
 
 const at = (b: Uint8Array, i: number, word: Uint8Array) => {
   if (i + word.length > b.length) return false;
@@ -44,6 +48,18 @@ function scan(b: Uint8Array, fn: (i: number) => boolean | void): void {
 export function hasDocumentClass(b: Uint8Array): boolean {
   let found = false;
   scan(b, (i) => (found = at(b, i + 1, CLASS) || at(b, i + 1, STYLE)));
+  return found;
+}
+
+/** Whether TeX source holds \begin{document} outside comments. */
+function hasBeginDocument(b: Uint8Array): boolean {
+  let found = false;
+  scan(b, (i) => {
+    if (!at(b, i + 1, BEGIN)) return;
+    let j = i + 1 + BEGIN.length;
+    while (b[j] === 0x20 || b[j] === 0x09) j++;
+    return (found = b[j] === 0x7b && at(b, j + 1, DOCUMENT) && b[j + 1 + DOCUMENT.length] === 0x7d);
+  });
   return found;
 }
 
@@ -195,7 +211,29 @@ export function mainFileOf(files: { path: string; bytes: Uint8Array }[]): Main {
     const b = byName.get(p);
     return b && b.length <= HINT_MAX ? new TextDecoder().decode(b) : null;
   };
-  const candidates = [...tex].filter(([, b]) => hasDocumentClass(b)).map(([p]) => p).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // (as TeX finds it: a name with .tex is that file; one without is name.tex if that exists, else the name itself)
+  const inputOf = (arg: string) => {
+    const a = norm(arg);
+    return a.toLowerCase().endsWith(".tex") || !tex.has(a + ".tex") ? a : a + ".tex";
+  };
+  const classed = new Set([...tex].filter(([, b]) => hasDocumentClass(b)).map(([p]) => p));
+  // (a \documentclass without \begin{document} is a preamble in a file of its own: the paper is the file with
+  //  \begin{document} that \input's it, through another file or not. Only such an archive is read again)
+  const split = new Set<string>();
+  let preambles = new Set([...classed].filter((p) => !hasBeginDocument(tex.get(p)!)));
+  const rest = new Map([...tex].filter(([p]) => preambles.size && !classed.has(p)));
+  for (let depth = 0; depth < PREAMBLE_DEPTH && preambles.size; depth++) {
+    const next = new Set<string>();
+    for (const [p, b] of rest) {
+      let hit = false;
+      eachInput(b, (arg) => (hit = preambles.has(inputOf(arg))));
+      if (!hit) continue;
+      rest.delete(p);
+      (hasBeginDocument(b) ? split : next).add(p);
+    }
+    preambles = next;
+  }
+  const candidates = [...classed, ...split].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const others = (main: string) => candidates.filter((p) => p !== main);
 
   const json = small("00README.json");
@@ -223,9 +261,7 @@ export function mainFileOf(files: { path: string; bytes: Uint8Array }[]): Main {
   const included = new Set<string>();
   for (const [p, b] of tex) {
     eachInput(b, (arg) => {
-      // (as TeX finds it: a name with .tex is that file; one without is name.tex if that exists, else the name itself)
-      const a = norm(arg);
-      const c = a.toLowerCase().endsWith(".tex") || !tex.has(a + ".tex") ? a : a + ".tex";
+      const c = inputOf(arg);
       if (c !== p && cands.has(c)) included.add(c);
       return included.size === cands.size;
     });

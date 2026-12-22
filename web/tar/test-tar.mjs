@@ -567,6 +567,21 @@ const sniffRecorded = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", 
   ok(texInputs(bytes("\\input{x}".repeat(1001))).length === 1000, "texInputs lists at most 1,000");
   m = mainFileOf([f("a.tex", doc("")), f("b.tex", doc("\\input\n  {a}"))]);
   ok(m.main === "b.tex", "\\input with its argument on the next line", m);
+  // a \documentclass in a preamble of its own: the paper is the file with \begin{document} that \input's it
+  const cls = "\\documentclass{article}\n", body = (s, t = "") => s + "\\begin{document}Paper" + t + "\\end{document}\n", whole = body(cls);
+  for (const [files, main, others, msg] of [
+    [{ "main.tex": body("\\input{preamble}"), "preamble.tex": cls, "supp.tex": whole }, "main.tex", ["preamble.tex", "supp.tex"], "a split preamble beside a standalone supplement"],
+    [{ "main.tex": body("\\input{preamble}"), "preamble.tex": cls }, "main.tex", ["preamble.tex"], "a split preamble alone"],
+    [{ "main.tex": "\\input preamble.tex\n\\begin {document}Paper\\end{document}", "preamble.tex": cls, "supp.tex": whole }, "main.tex", ["preamble.tex", "supp.tex"], "\\begin {document} with a space"],
+    [{ "main.tex": body("\\input{setup}"), "setup.tex": "\\input{tex/preamble}", "tex/preamble.tex": cls, "supp.tex": whole }, "main.tex", ["supp.tex", "tex/preamble.tex"], "a preamble \\input by another file"],
+    [{ "main.tex": body("% \\input{preamble}\n"), "preamble.tex": cls, "supp.tex": whole }, "preamble.tex", ["supp.tex"], "a commented-out \\input isn't one"],
+    [{ "main.tex": "\\input{preamble}% \\begin{document}\n", "preamble.tex": cls, "supp.tex": whole }, "supp.tex", ["preamble.tex"], "nor a commented-out \\begin{document} a document"],
+    [{ "notes.tex": body("\\input{paper}"), "paper.tex": whole, "supp.tex": whole }, "supp.tex", ["paper.tex"], "a whole document \\input by a fragment is no preamble (as before)"],
+    [{ "main.tex": body("\\input{a}"), "a.tex": "\\input{b}\\input{p}", "b.tex": "\\input{a}", "p.tex": cls, "supp.tex": whole }, "main.tex", ["p.tex", "supp.tex"], "files that \\input each other end"],
+  ]) {
+    m = mainFileOf(Object.entries(files).map(([p, b]) => f(p, b)));
+    ok(m.main === main && m.via === "tex" && JSON.stringify(m.others) === JSON.stringify(others), "split preamble: " + msg, m);
+  }
   m = mainFileOf([f("a.tex", doc("")), f("b.tex", doc("")), f("00README.json", '{"sources":[{"filename":"b.tex","usage":"toplevel"}],"n":' + "1".repeat(65) + "}")]);
   ok(m.main === "b.tex" && m.via === "00README.json", "a 00README.json with a 65-digit number", m);
   const readme = (n) => {
