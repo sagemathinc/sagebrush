@@ -1948,6 +1948,7 @@ function runState(nd, text, busy) {
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
+// A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
 async function runNode(nd) {
   const mode = language(nd);
   const t0 = performance.now();
@@ -1965,7 +1966,7 @@ async function runNode(nd) {
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
-      signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
+      signal: abort.signal, budgetMs: xr.presenting ? undefined : null, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
       update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });

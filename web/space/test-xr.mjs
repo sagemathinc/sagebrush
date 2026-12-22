@@ -122,7 +122,16 @@ const near = await ev(headTo("logistic"));
 ok(near > 4 && near < 14, "you end up in front of it, as on the desktop", { distance: near });
 
 // ---- Run, from the panel (as its button does)
-await ev(`space3d.xr.press('run'), true`);
+// (the press arms the run's own limit before it returns; other 30 s timers on the page come later)
+const limits = await ev(`(() => {
+  const set = window.setTimeout;
+  let n = 0;
+  window.setTimeout = (f, ms, ...rest) => { if (ms === 30000) n++; return set(f, ms, ...rest); };
+  space3d.xr.press('run');
+  window.setTimeout = set;
+  return n;
+})()`);
+ok(limits === 1, "Run on the panel, which has no Stop, has the 30 s limit", limits);
 ok(await until(`space3d.xr.panel?.state === 'done'`, 90000), "Run on the panel runs the object's code", await ev(`space3d.xr.panel`));
 
 // ---- the thumbsticks: left forward moves; right sideways turns 30°
