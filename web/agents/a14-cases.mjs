@@ -573,12 +573,12 @@ export async function runA14({ site, ok, want = () => true }) {
     const offered = await Q.until(`document.querySelector('#conn-act').textContent === 'Use Claude here' && !document.querySelector('#conn-act').hidden`, 15000).then(() => true, () => false);
     const bar0 = await Q.bar();
     ok(offered && bar0.status === COPY.otherTab && (await P.connected()) && !(await Q.connected()), "A14-3e: a remembered local connection in the first tab: the second offers 'Use Claude here' (and nothing connects before the click)", { offered, bar0 });
-    const h0 = A.hellos;
+    const h0 = A.hellos, n0 = A.grants().length;
     await Q.ev(`(document.querySelector('#conn-act').click(), true)`);
     const moved = await Q.until(`document.querySelector('#connect').textContent === 'Connected'`, 15000).then(() => true, () => false);
     await P.until(`document.querySelector('#conn-status').textContent !== ''`, 10000).catch(() => {});
     const pb = await P.bar(), who = await Q.ev(`document.querySelector('#who-status').textContent`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(moved && !(await P.connected()) && pb.status === COPY.released && A.live.size === 1 && g2 && canon(g1) === canon(g2) && who.startsWith("connected with remembered access: "), "A14-3e: after the click the second tab is connected with exactly the remembered grant; the first let go and says it was asked (not that another tab connected)", { moved, pb, live: A.live.size, g1, g2, who });
     // (no reclaim: the first never connects again by itself, nor the agent sees another hello from it)
     await sleep(6000);
