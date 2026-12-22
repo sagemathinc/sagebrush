@@ -68,13 +68,14 @@ class Natbib {
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay;
   }
-  // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's)
+  // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
+  //  shown only where a citation prints that part: one the reader never sees is never run)
   natLabel(o, ctx) {
-    const L = this.ayLabel(o), h = (ns) => this.inline(ns, ctx);
+    const L = this.ayLabel(o), h = (ns) => { const [t, ks] = this.captured(() => this.inline(ns, ctx)); keys.push(ks); return t; }, keys = [];
     // (none in author-year citations: a list the scan didn't find, in a command's argument that is drawn)
-    if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "" } : null; }
-    const short = h(L.short);
-    return { short, long: L.long ? h(L.long) : short, year: h(L.year), y: L.y };
+    if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "", keys: { short: keys[0], long: keys[0], year: [] } } : null; }
+    const short = h(L.short), long = L.long ? h(L.long) : short, year = h(L.year);
+    return { short, long, year, y: L.y, keys: { short: keys[0], long: keys[L.long ? 1 : 0], year: keys.at(-1) } };
   }
   // (a citation's entries, in the order given, or the bibliography's with sort)
   natFound(r) {
@@ -89,6 +90,7 @@ class Natbib {
     const first = new Set(this.nat.lnf ? r.first || [] : []), groups = [], dated = (b) => !this.nat.ay || !!b.ay.y;
     for (const { k, b } of found) {
       const long = !!b && (r.all || first.delete(k)), last = groups[groups.length - 1], au = b && ((long ? b.ay?.long : b.ay?.short) || (this.nat.ay ? "" : "(author?)"));
+      for (const x of b?.ay?.keys[long ? "long" : "short"] ?? []) this.sageSeen(x);
       if (b && last && last.au === au && dated(b) && dated(last.items[0])) last.items.push(b); else groups.push({ k, au, items: b ? [b] : [] });
     }
     return groups;
@@ -176,6 +178,7 @@ class Natbib {
     const years = (g) => g.items.map((b, n) => {
       const p = g.items[n - 1], m = LETTERED.exec(b.ay.y), mp = p && LETTERED.exec(p.ay.y);
       if (m && m[2] && mp && m[1] === mp[1]) return "," + link(b, m[2]);
+      for (const x of b.ay.keys.year) this.sageSeen(x);
       return (n ? ", " : "") + link(b, b.ay.year);
     }).join("");
     // (an entry without a year, [Ann()]: its author alone, linked, and no brackets: "(Ann)", "Ann")

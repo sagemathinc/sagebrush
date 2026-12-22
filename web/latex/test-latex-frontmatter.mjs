@@ -147,6 +147,17 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
 // ---- the preload: a commented-out \documentclass declares nothing
 check("the preload ignores a commented-out \\documentclass", !declaresFrontmatter("% \\documentclass{revtex4-2}\n\\documentclass{article}") && declaresFrontmatter("\\documentclass{revtex4-2} % APS"), null);
 
+// ---- an abstract these classes print only with the title block: its \sage is run only then
+{
+  const items = (cls, body) => new Engine().update(`\\documentclass{${cls}}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A}${body}\\end{document}`).sageItems.map((x) => x.err ?? "shown").join();
+  const ABS = "\\begin{abstract}V \\sage{2+3}\\end{abstract}";
+  for (const cls of ["revtex4-2", "elsarticle", "aastex701"]) {
+    const got = [items(cls, ABS + " B \\sage{1}"), items(cls, ABS + "\\maketitle B \\sage{1}"), items(cls, "\\maketitle " + ABS + " B \\sage{1}")];
+    check(cls + ": an abstract's code, not printed, before and after \\maketitle", got.join(" ") === "hidden,shown shown,shown shown,shown", got);
+  }
+  check("elsarticle: printed by the frontmatter environment", items("elsarticle", "\\begin{frontmatter}\\title{T}\\author{A}" + ABS + "\\end{frontmatter} B") === "shown", null);
+}
+
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
 {
   const e = new Engine(); html(REV, e);
