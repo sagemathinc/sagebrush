@@ -1432,6 +1432,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     {
       const v = txt(new Engine().update("\\documentclass{article}\n\\newcounter{q}\\newcounter{p}\\setcounter{q}{4}\\setcounter{p}{\\value{q}}\n\\begin{document}\n\\arabic{p}, \\setcounter{section}{\\value{p}}\\addtocounter{q}{\\value{q}}\\arabic{q}, \\ifnum\\value{q}>7 more\\fi\\section{A}\n\\end{document}\n", { cold: true })).replace(/\s+/g, "");
       check("a-counters-value-as-a-number", v === "4,8,more5A", v);
+      // (a figure's counter, which only the preview's numbering has: said, as before)
+      const fv = new Engine().update("\\documentclass{article}\n\\newcounter{p}\n\\begin{document}\n\\begin{figure}\\caption{x}\\end{figure}\\setcounter{p}{\\value{figure}}\\arabic{p}\n\\end{document}\n", { cold: true });
+      check("a-renderers-counters-value-said", fv.problems.some((p) => p.name === "value"), fv.problems);
     }
     // (a class's own commands have a meaning before they are drawn: \ifdefined, \let, \providecommand, as pdflatex)
     {

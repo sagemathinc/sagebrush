@@ -827,6 +827,14 @@ export class Machine extends CoreMachine {
       (nm === "newcommand" ? coreNew : coreProvide).call(this, t);
     });
     // (\jobname: the document's own, where the host gives it)
+    // (\value of a counter the renderer numbers, a figure's or an item's, whose value here is stale: left as it stands, and
+    //  so said, not read as 0)
+    { const f = core("value");
+      P.xprim("value", function (t) {
+        const a = this.readArgRaw(), name = this.toks2str(a).trim();
+        this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)]);
+        if (this.rendererCounts(name)) this.pushList([t], "back", { noexpand: true }); else f.call(this, t);
+      }); }
     P.xprim("jobname", function () { this.pushList(this.str2toks(INPUT_JOB ?? "main")); });
     // SageTeX S1 (plan r4 sections 1-3): \sage{...} and \sageplot[opts][fmt]{...} are primitives here, so a macro that
     // expands to them reaches them in expansion order; each becomes one code-item marker (never executed here: the
