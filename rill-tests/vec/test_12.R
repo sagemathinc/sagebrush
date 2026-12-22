@@ -34,3 +34,6 @@ f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
 f(range(ordered(c("a", "b")), recursive = NULL)); f(range(ordered(c("a", "b")), recursive = TRUE))
 f(range(3:4, factor("a"), recursive = TRUE))
 range(recursive = TRUE, factor("a"))
+#-- range-frame-recursive-null
+# (the frame first, then recursive =: a value here would be a wrong answer, R gives an error)
+range(data.frame(a = 1:3), recursive = NULL)

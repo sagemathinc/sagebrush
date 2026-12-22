@@ -47,6 +47,12 @@
    "status": 1,
    "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'recursive'\nCalls: range -> .rangeNum\nExecution halted\n",
    "stdout": "'range' is only meaningful for ordered factors if all arguments have the same level sets \n'range' is only meaningful for ordered factors if all arguments have the same level sets \nrepeated formal argument 'recursive' \n"
+  },
+  {
+   "id": "range-frame-recursive-null",
+   "status": 1,
+   "stderr": "Error in array(x, c(length(x), 1L), if (!is.null(names(x))) list(names(x),  : \n  'data' must be of a vector type, was 'NULL'\nCalls: Summary.data.frame ... lapply -> FUN -> as.matrix -> as.matrix.default -> array\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_12.R",
