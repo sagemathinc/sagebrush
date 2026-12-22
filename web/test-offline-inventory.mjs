@@ -40,7 +40,7 @@ const sageItem = inv.items.find((it) => it.id === "sage"), modulesItem = inv.ite
 ok(["mod-sage-ffmat", "mod-sage-ec-ff", "mod-sage-ffsub"].every((g) => sageItem?.groups.includes(g)), "the Sage item holds mod-sage-ffmat, mod-sage-ec-ff and mod-sage-ffsub: " + JSON.stringify(sageItem?.groups));
 ok(!(modulesItem?.groups ?? []).some((g) => g.startsWith("mod-sage-")), "the modules item holds no mod-sage- group");
 
-// Hidden items (@sagebrush's ruling on #847, Nov 8; agents-ui's three points): the Rill and Sprig items are in the
+// Hidden items (the coordinator's ruling on #847, Nov 8; the agents UI agent's three points): the Rill and Sprig items are in the
 // inventory, so every control above counts them, but each is hidden until the page can run its mode (Sprig's S7;
 // Rill's, R, is shown now), and the service worker drops a hidden item where it loads the inventory, so it is never listed, in
 // "download all", or named as a new item

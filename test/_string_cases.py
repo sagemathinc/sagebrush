@@ -54,7 +54,7 @@ for bad in [5, None]:
 
 
 # a str subclass's own __len__, __getitem__, __iter__ and __str__ are not
-# read: the string's characters are (astra's CORR-484-1)
+# read: the string's characters are (the correctness review's CORR-484-1)
 class Short(str):
     def __len__(self):
         return 0

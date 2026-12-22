@@ -342,7 +342,7 @@ mod tests {
         assert!(!is_probable_prime(&(num_traits::pow(BigInt::from(10), 100) + 1u32)));
     }
 
-    // A composite that cannot be split is an error, never a "prime" (Astra's
+    // A composite that cannot be split is an error, never a "prime" (the correctness review's
     // audit, F1: (2^521 - 1)(2^607 - 1) came back as one prime factor).
     #[test]
     fn unsplittable_composite_is_an_error() {

@@ -149,7 +149,7 @@ test("estimate(factor, n) in the quadratic sieve's range: rho, the ECM curves be
   );
 });
 
-// Astra's review of PR 2a, EST-BOUND: every count is exact or unknown, never
+// the correctness review of PR 2a, EST-BOUND: every count is exact or unknown, never
 // clamped, at the first boundaries (where u64 saturated before, and where
 // u128 ends), through the engine op and the record path.  The figures are
 // CPython's, from the closed forms term by term (nf/cost.rs's tests check
@@ -190,7 +190,7 @@ test("estimates: exact counts or unknown at the first boundaries, through the en
   );
 });
 
-// Astra's review of PR 2a, EST-PIPELINE: above 1024 bits a perfect power
+// the correctness review of PR 2a, EST-PIPELINE: above 1024 bits a perfect power
 // and a cofactor that trial division shrinks are factored by the real
 // pipeline, and the estimate states those branches conditionally.
 test("estimates: above 1024 bits, the branches the pipeline can take are conditional, not a failure", () => {

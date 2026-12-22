@@ -214,7 +214,7 @@ test("the limit-sites census counts an entry whose owner is an agent's handle in
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one
 // rebuilt from the commit it names (that commit's files, registry and
 // baseline, whatever the working tree holds), and its tooling's fixture
-// cases (the manifest, astra2's membership counterexamples, the follow-ups'
+// cases (the manifest, the correctness review's membership counterexamples, the follow-ups'
 // liveness, apply's refusals, the three-way merge) pass.
 test("the sweep's manifest is the one rebuilt from its revision (test/limit_sweep.py verify)", () => {
   const r = spawnSync("python3", [TEST + "limit_sweep.py", "verify"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -451,7 +451,7 @@ s.ready.then(() => s.handle({ id: 1, code: "${cell}" })).then(() => process.stdo
 // sagebrush.limit(name), the public read of one limit (plan-pandas r7
 // section E (a)): optional packages may use it (core-api-surface.json),
 // where _limits is private.  One test per case, so that each mutation
-// control's failures name the cases (grader, Nov 1).  In the engine the
+// control's failures name the cases (the test review, Nov 1).  In the engine the
 // host has locked the limits before the program runs, so the accessor's own
 // locking shows only under CPython, without that lock: the last two tests
 // load each copy of limit() (lib/sagebrush and the CPython package's) with
