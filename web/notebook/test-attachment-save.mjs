@@ -6,6 +6,7 @@
 // second one added, one of two removed, and one of two replaced while the other stays. Then a raw cell's PNG through
 // the editor (#21909): a save that doesn't touch it, a save of its own text, the history's latest version and a revert
 // (history.docAt, then the editor's replace) each keep it byte for byte, in the stored record and after a reload.
+// Then a notebook with such a PNG opened in the artifact pane and closed unchanged (#21920): no copy is left beside it.
 //   CHROME=google-chrome bun web/notebook/test-attachment-save.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +27,13 @@ try {
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
     `export { browserLocation } from ${J(join(web, "workspace/location-browser.ts"))};`,
     `export { fileTools } from ${J(join(web, "agents/om/file-tools.ts"))};`,
+    `export { mountNotebook } from ${J(join(web, "agents/notebook-artifact.ts"))};`,
+    `export { docValue } from ${J(join(web, "workspace/notebook-form.ts"))};`,
+    // (what the pane takes from the site's own bundles, below)
+    `export * from ${J(join(web, "notebook/history.js"))};`,
+    `export { journalClasses, pageControls } from ${J(join(web, "notebook/journal.js"))};`,
+    `export { toIpynb } from ${J(join(web, "notebook/ipynb.js"))};`,
+    `export { IdbStore, IdbPatchStore, openHistoryDb } from ${J(join(web, "workspace/index.ts"))};`,
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
@@ -34,7 +42,9 @@ try {
   if (!b.success) throw new Error(String(b.logs));
   copyFileSync(join(here, "test-attachment-save.page.js"), join(site, "page.js"));
   writeFileSync(join(site, "index.html"), '<script type="module" src="/page.js"></script>');
-  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js" };
+  // (the pane loads these two of the site's bundles by name: here the same modules, so one copy of the stores)
+  for (const f of ["sagebrush-notebook.js", "sagebrush-history.js"]) writeFileSync(join(site, f), 'export * from "/all.js";');
+  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js", "/sagebrush-notebook.js": "sagebrush-notebook.js", "/sagebrush-history.js": "sagebrush-history.js" };
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
     const f = files[new URL(req.url).pathname];
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : "text/javascript" } }) : new Response(null, { status: 404 });
@@ -112,6 +122,13 @@ try {
   }
   check(cb?.mixedOk?.text === true && cb.mixedOk.attachments === true && cb.mixedOk.reloaded === true, "Shift+M, a Markdown cell over a raw cell with no clashing names: merged, the raw text kept exactly, both attachments kept and reloaded", cb?.mixedOk);
   check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
+  // (opened in the artifact pane and closed unchanged, #21920)
+  const cl = await ev("window.runClose()", 120000);
+  for (const [k, what] of [["written", "a raw PNG written directly"], ["fresh", "a notebook made with a raw PNG, its first journal open"]]) {
+    const c = cl?.[k], all = (f) => c?.cycles?.length === 3 && c.cycles.every(f);
+    check(all((x) => x.shown && x.closed) && c.files.length === 1 && c.said.length === 0, `opened in the pane and closed unchanged three times (${what}): no copy kept beside it`, c);
+    check(all((x) => x.kept && x.same) && c.reloaded === true, `opened in the pane and closed unchanged three times (${what}): the content as it was, its PNG too, and after a reload`, c);
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

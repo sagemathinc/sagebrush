@@ -34,8 +34,8 @@ export function docValue(d: any, withMode = true): string {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(d ?? {})) if (!ENVELOPE.includes(k) && k !== "cells" && (withMode || k !== "mode")) out[k] = v;
   out.cells = (Array.isArray(d?.cells) ? d.cells : []).map((c: any) => {
-    // Direct writes keep raw attachments, even though the editor snapshot omits them.
-    // Distinguish these requests when coalescing writes and verifying the stored record.
+    // A raw cell's attachments are its content, in a direct write and in the editor's snapshot alike: counted, so two
+    // writes that differ only in them aren't coalesced, and the stored record is verified whole.
     const cell = cellForm(c);
     if (c?.type === "raw" && c.attachments) cell.attachments = c.attachments;
     return cell;

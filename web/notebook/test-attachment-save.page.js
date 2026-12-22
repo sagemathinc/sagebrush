@@ -1,6 +1,6 @@
 // The page for test-attachment-save.mjs: a notebook saved through the real journal store (IndexedDB), each edit changing
 // only a Markdown cell's attachments, then released and loaded again by a new store.
-import { W, N, H, createNotebook, WorkerKernel, browserLocation, fileTools } from "./all.js";
+import { W, N, H, createNotebook, WorkerKernel, browserLocation, fileTools, mountNotebook, docValue } from "./all.js";
 
 const get = (db, st, k) => new Promise((ok, no) => { const r = db.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const svg = (fill) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="${fill}"/></svg>`);
@@ -421,6 +421,47 @@ window.runClipboard = async () => {
       { type: "raw", code: raw, attachments: { "other.png": Q2 } });
     out.mixedOk = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
       reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
+  }
+  return out;
+};
+// A notebook with a raw cell's PNG opened in the artifact pane and closed unchanged, three times (#21920): the pane
+// (web/agents/notebook-artifact.ts) keeps a copy beside it when what it shows isn't what the store has, so an editor
+// that shows less than the record leaves a copy, without the PNG, at every close. `written`: the PNG put there by a
+// direct write over a notebook that has a history; `fresh`: a notebook made with it, its first journal open the pane's.
+window.runClose = async () => {
+  const w = await W.Workspace.open({ name: "raw-close", mainName: "raw-close-main" });
+  await w.activateJournal();
+  const hdb = await W.openHistoryDb();
+  const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
+  const att = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
+  const raw = (d) => JSON.stringify(d?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
+  const store = (id) => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const out = {};
+  for (const kind of ["written", "fresh"]) {
+    const path = `/raw-close-${kind}.ipynb`;
+    const plain = { name: `raw-close-${kind}`, mode: "python", cells: [{ id: "intro", type: "markdown", code: "Intro" }, { id: "raw", type: "raw", code: "See image.png" }] };
+    const doc = { ...plain, cells: [plain.cells[0], { ...plain.cells[1], attachments: att }] };
+    const id = (await w.create(path, { content: kind === "fresh" ? doc : plain })).ref;
+    if (kind === "written") {
+      const s = store(id); await s.load(); await s.release();
+      await w.write(path, doc, { base: (await w.read(path)).rev });
+    }
+    const said = [], cycles = [];
+    for (let i = 0; i < 3; i++) {
+      const before = await get(w.main, "notebooks", id);
+      const ui = { saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) };
+      const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), ui, Promise.resolve(null));
+      await pane.ready;
+      const shown = !!pane.el.querySelector(".cell");
+      // (longer than the autosave's delay: a save the editor asks for on its own has been made)
+      await new Promise((r) => setTimeout(r, 1200));
+      const closed = await pane.release();
+      const after = await get(w.main, "notebooks", id);
+      cycles.push({ shown, closed: closed.ok, kept: raw(after) === JSON.stringify(att), same: docValue(after) === docValue(before) });
+    }
+    const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(`/raw-close-${kind}`));
+    const s = store(id), again = await s.load(); await s.release();
+    out[kind] = { files, said, cycles, reloaded: raw(again) === JSON.stringify(att) };
   }
   return out;
 };
