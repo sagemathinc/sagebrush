@@ -170,7 +170,7 @@ const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|
 // items: SageTeX S1's code items, numbered here in expansion order (the order they run in)
 // (a source position marker, {k:"pos", at}, isn't a node: it goes on the next node as n.p, so arguments read past it)
 export function buildTree(events, items = []) {
-  const root = { t: "g", kids: [] }; const st = [root];
+  const root = { t: "g", kids: [] }; const st = [root], citedYet = new Set();
   let pos = -1, last = -1;   // (last: the latest marker, kept: a code item's source position, it.at)
   // (an \input file's line, {k:"fpos", file, line}, or back in the main file, {file: null}: on the next node as n.fp)
   let fp;
@@ -213,7 +213,13 @@ export function buildTree(events, items = []) {
       // (PythonTeX: a stale result read back begins (on) or ends; what is drawn in between is faded, R3-4)
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
-      case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
+      case "ref": {
+        // (a citation's keys cited here for the first time, in the document's order (a footnote's where it stands, one
+        //  in math too): natbib's longnamesfirst names every author there)
+        let first;
+        if (/^cite/i.test(e.cmd)) { const seen = citedYet; first = []; for (const k of String(e.key).split(",").map((x) => x.trim()).filter(Boolean)) if (!seen.has(k)) { seen.add(k); first.push(k); } }
+        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star, ...(e.all ? { all: true } : {}), ...(first?.length ? { first } : {}) }); break;
+      }
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
@@ -886,7 +892,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), br: o.includes("square") ? "[]" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "()", sep: o.includes("comma") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
+        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super") && !o.includes("numbers"), br: o.includes("square") ? "[]" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "()", sep: o.includes("comma") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -1554,7 +1560,7 @@ class Renderer {
     //  then has no labels, as natbib's)
     const items = [];
     for (let i = 0; i < kids.length; i++) if (this.csName(kids[i]) === "bibitem") items.push(this.opt(kids, i)[0]);
-    const ay = !!this.nat && !this.nat.numbers && !this.nat.sup && items.length > 0 && items.every((o) => o && this.ayLabel(o));
+    const ay = !!this.nat && !this.nat.numbers && items.length > 0 && items.every((o) => o && this.ayLabel(o));
     // (several lists: author-year only if every one is, so each cited entry has its author and year)
     this.bib.ay = (this.bib.ay ?? true) && ay;
     for (let i = 0; i < kids.length; i++) {
@@ -1715,7 +1721,9 @@ class Renderer {
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain);
     const keys = r.key.split(",").map((k) => k.trim()).filter(Boolean);
     const miss = (k) => this.citeMiss(k, plain);
-    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
+    // (natbib's super: numbers as superscripts, "Ann¹", "See²;¹", a note after, as pdflatex sets them)
+    const [so, sc] = plain ? ["", ""] : ["<sup>", "</sup>"], sup = !!this.nat.sup;
+    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; if (sup) return w + so + link(b) + sc; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
     const found = keys.map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     const out = [];
@@ -1726,6 +1734,7 @@ class Renderer {
       if (this.nat.compress) while (j + 1 < found.length && found[j + 1].b && found[j + 1].b.num === found[j].b.num + 1) j++;
       if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(link(b));
     }
+    if (sup) return pre + so + out.join(";") + sc + (r.opt ? " " + this.noteHtml(r.opt, plain) : "");
     return "[" + pre + out.join(", ") + note + "]";
   }
   // (a natbib label, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}: the short form before its "(", the year
@@ -1758,14 +1767,14 @@ class Renderer {
     const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     // (groups: one author's citations in a row, by the author as typeset ({Smith} and Smith one author); under
-    //  longnamesfirst a key's first citation names every author)
-    const seen = (this.lnfSeen ??= new Set()), long = (k) => r.all || (this.nat.lnf && !seen.has(k));
+    //  longnamesfirst a key's first citation in the document names every author (its first time in this one only:
+    //  \citep{a,a}, "(Ann and Al, 2000; Ann, 2000)")
+    const first = new Set(this.nat.lnf ? r.first || [] : []);
     const groups = [];
     for (const { k, b } of found) {
-      const last = groups[groups.length - 1], lg = b && long(k), au = b && (lg ? b.ay.long : b.ay.short);
-      if (b && last && last.au === au) last.items.push(b); else groups.push({ k, au, lg, items: b ? [b] : [] });
+      const lg = !!b && (r.all || first.delete(k)), last = groups[groups.length - 1], au = b && (lg ? b.ay.long : b.ay.short);
+      if (b && last && last.au === au) last.items.push(b); else groups.push({ k, au, items: b ? [b] : [] });
     }
-    if (!plain) for (const { k, b } of found) if (b) seen.add(k);
     const years = (g) => g.items.map((b, n) => {
       const p = g.items[n - 1], m = /^(.*\d)([a-z]+)$/.exec(b.ay.y), mp = p && /^(.*\d)([a-z]+)$/.exec(p.ay.y);
       if (m && mp && m[1] === mp[1]) return "," + link(b, m[2]);

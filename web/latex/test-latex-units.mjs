@@ -1478,6 +1478,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         const le = new Engine(), l0 = lt(le.update(ld("A: \\citep{k}."), { cold: true })), l1 = lt(le.update(ld("A: none.")));
         check("natbib-author-year-longnamesfirst-after-an-edit", l0 === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990)." && l1 === "A: none. | B: (Jones, Baker, and Williams, 1990).", [l0, l1]);
       }
+      // (Codex's second pre-review, each line pdflatex's: a key's first citation in the document's order, one in math
+      //  before (the body's then short) or a footnote's where it stands; a key twice in one citation; natbib's super,
+      //  numbers as superscripts, not the raw label)
+      {
+        const LB = "\\begin{thebibliography}{3}\n\\bibitem[Ann(2000)Ann and Al]{a} X.\n\\bibitem[Cat(2001)Cat and Co]{c} Y.\n\\bibitem[Dan(2002)Dan and Di]{d} Z.\n\\end{thebibliography}\n";
+        const LP = "\\usepackage{amsmath}\n\\usepackage[longnamesfirst]{natbib}";
+        const order = optOf(LP, "A: $\\text{\\citep{a}}$ \\citet{a}.\n\nB: One\\footnote{\\citep{c}}. \\citet{c}.\n\nC: \\citep{d,d}.", LB);
+        check("natbib-author-year-longnamesfirst-in-document-order", /^A: .*Ann \(2000\)\. \| B: One.*Cat \(2001\)\. \| C: \(Dan and Di, 2002; Dan, 2002\)\.$/.test(order) && !/Ann and Al \(2000\)|Cat and Co \(2001\)/.test(order), order);
+        const after = optOf(LP, "A: \\citep{a} $\\text{\\citet{a}}$.", LB);
+        check("natbib-author-year-longnamesfirst-math-after", /^A: \(Ann and Al, 2000\)/.test(after), after);
+        const sr = new Engine().update("\\documentclass{article}\n\\usepackage[super]{natbib}\n\\begin{document}\nA: See\\citep{b,a}. Ann\\citet{a}. F\\citep[p.~2]{a}.\n\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+        check("natbib-super-numbers-as-superscripts", /See<sup><a href="#bib-2">2<\/a>;<a href="#bib-1">1<\/a><\/sup>\. AnnAnn<sup><a href="#bib-1">1<\/a><\/sup>\. F<sup><a href="#bib-1">1<\/a><\/sup> p\.(&nbsp;|\u00a0)2\./.test(sr) && /\[1\]/.test(sr.replace(/<[^>]+>/g, "")) && !/Ann\(2000\)/.test(sr), sr.slice(0, 400));
+      }
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
       check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
     }
