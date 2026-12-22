@@ -728,3 +728,27 @@ print(SymmetricGroup([2,3,4])((2,3)) in PGL(2,3), SymmetricGroup([1,2,3,4])((1,2
     "True True",
   ]);
 });
+
+test("a relabelled group never changes the shared standard group, and has no group algebra yet", () => {
+  // Domains, equality and the first algebra line: Sage 10.10. Sage also builds the
+  // algebra of a relabelled group; here it is refused, never computed on 1..n.
+  const out = cli("--sage", "-c", `
+S = SymmetricGroup(3)
+print(S is SymmetricGroup([1,2,3]), list(SymmetricGroup([2,1,3]).domain()), list(SymmetricGroup(3).domain()))
+print(S == SymmetricGroup([4,5,6]), SymmetricGroup(3) is S)
+H = PermutationGroup([[(1,2)],[(3,4,5)]])
+print(list(H.algebra(ZZ).basis()))
+for G in (SymmetricGroup([4,5,6]), PermutationGroup([(4,5,6)], domain=[4,5,6])):
+    try:
+        print(G.algebra(QQ))
+    except NotImplementedError as e:
+        print(e)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "True [2, 1, 3] [1, 2, 3]",
+    "False True",
+    "[(), (3,5,4), (3,4,5), (1,2), (1,2)(3,5,4), (1,2)(3,4,5)]",
+    "group algebra of a permutation group on a domain other than 1..n",
+    "group algebra of a permutation group on a domain other than 1..n",
+  ]);
+});
