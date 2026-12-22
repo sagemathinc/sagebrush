@@ -710,9 +710,8 @@ class Gamma0:
         from sage_all import ZZ
         p = int(ZZ(p))
         if p and self._N % p == 0:
-            # Sage 10.10 subtracts two copies of the *new* dimension
-            # downstairs, even when the lower level has old forms.
-            return self.dimension_cusp_forms(k) - 2 * Gamma0(self._N // p).dimension_new_cusp_forms(k)
+            from _sage_modforms import _p_new_dimension
+            return _p_new_dimension(self, k, p)
         return self._dims(k)["new"]
 
 
@@ -2141,9 +2140,17 @@ def _eis_rows(N, k, prec, new=False, individual=False):
         else:
             ts = [t for t in _divisors(N) if t > 1]
         rows += [[a - t * b for a, b in zip(e2, _subs_qd(e2, t, prec))] for t in ts]
-    pairs = []
     if individual:
-        gens = _unit_gens(N)
+        from _sage_modforms import _individual_rows
+        return _individual_rows(N, k, prec, new) + rows
+    for L, m, j, ts in _eis_pairs(N, new):
+        comps = _eis_components(m, j, L, k, prec)
+        for t in ts:
+            rows += [_subs_qd(c, t, prec) for c in comps]
+    return rows
+
+
+def _eis_pairs(N, new):
     # the pairs (chi, chibar), chi primitive mod L > 1, L^2 t | N
     for L in _divisors(N):
         if L < 3 or N % (L * L):
@@ -2152,20 +2159,7 @@ def _eis_rows(N, k, prec, new=False, individual=False):
         if new and L * L != N:
             continue
         for m, j in _primitive_orbit_reps(L):
-            if individual and m > 2:
-                raise NotImplementedError("individual Eisenstein series over cyclotomic fields")
-            comps = _eis_components(m, j, L, k, prec)
-            if individual:
-                # Order quadratic characters as characters modulo N. The
-                # first unit generator varies fastest, regardless of conductor.
-                key = tuple(j[g % L] for g, _ in reversed(gens))
-                pairs.extend((key, t, _subs_qd(comps[0], t, prec)) for t in ts)
-            else:
-                for t in ts:
-                    rows += [_subs_qd(c, t, prec) for c in comps]
-    if individual:
-        return [r for _, _, r in sorted(pairs, reverse=True)] + rows
-    return rows
+            yield L, m, j, ts
 
 
 def _part_dim(N, k, part):
@@ -2264,11 +2258,6 @@ def _prec_arg(prec):
     return prec
 
 
-def _series_space(what, entries, bits):
-    import _sage_modsym as ms
-    ms._reserve(ms._Charge(what), entries, bits)
-
-
 def eisenstein_series_qexp(k, prec=10, K=None, var="q", normalization="linear"):
     """Eisenstein series, including the quasimodular series of weight two.
 
@@ -2279,54 +2268,14 @@ def eisenstein_series_qexp(k, prec=10, K=None, var="q", normalization="linear"):
         sage: eisenstein_series_qexp(6, 3, normalization='constant')
         1 - 504*q - 16632*q^2 + O(q^3)
     """
-    from sage_all import QQ, ZZ, bernoulli, PowerSeriesRing
-    k, prec = int(ZZ(k)), _prec_arg(prec)
-    if k <= 0 or k % 2:
-        raise ValueError("expected a positive even weight")
-    if normalization not in ("linear", "constant", "integral"):
-        raise ValueError("unknown normalization")
-    K = QQ if K is None else K
-    R = PowerSeriesRing(K, var)
-    _series_space("Eisenstein coefficients", 3 * prec + 1, 2 * k * (k + prec).bit_length())
-    c = -_qfrac(bernoulli(k)) / (2 * k)
-    scale = {"linear": _Fr(1), "constant": 1 / c, "integral": _Fr(c.denominator)}[normalization]
-    char = int(K.characteristic())
-    if char and _gcd(char, (c * scale).denominator * scale.denominator) > 1:
-        raise ValueError("normalization requires an invertible denominator")
-    # Sieve the divisor sums sigma_(k-1).
-    a = [0] * prec
-    for d in range(1, prec):
-        w = d ** (k - 1)
-        for i in range(d, prec, d):
-            a[i] += w
-    if prec:
-        a[0] = c
-    return R([QQ(x * scale) for x in a], prec=prec)
-
-
-def _eta_coeffs(prec, d=1):
-    """Euler's pentagonal number theorem for product (1 - q^(dn))."""
-    c = [0] * prec
-    c[0] = 1
-    j = 1
-    while d * j * (3 * j - 1) // 2 < prec:
-        for i in (-1, 1):
-            n = d * j * (3 * j + i) // 2
-            if n < prec:
-                c[n] = -1 if j % 2 else 1
-        j += 1
-    return c
+    import _sage_modforms as forms
+    return forms._eisenstein_series_qexp(k, prec, K, var, normalization)
 
 
 def qexp_eta(ps_ring, prec):
     """Euler's product without the leading q^(1/24), modulo q^prec."""
-    from _sage_series import SeriesRing_
-    prec = _prec_arg(prec)
-    if not prec:
-        raise ValueError("positive precision required")
-    _series_space("Euler product", 3 * prec, 1)
-    x = ps_ring(_eta_coeffs(prec))
-    return x.add_bigoh(prec) if isinstance(ps_ring, SeriesRing_) else x
+    import _sage_modforms as forms
+    return forms._qexp_eta(ps_ring, prec)
 
 
 class EtaGroup:
@@ -2351,6 +2300,7 @@ class EtaGroup:
         return ZZ(self._N)
 
     def one(self):
+        from _sage_modforms import _EtaProduct
         return _EtaProduct(self._N, {})
 
     def __call__(self, data):
@@ -2358,6 +2308,7 @@ class EtaGroup:
             return self.one()
         if not isinstance(data, dict):
             raise TypeError("expected a dictionary of eta exponents")
+        from _sage_modforms import _EtaProduct
         return _EtaProduct(self._N, data)
 
 
@@ -2372,147 +2323,18 @@ def EtaProduct(level, dic):
     return EtaGroup(level)(dic)
 
 
-class _EtaProduct:
-    def __init__(self, N, dic):
-        from sage_all import ZZ
-        self._N = N
-        self._r = {}
-        # In the Python interface plain integer data and ZZ data differ
-        # for the precision of a pole in eta_poly_relations.
-        self._plain = type(ZZ(1)) is not int
-        for d, r in dic.items():
-            self._plain = self._plain and type(d) is int and type(r) is int
-            d, r = int(ZZ(d)), int(ZZ(r))
-            if d <= 0 or N % d:
-                raise ValueError("expected a positive divisor of the level")
-            if r:
-                self._r[d] = r
-        if sum(self._r.values()):
-            raise ValueError("eta quotient must have weight zero")
-        order = sum(d * r for d, r in self._r.items())
-        if order % 24 or sum((N // d) * r for d, r in self._r.items()) % 24:
-            raise ValueError("nonintegral cusp order")
-        # The square class only depends on parity, even for negative powers.
-        from math import isqrt
-        a = 1
-        for d, r in self._r.items():
-            if r % 2:
-                a *= d
-        if isqrt(a) ** 2 != a:
-            raise ValueError("nontrivial eta character")
-        self._v = order // 24
-
-    def __repr__(self):
-        factors = " ".join("(eta_%d)^%d" % item for item in sorted(self._r.items()))
-        return "Eta product of level %d : %s" % (self._N, factors or "1")
-
-    def level(self):
-        from sage_all import ZZ
-        return ZZ(self._N)
-
-    def parent(self):
-        return EtaGroup(self._N)
-
-    def r(self, d):
-        return self._r.get(d, 0)
-
-    def degree(self):
-        """Degree of the pole divisor, counting all cusps of each denominator."""
-        from sage_all import QQ
-        N, total = self._N, 0
-        for c in _divisors(N):
-            # Ligozat's order times phi(gcd(c,N/c)) cusps.
-            h = _gcd(c, N // c)
-            order = sum((N // d) * _gcd(d, c)**2 * r for d, r in self._r.items()) // (24 * c * h)
-            total += _phi(h) * max(0, -order)
-        return QQ(total)
-
-    def __eq__(self, other):
-        return isinstance(other, _EtaProduct) and self._N == other._N and self._r == other._r
-
-    def __mul__(self, other):
-        if not isinstance(other, _EtaProduct) or self._N != other._N:
-            return NotImplemented
-        return EtaProduct(self._N, {d: self.r(d) + other.r(d) for d in set(self._r) | set(other._r)})
-
-    def __truediv__(self, other):
-        return self * (other ** -1)
-
-    def __pow__(self, n):
-        from sage_all import ZZ
-        n = ZZ(n)
-        return EtaProduct(self._N, {d: r * n for d, r in self._r.items()})
-
-    def q_expansion(self, n):
-        """Relative precision in multiples of the smallest eta argument."""
-        from sage_all import Rational
-        step = min(self._r, default=1)
-        if isinstance(n, Rational) and n % step:
-            raise TypeError("nonintegral eta precision")
-        n = _prec_arg(n) // step * step
-        if not n:
-            raise ValueError("positive precision required")
-        return self._expand(n)
-
-    qexp = q_expansion
-
-    def _expand(self, n):
-        from sage_all import ZZ, PowerSeriesRing, LaurentSeriesRing
-        from _sage_series import Series
-        # Majorize by the size-coloured partition function. At q=exp(-t)
-        # its log is at most size*pi^2/(6t); take t=sqrt(size/n).
-        # The binomial bound from (1-q)^(-n*size) helps for huge powers.
-        from math import isqrt
-        size = sum(abs(r) for r in self._r.values())
-        bits = min(4 * (1 + isqrt(n * size)), n * (1 + n * (1 + size)).bit_length())
-        _series_space("Eta quotient", 6 * n, bits)
-        R = PowerSeriesRing(ZZ, "q")
-        unit = R(1, prec=n)
-        for d, r in self._r.items():
-            if d < n:
-                unit *= R(_eta_coeffs(n, d), prec=n) ** r
-        if self._v < 0:
-            R = LaurentSeriesRing(ZZ, "q")
-        return Series(R, self._v, unit.list(), self._v + n)
+def __getattr__(name):
+    # Old and new pickles both look up this class here.
+    if name == "_EtaProduct":
+        from _sage_modforms import _EtaProduct
+        return _EtaProduct
+    raise AttributeError("module '%s' has no attribute '%s'" % (__name__, name))
 
 
 def eta_poly_relations(eta_elements, degree, labels=("x1", "x2"), verbose=False):
     """Relation of two eta functions, of degree below degree in each variable."""
-    from _sagebrush_lib import linalg
-    from sage_all import PolynomialRing, QQ, ZZ
-    f, g = eta_elements
-    if f.level() != g.level():
-        raise ValueError("eta functions must have the same level")
-    d = int(ZZ(degree))
-    if d <= 1:
-        return None
-    if any(h._plain and h._v < 0 for h in (f, g)):
-        raise TypeError("use ZZ exponents for poles in eta relations")
-    if not f._r or not g._r:
-        raise NotImplementedError("relations involving constant eta products")
-    # Match the precision error for dilated inputs in Sage 10.10.
-    if 1 not in f._r or 1 not in g._r:
-        raise TypeError("nonintegral eta precision")
-    # The common pole divisor has degree at most D. Vanishing through
-    # q^D at infinity proves a relation; no numerical rank decisions.
-    D = (d - 1) * int(f.degree() + g.degree())
-    _series_space("Eta relations", 4 * d * d * (2 * D + 1), (2 * D + 1) * (D + 1).bit_length())
-    powers = sorted(((i, j) for i in range(d) for j in range(d)), key=lambda ij: (sum(ij), ij[0]))
-    columns = []
-    for i, j in powers:
-        h = f ** i * g ** j
-        q = h._expand(D + 1 - h._v)
-        columns.append([q[n] for n in range(-D, D + 1)])
-    R, pivots = linalg.rref([list(r) for r in zip(*columns)])
-    # The first dependent monomial in graded order gives the monic
-    # generator of the principal ideal of relations of two functions.
-    j = next((i for i in range(len(powers)) if i not in pivots), None)
-    if j is None:
-        return None
-    P = PolynomialRing(QQ, names=labels)
-    coefficients = {powers[i]: -R[i][j] for i in range(j)}
-    coefficients[powers[j]] = 1
-    return [P(coefficients)]
+    import _sage_modforms as forms
+    return forms._eta_poly_relations(eta_elements, degree, labels, verbose)
 
 
 def delta_qexp(prec=10, var="q", K=None):
@@ -2523,14 +2345,8 @@ def delta_qexp(prec=10, var="q", K=None):
         sage: delta_qexp(5)
         q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)
     """
-    from sage_all import ZZ, PowerSeriesRing
-    prec = _prec_arg(prec)
-    if not prec:
-        raise ValueError("positive precision required")
-    _series_space("Delta coefficients", 6 * prec, 24 * prec.bit_length())
-    R = PowerSeriesRing(ZZ, var)
-    f = (R(_eta_coeffs(prec), prec=prec) ** 24).shift(1).add_bigoh(prec)
-    return f if K is None else PowerSeriesRing(K, var)(f)
+    import _sage_modforms as forms
+    return forms._delta_qexp(prec, var, K)
 
 
 def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
@@ -2544,39 +2360,8 @@ def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
         q - 24*q^2 + 252*q^3 + O(q^4)
         ]
     """
-    from sage_all import ZZ, PowerSeriesRing
-    from _sage_series import Series
-    k, prec = int(ZZ(k)), int(ZZ(prec))
-    if k < 0:
-        raise ValueError("negative weight")
-    if k % 2 or k == 2:
-        return []
-    R = PowerSeriesRing(ZZ, var)
-    d = k // 12 + (k % 12 != 2)
-    if k == 0:
-        return _FormBasis([R(1).add_bigoh(prec)])
-    if cusp_only and d == 1:
-        return []
-    if prec < d:
-        # Below the dimension Sage retains all slots, including a zero
-        # first slot for cusp_only when the constant can be seen.
-        _series_space("Truncated Miller basis", d, 1)
-        rows = _FormBasis(Series(R, i, [1], prec) for i in range(d))
-        if cusp_only and prec > 0:
-            rows[0] = R.zero()
-        return rows
-    _series_space("Miller basis", 4 * d * prec, k * (prec.bit_length() + 8))
-    # Delta^i E4^a E6^b, with b in {0,1}, has leading term q^i.
-    # Row reduction over QQ therefore stays integral.
-    e4 = eisenstein_series_qexp(4, prec, ZZ, var, "constant")
-    e6 = eisenstein_series_qexp(6, prec, ZZ, var, "constant") if k % 4 else R(1)
-    delta = delta_qexp(prec, var)
-    rows = []
-    for i in range(int(bool(cusp_only)), d):
-        a = (k - 12 * i - (6 if k % 4 else 0)) // 4
-        f = delta ** i * e4 ** a * e6
-        rows.append(f.padded_list(prec))
-    return _FormBasis(R(r, prec=prec) for r in _rref_exact(rows))
+    import _sage_modforms as forms
+    return forms._victor_miller_basis(k, prec, cusp_only, var)
 
 
 def EisensteinForms(group=1, weight=2, base_ring=None):
@@ -2588,49 +2373,6 @@ def EisensteinForms(group=1, weight=2, base_ring=None):
         1
     """
     return ModularForms(group, weight, base_ring).eisenstein_subspace()
-
-
-def _form_slice(f, sl):
-    # Include the stop exponent when determining the last nonzero term.
-    # Negative bounds and strides are relative to this unpadded list.
-    prec = 6 if sl.stop is None else _prec_arg(sl.stop + 1)
-    _series_space("Form slice", prec, 1)
-    return f.q_expansion(prec).list()[sl]
-
-
-def _form_indices(X, *, newform=False):
-    """Reserve sized requests up front and charge any streamed indices as we go."""
-    import _sage_modsym as ms
-    from sage_all import Rational, ZZ
-    if isinstance(X, int) or type(X).__name__ == "Integer":
-        X = range(1, int(X) + 1)
-    elif isinstance(X, Rational):
-        X = [X]  # QQ(2) requests just a_2.
-    if isinstance(X, range):
-        # len(range(...)) can overflow before the memory check.
-        count = max(0, -((X.start - X.stop) // X.step))
-    else:
-        try:
-            count = len(X)
-        except TypeError:
-            count = 0
-    ch = ms._Charge("Newform indices" if newform else "Form coefficients")
-    ms._reserve(ch, count, 1)
-    it = iter(X)
-    indices = []
-    for i, n in enumerate(it):
-        if i >= count:
-            ms._reserve(ch, 1, 1)
-        n = int(n) if newform else int(ZZ(n))
-        if newform and n <= 0:
-            raise IndexError("n must be a positive integer")
-        indices.append(n)
-    # Sage 10.10 exhausts one-shot iterators while validating the request.
-    if it is X and indices:
-        if not newform:
-            _prec_arg(max(indices) + 1)
-        return []
-    return indices
 
 
 class ModularFormElement:
@@ -2711,6 +2453,7 @@ class ModularFormElement:
 
     def __getitem__(self, n):
         if isinstance(n, slice):
+            from _sage_modforms import _form_slice
             return _form_slice(self, n)
         return self.coefficient(n)
 
@@ -2726,12 +2469,8 @@ class ModularFormElement:
             sage: CuspForms(37, 2).basis()[1].coefficients(6)
             [0, 1, 2, -2, 1, -3]
         """
-        from sage_all import QQ
-        ns = _form_indices(X)
-        if not ns:
-            return []
-        c = self._coeffs(_prec_arg(max(ns) + 1))
-        return [QQ(c[n]) if n >= 0 else QQ(0) for n in ns]
+        import _sage_modforms as forms
+        return forms._coefficients(self, X)
 
     def is_cuspidal(self):
         """Whether the form is a cusp form.
@@ -2959,16 +2698,8 @@ class _QSpace:
             sage: ModularForms(5, 4).eisenstein_series()[1].qexp(7)
             1/240 + q^5 + O(q^7)
         """
-        self._check_trivial()
-        if self.is_ambient():
-            return self.eisenstein_subspace().eisenstein_series()
-        if self._parts() != ["eis"]:
-            raise NotImplementedError("individual series require the Eisenstein subspace")
-        N, k = int(self.level()), int(self.weight())
-        s = self.sturm_bound() + 2
-        _series_space("Eisenstein basis", 4 * self.dimension() * s, k * s.bit_length())
-        rows = _eis_rows(N, k, s, individual=True)
-        return _FormBasis(ModularFormElement(self, v) for v in _solve_rows(self._qrows(s), rows))
+        import _sage_modforms as forms
+        return forms._eisenstein_series(self)
 
     def q_expansion_basis(self, prec=None):
         """The q-expansions of the basis to precision prec (6 by default).
@@ -6205,42 +5936,6 @@ def newform_orbits(group=1, weight=2, prec=100):
     return [NewformOrbit(N, weight, chi, o, d["T"]) for o in d["newforms"]]
 
 
-def _eigenbasis(o, name):
-    """Recover the eigenform in the power basis of a_2 from its trace form.
-
-    Write V_i = T_2^i Tr(f) in the echelon basis of the new space. Its
-    q^n coefficient is Tr(a_2^i a_n). Thus the first dependence of the
-    V_i gives the minimal polynomial, and inverting the trace pairing
-    recovers all coordinates of f at once. Require full orbit degree:
-    otherwise a_2 alone does not identify a conjugate.
-    """
-    from _sagebrush_lib.linalg import matmul_qq
-    from sage_all import NumberField, PolynomialRing, QQ
-    from _sage_series import _check_generated
-    if "," in name:
-        raise IndexError("expected one generator name")
-    _check_generated(name)
-    N, k, d = o._N, o._k, o.dimension()
-    s = _sturm_bound(N, k) + 2
-    m = _part_dim(N, k, "cusp_new")
-    _series_space("Newform trace pairing", 6 * m * (s + m), 2 * k * d * (d + s).bit_length())
-    B = _qbasis(N, k, "cusp_new", s)
-    V = _solve_rows(B, [[0] + o.traces(s - 1)])
-    T, den = _cusp_hecke(N, k, 2, s, True)
-    for i in range(1, 2 * d - 1):
-        V.append([_Fr(x) / den for x in matmul_qq([V[-1]], T)[0]])
-    # The q coefficient gives the power traces, since a_1 = 1.
-    traces = [sum(x * b[1] for x, b in zip(v, B)) for v in V]
-    H = [traces[i:i + d] for i in range(d)]
-    try:
-        rel = _solve_rows(V[:d], [V[d]])[0]
-        coords = _solve_rows(H, list(zip(*V[:d])))
-    except ValueError:
-        raise NotImplementedError("the eigenvalue at 2 does not generate this orbit's field") from None
-    polynomial = PolynomialRing(QQ, "x")([-x for x in rel] + [1])
-    return NumberField(polynomial, name), [list(r) for r in zip(*coords)]
-
-
 class Newform:
     """A normalized newform over its Hecke eigenvalue field.
 
@@ -6255,20 +5950,18 @@ class Newform:
     def __init__(self, orbit, name=None):
         from sage_all import QQ
         self._o = orbit
-        self._field, self._coords = (QQ, None) if orbit.dimension() == 1 else _eigenbasis(orbit, name)
+        if orbit.dimension() == 1:
+            self._field, self._coords = QQ, None
+        else:
+            from _sage_modforms import _eigenbasis
+            self._field, self._coords = _eigenbasis(orbit, name)
         self._coeffs = []
 
     def _known(self, n):
         if self._coords is None:
             return self._o._known(n)
-        if n > len(self._coeffs):
-            from _sagebrush_lib.linalg import matmul_qq
-            N, k = self.level(), self.weight()
-            _series_space("Newform coefficients", 3 * len(self._coords) * (n + 1), k * n.bit_length())
-            rows = _qbasis(N, k, "cusp_new", n + 1)
-            values = matmul_qq(self._coords, [r[1:] for r in rows])
-            self._coeffs = [self._field(list(c)) for c in zip(*values)]
-        return self._coeffs
+        import _sage_modforms as forms
+        return forms._known(self, n)
 
     def level(self):
         """The level.
@@ -6307,9 +6000,8 @@ class Newform:
             ...
             IndexError: n must be a positive integer
         """
-        indices = _form_indices(X, newform=True)
-        values = self._known(max(indices, default=0))
-        return [self._field(values[i - 1]) for i in indices]
+        import _sage_modforms as forms
+        return forms._newform_coefficients(self, X)
 
     def __getitem__(self, n):
         """a_n (0 for n = 0 or -1); a slice gives a list.
@@ -6322,6 +6014,7 @@ class Newform:
         """
         from sage_all import ZZ
         if isinstance(n, slice):
+            from _sage_modforms import _form_slice
             return _form_slice(self, n)
         n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
@@ -6415,9 +6108,5 @@ def Newforms(group, weight=2, base_ring=None, names=None):
     if base_ring is not None and repr(base_ring) != "Rational Field":
         raise NotImplementedError("Newforms: base_ring %r is not supported" % (base_ring,))
     orbits = newform_orbits(group, weight, prec=20)
-    if any(o.dimension() != 1 for o in orbits):
-        if any(o._chi is not None for o in orbits):
-            raise NotImplementedError("non-rational newforms with character")
-        if names is None:
-            raise ValueError("a generator name is required for the eigenvalue field")
-    return [Newform(o, None if names is None else names + str(i)) for i, o in enumerate(orbits)]
+    from _sage_modforms import _newforms
+    return _newforms(orbits, names)

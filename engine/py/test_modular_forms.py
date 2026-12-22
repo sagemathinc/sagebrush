@@ -207,12 +207,16 @@ def check_eigenfields():
 
 
 def check_eta():
+    import pickle
     from sagebrush.sage import EtaGroup, EtaProduct, PowerSeriesRing, ZZ
     from _sage_modular import eta_poly_relations, qexp_eta
     assert str(qexp_eta(ZZ["q"], 12)) == "q^7 + q^5 - q^2 - q + 1"
     assert str(qexp_eta(PowerSeriesRing(ZZ, "q"), 12)) == "1 - q - q^2 + q^5 + q^7 + O(q^12)"
     raises(ValueError, lambda: qexp_eta(ZZ["q"], 0))
     f = EtaProduct(11, {1: 12, 11: -12})
+    # Pickles written before the split use this module and class name.
+    assert pickle.loads(b"c_sage_modular\n_EtaProduct\n.") is type(f)
+    assert pickle.loads(pickle.dumps(f)) == f
     assert repr(f) == "Eta product of level 11 : (eta_1)^12 (eta_11)^-12"
     assert f.parent() == EtaGroup(11) and f.level() == 11 and f.r(11) == -12
     assert str(f.qexp(8)) == "q^-5 - 12*q^-4 + 54*q^-3 - 88*q^-2 - 99*q^-1 + 540 - 418*q - 648*q^2 + O(q^3)"

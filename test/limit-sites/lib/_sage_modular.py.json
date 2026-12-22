@@ -199,11 +199,6 @@
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
  },
- "lib/_sage_modular.py :: Newforms :: raise NotImplementedError(\"non-rational newforms with character\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "eigenvalue field recovery uses the trivial-character new space"
- },
  "lib/_sage_modular.py :: _Gamma1.dimension_cusp_forms :: raise NotImplementedError(\"Gamma1 cusp forms of weight one\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
@@ -221,11 +216,6 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
- },
- "lib/_sage_modular.py :: _QSpace.eisenstein_series :: raise NotImplementedError(\"individual series require the Eisenstein subspace\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "individual series require the full Eisenstein space"
  },
  "lib/_sage_modular.py :: _Subspace.new_subspace :: raise NotImplementedError(\"level-one new subspace\") #0": {
   "class": "coverage",
@@ -245,16 +235,6 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modular.py :: _eigenbasis :: raise NotImplementedError(\"the eigenvalue at 2 does not generate this orbit's field\") from None #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "the trace pairing in powers of a_2 must have full orbit rank"
- },
- "lib/_sage_modular.py :: _eis_rows :: raise NotImplementedError(\"individual Eisenstein series over cyclotomic fields\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "rational components alone are not the individual conjugate series"
- },
  "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
@@ -273,10 +253,5 @@
   "class": "none",
   "owner": "Sage modular forms",
   "reason": "a ring without generator names: the key falls back to its description; catching, not a limit"
- },
- "lib/_sage_modular.py :: eta_poly_relations :: raise NotImplementedError(\"relations involving constant eta products\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "the principal relation algorithm needs two nonconstant functions"
  }
 }

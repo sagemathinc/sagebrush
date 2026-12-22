@@ -35,6 +35,19 @@ test("a session starts with sage_all's base only; one use of a name loads its do
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
 });
 
+test("Magma leaves modular form computations unloaded until first use", () => {
+  // Sage 10.10 for the two expansions. Importing the public names alone is cheap.
+  const result = sage(`import sys
+from _magma import *
+from sage_all import delta_qexp, EtaProduct
+before = "_sage_modforms" in sys.modules
+delta = str(delta_qexp(5))
+after = "_sage_modforms" in sys.modules
+eta = str(EtaProduct(2, {1:24, 2:-24}).qexp(4))
+${out("[before, delta, after, eta]")}`);
+  assert.deepEqual(result, [false, "q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)", true, "q^-1 - 24 + 276*q - 2048*q^2 + O(q^3)"]);
+});
+
 test("every name of sage_all's __all__ is the same object in the session as sage_all's attribute; a builtin's name is bound at the start", () => {
   const r = sage(`import sage_all, builtins
 start = set(globals())
