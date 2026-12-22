@@ -131,10 +131,11 @@ for ai in [[0,1,1,-2,0], [0,0,1,-7,6], [0,-1,1,-929,-10595]]:
     E = EllipticCurve(ai)
     print(E.two_descent(), E.selmer_rank(), E.rank_bounds())
 `);
-  // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so descent cannot
-  // decide: rank_bounds() is the descent's (0, 2), as Sage 10.10's (rank()
-  // is 0, from analytic rank 0)
-  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 2)"]);
+  // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so 2-descent cannot
+  // decide (Sage 10.10's rank_bounds() is (0, 2)); 4-descent proves that no
+  // nontrivial 2-covering lifts, so rank_bounds() is (0, 0) here (recorded in
+  // sage-tests/test_ec_rank_ord.deviations.md)
+  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 0)"]);
 });
 
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {

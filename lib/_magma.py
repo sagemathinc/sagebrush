@@ -7017,6 +7017,10 @@ def _str1(v, indent, col, tail):
     if isinstance(v, _MFFMat):
         # (its rows under one another, at the indentation it is printed at)
         return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
+    if isinstance(v, _MCrvQuadrics):
+        # (its lines under one another, at the indentation it is printed at,
+        # as Magma prints FourDescent's sequence)
+        return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
     if isinstance(v, (MTuple, MRec)) and any(isinstance(p, _MFFMat) for p in (v if isinstance(v, MTuple) else v.vals.values())):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
@@ -8161,7 +8165,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "ModTupRngElt": "Mtrx", "ModTupFldElt": "ModTupRngElt Mtrx",
     "RngIntResElt": "RngElt", "RngIntRes": "Rng Str",
     "GrpPermElt": "", "GrpPerm": "Str",
-    "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str",
+    "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str", "CrvHyp": "Crv Sch Str", "Crv": "Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
     "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "GSetIndx": "SetIndx Str", "SetMulti": "Str",
     "Map": "Str",
@@ -13299,6 +13303,117 @@ _unimplemented_signature("ChangeRing", "CrvEll", "Rng", ret="Crv")
 
 def TraceOfFrobenius(E, p):
     return E.ap(p)
+
+
+def _qpoly_text(c, var):
+    """A polynomial over Q (coefficients, constant term first) as Magma
+    prints one: descending powers, 1 and -1 coefficients shown only as
+    signs, fractions before the power (1/3*x^4)."""
+    terms = []
+    for k in range(len(c) - 1, -1, -1):
+        a = _Fraction(c[k])
+        if a == 0:
+            continue
+        mono = "" if k == 0 else var if k == 1 else "%s^%d" % (var, k)
+        mag = abs(a)
+        coef = "" if mag == 1 and mono else str(mag.numerator) if mag.denominator == 1 else "%d/%d" % (mag.numerator, mag.denominator)
+        body = coef + ("*" if coef and mono else "") + mono
+        terms.append((a < 0, body))
+    if not terms:
+        return "0"
+    out = ("-" if terms[0][0] else "") + terms[0][1]
+    for neg, body in terms[1:]:
+        out += (" - " if neg else " + ") + body
+    return out
+
+
+class _MCrvHyp:
+    """HyperellipticCurve(f) over the rationals: y^2 = f (Magma's printing
+    names the variable x whatever the polynomial ring calls it)."""
+
+    _lazy_magma_type = "CrvHyp"
+
+    def __init__(self, coeffs):
+        self.f = [_Fraction(x) for x in coeffs]
+
+    def __repr__(self):
+        return "Hyperelliptic Curve defined by y^2 = %s over Rational Field" % _qpoly_text(self.f, "x")
+
+
+class _MCrvQuadrics:
+    """A curve in P^3 defined by two quadrics (FourDescent's output), with
+    integer coefficients, printed as Magma prints one: the terms of each
+    quadric in lexicographic order of x1 > x2 > x3 > x4."""
+
+    _lazy_magma_type = "Crv"
+
+    def __init__(self, A, B):
+        self.A, self.B = A, B
+
+    @staticmethod
+    def _quadric(M):
+        terms = []
+        for i in range(4):
+            for j in range(i, 4):
+                a = M[i][j] if i == j else 2 * M[i][j]
+                if a == 0:
+                    continue
+                mono = "x%d^2" % (i + 1) if i == j else "x%d*x%d" % (i + 1, j + 1)
+                mag = abs(a)
+                coef = "" if mag == 1 else str(mag) if mag.denominator == 1 else "%d/%d" % (mag.numerator, mag.denominator)
+                terms.append((a < 0, coef + ("*" if coef else "") + mono))
+        out = ("-" if terms[0][0] else "") + terms[0][1]
+        for neg, body in terms[1:]:
+            out += (" - " if neg else " + ") + body
+        return out
+
+    def __repr__(self):
+        return "Curve over Rational Field defined by\n%s,\n%s" % (self._quadric(self.A), self._quadric(self.B))
+
+
+def HyperellipticCurve(f, h=None):
+    """y^2 = f for f a polynomial over the integers or the rationals
+    (y^2 + h y = f is not supported yet)."""
+    if h is not None:
+        raise MagmaError("HyperellipticCurve with an h polynomial is not supported yet", "'HyperellipticCurve'")
+    if not isinstance(f, _sp.Polynomial):
+        raise _bad_types("HyperellipticCurve", (f,))
+    if f.parent().base_ring() not in (_sp.ZZ, _sp.QQ):
+        raise MagmaError("HyperellipticCurve of a polynomial over this ring is not supported yet", "'HyperellipticCurve'")
+    if f.degree() < 1:
+        raise MagmaError("HyperellipticCurve of a constant polynomial is not supported yet", "'HyperellipticCurve'")
+    return _MCrvHyp([_Fraction(x) for x in f.list()])
+
+
+def FourDescent(C):
+    """The everywhere locally soluble 4-coverings above the 2-covering
+    y^2 = f (f a quartic with integer coefficients), as curves in P^3
+    defined by two quadrics: one per class of 4-coverings of the
+    Jacobian, minimised (relative to the given quartic: when f is not a
+    minimal quartic, Magma's models can have a smaller discriminant) and
+    reduced (Magma's own models are other, equally valid, choices).  Magma 2.18-5's messages for a polynomial of another
+    degree, non-integral coefficients and a quartic with a rational root."""
+    if not isinstance(C, _MCrvHyp):
+        raise _bad_types("FourDescent", (C,))
+    f = C.f
+    while len(f) > 1 and f[-1] == 0:
+        f = f[:-1]
+    if len(f) != 5:
+        raise MagmaError("Polynomial must have degree 4", "'FourDescent'")
+    if any(x.denominator != 1 for x in f):
+        raise MagmaError("Illegal coercion", "'!'")
+    import _sage_ec_four
+    try:
+        # (one per class of the flex algebra, as Magma lists them: classes
+        # related by an automorphism of the quartic are not merged)
+        out = _sage_ec_four.four_descent([int(x) for x in f], merge=False)
+    except ValueError as e:
+        if "rational root" in str(e):
+            raise MagmaError("Quartic has a root!", "'FourDescent'")
+        raise MagmaError(str(e), "'FourDescent'")
+    except NotImplementedError as e:
+        raise MagmaError("FourDescent: %s is not supported yet" % e, "'FourDescent'")
+    return MSeq([_MCrvQuadrics(A, B) for A, B in out["coverings"]])
 
 
 def Conductor(E):
