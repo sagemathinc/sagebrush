@@ -1,0 +1,112 @@
+# Powers of 0 and of units to complex exponents, digamma at any precision,
+# sums in a coarse real field and embedded quadratic fields, recorded with
+# Sage 10.10.  Rows where Sage's own answer is wrong are left out: see
+# test_numeric_zero_powers.deviations.md.
+import sys
+sys.tracebacklimit = 0
+x = var('x')
+
+def check(f):
+    try:
+        print(f())
+    except Exception as exc:
+        print(type(exc).__name__)
+
+# 1. A power of 0 or 1 to a Gaussian exponent is held for display, and
+# evaluated by a comparison, an operation or an approximation.
+for z in (1+I, 1/2+I, 2-3*I, (1+I)/2):
+    check(lambda: (0^z, parent(0^z), bool(0^z == 0), bool(0^z != 0), bool(0 == 0^z), bool(0^z)))
+    check(lambda: (N(0^z), N(0^z, 100), numerical_approx(0^z, digits=30), parent(N(0^z))))
+    check(lambda: (0^z*2, 0^z*pi, x*0^z, 1-0^z, I*0^z, -(0^z), abs(0^z), 0^z/2, (0^z)^2))
+    check(lambda: (bool(0^z < 1), bool(0^z >= 0), bool(0^z <= 0), bool(0^z > 0), bool(0^z == 1), bool(0^z == x)))
+check(lambda: (bool(0^(1+I) == 0^(2+I)), bool(0^(1+I) + 1 == 1), bool(0^(1+I)*x == 0), bool(0^(1+I) + x == x)))
+check(lambda: (bool(0^(1+I) == QQbar(0)), bool(QQbar(0) == 0^(1+I)), bool(AA(0) >= 0^(1+I)), bool(0^(1+I) == CC(0))))
+check(lambda: (0^(1+I) in [0], (0^(1+I)).is_zero(), matrix([[0^(1+I)]]).is_zero(), (0^(1+I)).simplify()))
+check(lambda: (sin(0^(1+I)), bool(sin(0^(1+I)) == 0), N(cos(0^(1+I)) + 1)))
+check(lambda: 1/0^(1+I))
+check(lambda: 0^(1+I)/0^(1+I))
+check(lambda: (0^(1+I))^(-1))
+check(lambda: (2*1^I, 1-1^I, 1^I*I, 1^I/2, 1^I+1^I, -(1^I), (1^I)^2, (1^I).simplify()))
+check(lambda: (bool(1^I + 1 == 2), bool(2*1^I == 2), bool(1^I < 2)))
+
+# 2. Undefined powers: held, then an error once evaluated.
+for z in (I, -I, 2*I, I/2, -1+I, -1/2-2*I):
+    check(lambda: (0^z, parent(0^z)))
+    check(lambda: N(0^z))
+    check(lambda: N(0^z, 100))
+    check(lambda: bool(0^z == 0))
+    check(lambda: 0^z*2)
+    check(lambda: -(0^z))
+check(lambda: bool(0^I > 0))
+check(lambda: bool(0^I == oo))
+check(lambda: bool(0^(1+I) == 0^I))
+check(lambda: (0^I).is_zero())
+check(lambda: (0^I).simplify())
+check(lambda: 0^((I^2)/2))
+check(lambda: 0^((I^2)*3/2))
+check(lambda: (I-I)^(-1/2))
+check(lambda: 0^(-1/2))
+check(lambda: 0^((-I^2)/2))
+check(lambda: 0^(I^2))
+
+# 3. From SR's 0, or by substitution, the power is evaluated at once.
+check(lambda: (SR(0)^(1+I), 0^SR(1/2+I), SR(0)^SR(2-I), (x^(1+I)).subs(x=0), (0^x).subs(x=1+I), (0^(x+I)).subs(x=1)))
+check(lambda: SR(0)^I)
+check(lambda: 0^SR(-1+I))
+check(lambda: SR(0)^((I^2)/2))
+check(lambda: (x^I).subs(x=0))
+check(lambda: (0^x).subs(x=I-1))
+check(lambda: ((0^I).subs(x=1), (1^I).subs(x=1)))
+
+# 4. Real and complex constant exponents.
+check(lambda: (0^pi, 0^pi + 1, bool(0^pi == 0), bool(0^sqrt(2) == 0), bool(0^pi < 1), N(0^pi + 1), bool(0^pi == 0^(1+pi))))
+check(lambda: (bool(0^(1+pi*I) == 0), N(0^pi) == 0))
+check(lambda: N(0^(pi*I)))
+check(lambda: N(0^(-1+pi*I)))
+check(lambda: N(0^(-pi)))
+check(lambda: bool(0^(-pi) == 0))
+check(lambda: bool(0^(pi*I) == 0))
+
+# 5. Units to complex powers, and roots, against closed forms.
+check(lambda: (bool(I^I == e^(-pi/2)), bool((-1)^I == e^(-pi)), bool((-I)^I == e^(pi/2)), bool(I^(1+I) == I*e^(-pi/2))))
+check(lambda: (bool((-1)^(1+I) == -(-1)^I), bool((-1)^(1+I) == -e^(-pi)), bool(I^(1+I) == I*I^I), bool((-1)^(1+I) == (-1)^(1-I))))
+check(lambda: (bool((-1)^(1+I) < 0), bool((-1)^I > 0), bool(I^I < 1), bool(I^I == 0), bool(I^I == (-1)^(I/2))))
+check(lambda: (N(I^I), N((-1)^I, 100), N(I^(1/3+I)), N((-1)^(1/3+I)), (-1)^(1+I)))
+check(lambda: (bool((-8)^(1/3) == 1+I*sqrt(3)), bool((-8)^(1/3) == -2), bool((-4)^(1/4) == 1+I), bool((2*I)^(1/2) == 1+I)))
+check(lambda: (bool((-7+24*I)^(1/2) == 3+4*I), bool((-7-24*I)^(1/2) == 3-4*I), bool((-7-24*I)^(1/2) == -3+4*I)))
+check(lambda: (bool((-1)^(-5/3) == (-1)^(1/3)), bool(I^(-1/2) == (1-I)/sqrt(2)), bool((2+11*I)^(1/3) == 2+I)))
+
+# 6. Digamma: correctly rounded at every precision.
+check(lambda: (psi(3.00000000000000000000), parent(psi(3.00000000000000000000))))
+check(lambda: (psi(-0.500000000000000000000), psi(-1000000.50000000000000)))
+check(lambda: (psi(1.0000000000000000000e30), psi(1.0000000000000000000e-30), psi(-1.0000000000000000000e-30), psi(1.0000000000000000000e4000)))
+for p in (10, 24, 54, 113, 250):
+    R = RealField(p)
+    check(lambda: [psi(R(q)) for q in (1/3, -1/3, 5/2, -7/2, 1001/7, -99/13, 1/2^300, -1/2^300, 2^200/3, 22/15)])
+for rnd in ('RNDU', 'RNDD', 'RNDZ'):
+    R = RealField(80, rnd=rnd)
+    check(lambda: [psi(R(q)) for q in (5/3, -5/3, 1/2^300, -1/2^300, 2^500)])
+check(lambda: (psi(RealField(100)(0)), psi(RealField(100)(-3)), psi(RealField(100)(oo)), psi(RR(2^3000/3))))
+
+# 7. CC with a real field of fewer bits.
+for a in (RealField(20)(1/3), RealField(2)(1), RealField(52)(1/3), RealField(20)(oo), RealField(20)(0)):
+    check(lambda: (CC(2,3) + a, a + CC(2,3), CC(2,3) - a, a - CC(2,3), parent(CC(2,3) + a)))
+check(lambda: (CC(1/3,1/7) + RealField(20)(1/3), RealField(100)(1/3) + CC(2,3), CC(1/3,1/7) - RealField(52)(1/3)))
+
+# 8. Embedded quadratic fields meet in the left operand's field.
+X = polygen(QQ, 'X')
+S = NumberField(X^2-X-1, 't', embedding=1.6)
+T = NumberField(X^2-X-1, 't', embedding=-0.6)
+C = NumberField(X^2-X-1, 't', embedding=CC(-0.6))
+P, M = NumberField(X^2-5, 's', embedding=2.2), NumberField(X^2-5, 's', embedding=-2.2)
+F, G = NumberField(2*X^2+3*X-1, 'e', embedding=0.28), NumberField(4*X^2-68, 'f', embedding=-4.1)
+W, Z = NumberField(X^2+X+1, 'w', embedding=CC(-0.5,-0.8)), CyclotomicField(3)
+for A, B in ((S, T), (T, S), (S, C), (C, S), (P, M), (S, M), (M, S), (F, G), (G, F), (W, Z), (Z, W), (QuadraticField(5), S)):
+    a, b = A.gen(), B.gen()
+    check(lambda: (a + b, a - b, a*b, a/b, parent(a + b) is A, A(b), A.coerce(b), A.has_coerce_map_from(B), b in A))
+    check(lambda: (a == b, a == 1 - b, a == -b, a == A(b), A(b) == b))
+N3 = NumberField(X^2-X-1, 't')
+D, E = NumberField(X^3-2, 'd', embedding=1.2), NumberField(X^3-2, 'd', embedding=CC(-0.6,1.09))
+for A, B in ((S, N3), (N3, S), (D, E), (S, QuadraticField(2)), (S, Z)):
+    check(lambda: A.gen() + B.gen())
+    check(lambda: A.gen() == B.gen())

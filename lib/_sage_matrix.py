@@ -6160,7 +6160,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarse_op(o, lambda x, y: x + y)
         return _cc_sum(complex(self) + c, complex(self), c, "+")
 
     __radd__ = __add__
@@ -6170,7 +6170,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarse_op(o, lambda x, y: x - y)
         return _cc_sum(complex(self) - c, complex(self), c, "-")
 
     def __rsub__(self, o):
@@ -6178,7 +6178,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarse_op(o, lambda x, y: y - x)
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
     def n(self, prec=None, digits=None):
@@ -6230,6 +6230,12 @@ class ComplexNumber(complex):
         if isinstance(c, ComplexNumberMP) and isinstance(z, ComplexNumberMP) and z._C._prec == 53:
             return _cc_from_mp(z, allow_wide=True)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _coarse_op(self, o, op):
+        # (a real of fewer than 53 bits has no complex number of its own
+        # precision to reflect to: the sum is in ComplexField(its precision))
+        from _sage_real import RealNumberMP
+        return self._mp_op(o, op) if isinstance(o, RealNumberMP) else NotImplemented
 
     def _mp_route(self, c):
         return hasattr(c, "_pair") or hasattr(c, "_R") or not _cc_finite(complex(self), complex(c))

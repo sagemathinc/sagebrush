@@ -4264,6 +4264,86 @@ def _gamma(q, prec):
     return lg.exp() / prod
 
 
+def _digamma(x):
+    """psi(x) = Gamma'(x)/Gamma(x), correctly rounded in x's field.
+
+    EXAMPLES::
+
+        sage: psi(3.00000000000000000000), psi(RealField(100)(1/3))
+        (0.92278433509846713939, -3.1320337800208063229964190743)
+        sage: psi(-0.500000000000000000000), psi(1.0000000000000000000e4000)
+        (0.036489973978576520559, 9210.340371976182736)
+
+    Beside a zero of psi too, where Sage loses digits (-2.0047222977234132416e-21)::
+
+        sage: psi(1.46163214496836234126)  # sagebrush only
+        -2.0047211894825696525e-21
+    """
+    R = x._R
+    if x._special or not x._m or x._m < 0 and x.is_integer():
+        return R("nan")
+    if x._mag() < -(R._prec + 40):
+        # psi(x) = -1/x - euler_gamma + O(x), as in RealNumberMP.gamma: when
+        # 1/x is a power of 2 the value lies just below that boundary
+        a = abs(x._m)
+        if a & (a - 1) == 0:
+            return _nudge(R, -1 if x._m > 0 else 1, -(x._e + a.bit_length() - 1), -1)
+        return _ziv_eval(R, lambda F: -1 / F(x) - F.euler_constant())
+    if x._m > 0 and 4 * x._mag() > 2 * R._prec + 80:
+        # log x - 1/(2x) - 1/(12x^2), the rest below x^-4 (x may be too large
+        # to write out as a rational)
+        def far(F):
+            y = F(x)
+            if 4 * x._mag() < F._prec:
+                raise NotImplementedError("psi(%s) at this precision is not available in sagebrush yet" % x)
+            return y.log() - 1 / (2 * y) - 1 / (12 * y * y)
+        return _ziv_eval(R, far)
+    return _ziv_eval(R, lambda F: _digamma_at(F, x._q()))
+
+
+def _digamma_at(F, q):
+    """psi(q), q rational and no pole, to a few units in the last place of
+    F: q is shifted up by psi(q) = psi(q + n) - sum 1/(q + j), then log y -
+    1/(2y) - sum B_2k / (2k y^2k), whose error for y > 0 is below its first
+    omitted term (DLMF 5.11.ii); the reflection below 0."""
+    guard = 32
+    while True:
+        W = F._prec + guard
+        G = RealField(W)
+        t = 1 - q if q < 0 else q
+        n = max(0, W // 5 + 10 - math.floor(t))
+        y = G(t + n)
+        head = y.log()
+        s = G(0)
+        for j in range(n):
+            s = s + 1 / G(t + j)
+        v = head - 1 / (2 * y)
+        y2 = y * y
+        power, k = y2, 1
+        while True:
+            term = G(_bernoulli_list(64 * (k // 32 + 1))[2 * k]) / (2 * k * power)
+            v = v - term
+            if term._mag() < -W:
+                break
+            power, k = power * y2, k + 1
+        v = v - s
+        big = max(head._mag(), s._mag() if n else 0, 2)
+        if q < 0:
+            # psi(q) = psi(1 - q) - pi cot(pi q), by q's offset from an integer
+            f = q - round(q)
+            if abs(f) != _F(1, 2):
+                a = G.pi() * G(f)
+                c = G.pi() * a.cos() / a.sin()
+                big = max(big, c._mag())
+                v = v - c
+        # the absolute error is below 2^(big + lost - W): near a zero of psi
+        # the cancelled bits have to be made up
+        lost = n.bit_length() + 5
+        if v._m and big - v._mag() + lost <= guard:
+            return F(v)
+        guard *= 2
+
+
 _BERN = [_F(1)]
 
 
@@ -6010,6 +6090,8 @@ def N(x, prec=None, digits=None):
     if s is not None:
         if "F9:integrate4{" in s:
             return x.n(prec)
+        from _sage_expr import _settled
+        x = _settled(x, True)
         v = _certified_n(x, prec)
         if v is not None:
             return v

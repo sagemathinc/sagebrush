@@ -1226,8 +1226,8 @@ class AlgebraicNumber:
             (True, False)
         """
         from _sage_expr import Expression
-        if isinstance(o, Expression) and o._unit_power():
-            o = 1
+        if isinstance(o, Expression) and o._is_held():
+            o = o._held_value()
         o = self._coerce(o)
         if o is None:
             raise TypeError("cannot compare")
