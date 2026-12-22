@@ -2,11 +2,14 @@
 # error estimates and neval must be SciPy's exactly.  (Except for integrands
 # with sin and cos: Sagebrush's differ from glibc's in the last bit for a few
 # percent of arguments (NUMPY.md), so those are compared within a tolerance.)
+import sys
+sys.tracebacklimit = 0
 import math
 import warnings
 import numpy as np
 from scipy.integrate import quad, dblquad, tplquad, nquad, IntegrationWarning
 from _check import check
+from _quad_checks import run as quad_checks
 
 
 def show(label, f, a, b, trig=False, **kw):
@@ -72,3 +75,10 @@ print(nquad(lambda x, y: x * y, [[0, 1], [0, 2]]))
 print(nquad(lambda x, y, c: c * x + y, [lambda y, c: [0, y], [0, 1]], args=(2,)))
 print(nquad(lambda x, y: math.exp(-x * x - y * y), [[-np.inf, np.inf], [-np.inf, np.inf]], opts={"epsabs": 1e-10}))
 print(nquad(lambda x, y: x * y, [[0, 1], [0, 1]], full_output=True))
+
+quad_checks()
+# The weight itself uses scalar cos(200), which can differ by one ulp.
+try:
+    check("sin 400", quad(lambda x: x*x, 0, 1, weight="sin", wvar=400), 1e-15)
+except Exception as e:
+    print(type(e).__name__, str(e))

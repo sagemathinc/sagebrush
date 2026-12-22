@@ -4,7 +4,7 @@
 //   set NAME VALUE | get NAME (a value, or a NameError) | partial TEXT (no newline) | fail (an error)
 //   loop (runs until interrupted: KeyboardInterrupt) | stuck (never ends, an interrupt or not) | big (17 MB of output)
 //   slow MS (ends after MS milliseconds)
-import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from "./all.js";
+import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks, registerOctaveNames } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -177,6 +177,30 @@ window.prepareTabs = () => {
 
 window.run = async () => {
   const r = {};
+
+  {
+    const router = routeFallback(innerKernel(), maker());
+    const nb = notebook(router, "octave", ["kʹ2 = 1", "disp(1)"]);
+    await runCell(nb, 0);
+    const forgetError = await new Promise((resolve) => router.execute("", { mode: "octave", forget: ["oldʹ10"] },
+      { out() {}, done: (_, info) => resolve(info?.error) }));
+    await runCell(nb, 1);
+    r.octaveMissing = { state: stateOf(nb, 0), out: outOf(nb, 0), forgetError, sent: pages.at(-1).got.map(m => m.code) };
+  }
+
+  await registerOctaveNames();
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "octave", [
+      "kʹ2 = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(kʹ2)",
+    ]);
+    await runCell(nb, 0);
+    const page = pages.at(-1);
+    const run = page.got.find(m => m.op === "run");
+    r.octave = run?.code;
+    r.octaveScoped = run?.scoped;
+    await new Promise((done) => nb.kernel.execute("", { mode: "octave", forget: ["oldʹ10", "x"] }, { done }));
+    r.octaveForget = page.got.find(m => m.op === "forget" && m.names.length)?.names;
+  }
 
   // 1. separate notebooks: each interpreter's router its own fallback kernel, and so its own runtime
   {
