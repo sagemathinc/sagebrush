@@ -11,13 +11,6 @@ import { parseDeploys } from "../../deploys.ts";
 import { handleChanges } from "../../changes.ts";
 import { NOTES_FILE, between, landed, main, makeD1, notesOf, sync } from "./site-changes.mjs";
 import { NOTES_FILE as PREPARED, readNotes } from "../../../scripts/change-notes/prepare.mjs";
-||||||| e0cf19e053:web/test-deploys-db.mjs
-import { readFileSync } from "node:fs";
-import { handleDeploys } from "../../deploys-db.ts";
-import { parseDeploys } from "../../deploys.ts";
-import { handleChanges } from "../../changes.ts";
-import { between, landed, makeD1, notesOf, sync } from "./site-changes.mjs";
-import { readNotes } from "../../../scripts/change-notes/prepare.mjs";
 
 let checks = 0;
 const fails = [];
