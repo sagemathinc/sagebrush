@@ -152,7 +152,7 @@ export function bblStyle(texts: string[]): { style: LabelStyle; numbers: boolean
       if (numbers && !num(m[1] ?? "")) return undefined;
       nat = true; numbers ||= num(m[1] ?? "");
     }
-    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{([^{}]{0,1000})\}|PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\})/g)) if (num(m[1] ?? m[2])) return undefined;
+    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}|PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\})/g)) if (num(m[1] ?? m[2])) return undefined;
     if (/\\citestyle\s{0,20}\{/.test(t) || /\\bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{\s?[ns]\s?\}/.test(t)) return undefined;
     const cls = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t), co = cls?.[1] ?? "", c = cls?.[2] ?? "";
     if (num(co) || /^(?:acmart|achemso)$/.test(c) || (/^revtex4/.test(c) && !/\brmp\b/.test(co)) || (c === "elsarticle" && (!/\bauthoryear\b/.test(co) || /\bnonatbib\b/.test(co)))) return undefined;

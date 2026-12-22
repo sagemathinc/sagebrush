@@ -264,7 +264,7 @@ function sortNames(s: string, year = "", style?: LabelStyle): string {
   const one = (name: string, i: number, list: string[]) => {
     if (i && i === list.length - 1 && name === "others") return style?.last ? "zzzzz" : "et al";
     const { first, von, last, jr } = splitName(name);
-    return sortText([style?.von ? space(looseWords(last), style.von === "after" ? looseWords(von) : "") : space(looseWords(von), looseWords(last)), style?.first === "initials" ? initialsOf(first) : style?.first === "none" ? "" : looseWords(first), looseWords(jr)].join("  ").trim());
+    return sortText([style?.noVon ? looseWords(last) : space(looseWords(von), looseWords(last)), style?.first === "initials" ? initialsOf(first) : style?.first === "none" ? "" : looseWords(first), looseWords(jr)].join("  ").trim());
   };
   const list = names(s).map(one);
   if (style?.zz === "year" && list.length > 2) list[0] += "   zz" + sortText(year);
@@ -277,8 +277,8 @@ type Field = (name: string) => string;
 function sortAuthor(type: string, f: Field, style?: LabelStyle): string {
   // Manuals and proceedings use the organization ahead of the key (sort-organization).
   const orgOrKey = () => {
-    // (the author-year styles sorted by title don't use the organization)
-    const org = style?.tie === "title" ? "" : f("organization");
+    // (the author-year styles sorted by title, or without it in their labels, don't use the organization)
+    const org = style && (style.tie === "title" || style.org === "key") ? "" : f("organization");
     return org ? org.replace(/^The /, "") : f("key");
   };
   if (type === "proceedings") return f("editor") ? sortNames(f("editor"), f("year"), style) : sortText(orgOrKey());
@@ -396,8 +396,10 @@ function shortNames(s: string): string {
 
 // SPEC.md §3.2, crossref-*: when the parent is listed, the child links to it. Otherwise
 // the child formats its inherited fields in full. The caller selects parents and spells keys.
-function crossrefText(type: string, f: Field, cite: string): string {
+// (bare: an author-year style's, whose \cite prints the parent's authors itself)
+function crossrefText(type: string, f: Field, cite: string, bare: boolean): string {
   const italics = (value: string) => value ? `{\\em ${value}\\/}` : "";
+  if (bare && !(type.endsWith("book") && f("volume"))) return "In " + cite;
   if (type === "article") {
     const label = f("key") || italics(f("journal"));
     return prefixed("In ", label) + " " + cite;
@@ -405,14 +407,14 @@ function crossrefText(type: string, f: Field, cite: string): string {
   const book = type === "book" || type === "inbook";
   // An identical author/editor field falls back to the key or title (crossref-editor-author).
   const credited = f("editor") !== f("author") ? shortNames(f("editor")) : "";
-  const label = credited || f("key") || italics(f(book ? "series" : "booktitle"));
-  if (book && f("volume")) return tieShort("Volume", f("volume")) + " of " + label + " " + cite;
+  const label = bare ? "" : credited || f("key") || italics(f(book ? "series" : "booktitle"));
+  if (book && f("volume")) return tieShort("Volume", f("volume")) + " of " + (bare ? "" : label + " ") + cite;
   // Book cross-references keep "In" even when there is no label (crossref-etal).
   return (book || label ? "In " : "") + label + " " + cite;
 }
 
 // SPEC.md §§3.1, 3.4, all-types: assemble the fields in the order and blocks for each type.
-function formatEntry(type: string, f: Field, cite: string): string {
+function formatEntry(type: string, f: Field, cite: string, bare: boolean): string {
   const item = new Item();
   const author = displayNames(names(f("author")));
   const editors = editorCredit(f("editor"));
@@ -438,7 +440,7 @@ function formatEntry(type: string, f: Field, cite: string): string {
       item.startBlock(sentenceTitle());
       item.block();
       if (cite) {
-        item.add(crossrefText(type, f, cite));
+        item.add(crossrefText(type, f, cite, bare));
         item.add(pages(f("pages")));
       } else {
         item.add(em(f("journal")));
@@ -455,7 +457,7 @@ function formatEntry(type: string, f: Field, cite: string): string {
       if (!cite) item.add(vol);
       if (type === "inbook") item.add(chapterAndPages(f));
       item.block();
-      if (cite) item.add(crossrefText(type, f, cite));
+      if (cite) item.add(crossrefText(type, f, cite, bare));
       else {
         item.add(numberAndSeries(f, item.startsSentence));
         item.sentence();
@@ -477,7 +479,7 @@ function formatEntry(type: string, f: Field, cite: string): string {
     case "inproceedings":
       item.startBlock(sentenceTitle());
       item.block();
-      if (cite) item.add(crossrefText(type, f, cite));
+      if (cite) item.add(crossrefText(type, f, cite, bare));
       else {
         if (f("booktitle")) item.add("In " + comma(editors, em(f("booktitle"))));
         item.add(vol);
@@ -561,34 +563,38 @@ function formatEntry(type: string, f: Field, cite: string): string {
 
 /** An author-year style. The list: as cited (`sort` false), or by authors, year and then `tie` (the citation key, the title,
  * or as cited). Its labels: "&" for "and" (`amp`), the short form with initials (`initials`). How authors sort: `first`
- * names in full, by initials or not at all; "van der" before the surname, after it or not at all (`von`); "others" after
+ * names in full, by initials or not at all; "van der" before the surname or not at all (`noVon`); "others" after
  * every name (`last`); three authors or more by the first, then the year ("year") or as "others" ("only") (`zz`). A manual's or proceedings'
- * organization, for want of names, in the label: its first three letters, whole, or the citation key's instead (`org`). */
-export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; von: false | "after" | "drop"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key" };
+ * organization, for want of names, in the label: its first three letters, whole, or the citation key's instead (`org`), a @misc's too (`misc`).
+ * A key for want of names takes the year's place in the label, unless `keyYear`; `noLong`: no long author list, for \citet*;
+ * `comma`: apalike's labels, "Gray, 1990", which natbib can't read without a year: then it cites every other entry by number. */
+export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true };
 
 // The styles whose labels natbib reads as authors and a year, each in the order TeX Live's bibtex gives with it (random
 // entries, compared style by style; chicago's and mnras's nearly). "&" where the style writes one.
-const cites: LabelStyle = { sort: false, tie: "cite", amp: false, initials: false, zz: false, von: false, last: true, first: "full", org: "short" };
+const cites: LabelStyle = { sort: false, tie: "cite", amp: false, initials: false, zz: false, last: true, first: "full", org: "short" };
 const titles: LabelStyle = { ...cites, org: "key", sort: true, tie: "title", first: "initials" };
 const keys: LabelStyle = { ...cites, sort: true, tie: "key", zz: "year" };
+const apalike: LabelStyle = { ...titles, last: false, keyYear: true, noLong: true, comma: true };
 const STYLES: [RegExp, LabelStyle][] = [
-  [/^(?:unsrtnat|unsrtnm|IEEEtranM?N)$/, cites],
+  [/^(?:unsrtnat|unsrtnm)$/, cites],
+  [/^IEEEtranM?N$/, { ...cites, misc: true }],
   [/^apsrev(?:M|4-[12])?$/, { ...cites, org: "key" }],
   [/^(?:(?:upm)?plainnat|plainnm|gammas)$/, keys],
   [/^abbrvnat$/, { ...keys, first: "initials" }],
   [/^agu(?:full)?(?:04)?$/, { ...keys, first: "initials", org: "key" }],
-  [/^apalike(?:-letters)?$/, { ...titles, last: false }],
-  [/^chicagoa?$/, { ...titles, last: false, org: "full" }],
-  [/^(?:apalike2|apalike-ejor)$/, { ...titles, last: false, amp: true }],
-  [/^authordate[1-4]$/, { ...titles, zz: "only", first: "full", amp: true }],
+  [/^apalike(?:-letters)?$/, apalike],
+  [/^chicagoa?$/, { ...titles, last: false, org: "full", keyYear: true }],
+  [/^(?:apalike2|apalike-ejor)$/, { ...apalike, amp: true }],
+  [/^authordate[1-4]$/, { ...titles, zz: "only", first: "full", amp: true, keyYear: true, noLong: true }],
   [/^oega$/, { ...titles, first: "full" }],
   [/^(?:agecon|apecon|cjs-rcs-en|ecca|ier|itaxpf|jae|jss2|regstud|tandfx)$/, titles],
   [/^(?:perception|worlddev)$/, { ...titles, amp: true }],
-  [/^(?:apsrmp(?:M|4-[12])?|cas-model2-names|elsarticle-harv|erae|newcastle)$/, { ...titles, von: "after" }],
-  [/^mnras$/, { ...titles, zz: "only", first: "none", amp: true }],
+  [/^(?:apsrmp(?:M|4-[12])?|cas-model2-names|elsarticle-harv|erae|newcastle)$/, { ...titles, noVon: true }],
+  [/^mnras$/, { ...titles, zz: "only", first: "none", amp: true, keyYear: true }],
   // (the journals' own, aa and apj not in TeX Live: as their journals print citations, "Castor & Klein 1975")
-  [/^(?:aasjournal|aa|apj)$/, { ...titles, tie: "cite", amp: true }],
-  [/^aasjournalv7$/, { ...titles, tie: "cite", amp: true, initials: true }],
+  [/^(?:aasjournal|aa|apj)$/, { ...titles, tie: "cite", amp: true, keyYear: true }],
+  [/^aasjournalv7$/, { ...titles, tie: "cite", amp: true, keyYear: true, initials: true }],
 ];
 export const labelStyle = (name: string): LabelStyle | undefined => STYLES.find(([re]) => re.test(name))?.[1];
 
@@ -619,15 +625,16 @@ function prefix(s: string, n: number): string {
 }
 
 // A label's authors, the short form and the long (empty where it says no more), and its year: the authors, a book's or
-// proceedings' editors for want of them; else the entry's key, which takes the year out of the label; else the first
+// proceedings' editors for want of them; else the entry's key, which in most styles takes the year out of the label; else the first
 // three letters of a manual's or proceedings' organization, or of the citation key. As plainnat writes them.
 function labelParts(type: string, f: Field, key: string, style: LabelStyle): { short: string; long: string; year: string } {
   const author = names(f("author")), editor = names(f("editor"));
   const people = type === "proceedings" ? editor : author.length || !(type === "book" || type === "inbook") ? author : editor;
   if (!people.length) {
-    if (f("key")) return { short: f("key"), long: "", year: "" };
-    const org = style.org !== "key" && (type === "manual" || type === "proceedings") ? f("organization").replace(/^The /, "") : "";
-    return { short: org && style.org === "full" ? org : prefix(org || key, 3), long: "", year: f("year") };
+    const orged = style.org !== "key" && (type === "manual" || type === "proceedings" || (style.misc && type === "misc"));
+    if (f("key") && !(orged && style.org === "full" && f("organization"))) return { short: f("key"), long: "", year: style.keyYear ? f("year") : "" };
+    const org = orged ? f("organization") : "";
+    return { short: org && style.org === "full" ? org : prefix(org.replace(/^The /, "") || key, 3), long: "", year: f("year") };
   }
   const and = style.amp ? "\\&" : "and";
   const name = (s: string, full = false) => {
@@ -636,7 +643,7 @@ function labelParts(type: string, f: Field, key: string, style: LabelStyle): { s
   };
   const others = people.at(-1) === "others" && people.length > 1, n = people.length;
   const short = name(people[0], style.initials) + (n === 1 ? "" : n > 2 || others ? " et~al." : ` ${and} ${name(people[1], style.initials)}`);
-  const long = n < 3 ? "" : people.map((x, i) => (i === 0 ? "" : i < n - 1 ? ", " : others ? ", " : `, ${and} `) + (i === n - 1 && others ? "et~al." : name(x))).join("");
+  const long = n < 3 || style.noLong ? "" : people.map((x, i) => (i === 0 ? "" : i < n - 1 ? ", " : others ? ", " : `, ${and} `) + (i === n - 1 && others ? "et~al." : name(x))).join("");
   return { short, long, year: f("year") };
 }
 
@@ -686,9 +693,9 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
       const n = letters.get(i);
       const letter = n !== undefined ? `{\\natexlab{${n < 26 ? String.fromCharCode(97 + n) : "z" + (n - 24)}}}` : "";
       if (letter && !numbers) of = (name) => name === "year" ? f("year") + letter : f(name);
-      label = `[${/[\[\]]/.test(l.short + l.long + l.year) ? `{${l.short}(${l.year}${letter})${l.long}}` : `${l.short}(${l.year}${letter})${l.long}`}]`;
+      label = `[${/[\[\]]/.test(l.short + l.long + l.year) ? `{${l.short}(${l.year}${letter})${l.long}}` : style?.comma && !l.year && !numbers ? l.short : `${l.short}(${l.year}${letter})${l.long}`}]`;
     }
-    bbl.push(`\\bibitem${label}{${key}}\n${formatEntry(type, of, cite)}\n\n`);
+    bbl.push(`\\bibitem${label}{${key}}\n${formatEntry(type, of, cite, !!style && !numbers)}\n\n`);
   });
   bbl.push("\\end{thebibliography}\n");
   return bbl.join("");
