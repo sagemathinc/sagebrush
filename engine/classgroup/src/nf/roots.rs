@@ -98,13 +98,27 @@ fn shift(f: &[BigInt], c: &BigInt) -> Vec<BigInt> {
 
 /// Starting values: Aberth in f64 on f translated to the centroid of its
 /// roots (an integer c), then back; a circle around c if f64 fails.
+/// Coefficients past the doubles are scaled first: with x = c + 2^k y the
+/// roots y are at most about 2 in size.  (A unit circle for roots near
+/// 2^1024 cost Aberth a step for every bit, so its budget ran out and the
+/// precision doubled: half a minute for x^3 - 2^3073.)  Only starting
+/// values: certify proves the roots, wherever the iteration began.
 fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
     let n = f.len() - 1;
     let lc = &f[n];
     let c = (-&f[n - 1]) / (lc * BigInt::from(n as u64)); // (rounded toward 0: any integer will do)
     let g = shift(f, &c);
     let gl = g[n].to_f64().unwrap_or(1.0);
-    let fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap_or(f64::NAN) / gl).collect();
+    let mut fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap_or(f64::NAN) / gl).collect();
+    let mut k2 = 0usize;
+    if fc.iter().any(|x| !x.is_finite()) {
+        // |g_i / g_n| < 2^(bits(g_i) - bits(g_n) + 1) <= 2^(k (n - i))
+        let ln = g[n].bits();
+        k2 = (0..n).map(|i| (g[i].bits() + 1).saturating_sub(ln).div_ceil((n - i) as u64)).max().unwrap_or(0) as usize;
+        let scaled = |i: usize| (k2 as u64).checked_mul((n - i) as u64).and_then(|e| e.checked_add(ln)).and_then(|e| u32::try_from(e).ok());
+        let lead = crate::real::to_f64(&g[n], ln as u32);
+        fc = (0..=n).map(|i| scaled(i).map_or(f64::NAN, |e| crate::real::to_f64(&g[i], e) / lead)).collect();
+    }
     let cf = c.clone() << p;
     let z = if fc.iter().all(|x| x.is_finite()) { super::embed::aberth(&fc) } else { vec![] };
     if z.len() == n && z.iter().all(|r| r.0.is_finite() && r.1.is_finite()) {
@@ -113,12 +127,12 @@ fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
         // seeded on the axis would never leave it)
         return z.iter().enumerate().map(|(k, &(re, im))| {
             let kick = 1e-7 * (1.0 + re.abs() + im.abs()) * (k as f64 + 1.0);
-            (fixed(re, p) + &cf, fixed(im + kick, p))
+            ((fixed(re, p) << k2) + &cf, fixed(im + kick, p) << k2)
         }).collect();
     }
     (0..n).map(|k| {
         let t = 2.0 * std::f64::consts::PI * (k as f64 + 0.25) / n as f64;
-        (fixed(t.cos(), p) + &cf, fixed(t.sin(), p))
+        ((fixed(t.cos(), p) << k2) + &cf, fixed(t.sin(), p) << k2)
     }).collect()
 }
 
