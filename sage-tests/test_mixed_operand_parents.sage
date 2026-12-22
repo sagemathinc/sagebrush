@@ -49,3 +49,20 @@ for g in (GF(7)(3), Zmod(6)(4), GF(9, 'c').gen()):
         show("M*g %s" % M.base_ring(), lambda: M*g)
         show("M+g %s" % M.base_ring(), lambda: M + g)
         show("g-M %s" % M.base_ring(), lambda: g - M)
+
+# a fraction times a vector is a vector (its entries were read as coefficients),
+# and GF(5)(x) takes no scalar of another characteristic
+for f in (1/GF(5)['x'].gen(), 1/ZZ['x'].gen(), 1/QQ['x'].gen(), 1/K['x'].gen()):
+    for v in (vector(GF(5), [1, 7]), vector(QQ, [1, 2]), vector(ZZ, [1, 2]), vector(GF(7), [1, 2]), vector(Zmod(6), [1, 2]), vector(K, [1, a])):
+        for n, op in (("f*v", lambda: f*v), ("v*f", lambda: v*f), ("v/f", lambda: v/f), ("f/v", lambda: f/v), ("f+v", lambda: f + v), ("v-f", lambda: v - f)):
+            try:
+                print(n, f, v, "=>", op())
+            except TypeError:
+                print(n, f, v, "=> TypeError")
+f = 1/GF(5)['x'].gen()
+for c in (2, 1/7, GF(5)(2), GF(7)(2), GF(3)(2), GF(25, 'd')(2), Zmod(6)(2), Zmod(10)(2), QQbar(2), RR(2), RDF(2), float(2), SR(2), Qp(5)(2), a):
+    for n, op in (("f*c", lambda: f*c), ("c+f", lambda: c + f), ("f/c", lambda: f/c), ("f==c", lambda: f == c)):
+        try:
+            print(n, type(c).__name__ if type(c) is float else c.parent(), "=>", op())
+        except TypeError:
+            print(n, type(c).__name__ if type(c) is float else c.parent(), "=> TypeError")
