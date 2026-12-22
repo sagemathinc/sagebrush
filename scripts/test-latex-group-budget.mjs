@@ -72,9 +72,19 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (agent 70,904 / 24,149 B: 2026-11-27: durable local grant cleanup and superseded reconnect ownership; CI eb19a26c
 //  70840/24085 +64 (#2346); was 68,867 / 23,606)
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
+// (agent 71,996 / 24,544 B: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527
+//  on train auto-1216-0909, + 64; was 71,819 / 24,544)
+// (tools 18,359 / 7,685 B: Dec 10 2026, latex_check's message for an undefined control sequence in math (#5907): 18,295 /
+//  7,621 measured + 64; was 18,228 / 7,640)
 // (bib 13,959 / 5,662 B: Dec 13 2026, an @string's boundary spaces kept across # (#5733): 13,895 / 5,598 measured + 64;
 //  was 13,818 / 5,601)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71819, 24544], TOOLS: [18228, 7640], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], PYTHONTEX: [5120, 2304], BIB: [13959, 5662], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+// (tools 18,365 / 7,690 B: Dec 15 2026, #5907 merged with master after #5734: 18,301 / 7,626 measured + 64; was
+//  18,359 / 7,685)
+// (bib 14,158 / 5,765 B: Dec 15 2026, #5734 merged with master after #5733: 14,094 / 5,701 measured + 64; was 13,959 / 5,662)
+// (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
+//  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
+// (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [25465, 10343], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [14572, 6102], FIGURES: [56790, 21494], GEOMETRY: [4562, 2019], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
@@ -134,13 +144,13 @@ try {
   };
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
-  // (each chunk measured from its own file: all fourteen at distinct sizes, each row's name and raw its own)
-  const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 1000 + 111 * i]));
+  // (each chunk measured from its own file: all seventeen at distinct sizes, each row's name and raw its own)
+  const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 400 + 53 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });
   for (const [k, n] of Object.entries(sizes)) writeFileSync(join(allWeb, LATEX_LAZY[k]), zeros(n));
   const rows = latexLazy(files(allWeb));
-  check(rows.length === 14 && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), "each lazy chunk is measured from its own file (fourteen at distinct sizes)", rows.map((r) => [r.key, r.name, r.raw]));
+  check(rows.length === 17 && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), "each lazy chunk is measured from its own file (seventeen at distinct sizes)", rows.map((r) => [r.key, r.name, r.raw]));
   // (over its gzip cap with raw well within its own: random bytes just past the gzip cap)
   const tGz = lazyTree("tools-gzip", randomBytes(LATEX_LAZY_CAPS.TOOLS.gzip + 64));
   check(!tGz.ok && tGz.gzip > LATEX_LAZY_CAPS.TOOLS.gzip && tGz.raw < LATEX_LAZY_CAPS.TOOLS.raw, "a lazy chunk over its gzip cap (raw within its own) fails", { raw: tGz.raw, gzip: tGz.gzip });
@@ -177,7 +187,7 @@ else if (mode.ok) {
     const ours = [...g.js, ...Object.values(LATEX_LAZY)].map((n) => n.slice("dist/".length));
     const bad = ours.filter((f) => !existsSync(join(site, f)) || !readFileSync(join(site, f)).equals(readFileSync(join(web, "dist", f))));
     const stale = readdirSync(site).filter((f) => f.startsWith("sagebrush-latex") && !existsSync(join(web, "dist", f)));
-    check(ours.length === g.js.length + 14 && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
+    check(ours.length === g.js.length + 17 && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
   }
   // (the app ships every one of them too: app/build-frontend.mjs copies web/dist's files by name (FILES), and one left
   //  off it is missing from the native app only)

@@ -5,7 +5,7 @@
 // See design/size-gate.md. No stored budgets, markers, ledgers or epochs.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as ownLatexRecipe from "./latex-group.mjs";
@@ -191,7 +191,7 @@ export function measureFiles(files, rootDir, values, extra = {}, expected = EXPE
 // The bundles of a build, as size-budget.mjs's measure() names them: the
 // engine's files by group (the hash in the name dropped; the zone data as one),
 // the CLI bundle and its generated library and packages. All rows are bytes.
-// The examples gallery's bundles (plan-examples-gallery §5, daybreak2's ruling): the corpus (every file under
+// The examples gallery's bundles (plan-examples-gallery §5, the hardening review's ruling): the corpus (every file under
 // examples/), what the site serves of it (every file web/build.ts writes under web/site/public/examples: the pages, the
 // LaTeX previews, files.json, the ZIPs, the catalog) and the catalog on its own. Read after the build, never built
 // here. An absent tree has no bundle; added bundles use a zero base.
@@ -242,6 +242,11 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
     (files[key] ??= []).push(existsSync(file) ? file : f.size);
   }
   for (const f of ["pyjs.cjs", "lib.gen.js", "packages.gen.js"]) files[`cli/${f}`] = [join(rootDir, "build", "cli", f)];
+  // (the CLI's LaTeX command module, and the notebook page's sidecar (#18145: the LaTeX editor's modules and the examples
+  //  gallery's files, scripts/cli-sidecar.mjs), both beside the bundle in the npm package; each its own row)
+  if (existsSync(join(rootDir, "build", "cli", "sagebrush-latex.cjs"))) files["cli/sagebrush-latex.cjs"] = [join(rootDir, "build", "cli", "sagebrush-latex.cjs")];
+  const side = join(rootDir, "build", "cli", "page-sidecar.bin");
+  if (existsSync(side)) files["cli/page-sidecar.bin"] = [side];
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
@@ -255,9 +260,23 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
 // Each build is measured with its own tree's group definition (loadLatexRecipe: that tree's scripts/latex-group.mjs),
 // because which chunks are lazy is the build's own: a chunk a change removes or renames would otherwise count in the
 // base's eager group and hide the change's real growth.
+// A tree whose commit tracks scripts/latex-group.mjs but whose checkout lacks it fails closed rather than falling back to
+// this script's own list (#15685); only a tree with no such file in its commit (before #14607, or not a checkout) does.
+// The commit's tree entry decides, not the blob: a blobless or sparse checkout can lack the file's content while its
+// commit still tracks it. A failed lookup in a checkout fails closed.
+export function tracksLatexRecipe(rootDir) {
+  const top = spawnSync("git", ["-C", rootDir, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(rootDir)) return false;
+  const entry = spawnSync("git", ["-C", rootDir, "ls-tree", "HEAD", "--", "scripts/latex-group.mjs"], { encoding: "utf8" });
+  if (entry.status !== 0) throw new Error(rootDir + ": can't read its commit's tree to tell whether it tracks scripts/latex-group.mjs: " + (entry.stderr || "").trim());
+  return entry.stdout.trim() !== "";
+}
 export async function loadLatexRecipe(rootDir) {
   const f = join(rootDir, "scripts", "latex-group.mjs");
-  if (!existsSync(f)) return ownLatexRecipe;
+  if (!existsSync(f)) {
+    if (tracksLatexRecipe(rootDir)) throw new Error(f + " is in this tree's commit but not in its checkout: no LaTeX group definition to measure this build with");
+    return ownLatexRecipe;
+  }
   const r = await import(pathToFileURL(f).href);
   if (typeof r.latexGroup !== "function" || !r.LATEX_LAZY || typeof r.LATEX_LAZY !== "object") throw new Error(f + ": no latexGroup and LATEX_LAZY to measure this build's LaTeX group with");
   return r;
@@ -291,8 +310,12 @@ function observed(cmd) {
   const r = spawnSync(cmd, ["--version"], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim().replace(/^v/, "") : null;
 }
+// The measurement recipe: this script and the LaTeX group definition beside it, which it imports (#15685). A change to
+// either is a different recipe, so a record made under the old one is refused.
+export const recipeSha256 = (self, latex) => sha256(Buffer.concat([Buffer.from(self), Buffer.from("\0scripts/latex-group.mjs\0"), Buffer.from(latex)]));
+const ownRecipeSha256 = () => recipeSha256(readFileSync(SELF), readFileSync(join(dirname(SELF), "latex-group.mjs")));
 export function currentKey() {
-  return { bun: observed("bun"), node: process.version.replace(/^v/, ""), measure_sha256: sha256(readFileSync(SELF)) };
+  return { bun: observed("bun"), node: process.version.replace(/^v/, ""), measure_sha256: ownRecipeSha256() };
 }
 const sameKey = (a, b) => !!a && !!b && a.bun === b.bun && a.node === b.node && a.measure_sha256 === b.measure_sha256;
 export { sameKey };
@@ -323,7 +346,7 @@ export function recordProblems(rec, commit) {
 // ---------------------------------------------------------------------------
 // Stateless per-change backstop. The larger allowance avoids percentage noise
 // on small files and scales with large bundles; exact boundaries pass.
-export const TOOLCHAIN = { bun: "1.4.4", node: "24.21.0" };
+export const TOOLCHAIN = { bun: "1.4.4", node: "24.22.3" };
 export const ABSOLUTE_ALLOWANCE = 50_000; // decimal KB, not KiB
 export const growthLimit = (base) => Math.max(Math.floor(base / 50), ABSOLUTE_ALLOWANCE);
 // The examples gallery's content, fetched only when someone opens the gallery (web/examples/open.ts; never in the
@@ -349,6 +372,12 @@ export function evaluate({ mode = "transition", merge, base, side }) {
   const M = merge?.record, N = base?.record, S = side?.record;
   if (mode !== "absolute") problems.push(...recordProblems(N, base?.commit).map((p) => "base: " + p));
   if (side) problems.push(...recordProblems(S, side.commit).map((p) => "master side: " + p));
+  // The LaTeX group's two rows come as a pair in every record the gate reads, whatever the mode (#15685).
+  for (const [who, R] of [["merge", M], ["base", mode !== "absolute" ? N : null], ["master side", S]]) {
+    if (!R) continue;
+    const has = LATEX_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
+    if (has.length && has.length !== LATEX_BUNDLES.length) problems.push(who + ": the LaTeX group is measured incompletely (" + has.join(", ") + " without " + LATEX_BUNDLES.filter((b) => !has.includes(b)).join(", ") + ")");
+  }
   if (problems.length) return { ok: false, problems, notes, rows };
   if (M.key.bun !== TOOLCHAIN.bun || M.key.node !== TOOLCHAIN.node)
     problems.push("measurement must use pinned bun " + TOOLCHAIN.bun + " and node " + TOOLCHAIN.node);
@@ -360,6 +389,10 @@ export function evaluate({ mode = "transition", merge, base, side }) {
     for (const bundle of M.bundles.filter((s) => s !== "registry/packages")) rows.push({ bundle, merge: M.sizes[bundle] });
     notes.push("No base for this event: sizes reported without a growth comparison.");
   } else {
+    // A merge that stops measuring a group its base measured fails closed (#15685): a vanished row most likely means the
+    // build or its measurement broke, not that the editor went.
+    for (const b of LATEX_BUNDLES) if (Object.hasOwn(N.sizes, b) && !Object.hasOwn(M.sizes, b))
+      problems.push(b + ": measured on the base but not on the merge (the LaTeX group is no longer measured: fix the build or the measurement; removing the editor also removes the row from LATEX_BUNDLES)");
     // Old records can contain a package count; it is not a byte measurement.
     const names = [...new Set([...N.bundles, ...M.bundles])].filter((s) => s !== "registry/packages").sort();
     for (const bundle of names) {
@@ -382,7 +415,7 @@ export function evaluate({ mode = "transition", merge, base, side }) {
 }
 
 export const GATE_INPUTS = [
-  /^scripts\/size-measure\.mjs$/, /^scripts\/size-budget\.mjs$/, /^size-budget\.json$/,
+  /^scripts\/size-measure\.mjs$/, /^scripts\/latex-group\.mjs$/, /^scripts\/size-budget\.mjs$/, /^size-budget\.json$/,
   /^\.github\/workflows\//, /^package\.json$/, /^pnpm-lock\.yaml$/, /^\.nvmrc$/,
   /^heap-budget\.json$/, /^scripts\/heap-budget\.mjs$/, /^core-api-surface\.json$/,
   /^scripts\/core-api-surface\.mjs$/, /^scripts\/ci-paths\.mjs$/,
@@ -481,7 +514,7 @@ export function producerProblems(rec, commit, tree, job, env = process.env) {
 
 async function gate() {
   const t = testedTransition(), lines = ["## Per-change size comparison", "",
-    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes. Equality passes. New bundles are reported, not gated.", ""];
+    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes; the LaTeX editor's group (" + LATEX_BUNDLES.join(", ") + ") fails above 1% of its base, and fails when the merge no longer measures it. Equality passes. New bundles are reported, not gated.", ""];
   let result;
   try {
     if (process.argv.includes("--docs-only")) {
@@ -497,7 +530,7 @@ async function gate() {
       const p = producerProblems(M, t.merge, git("rev-parse", t.merge + "^{tree}"), "checks");
       if (N) p.push(...producerProblems(N, t.base, git("rev-parse", t.base + "^{tree}"), "size-base"));
       if (S) p.push(...producerProblems(S, t.side, git("rev-parse", t.side + "^{tree}"), "size-base"));
-      if (M.key?.measure_sha256 !== sha256(readFileSync(SELF))) p.push("record measurement recipe is not this run's script");
+      if (M.key?.measure_sha256 !== ownRecipeSha256()) p.push("record measurement recipe is not this run's script and LaTeX group definition");
       if (p.length) throw new Error(p.join("; "));
       result = evaluate({ mode: t.mode, merge: { record: M }, base: N && { commit: t.base, record: N }, side: S && { commit: t.side, record: S } });
     }

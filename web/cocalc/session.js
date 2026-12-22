@@ -156,6 +156,11 @@ export async function openSession(o) {
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
   let cur = null; // {token, exp_ms, sid, project, account, host, path, caps}
+  // (the host the last adopt that stored reported: when storing threw (a quota error) after `cur` had changed, the
+  //  next adopt that stores reports the move, and its caller reconnects and emits placementChanged; a move there and
+  //  back before then is none: a Codex review of #10113 (a store waits for that event before a read confirms a recovery
+  //  copy))
+  let reported = null, hasReported = false;
   // (exchanged: the answer is an exchange's (the first, or a re-auth's), a new session whose caps are its own)
   const adopt = (r, first, exchanged = first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
@@ -168,9 +173,10 @@ export async function openSession(o) {
       caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : exchanged ? undefined : cur?.caps,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
-    const hostMoved = cur && next.host?.id !== cur.host?.id;
+    const hostMoved = !!cur && next.host?.id !== (hasReported ? reported : cur.host?.id);
     cur = next;
     o.storage.setItem(STORE_KEY, JSON.stringify(cur));
+    reported = cur.host?.id; hasReported = true;
     return hostMoved;
   };
 

@@ -66,7 +66,7 @@ export type Applied =
 // (`workBytes`: the work the preview did, in the work budget's bytes (the edit's size, the records its changes
 // passed over, 64 a visit of the walk): for a host to charge its own admission, refused or not: LIMIT-74B-1)
 // (`previewThrottled`: preview's own meter was past, and nothing was checked: a refusal of the preview, never a
-// prediction of apply's answer: astra's CORR-722-1)
+// prediction of apply's answer: the correctness review's CORR-722-1)
 export type Previewed = (Applied & { ok: true; boardBytes: number; editBytes: number; workBytes: number }) | (Applied & { ok: false; editBytes?: number; workBytes: number; previewThrottled?: true });
 /** How the board's pictures travel: "inline" (in the board, as data: URLs: the default, as before) or
  * "by-reference" (sent apart, by `imagePut`: an edit giving a picture any source but an https: address is
@@ -78,7 +78,7 @@ export interface EditOptions {
    * Pictures: Authorization).  Asked at preview and at apply alike.  Without it no new picture is taken. */
   pictureAllowed?: (name: string) => boolean;
   /** One budget for every preview of every board the host has (sharedPreviewBudget): previews across many
-   * boards and channels bounded together (daybreak2's LIMIT-722-1).  Without it, each board's previews have
+   * boards and channels bounded together (the hardening review's LIMIT-722-1).  Without it, each board's previews have
    * a budget of their own, the same as its edits'. */
   previewBudget?: PreviewBudget;
 }
@@ -101,7 +101,7 @@ const enc = new TextEncoder();
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (v: unknown): v is { [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 // (a record's key, and an item's place, as JSON: no two (type, page, id) the same, whatever the ids
-// hold, NUL and quotes included (astra's CORR-64C-1))
+// hold, NUL and quotes included (the correctness review's CORR-64C-1))
 const keyOf = (k: Key) => JSON.stringify([k.type, k.page, k.id]);
 const at = (page: string, id: string) => JSON.stringify([page, id]);
 const itemKey = (page: string, id: string) => keyOf({ type: "item", page, id });
@@ -238,13 +238,13 @@ const goodName = (f: string) => f.length > 0 && f.length <= EDIT_LIMITS.fieldNam
 function keyProblem(k: unknown): string | null {
   if (!isObj(k) || !TYPES.has(k.type as string) || typeof k.page !== "string" || typeof k.id !== "string") return "a change's key is {type, page, id}";
   // (an edge's id is the JSON of its two ends and its ordinal (history.ts toRecords): room for both ends
-  // escaped at worst, 6 characters each (\u0000), and the ordinal (astra's CORR-40A-1))
+  // escaped at worst, 6 characters each (\u0000), and the ordinal (the correctness review's CORR-40A-1))
   const idMax = k.type === "edge" ? 2 * (6 * EDIT_LIMITS.keyChars + 2) + 48 : EDIT_LIMITS.keyChars;
   if (k.page.length > EDIT_LIMITS.keyChars || k.id.length > idMax) return `a key's page and id are at most ${EDIT_LIMITS.keyChars} characters (an edge's id ${idMax})`;
   if (k.type === "doc" && (k.page !== "" || k.id !== "")) return "the doc record's key is {type: \"doc\", page: \"\", id: \"\"}";
   if (k.type === "page" && k.id !== "") return "a page record's id is \"\"";
   if (k.type === "page" && k.page === "") return "a page record's page isn't \"\"";
-  // (an item's or edge's id is never "": that is the top's, a parent of none (astra's CORR-64C-2))
+  // (an item's or edge's id is never "": that is the top's, a parent of none (the correctness review's CORR-64C-2))
   if ((k.type === "item" || k.type === "edge") && k.id === "") return `an ${k.type}'s id isn't ""`;
   return null;
 }
@@ -331,7 +331,7 @@ export interface EditState {
   apply(message: unknown, now?: number): Applied;
   /** The same as apply, changing nothing of the board's: not the records, apply's rate and work budgets, the ids
    * answered or lastWalk.  Its own work is metered by budgets of its own, the same as apply's, so previews
-   * alone are bounded too (daybreak2's LIMIT-74B-1).  apply with the same message, state and clock decides the
+   * alone are bounded too (the hardening review's LIMIT-74B-1).  apply with the same message, state and clock decides the
    * same; between the two, other edits and remote changes can make apply decide otherwise, so a host still
    * applies (and may be refused) at commit. */
   preview(message: unknown, now?: number): Previewed;
@@ -431,14 +431,14 @@ export function editState(postedText: string, options: EditOptions = {}): EditSt
     if (now > b.clock) b.clock = now;
   }
   // (preview's own meter, charged by previews alone: whether a preview is computed at all, never what it
-  // predicts (astra's CORR-722-1); twice apply's, so one preview an edit, and its retries, never meet it)
+  // predicts (the correctness review's CORR-722-1); twice apply's, so one preview an edit, and its retries, never meet it)
   const previewBucket = options.previewBudget ?? sharedPreviewBudget({ editBurst: 2 * EDIT_LIMITS.editBurst, editsPerSecond: 2 * EDIT_LIMITS.editsPerSecond, workBurst: 2 * EDIT_LIMITS.workBurst, workPerSecond: 2 * EDIT_LIMITS.workPerSecond });
   let charged = 0;
   const byReference = options.pictures === "by-reference";
 
   // (apply and preview are this one function: `commit` false runs every step on a copy of apply's budgets as
   // they are, and keeps nothing (the records, the budgets, the ids answered, lastWalk), so the two decide
-  // alike at the same clock: lite2's A2B-GATE-1, astra's CORR-722-1.  A preview also passes preview's own
+  // alike at the same clock: finding A2B-GATE-1, the correctness review's CORR-722-1.  A preview also passes preview's own
   // meter first; past it, it is refused unworked, `previewThrottled`, which says nothing of apply)
   function run(m: unknown, now: number, commit: boolean): Applied & { boardBytes?: number; previewThrottled?: true } {
     const B = commit ? bucket : { ...bucket };
@@ -470,7 +470,7 @@ export function editState(postedText: string, options: EditOptions = {}): EditSt
     if (B.edits < 1) return later("too many edits at once", ((1 - B.edits) / B.limits.editsPerSecond) * 1000);
     // (each change is a pass over its record as it is then, which is at most its size before the edit
     // plus the bytes of this edit's changes to it: charged so, an upper bound, before anything is
-    // merged; a record's first pass is only its size before (daybreak2's LIMIT-C075-1).  An edit
+    // merged; a record's first pass is only its size before (the hardening review's LIMIT-C075-1).  An edit
     // costing more than the whole budget is never merged; within it, all or none, as ever)
     const msgBytes = enc.encode(JSON.stringify(m)).length, keyBytes = new Map<string, number>();
     for (const c of changes) { const k = keyOf(c.key); keyBytes.set(k, (keyBytes.get(k) ?? 0) + enc.encode(JSON.stringify(c)).length); }

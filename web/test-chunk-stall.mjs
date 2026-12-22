@@ -1,7 +1,7 @@
 // ci: web-runner order=595 chrome
 // A Sage run whose library chunk never arrives ends, saying which chunk, instead of waiting for good; and the next
 // Sage run in that page doesn't inherit the stall (web/stall-fetch.js, web/lib-lazy.ts prefetchMode, web/worker.ts:
-// the grader's plain-worker investigation, #488 #552 #529 #551, where one chunk request that never settled held the
+// the test review's plain-worker investigation, #488 #552 #529 #551, where one chunk request that never settled held the
 // run queued, and every later Sage run in the page with it).  Here the stall is made on purpose: the notebook page
 // with its interpreter in a plain worker (?runner=0, on a loopback host), every request of the worker's for Sage's
 // sources (lib/sage.src.*.json) held by CDP Fetch, never answered.  The run must end within the bound (20 s, once
@@ -66,7 +66,7 @@ try {
   // (a code cell: the last one, a new one if it has code; its code typed and run with Shift+Enter)
   const runCell = (code) => ev(`(() => { let c = [...document.querySelectorAll('.cell')].at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); return 1; })()`);
   const last = `[...document.querySelectorAll('.cell')].filter((c) => c.querySelector('textarea').value.trim()).at(-1)`;
-  const settled = `(() => { const c = ${last}; return !!c && !c.classList.contains('running') && !c.classList.contains('queued') && /\\[(\\d+|!)\\]/.test(c.querySelector('.n').textContent); })()`;
+  const settled = `(() => { const c = ${last}; return !!c && !c.classList.contains('running') && !c.classList.contains('queued') && !!c.querySelector('.out').textContent; })()`;
   const outOf = `${last}.querySelector('.out').textContent`;
 
   await send("Network.enable");
@@ -102,7 +102,7 @@ try {
     holding = false;
     const t1 = Date.now();
     await runCell("factor(2^32 + 1)");
-    const again = await until(`(() => { const c = ${last}; return /\\[\\d+\\]/.test(c.querySelector('.n').textContent) && !c.classList.contains('running') && !c.classList.contains('queued') && c.querySelector('.out').textContent.trim() === '641 * 6700417'; })()`, 60000);
+    const again = await until(`(() => { const c = ${last}; return !c.classList.contains('running') && !c.classList.contains('queued') && c.querySelector('.out').textContent.trim() === '641 * 6700417'; })()`, 60000);
     ok(again, `${where}: the next Sage run doesn't inherit the stall: it fetches again and runs (${((Date.now() - t1) / 1000).toFixed(1)} s): ` + JSON.stringify(((await ev(outOf, 5000)) ?? "").slice(0, 200)));
   }
   // the interpreter in a plain worker (?runner=0): the worker's own fetch, bounded; it says the chunk stalled

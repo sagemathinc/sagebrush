@@ -49,7 +49,10 @@ def _is_list_like(v):
     from ._pd_index import Index
     from ._pd_series import Series
     from ._pd_category import Categorical
-    return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
+    # (a 0-d ndarray is a scalar to pandas' is_list_like)
+    if isinstance(v, np.ndarray):
+        return v.ndim > 0
+    return isinstance(v, (list, tuple, set, frozenset, range, dict, Index, Series, Categorical))
 
 
 # (_values' result for a str column holding no strings)
@@ -363,9 +366,16 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     values, boxed = _values(x)
     qs = _quantiles(q)
     if values is _NO_STRINGS:
+        # (before duplicates= and the number of quantiles, as pandas 3.1)
         # (pandas' quantiles of it are NaN, a StringArray it can't build; with no quantiles an empty float64 array, whose dtype it names)
         raise ValueError("StringArray requires a sequence of strings or pandas.NA"
                          + (". Got 'float64' dtype instead." if not len(qs) else ""))
+    if not len(qs):
+        # (no quantiles, of anything but a str column without strings: pandas 3.1 checks duplicates=, then reads
+        # the first bin edge of none, before looking at x or the labels)
+        if duplicates not in ("raise", "drop"):
+            raise ValueError("invalid value for 'duplicates' parameter, valid options are: raise, drop")
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     if values is None:
         if len(qs):
             raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
@@ -404,8 +414,18 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
         if labels is None:
             cats, source_codes = _format_labels(bins, precision)
         else:
-            items = labels.tolist() if isinstance(labels, (np.ndarray, Index, Series, Categorical)) else list(labels)
-            if len(set(items)) != len(items):
+            if isinstance(labels, np.ndarray) and labels.ndim > 1 and len(labels):
+                # (pandas puts the rows, ndarrays, in a set)
+                raise TypeError("cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')")
+            # (labels_boxed, not boxed: boxed is x's, and says how retbins returns the edges)
+            labels_boxed = isinstance(labels, (np.ndarray, Index, Series, Categorical))
+            items = labels.tolist() if labels_boxed else list(labels)
+            # (pandas puts the labels in a set: a float array's NaNs are new float objects each, so distinct,
+            # and reach the categories' null check below; a list's or object array's items are hashed as
+            # they are, so [np.nan, np.nan], one object twice, is a duplicate)
+            objs = isinstance(labels, np.ndarray) and labels.dtype == object
+            keyed = [v for v in items if not (type(v) is float and math.isnan(v))] if labels_boxed and not objs else items
+            if len(set(keyed)) != len(keyed):
                 raise ValueError("labels must be unique if ordered=True; pass ordered=False for duplicate labels")
             if len(items) != len(bins) - 1:
                 raise ValueError("Bin labels must be one fewer than the number of bin edges")
@@ -415,8 +435,14 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
                 source_codes = labels.codes.astype(np.int64)
                 dtype = labels.dtype
             else:
-                cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) else items)
+                cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) and not objs else items)
                 source_codes = None
+                if objs:
+                    # (pandas looks an object array's items up in the categories inferred from them: one
+                    # the inference changed, 2**53 + 1 to a float, isn't found, and its bin is missing)
+                    found = cats.tolist()
+                    source_codes = np.array([i if found[i] == v else -1 for i, v in enumerate(items)], dtype=np.int64)
+                    dtype = CategoricalDtype(cats, ordered=True)
         if dtype is None:
             dtype = CategoricalDtype(cats, ordered=True)
         pos = np.where(na, 0, ids - 1)

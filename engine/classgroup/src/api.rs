@@ -32,7 +32,7 @@ pub fn factor_integer_typed(n: &BigInt) -> Result<Vec<(BigInt, u32)>, crate::nf:
 
 /// Whether n is prime: proven below 2^64, Baillie-PSW beyond (no known
 /// counterexample, not a proof; "composite" is proven); false for n < 2
-/// (Astra's audit, F7: -7 was "prime").
+/// (the correctness review's audit, F7: -7 was "prime").
 pub fn is_prime(n: &BigInt) -> bool {
     *n >= BigInt::from(2) && crate::nf::factor::is_probable_prime(n)
 }
@@ -53,8 +53,8 @@ pub struct NfData {
     /// w is proven (the roots of unity found, verified exactly, are all
     /// there can be by the residue fields); else w is a lower bound
     pub w_proven: bool,
-    /// probable primes (BPSW, above 2^64) whose squares divide disc(f):
-    /// the order's maximality assumes they are prime
+    /// Factors of disc(f) left unproven by work or memory limits, even
+    /// at exponent one. The order's maximality assumes they are prime.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -172,8 +172,7 @@ pub struct PrimeData {
     pub f: u32,
     pub pi: Vec<BigInt>,
     pub pi_den: BigInt,
-    /// the probable primes (BPSW, above 2^64) that the maximal order, and so
-    /// this decomposition, assumes prime
+    /// The same outstanding primality assumptions as NfData::assumed_primes.
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -233,8 +232,8 @@ pub struct BnfData {
     /// the number of roots of unity, and whether that is proven
     pub w: u32,
     pub w_proven: bool,
-    /// h and the regulator proven under GRH alone (the analytic
-    /// certificate, nf/certify.rs)
+    /// Analytic certificate for h and the regulator under GRH (nf/certify.rs).
+    /// Maximal-order primality assumptions are separate.
     pub certified: bool,
     /// probable primes the maximal order's maximality assumes prime
     pub assumed_primes: Vec<BigInt>,

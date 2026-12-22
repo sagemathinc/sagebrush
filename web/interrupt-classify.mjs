@@ -11,7 +11,7 @@ export const STOP_BOUND_MS = 250;
 export const POLL_GAP_MS = 100; // §5: recognized this fast, the route polled
 // Evidence that can't be judged (a missing, null, string, NaN, infinite or negative time; a malformed XK
 // calibration) is INVALID with `malformed`: never a pass, never KNOWN under any baseline signature, never WAIVED
-// (astra2 #225 R1).  Every time is validated BEFORE a difference is taken, so nothing is coerced.
+// (the correctness review #225 R1).  Every time is validated BEFORE a difference is taken, so nothing is coerced.
 export const validTime = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 export const malformed = (why) => ({ outcome: "INVALID", why: "invalid evidence: " + why, malformed: true });
 // a request's raw latency against the bound: null when honoured in time, else the cell's FAIL ("late": a finite
@@ -80,7 +80,7 @@ export function xkRowOutcome(cells, leakOk, xk) {
 // count unchanged, no worker outliving its kill, and every cell healthy.  Any other leak.ok = false
 // (a thread change alone, the RSS fallback when the host has no heap figure, a malformed result) is
 // not the control catching its leak and FAILs, as does a missing series (INCOMPLETE).  (#217,
-// astra2 K2: a thread-only failure must not pass the control)
+// the correctness review K2: a thread-only failure must not pass the control)
 // a row's outcome from its cells and its leak check: an invalid leak result (a sample read from a target already
 // exiting before the last repeat, or a sample that couldn't be read) makes the row INVALID, normal or control row
 // alike, with the leak's reason; otherwise the control or the normal rule
@@ -102,7 +102,7 @@ export function leakControlOutcome(cells, leak, xk) {
 
 export function classify(t) {
   // a Stop that could not be dispatched (the process gone, EPERM...): the cell is uncovered, never a
-  // result, and the error is kept (astra CORR-168-R2-1)
+  // result, and the error is kept (the correctness review CORR-168-R2-1)
   if (t.send_error) return { outcome: "INVALID", why: "the Stop could not be sent: " + (t.send_error.error ?? t.send_error), send_error: t.send_error };
   // (every marker present, detection diagnostics included, has a valid time before any difference is taken: R1)
   for (const [k, v] of Object.entries(t.marks ?? {})) if (v != null && !validTime(v.t)) return malformed(`the ${k} marker's time ${JSON.stringify(v.t)}`);
@@ -192,7 +192,7 @@ export function leakCheck(samples, full = 20, measure = "rss", from = 3) {
 // A final sample read while the target was shutting down in user space, before the kernel's exit starts: its threads
 // already going, with no Z, X or PF_EXITING yet (#251's fake; PR 279's ci 40765663082: threads 7, 7, 7, 7, 3).  The
 // final sample is dropped as exiting only if the target itself, bound by its identity, is seen to exit on its own
-// within WAIT_SELF_EXIT_MS of that DONE, before any harness kill (the leak final-drop design r2; @sagebrush's D1
+// within WAIT_SELF_EXIT_MS of that DONE, before any harness kill (the leak final-drop design r2; the coordinator's D1
 // ruling: no END-boundary heuristic, END alone proves nothing).
 export const WAIT_SELF_EXIT_MS = 1000;
 const posInt = (x) => Number.isSafeInteger(x) && x > 0;
@@ -226,7 +226,7 @@ export function markFinalShutdown(samples, obs) {
   const said = `threads falling (${c.from} -> ${c.to}), the target exited on its own ${r1(dt)} ms after its final DONE (end: ${why})`;
   return { samples: [...samples.slice(0, -1), { ...samples.at(-1), exiting: true, why: said }], final_drop };
 }
-// A session's end, once (grader's N1): a second call while the own-exit wait runs is a no-op that returns false, and
+// A session's end, once (the test review's N1): a second call while the own-exit wait runs is a no-op that returns false, and
 // the kill runs exactly once, after the wait.  deps: now(), candidate() (finalDropCandidate of the samples so far),
 // ownExit(candidate, deadline) -> a promise of the own exit's time or null, kill(), settle(why, t_finish, t_exit).
 // The wait runs only for a candidate and an end of "end" or "exit", at most until the final DONE + WAIT_SELF_EXIT_MS;
@@ -310,7 +310,7 @@ export function waiverErrors(records) {
   }
   return errs;
 }
-// (astra2 #225 R2: every required cell present and eligible, PASS, EXCEPTION or the scoped late FAIL, with nothing
+// (the correctness review #225 R2: every required cell present and eligible, PASS, EXCEPTION or the scoped late FAIL, with nothing
 // INVALID, UNCALIBRATED or unknown; the leak measured and ok; and each late Stop inside the declared call's window,
 // with a valid bound: a declared call binds the case, it doesn't waive another phase of it)
 const lateInWindow = (t) => t.outcome === "FAIL" && t.late === true && !t.past_xk_bound && !t.malformed && t.xk_inside === true && Number.isFinite(t.xk_bound_ms) && t.xk_bound_ms > 0 && validTime(t.latency_raw_ms);
@@ -330,7 +330,7 @@ export function withWaiver(row, outcome, waivers, call, expected) {
 
 // a performance cliff between two close calibration sizes (r5 §3; William, Oct 25), proven over
 // 100x: two completed samples with T(hi) / T(lo) > 100, or a larger sample past the cap with
-// cap / T(lo) > 100 (a timeout proves only cap / T(lo); daybreak2 LIMIT-INT168-1).  Sizes within
+// cap / T(lo) > 100 (a timeout proves only cap / T(lo); the hardening review LIMIT-INT168-1).  Sizes within
 // 10% of each other.  Returns the cliff, or null (then the row is uncalibrated, not a finding).
 export function cliffOf({ lo, tLo, hi, tHi, capMs }) {
   if (lo == null || hi == null || !(tLo > 0) || hi - lo > 0.1 * hi) return null;
@@ -339,7 +339,7 @@ export function cliffOf({ lo, tLo, hi, tHi, capMs }) {
   return { from_s: lo, from_ms: tLo, to_s: hi, to_ms: tHi ?? `over the ${capMs} ms cap`, ratio_at_least: Math.floor(ratio) };
 }
 
-// the browser's leak criterion (r5 §6.1; astra CORR-168-2): the interpreter worker's identity never
+// the browser's leak criterion (r5 §6.1; the correctness review CORR-168-2): the interpreter worker's identity never
 // changes, and both labelled metrics, the workers' JS heap (Runtime.getHeapUsage) and the page's
 // total including wasm and ArrayBuffer backing (measureUserAgentSpecificMemory), grow at most
 // max(64 MiB, 10%) from repeat 3 to the last.  A required metric missing at either end leaves the
@@ -360,7 +360,7 @@ export function browserLeak(samples, full = 20) {
   return { ok: worker_heap.ok && page_total.ok, check: last.i >= full ? "full" : "short", from: 3, to: last.i, worker_heap, page_total };
 }
 
-// a browser trial or setup step that threw (astra CORR-168-6, decision 4): the run budget spent and
+// a browser trial or setup step that threw (the correctness review CORR-168-6, decision 4): the run budget spent and
 // an open dialog are the harness's (INVALID, named); the page not answering with no dialog open is the
 // page's (FAIL); anything else is a transport or setup failure (INVALID, its message kept).
 export function browserFailure(message, dialogOpen) {
@@ -372,8 +372,8 @@ export function browserFailure(message, dialogOpen) {
 }
 
 // a calibration with no size inside the band (r5 §3): the attempt closest to the band within
-// [min, 1.5 max], labelled widened, as the regex calibration's doubling step was (astra and
-// daybreak2 accepted that one; this one is for them to rule on, PR #168).  On GitHub's runner E2's
+// [min, 1.5 max], labelled widened, as the regex calibration's doubling step was (the correctness review and
+// the hardening review accepted that one; this one is for them to rule on, PR #168).  On GitHub's runner E2's
 // factoring time is 0.37 s at s = 20, 8.6 s at s = 21 and 8.2 s at s = 22 (dispatch 40236353993): no
 // integer size lands in [3, 8] s, and a 23x step is not a proven cliff.  null: still uncalibrated.
 export function widenedPick(attempts, band) {
@@ -383,7 +383,7 @@ export function widenedPick(attempts, band) {
   return ok.reduce((b, a) => (dist(a) < dist(b) ? a : b));
 }
 
-// the interpreter's worker among the page's (astra CORR-168-R4-1): in the cross-origin-isolated
+// the interpreter's worker among the page's (the correctness review CORR-168-R4-1): in the cross-origin-isolated
 // notebook, Python runs in a worker of the /runner/ iframe (RunnerWorker, a blob: URL), reached
 // through that iframe's own session; without the runner, a top-level sagebrush-worker.js.  The page's
 // top-level sagebrush-analyze.js is the analyzer, never the interpreter.  workers: [{ targetId, url,

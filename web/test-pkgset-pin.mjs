@@ -3,7 +3,7 @@
 // plan-modular-packages-r4 §4.4 as amended Nov 4: pinned at first use of the
 // set, to the same S that import used).  A start never writes: an unpinned
 // notebook is given the site's latest unpinned, and nothing is set or saved;
-// a pin already there is durable before any start uses it (astra's
+// a pin already there is durable before any start uses it (the correctness review's
 // CORR-PR68-3: a pin in memory, e.g. on a restart while a save is held, waits
 // for nb.saved() like any other; a failed save rejects; a pin that wins
 // meanwhile is the one returned; a notebook left meanwhile rejects).  At the
@@ -137,7 +137,7 @@ async function settle(saves, how = "resolve") {
 }
 
 // 8b. a pin already there, replaced by another tab while its save is awaited: the winner is returned, once it too is
-// durable, never the pin read before the save (grader's G3)
+// durable, never the pin read before the save (the test review's G3)
 {
   const t = setup({ meta: { pkgset: S } });
   const first = t.call();
@@ -151,7 +151,7 @@ async function settle(saves, how = "resolve") {
 }
 
 // 8c. a first use while the notebook's document is still being attached (its interpreter starts first): it waits
-// for the attach, and pins into the notebook attached, never reads the previous document's pin (grader's G11)
+// for the attach, and pins into the notebook attached, never reads the previous document's pin (the test review's G11)
 {
   const t = setup({ meta: { pkgset: T } }); // (the previous document's metadata, still in nb)
   let attached;
@@ -165,7 +165,7 @@ async function settle(saves, how = "resolve") {
   ok(used.done && t.nb.meta.pkgset === S && JSON.stringify(t.writes) === JSON.stringify([{ pkgset: S }]) && !/another tab/.test(t.statusEl.textContent), "once attached, it pins the set it used into that notebook");
 }
 
-// 8d. latest names something that isn't a set id: nothing used, nothing written (grader's G12)
+// 8d. latest names something that isn't a set id: nothing used, nothing written (the test review's G12)
 {
   const t = setup({ latest: "nope" });
   const first = t.call();
@@ -173,7 +173,7 @@ async function settle(saves, how = "resolve") {
   ok(first.value === null && t.writes.length === 0, "a latest that isn't a set id is not used");
 }
 
-// 8e. the notebook left while latest is asked: the start rejects (grader's G13)
+// 8e. the notebook left while latest is asked: the start rejects (the test review's G13)
 {
   const t = setup({ duringFetch: () => (t.current.id = "other") });
   const first = t.call();

@@ -182,7 +182,7 @@ function matlab(args: string[], cwd: string, stdinRedirected: boolean, interacti
 // ------------------------------------------------------------------ magma
 
 const MAGMA_REFUSED = new Set(["-d", "-l", "-s", "-S", "-r", "-c", "-q"]);
-// (Magma 2.18-5's own line for an option it doesn't have, on stderr, status 1, recorded by @sagebrush-magma; Magma
+// (Magma 2.18-5's own line for an option it doesn't have, on stderr, status 1, recorded by the magma agent; Magma
 // names itself magma.exe there, the Terminal's command is magma)
 const MAGMA_USAGE = "Usage: magma [-d] [-l limit] [-b] [-n] [-s startfile] [-S seed] [-r workspace] [-c package] [-q directory machine] [filelist]\n";
 

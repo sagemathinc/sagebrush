@@ -191,6 +191,27 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   private creating = false;
 
+  // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
+  // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
+  // time; set once, by the first claim, and never changed or cleared here (no route moves or drops it)
+  /** The account's own volume, or null if none is claimed yet. */
+  async ownVolume(a: { owner: string }): Promise<{ vid: string | null }> {
+    const who = this.get("own_owner");
+    return { vid: who === a.owner ? this.get("own_vid") : null };
+  }
+  /** Claims `vid` (already checked to be one of the account's volumes) as the account's own, if none is: the own
+   *  volume as it is after, the first claim's whichever came first (two browsers making one at once agree on it). */
+  async claimOwnVolume(a: { owner: string; vid: string }): Promise<VolResult<{ vid: string }>> {
+    if (!VID.test(a.vid)) return err(400, "invalid", "vid");
+    const who = this.get("own_owner");
+    if (who !== null && who !== a.owner) return err(403, "forbidden", "not this account's");
+    const had = this.get("own_vid");
+    if (had) return { ok: { vid: had } };
+    this.set("own_owner", a.owner);
+    this.set("own_vid", a.vid);
+    return { ok: { vid: a.vid } };
+  }
+
   /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
   async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {
     const o = this.own(a.owner);
@@ -237,18 +258,26 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { lease_ms: until - now } };
   }
   /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
-  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string }>> {
+  async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string; until_ms: number }>> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
-    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
-    return { ok: { vid: o.ok } };
+    const p = this.livePush(a.push_id, a.device);
+    if (!p) return err(410, "gone", "this push's lease has ended");
+    // (until_ms: when the lease ends as it stands now, never past its 24-hour cap; A2's upload URLs expire by then)
+    return { ok: { vid: o.ok, until_ms: p.until } };
   }
-  private livePush(id: string, device: string): { started: number; base_generation: number } | null {
+  // (tests only, off outside test mode: move a push's lease end, to check what's issued near it)
+  async testLeaseUntil(a: { push_id: string; expires: number; started?: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    this.sql.exec("UPDATE pushes SET expires = ? WHERE push_id = ?", a.expires, a.push_id);
+    if (a.started !== undefined) this.sql.exec("UPDATE pushes SET started = ? WHERE push_id = ?", a.started, a.push_id);
+  }
+  private livePush(id: string, device: string): { started: number; base_generation: number; until: number } | null {
     const r = this.sql.exec("SELECT started, base_generation, expires, device FROM pushes WHERE push_id = ?", id).toArray()[0] as
       | { started: number; base_generation: number; expires: number; device: string }
       | undefined;
     if (!r || r.device !== device || r.expires <= Date.now() || r.started + VOLUME.leaseCapMs <= Date.now()) return null;
-    return { started: Number(r.started), base_generation: Number(r.base_generation) };
+    return { started: Number(r.started), base_generation: Number(r.base_generation), until: Math.min(Number(r.expires), Number(r.started) + VOLUME.leaseCapMs) };
   }
 
   /**

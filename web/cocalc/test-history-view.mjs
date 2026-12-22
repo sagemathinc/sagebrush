@@ -223,6 +223,19 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   over.touch(folder + "seg-999-writer01-0.json.gz", new Uint8Array(padded.length + 1));
   const log2 = await records(over), onlyOver = await load(over, async () => log2);
   check([onlyOver.incomplete, onlyOver.integrity.state], [true, "not checked"], "oversized segment skip alone: incomplete, not altered");
+  // (the read-time checks too: a file that reads larger than it was listed, alone or past the notebook budget)
+  const grown = async (count, size) => {
+    const g = fakeSession({ projectId: project_id });
+    for (let i = 0; i < count; i++) g.touch(folder + `seg-${100 + i}-writer01-0.json.gz`, await gzip(segment));
+    const log = await records(g);
+    const read = g.files.read;
+    const files = { ...g.files, read: async (p) => { const r = await read(p); return { ...r, bytes: new Uint8Array(size) }; } };
+    return loadProjectHistory({ files, path, hostLog: async () => log });
+  };
+  const one = await grown(1, padded.length + 1);
+  check([one.incomplete, one.integrity.state, one.notices.some((n) => n.includes("segment compressed limit exceeded"))], [true, "not checked", true], "a file read larger than listed: incomplete, not altered");
+  const many = await grown(6, padded.length - 1000); // (5 reads leave 5000 bytes: the 6th, listed small, reads past them)
+  check([many.incomplete, many.integrity.state, many.notices.some((n) => n.includes("grew past the notebook compressed limit"))], [true, "not checked", true], "reads past the notebook budget: incomplete, not altered");
 }
 {
   const many = fakeSession({ projectId: project_id }), b = await gzip(segment);
@@ -273,10 +286,18 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   const g = fakeSession({ projectId: project_id });
   g.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, path: "other.ipynb" }));
   const exp = await load(g);
-  check(exp.notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook`), true, "segment for another notebook said");
+  check(exp.notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook, not shown`), true, "segment for another notebook said");
+  // (and none of it is counted: a foreign paste of 17 beside this notebook's own paste of 2)
+  const paste = (n) => ({ ...envelope, meta: { journal: true, input: true, rec: { v: 1, t0: 1000, untrusted: 0, ev: [[0, "insertFromPaste", "a", n]] } } });
+  const m = fakeSession({ projectId: project_id });
+  m.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, path: "other.ipynb", envs: [version, paste(17)] }));
+  m.touch(folder + `seg-2000-${writer}-1.json.gz`, await gzip({ ...segment, seq: 1, from: 2000, to: 2000, envs: [version, paste(2)] }));
+  const mixed = await load(m);
+  check([summarize(mixed).counts.pasted, mixed.versions.map((v) => v.segment), mixed.segments.map((x) => x.name)],
+    [2, [`seg-2000-${writer}-1.json.gz`], [`seg-2000-${writer}-1.json.gz`]], "another notebook's segment not counted or shown");
   const h = fakeSession({ projectId: project_id });
   h.touch(folder + `seg-1000-${writer}-0.json.gz`, await gzip({ ...segment, project_id: "00000000-0000-4000-8000-000000000000" }));
-  check((await load(h)).notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook`), true, "segment for another project said");
+  check((await load(h)).notices.includes(`seg-1000-${writer}-0.json.gz: written for another notebook, not shown`), true, "segment for another project said");
 }
 
 check(ENTRY_WRITES, false, "write gate off by default");
@@ -363,5 +384,16 @@ for (const writes of [undefined, true]) {
   const nameless = { ...mixed, journal: [], versions: [{ at: 1000, author: { account_id: "a", name: null }, status: "verified" }] };
   const u = lines(panel(nameless));
   check([u.includes("No input recorded."), u.some((l) => /name not recorded · verified/.test(l)), u.some((l) => /null/.test(l))], [true, true, false], "no input; a version without a name");
+}
+// #21555: an agent's version shows the reader's line for it, as plain text, in place of the account's name
+{
+  const agent = "changed by <b>Opus</b>, an agent in this browser, for Ann";
+  // (the fake DOM refuses innerHTML: the line is text)
+  const result = { manifest: {}, integrity: { state: "intact" }, notices: [], segments: [], journal: [],
+    versions: [{ at: 1000, author: { account_id: "a", name: "Ann" }, status: "verified", agent },
+      { at: 1000, author: { account_id: "a", name: "Ann" }, status: "verified" }] };
+  const u = lines(panel(result));
+  check([u.some((l) => l.includes(" · " + agent + " · verified")), u.some((l) => / · Ann · verified$/.test(l))],
+    [true, true], "#21555 an agent's version said as the agent's, as text; another as before");
 }
 console.log("history view:", checks, "checks passed");

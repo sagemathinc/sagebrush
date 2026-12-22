@@ -124,6 +124,7 @@ _TRACE_VALIDATORS = {
     "connectgaps": _v.Boolean("connectgaps", "scatter3d"),
     "legendgroup": _v.String("legendgroup", "scatter3d"),
     "hovertemplate": _v.String("hovertemplate", "scatter3d", array_ok=True),
+    "uid": _v.String("uid", "scatter3d"),
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
@@ -347,6 +348,10 @@ def _update(obj, values, before=None):
         _put(obj, key, values[key], True, before)
 
 
+# (the properties plotly express doesn't set when it makes a trace: set later, they follow its "type" in to_dict)
+_LATE = ("opacity", "visible", "connectgaps", "uid")
+
+
 class _Trace:
     """One line of a figure: its points, name and color (plotly's scatter3d trace, in brief)."""
     type = "scatter3d"
@@ -358,6 +363,13 @@ class _Trace:
             cached = getattr(self, "_json_coords", None)
             if cached is not None:
                 cached[("x", "y", "z").index(name)] = None
+        # (a property set after the trace was made comes after its "type" in to_dict, in the order first set, as
+        # plotly's trace keeps its properties in the order they were set)
+        order = self.__dict__.get("_order")
+        if order is not None and name in _LATE and value is not None and name not in order:
+            order.append(name)
+        elif order is not None and name in _LATE and value is None and name in order:
+            order.remove(name)
         object.__setattr__(self, name, value)
 
     def __init__(self, x, y, z, name, color, json_coords=None):
@@ -369,15 +381,30 @@ class _Trace:
         self.showlegend = bool(name)
         self.legendgroup = name
         # (Figure fills in plotly express's hover template)
-        self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
+        self.hovertemplate = self.opacity = self.visible = self.connectgaps = self.uid = None
         self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
+        self._order = []
 
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
         either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
         refused stops the batch there: the ones given before it are set, and none after."""
+        # (a property first set by this call takes its place after the others in name order, as plotly's; a value
+        # refused gives the places back to those the batch didn't set)
+        kept = list(self._order)
+        for k in sorted(k for k in set(dict1 or ()) | set(kwargs) if isinstance(k, str)):
+            v = (kwargs if k in kwargs else dict1)[k]
+            if k in _LATE and v is not None and k not in self._order:
+                self._order.append(k)
+        try:
+            return self._update_values(dict1, overwrite, kwargs)
+        except Exception:
+            self._order[:] = [k for k in self._order if k in kept or getattr(self, k, None) is not None]
+            raise
+
+    def _update_values(self, dict1, overwrite, kwargs):
         if not overwrite:
             before = _snapshot(self)
             _update(self, dict1, before)
@@ -444,6 +471,286 @@ class _Trace:
         return "Scatter3d(name=%r, %d points)" % (self.name, n)
 
 
+# (the layout properties Sagebrush's plotly keeps from update_layout: a validator, or a compound (a dict of its own),
+# "*" naming whether every property of that compound is here (then an unknown name is plotly's ValueError, else it is
+# not in Sagebrush yet), "/" the plotly class path for its errors, "=" a title's string shorthand (its text))
+def _xyz(path, cls, min=None):
+    return {"*": True, "/": path + "." + cls, **{a: _v.Number(a, path + "." + cls.lower(), min=min) for a in "xyz"}}
+
+
+def _title(parent):
+    return {"*": False, "/": parent + ".Title", "=": "text", "text": _v.String("text", parent + ".title")}
+
+
+def _axis(name):
+    return {"*": False, "/": "layout.scene." + name.capitalize(), "title": _title("layout.scene." + name),
+            "visible": _v.Boolean("visible", "layout.scene." + name)}
+
+
+_LAYOUT = {
+    "*": False, "/": "Layout",
+    "title": _title("layout"),
+    "width": _v.Number("width", "layout", min=10), "height": _v.Number("height", "layout", min=10),
+    "showlegend": _v.Boolean("showlegend", "layout"),
+    "margin": {"*": True, "/": "layout.Margin", "autoexpand": _v.Boolean("autoexpand", "layout.margin"),
+               **{k: _v.Number(k, "layout.margin", min=0) for k in ("b", "l", "pad", "r", "t")}},
+    "legend": {"*": False, "/": "layout.Legend", "title": _title("layout.legend"),
+               "x": _v.Number("x", "layout.legend"), "y": _v.Number("y", "layout.legend")},
+    "scene": {"*": False, "/": "layout.Scene",
+              # (every Camera property is here, so an unknown name is plotly's ValueError, #16301)
+              "camera": {"*": True, "/": "layout.scene.Camera",
+                         "eye": _xyz("layout.scene.camera", "Eye"), "center": _xyz("layout.scene.camera", "Center"),
+                         "up": _xyz("layout.scene.camera", "Up"),
+                         "projection": {"*": True, "/": "layout.scene.camera.Projection",
+                                        "type": _v.Enumerated("type", "layout.scene.camera.projection",
+                                                              ["perspective", "orthographic"])}},
+              "aspectratio": _xyz("layout.scene", "Aspectratio", min=0),
+              "xaxis": _axis("xaxis"), "yaxis": _axis("yaxis"), "zaxis": _axis("zaxis")},
+}
+
+
+def _layout_path(node, key):
+    """plotly's magic-underscore path of key from node (_check_path_in_prop_tree): the names it walks, each a child
+    of the one before (a name may hold an underscore itself), and the schema node it ends at."""
+    start, parts, names = node, key.split("_"), []
+    while parts:
+        for n in range(len(parts), 0, -1):
+            name = "_".join(parts[:n])
+            if isinstance(node, dict) and name in node and name not in ("*", "/", "="):
+                names.append(name)
+                node, parts = node[name], parts[n:]
+                break
+        else:
+            if isinstance(node, dict) and node["*"]:
+                raise _bad_property(node["/"], [k for k in node if k not in ("*", "/", "=")], parts[0])
+            raise NotImplementedError("update_layout: %s is not in Sagebrush's plotly yet"
+                                      % ".".join([_child_where(start)] + names + ["_".join(parts)]))
+    return names, node
+
+
+def _child_where(node):
+    """plotly's parent name for node's properties: layout.scene.camera for Camera's"""
+    cls = node["/"]
+    return "layout" if node is _LAYOUT else cls.rsplit(".", 1)[0] + "." + cls.rsplit(".", 1)[1].lower()
+
+
+class _Lazy:
+    """A compound's properties as plotly keeps them (BasePlotlyType._props): put in its parent's only when a
+    property is set in it, so an update that sets nothing leaves no empty dict behind."""
+
+    __slots__ = ("parent", "name", "props")
+
+    def __init__(self, parent, name):
+        self.parent, self.name = parent, name
+        if isinstance(parent, _Lazy):
+            props = parent.props.get(name) if parent.props is not None else None
+            self.props = props if isinstance(props, dict) else None
+        else:
+            self.props = parent  # (the root: a dict of its own)
+
+    def init(self):
+        if self.props is None:
+            self.parent.init()
+            self.props = self.parent.props[self.name] = {}
+        return self.props
+
+    def child(self, name):
+        return _Lazy(self, name)
+
+
+def _layout_set(node, obj, names, value):
+    """plotly's obj[path] = value (BasePlotlyType.__setitem__) on a compound being made (not a figure's, so not in
+    a batch): down the path's compounds, then the last name set: None removes a value, a compound takes a new one
+    made from value as its constructor makes it (an empty one is no property), a value is checked by its
+    validator."""
+    for n in names[:-1]:
+        node, obj = node[n], obj.child(n)
+    name, child = names[-1], node[names[-1]]
+    if not isinstance(child, dict):
+        if value is None:
+            if obj.props is not None and name in obj.props:
+                del obj.props[name]
+            return
+        obj.init()[name] = child.validate_coerce(value)
+        return
+    made = _layout_make(child, value, _child_where(node), name)
+    if made:
+        obj.init()[name] = made
+    elif obj.props is not None:
+        obj.props.pop(name, None)
+
+
+def _layout_make(node, value, where, name):
+    """a compound's properties made from value as plotly's constructor makes them: None none, a title's string or
+    number its text, another layout's compound (fig.layout.scene.camera) its properties, a dict's properties of
+    its own in its (alphabetical) order, a None skipped, then its other keys (paths) set in turn; anything else
+    plotly's ValueError for name of where"""
+    if value is None:
+        return {}
+    if "=" in node and isinstance(value, (str, int, float)):
+        value = {node["="]: value}  # (plotly's TitleValidator: a string or a number is the title's text)
+    if isinstance(value, _LayoutView) and value._node is node:
+        return copy.deepcopy(value._props())
+    if not isinstance(value, dict):
+        _v.Compound(name, where, node["/"].rsplit(".", 1)[-1]).raise_invalid_val(value)
+    holder = {}
+    obj = _Lazy(holder, None)
+    own = [k for k in node if k not in ("*", "/", "=")]
+    for k in sorted(own):
+        if k in value and value[k] is not None:
+            _layout_set(node, obj, [k], value[k])
+    for k, v in value.items():
+        if k in own:
+            continue
+        names, _ = _layout_path(node, k)
+        _layout_set(node, obj, names, v)
+    return holder
+
+
+_MISSING = object()
+
+
+class _LayoutBatch:
+    """One update_layout, as plotly's Figure.batch_update runs it (plotly.py 7.1.0, MIT): each property set is
+    compared with the layout as it was before the call and recorded as an edit at its path (a later edit of a path
+    replacing an earlier one in its place), and the edits are applied when the call ends, even when a value is
+    refused (what was set before it stays set).  So a None removes only a value the layout had before the call,
+    and a value equal to the one there changes nothing (500.0 leaves 500)."""
+
+    def __init__(self, fig):
+        self.fig, self.edits = fig, {}
+
+    def committed(self, path):
+        d = self.fig._lay
+        for n in path:
+            if not isinstance(d, dict) or n not in d:
+                return _MISSING
+            d = d[n]
+        return d
+
+    def update(self, node, path, update, overwrite):
+        """plotly's BaseFigure._perform_update of the compound at path: every key's path checked first, then each
+        key in turn: a dict for a compound merged into it (unless overwrite), anything else set"""
+        if update is None:
+            return
+        for key in update:
+            _layout_path(node, key)
+        for key in update:
+            val = update[key]
+            names, child = _layout_path(node, key)
+            if not overwrite and isinstance(child, dict) and isinstance(val, dict):
+                self.update(child, path + tuple(names), val, False)
+            else:
+                self.set(node, path, names, val)
+
+    def set(self, node, path, names, value):
+        for n in names[:-1]:
+            node = node[n]
+        name, child = names[-1], node[names[-1]]
+        full = path + tuple(names)
+        cur = self.committed(full)
+        if not isinstance(child, dict):
+            if value is None:
+                if cur is not _MISSING:
+                    self.edits[full] = None
+                return
+            v = child.validate_coerce(value)
+            if cur is _MISSING or not _vals_equal(cur, v):
+                self.edits[full] = v
+            return
+        made = _layout_make(child, value, _child_where(node), name)
+        # (the compound replaced: a view of the old one keeps what it had, as plotly's orphaned object)
+        self.fig._detach(full, None if cur is _MISSING else cur)
+        if not _vals_equal(None if cur is _MISSING else cur, made):
+            self.edits[full] = made
+
+    def apply(self):
+        """plotly's _perform_plotly_relayout of the edits, in order: each path's compounds made as needed, then its
+        value set, or removed for None"""
+        for path, val in self.edits.items():
+            d = self.fig._lay
+            for n in path[:-1]:
+                if not isinstance(d.get(n), dict):
+                    d[n] = {}
+                d = d[n]
+            if val is None:
+                d.pop(path[-1], None)
+            else:
+                d[path[-1]] = val
+        self.edits = {}
+
+
+def _layout_json(props):
+    """a layout's properties as plotly's JSON writes them (_json_value): a copy"""
+    if isinstance(props, dict):
+        return {k: _layout_json(v) for k, v in props.items()}
+    return _json_value(props)
+
+
+class _LayoutView:
+    """A read of the figure's layout as plotly's (fig.layout.scene.camera.eye.x): a compound's properties by name,
+    None for a value not set.  Like plotly's objects it is the figure's own: the same view each time, reading the
+    layout when asked (so a view kept from before an update reads what it set), until update_layout replaces its
+    compound, which leaves it with what it had (plotly's orphaned object)."""
+
+    def __init__(self, fig, node, names=(), frozen=None):
+        object.__setattr__(self, "_fig", fig)
+        object.__setattr__(self, "_node", node)
+        object.__setattr__(self, "_names", tuple(names))
+        object.__setattr__(self, "_frozen", frozen)  # ((root, names below it) once detached)
+
+    def _props(self):
+        if self._frozen is not None:
+            props, names = self._frozen
+        else:
+            fig = self._fig
+            props, names = (fig._lay if fig._lay is not None else fig._px_layout()), self._names
+        for n in names:
+            props = props.get(n) if isinstance(props, dict) else None
+        return props if isinstance(props, dict) else {}
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)  # (before reading _node: copy and pickle ask for __setstate__ on a bare one)
+        node = self._node
+        if name not in node or name in ("*", "/", "="):
+            raise AttributeError(name)
+        if isinstance(node[name], dict):
+            if self._frozen is not None:
+                root, names = self._frozen
+                return _LayoutView(self._fig, node[name], frozen=(root, names + (name,)))
+            return self._fig._view(node[name], self._names + (name,))
+        return self._props().get(name)
+
+    def __getitem__(self, name):
+        return self.__getattr__(name)
+
+    def __setattr__(self, name, value):
+        """plotly's fig.layout.width = 300: the property set as update_layout sets it (a compound replaced, None
+        removing a value); on a view update_layout has replaced (an orphaned object), in what it holds"""
+        if name.startswith("_"):
+            object.__setattr__(self, name, value)
+            return
+        names, _ = _layout_path(self._node, name)
+        if self._frozen is not None:
+            root, below = self._frozen
+            holder = root
+            for n in below:
+                holder = holder.setdefault(n, {})
+            _layout_set(self._node, _Lazy(holder, None), names, value)
+            return
+        fig = self._fig
+        if fig._lay is None:
+            fig._lay = fig._px_layout()
+        batch = _LayoutBatch(fig)
+        try:
+            batch.set(self._node, self._names, names, value)
+        finally:
+            batch.apply()
+
+    __setitem__ = __setattr__
+
+
 class Figure:
     """A plotly figure of 3D lines: .data (its traces), titles for the axes and the legend, update_traces(),
     and show(), which draws it with Plotly.js in the notebook."""
@@ -453,6 +760,8 @@ class Figure:
         self._axis_titles = list(axis_titles)
         self._title = title
         self._legend_title = legend_title
+        self._lay = None  # (the layout once update_layout has changed it: plotly express's, then each update made)
+        self._views = {}  # (fig.layout's views by path, as plotly keeps one object per compound)
         for t in self.data:
             if t.hovertemplate is None:
                 # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
@@ -460,6 +769,22 @@ class Figure:
                 for name, key in zip(self._axis_titles, ("x", "y", "z")):
                     hover[name] = "%%{%s}" % key
                 t.hovertemplate = "<br>".join("%s=%s" % field for field in hover.items()) + "<extra></extra>"
+
+    def update_layout(self, dict1=None, overwrite=False, **kwargs):
+        """plotly's Figure.update_layout: dict1's properties, then the keywords' (scene_camera_eye_x is
+        scene.camera.eye.x), each part's paths checked first, then each property set in turn (a dict merged into the
+        compound there, unless overwrite; None removes a value); returns the figure. The layout properties kept are
+        the title, width, height, showlegend, margin, the legend's title and position, and the scene's camera (its
+        projection too), aspect ratio and axis titles; others are not in Sagebrush's plotly yet."""
+        if self._lay is None:
+            self._lay = self._px_layout()
+        batch = _LayoutBatch(self)
+        try:
+            batch.update(_LAYOUT, (), dict1, overwrite)
+            batch.update(_LAYOUT, (), kwargs, overwrite)
+        finally:
+            batch.apply()
+        return self
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
                       **kwargs):
@@ -495,7 +820,27 @@ class Figure:
 
     @property
     def layout(self):
-        return _Layout(self._axis_titles, self._title, self._legend_title)
+        return self._view(_LAYOUT, ())
+
+    def __copy__(self):
+        """plotly's: a figure copied whole (its __reduce__ makes a new one from to_dict), so copy.copy(fig) is as
+        independent as copy.deepcopy(fig): its layout and traces are its own"""
+        return copy.deepcopy(self)
+
+    def _view(self, node, names):
+        """the figure's view of its layout's compound at names (one each, as plotly's objects)"""
+        v = self._views.get(names)
+        if v is None:
+            v = self._views[names] = _LayoutView(self, node, names)
+        return v
+
+    def _detach(self, names, old):
+        """the views of the compound at names and inside it, left with what it had (old, as it was before the
+        update) as update_layout replaces it"""
+        snap = copy.deepcopy(old) if isinstance(old, dict) else {}
+        for p in [p for p in self._views if p[:len(names)] == names]:
+            v = self._views.pop(p)
+            object.__setattr__(v, "_frozen", (snap, p[len(names):]))
 
     def _figure(self):
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
@@ -524,22 +869,68 @@ class Figure:
                          line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
                          marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
-                        "connectgaps"):
-                if getattr(t, key) is not None:
+                        "connectgaps", "uid"):
+                if getattr(t, key, None) is not None:
                     trace[key] = _json_value(getattr(t, key))
             data.append(trace)
-        scene = {key: dict(title=dict(text=text)) for key, text in
-                 zip(("xaxis", "yaxis", "zaxis"), self._axis_titles)}
-        layout = dict(scene=scene)
-        if self._title is not None:
-            layout["title"] = dict(text=self._title)
-        if self._legend_title is not None:
-            layout["legend"] = dict(title=dict(text=self._legend_title))
+        # (plotly express's layout, or the one update_layout made, so the notebook's Plotly.js draws with it: the
+        # camera, the size, an untitled figure's top margin (#16301); a Decimal or a non-finite number as plotly's
+        # JSON writes it)
+        layout = _layout_json(self._lay if self._lay is not None else self._px_layout())
         return dict(data=data, layout=layout, config=dict(responsive=True))
 
+    def _px_layout(self):
+        """plotly express's layout for this figure (without the template): the scene's axis titles, the legend's,
+        the title or else room at the top"""
+        scene = {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}}
+        scene.update((key, dict(title=dict(text=text))) for key, text in
+                     zip(("xaxis", "yaxis", "zaxis"), self._axis_titles))
+        layout = {"scene": scene}
+        legend = {} if self._legend_title is None else dict(title=dict(text=self._legend_title))
+        legend["tracegroupgap"] = 0
+        layout["legend"] = legend
+        if self._title:  # (an empty title is none, as plotly express's: the top margin then)
+            layout["title"] = dict(text=self._title)
+        else:
+            layout["margin"] = {"t": 60}  # (plotly express's room at the top for an untitled figure)
+        return layout
+
+    def to_dict(self):
+        """The figure as plotly's dict: {"data": [...], "layout": {...}}, each trace's properties in plotly's order
+        (by name, its "type" last), the layout with plotly express's defaults and plotly's default template, as
+        plotly 7.1.0's Figure.to_dict() gives for this figure; a copy, so changing it doesn't change the figure."""
+        import copy
+        from plotly._template_plotly import PLOTLY
+        f = self._figure()
+        data = []
+        for t, trace in zip(f["data"], self.data):
+            data.append({k: t[k] for k in sorted(t) if k != "type" and k not in _LATE})
+            data[-1]["type"] = t["type"]
+            data[-1].update((k, t[k]) for k in trace._order if k in t)
+        layout = {"template": copy.deepcopy(PLOTLY)}
+        layout.update(self._lay if self._lay is not None else self._px_layout())
+        return copy.deepcopy({"data": data, "layout": layout})
+
+    def to_plotly_json(self):
+        """As to_dict(), plotly's name for it."""
+        return self.to_dict()
+
+    def to_json(self, *args, **kwargs):
+        """plotly.io.to_json of this figure."""
+        from plotly.io import to_json
+        return to_json(self, *args, **kwargs)
+
+    def write_json(self, *args, **kwargs):
+        """plotly.io.write_json of this figure."""
+        from plotly.io import write_json
+        return write_json(self, *args, **kwargs)
+
     def show(self, renderer=None, **kwargs):
-        """Display the figure through the notebook's Plotly JSON renderer."""
+        """Display the figure through the notebook's Plotly JSON renderer (whichever renderer is named; one plotly
+        doesn't name is plotly's ValueError)."""
         import builtins
+        from plotly.io import _check_renderer
+        _check_renderer(renderer)
         display = getattr(builtins, "__pyjs_display__", None)
         if display is not None:
             if display(self) is False:
@@ -610,40 +1001,19 @@ class Figure:
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         import json
-        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure(), allow_nan=False), "text/plain": repr(self)}
+        figure = self._figure()
+        text = json.dumps(figure, allow_nan=False)
+        if len(text) > _JSON_LIMIT:
+            # Over the notebook's Plotly JSON limit, integer arrays take the smallest code their
+            # values fit (the same values, fewer bytes) rather than the input's wider dtype.
+            text = json.dumps(_narrowed(figure), allow_nan=False)
+        out = {"application/vnd.plotly.v1+json": text, "text/plain": repr(self)}
         return {k: v for k, v in out.items()
                 if (include is None or k in include) and (exclude is None or k not in exclude)}
 
     def __repr__(self):
         return "Figure(%d trace%s: %s)" % (len(self.data), "" if len(self.data) == 1 else "s",
                                           ", ".join(repr(t) for t in self.data))
-
-
-class _Title:
-    def __init__(self, text):
-        self.text = text
-
-
-class _Axis:
-    def __init__(self, title):
-        self.title = _Title(title)
-
-
-class _Layout:
-    def __init__(self, axis_titles, title, legend_title):
-        self.scene = _Scene(axis_titles)
-        self.title = _Title(title)
-        self.legend = _Legend(legend_title)
-
-
-class _Scene:
-    def __init__(self, t):
-        self.xaxis, self.yaxis, self.zaxis = _Axis(t[0]), _Axis(t[1]), _Axis(t[2])
-
-
-class _Legend:
-    def __init__(self, title):
-        self.title = _Title(title)
 
 
 def _json_value(v):
@@ -739,6 +1109,24 @@ def _values(v):
         else:
             out.append(f if f == f else None)
     return out
+
+
+_JSON_LIMIT = 8_000_000  # characters: web/plotly/figure.mjs refuses a longer figure
+
+
+def _narrowed(v):
+    """v with each integer typed array re-encoded in the smallest code its values fit"""
+    import base64
+    import struct
+    if isinstance(v, list):
+        return [_narrowed(a) for a in v]
+    if not isinstance(v, dict):
+        return v
+    fmt = {"i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}.get(v.get("dtype"))
+    if fmt is not None and set(v) == {"dtype", "bdata"}:
+        raw = base64.b64decode(v["bdata"])
+        return _json_column(list(struct.unpack("<%d%s" % (len(raw) // struct.calcsize(fmt), fmt), raw)), "")
+    return {k: _narrowed(a) for k, a in v.items()}
 
 
 # Plotly.js's axis types and data-to-position conversions, for the SVG fallback: ported from Plotly.js 3.1.0 (MIT,
@@ -961,6 +1349,23 @@ def _axis_conversion(cols, visible):
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
 
 
+def _list_dtype(values):
+    """The dtype plotly express's DataFrame gives a list of numbers, as pandas: float64 when any is a float or missing
+    (None, then NaN), so every group split from it keeps f8; none for integers only (narrowed by range, group by
+    group) or with an integer past 64 bits (an object column, its values exact)."""
+    nums = [v for v in values if v is not None]
+    if not nums or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in nums):
+        return ""
+    if not any(isinstance(v, float) for v in nums) and len(nums) == len(values):
+        return ""  # (integers only: narrowed by range, group by group)
+    ints = [v for v in nums if isinstance(v, int)]
+    if ints and not (all(-2 ** 63 <= v < 2 ** 63 for v in ints) or all(0 <= v < 2 ** 64 for v in ints)):
+        # (integers that fit neither int64 nor uint64 together, -1 with 2**63 + 1 say: pandas keeps an object column,
+        # each value exact, a plain list)
+        return "object"
+    return "float64"  # (a missing value is NaN in it)
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -975,6 +1380,14 @@ def _json_column(values, dtype=None):
         return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
+    if dtype == "object":
+        return [_json_value(v) for v in values]  # (an object column: its values as they are, a plain array)
+    if dtype == "float64" and values and all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
+                                             for v in values):
+        # (a float64 column made from a list, as pandas makes it: a missing value NaN, kept with any infinity in the
+        # typed array, as plotly writes a float64 array)
+        floats = [float("nan") if v is None else float(v) for v in values]
+        return dict(dtype="f8", bdata=base64.b64encode(struct.pack("<%dd" % len(floats), *floats)).decode("ascii"))
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
@@ -983,16 +1396,19 @@ def _json_column(values, dtype=None):
         return [_json_value(v) for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
-    if dtype in ("float32", "float64"):
+    if dtype in ("float32", "float64") and all(isinstance(v, (int, float)) for v in values):
         code = "f4" if dtype == "float32" else "f8"
     elif dtype in _TYPED_INT and all(isinstance(v, int) for v in values):
         # Plotly keeps an integer array's own width when plotly.js has a typed
         # array for it; only int64/uint64 and plain lists are narrowed by range.
         code = _TYPED_INT[dtype]
     elif all(isinstance(v, int) for v in values):
+        # int64 (and plain lists) are narrowed to the smallest code the values fit;
+        # uint64 to the smallest unsigned one.
         lo, hi = min(values), max(values)
-        code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
-                    ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295)) if low <= lo and hi <= high), None)
+        codes = (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295)) if dtype == "uint64" else (
+            ("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in codes if low <= lo and hi <= high), None)
         if code is None:
             return values
     elif all(isinstance(v, (int, float)) for v in values):
@@ -1083,14 +1499,14 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             # Series integer keys are labels; groups below contain positions.
             # tolist also converts NumPy scalars to JSON-serializable Python values.
             values = original.tolist() if hasattr(original, "tolist") else original
-            originals.append((values, dtype))
+            originals.append((values, dtype or _list_dtype(values)))
             cols.append(_values(values))
         else:
             names.append(labels.get(key, key))
             v = v if hasattr(v, "tolist") else list(v)
             dtype = str(getattr(v, "dtype", ""))
             values = v.tolist() if hasattr(v, "tolist") else v
-            originals.append((values, dtype))
+            originals.append((values, dtype or _list_dtype(values)))
             cols.append(_values(values))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):

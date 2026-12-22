@@ -2,22 +2,476 @@
 own symbolic engine.
 
 It covers symbols (sympy.abc's letters and symbols()), exact Rational
-numbers, sympify of a string, comparisons of numbers, arithmetic with integer
-and float powers, diff (partial derivatives too), subs, expand, solve of a
-polynomial in one symbol with rational roots, Matrix with jacobian and subs,
-conversion to NumPy arrays, and SymPy's printed and LaTeX forms of these
-expressions.  Anything else is not part of it, and raises NotImplementedError
-when called.
+numbers, N and evalf (also .n), sqrt, pi, sympify of a string, comparisons
+of numbers, arithmetic with integer and float powers, diff (partial
+derivatives too), subs, expand, solve of a polynomial in one symbol with
+rational roots, Matrix with jacobian and subs, conversion to NumPy arrays,
+and SymPy's printed and LaTeX forms of these expressions.  Anything else
+is not part of it, and raises NotImplementedError when called.
 """
 
 import _sage_expr as _E
+from abc import ABCMeta as _ABCMeta
 
-_COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs, expand, solve of a polynomial with rational roots, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
+_COVERED = ("symbols (sympy.abc and symbols()), Rational, N, evalf (n), sqrt, pi, sympify of a string, "
+            "numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, "
+            "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
     return NotImplementedError("sympy.%s is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
+
+
+# ---------------------------------------------------------------------------
+# Numerical evaluation (SymPy 1.14, sympy/core/evalf.py, BSD 3-Clause)
+
+
+def N(x, n=15, **options):
+    """Evaluate a real number or expression to n decimal digits, as x.evalf(n).
+
+    >>> N(Rational(1, 3), 5)
+    0.33333
+    >>> N(2*pi)
+    6.28318530717959
+    >>> x = symbols('x')
+    >>> (x**2 + 1).evalf(subs={x: Rational(3, 2)})
+    3.25000000000000
+
+    Give numeric values for all symbols in subs. At other precisions the
+    result supports printing, float(), comparisons and further evaluation.
+    """
+    return sympify(x, rational=True).evalf(n, **options)
+
+
+def _evalf(self, n=15, subs=None, maxn=100, chop=False, strict=False, quad=None, verbose=False):
+    """Evaluate to n decimal digits, using subs at the working precision."""
+    import math
+    from mpmath import libmp as mp
+    for name, changed in (("maxn", maxn != 100), ("chop", chop), ("strict", strict),
+                          ("quad", quad is not None), ("verbose", verbose)):
+        if changed:
+            raise _not_covered("evalf with " + name)
+    if subs is not None and not isinstance(subs, dict):
+        raise TypeError("subs must be given as a dictionary")
+    if subs and any(not isinstance(k, (str, Symbol)) for k in subs):
+        raise _not_covered("evalf with non-symbol substitution keys")
+    if isinstance(self, Symbol) and _evalf_key(self, subs or {}) is None:
+        return self
+    if isinstance(self, Float) and not _finite(float(self)):
+        return self
+    n = 15 if n is None else n
+    # A Number at one digit is special: evaluate at two digits, then
+    # round in decimal. A Pow or Mul at one digit goes straight to 7 bits.
+    one = n == 1 and (not isinstance(self, Expr) or _is_number(self._e))
+    prec = mp.dps_to_prec(2 if one else n)
+    _evalf_space(prec)
+    try:
+        raw, accuracy = _eval_mpf(self, prec + 4, subs or {}, max(prec, int(maxn * math.log2(10))))
+    except _SingularPower:
+        raise _not_covered("evalf of a singular power") from None
+    if raw == mp.fnan:
+        return Float(float("nan"))
+    if raw == mp.fzero:
+        return Integer(0)
+    prec = max(1, min(prec, accuracy))
+    value = mp.mpf_pos(raw, prec, mp.round_nearest)
+    if one:
+        value, prec = _one_digit(value)
+    if prec == 53:
+        result = _float53_from(_mp_fraction(value))
+        # mpmath's last printed decimal rounds differently from %g at ties.
+        result._text = mp.to_str(value, 15, strip_zeros=False)
+        return result
+    return _EvalFloat(value, prec)
+
+
+def _evalf_space(bits):
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if bits // 8 > limit:
+        import _memguard
+        raise _memguard.memory_guard("A number in evalf", bits // 8, limit, "one number")
+
+
+def _mp_fraction(value):
+    from fractions import Fraction
+    from mpmath import libmp as mp
+    _evalf_space(abs(value[2]) + value[3])
+    return Fraction(*mp.to_rational(value))
+
+
+def _one_digit(value):
+    """SymPy's Expr.round on a two-digit Float, keeping two digits when
+    the rounded value is integral. The fractional part of the shifted
+    number is itself evaluated to one digit before the tie-to-even step."""
+    from fractions import Fraction
+    from mpmath import libmp as mp
+    x = abs(_mp_fraction(value))
+    shift = 2 - _mag10(x)
+    scale = Fraction(10) ** shift
+    bits = mp.dps_to_prec(3)
+    scaled = _round53(x * _round53(scale, bits), bits)
+    i = int(scaled)
+    tail = scaled - i
+    if tail:
+        remainder, _ = _one_digit(mp.from_rational(tail.numerator, tail.denominator,
+                                                   mp.dps_to_prec(2), mp.round_nearest))
+        if mp.mpf_gt(remainder, mp.fhalf):
+            i += 1
+    result = round(i, -1) / scale
+    if value[0]:
+        result = -result
+    prec = mp.dps_to_prec(2 if result.denominator == 1 else 1)
+    return mp.from_rational(result.numerator, result.denominator, prec, mp.round_nearest), prec
+
+
+def _evalf_key(symbol, subs):
+    # Direct lookup takes priority over substitution by name. A string
+    # names a plain symbol, even when a real symbol has the same name.
+    if symbol in subs:
+        key = next(k for k in subs if k == symbol)
+        if key._real == symbol._real:
+            return key
+    if not symbol._real and symbol.name in subs:
+        return symbol.name
+    return None
+
+
+def _eval_sum(terms, work):
+    """Accumulate aligned mantissas as in SymPy 1.14's add_terms.
+    When exponents are far apart, only the larger term survives this
+    pass. This affects the accuracy estimate and hence the next precision.
+    """
+    from mpmath import libmp as mp
+    total = scale = 0
+    for (sign, man, exp, bits), _ in terms:
+        if sign:
+            man = -man
+        gap = exp - scale
+        if gap >= 0:
+            if gap > 2 * work and (not total or gap - abs(total).bit_length() > 2 * work):
+                total, scale = man, exp
+            else:
+                total += man << gap
+        elif -gap - bits <= 2 * work:
+            total, scale = (total << -gap) + man, exp
+        elif not total:
+            total, scale = man, exp
+    return mp.from_man_exp(total, scale)
+
+
+def _perfect_power(n):
+    """(b, e) with n == b**e and e > 1 as large as it can be, or None."""
+    for e in range(n.bit_length(), 1, -1):
+        r = _iroot(n, e)
+        if r ** e == n:
+            return r, e
+    return None
+
+
+def _iroot(n, e):
+    """The integer part of the e-th root of n >= 0."""
+    if n < 2:
+        return n
+    r = 1 << -(-n.bit_length() // e)
+    while True:
+        s = ((e - 1) * r + n // r ** (e - 1)) // e
+        if s >= r:
+            return r
+        r = s
+
+
+def _small_factors(n, limit=2 ** 15):
+    """n's prime factors up to limit by trial division, what is left over
+    counted as one more factor (SymPy's Integer.factors(limit=2**15))."""
+    out, p = {}, 2
+    while p <= limit and p * p <= n:
+        while n % p == 0:
+            out[p] = out.get(p, 0) + 1
+            n //= p
+        p += 1 if p == 2 else 2
+    if n > 1:
+        out[n] = out.get(n, 0) + 1
+    return out
+
+
+def _int_power(n, x):
+    """SymPy's canonical form of the integer n >= 1 to the rational power x
+    (a Fraction, not an integer): (a Fraction coefficient, {integer base > 1:
+    a Fraction exponent between 0 and 1}), as Integer._eval_power gives it
+    (4**(1/3) is 2**(2/3), 3**(-1/3) is 3**(2/3)/3, 3**(4/3) is 3*3**(1/3))."""
+    from fractions import Fraction
+    from math import gcd
+    if n == 1:
+        return Fraction(1), {}
+    if x < 0:
+        y = -x
+        c, rads = _int_power(n, Fraction(y.numerator * (y.denominator - 1), y.denominator))
+        return c / Fraction(n) ** y.numerator, rads
+    r = _iroot(n, x.denominator)
+    if r ** x.denominator == n:
+        return Fraction(r ** x.numerator), {}
+    pp = _perfect_power(n)
+    factors = {pp[0]: pp[1]} if pp else _small_factors(n)
+    out_int, out_rad, rest = 1, [], {}
+    for p, k in factors.items():
+        whole, part = divmod(k * x.numerator, x.denominator)
+        out_int *= p ** whole
+        if part:
+            g = gcd(part, x.denominator)
+            if g != 1:
+                out_rad.append((p, Fraction(part // g, x.denominator // g)))
+            else:
+                rest[p] = part
+    g = 0
+    for k in rest.values():
+        g = gcd(g, k)
+    base = 1
+    for p, k in rest.items():
+        base *= p ** (k // g)
+    if base == n and out_int == 1 and not out_rad:
+        return Fraction(1), {n: x}
+    terms = [_int_power(p, e) for p, e in out_rad]
+    if g:
+        terms.append(_int_power(base, Fraction(g, x.denominator)))
+    return _mul_powers(Fraction(out_int), terms)
+
+
+def _mul_powers(c, terms):
+    """The product of c and the (coefficient, radicals) terms as SymPy's Mul
+    leaves it: powers of one base add their exponents, and bases with the
+    same exponent multiply into one power, each evaluated again."""
+    rads = {}
+    for tc, tr in terms:
+        c *= tc
+        for b, e in tr.items():
+            rads[b] = rads.get(b, 0) + e
+    while True:
+        by_exp = {}
+        for b, e in rads.items():
+            by_exp.setdefault(e, []).append(b)
+        if all(len(bs) == 1 and 0 < e < 1 for e, bs in by_exp.items()):
+            return c, rads
+        rads, again = {}, []
+        for e, bs in by_exp.items():
+            b = 1
+            for v in bs:
+                b *= v
+            if e.denominator == 1:
+                c *= b ** int(e)
+            else:
+                again.append(_int_power(b, e))
+        for tc, tr in again:
+            c *= tc
+            for b, e in tr.items():
+                rads[b] = rads.get(b, 0) + e
+
+
+def _rational_power(a, x):
+    """SymPy's canonical form of the positive Fraction a to the rational
+    power x, not an integer (Rational._eval_power): (2/3)**(1/3) is
+    2**(1/3)*3**(2/3)/3."""
+    from fractions import Fraction
+    if x < 0:
+        a, x = 1 / a, -x
+    if a.denominator == 1:
+        return _int_power(a.numerator, x)
+    if a.numerator != 1:
+        return _mul_powers(Fraction(1), [_int_power(a.numerator, x), _int_power(a.denominator, -x)])
+    c, rads = _int_power(a.denominator, Fraction(x.numerator * (x.denominator - 1), x.denominator))
+    return c / Fraction(a.denominator) ** x.numerator, rads
+
+
+def _power_parts(e):
+    """The engine expression e as a factor of SymPy's canonical form, or None:
+    a rational is (it, {}), a positive rational to a rational power that is
+    not an integer is _rational_power's (coefficient, radicals)."""
+    from fractions import Fraction
+    k = _kind(e)
+    if k == "num":
+        f = _frac(e)
+        return None if f is None else (f, {})
+    if k == "pow":
+        b, x = e.operands()
+        a, q = _frac(b), _frac(x)
+        if a is not None and q is not None and a > 0 and q.denominator != 1:
+            return _rational_power(a, q)
+    return None
+
+
+class _Radical:
+    """A factor of SymPy's canonical form inside N: the integer n to the
+    rational power e (a Fraction between 0 and 1), or, with e None, the
+    rational coefficient n."""
+    __slots__ = ("n", "e")
+
+    def __init__(self, n, e):
+        self.n, self.e = n, e
+
+    def mpf(self, bits):
+        """Evaluated as evalf does: a coefficient rounded to bits, a square
+        root as evalf_pow's, another power with the exponent at bits + 10 and
+        the base at bits + 15."""
+        from fractions import Fraction
+        from mpmath import libmp as mp
+        n, e = self.n, self.e
+        if e is None:
+            return mp.from_rational(n.numerator, n.denominator, bits)
+        if e == Fraction(1, 2):
+            return mp.mpf_sqrt(mp.from_int(n, bits + 5), bits)
+        work = bits + 10
+        return mp.mpf_pow(mp.from_int(n, work + 5), mp.from_rational(e.numerator, e.denominator, work), bits)
+
+
+def _canonical_mpf(c, rads, prec):
+    """N of c times the product of the radicals n**e, as SymPy evaluates that
+    canonical form: a lone factor as it is, a product as evalf_mul does."""
+    from mpmath import libmp as mp
+    factors = ([_Radical(c, None)] if c != 1 else []) + [_Radical(n, e) for n, e in sorted(rads.items())]
+    if len(factors) < 2:
+        return (factors[0] if factors else _Radical(c, None)).mpf(prec)
+    work = prec + len(factors) + 5
+    product = mp.fone
+    for f in factors:
+        product = mp.mpf_mul(product, f.mpf(work), 3 * work)
+    return mp.mpf_pos(product, prec, mp.round_nearest)
+
+
+class _SingularPower(Exception):
+    pass
+
+
+def _eval_mpf(x, prec, subs, maxprec):
+    """Return (raw mpf, accurate bits), keeping intermediate results out
+    of double precision. None for the accuracy marks a floating zero:
+    exact 0/0 evaluates to nan, but a Float zero divisor raises.
+    libmp's default rounding here is toward zero."""
+    from mpmath import libmp as mp
+    if isinstance(x, _EvalFloat):
+        return x._mpf, prec if x else None
+    if isinstance(x, _Radical):
+        return x.mpf(prec), prec
+    if isinstance(x, _Float53):
+        f = x._exact
+        return mp.from_rational(f.numerator, f.denominator, f.numerator.bit_length()), prec
+    if isinstance(x, int):
+        return mp.from_int(int(x), prec), prec
+    if isinstance(x, float):
+        if not _finite(float(x)):
+            raise _not_covered("evalf with non-finite operands")
+        return mp.from_float(float(x)), prec if x else None
+    e = x._e if isinstance(x, Expr) else x
+    if e._s == _E.pi._s:
+        return mp.mpf_pi(prec), prec
+    k = _kind(e)
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, tuple):
+            return mp.from_rational(v[0], v[1], prec), prec
+        return _eval_mpf(v, prec, subs, maxprec)
+    if k == "sym":
+        symbol = x if isinstance(x, Symbol) else _symbol(str(e))
+        key = _evalf_key(symbol, subs)
+        if key is None:
+            raise _not_covered("evalf with free symbols")
+        rest = subs.copy()
+        value = sympify(rest.pop(key))
+        if isinstance(key, str):
+            # SymPy's fallback through subs()._eval_evalf(prec) rounds
+            # numbers to nearest, unlike direct evaluation of a symbol.
+            if isinstance(value, Integer):
+                return mp.from_int(int(value), prec, mp.round_nearest), prec
+            if isinstance(value, Expr):
+                q = _frac(value._e)
+                if q is not None:
+                    return mp.from_rational(q.numerator, q.denominator, prec, mp.round_nearest), prec
+                if value._e._s != _E.pi._s:
+                    raise _not_covered("evalf with an expression for a string key")
+            raw, acc = _eval_mpf(value, prec, rest, maxprec)
+            return mp.mpf_pos(raw, prec, mp.round_nearest), acc
+        return _eval_mpf(value, prec, rest, maxprec)
+    args = e.operands()
+    if k == "add":
+        # SymPy retries with enough extra bits to cover cancellation.
+        # At maxn an unresolved zero carries the magnitude of its error.
+        work, step = prec, 1
+        while True:
+            terms = [_eval_mpf(a, work + 10, subs, min(maxprec, 2 * work)) for a in args]
+            terms = [(t, acc) for t, acc in terms if t != mp.fzero]
+            if not terms:
+                return mp.fzero, prec
+            if len(terms) == 1:
+                return terms[0]
+            if any(t == mp.fnan for t, acc in terms):
+                return mp.fnan, prec
+            error = max(t[2] + t[3] - acc for t, acc in terms)
+            total = _eval_sum(terms, work)
+            accuracy = -1 if total == mp.fzero else total[2] + total[3] - error
+            if accuracy >= prec or work - prec > maxprec:
+                if total == mp.fzero:
+                    return mp.mpf_shift(mp.fone, error), accuracy
+                return mp.mpf_pos(total, prec, mp.round_nearest), accuracy
+            work += max(10 + step, prec - accuracy)
+            step *= 2
+    if k == "mul":
+        # (a rational times rational powers of rationals is SymPy's Mul of
+        # their canonical forms: 2*2**(-2/3) is 2**(1/3))
+        parts = [_power_parts(a) for a in args]
+        if any(t is not None and t[1] for t in parts):
+            from fractions import Fraction
+            c, rads = _mul_powers(Fraction(1), [t for t in parts if t is not None])
+            others = [a for a, t in zip(args, parts) if t is None]
+            if not others:
+                return _canonical_mpf(c, rads, prec), prec
+            args = others + ([_Radical(c, None)] if c != 1 else []) + [_Radical(n, r) for n, r in sorted(rads.items())]
+        work = prec + len(args) + 5
+        product, accuracy = mp.fone, prec
+        singular = exact_zero = False
+        for a in args:
+            try:
+                factor, acc = _eval_mpf(a, work, subs, maxprec)
+            except _SingularPower:
+                singular = True
+                continue
+            product = mp.mpf_mul(product, factor, 3 * work)
+            if acc is not None:
+                exact_zero |= factor == mp.fzero
+                accuracy = min(accuracy, acc)
+        if singular:
+            if exact_zero or product == mp.fnan:
+                return mp.fnan, prec
+            raise _SingularPower
+        return mp.mpf_pos(product, prec, mp.round_nearest), accuracy
+    if k == "pow":
+        b, x = args
+        q = _frac(x)
+
+        def at(arg, bits):
+            return _eval_mpf(arg, bits, subs, maxprec)[0]
+        try:
+            if q is not None and q.denominator == 1:
+                base, acc = _eval_mpf(b, prec + 4 + abs(int(q)).bit_length(), subs, maxprec)
+                if base == mp.fzero and q < 0 and acc is not None:
+                    raise _SingularPower
+                return mp.mpf_pow_int(base, int(q), prec), prec
+            parts = _power_parts(e)
+            if parts is not None:
+                return _canonical_mpf(*parts, prec), prec
+            if q == 0.5:
+                return mp.mpf_sqrt(at(b, prec + 5), prec), prec
+            work = prec + 10
+            exponent = at(x, work)
+            size = exponent[2] + exponent[3]
+            if size > 5:
+                work += size
+                exponent = at(x, work)
+            base, acc = _eval_mpf(b, work + 5, subs, maxprec)
+            if base == mp.fzero and exponent[0] and acc is not None:
+                raise _SingularPower
+            return mp.mpf_pow(base, exponent, prec), prec
+        except mp.ComplexResult:
+            raise _not_covered("evalf of a non-real power") from None
+    raise _not_covered("evalf of %s" % e)
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +522,8 @@ def _latex_float(x):
 class Float(float):
     """A floating-point number, printed as SymPy prints a Float."""
 
-    __slots__ = ("_digits", "_text")
+    __slots__ = ("_text",)
+    evalf = n = _evalf
 
     def __new__(cls, x, digits=None, text=None):
         if cls is Float and isinstance(x, _Float53) and text is None:
@@ -85,16 +540,48 @@ class Float(float):
                     raise NotImplementedError("Float(%s, %s), a 53-bit Float at another precision, is not part of "
                                               "Sagebrush's sympy, which covers %s" % (x, digits, _COVERED))
             return x  # (its value whole; SymPy's Float(z, 15) is z)
+        if cls is Float and text is None:
+            if isinstance(x, _EvalFloat) and digits is None:
+                return x
+            if isinstance(x, (int, str)):
+                import decimal
+                x = str(x).strip()
+                if digits in (None, ""):
+                    d = decimal.Decimal(x)
+                    if d.is_finite():
+                        count = len(d.as_tuple().digits)
+                        if "." not in x:
+                            count = max(count, d.adjusted() + 1)
+                        digits = max(15, count) if digits is None else count
+            if digits is not None:
+                from mpmath import libmp as mp
+                prec = mp.dps_to_prec(int(digits))
+                _evalf_space(prec)
+                if isinstance(x, str):
+                    raw = mp.from_str(x, prec, mp.round_nearest)
+                elif isinstance(x, float):
+                    raw = mp.from_float(float(x), prec, mp.round_nearest)
+                elif isinstance(x, _EvalFloat):
+                    raw = mp.mpf_pos(x._mpf, prec, mp.round_nearest)
+                elif isinstance(x, Expr) and _frac(x._e) is not None:
+                    f = _frac(x._e)
+                    raw = mp.from_rational(f.numerator, f.denominator, prec, mp.round_nearest)
+                else:
+                    raise _not_covered("Float of this argument at a given precision")
+                if raw in (mp.fnan, mp.finf, mp.fninf):
+                    return Float(mp.to_float(raw))
+                if prec != 53:
+                    return _EvalFloat(raw, prec)
+                if raw != mp.fzero:
+                    return _float53_from(_mp_fraction(raw))
+                x = 0.0
         self = float.__new__(cls, x)
-        self._digits = digits
         self._text = text
         return self
 
     def __repr__(self):
         if self._text is not None:
             return self._text
-        if self._digits is not None:
-            return "%.*f" % (self._digits, self)
         return _full(float(self))
 
     __str__ = __repr__
@@ -111,10 +598,31 @@ class Float(float):
         # (a number expands to itself, as SymPy's Float(0.5).expand())
         return expand(self, **hints)
 
+    def __lt__(self, other):
+        if isinstance(other, Expr):
+            return _float_order(self, other, lambda a, b: a < b)
+        return float.__lt__(self, other)
+
+    def __gt__(self, other):
+        if isinstance(other, Expr):
+            return _float_order(self, other, lambda a, b: a > b)
+        return float.__gt__(self, other)
+
+    def __le__(self, other):
+        if isinstance(other, Expr):
+            return _float_order(self, other, lambda a, b: a <= b)
+        return float.__le__(self, other)
+
+    def __ge__(self, other):
+        if isinstance(other, Expr):
+            return _float_order(self, other, lambda a, b: a >= b)
+        return float.__ge__(self, other)
+
     def __round__(self, n=None):
         if n is None:
             return int(round(float(self)))
-        return Float(round(float(self), n), max(n, 0))
+        from fractions import Fraction
+        return _round_rational(Fraction(float(self)), n)
 
     def __neg__(self):
         return Float(-float(self))
@@ -144,6 +652,8 @@ class _Float53(Float):
         return "$\\displaystyle %s \\cdot 10^{%d}$" % (m + "0" if m.endswith(".") else m, int(e))
 
     def _compare(self, other, op):
+        if isinstance(other, Expr):
+            return _float_order(self, other, op)
         a, b = self._exact, _exact_value(other)
         if b is NotImplemented:
             return NotImplemented
@@ -187,6 +697,91 @@ class _Float53(Float):
 
     def __abs__(self):
         return _Float53(abs(self._exact))
+
+
+class _EvalFloat(object):
+    """An evalf result at a precision other than 53 bits. A float subclass
+    would silently do arithmetic at the wrong precision."""
+
+    __slots__ = ("_mpf", "_prec")
+    evalf = n = _evalf
+
+    def __init__(self, value, prec):
+        self._mpf, self._prec = value, prec
+
+    def __repr__(self):
+        from mpmath import libmp as mp
+        dps = 0 if self._prec < 5 else mp.prec_to_dps(self._prec)
+        if not dps and self._mpf == mp.fzero:
+            return "0."
+        text = mp.to_str(self._mpf, dps, strip_zeros=False)
+        return text.replace(".0e", "0.e") if not dps else text
+
+    __str__ = __repr__
+
+    def _repr_latex_(self):
+        from mpmath import libmp as mp
+        text = mp.to_str(self._mpf, mp.prec_to_dps(self._prec))
+        if "e" in text:
+            m, e = text.split("e")
+            text = "%s \\cdot 10^{%d}" % (m, int(e))
+        return "$\\displaystyle %s$" % text
+
+    def __float__(self):
+        from mpmath import libmp as mp
+        return mp.to_float(self._mpf, rnd=mp.round_nearest)
+
+    def __bool__(self):
+        return bool(self._mpf[1])
+
+    def __eq__(self, other):
+        # Integral values share one key with Integer at every precision.
+        # A normalized nonzero mpf has an odd mantissa, so a negative
+        # exponent means a fractional value. Never round through float().
+        from mpmath import libmp as mp
+        if isinstance(other, _EvalFloat):
+            return self._mpf == other._mpf and (self._prec == other._prec or self._mpf[2] >= 0)
+        if self._mpf[2] >= 0:
+            if isinstance(other, int):
+                return self._mpf == mp.from_int(int(other))
+            if isinstance(other, float) and not isinstance(other, _Float53):
+                return self._mpf == mp.from_float(float(other))
+            from decimal import Decimal
+            from fractions import Fraction
+            if isinstance(other, (Fraction, Decimal)):
+                return self._exact == other
+        return False
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        from mpmath import libmp as mp
+        return mp.mpf_hash(self._mpf)
+
+    @property
+    def _exact(self):
+        return _mp_fraction(self._mpf)
+
+    _compare = _Float53._compare
+    __lt__ = _Float53.__lt__
+    __le__ = _Float53.__le__
+    __gt__ = _Float53.__gt__
+    __ge__ = _Float53.__ge__
+
+
+def _evalf_refused(name):
+    def refused(self, *args, **kwargs):
+        raise _not_covered("%s on a Float at %d bits" % (name, self._prec))
+    return refused
+
+
+for _n in ("add", "sub", "mul", "truediv", "pow", "mod", "floordiv", "divmod"):
+    for _prefix in ("__", "__r"):
+        setattr(_EvalFloat, _prefix + _n + "__", _evalf_refused(_n))
+for _n in ("__neg__", "__pos__", "__abs__", "__round__", "subs", "expand", "diff"):
+    setattr(_EvalFloat, _n, _evalf_refused(_n.strip("_")))
+del _n, _prefix
 
 
 def _float53_refused(self, *args):
@@ -542,7 +1137,7 @@ def _float_op(name):
                     and abs(other) > 1 << 1023):
                 # (an integer past a double: SymPy rounds it to 53 bits, 2**1024 / Float(2.0**1023) is 2.0)
                 b = _float53_value(other)
-                if not (b == 0 and "truediv" in name) and not (name == "__rtruediv__" and self == 0):
+                if not (b == 0 and "truediv" in name) and not (name == "__rtruediv__" and float(self) == 0):
                     return _float53_from(_round53(_EXACT53[name](_float53_value(float(self)), b)))
             r = f(float(self), other)
             if r is NotImplemented:
@@ -554,7 +1149,7 @@ def _float_op(name):
             # 2**-1022 rounds up to it as a double, not in SymPy; recomputed exactly)
             normal = 4.450147717014403e-308 <= abs(r) <= 1.7976931348623157e308
             if (name in _EXACT53 and (name == "__rtruediv__" or not normal) and _finite(float(self))
-                    and _finite(float(other)) and not (name == "__rtruediv__" and self == 0)):
+                    and _finite(float(other)) and not (name == "__rtruediv__" and float(self) == 0)):
                 # (a result below a float's normal range, or past it, where SymPy's 53-bit Float differs from the
                 # double: computed exactly, rounded to 53 bits; a 0 from underflow is no 0 there)
                 a, b = _float53_value(float(self)), _float53_value(other)
@@ -593,6 +1188,7 @@ class Integer(int):
     """An integer, as SymPy's Integer: an exact quotient of two is a rational."""
 
     __slots__ = ()
+    evalf = n = _evalf
 
     def __repr__(self):
         return int.__repr__(self)
@@ -601,6 +1197,15 @@ class Integer(int):
 
     def _repr_latex_(self):
         return "$\\displaystyle %d$" % self
+
+    @property
+    def p(self):
+        # (its numerator and denominator as Python ints, as SymPy's Integer, a Rational there)
+        return int(self)
+
+    @property
+    def q(self):
+        return 1
 
     def subs(self, *args):
         # (a number is replaced too, as SymPy's: Matrix([2, X]).subs(2, 5) has 5)
@@ -781,18 +1386,35 @@ def _round_rational(f, n, approx=None):
         # (a negative number rounding to -10**-n at its first digit: SymPy's Float of no digits, -0.e-2)
         raise NotImplementedError("round of %s to %s digits is not part of Sagebrush's sympy, which covers %s"
                                   % (shown, p, _COVERED))
-    x = rv.numerator / rv.denominator
-    e = _mag10(abs(rv)) - 1
-    if e >= -4:
-        return Float(x, allow - 1 - e)
-    m, k = ("%.*e" % (allow - 1, x)).split("e")
-    return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
+    # The precision is significant digits, even for a scientific display.
+    return Float(Rational(rv.numerator, rv.denominator), allow)
+
+
+def _engine_number(e):
+    """The engine's own reading of numeric expression e, without the Sage layer: an int, an (n, d) pair for a
+    rational, a float for an RDF or RR float; None for anything else, whose Python value pyobject() builds.  (A
+    rational's pyobject() is a Sage Integer or Rational, which imports sage_all and with it _sage_poly and the rest
+    of the Sage layer: about 0.75 s in a fresh kernel on its first polynomial, #8522.)"""
+    r = _E._call("number", e._s)
+    if r[0] == "q":
+        p, q = r[1].split("/")
+        return int(p) if q == "1" else (int(p), int(q))
+    if r[0] == "f" and r[3:4] in (["RDF"], ["RR"], []):
+        return float(r[1])
+    return None
 
 
 def _wrap(e):
-    """A SymPy value for engine expression e: an int or Float when it is a
-    number, an Expr otherwise."""
+    """A SymPy value for engine expression e: an Integer, Rational or Float
+    when it is a number, an Expr otherwise."""
     if e.is_numeric():
+        k = _engine_number(e)
+        if isinstance(k, int):
+            return Integer(k)
+        if isinstance(k, float):
+            return Integer(0) if k == 0 else Float(k)
+        if k is not None:
+            return _rational(e)  # (a rational, never complex: a Rational, as SymPy's, with p and q)
         try:
             v = e.pyobject()
         except TypeError:
@@ -808,9 +1430,23 @@ def _wrap(e):
             return Integer(0) if float(v) == 0 else Float(float(v))
         if _has_complex(e):
             raise _complex_refused(e)
+        if v is not None and _frac(e) is not None:
+            # (an exact rational number is a Rational, as SymPy's: Integer(1) / 3 has p and q)
+            return _rational(e)
     elif _has_complex(e):
         raise _complex_refused(e)
     return Expr(e)
+
+
+def _float_order(value, expr, op):
+    """SymPy's Float compares a rational exactly and a numeric expression
+    at the Float's own precision. A number symbol such as pi compares
+    itself to the Float instead."""
+    if expr._e._s == _E.pi._s or expr._e.is_numeric() or expr._e.variables():
+        return expr._order(value, lambda b, a: op(a, b))
+    from mpmath import libmp as mp
+    prec = getattr(value, "_prec", 53)
+    return op(_exact_value(value), _round53(_exact_value(expr.evalf(mp.prec_to_dps(prec))), prec))
 
 
 def _exact_value(x):
@@ -824,7 +1460,7 @@ def _exact_value(x):
         if isinstance(v, float) and v != v:
             raise TypeError("Invalid NaN comparison")
         return v if isinstance(v, float) and abs(v) == float("inf") else Fraction(v)
-    if isinstance(x, _Float53):
+    if isinstance(x, (_Float53, _EvalFloat)):
         return x._exact
     if isinstance(x, Expr):
         e = x._e
@@ -1058,7 +1694,7 @@ def sympify(x, rational=False):
     the symbol x), with rational=True reading its decimals exactly."""
     if isinstance(x, str):
         return _sympify_str(x, rational)
-    if isinstance(x, (Expr, Float, Integer)):
+    if isinstance(x, (Expr, Float, Integer, _EvalFloat)):
         return x
     if _numpy_array(x):
         # (SymPy's sympify makes any NumPy array, a 0-d one too, an Array: sympify(np.array(3)) is no Integer)
@@ -1073,7 +1709,7 @@ def _sympify(x):
     as sympify reads one (z.subs(z, "3") is 3)."""
     if isinstance(x, str):
         return _sympify_str(x, False)
-    if isinstance(x, (Expr, Float, Integer)):
+    if isinstance(x, (Expr, Float, Integer, _EvalFloat)):
         return x
     v = _number(x)
     if isinstance(v, float):
@@ -1116,6 +1752,9 @@ def _has_complex(e):
     """Whether a number in engine expression e is complex (a float one, or an
     exact one such as 2*I), anywhere in it."""
     if e.is_numeric():
+        # (the engine's own reading first: a rational or a real float is never complex, _engine_number)
+        if _engine_number(e) is not None:
+            return False
         try:
             v = e.pyobject()
         except TypeError:
@@ -1128,56 +1767,6 @@ def _has_complex(e):
     if e.operator() is None:
         return False
     return any(_has_complex(o) for o in e.operands())
-
-
-def Rational(p, q=None):
-    """The exact rational number p/q, as SymPy's Rational: p and q may be
-    integers, floats (taken exactly, so Rational(0.1) is
-    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
-    (the default) is the one-argument form.  An integer value is an Integer,
-    as in SymPy."""
-    from fractions import Fraction
-
-    if q is None:
-        q = 1
-
-    def exact(v, what):
-        if isinstance(v, _Float53):
-            return v._exact
-        if isinstance(v, Expr):
-            f = _frac(v._e)
-            if f is not None:
-                return f
-        elif isinstance(v, (bool, int, float, str, Fraction)):
-            try:
-                if isinstance(v, str):
-                    # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
-                    # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
-                    # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
-                    s = str.replace(v, " ", "")
-                    if not str.__contains__(s, "/"):
-                        # (v itself when it had no spaces: Fraction takes a subclass's exact as_integer_ratio, as SymPy)
-                        return Fraction(v if str.__eq__(s, v) else s)
-                    a, b = str.split(s, "/")
-                    return Fraction(a) / Fraction(b)
-                return Fraction(v)
-            except (ValueError, ZeroDivisionError):
-                pass
-        else:
-            n = _number(v)
-            if n is not None:
-                return Fraction(n)
-        raise TypeError("Rational: invalid %s %r" % (what, v))
-
-    if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
-        raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
-    num, den = exact(p, "numerator"), exact(q, "denominator")
-    if den == 0:
-        # (SymPy's zoo, or nan for 0/0: neither is part of this subset)
-        raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
-                                  % (p, "nan" if num == 0 else "zoo", _COVERED))
-    r = num / den
-    return Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r))
 
 
 def _symbol_names(names):
@@ -1365,6 +1954,7 @@ class Expr(object):
     """A symbolic expression."""
 
     __slots__ = ("_e",)
+    evalf = n = _evalf
 
     def __init__(self, e):
         self._e = e
@@ -1375,6 +1965,12 @@ class Expr(object):
         o = _engine(other)
         if o is None:
             return NotImplemented
+        if name in ("__mul__", "__truediv__") and isinstance(other, Expr):
+            # Combine positive exact radicals before an Add can cancel
+            # them. A numerical near-zero need not be an exact zero.
+            a, b = _radical(self._e), _radical(o)
+            if a is not None and b is not None:
+                return _wrap(_sr(f(a[0], b[0])) * _root(f(a[1], b[1])))
         if (name in _EXACT53 and isinstance(other, float) and _finite(other) and not self._e.variables()
                 and self._e.is_numeric()):
             q = _frac(self._e)
@@ -1386,7 +1982,7 @@ class Expr(object):
                     # (a Python float over a rational, as SymPy's Rational.__rtruediv__: the float times 1/q, the
                     # reciprocal of the exact rational rounded to 53 bits)
                     return _float53_from(_round53(Fraction(other) * _round53(1 / q)))
-                if not (other == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
+                if not (float(other) == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
         return _wrap(f(self._e, o))
 
@@ -1415,6 +2011,10 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
+        if isinstance(o, Expr) and _frac(o._e) == 0.5:
+            q = _frac(self._e)
+            if q is not None and q > 0:
+                return _wrap(_root(q))
         x = None if isinstance(o, _Float53) else _number(o)
         if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
             q = _frac(self._e)
@@ -1427,6 +2027,20 @@ class Expr(object):
                 return _float53_from(r)
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "pow":
             b, e1 = self._e.operands()
+            if not self._e.variables():
+                # A positive number to a Float power combines the exponents
+                # in Float arithmetic before the power itself is rounded.
+                base, exponent = _frac(b), _frac(e1)
+                # Higher roots can split into factors with different
+                # exponents, each rounded separately (e.g. 20**(1/4)).
+                if (base is not None and base > 0 and base.denominator == 1
+                        and exponent is not None and exponent.denominator in (2, 3)):
+                    from mpmath import libmp as mp
+                    a = mp.from_int(base.numerator, 53, mp.round_nearest)
+                    t = mp.from_rational(exponent.numerator, exponent.denominator, 53, mp.round_nearest)
+                    t = mp.mpf_mul(t, mp.from_float(float(x)), 53, mp.round_nearest)
+                    return _float53_from(_mp_fraction(mp.mpf_pow(a, t, 53, mp.round_nearest)))
+                raise _not_covered("nested numeric power with a Float exponent")
             if b.variables() and _kind(e1) == "num":
                 from fractions import Fraction
                 v = _num(e1)
@@ -1442,6 +2056,10 @@ class Expr(object):
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
             c = _mul_coeff(self._e)
             v = None if c is None else _num(c)
+            if not self._e.variables() and (not isinstance(v, int) or v <= 0 or len(self._e.operands()) != 2):
+                # Different factorizations need not round alike when each
+                # power in a product is rounded separately.
+                raise _not_covered("numeric product with a Float exponent")
             if c is not None and not (isinstance(v, int) and v in (1, -1)) and not (isinstance(v, float)
                                                                                       and not _finite(v)):
                 # (a product to a Float power, as SymPy's Mul._eval_power: the number factor's absolute value comes
@@ -1485,6 +2103,20 @@ class Expr(object):
         # (a comparison of two numbers is a bool, as SymPy's: exact for rationals, and a float exactly as its
         # binary value; with a symbol SymPy makes a Relational, which this subset doesn't have)
         a, b = _exact_value(self), _exact_value(other)
+        if a is None and not self._e.variables() and isinstance(other, (float, _EvalFloat)):
+            from mpmath import libmp as mp
+            prec = getattr(other, "_prec", 53)
+            a = _exact_value(self.evalf(mp.prec_to_dps(2 * max(53, prec))))
+            # SymPy compares by the sign of self - other. In an Add the
+            # rational term combines with the Float at its precision first.
+            if _kind(self._e) == "add" and not isinstance(b, float):
+                for t in self._e.operands():
+                    c = _frac(t)
+                    if c is not None:
+                        b = c - _round53(_round53(c, prec) - b, prec)
+                        break
+            if a == b:
+                raise _not_covered("comparison at insufficient precision")
         if a is NotImplemented or b is NotImplemented:
             return NotImplemented
         if a is None or b is None:
@@ -1560,6 +2192,39 @@ class Expr(object):
         return "$\\displaystyle %s$" % self._latex()
 
 
+pi = Expr(_E.pi)
+
+
+def _root(q):
+    # Rationalize before evaluating: SymPy evaluates sqrt(p*q)/q as
+    # a product, with guard bits on both factors.
+    return _E.SR(q.numerator * q.denominator) ** (_E.SR(1) / 2) / q.denominator
+
+
+def _radical(e):
+    """An exact coefficient and a positive rational under a square root."""
+    from fractions import Fraction
+    coeff = Fraction(1)
+    if _kind(e) == "mul":
+        factors = e.operands()
+        if len(factors) != 2:
+            return None
+        coeff, e = _frac(factors[0]), factors[1]
+        if coeff is None:
+            return None
+    if _kind(e) == "pow":
+        base, exponent = e.operands()
+        q = _frac(base)
+        if q is not None and q > 0 and _frac(exponent) == 0.5:
+            return coeff, q
+    return None
+
+
+def sqrt(arg):
+    """The square root of arg, as arg**Rational(1, 2)."""
+    return sympify(arg) ** Rational(1, 2)
+
+
 def _assumptions(args, what):
     """Whether assumptions args make a real symbol: real=True is the one
     assumption taken (solve gives such a symbol no complex roots)."""
@@ -1606,6 +2271,106 @@ class Symbol(Expr):
                                       "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
+
+
+class Rational(Expr, metaclass=_ABCMeta):
+    """The exact rational number p/q, as SymPy's Rational: p and q may be
+    integers, floats (taken exactly, so Rational(0.1) is
+    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
+    (the default) is the one-argument form.  An integer value is an Integer,
+    as in SymPy, and an Integer is an instance of Rational.  p and q (and
+    numerator and denominator) are the reduced numerator and the positive
+    denominator, Python ints."""
+
+    __slots__ = ()
+
+    def __new__(cls, p, q=None):
+        from fractions import Fraction
+
+        if q is None:
+            q = 1
+
+        def exact(v, what):
+            if isinstance(v, (_Float53, _EvalFloat)):
+                return v._exact
+            if isinstance(v, Expr):
+                f = _frac(v._e)
+                if f is not None:
+                    return f
+            elif isinstance(v, (bool, int, float, str, Fraction)):
+                try:
+                    if isinstance(v, str):
+                        # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
+                        # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
+                        # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
+                        s = str.replace(v, " ", "")
+                        if not str.__contains__(s, "/"):
+                            # (v itself when it had no spaces: Fraction takes a subclass's exact
+                            # as_integer_ratio, as SymPy)
+                            return Fraction(v if str.__eq__(s, v) else s)
+                        a, b = str.split(s, "/")
+                        return Fraction(a) / Fraction(b)
+                    return Fraction(v)
+                except (ValueError, ZeroDivisionError):
+                    pass
+            else:
+                n = _number(v)
+                if n is not None:
+                    return Fraction(n)
+            raise TypeError("Rational: invalid %s %r" % (what, v))
+
+        if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
+            raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+        num, den = exact(p, "numerator"), exact(q, "denominator")
+        if den == 0:
+            # (SymPy's zoo, or nan for 0/0: neither is part of this subset)
+            raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
+                                      % (p, "nan" if num == 0 else "zoo", _COVERED))
+        r = num / den
+        # (a subclass's instance for a subclass, an Integer for an integer value, as SymPy's)
+        return Integer(int(r)) if r.denominator == 1 else _rational(_sr(r), cls)
+
+    def __init__(self, *args, **kwds):
+        pass  # (made by __new__ or _rational)
+
+    @property
+    def p(self):
+        return int(_frac(self._e).numerator)
+
+    @property
+    def q(self):
+        return int(_frac(self._e).denominator)
+
+    numerator = p
+    denominator = q
+
+    # (copied and pickled as SymPy's: rebuilt by __new__ from __getnewargs__, its p and q unless a subclass says
+    # otherwise, and then given __getstate__'s state, a subclass's __dict__ or its own __getstate__'s; pickle
+    # protocols 0 and 1, which would rebuild it without __new__, are refused, as there)
+
+    def __getnewargs__(self):
+        return (self.p, self.q)
+
+    def __getstate__(self):
+        return getattr(self, "__dict__", None) or None
+
+    def __reduce_ex__(self, protocol):
+        if protocol < 2:
+            raise NotImplementedError("Rational is pickled with protocol 2 or later, as SymPy's")
+        return object.__reduce_ex__(self, protocol)
+
+
+# (an Integer is a Rational too, as SymPy's Integer is a subclass of its Rational; Integer here is an int, so it
+# is registered: an ABC, so a subclass can also derive from abc.ABC, as with SymPy's)
+Rational.register(Integer)
+
+
+def _rational(e, cls=None):
+    """A Rational (or an instance of subclass cls) for engine rational
+    number e (not an integer)."""
+    r = object.__new__(cls or Rational)
+    r._e = e
+    return r
 
 
 # ---------------------------------------------------------------------------
@@ -2372,12 +3137,17 @@ def solve(*args, **kwds):
         cs.pop()
     if len(cs) < 2:
         return []
-    from _sage_poly import QQ, PolynomialRing
-    t = PolynomialRing(QQ, "t").gen()
-    p = sum(QQ(c.numerator) / c.denominator * t ** i for i, c in enumerate(cs) if c)
+    # (factored by the engine's polynomial binding, the integer coefficients after clearing the denominators: each
+    # factor irreducible over Q, primitive, positive leading coefficient. Not through the Sage layer's _sage_poly,
+    # whose load cost a fresh kernel's first solve() about 0.75 s, #8522)
+    import math
+    from _sagebrush_lib import poly as _poly
+    den = 1
+    for c in cs:
+        den = den * c.denominator // math.gcd(den, c.denominator)
     roots = []
-    for g, _ in p.factor():
-        gs = [Fraction(str(c)) for c in g.list()]
+    for g, _ in _poly.factor([int(c * den) for c in cs])[1]:
+        gs = [Fraction(c) for c in g]
         if len(gs) == 2:
             roots.append(-gs[0] / gs[1])
         elif not (real and _real_roots(gs) == 0):
@@ -2458,8 +3228,10 @@ def nsolve(*args, **kwargs):
     # (the point as a 100-bit constant put in place of the variable in the expression's form, then
     # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
     # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
-    name = str(x)
-    tok = "s%d:%s" % (len(name), name)
+    # (the engine's own symbol token, from the name stored in the expression (str(x); a symbol renamed after it was
+    # made keeps its old token), its length the UTF-8 byte count: the character count made
+    # a non-ASCII name such as symbols(r"α\:3") miss its token, a TypeError (#14215))
+    tok = _E._sym_s(str(x))
     form = f._e._s
 
     def g(t):
@@ -2537,6 +3309,9 @@ def nsolve(*args, **kwargs):
 
 def _num(e):
     """The Python number of numeric engine expression e."""
+    k = _engine_number(e)
+    if k is not None:
+        return k
     v = e.pyobject()
     if isinstance(v, int):
         return v
@@ -2803,6 +3578,8 @@ class _Printer(object):
     # expressions
 
     def expr(self, e):
+        if e._s == _E.pi._s:
+            return "\\pi" if self.latex else "pi"
         if e.is_numeric():
             return self.number(_num(e))
         if e.is_symbol():

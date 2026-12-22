@@ -146,11 +146,12 @@ export function snapshot(dir) {
   return { commit: must(git(dir, ["commit-tree", tree, "-p", head, "-m", "make test: the working tree"], id), "commit-tree"), dirty: true };
 }
 
-// Does the tree change the engine, from its merge base with origin/master? (no origin/master: assume it does)
+// Does the tree change the engine (engine/, or cloud-core/: the browser cloud core's crate, a pinned module too), from
+// its merge base with origin/master? (no origin/master: assume it does)
 export function touchesEngine(dir, commit) {
   const base = git(dir, ["merge-base", "origin/master", commit]);
   if (base.status !== 0) return true;
-  return must(git(dir, ["diff", "--name-only", base.stdout.trim(), commit]), "diff").split("\n").some((p) => p.startsWith("engine/"));
+  return must(git(dir, ["diff", "--name-only", base.stdout.trim(), commit]), "diff").split("\n").some((p) => p.startsWith("engine/") || p.startsWith("cloud-core/"));
 }
 
 // The jobs whose runs-on is a literal label of another platform: {name: label} (ci.yml's matrix of runners stays
@@ -394,7 +395,8 @@ async function lane(a, key, jobs, commit, port, pin = null) {
   try {
     if (!existsSync(join(dir, ".git"))) step("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
     fresh();
-    step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+    // (--available: pending pins may omit a module just added to MODULES; the tree's own build, a.built, then has it)
+    step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force", "--available"], { cwd: dir, env });
     for (const [i, job] of jobs.entries()) {
       if (i) fresh();
       // (a fresh venv per job, with nothing in it but pip, as setup-python gives each CI job: the job's own
@@ -406,7 +408,7 @@ async function lane(a, key, jobs, commit, port, pin = null) {
       // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
       //  over the pinned one, as on CI)
       if (a.built) {
-        if (baseOf(job) === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+        if (baseOf(job) === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force", "--available"], { cwd: dir, env });
         else for (const m of WASM) copyFileSync(join(a.built, m), join(dir, "wasm", m));
       }
       const report = join(a.work, `lane-${key}.${job}.report.json`);
@@ -450,7 +452,7 @@ async function lane(a, key, jobs, commit, port, pin = null) {
 }
 
 // The five modules build-engine.mjs writes, as wasm/pins.json names them
-export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"];
+export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"];
 
 // The tree's own engine, once: build-engine.mjs in a clone of its own at the snapshot, the modules kept in
 // <work>/engine-build (a failure is the run's: the tree's engine doesn't build)

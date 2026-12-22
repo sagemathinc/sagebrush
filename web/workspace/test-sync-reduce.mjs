@@ -68,7 +68,7 @@ function randomOp(seq, dseq) {
   if (what === "rename") base.to = path();
   if (what === "remove") base.to = "/Trash/" + pick(NAMES);
   if (what === "restore" && rand() < 0.5) base.to = path();
-  // (and now and then the root or Trash itself, where nothing can be: astra's CORR-7F4-1)
+  // (and now and then the root or Trash itself, where nothing can be: the correctness review's CORR-7F4-1)
   if ((what === "restore" || what === "rename") && rand() < 0.1) base.to = pick(["/", "/Trash"]);
   // (where it goes, by a folder's identity: one there or not, a file's, or one on an op that can't have it)
   if (rand() < 0.4) base.parent = pick([...FOLDERS, ...FOLDERS, pick(FILES)]);
@@ -116,7 +116,7 @@ check(!lost, `random logs: an applied write's bytes are never lost: ${lost}`);
 check(!nondet, `random logs: the same ops give the same index: ${nondet}`);
 check(applied > 10000 && skippedN > 1000, `random logs exercise both: ${applied} applied, ${skippedN} skipped`);
 
-// the largest workspace, all in one folder (daybreak2's LIMIT-7F4-1): ~100,000 entries under /big, whose
+// the largest workspace, all in one folder (the hardening review's LIMIT-7F4-1): ~100,000 entries under /big, whose
 // last (by the order a move takes them) has a long name.  A move that would put only that one past the
 // bounds is skipped whole; then /big renamed, put in Trash and forgotten.  Their work is linear: counted
 // first, in a process of its own (sync-reduce-work.mjs: steps, the same on every machine), at most a fixed

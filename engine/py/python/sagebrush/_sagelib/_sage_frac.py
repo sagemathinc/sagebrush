@@ -5,6 +5,7 @@ evaluation, derivatives and partial fractions.  The polynomials only need
 gcd, quo_rem (or //), arithmetic and leading_coefficient."""
 
 from fractions import Fraction as _F
+import sys as _sys
 
 
 def _sa():
@@ -26,19 +27,28 @@ def FractionField_(R):
     """
     k = id(R)
     if k not in _FIELDS:
+        if R.base_ring() is R:
+            # (a ring over itself, QQ or GF(p), isn't a polynomial ring: its own fraction field is not this)
+            raise TypeError("%r is not a polynomial ring" % (R,))
         if not _base_is_domain(R.base_ring()):
             raise TypeError("the fraction field of %r is not defined: its coefficients are not an integral domain" % (R,))
         _FIELDS[k] = _FractionField(R)
     return _FIELDS[k]
 
 
-class _FractionField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
     EXAMPLES::
 
         sage: R.<x> = QQ[]; R.fraction_field()
         Fraction Field of Univariate Polynomial Ring in x over Rational Field
+        sage: p = GF(7)['x'].gen()
+        sage: R(p), p in R, R.fraction_field().gen() == p
+        (x, False, False)
+        sage: t = ZZ['x'].gen(); (7/t)*p
+        0
     """
 
     def __init__(self, R):
@@ -91,6 +101,16 @@ class _FractionField:
         """
         return self._R
 
+    def variable_names(self):
+        """Its ring's variable names.
+
+        EXAMPLES::
+
+            sage: QQ['x'].fraction_field().variable_names()
+            ('x',)
+        """
+        return self._R.variable_names()
+
     def base_ring(self):
         """The base field.
 
@@ -127,6 +147,58 @@ def _is_poly(x, R):
         return x.parent() == R
     except AttributeError:
         return False
+
+
+def _finite_polynomial(R, x):
+    """A finite-coefficient polynomial facing a ZZ or QQ polynomial ring."""
+    ff = _sys.modules.get("_sage_ff")
+    if ff is None or not isinstance(x, ff.Polynomial_ff):
+        return False
+    from _sage_poly import PolynomialRing_
+    return isinstance(R, PolynomialRing_) and ff._is_ff_base(x.base_ring())
+
+
+def _compatible(R, p):
+    # Coefficients map *from* ZZ, never from QQ. An explicit lift of p
+    # can also rename the variable, which a coercion cannot do.
+    return _over_zz(R) and R.variable_name() == p.parent().variable_name()
+
+
+def _pair(a, b, op, reverse=False):
+    """Coerce a fraction or quotient and a polynomial before operating."""
+    fraction = isinstance(a, FractionFieldElement)
+    R = a._num.parent() if fraction else a._S._R
+    if not _finite_polynomial(R, b):
+        # Reflected sums, differences and products delegate to the
+        # forward operation, which does its own coercion.
+        if reverse and op != "/":
+            return a, b
+        return a, a._coerce(b)
+    P, B = b.parent(), b.base_ring()
+    if op == "/" and not reverse and not P.is_integral_domain():
+        raise TypeError("self must be an integral domain")
+    # A quotient needs a nonzero modulus after reduction. A fraction
+    # needs a domain as well, even if its denominator happens to be 1.
+    allowed = P.is_integral_domain() if fraction else B.characteristic() != 1
+    if not allowed or not _compatible(R, b):
+        if op == "==":
+            return a, None
+        from _sage_ff import _no_coercion
+        if reverse:
+            _no_coercion(op, b, a)
+        _no_coercion(op, a, b)
+    if fraction:
+        F = P.fraction_field()
+        u = F(a._num.change_ring(B), a._den.change_ring(B))
+        v = F(b)
+        if op == "/" and not (u if reverse else v):
+            # The specialized odd prime fraction field gives no message.
+            from _sage_ff import IntegerMod_int
+            if isinstance(B.one(), IntegerMod_int) and B.characteristic() != 2:
+                raise ZeroDivisionError
+        return u, v
+    S = P.quotient(a._S._f.change_ring(B), a._S._name)
+    return S(a._p.change_ring(B)), S(b)
 
 
 def _foreign_nf_operand(o, R):
@@ -293,42 +365,47 @@ class FractionFieldElement:
             return None
 
     def __add__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
 
-    __radd__ = __add__
+    def __radd__(self, o):
+        self, o = _pair(self, o, "+", True)
+        return self.__add__(o)
 
     def __neg__(self):
         return FractionFieldElement(-self._num, self._den, False)
 
     def __sub__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "-")
         if o is None:
             return NotImplemented
         return self + (-o)
 
     def __rsub__(self, o):
+        self, o = _pair(self, o, "-", True)
         return (-self) + o
 
     def __mul__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._num, self._den * o._den)
 
-    __rmul__ = __mul__
+    def __rmul__(self, o):
+        self, o = _pair(self, o, "*", True)
+        return self.__mul__(o)
 
     def __truediv__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
-        o = self._coerce(o)
-        return o / self
+        self, o = _pair(self, o, "/", True)
+        return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
         n = int(n)
@@ -337,7 +414,7 @@ class FractionFieldElement:
         return FractionFieldElement(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "==")
         if o is None:
             return False
         return self._num * o._den == o._num * self._den
@@ -387,9 +464,38 @@ class FractionFieldElement:
 
             sage: R.<x> = QQ[]; (1/x).derivative()
             -1/x^2
+            sage: (1/(x + 1)).derivative(2), (1/(x + 1)).derivative(x, 2), (1/x).derivative(x, 0)
+            (2/(x^3 + 3*x^2 + 3*x + 1), 2/(x^3 + 3*x^2 + 3*x + 1), 1/x)
         """
-        n, d = self._num, self._den
-        return FractionFieldElement(n.derivative(*args) * d - n * d.derivative(*args), d * d)
+        # (one derivative at a time: a count after a variable takes it that
+        # many times, a count alone the generator's, as in Sage; the steps
+        # kept as (variable, count) pairs, never listed one by one, and none
+        # taken once the function is zero: (p/p).derivative(10^6) is 0 at once)
+        steps, last = [], None
+        for a in args or (None,):
+            if isinstance(a, int) and not isinstance(a, bool):
+                if a < 0:
+                    raise ValueError("derivative counts must be nonnegative")
+                if last is not None:
+                    steps[-1][1] += a - 1
+                elif not steps:
+                    steps.append([(), a])
+                elif len(steps) == 1 and steps[0][0] == ():
+                    steps[0][1] += a  # (counts alone add up: derivative(1, 1) is the second, as Sage's)
+                elif a:
+                    raise ValueError("a derivative count must follow a variable")
+                last = None
+            else:
+                last = () if a is None else (a,)
+                steps.append([last, 1])
+        f = self
+        for v, k in steps:
+            for _ in range(k):
+                n, d = f._num, f._den
+                if not n:
+                    return f
+                f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
+        return f
 
     diff = derivative
 
@@ -456,8 +562,7 @@ def _cyclotomic_coeffs(n):
 
 
 class PrincipalIdeal:
-    """The ideal generated by one polynomial (in a univariate ring over a
-    field).
+    """An ideal generated by one integer or one univariate polynomial.
 
     EXAMPLES::
 
@@ -473,6 +578,20 @@ class PrincipalIdeal:
     def __repr__(self):
         return "Principal ideal (%r) of %r" % (self._g, self._R)
 
+    def __getattr__(self, name):
+        # In ZZ the zero ideal is prime, and only (p) for p prime
+        # is maximal. The stored generator is already nonnegative.
+        if not name.startswith("_") and isinstance(self._g, int):
+            if name == "is_prime":
+                return lambda: not self._g or _sa().is_prime(self._g)
+            if name == "is_maximal":
+                return lambda: _sa().is_prime(self._g)
+            if name == "is_principal":
+                return lambda: True
+            if name == "gens_reduced":
+                return self.gens
+        raise AttributeError(name)
+
     def gen(self, i=0):
         """The generator.
 
@@ -481,6 +600,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 - 1).gen()
             x^2 - 1
         """
+        if isinstance(self._g, int) and i != 0:
+            raise ValueError("i (=%s) must be 0" % i)
         return self._g
 
     def gens(self):
@@ -504,6 +625,21 @@ class PrincipalIdeal:
         return self._R
 
     def __contains__(self, f):
+        if isinstance(self._g, int):
+            if not self._g:
+                return f == 0
+            return self._R(f) % self._g == 0
+        if _finite_polynomial(self._R, f):
+            if not self._g:
+                return not f
+            if not _compatible(self._R, f):
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._R, f.parent()))
+            g = self._g.change_ring(f.base_ring())
+            if not g or not f:
+                return not f
+            if not g.leading_coefficient().is_unit():
+                return _divisible_mod(f, g)
+            return not (f % g)
         try:
             f = self._R(f)
         except (TypeError, ValueError):
@@ -522,7 +658,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 + 1).reduce(x^3)
             -x
         """
-        return self._R(f) % self._g
+        f = self._R(f)
+        return f if isinstance(self._g, int) and not self._g else f % self._g
 
     def __eq__(self, o):
         """Equality of ideals: their generators are associates (over a
@@ -544,6 +681,8 @@ class PrincipalIdeal:
             (False, False, True, True)
         """
         if not isinstance(o, PrincipalIdeal):
+            if isinstance(self._g, int):
+                return isinstance(o, int) and self._g == abs(o)
             # (built by the ring's own ideal(), as R.ideal(f) is: its
             # admission first; then compared as ideals, below)
             f = _ideal_operand(self._R, o)
@@ -553,6 +692,8 @@ class PrincipalIdeal:
         if o._R != self._R:
             return False
         g, h = self._g, o._g
+        if isinstance(g, int):
+            return g == h
         if not g or not h:
             return not g and not h  # (the zero ideal is (0) only)
         # (over a field and over ZZ: associates, compared coefficient by
@@ -593,6 +734,50 @@ def _trim(c, n):
     while c and not c[-1]:
         c.pop()
     return c
+
+
+def _divisible_mod(f, g):
+    """Test membership after reducing a ZZ ideal to a composite modulus.
+
+    Remove the common content of g and n. Then multiplication by g is
+    injective modulo every divisor of n. Solve for the quotient modulo
+    a divisor m where the leading coefficient is a unit, subtract that
+    multiple and solve for the remaining digits modulo n/m.
+    """
+    import math
+    import _sage_ffsub as S
+    n = int(g.base_ring().characteristic())
+    budget = [S.WORK]
+    refuse = lambda: NotImplementedError("ideal membership over Zmod(%d) is not supported yet (work)" % n)
+    w = S.mn(n, 1)
+    S.charge(budget, w * (len(f._c) + len(g._c)) * (n.bit_length() + 2), refuse)
+    a, b = [int(x) for x in g._c], [int(x) for x in f._c]
+    d = n
+    for c in a:
+        d = math.gcd(d, c)
+    if any(x % d for x in b):
+        return False
+    n, a, b = n // d, [x // d for x in a], [x // d for x in b]
+    while n > 1 and b:
+        S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse)
+        m = n
+        for c in reversed(a):
+            h = math.gcd(c, m)
+            if h == 1:
+                break
+            m = h
+        q, r = _divmod_unit_lc(_trim(b, m), _trim(a, m), m)
+        if r:
+            return False
+        if m == n:
+            return True
+        b += [0] * (len(q) + len(a) - 1 - len(b))
+        for i, x in enumerate(q):
+            for j, y in enumerate(a):
+                b[i + j] -= x * y
+        n //= m
+        b = _trim([x // m for x in b], n)
+    return True
 
 
 def _zmod_ideal_eq(gc, hc, n, budget=None, ring=None):
@@ -787,6 +972,8 @@ def _objgens(self):
 
 
 def _contains(self, x):
+    if _finite_polynomial(self, x) and not _compatible(self, x):
+        return False
     if hasattr(x, "parent"):
         try:
             if x.parent() == self:
@@ -820,15 +1007,49 @@ def _quotient(self, f, names=None):
         Univariate Quotient Polynomial Ring in a over Finite Field of size 97 with modulus x^3 + 7
         sage: a = S.gen(); a^2006
         4*a^2
+        sage: R.<x> = QQ[]; R.quotient(3*x + 1).modulus()
+        x + 1/3
+        sage: R.quotient([2, 1]).modulus(), R.quotient([x]).modulus()
+        (1, x)
+        sage: R.quotient(0, ())
+        Traceback (most recent call last):
+        ...
+        IndexError: the number of names must equal the number of generators
+        sage: R.<x> = ZZ[]; R.quotient(0) is R
+        True
+        sage: R.quotient(3*x)
+        Traceback (most recent call last):
+        ...
+        TypeError: polynomial must have unit leading coefficient
     """
+    from _sage_poly import ring_names
+    if names is None:
+        names = self.variable_name() + "bar"
+    names = ring_names(names)
+    if len(names) != 1:
+        raise IndexError("the number of names must equal the number of generators")
+    if isinstance(f, (list, tuple)):
+        # Several generators over a nonfield give a general quotient,
+        # even when only one is nonzero. A zero ideal still gives R.
+        if len(f) > 1 and not self.base_ring().is_field():
+            if any(self(g) for g in f):
+                raise NotImplementedError("quotients by several generators over a nonfield are not available in sagebrush")
+            return self
+        f = self.ideal(f)
     if isinstance(f, PrincipalIdeal):
         f = f.gen()
     f = self(f)
-    if names is None:
-        names = self.variable_name() + "bar"
-    if isinstance(names, (list, tuple)):
-        names = names[0]
-    return QuotientRing_(self, f, str(names))
+    if not f:
+        return self
+    B = self.base_ring()
+    if B.is_field():
+        f = f.monic()
+    else:
+        lc = f.leading_coefficient()
+        unit = abs(lc) == 1 if B is _sa().ZZ else lc.is_unit()
+        if not unit:
+            raise TypeError("polynomial must have unit leading coefficient")
+    return QuotientRing_(self, f, names[0])
 
 
 def _fraction_field(self):
@@ -1025,6 +1246,8 @@ class QuotientRing_:
     def __contains__(self, x):
         if isinstance(x, QuotientElement):
             return x._S == self
+        if _finite_polynomial(self._R, x) and (not _compatible(self._R, x) or x.base_ring().characteristic() == 1):
+            return False
         try:
             self(x)
             return True
@@ -1040,6 +1263,9 @@ class QuotientElement:
         sage: R.<x> = GF(97)[]; a = R.quotient(x^3 + 7, 'a').gen()
         sage: a^20062006, a^2006200620062006
         (80*a, 43*a^2)
+        sage: R.<x> = ZZ[]; a = R.quotient(x^2 + 1, 'a').gen()
+        sage: p = GF(7)['x'].gen(); 6*a + p, (p - a).parent().characteristic()
+        (0, 7)
     """
 
     __slots__ = ("_S", "_p")
@@ -1099,32 +1325,37 @@ class QuotientElement:
             return None
 
     def __add__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p + o._p) % self._S._f)
+        return type(self)(self._S, (self._p + o._p) % self._S._f)
 
-    __radd__ = __add__
+    def __radd__(self, o):
+        self, o = _pair(self, o, "+", True)
+        return self.__add__(o)
 
     def __neg__(self):
-        return QuotientElement(self._S, -self._p)
+        return type(self)(self._S, -self._p)
 
     def __sub__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "-")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p - o._p) % self._S._f)
+        return type(self)(self._S, (self._p - o._p) % self._S._f)
 
     def __rsub__(self, o):
+        self, o = _pair(self, o, "-", True)
         return (-self) + o
 
     def __mul__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return QuotientElement(self._S, (self._p * o._p) % self._S._f)
+        return type(self)(self._S, (self._p * o._p) % self._S._f)
 
-    __rmul__ = __mul__
+    def __rmul__(self, o):
+        self, o = _pair(self, o, "*", True)
+        return self.__mul__(o)
 
     def __pow__(self, n, mod=None):
         n = int(n)
@@ -1139,23 +1370,41 @@ class QuotientElement:
             n >>= 1
             if n:
                 b = (b * b) % f
-        return QuotientElement(self._S, r)
+        return type(self)(self._S, r)
 
     def __invert__(self):
-        return QuotientElement(self._S, _inverse_mod(self._p, self._S._f))
+        return type(self)(self._S, _inverse_mod(self._p, self._S._f))
+
+    def _divide(self, o, reverse):
+        a, b = _pair(self, o, "/", reverse)
+        if b is None:
+            return NotImplemented
+        if reverse:
+            a, b = b, a
+        if a._S is self._S:
+            return a * ~b
+        try:
+            # Over a composite modulus a unit can have a nonunit
+            # leading coefficient. Invert the integral representative
+            # over QQ and reduce the unique inverse if its denominators
+            # are units. Only reflected division can reach this case.
+            B = a._S.base_ring()
+            if not B.is_field():
+                from _sage_poly import QQ
+                inv = _inverse_mod(self._p.change_ring(QQ), self._S._f.change_ring(QQ))
+                return a * a._S(inv.change_ring(B))
+            return a * ~b
+        except ZeroDivisionError:
+            raise ArithmeticError("element is non-invertible")
 
     def __truediv__(self, o):
-        o = self._coerce(o)
-        if o is None:
-            return NotImplemented
-        return self * ~o
+        return self._divide(o, False)
 
     def __rtruediv__(self, o):
-        o = self._coerce(o)
-        return o * ~self
+        return self._divide(o, True)
 
     def __eq__(self, o):
-        o = self._coerce(o)
+        self, o = _pair(self, o, "==")
         if o is None:
             return False
         return self._p == o._p

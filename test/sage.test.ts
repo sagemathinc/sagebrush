@@ -132,6 +132,44 @@ test("hash of a float, int or str subclass calling the base __hash__", () => {
   assert.equal(cli("-c", src), "True True True\n");
 });
 
+test("curves refuse local orders before ideal construction", () => {
+  // Sage supports local orders. Sagebrush must refuse them before reduction.
+  const src = `
+A = AffineSpace(2, QQ, 'xy')
+x, y = A.gens()
+def unexpected(*args):
+    raise AssertionError("constructed an ideal")
+for order in ['neglex', 'negdeglex', 'negdegrevlex']:
+    R = PolynomialRing(QQ, 'x,y', order=order)
+    u, v = R.gens()
+    R.ideal = unexpected
+    for f, ambient in [(u-1, None), (v, A), ([u-1], None), ([u-u], None), ([x-x, u-u], None)]:
+        try:
+            Curve(f, ambient)
+        except NotImplementedError as e:
+            print(order, e)
+    assert A.coordinate_ring() is x.parent()
+`;
+  const expected = ["neglex", "negdeglex", "negdegrevlex"].map(order =>
+    `${order} curves require a global term order\n`.repeat(5)).join("");
+  assert.equal(cli("--sage", "-c", src), expected);
+});
+
+test("equal affine schemes have equal hashes across presentations", () => {
+  // Sage 10.10 can hash equal schemes differently. Require the Python
+  // hash contract here, separately from the Sage output comparisons.
+  const src = `
+x, y = AffineSpace(2, QQ, 'xy').gens()
+C, D = Curve(x), Curve(y)
+a, b = PolynomialRing(QQ, 'x,y', order='lex').gens()
+for p, q in [(C, Curve(2*x)), (C, C.intersection(C)),
+             (C.intersection(D), D.intersection(C)),
+             (Curve(x-y^2), Curve(a-b^2))]:
+    print(p == q, hash(p) == hash(q), len({p, q}))
+`;
+  assert.equal(cli("--sage", "-c", src), "True True 1\n".repeat(4));
+});
+
 test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", () => {
   // (RR(pi) came back as 0.000000000000000: no __getnewargs__, so only the class was pickled)
   assert.equal(cli("--sage", "-c", "import pickle\nprint(pickle.loads(pickle.dumps(RR(pi))), pickle.loads(pickle.dumps(RealField(100)(2).sqrt())))"),
@@ -143,14 +181,14 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 });
 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
-// first is a flag, not a rescan of the prefix (astra's PERF-CF3-1 on cf3b4f2:
+// first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
 // 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s)
 test("ellipsis_range with 16,000 ranges is linear", () => {
   const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 1.0 or t)");
   assert.equal(out, "True 16000 True\n");
 });
 
-// limits of the tutorial fixes (daybreak2's HARD-38C-1, HARD-862-1): ideal
+// limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
 // generators convert by name in time linear in the rings' arities (adding
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
@@ -211,6 +249,28 @@ test("variety refuses large point counts and precisions before the work (HARD-11
   const t = Date.now();
   assert.equal(cli("--sage", "-c", src), "refused\nrefused\nrefused\n100\n");
   assert.ok(Date.now() - t < WALL(60000));
+});
+
+test("lex bases and elimination fall back when dense FGLM rows do not fit", () => {
+  // Sage 10.10 over both fields.
+  const src = `
+for K in (QQ, GF(32003)):
+ R.<x,y> = PolynomialRing(K, order='lex')
+ J = R.ideal([x^12000 - 1, y])
+ print(list(J.groebner_basis()), list(J.elimination_ideal([y]).gens()), J.dimension())
+`;
+  assert.equal(cli("--sage", "-c", src), "[x^12000 - 1, y] [x^12000 - 1] 0\n".repeat(2));
+});
+
+test("lex variety reaches the point-count guard when dimension needs the fallback", () => {
+  const src = `
+R.<x,y> = PolynomialRing(QQ, order='lex')
+try:
+ R.ideal([x^1000000 - 1, y]).variety(QQbar)
+except NotImplementedError:
+ print('refused')
+`;
+  assert.equal(cli("--sage", "-c", src), "refused\n");
 });
 
 test("a large graph's adjacency matrices are refused before their n^2 entries exist (HARD-6B4-1)", () => {
@@ -301,7 +361,7 @@ test("an order of a non-real expression with QQbar is QQbar's; a Gaussian ration
     " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
     "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
   assert.equal(cli("--sage", "-c", src),
-    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+    "True True (1/5) < (1/2) x < (1/2)\nTrue True True\nTrue True True\nTrue\n");
 });
 
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {

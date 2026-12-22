@@ -1,5 +1,7 @@
 // The 3D view's hooks into the site (web/space, the viewer at /space/), a chunk of its own (sagebrush-space3d.js, built
-// by web/build.ts), fetched when one is used, on the hosts that offer them (__SB_SPACE_HOSTS__):
+// by web/build.ts), fetched when one is used, where ./space-gate.ts offers them:
+//   - openNotebookIn3D: a notebook's ⋯ Open in 3D: its folder opened as below, and the viewer told to enter the
+//     notebook's room at once (its cells laid out by what each defines and reads); Back leads out to its folder.
 //   - openIn3D: the file browser's Open in 3D (a folder's ⋯, and ⋯ for all files). The folder is shown as rooms, over
 //     the page, in a frame of the viewer (/space/?embed=1). The viewer is sent the folder's tree: each file's path below
 //     the folder, its length, its kind (a data file, a notebook, a board) and a Python file's imports. A file's contents
@@ -82,9 +84,15 @@ function pyImports(text: string): string[][] {
   return out;
 }
 
-export async function openIn3D(ws: Workspace, folder: string): Promise<void> {
+export async function openNotebookIn3D(ws: Workspace, path: string): Promise<void> {
+  const k = path.lastIndexOf("/");
+  return openIn3D(ws, k <= 0 ? "/" : path.slice(0, k), path.slice(k + 1));
+}
+
+// (enter: a file of the folder, by its name within it, whose room the viewer enters once it has the tree)
+export async function openIn3D(ws: Workspace, folder: string, enter?: string): Promise<void> {
   const prefix = folder === "/" ? "/" : folder.replace(/\/$/, "") + "/";
-  const title = folder === "/" ? "All files" : nameOf(folder);
+  const folderTitle = folder === "/" ? "All files" : nameOf(folder), title = enter ?? folderTitle;
   // ---- the overlay: a bar (the folder, Close) and the frame
   const box = document.createElement("div");
   box.setAttribute("role", "dialog");
@@ -119,7 +127,7 @@ export async function openIn3D(ws: Workspace, folder: string): Promise<void> {
   // ---- the tree: listed, and the text files' lengths and imports read (a large folder: the first of them)
   const allowed = new Map<string, Entry>(); // (a path below the folder, exactly as listed -> its entry: what the viewer may read)
   let space: Record<string, unknown> | null = null, ready = false;
-  const send = () => { if (alive && ready && space) frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, name: `${title} (3D view)`, space }, location.origin); };
+  const send = () => { if (alive && ready && space) frame.contentWindow?.postMessage({ sagebrush: "space-load", version: 1, name: `${title} (3D view)`, space, ...(enter ? { enter } : {}) }, location.origin); };
   void (async () => {
     const entries = (await ws.list(folder, { recursive: true })).filter((e) => e.kind !== "folder" && !within(e.path, TRASH) && e.path.startsWith(prefix));
     if (!alive) return;
@@ -132,9 +140,9 @@ export async function openIn3D(ws: Workspace, folder: string): Promise<void> {
     const pyimports: Record<string, string[][]> = {};
     entries.forEach((e, k) => allowed.set(files[k][0], e));
     const make = () => ({
-      format: "sagebrush-space", version: 1, title: `${title} (your files)`,
+      format: "sagebrush-space", version: 1, title: `${folderTitle} (your files)`,
       summary: `${files.length} file${files.length === 1 ? "" : "s"} in ${folder === "/" ? "your workspace" : folder}. Enter a folder, a Python, Sage, JavaScript or TypeScript file, or a notebook.`,
-      nodes: [], tree: { name: title, commit: null, base: "workspace:", files: files.map((f) => [...f]), imports: [], pyimports: { ...pyimports } },
+      nodes: [], tree: { name: folderTitle, commit: null, base: "workspace:", files: files.map((f) => [...f]), imports: [], pyimports: { ...pyimports } },
     });
     const todo = entries.map((_, k) => k).filter((k) => {
       const e = entries[k];

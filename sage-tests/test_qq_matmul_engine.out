@@ -1,0 +1,33 @@
+(2, 2, 2) Full MatrixSpace of 2 by 2 dense matrices over Rational Field True 1547/60 127/8
+ZZ*QQ Full MatrixSpace of 2 by 2 dense matrices over Rational Field True QQ*ZZ Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+(8, 8, 8) Full MatrixSpace of 8 by 8 dense matrices over Rational Field True 5670724870309/129859329600 223457/10080
+ZZ*QQ Full MatrixSpace of 8 by 8 dense matrices over Rational Field True QQ*ZZ Full MatrixSpace of 8 by 8 dense matrices over Rational Field
+(8, 8, 9) Full MatrixSpace of 8 by 9 dense matrices over Rational Field True 7073779282783/129859329600 223457/10080
+ZZ*QQ Full MatrixSpace of 8 by 9 dense matrices over Rational Field True QQ*ZZ Full MatrixSpace of 8 by 8 dense matrices over Rational Field
+(5, 11, 3) Full MatrixSpace of 5 by 3 dense matrices over Rational Field True -205984599413/21643221600 31190479/1441440
+ZZ*QQ Full MatrixSpace of 5 by 3 dense matrices over Rational Field True QQ*ZZ None
+(16, 16, 16) Full MatrixSpace of 16 by 16 dense matrices over Rational Field True -2057315010529/129859329600 13227457/1441440
+ZZ*QQ Full MatrixSpace of 16 by 16 dense matrices over Rational Field True QQ*ZZ Full MatrixSpace of 16 by 16 dense matrices over Rational Field
+(32, 32, 32) Full MatrixSpace of 32 by 32 dense matrices over Rational Field True 1201533437831/3329726400 8861123/720720
+ZZ*QQ Full MatrixSpace of 32 by 32 dense matrices over Rational Field True QQ*ZZ Full MatrixSpace of 32 by 32 dense matrices over Rational Field
+(1, 600, 1) Full MatrixSpace of 1 by 1 dense matrices over Rational Field True -7425139/180180 -7425139/180180
+ZZ*QQ Full MatrixSpace of 1 by 1 dense matrices over Rational Field True QQ*ZZ None
+(40, 1, 40) Full MatrixSpace of 40 by 40 dense matrices over Rational Field True -551215685/4416984 15
+ZZ*QQ Full MatrixSpace of 40 by 40 dense matrices over Rational Field True QQ*ZZ None
+(0, 5, 3) Full MatrixSpace of 0 by 3 dense matrices over Rational Field True 0 None
+ZZ*QQ Full MatrixSpace of 0 by 3 dense matrices over Rational Field True QQ*ZZ None
+(3, 0, 4) Full MatrixSpace of 3 by 4 dense matrices over Rational Field True 0 0
+ZZ*QQ Full MatrixSpace of 3 by 4 dense matrices over Rational Field True QQ*ZZ None
+(4, 4) Vector space of dimension 4 over Rational Field True -291522479/1427025600
+QQ*ZZvec Vector space of dimension 4 over Rational Field 1127449/360360
+(8, 8) Vector space of dimension 8 over Rational Field True -10034790299/1427025600
+QQ*ZZvec Vector space of dimension 8 over Rational Field -3082993/180180
+(8, 9) Vector space of dimension 8 over Rational Field True -48952487579/1427025600
+QQ*ZZvec Vector space of dimension 8 over Rational Field -1729643/60060
+(64, 64) Vector space of dimension 64 over Rational Field True -923077022533/4058104050
+QQ*ZZvec Vector space of dimension 64 over Rational Field -1490387/40040
+(100, 3) Vector space of dimension 100 over Rational Field True 2805898817/129729600
+QQ*ZZvec Vector space of dimension 100 over Rational Field -1795403/60060
+(1, 65) Vector space of dimension 1 over Rational Field True -8865865/396396
+QQ*ZZvec Vector space of dimension 1 over Rational Field -1532617/180180
+Full MatrixSpace of 24 by 24 dense matrices over Rational Field 46297121686722445930363298555243393179/2153863386251920945952580764915821440000 True

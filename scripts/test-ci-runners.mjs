@@ -1,6 +1,6 @@
 // ci: checks.3 order=146
 // Which runner each job takes (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci, the repository variable
-// SB_CI_RUNNER their switch; @sagebrush's ruling on astra4's review of the runner plan).  Every workflow is read as
+// SB_CI_RUNNER their switch; the coordinator's ruling on the correctness review's review of the runner plan).  Every workflow is read as
 // GitHub reads it, and every job's runs-on evaluated for every event:
 // - with SB_CI_RUNNER set, exactly the jobs scripts/ci-runner-jobs.json names take it, and only for a merge-queue group
 //   or a push to master (not a track: track branches have no ruleset, SEC Nov 28 2026); the schedule and a dispatch stay
@@ -20,7 +20,7 @@
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,7 +61,9 @@ const MW = "github.repository == 'sagemathinc/sagebrush' && github.event_name ==
 const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
 // (a train's pull request, this repository's from a batch/* branch: the PR pool's own label, whatever SB_CI_RUNNER_PR
 //  holds, the coordinator, Dec 12 2026)
-const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
+const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr')";
+// (SB_CI_RUNNER_TRAIN, the coordinator Dec 17 2026: the train pull requests' label when set, so trains can move off the
+//  PR pool (to GitHub's runners) while it is down; unset is exactly the PR pool's label as before.  Q7 is untouched)
 // (a pull request whose head is another repository's, a fork's or a deleted fork's (null): GitHub's literal label before
 //  CI_RUNNER is read, so no variable can put fork code on a self-hosted runner: the coordinator, Dec 12 2026, issue 13154)
 const F = "(github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04'";
@@ -72,6 +74,12 @@ const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F}
 //  where it ran before; SB_CI_RUNNER and SB_CI_RUNNER_PR don't move them)
 const Q7 = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
 const Q7RULE = `\${{ ${Q7} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;   // (and the fork clause: #13154)
+// (checks on master's push: the main pool's label when SB_CI_RUNNER is set, before the Q7 clause; the hook already admits
+//  it there (ci-runner-jobs.json lists checks and the push refs/heads/master event).  Master's hosted queue was the
+//  bottleneck, checks about 14-17 hosted minutes a push: the coordinator, Dec 20 2026.  Rollback: clear SB_CI_RUNNER)
+const QM = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER";
+const Q7_MASTER = ["checks"];
+const Q7RULE_OF = (name) => Q7_MASTER.includes(name) ? `\${{ ${QM} || ${Q7} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}` : Q7RULE;
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -92,7 +100,7 @@ function runner(expr, ctx) {
   e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
   const eq = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
-  return Function("c", "v", "sw", "eq", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw, eq);
+  return Function("c", "v", "sw", "eq", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", SB_CI_RUNNER_TRAIN: "", CI_RUNNER: "", ...ctx.vars }, sw, eq);
 }
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
@@ -140,7 +148,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const sec = spec.workflows[wf];
     assert.deepEqual(sec.events, ["merge_group", "pull_request"], `${wf}: merge_group and own pull requests`);
     assert.deepEqual(sec.jobs, [...new Set(sec.jobs)].sort(), `${wf}: its jobs, sorted, once each`);
-    assert.ok(!/SB_CI_RUNNER(?!_APP|_PR)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP and SB_CI_RUNNER_PR`);
+    assert.ok(!/SB_CI_RUNNER(?!_APP|_PR|_TRAIN)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP, SB_CI_RUNNER_PR and SB_CI_RUNNER_TRAIN`);
     const w2 = parse(join(dir, file));
     const APP = `\${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || ${TR} || ${P} || 'ubuntu-latest' }}`;
     const routed2 = [];
@@ -152,7 +160,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       //  variable names aren't case-sensitive; an env key like SB_CI_RUNNER_PROFILE or a display name isn't one;
       //  and the index spelling vars['SB_CI_RUNNER_PR'] counts too, its quote escaped in the JSON the whole-job scan reads;
       //  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
-      const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
+      const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR|TRAIN)\b/i;
       // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
       //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it. A literal is text, not a lookup, so it is blanked
       //  before the test, unless it is the index of vars['...']: format('{0}', 'vars.SB_CI_RUNNER_PR') names nothing)
@@ -205,7 +213,11 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
         assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x" } }), train ?? "ubuntu-latest", `${wf} ${name}, ${label}, both off`);
         // (SB_CI_RUNNER_PR set to GitHub's label: ordinary own pull requests go there, a train's stays on the pool)
         assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "ubuntu-24.04" } }), train ?? (pr && "ubuntu-24.04") ?? "ubuntu-latest", `${wf} ${name}, ${label}, SB_CI_RUNNER_PR GitHub's`);
-        n += 5;
+        // (SB_CI_RUNNER_TRAIN: a train's pull request takes its label, nothing else moves: not a merge group, not an own
+        //  or a fork's pull request)
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_TRAIN: "ubuntu-24.04" } }), train ? "ubuntu-24.04" : "ubuntu-latest", `${wf} ${name}, ${label}, SB_CI_RUNNER_TRAIN GitHub's`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER_PR: "sagebrush-spot-pr", SB_CI_RUNNER_TRAIN: "train-label" } }), mg ?? (train && "train-label") ?? pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, all switches with SB_CI_RUNNER_TRAIN`);
+        n += 7;
       }
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
@@ -232,7 +244,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const json = JSON.stringify(job);
       assert.ok(!json.includes("secrets.") && job.environment === undefined, `${file} ${name}: holds a secret or an environment`);
       for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
-      assert.equal(on, Q7RULE, `${file} ${name}: its runs-on is the Q7 rule, exactly`);
+      assert.equal(on, Q7RULE_OF(name), `${file} ${name}: its runs-on is the Q7 rule, exactly`);
       // (a BATCH/x or Batch/x head: Actions' startsWith is case-insensitive, so the switch routes it to the PR pool, where
       //  the hook's pr_head_prefix check (case-sensitive "batch/") refuses it: it fails closed, never runs on the pool;
       //  a SageMathInc/Sagebrush head repository is this one, as GitHub compares it)
@@ -254,9 +266,13 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
           for (const q7 of ["on", "ON", "On", "off", "", "onn"]) {
             // (a pull request whose head isn't the repository running the workflow takes GitHub's label before CI_RUNNER: #13154)
             const cross = (ev.event_name === "pull_request" || ev.event_name === "pull_request_target") && String(ev.head_repo ?? "").toLowerCase() !== repository.toLowerCase();
-            const want = train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
+            // (checks on this repository's master push: SB_CI_RUNNER's label when set, whatever the Q7 switch says)
+            const master = Q7_MASTER.includes(name) && repository === "sagemathinc/sagebrush" && kind === "master" && !!vars.SB_CI_RUNNER;
+            const want = master ? vars.SB_CI_RUNNER : train && q7.toLowerCase() === "on" ? "sagebrush-spot-pr" : cross ? "ubuntu-24.04" : vars.CI_RUNNER || "ubuntu-24.04";
             assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7 } }), want, `${name}, ${label}, ${repository}, ${JSON.stringify(vars)}, SB_CI_Q7_SPOT=${q7}`);
-            n++;
+            // (SB_CI_RUNNER_TRAIN doesn't reach the Q7 jobs)
+            assert.equal(runner(on, { ...ev, vars: { ...vars, SB_CI_Q7_SPOT: q7, SB_CI_RUNNER_TRAIN: "train-label" } }), want, `${name}, ${label}, ${repository}, SB_CI_RUNNER_TRAIN set, SB_CI_Q7_SPOT=${q7}`);
+            n += 2;
           }
         }
       }
@@ -301,7 +317,12 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       // (SB_CI_RUNNER_PR set to GitHub's label: ordinary own pull requests go there, a train's stays on the pool)
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_PR: "ubuntu-24.04" } }), train ? "sagebrush-spot-pr" : "ubuntu-24.04", `${name}, ${label}, PR switch GitHub's`);
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "ubuntu-24.04", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : train ? "sagebrush-spot-pr" : own ? "ubuntu-24.04" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all three, PR switch GitHub's`);
-      n += 2;
+      // (SB_CI_RUNNER_TRAIN: only a train's pull request takes it; a fork's, an ordinary own pull request, master and a
+      //  merge group keep what they had)
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_TRAIN: "train-label" } }), train ? "train-label" : "ubuntu-24.04", `${name}, ${label}, train switch alone`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_TRAIN: "ubuntu-24.04", CI_RUNNER: "other" } }), train ? "ubuntu-24.04" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, train switch GitHub's, CI_RUNNER`);
+      assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", SB_CI_RUNNER_TRAIN: "train-label", CI_RUNNER: "other" } }), moves ? "sagebrush-ci" : train ? "train-label" : own ? "sagebrush-spot-pr" : hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, all four`);
+      n += 5;
     }
   }
   assert.deepEqual(routed.sort(), spec.jobs, `${file}: exactly the named jobs follow the switch`);
@@ -323,8 +344,14 @@ assert.equal(ci.jobs.records["runs-on"], UNROUTED);
 // (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
 // GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["engine-native"]["runs-on"], UNROUTED);
+// (cloud-core, the browser cloud core's native tests, .wasm build and interface checks (sagebrush#14525): GitHub's
+// runners until it has passed a canary on the one-job spot VMs and is on the runner list)
+assert.equal(ci.jobs["cloud-core"]["runs-on"], UNROUTED);
+// (magma-gates, the Magma consistency gates on a pull request touching Magma (the coordinator's ruling (b), Dec 20 2026):
+// GitHub's runners, a few minutes on a pull request only; off the runner list)
+assert.equal(ci.jobs["magma-gates"]["runs-on"], UNROUTED);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
+// they pass on the one-job spot VMs; the partial return of the pool, the coordinator's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (the coordinator, Dec 1 2026); checks and
 // web-browser: GitHub's runners but for a train's pull request under SB_CI_Q7_SPOT == 'on', the canary switch, Dec 14 2026;
 // web-browser's canary passes only with Chrome layout parity shown.)
@@ -336,7 +363,7 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], UNROUTED, `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && !spec.jobs.includes("cloud-core") && !spec.jobs.includes("magma-gates") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 13 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
@@ -399,7 +426,7 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
   assert.equal(g.steps[0].uses, "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "newest-pins: the pinned checkout");
   assert.deepEqual(g.steps[0].with, { ref: "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": false }, "newest-pins: this run's commit, no credential kept");
   assert.equal(g.steps[1].uses, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "newest-pins: the pinned setup-node");
-  assert.deepEqual(g.steps[1].with, { "node-version": 24 });
+  assert.deepEqual(g.steps[1].with, { "node-version-file": ".node-version" });
   assert.deepEqual(Object.keys(g.steps[2].env).sort(), ["EVENT", "GH_TOKEN"]);
   assert.equal(g.steps[2].env.GH_TOKEN, "${{ github.token }}", "newest-pins: the workflow's own token");
   assert.equal(g.steps[2].id, "head");
@@ -683,4 +710,163 @@ const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
+// (one exact Node for every job, issue 13213: the repository's .node-version holds one X.Y.Z line, and every
+//  actions/setup-node step of every workflow takes it, naming no version of its own; ci/toolchain.env's NODE_VERSION
+//  agrees, scripts/test-make-test.mjs.  Two forms:
+//  - node-version-file: .node-version, read from this repository's checkout (a checkout into a directory names it
+//    there), for a job whose checkout is the run's own commit or master's head, which always have the file;
+//  - node-version: ${{ steps.node.outputs.node }}, right after the Node version step (scripts/node-version-step.mjs),
+//    for a job that checks out another commit, which may predate .node-version (an old ref by hand, a CI run's commit
+//    from before it): the step reads the checkout's .node-version, else its fallback, .node-version's own content.
+//  And every job that runs Node itself (node, npm, npx, pnpm, corepack or yarn as a command, in its run steps or a
+//  local composite action's) sets it up first: no job runs the runner image's own Node, but the named exception)
+{
+  const nodeVersion = readFileSync(join(root, ".node-version"), "utf8");
+  assert.match(nodeVersion, /^\d+\.\d+\.\d+\n$/, ".node-version: one exact X.Y.Z line");
+  const { NODE_STEP_ID, NODE_STEP_NAME, NODE_STEP_OUTPUT, nodeStepRun } = await import("./node-version-step.mjs");
+  // (the one exception, for now: the cloud-*.yml workflows are under code owner review, so their setup-node steps move
+  //  to .node-version in a separate code-owner pull request (issue 13213); until then each is pinned exactly as it is,
+  //  and that pull request removes this exception)
+  const CLOUD_NODE = {
+    "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
+    "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
+    "cloud-guard.yml": { environments: "24.21.0" },
+    "cloud-prod-d1.yml": { d1: "24.21.0" },
+    "cloud-prod.yml": { evidence: "24.21.0", deploy: "24.21.0" },
+    "cloud-selfhost.yml": { gate: "24.21.0", build: "24.21.0" },
+  };
+  // (a checkout of these always has .node-version: the run's own commit, master's head, cloud-dev's plan's master head)
+  const CURRENT = new Set([undefined, "${{ github.sha }}", "master", "${{ needs.plan.outputs.main }}"]);
+  const RESOLVED = {
+    "delegate-confine.yml": ["confine"],
+    "engine-publish.yml": ["build", "publish"],
+  };
+  // (Node as a command: a word of its own after a line's start, a blank, ; & | ( ` or $; comment lines aside)
+  const NODE_CMD = /(^|[\s;&|(`$])(node|npm|npx|pnpm|corepack|yarn)(?=\s|$)/;
+  const nodeLines = (run) => String(run ?? "").split("\n").filter((l) => !/^\s*#/.test(l) && NODE_CMD.test(l)).map((l) => l.trim());
+  // (a step's own Node commands, and a local composite action's, through any depth)
+  const stepNode = (step, depth = 0) => {
+    assert.ok(depth < 6, "local actions nested too deep");
+    const out = [...nodeLines(step.run)];
+    if (/^node\b/.test(String(step.shell ?? ""))) out.push(`shell: ${step.shell}`);
+    const u = String(step.uses ?? "");
+    if (u.startsWith("./")) {
+      const d = join(root, u.replace(/^\.\//, "").replace(/\/$/, ""));
+      const file = ["action.yml", "action.yaml"].map((f) => join(d, f)).find((f) => existsSync(f));
+      assert.ok(file, `${u}: an action.yml`);
+      for (const s of parse(file).runs?.steps ?? []) out.push(...stepNode(s, depth + 1));
+    }
+    return out;
+  };
+  // (the job that runs the runner image's Node, named: the iOS sign job keeps its isolation (no checkout, so no
+  //  .node-version, and no action but download-artifact: scripts/test-app-ios-testflight-guard.mjs), and its Node only
+  //  decodes base64 into files, these two lines exactly)
+  const RUNNER_NODE = {
+    "app-ios-testflight.yml": {
+      sign: [
+        `node -e 'const fs = require("fs"); for (const [v, f] of [["P12_BASE64", "dist.p12"], ["PROFILE_BASE64", "app.mobileprovision"]]) fs.writeFileSync(process.argv[1] + "/" + f, Buffer.from(process.env[v], "base64"), { mode: 0o600 })' "$s"`,
+        `node -e 'require("fs").writeFileSync(process.argv[1], Buffer.from(process.env.ASC_KEY, "base64"), { mode: 0o600 })' \\`,
+      ],
+    },
+  };
+  const cloudSeen = {}, resolved = {}, runnerSeen = {};
+  let steps = 0, nodeJobs = 0, resolverRun;
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+    const text = readFileSync(join(dir, file), "utf8");
+    const jobs = parse(join(dir, file)).jobs ?? {};
+    for (const [name, job] of Object.entries(jobs)) {
+      let checkout, ref, setUp = false;
+      const used = [];
+      (job.steps ?? []).forEach((step, k) => {
+        const uses = String(step.uses ?? "");
+        const cmds = stepNode(step);
+        if (cmds.length && !setUp) used.push(...cmds);
+        if (/^actions\/checkout@/.test(uses) && step.with?.repository === undefined) { checkout = step.with?.path ?? ""; ref = step.with?.ref; }
+        if (step.id === NODE_STEP_ID) assert.equal(String(job.steps[k + 1]?.uses ?? "").split("@")[0], "actions/setup-node", `${file} ${name}: the Node version step comes right before setup-node`);
+        if (!/^actions\/setup-node@/.test(uses)) return;
+        steps++;
+        setUp = true;
+        const w = step.with ?? {};
+        if (CLOUD_NODE[file]) {
+          assert.deepEqual(Object.keys(w), ["node-version"], `${file} ${name}: as it is, until its code-owner pull request`);
+          assert.equal(w["node-version"], CLOUD_NODE[file][name], `${file} ${name}: as it is, until its code-owner pull request`);
+          (cloudSeen[file] ??= {})[name] = w["node-version"];
+          return;
+        }
+        assert.ok(checkout !== undefined, `${file} ${name}: setup-node after this repository's checkout`);
+        if (w["node-version"] === NODE_STEP_OUTPUT) {
+          const r = job.steps[k - 1] ?? {};
+          assert.ok(!("node-version-file" in w), `${file} ${name}: setup-node names no node-version-file beside the step's output`);
+          assert.equal(r.id, NODE_STEP_ID, `${file} ${name}: setup-node right after the Node version step`);
+          assert.equal(r.name, NODE_STEP_NAME, `${file} ${name}: the Node version step's name`);
+          assert.equal(r.shell, "bash", `${file} ${name}: the Node version step in bash`);
+          assert.equal(r["working-directory"], checkout || undefined, `${file} ${name}: the Node version step reads the checkout's .node-version`);
+          // (its fallback is .node-version's own content: they can't drift)
+          assert.equal(r.run, nodeStepRun(nodeVersion.trim()), `${file} ${name}: the Node version step exactly as reviewed, its fallback .node-version's ${nodeVersion.trim()}`);
+          assert.deepEqual(Object.keys(r).sort(), ["id", "name", "run", "shell", ...(checkout ? ["working-directory"] : [])].sort(), `${file} ${name}: nothing else in the Node version step`);
+          (resolved[file] ??= []).push(name);
+          resolverRun = r.run;
+          return;
+        }
+        const want = checkout ? `${checkout.replace(/\/$/, "")}/.node-version` : ".node-version";
+        assert.equal(w["node-version-file"], want, `${file} ${name}: setup-node reads .node-version`);
+        assert.ok(!("node-version" in w), `${file} ${name}: setup-node names no node-version of its own`);
+        // (a checkout of another commit, which may predate .node-version, needs the Node version step)
+        assert.ok(CURRENT.has(ref), `${file} ${name}: checks out ${ref}, which may have no .node-version: the Node version step, then its output`);
+      });
+      // (Node run before any setup-node: the runner image's own, whatever version it is)
+      if (RUNNER_NODE[file]?.[name]) {
+        assert.ok(!setUp && checkout === undefined, `${file} ${name}: the named exception, no setup-node and no checkout`);
+        assert.deepEqual(used, RUNNER_NODE[file][name], `${file} ${name}: the runner's Node, for exactly these lines`);
+        (runnerSeen[file] ??= {})[name] = used;
+      } else assert.deepEqual(used, [], `${file} ${name}: runs Node before setting up .node-version's`);
+      if (used.length || setUp) nodeJobs++;
+    }
+    // (nor anywhere else in the file: a node-version in a matrix or a composite's input would be another Node)
+    if (!CLOUD_NODE[file]) for (const m of text.matchAll(/^\s*node-version\s*:(.*)$/gm)) assert.equal(m[1].trim(), NODE_STEP_OUTPUT, `${file}: no node-version but the Node version step's output`);
+    n++;
+  }
+  for (const v of Object.values(resolved)) v.sort();
+  assert.deepEqual(cloudSeen, CLOUD_NODE, "the cloud-*.yml exception: exactly these setup-node steps");
+  assert.deepEqual(resolved, RESOLVED, "the jobs that check out another commit: exactly these take the Node version step's output");
+  assert.deepEqual(runnerSeen, RUNNER_NODE, "the runner's Node: exactly the named exception");
+  assert.ok(steps >= 82 && nodeJobs >= 82, `setup-node steps: ${steps}; jobs with Node: ${nodeJobs}`);
+  n += steps;
+  // (the step's own script, as the workflows have it, run where it runs: in a commit from before .node-version (master
+  //  206f9dd2, this change's base: no .node-version there) it gives the fallback; in this tree, .node-version's
+  //  content; a file that isn't one exact line fails, never reaching setup-node)
+  const OLD = "206f9dd29d";
+  const resolve = (cwd) => {
+    const out = join(cwd, "..", `out-${Math.random().toString(36).slice(2)}`);
+    writeFileSync(out, "");
+    const r = spawnSync("bash", ["-e", "-c", resolverRun], { cwd, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_OUTPUT: out } });
+    return { status: r.status, out: readFileSync(out, "utf8") };
+  };
+  const t = mkdtempSync(join(tmpdir(), "node-version-step-"));
+  try {
+    const old = join(t, "old");
+    mkdirSync(old);
+    if (spawnSync("git", ["-C", root, "cat-file", "-e", `${OLD}^{commit}`]).status === 0) {
+      // (the commit's own tree, as a checkout of it has it)
+      execFileSync("bash", ["-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "-", root, OLD, old]);
+      assert.ok(readdirSync(old).includes("package.json") && !readdirSync(old).includes(".node-version"), `${OLD}: a tree from before .node-version`);
+    } else console.log(`(the Node version step: ${OLD} isn't in this clone, a shallow one; a tree without .node-version stands in)`);
+    assert.deepEqual(resolve(old), { status: 0, out: `node=${nodeVersion.trim()}\n` }, `the Node version step in ${OLD}: the fallback`);
+    assert.deepEqual(resolve(root), { status: 0, out: `node=${nodeVersion.trim()}\n` }, "the Node version step here, the head: .node-version");
+    for (const [what, body, want] of [["a newer one", "24.23.0\n", { status: 0, out: "node=24.23.0\n" }], ["no newline", "24.23.0", { status: 0, out: "node=24.23.0\n" }], ["a major only", "24\n", null], ["two lines", "24.21.0\n24.22.3\n", null], ["a line that injects", "24.21.0\nnode=1.2.3\n", null], ["empty", "", null]]) {
+      const d = join(t, `tree-${what.replace(/\W+/g, "-")}`);
+      mkdirSync(d);
+      writeFileSync(join(d, ".node-version"), body);
+      const got = resolve(d);
+      if (want) assert.deepEqual(got, want, `the Node version step, .node-version ${what}`);
+      else assert.ok(got.status !== 0 && got.out === "", `the Node version step, .node-version ${what}: fails, writing nothing`);
+      n++;
+    }
+    n += 2;
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+}
 console.log(`ci runners: ${n} checks pass`);

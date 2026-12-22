@@ -6,7 +6,7 @@ import _pyjs_types
 SEEK_SET = 0
 SEEK_CUR = 1
 SEEK_END = 2
-DEFAULT_BUFFER_SIZE = 8192
+DEFAULT_BUFFER_SIZE = 131072
 
 
 class UnsupportedOperation(OSError, ValueError):
@@ -31,12 +31,15 @@ def _bytes_like(b, flags=0):
     if (isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None) and _special(b, "__buffer__") is _MISSING:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
     release = _MISSING
-    try:
-        view = memoryview(b)
-    except TypeError:
-        get = _special(b, "__buffer__")
-        if get is _MISSING:
+    # (a class's own __buffer__ asked with this request's flags, not memoryview's: memoryview(b) asks a Python-level
+    # exporter for a full one, 284; a memoryview or an array is read as memoryview reads it)
+    get = _MISSING if isinstance(b, memoryview) else _special(b, "__buffer__")
+    if get is _MISSING:
+        try:
+            view = memoryview(b)
+        except TypeError:
             raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
+    else:
         view = get(flags)
         if not isinstance(view, memoryview):
             raise TypeError("__buffer__ returned non-memoryview object") from None

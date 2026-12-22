@@ -10,6 +10,7 @@
 /.github/workflows/cloud-*.yml         @williamstein
 /web/cloud/deploy/                     @williamstein
 /web/cloud/auto-dev/                   @williamstein
+/scripts/wasm-modules.mjs              @williamstein
 /web/cloud/keys/**                     @williamstein
 /web/cloud/share/signer.ts             @williamstein
 /web/cloud/site/src/index.ts           @williamstein

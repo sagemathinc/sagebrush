@@ -7,7 +7,7 @@ use crate::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -454,10 +454,18 @@ impl Repo {
         // One final change per path (the last wins), then every delete before every
         // write, so the result never depends on the order of distinct paths.
         let mut last: BTreeMap<String, usize> = BTreeMap::new();
+        // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own
+        // file, so over a directory it leaves the directory alone, sagebrush#13581)
+        let mut wrote_before: BTreeSet<String> = BTreeSet::new();
         for (i, c) in changes.iter().enumerate() {
             check(&c.path)?;
             if c.mode.is_some_and(|m| m > 0o7777) {
                 return Err(Unsupported);
+            }
+            if let Some(&j) = last.get(&c.path) {
+                if changes[j].bytes.is_some() {
+                    wrote_before.insert(c.path.clone());
+                }
             }
             last.insert(c.path.clone(), i);
         }
@@ -507,6 +515,10 @@ impl Repo {
                 let next = dirs.len();
                 let node = dirs[at].tree.get_mut(part).unwrap();
                 if node.kind != "dir" {
+                    // (a delete under a file is a delete of a missing path: nothing to do, as in the stand-in)
+                    if c.bytes.is_none() {
+                        continue 'changes;
+                    }
                     return Err(Unsupported);
                 }
                 if let Some(child) = node.child {
@@ -555,6 +567,10 @@ impl Repo {
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
                 if old.kind == "dir" && !(emptied && c.bytes.is_some()) {
+                    // (this batch wrote a file here first, and the delete only undoes it: the directory stays)
+                    if c.bytes.is_none() && wrote_before.contains(&c.path) {
+                        continue 'changes;
+                    }
                     // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
                     return Err(Unsupported);
                 }

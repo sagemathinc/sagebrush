@@ -1,4 +1,4 @@
-# A ring's variable names as Sage 10.10 takes them (the grader's r776 H6): a name must be letters, digits and _,
+# A ring's variable names as Sage 10.10 takes them (the test review's r776 H6): a name must be letters, digits and _,
 # starting with a letter ("variable name 'a{b' is not alphanumeric", "... does not start with a letter"), never
 # empty, and digits alone are no names; keywords and letters beyond ASCII are names. For PolynomialRing (one and
 # several variables), QQ[...], GF(5)[...], PowerSeriesRing and LaurentSeriesRing.
@@ -18,7 +18,7 @@ for n in ['a{b', '1x', 'for', '_x', '']:
     show("LaurentSeriesRing(QQ, %r)" % n, lambda: LaurentSeriesRing(QQ, n))
     show("PolynomialRing(QQ, ['x', %r])" % n, lambda: PolynomialRing(QQ, ['x', n]))
     show("PolynomialRing(QQ, 'x,%s')" % n, lambda: PolynomialRing(QQ, 'x,' + n))
-# every route from a user's names to a ring (astra's RING-NAME-COVERAGE-1 and daybreak3's census): GF and Zmod with a
+# every route from a user's names to a ring (the correctness review's RING-NAME-COVERAGE-1 and the hardening review's census): GF and Zmod with a
 # single and several names as a tuple, as a list (power series) and as the .<> generators; QQ and ZZ with the
 # power series shorthand of several names; Qp and Zp with a string, a tuple and the power series shorthand; and
 # PolynomialRing with n variables, a name split into letters only when all are letters

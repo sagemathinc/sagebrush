@@ -24,7 +24,7 @@ pub use tally::{bigdiv_units, bigeuclid_units, biggcd_units, bigmul_units, bigsq
 mod tally;
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
-pub use tally::with_publishes_recorded;
+pub use tally::{with_publish_hook, with_publishes_recorded};
 
 /// The families of primitive work a meter counts separately: their
 /// units convert to seconds at different rates.  A charge site names its

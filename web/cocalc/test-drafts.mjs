@@ -467,21 +467,83 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   }
 }
 
-// a draft holding a "Can't open" placeholder (this version's per-page marker, or the earlier constant one) is never
-// offered: accepting it would write the placeholder over the notebook (a SEC review of the per-page marker)
+// #15979: old records lack the entry marker. Seed them directly in both key formats.
+for (const id of ["cocalc-refused", "cocalc-refused-" + "ab".repeat(16)]) {
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const legacy = legacyDraftKey(d.project, d.path, "old");
+  const code = "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it.";
+  const cell = { id, type: "markdown", code };
+  const ph = { name: "lab1", mode: "python", cells: [cell] };
+  const draft = { kind: "draft", doc: ph, time: 0, editGen: 1 };
+  const recovery = { kind: "recovery", doc: ph, savedSha: "s1", savedAt: 0 };
+  for (const marker of [{}, { placeholder: true }]) {
+    const label = marker.placeholder ? "marked" : "unmarked";
+    await kv.put(other.key, { ...draft, ...marker });
+    await kv.put(legacy, { ...draft, ...marker });
+    ok(!(await d.offers()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(),
+      `${id}: ${label} refusal drafts in both formats are hidden and cleared`);
+    await kv.put(other.recoveryKey, { ...recovery, ...marker });
+    await kv.put(legacy, { ...recovery, ...marker });
+    ok(!(await d.observedRead("other", "rev1")).length && !(await d.offers()).length, `${id}: neither current nor legacy ${label} placeholder recovery offered`);
+    await d.markHandled(other.recoveryKey, recovery, "hide");
+    ok(!(await d.kept()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `${id}: ${label} placeholder copies neither listed nor retained at sign-out`);
+    for (const text of ["**Can't open CSV files?**\n\nTry UTF-8.\nMy notes.", code + "!", code + "\n"]) {
+      const user = { ...ph, cells: [{ ...cell, code: text }] };
+      await kv.put(other.key, { ...draft, ...marker, doc: user });
+      await kv.put(other.recoveryKey, { ...recovery, ...marker, doc: user });
+      await kv.put(legacy, { ...recovery, ...marker, doc: user });
+      ok(await d.unconfirmed("rev1") && await d.clearAll("rev1") === 3 && (await d.offers()).length === 2
+        && (await d.observedRead("other", "rev1"))[0]?.entry.doc.cells[0].code === text,
+        `${id}: ${label} user text kept and offered as drafts and recovery copies: ${JSON.stringify(text)}`);
+      await d.discardAll();
+    }
+  }
+  for (const cells of [[...doc("real").cells, cell], [cell, ...doc("real").cells], [{ ...cell, type: "code" }], [{ ...cell, code: "my notes" }],
+    [{ ...cell, id: id + "0" }], [{ ...cell, attachments: { image: {} } }], [{ ...cell, code: "**Can't open hw/lab1.ipynb: …**" }],
+    [{ ...cell, code: code.replace("lab1", "lab2") }], [{ ...cell, code: code.replace("project", "project today") }],
+    // (ids the generator never makes: it writes 32 lowercase hex digits)
+    [{ ...cell, id: "cocalc-refused-" + "AB".repeat(16) }], [{ ...cell, id: "cocalc-refused-" + "Ab".repeat(16) }],
+    [{ ...cell, id: "cocalc-refused-" + "ab".repeat(15) }], [{ ...cell, id: "cocalc-refused-" + "ab".repeat(17) }]]) {
+    await kv.put(other.key, { ...draft, doc: { cells } });
+    await kv.put(legacy, await kv.get(other.key));
+    const offers = await d.offers();
+    ok(offers.some((o) => o.key === other.key) && offers.some((o) => o.legacy && o.key === legacy) && await d.unconfirmed("rev1"),
+      `${id}: real notebook offered in both formats and protected at sign-out: ${JSON.stringify(cells)}`);
+  }
+  await kv.del(legacy);
+  await other.writeDraft(ph, "s0", 1);
+  ok((await d.offers())[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user draft wins over an exact text match`);
+  await other.saved(ph, "s1", "rev1");
+  ok((await d.observedRead("other", "rev1"))[0]?.entry.placeholder === false && await d.clearAll("rev1") === 1, `${id}: an explicit user recovery wins over an exact text match`);
+}
+// #16606 review: refuse() always writes the name and mode, so an exact cell without them is a user document
 {
-  const { clock, kv } = setup("other");
-  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", now: () => clock.now });
-  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "me", now: () => clock.now });
-  const ph = (id) => ({ name: "lab1", cells: [{ id, type: "markdown", code: "**Can't open hw/lab1.ipynb: …**" }] });
-  await other.writeDraft(ph("cocalc-refused-" + "ab".repeat(16)), "s0", 1);
-  clock.now = 2 * H;
-  const offeredNew = (await me.offers()).length;
-  await other.writeDraft(ph("cocalc-refused"), "s0", 2);
-  const offeredOld = (await me.offers()).length;
-  await other.writeDraft(doc("real"), "s0", 3);
-  const offeredReal = (await me.offers()).length;
-  ok(offeredNew === 0 && offeredOld === 0 && offeredReal === 1, "a placeholder draft (per-page or constant marker) is never offered; a real draft still is: " + JSON.stringify([offeredNew, offeredOld, offeredReal]));
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const cell = { id: "cocalc-refused", type: "markdown", code: "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it." };
+  for (const [what, doc] of [["no name", { mode: "python", cells: [cell] }], ["no mode", { name: "lab1", cells: [cell] }], ["neither", { cells: [cell] }]]) {
+    await kv.put(other.key, { kind: "draft", time: 0, editGen: 1, doc });
+    ok((await d.offers()).length === 1 && await d.unconfirmed("rev1") && await d.clearAll("rev1") === 1, `an exact refusal cell with ${what}: kept as the user's, offered and protected at sign-out`);
+    await d.discardAll();
+  }
+}
+// #16606 review: the size refusal only as the store formats it: (size / 2 ** 20).toFixed(0) for a file over 50 MiB,
+// so whole numbers from 50 to 2 ** 33 (the largest safe file size), no leading zeros, no exponent
+{
+  const { kv, d } = setup();
+  const other = new Drafts({ kv, project: d.project, path: d.path, tab: "dead", now: d.now });
+  const sized = (mb) => ({ kind: "draft", time: 0, editGen: 1, doc: { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused-" + "0f".repeat(16), type: "markdown",
+    code: `**Can't open hw/lab1.ipynb: this notebook is ${mb} MB, too large for Sagebrush: open it in CoCalc.**\n\nThe file is left as it is: nothing here is saved to it.` }] } });
+  for (const mb of ["50", "51", "1024", String(2 ** 33)]) {
+    await kv.put(other.key, sized(mb));
+    ok(!(await d.offers()).length && !(await d.unconfirmed("rev1")) && await d.clearAll("rev1") === 0 && !kv.entries(), `a ${mb} MB size refusal the store can generate: hidden and cleared at sign-out`);
+  }
+  for (const mb of ["49", "050", "0", String(2 ** 33 + 1), "1000000000000000000000", "1e+21", "50.5", "-50"]) {
+    await kv.put(other.key, sized(mb));
+    ok((await d.offers()).length === 1 && await d.unconfirmed("rev1") && await d.clearAll("rev1") === 1, `a "${mb} MB" size text the store never generates: kept as the user's, offered and protected at sign-out`);
+    await d.discardAll();
+  }
 }
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

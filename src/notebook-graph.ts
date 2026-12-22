@@ -150,6 +150,8 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly injectedBy?: MapView<string, string>;
+  readonly lateReads?: SetView<string>;
   readonly opaque?: boolean;
   readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
   readonly opaqueKind?: "session" | "dispatch" | "unknown";
@@ -169,6 +171,8 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.injectedBy ? { injectedBy: new MapView<string, string>(a.injectedBy) } : {}),
+    ...(a.lateReads ? { lateReads: new SetView(a.lateReads) } : {}),
     ...(a.opaque ? { opaque: true } : {}),
     ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
@@ -321,11 +325,23 @@ export class NotebookGraph {
       if (l) l.push(v);
       else m.set(k, [v]);
     };
+    // (ours: a cell reading a var or function a cell above it defines calls that one: the names its call would bind
+    // are no definitions, and its reads of them after the call are reads, #7564)
+    const ownFns = new Map<string, number>();
+    if (!this.strict) ids.forEach((id, i) => {
+      for (const f of ["var", "function"]) if (!ownFns.has(f) && this.nodes.get(id)!.analysis?.defs.has(f) && !this.nodes.get(id)!.analysis!.injects?.has(f)) ownFns.set(f, i);
+    });
+    const pageOf = new Map(ids.map((id, i) => [id, i]));
     for (const [id, node] of this.nodes) {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      const unbound = (n: string) => {
+        const f = a.injects?.has(n) ? a.injectedBy?.get(n) : undefined;
+        return f !== undefined && a.refs.has(f) && ownFns.has(f) && ownFns.get(f)! < pageOf.get(id)!;
+      };
+      for (const n of a.defs) if (!unbound(n)) push(definers, n, id);
+      for (const n of a.lateReads ?? []) if (unbound(n)) push(readers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
@@ -343,7 +359,7 @@ export class NotebookGraph {
     // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
     const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
     const page = new Map(ids.map((id, i) => [id, i]));
-    const nearest = new Set<string>();
+    const nearest = new Set<string>(), softReads: { r: string; best?: string; bestSoft: boolean; hard: string[]; ds: string[] }[] = [];
     if (!this.strict) for (const [name, ds] of definers) {
       if (!ds.some((d) => soft(d, name))) continue;
       const hard = ds.filter((d) => !soft(d, name));
@@ -357,7 +373,9 @@ export class NotebookGraph {
           let best: string | undefined;
           for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
           const hard = ds.filter((d) => !soft(d, name) && d !== r);
-          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+          // (a var() cell's edge that would close a cycle is left out (#5466), below: it yields to the ordinary one;
+          // none, and none above: run in page order, the reader takes what is there before them)
+          softReads.push({ r, best, bestSoft: best !== undefined && soft(best, name), hard, ds });
         }
         continue;
       }
@@ -384,6 +402,13 @@ export class NotebookGraph {
         for (let i = 0; i + 1 < us.length; i++) edge(us[i], us[i + 1]);
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
+    }
+    // (a reader of a soft name: from the nearest definer above, a var() cell's only if the reader doesn't already
+    // reach it, else from the ordinary one; none: from those below, each only if the reader doesn't reach it)
+    for (const { r, best, bestSoft, hard, ds } of softReads) {
+      if (best !== undefined && (!bestSoft || !reaches(childrenOf, r, best))) edge(best, r);
+      else if (hard.length) for (const d of hard) edge(d, r);
+      else for (const d of ds) if (d !== r && !reaches(childrenOf, r, d)) edge(d, r);
     }
     // R cells (ours; src/r-names.ts), failing safe: a named cell is skipped on a rerun only when that is provably safe.
     // Which R cells count as opaque, beyond those the analysis says are:

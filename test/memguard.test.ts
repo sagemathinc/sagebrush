@@ -204,3 +204,58 @@ test("MATLAB's error report keeps a memory guard's words; other MemoryErrors sta
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "['Not enough memory for this computation.', 'A 10 x 11 matrix needs about 880 bytes, but Sagebrush allows about 800 bytes for one matrix here.']\nOut of memory.\n");
 });
+
+// The tall integer Hermite transformation (hermite_form(transformation=True), _hnf_pairs): Sage's pairwise steps
+// grow the pivot row and the row it meets at every step while a column's gcd shrinks slowly, as in a column of
+// P / p_i (P the product of 16 primes of 64 bits), whose entries grow about 15-fold within the column.  The guard
+// keeps a running total and refuses at the step that passes the allowance: its need just past the limit, not
+// the column's end.
+test("the tall integer Hermite transformation is admitted at every pairwise step, not once a column", () => {
+  const r = run("--sage", [
+    "import _capacity",
+    "ps = [next_prime(2^63 + 1000*i) for i in range(16)]",
+    "P = prod(ps)",
+    "A = matrix(ZZ, [[P // p, i] for i, p in enumerate(ps)])",
+    "start = sum(2 * (x.bit_length() // 8) + 32 for row in A.augment(identity_matrix(ZZ, 16)).rows() for x in row)",
+    "_capacity.heap_figure = lambda: 4 * 3 * start",
+    "try:",
+    "    A.hermite_form(transformation=True)",
+    "    print('admitted')",
+    "except MemoryError as e:",
+    "    print(type(e).__name__, e.allowance_for, e.need_bytes <= 2 * e.limit_bytes, e.limit_bytes == 3 * start)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "SagebrushMemoryError one matrix True True\n");
+});
+
+// ...and the back-substitution after the loop, which reduces the rows above each pivot into [0, pivot): their U
+// part grows with every pivot, so with many columns (8 x 5, columns of P / p_i over 16-bit primes) it passes the
+// running total the loop reached.  A first run records both phases' peaks (the loop's steps touch two rows, the
+// back-substitution's one); with the heap figure just above the loop's peak, the second is refused there.
+test("the tall integer Hermite transformation's back-substitution is admitted too", () => {
+  const r = run("--sage", [
+    "import _capacity, sys",
+    "rows = 8; cols = 5",
+    "ps = [[next_prime(2^15 + 97*(j*rows + i)) for i in range(rows)] for j in range(cols)]",
+    "A = matrix(ZZ, [[prod(ps[j]) // ps[j][i] for j in range(cols)] for i in range(rows)])",
+    "Adm = sys.modules['_sage_matrix']._HnfPairsAdmit",
+    "peaks = {1: 0, 2: 0}",
+    "_step = Adm.step",
+    "def step(self, old, new):",
+    "    _step(self, old, new)",
+    "    peaks[len(old)] = max(peaks[len(old)], self.need)",
+    "Adm.step = step",
+    "H, U = A.hermite_form(transformation=True)",
+    "Adm.step = _step",
+    "print(U*A == H, peaks[1] > peaks[2] * 11 // 10)",
+    "limit = peaks[2] * 21 // 20",
+    "_capacity.heap_figure = lambda: 4 * limit",
+    "try:",
+    "    A.hermite_form(transformation=True)",
+    "    print('admitted')",
+    "except MemoryError as e:",
+    "    print(type(e).__name__, e.allowance_for)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "True True\nSagebrushMemoryError one matrix\n");
+});

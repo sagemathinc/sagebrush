@@ -11,7 +11,7 @@ import numpy as np
 import _matlab as _m
 from _matlab import _bs, _bi, _err, _mat, _unmat, _box, _arr, _scalar, _istext, _text, Char
 
-# ---- rref, nextpow2, cumtrapz, unwrap, deg2rad, rad2deg, cart2pol, pol2cart (astra3's batch 1 of missing
+# ---- rref, nextpow2, cumtrapz, unwrap, deg2rad, rad2deg, cart2pol, pol2cart (the correctness review's batch 1 of missing
 # functions, each from its documentation page; Octave 11.1's values where the page is silent)
 
 def _call(name, *args):
