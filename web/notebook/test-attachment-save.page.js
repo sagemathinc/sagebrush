@@ -357,6 +357,53 @@ window.runClipboard = async () => {
     attachments: J(c6?.cells?.[0]?.attachments ?? null) === J(wantAtt),
     shown: shown.length === 4 && [Q1, Q3, Q2, Q4].every((q, i) => shown[i].endsWith(b64(q))), srcs: shown.map((x) => x.slice(-40, -24)),
     reloaded: again6?.cells?.[0]?.code === wantText && J(again6?.cells?.[0]?.attachments ?? null) === J(wantAtt) };
+  // Shift+M on a notebook of two cells, upper then lower: the merged cell as stored, its images' sources as shown
+  // (when it is a Markdown cell), and the merged cell after a new store's load
+  const mergeTwo = async (path, upper, lower) => {
+    const id = (await w.create(path, { content: { name: path.slice(1, -6), mode: "python", cells: [{ id: "u", ...upper }, { id: "l", ...lower }] } })).ref;
+    const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
+    const t = store(); await t.load(); await t.release();
+    const st = store();
+    const host = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(host, { kernel, reactive: false });
+    await nb.attach(st);
+    const el = [...host.querySelectorAll(".cell")][0];
+    el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
+    const rec = await until(async () => { const r = await get(w.main, "notebooks", id); return r?.cells?.length === 1 ? r : null; });
+    if (upper.type === "markdown") await until(async () => el.cell.md.querySelectorAll("img").length > 0, 5000);
+    const shown = [...el.cell.md.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");
+    nb.destroy();
+    await st.release();
+    const s2 = store(); const again = await s2.load(); await s2.release();
+    return { cell: rec?.cells?.[0] ?? null, shown, again: again?.cells?.[0] ?? null };
+  };
+  const shows = (shown, qs) => shown.length === qs.length && qs.every((q, i) => shown[i].endsWith(q["image/png"]));
+  // (7) the same image twice, in two list items and in two table cells, and a table's code cell beside a real image:
+  // each real reference renamed once, in its own place; the code cell untouched
+  {
+    const low = "- ![](attachment:image.png)\n- ![](attachment:image.png)\n\n" +
+      "| a | b |\n|---|---|\n| ![](attachment:image.png) | ![](attachment:image.png) |\n\n" +
+      "| code | image |\n|---|---|\n| `![](attachment:image.png)` | ![](attachment:image.png) |";
+    const want = "upper ![](attachment:image.png)\n" + low.replaceAll("![](attachment:image.png)", "![](attachment:image-2.png)")
+      .replace("`![](attachment:image-2.png)`", "`![](attachment:image.png)`");
+    const att = { "image.png": Q1, "image-2.png": Q2 };
+    const r = await mergeTwo("/clipboard-md-places.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "markdown", code: low, attachments: { "image.png": Q2 } });
+    out.mdPlaces = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
+      shown: shows(r.shown, [Q1, Q2, Q2, Q2, Q2, Q2]), srcs: r.shown.map((x) => x.slice(-40, -24)),
+      reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
+  }
+  // (8) a Markdown cell merged with a raw cell below whose attachment clashes: the raw text kept exactly, its attachment
+  // renamed and kept
+  {
+    const raw = "raw ![](attachment:image.png) `attachment:image.png`";
+    const want = "upper ![](attachment:image.png)\n" + raw;
+    const att = { "image.png": Q1, "image-2.png": Q2 };
+    const r = await mergeTwo("/clipboard-md-raw.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "raw", code: raw, attachments: { "image.png": Q2 } });
+    out.mdRaw = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
+      reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
+  }
   return out;
 };
 window.ready = true;

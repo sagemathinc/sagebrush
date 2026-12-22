@@ -2333,10 +2333,11 @@ export function createNotebook(root, opts = {}) {
     let lowerText = below.ta.value;
     if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
       const m = mergeAttachments(cell.attachments, below.attachments);
-      // (in a Markdown cell, the lower text's references to a renamed attachment follow it: only the images the page
-      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses the
-      //  merge, nothing changed. A raw cell's text has no references: kept as it is)
-      if (cell.type === "markdown" && Object.keys(m.renames).length) {
+      // (when the lower cell is Markdown, its text's references to a renamed attachment follow it: only the images
+      //  the page resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly
+      //  refuses the merge, nothing changed. A raw lower cell's text has no references: kept as it is, whatever the
+      //  upper cell is)
+      if (below.type === "markdown" && Object.keys(m.renames).length) {
         const text = renameAttachmentRefs(lowerText, m.renames);
         if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
         lowerText = text;

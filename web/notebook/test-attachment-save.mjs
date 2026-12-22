@@ -103,6 +103,11 @@ try {
   check(cb?.mdMerge?.attachments === true, "Shift+M on Markdown cells: all four attachments kept, the lower two renamed", cb?.mdMerge);
   check(cb?.mdMerge?.shown === true, "Shift+M on Markdown cells: each image shown is the right attachment", cb?.mdMerge);
   check(cb?.mdMerge?.reloaded === true, "Shift+M on Markdown cells: a reload keeps the text and the attachments", cb?.mdMerge);
+  check(cb?.mdPlaces?.text === true, "Shift+M, the same image in two list items and two table cells, and a table's code cell beside an image: each reference renamed in its own place, the code cell untouched", cb?.mdPlaces);
+  check(cb?.mdPlaces?.attachments === true && cb.mdPlaces.reloaded === true, "Shift+M, list items and table cells: both attachments kept, saved and reloaded", cb?.mdPlaces);
+  check(cb?.mdPlaces?.shown === true, "Shift+M, list items and table cells: each image shown is the right attachment", cb?.mdPlaces);
+  check(cb?.mdRaw?.text === true, "Shift+M, a Markdown cell over a raw cell: the raw text kept exactly", cb?.mdRaw);
+  check(cb?.mdRaw?.attachments === true && cb.mdRaw.reloaded === true, "Shift+M, a Markdown cell over a raw cell: both attachments kept (the raw one renamed), saved and reloaded", cb?.mdRaw);
   check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
