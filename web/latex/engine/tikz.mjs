@@ -197,7 +197,7 @@ function defineColor(model, spec) {
 }
 export function colorRgb(spec, docColors = {}) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
-  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta and yellow in cmyk, the rest rgb)
+  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta, yellow and olive in cmyk, the rest rgb)
   const base = (name) => {
     // (a document's or picture's own definition first: \definecolor{red}... replaces xcolor's red, as in TeX)
     if (Object.hasOwn(docColors, name)) return parseCss(docColors[name]);
@@ -237,7 +237,7 @@ function axisRect(d) {
 //  rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b); rgb to gray
 //  0.3r + 0.59g + 0.11b)
 const BASE_MODEL = { white: { m: "gray", v: [1] }, black: { m: "gray", v: [0] }, gray: { m: "gray", v: [0.5] }, darkgray: { m: "gray", v: [0.25] }, lightgray: { m: "gray", v: [0.75] },
-  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] } };
+  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] }, olive: { m: "cmyk", v: [0, 0, 1, 0.5] } };
 function toModel(c, m) {
   if (c.m === m) return c.v;
   const rgb = c.m === "gray" ? [c.v[0], c.v[0], c.v[0]] : c.m === "cmyk" ? c.v.slice(0, 3).map((x) => 1 - Math.min(1, x + c.v[3])) : c.v;
@@ -667,13 +667,17 @@ class Picture {
       if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
     }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
-    let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
+    let cur = null, ref = null, start = null, lastSeg = null, curNode = null, pen = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
-    //  pending: the nodes on the path, placed once the path is read, along lastSeg when they have a pos)
+    //  pending: the nodes on the path, placed once the path is read, along lastSeg when they have a pos. lastSeg: what
+    //  TikZ measures a pos along, the last line, curve, arc, corner (-|), closing line or a rectangle's diagonal; a
+    //  move, circle, grid, plot or finished to leaves it as it was, and before any it is the origin)
     const vnode = new Map(), pending = [];
-    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); if (nd) vnode.set(sg, nd); cur = ref = start = p; curNode = nd || null; lastSeg = null; this.count(); };
-    const line = (p, nd) => { if (!cur) fail("a path that draws before it starts"); const sg = ["L", p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["L", cur, p]; cur = p; curNode = nd || null; this.count(); };
-    const curve = (c1, c2, p, nd) => { const sg = ["C", c1, c2, p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["C", cur, c1, c2, p]; cur = p; curNode = nd || null; this.count(); };
+    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); if (nd) vnode.set(sg, nd); cur = ref = start = p; curNode = nd || null; pen = null; this.count(); };
+    // (after a rectangle or a circle, a part of its own, the path goes on from its corner or its centre)
+    const lift = () => { if (pen) { segs.push(["M", start = pen]); pen = null; this.count(); } };
+    const line = (p, nd) => { if (!cur) fail("a path that draws before it starts"); lift(); const sg = ["L", p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["L", cur, p]; cur = p; curNode = nd || null; this.count(); };
+    const curve = (c1, c2, p, nd) => { lift(); const sg = ["C", c1, c2, p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["C", cur, c1, c2, p]; cur = p; curNode = nd || null; this.count(); };
     // a coordinate token at k: [point, next index]; + and ++ relative to the reference point
     const coordAt = (k) => {
       let mode = 0;
@@ -692,7 +696,8 @@ class Picture {
     const inline = (k) => { while (isWord(toks, k, "node")) { const [spec, j] = this.nodeSpec(toks, k + 4, toks.length, "node"); inlined.push(spec); k = j; } return k; };
     const placeInline = () => { for (const spec of inlined) pending.push({ spec, cur, seg: lastSeg, sg: segs[segs.length - 1], mid: true }); inlined = []; };
     // (SPEC.md §1.1–1.3: inline points or a function at each sample, joined by lines or a smooth curve)
-    const plot = (k, lineFirst) => {
+    const plot = (k, lineFirst) => { const sg = lastSeg, r = plotOn(k, lineFirst); lastSeg = sg; return r; };
+    const plotOn = (k, lineFirst) => {
       let ps = st;
       if (toks[k]?.t === "o") { ps = this.options(toks[k].v, { ...st, arrows: { ...st.arrows } }); k++; }
       const keys = [];
@@ -772,16 +777,19 @@ class Picture {
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
         i += 2;
         i = inline(i);
-        if (isWord(toks, i, "cycle")) { segs.push(["Z"]); cur = ref = start; i += 5; this.count(); continue; }
+        if (isWord(toks, i, "cycle")) { lift(); segs.push(["Z"]); if (cur) lastSeg = ["L", cur, start]; cur = ref = start; placeInline(); i += 5; this.count(); continue; }
         if (isPlot(toks, i)) { i = plot(i + 4, true); continue; }
         const q = coordAt(i); if (!q) fail("-- without the point after it");
         line(q[0], q[3]); placeInline(); settle(q[0], q[2]); i = q[1]; continue;
       }
       if (tk.t === "ch" && (tk.v === "|" || tk.v === "-") && toks[i + 1]?.t === "ch" && (toks[i + 1].v === "-" || toks[i + 1].v === "|") && tk.v !== toks[i + 1].v) {
         const vfirst = tk.v === "|"; i += 2;
+        i = inline(i);
         const q = coordAt(i); if (!q) fail((vfirst ? "|-" : "-|") + " without the point after it");
+        if (!cur) fail("a path that draws before it starts");
         const mid = vfirst ? [cur[0], q[0][1]] : [q[0][0], cur[1]];
-        line(mid); line(q[0]); settle(q[0], q[2]); i = q[1]; continue;
+        line(mid); const one = [segs[segs.length - 1], lastSeg]; line(q[0], q[3]);
+        lastSeg = ["LL", one, [segs[segs.length - 1], lastSeg]]; placeInline(); settle(q[0], q[2]); i = q[1]; continue;
       }
       if (tk.t === "ch" && tk.v === "." && toks[i + 1]?.v === ".") {
         i += 2;
@@ -799,12 +807,12 @@ class Picture {
         curve(c1, c2, e[0], e[3]); settle(e[0], e[2]); i = e[1]; continue;
       }
       if (isWord(toks, i, "rectangle")) {
-        i += 9; const q = coordAt(i); if (!q) fail("rectangle without its corner");
+        i = inline(i + 9); const q = coordAt(i); if (!q) fail("rectangle without its corner");
         const a = cur, b = q[0];
         if (!a) fail("rectangle with nothing before it");
         // (as pgf draws it: up the first side, so a rectangle and a circle in one path leave a hole, nonzero)
         move(a); line([a[0], b[1]]); line(b); line([b[0], a[1]]); segs.push(["Z"]);
-        cur = b; settle(b, q[2]); i = q[1]; continue;
+        cur = pen = b; curNode = null; lastSeg = ["D", a, b]; placeInline(); settle(b, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "circle") || isWord(toks, i, "ellipse")) {
         const isC = isWord(toks, i, "circle"); i += isC ? 6 : 7;
@@ -824,9 +832,9 @@ class Picture {
           i++;
         } else fail((isC ? "circle" : "ellipse") + " without its radius");
         if (!cur) fail("a circle with nothing before it");
-        const ctr = cur;
-        ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => (k === 0 ? move(s[0]) : curve(s[0], s[1], s[2])));
-        segs.push(["Z"]); cur = ref = ctr; start = ctr;
+        const ctr = cur, sg = lastSeg;
+        ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => { if (k === 0) move(s[0]); else { curve(s[0], s[1], s[2]); smooth(segs[segs.length - 1]); } });
+        segs.push(smooth(["Z"])); cur = ref = start = pen = ctr; lastSeg = sg;
         continue;
       }
       if (isWord(toks, i, "arc")) {
@@ -857,7 +865,8 @@ class Picture {
         { const turn = a0 - (((a0 % 360) + 360) % 360); a0 -= turn; a1 -= turn; }
         const ctr = [cur[0] - rx * Math.cos((a0 * Math.PI) / 180), cur[1] - ry * Math.sin((a0 * Math.PI) / 180)];
         const bs = ellipseArc(ctr, rx, ry, a0, a1);
-        bs.slice(1).forEach((s) => curve(s[0], s[1], s[2]));
+        bs.slice(1).forEach((s, k) => { curve(s[0], s[1], s[2]); if (k < bs.length - 2) smooth(segs[segs.length - 1]); });
+        lastSeg = ["A", ctr, rx, ry, a0, a1];
         ref = cur; continue;
       }
       if (isWord(toks, i, "to")) {
@@ -876,7 +885,7 @@ class Picture {
         }
         i = inline(i);
         const q = coordAt(i); if (!q) fail("to without its point");
-        const p = q[0];
+        const p = q[0], before = lastSeg;
         if (!cur) fail("to with nothing before it");
         if (out === null && inn === null && bend === null) line(p, q[3]);
         else {
@@ -897,7 +906,7 @@ class Picture {
           const c2 = [s1[0] + dist * ui[0], s1[1] + dist * ui[1]];
           curve(c1, c2, p, q[3]);
         }
-        placeInline(); settle(p, q[2]); i = q[1]; continue;
+        placeInline(); lastSeg = before; settle(p, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "grid")) {
         i += 4;
@@ -910,12 +919,12 @@ class Picture {
         const x0 = Math.min(cur[0], q[0][0]), x1 = Math.max(cur[0], q[0][0]), y0 = Math.min(cur[1], q[0][1]), y1 = Math.max(cur[1], q[0][1]);
         const nx = Math.floor(x1 / sx + 1e-9) - Math.ceil(x0 / sx - 1e-9) + 1, ny = Math.floor(y1 / sy + 1e-9) - Math.ceil(y0 / sy - 1e-9) + 1;
         if (nx + ny > TIKZ_LIMITS.GRID_LINES) fail("a grid of more than " + TIKZ_LIMITS.GRID_LINES + " lines");
-        move([x0, y0]); move([x1, y1]);
+        const sg = lastSeg; move([x0, y0]); move([x1, y1]);
         // (as TikZ: its first line at the first multiple of the step from the near corner, drawn even past the far one;
         //  then each multiple up to the far corner)
         let x = Math.ceil(x0 / sx - 1e-9) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + 1e-9);
         let y = Math.ceil(y0 / sy - 1e-9) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + 1e-9);
-        cur = q[0]; settle(q[0], q[2]); i = q[1]; continue;
+        cur = pen = q[0]; lastSeg = sg; settle(q[0], q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "node") || isWord(toks, i, "coordinate")) {
         const kind = isWord(toks, i, "node") ? "node" : "coordinate";
@@ -957,7 +966,7 @@ class Picture {
     let prev = null, prevNode = null;
     for (const sg of segs) {
       if (sg[0] === "M") { out.push(sg); prev = sg[1]; prevNode = vnode.get(sg) || null; continue; }
-      if (sg[0] === "Z") { out.push(sg); prevNode = null; continue; }
+      if (sg[0] === "Z") { out.push(sg); prevNode = null; const m0 = out.findLast((x) => x[0] === "M"); if (prev && m0) this.clipped.set(sg, ["L", prev, m0[1]]); continue; }
       const end = sg[sg.length - 1], endNode = vnode.get(sg) || null;
       let b = end;
       if (prevNode) {
@@ -970,11 +979,17 @@ class Picture {
         b = U(this.border(endNode, sg[0] === "L" ? (prevNode ? prevNode.c : C(prev)) : C(sg[2])));
         endNode.edges.push(this.paths.length);
       }
-      out.push(sg[0] === "L" ? ["L", b] : ["C", sg[1], sg[2], b]);
+      out.push(sg[0] === "L" ? ["L", b] : Object.assign(["C", sg[1], sg[2], b], { smooth: sg.smooth }));
       if (prevNode || endNode) { const a0 = out[out.length - 2][out[out.length - 2].length - 1]; this.clipped.set(sg, sg[0] === "L" ? ["L", a0, b] : ["C", a0, sg[1], sg[2], b]); }
       prev = end; prevNode = endNode;
     }
     return out;
+  }
+  // (a -| or |- turns at its middle: pos 0.25 is halfway along its first line)
+  posPoint(sg, seg, t) {
+    if (!seg) return [0, 0];
+    if (seg[0] === "LL") return t < 0.5 ? this.posPoint(...seg[1], 2 * t) : this.posPoint(...seg[2], 2 * t - 1);
+    return segPoint((seg[0] !== "D" && seg[0] !== "A" && this.clipped?.get(sg)) || seg, t);
   }
   border(nd, toward) {
     const dx = toward[0] - nd.c[0], dy = toward[1] - nd.c[1], l = Math.hypot(dx, dy);
@@ -1052,7 +1067,7 @@ class Picture {
       const pn = where.path;
       let u;
       if (pn.spec.at !== null) u = this.pointOf(pn.spec.at, st);
-      else if ((st.pos !== null || pn.mid) && pn.seg) u = segPoint(this.clipped?.get(pn.sg) || pn.seg, st.pos ?? 0.5);
+      else if (st.pos !== null || pn.mid) u = this.posPoint(pn.sg, pn.seg, st.pos ?? 0.5);
       else if (pn.cur) u = pn.cur;
       else fail("a node on a path before its first point");
       p = apply(st.m, u);
@@ -1069,12 +1084,10 @@ class Picture {
     const [cx, cy] = nd.c;
     if (st.doDraw || st.doFill) {
       let segs;
-      // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
-      //  round all four, as TikZ's do)
-      if (nd.shape === "rectangle") segs = [["M", [cx, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy - nd.hh]], ["L", [cx, cy - nd.hh]], ["Z"]];
+      if (nd.shape === "rectangle") segs = [["M", [cx - nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["Z"]];
       else {
         const rx = nd.shape === "circle" ? nd.r : nd.rx, ry = nd.shape === "circle" ? nd.r : nd.ry;
-        segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
+        segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]).map(smooth);
       }
       this.count(segs.length);
       this.emit(segs, { ...st, m: ID, clipPath: false });
@@ -1121,13 +1134,9 @@ class Picture {
     let bx = null;
     const P = (p) => { checkPt(p = apply(m, p)); bx = bx ? [Math.min(bx[0], p[0]), Math.min(bx[1], p[1]), Math.max(bx[2], p[0]), Math.max(bx[3], p[1])] : [p[0], p[1], p[0], p[1]]; return p; };
     let d = "";
-    const rounded = st.rounded > 0 ? roundCorners(segs, st.rounded / Math.max(1e-9, Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])))) : segs;
-    for (const s of rounded) {
-      if (s[0] === "M") d += "M" + xy(P(s[1]));
-      else if (s[0] === "L") d += "L" + xy(P(s[1]));
-      else if (s[0] === "C") d += "C" + xy(P(s[1])) + " " + xy(P(s[2])) + " " + xy(P(s[3]));
-      else if (s[0] === "Z") d += "Z";
-    }
+    // (rounded on the page, whatever the picture's scale; the box is the path's before its corners are rounded: as pgf's)
+    const page = segs.map((s) => Object.assign([s[0], ...s.slice(1).map(P)], { smooth: s.smooth }));
+    for (const s of st.rounded > 0 ? roundCorners(page, st.rounded) : page) d += s[0] + s.slice(1).map(xy).join(" ");
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
     if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
@@ -1305,7 +1314,8 @@ function textLines(t) {
   return out.map((x) => x.trim());
 }
 function segPoint(sg, t) {
-  if (sg[0] === "L") return [sg[1][0] + t * (sg[2][0] - sg[1][0]), sg[1][1] + t * (sg[2][1] - sg[1][1])];
+  if (sg[0] === "A") { const [, c, rx, ry, a0, a1] = sg, a = ((a0 + t * (a1 - a0)) * Math.PI) / 180; return [c[0] + rx * Math.cos(a), c[1] + ry * Math.sin(a)]; }
+  if (sg[0] === "L" || sg[0] === "D") return [sg[1][0] + t * (sg[2][0] - sg[1][0]), sg[1][1] + t * (sg[2][1] - sg[1][1])];
   const [, p0, c1, c2, p3] = sg, u = 1 - t;
   return [0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p3[k]);
 }
@@ -1337,6 +1347,7 @@ function borderDir(nd, u) {
 }
 // (its border's box, without the outer sep: what TeX's bounding box takes from a node not drawn)
 function borderBox(nd) {
+  if (nd.shape === "coordinate") return [...nd.c, ...nd.c];
   const [cx, cy] = nd.c, w = nd.shape === "rectangle" ? nd.hw : nd.shape === "circle" ? nd.r : nd.rx, h = nd.shape === "rectangle" ? nd.hh : nd.shape === "circle" ? nd.r : nd.ry;
   return [cx - w, cy - h, cx + w, cy + h];
 }
@@ -1366,7 +1377,9 @@ function checkPt(p) {
   if (Math.abs(p[0]) > TIKZ_LIMITS.COORD_MAX || Math.abs(p[1]) > TIKZ_LIMITS.COORD_MAX) fail("a point farther than " + Math.round(TIKZ_LIMITS.COORD_MAX / PT_PER_CM / 100) + " m");
   return p;
 }
-const isWord = (toks, i, w) => { for (let k = 0; k < w.length; k++) if (!(toks[i + k]?.t === "ch" && toks[i + k].v === w[k])) return false; const after = toks[i + w.length]; return !(after?.t === "ch" && /[A-Za-z]/.test(after.v)); };
+// (the lexer drops spaces, so "cycle node" and "cycle circle" run together: a word ends where the next operation's begins)
+const isWord = (toks, i, w) => { for (let k = 0; k < w.length; k++) if (!(toks[i + k]?.t === "ch" && toks[i + k].v === w[k])) return false; const j = i + w.length, after = toks[j]; return !(after?.t === "ch" && /[A-Za-z]/.test(after.v)) || (w === "cycle" ? OPS : w === "rectangle" ? ["node", "coordinate"] : []).some((x) => isWord(toks, j, x)); };
+const OPS = ["node", "coordinate", "circle", "ellipse", "arc", "rectangle", "to", "grid", "plot", "plotcoordinates"];
 // ("plot", and "plot coordinates", "plot function", "plot file": the lexer drops spaces, so the words run together)
 const isPlot = (toks, i) => ["plot", "plotcoordinates", "plotfunction", "plotfile"].some((w) => isWord(toks, i, w));
 // (the index of the ; ending the command that starts at i, at the top level)
@@ -1531,23 +1544,29 @@ function ellipseArc(c, rx, ry, a0, a1) {
   }
   return out;
 }
-// rounded corners: each corner between two straight segments cut back by r (at most half of either) and joined by a curve
+// (a joint inside a circle or an arc, which rounded corners leave alone)
+const smooth = (sg) => Object.assign(sg, { smooth: true });
+// rounded corners, as pgf's: every joint of the path, of lines or curves and a closed part's start too, is cut back by r on
+// both sides (never by less, however short the side: pdflatex draws the same loop) and joined by a quarter circle's curve;
+// a side of no length counts as pointing up
 function roundCorners(segs, r) {
+  const cut = (b, to) => { const x = to[0] - b[0], y = to[1] - b[1], l = Math.hypot(x, y); return l > 1e-9 ? [b[0] + (x * r) / l, b[1] + (y * r) / l] : [b[0], b[1] + r]; };
+  const toward = (p, b) => [p[0] + 0.55228475 * (b[0] - p[0]), p[1] + 0.55228475 * (b[1] - p[1])];
   const out = [];
-  for (let k = 0; k < segs.length; k++) {
-    const s = segs[k], next = segs[k + 1];
-    if (s[0] === "L" && next && next[0] === "L") {
-      const prev = out[out.length - 1], a = prev[0] === "C" ? prev[3] : prev[1], b = s[1], c = next[1];
-      const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-      const q = Math.min(r, l1 / 2, l2 / 2);
-      if (q > 0 && l1 > 0 && l2 > 0) {
-        const p1 = [b[0] + ((a[0] - b[0]) * q) / l1, b[1] + ((a[1] - b[1]) * q) / l1], p2 = [b[0] + ((c[0] - b[0]) * q) / l2, b[1] + ((c[1] - b[1]) * q) / l2];
-        out.push(["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]);
-        continue;
-      }
+  let a = null, start = null, first = null, at = -1;   // (the point before; the part's start, the point its first side leaves for, its M in out)
+  const corner = (b, from, to, end) => { const p = cut(b, from), q = cut(b, to); out.push(end(p), ["C", toward(p, b), toward(q, b), q]); return q; };
+  segs.forEach((s, k) => {
+    const next = segs[k + 1], b = s[s.length - 1];
+    if (s[0] === "M") { a = start = b; first = next && "LC".includes(next[0]) ? next[1] : null; at = out.length; out.push(s); return; }
+    if (s[0] === "Z") {
+      if (!s.smooth && first && at >= 0) { a = start = corner(start, a, first, (p) => ["L", p]); out[at] = ["M", start]; } else a = start;
+      out.push(s); at = -1; return;
     }
-    out.push(s);
-  }
+    const to = s.smooth || !next || next[0] === "M" || next.smooth && next[0] === "Z" ? null : next[0] === "Z" ? start : next[1];
+    const end = s[0] === "L" ? (p) => ["L", p] : (p) => ["C", s[1], s[2], p];
+    if (to) corner(b, s[0] === "L" ? a : s[2], to, end); else out.push(end(b));
+    a = b;
+  });
   return out;
 }
 // an arrow tip as an SVG marker, its size following the line width (markerUnits strokeWidth), its colour the stroke's

@@ -213,7 +213,8 @@ export const LATEX_LAZY_CAPS = {
   //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
+  //  58,007 / 22,031: Dec 22, rounded corners at every joint, nodes by pos on every kind of segment (57,943 / 21,967 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 58007, gzip: 22031 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)

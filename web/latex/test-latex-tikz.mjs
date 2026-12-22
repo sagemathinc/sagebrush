@@ -72,6 +72,128 @@ const box = (h) => /data-box="([^"]+)"/.exec(h)[1].split(" ").map(Number);
 const points = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]); };
 const CM = 72.27 / 2.54, near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
+// ---- rounded corners, and nodes placed by pos on a rectangle, a corner, an arc, a closing line (#19244, #19265, #19269):
+// each [name, source, the box, the path] from pdflatex (pgf 3.1, the operators of its uncompressed page, in pt)
+section("rounded-and-pos", () => {
+  const ROUND = [
+    ["rect", "\\fill[rounded corners=10pt] (0,0) rectangle (2,2);", [0.0, 0.0, 56.91, 56.91], "M0,0 M0,10 L0,46.91 C0,52.43,4.48,56.91,10,56.91 L46.91,56.91 C52.43,56.91,56.91,52.43,56.91,46.91 L56.91,10 C56.91,4.48,52.43,0,46.91,0 L10,0 C4.48,0,0,4.48,0,10 M56.91,56.91"],
+    ["rectneg", "\\draw[rounded corners=10pt] (2,2) rectangle (0,1);", [-0.2, 28.25, 57.11, 57.11], "M56.91,56.91 M56.91,46.91 L56.91,38.45 C56.91,32.93,52.43,28.45,46.91,28.45 L10,28.45 C4.48,28.45,0,32.93,0,38.45 L0,46.91 C0,52.43,4.48,56.91,10,56.91 L46.91,56.91 C52.43,56.91,56.91,52.43,56.91,46.91 M0,28.45"],
+    ["tri", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(1,2)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,55.91,2,54.67,4.47 L30.69,52.43 C29.45,54.9,27.45,54.9,26.22,52.43 L2.24,4.47 C1,2,2.24,0,5,0"],
+    ["open", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(1,2)--(0,2);", [-0.2, -0.2, 57.11, 57.11], "M0,0 L51.91,0 C54.67,0,55.91,2,54.67,4.47 L30.69,52.43 C29.45,54.9,26.21,56.91,23.45,56.91 L0,56.91"],
+    ["backnocycle", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(2,2)--(0,0);", [-0.2, -0.2, 57.11, 57.11], "M0,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,51.91 C56.91,54.67,55.32,55.32,53.37,53.37 L0,0"],
+    ["backcycle", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(2,2)--(0,0)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,51.91 C56.91,54.67,55.32,55.32,53.37,53.37 L3.54,3.54 C1.58,1.58,0,2.24,0,5 L0,5 C0,2.24,2.24,0,5,0"],
+    ["curve", "\\draw[rounded corners=5pt] (0,0)--(1,0)..controls (1,1) and (2,0)..(2,1)--(3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 C28.45,28.45,56.91,0,56.91,23.45 C56.91,26.21,59.15,28.45,61.91,28.45 L85.36,28.45"],
+    ["curveclose", "\\draw[rounded corners=5pt] (0,0)..controls (0,1) and (1,1)..(1,0)--cycle;", [-0.2, -0.2, 28.65, 28.65], "M0,5 C0,28.45,28.45,28.45,28.45,5 C28.45,2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,2.24,0,5"],
+    ["twocurves", "\\draw[rounded corners=5pt] (0,0)..controls (0,1) and (1,1)..(1,0)..controls (2,0) and (2,1)..(3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 C0,28.45,28.45,28.45,28.45,5 C28.45,2.24,30.69,0,33.45,0 C56.91,0,56.91,28.45,85.36,28.45"],
+    ["small", "\\draw[rounded corners=10pt] (0,0) rectangle (15pt,40pt);", [-0.2, -0.2, 15.2, 40.2], "M0,0 M0,10 L0,30 C0,35.52,4.48,40,10,40 L5,40 C10.52,40,15,35.52,15,30 L15,10 C15,4.48,10.52,0,5,0 L10,0 C4.48,0,0,4.48,0,10 M15,40"],
+    ["tiny", "\\draw[rounded corners=10pt] (0,0) rectangle (5pt,5pt);", [-0.2, -0.2, 5.2, 5.2], "M0,0 M0,10 L0,-5 C0,0.52,4.48,5,10,5 L-5,5 C0.52,5,5,0.52,5,-5 L5,10 C5,4.48,0.52,0,-5,0 L10,0 C4.48,0,0,4.48,0,10 M5,5"],
+    ["rectthen", "\\draw[rounded corners=5pt] (0,0) rectangle (1,1) -- (2,2) -- (3,1);", [-0.2, -0.2, 85.56, 57.11], "M0,0 M0,5 L0,23.45 C0,26.21,2.24,28.45,5,28.45 L23.45,28.45 C26.21,28.45,28.45,26.21,28.45,23.45 L28.45,5 C28.45,2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,2.24,0,5 M28.45,28.45 L53.37,53.37 C55.32,55.32,58.49,55.32,60.44,53.37 L85.36,28.45"],
+    ["cyclethen", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(1,1)--cycle--(-1,-1)--(-2,0);", [-57.11, -28.65, 28.65, 28.65], "M5,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 L28.45,23.45 C28.45,26.21,26.87,26.87,24.92,24.92 L3.54,3.54 C1.58,1.58,2.24,0,5,0 L-24.64,-25.21 C-26.75,-27,-30.04,-26.87,-31.99,-24.92 L-56.91,0"],
+    ["xscale", "\\draw[xscale=2,rounded corners=5pt] (0,0) rectangle (1,1);", [-0.2, -0.2, 57.11, 28.65], "M0,0 M0,5 L0,23.45 C0,26.21,2.24,28.45,5,28.45 L51.91,28.45 C54.67,28.45,56.91,26.21,56.91,23.45 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,28.45"],
+    ["scale", "\\draw[scale=2,rounded corners=5pt] (0,0) rectangle (1,1);", [-0.2, -0.2, 57.11, 57.11], "M0,0 M0,5 L0,51.91 C0,54.67,2.24,56.91,5,56.91 L51.91,56.91 C54.67,56.91,56.91,54.67,56.91,51.91 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,56.91"],
+    ["rot", "\\draw[rotate=30,rounded corners=5pt] (0,0) rectangle (1,1);", [-14.43, -0.2, 24.84, 39.07], "M0,0 M-2.5,4.33 L-11.73,20.31 C-13.11,22.7,-12.29,25.76,-9.9,27.14 L6.08,36.37 C8.48,37.75,11.53,36.93,12.91,34.54 L22.14,18.56 C23.52,16.16,22.7,13.11,20.31,11.73 L4.33,2.5 C1.94,1.12,-1.12,1.94,-2.5,4.33 M10.41,38.87"],
+    ["circ", "\\draw[rounded corners=5pt] (0,0) circle (1);", [-28.65, -28.65, 28.65, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0"],
+    ["node", "\\node[draw,rounded corners=5pt] {ABCDEF};", [-24.92, -6.95, 24.92, 6.95], "M19.72,6.75 L-19.72,6.75 C-22.48,6.75,-24.72,4.51,-24.72,1.75 L-24.72,-1.75 C-24.72,-4.51,-22.48,-6.75,-19.72,-6.75 L19.72,-6.75 C22.48,-6.75,24.72,-4.51,24.72,-1.75 L24.72,1.75 C24.72,4.51,22.48,6.75,19.72,6.75 M-24.72,-6.75"],
+    ["straight", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(2,0)--(2,1);", [-0.2, -0.2, 57.11, 28.65], "M0,0 L23.45,0 C26.21,0,30.69,0,33.45,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,28.45"],
+    ["hv", "\\draw[rounded corners=5pt] (0,0)-|(2,1)|-(0,2)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,23.45 C56.91,26.21,56.91,30.69,56.91,33.45 L56.91,51.91 C56.91,54.67,54.67,56.91,51.91,56.91 L5,56.91 C2.24,56.91,0,54.67,0,51.91 L0,5 C0,2.24,2.24,0,5,0"],
+    ["flat", "\\draw[rounded corners=5pt] (0,0) rectangle (2,0);", [-0.2, -0.2, 57.11, 0.2], "M0,0 M0,5 L0,5 C0,2.24,2.24,0,5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,0"],
+    ["arc180", "\\draw[rounded corners=5pt] (0,0)--(1,0) arc (0:180:1)--(-1,-1)--cycle;", [-28.65, -28.65, 28.65, 28.65], "M5,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,5 C-28.45,2.24,-28.45,-2.24,-28.45,-5 L-28.45,-23.45 C-28.45,-26.21,-26.87,-26.87,-24.92,-24.92 L-3.54,-3.54 C-1.58,-1.58,2.24,0,5,0"],
+    ["arcstart", "\\draw[rounded corners=5pt] (1,0) arc (0:180:1)--cycle;", [-28.65, -0.2, 28.65, 28.65], "M28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,5 C-28.45,2.24,-26.21,0,-23.45,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5"],
+    ["arcfull", "\\draw[rounded corners=5pt] (1,0) arc (0:360:1)--cycle;", [-28.65, -28.65, 28.65, 28.65], "M28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,-5 C28.45,-2.24,28.45,2.24,28.45,5 L28.45,5 C28.45,2.24,28.45,2.24,28.45,5"],
+    ["smooth", "\\draw[rounded corners=5pt] plot[smooth] coordinates {(0,0) (1,1) (2,0)} -- (3,0);", [-0.2, -0.2, 85.56, 28.65], "M0,0 C0,0,20.56,28.45,23.45,28.45 C26.21,28.45,30.69,28.45,33.45,28.45 C36.35,28.45,56.91,0,56.91,5 C56.91,2.24,59.15,0,61.91,0 L85.36,0"],
+    ["smoothcyc", "\\draw[rounded corners=5pt] plot[smooth cycle] coordinates {(0,0) (1,1) (2,0)};", [-4.15, -4.15, 61.05, 28.65], "M33.45,28.45 C36.35,28.45,60.85,3.95,60.44,3.54 C58.49,1.58,55.32,-1.58,53.37,-3.54 C52.96,-3.95,3.95,-3.95,3.54,-3.54 C1.58,-1.58,-1.58,1.58,-3.54,3.54 C-3.95,3.95,20.56,28.45,23.45,28.45 C26.21,28.45,28.45,30.69,28.45,33.45 L28.45,33.45 C28.45,30.69,30.69,28.45,33.45,28.45"],
+    ["bend", "\\draw[rounded corners=5pt] (0,0) to[bend left] (2,0) -- (2,2);", [-0.2, -0.2, 57.11, 57.11], "M0,0 C19.22,11.1,37.69,11.1,52.58,2.5 C54.97,1.12,56.91,2.24,56.91,5 L56.91,56.91"],
+    ["circleline", "\\draw[rounded corners=5pt] (0,0) circle (1) -- (3,0) -- (3,1);", [-28.65, -28.65, 85.56, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0 L80.36,0 C83.12,0,85.36,2.24,85.36,5 L85.36,28.45"],
+    ["sharpcircleline", "\\draw (0,0) circle (1) -- (3,0) -- (3,1);", [-28.65, -28.65, 85.56, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0 L85.36,0 L85.36,28.45"],
+    ["linecircle", "\\draw[rounded corners=5pt] (0,0)--(2,0) circle (1);", [-0.2, -28.65, 85.56, 28.65], "M0,0 L56.91,0 M85.36,0 C85.36,15.71,72.62,28.45,56.91,28.45 C41.19,28.45,28.45,15.71,28.45,0 C28.45,-15.71,41.19,-28.45,56.91,-28.45 C72.62,-28.45,85.36,-15.71,85.36,0 M56.91,0"],
+    ["linerect", "\\draw[rounded corners=5pt] (0,0)--(2,0) rectangle (3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 L56.91,0 M56.91,5 L56.91,23.45 C56.91,26.21,59.15,28.45,61.91,28.45 L80.36,28.45 C83.12,28.45,85.36,26.21,85.36,23.45 L85.36,5 C85.36,2.24,83.12,0,80.36,0 L61.91,0 C59.15,0,56.91,2.24,56.91,5 M85.36,28.45"],
+    ["movemove", "\\draw[rounded corners=5pt] (0,0) (3,0)--(3,1)--cycle;", [-0.2, -0.2, 85.56, 28.65], "M0,0 M85.36,5 L85.36,23.45 C85.36,26.21,85.36,26.21,85.36,23.45 L85.36,5 C85.36,2.24,85.36,2.24,85.36,5"],
+    ["dup", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(1,0)--(1,1);", [-0.2, -0.2, 28.65, 28.65], "M0,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 L28.45,5 C28.45,2.24,28.45,2.24,28.45,5 L28.45,28.45"],
+    ["nodeedge", "\\node (a) at (0,0) {A};\\node (b) at (3,1) {B};\\draw[rounded corners=5pt] (a)-|(b);", [-7.08, -6.75, 92.23, 35.2], "M7.28,0 L80.36,0 C83.12,0,85.36,2.24,85.36,5 L85.36,21.5"],
+    ["nodethrough", "\\node (a) at (0,0) {A};\\draw[rounded corners=5pt] (-2,0)--(a)--(0,2);", [-57.11, -6.75, 7.08, 57.11], "M-56.91,0 L-7.28,0 M0,6.95 L0,56.91"],
+    ["yneg", "\\draw[yscale=-1,rounded corners=5pt] (0,0) rectangle (1,2);", [-0.2, -57.11, 28.65, 0.2], "M0,0 M0,-5 L0,-51.91 C0,-54.67,2.24,-56.91,5,-56.91 L23.45,-56.91 C26.21,-56.91,28.45,-54.67,28.45,-51.91 L28.45,-5 C28.45,-2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,-2.24,0,-5 M28.45,-56.91"],
+  ];
+  // (a path as points along it, its moves that draw nothing left out; the furthest a point of either is from the other)
+  const along = (d) => {
+    const out = []; let c = null, st = null;
+    const run = (at) => { for (let i = 0; i <= 8; i++) out.push(at(i / 8)); };
+    for (const [, op, v] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) {
+      const a = c, p = (v.match(/-?[\d.]+/g) || []).map(Number), e = op === "Z" ? st : p.slice(-2);
+      if (op === "M") st = e;
+      else run((t) => [0, 1].map((k) => (op === "C" ? (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * p[k] + 3 * (1 - t) * t * t * p[k + 2] + t ** 3 * e[k] : a[k] + t * (e[k] - a[k]))));
+      c = e;
+    }
+    return out;
+  };
+  const far = (A, B) => Math.max(...A.map((p) => Math.min(...B.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))));
+  const bad = [];
+  for (const [name, src, want, path] of ROUND) {
+    const h = draw(src), b = box(h), ds = [...h.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1].replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => +x + b[0] + "," + (b[3] - +y)));
+    // (1.6 pt: the points along a long curve are up to 3 pt apart; the witness's own path is exact below)
+    const e = Math.max(far(along(ds.join("")), along(path)), far(along(path), along(ds.join(""))));
+    if (!(e < 1.6) || want.some((v, q) => Math.abs(v - b[q]) > 0.05)) bad.push([name, +e.toFixed(2), b, want]);
+  }
+  check("rounded-corners-as-pgf", bad.length === 0, bad);
+  // (every corner exactly: the witness's path, four curves; and a clip's, #19265)
+  const four = "M0,46.91L0,10C0,4.48 4.48,0 10,0L46.91,0C52.43,0 56.91,4.48 56.91,10L56.91,46.91C56.91,52.43 52.43,56.91 46.91,56.91L10,56.91C4.48,56.91 0,52.43 0,46.91Z";
+  check("rounded-rectangle-four-corners", draw("\\fill[rounded corners=10pt] (0,0) rectangle (2,2);").includes(four), draw("\\fill[rounded corners=10pt] (0,0) rectangle (2,2);"));
+  check("rounded-clip-four-corners", new RegExp("<clipPath[^>]*><path d=\"[^\"]*" + four).test(draw("\\clip[rounded corners=10pt] (0,0) rectangle (2,2);\\fill[red] (-1,-1) rectangle (3,3);")), null);
+  const NODES = [
+    ["mid", "\\draw (0,0) rectangle (2,2) node[midway,name=A] {A};", [28.45, 28.45]],
+    ["pos5", "\\draw (0,0) rectangle (2,2) node[pos=.5] (A) {A};", [28.45, 28.45]],
+    ["pos25", "\\draw (0,0) rectangle (4,2) node[pos=.25] (A) {A};", [28.45, 14.23]],
+    ["pos0", "\\draw (0,0) rectangle (4,2) node[pos=0] (A) {A};", [0.0, 0.0]],
+    ["start", "\\draw (0,0) rectangle (4,2) node[at start] (A) {A};", [0.0, 0.0]],
+    ["near", "\\draw (0,0) rectangle (4,2) node[near end] (A) {A};", [85.36, 42.68]],
+    ["none", "\\draw (0,0) rectangle (4,2) node (A) {A};", [113.81, 56.91]],
+    ["neg", "\\draw (4,2) rectangle (0,1) node[pos=.25] (A) {A};", [85.36, 49.79]],
+    ["inline", "\\draw (0,0) rectangle node (A) {A} (8,2);", [113.81, 28.45]],
+    ["inlinepos", "\\draw (0,0) rectangle node[pos=.25] (A) {A} (8,2);", [56.91, 14.23]],
+    ["rot", "\\draw[rotate=30] (0,0) rectangle (4,2) node[midway] (A) {A};", [35.06, 53.09]],
+    ["relc", "\\draw (1,1) rectangle +(2,2) node[midway] (A) {A};", [56.91, 56.91]],
+    ["circ", "\\draw (1,1) circle (1) node[midway] (A) {A};", [0.0, 0.0]],
+    ["circ2", "\\draw (0,0) -- (1,1) circle (1) node[midway] (A) {A};", [14.23, 14.23]],
+    ["grid", "\\draw (0,0) grid (4,2) node[midway] (A) {A};", [0.0, 0.0]],
+    ["after", "\\draw (0,0) rectangle (2,2) (5,5) node[midway] (A) {A};", [28.45, 28.45]],
+    ["two", "\\draw (0,0) rectangle (4,2) node[midway] {B} node[pos=.75] (A) {A};", [85.36, 42.68]],
+    ["cyc", "\\draw (0,0) -- (4,0) -- (4,2) -- cycle node[midway] (A) {A};", [56.91, 28.45]],
+    ["hv", "\\draw (0,0) -| (4,2) node[pos=.25] (A) {A};", [56.91, 0.0]],
+    ["hv5", "\\draw (0,0) -| (4,2) node[pos=.5] (A) {A};", [113.81, 0.0]],
+    ["hvmid", "\\draw (0,0) |- (4,2) node[pos=.75] (A) {A};", [56.91, 56.91]],
+    ["coordm", "\\draw (0,0) rectangle (4,2) coordinate[midway] (A);", [56.91, 28.45]],
+    ["arc", "\\draw (0,0) arc (0:90:2) node[midway] (A) {A};", [-16.67, 40.24]],
+    ["nodecorner", "\\node[draw] (n) at (0,0) {N};\\draw (n) rectangle (4,2) node[midway] (A) {A};", [56.91, 28.45]],
+    ["moveonly", "\\draw (1,1) node[midway] (A) {A};", [0.0, 0.0]],
+    ["plotmid", "\\draw plot coordinates {(0,0) (1,0) (3,2)} node[midway] (A) {A};", [0.0, 0.0]],
+    ["linethenplot", "\\draw (0,0)--(0,2) plot coordinates {(1,0) (3,2)} node[midway] (A) {A};", [0.0, 28.45]],
+    ["hvinline", "\\draw (0,0) -| node (A) {A} (4,2);", [113.81, 0.0]],
+    ["vhinline", "\\draw (0,0) |- node[near end] (A) {A} (4,2);", [56.91, 56.91]],
+    ["cycinline", "\\draw (0,0) -- (4,0) -- (4,2) -- node (A) {A} cycle;", [56.91, 28.45]],
+    ["hvnodes", "\\node[draw] (a) at (0,0) {aaaa};\\node[draw] (b) at (4,2) {bb};\\draw (a) -| (b) node[pos=.25] (A) {A};", [63.67, 0.0]],
+    ["hvnodes75", "\\node[draw] (a) at (0,0) {aaaa};\\node[draw] (b) at (4,2) {bb};\\draw (a) -| (b) node[pos=.75] (A) {A};", [113.81, 24.95]],
+    ["arcr", "\\draw (1,0) arc (0:270:1) node[pos=.25] (A) {A};", [10.89, 26.29]],
+    ["arce", "\\draw (1,0) arc[start angle=20,end angle=200,x radius=2,y radius=1] node[near end] (A) {A};", [-76.6, 2.29]],
+    ["rectthenline", "\\draw (0,0) rectangle (1,1) -- (3,0) node[midway] (A) {A};", [56.91, 14.23]],
+    ["circthenline", "\\draw (0,0) circle (1) -- (3,0) node[midway] (A) {A};", [42.68, 0.0]],
+    ["roundmid", "\\draw[rounded corners=10pt] (0,0)--(2,0)--(2,2) node[midway] (A) {A};", [56.91, 28.45]],
+    ["cycnodes", "\\node[draw] (a) at (0,0) {aaaa};\\draw (a) -- (4,0) -- (4,2) -- cycle node[midway] (A) {A};", [63.67, 28.45]],
+    ["cyctwice", "\\draw (0,0) -- (4,0) -- cycle -- (0,3) node[midway] (A) {A};", [0.0, 42.68]],
+  ];
+  // (a finished to leaves the last segment as it was, a node inside it is on it; "cycle" ends where the next word begins)
+  NODES.push(["to-after", "\\draw (0,0) to[bend left] (2,0) node[midway] (A) {A};", [0, 0]], ["line-then-to", "\\draw (0,0) -- (2,0) to[out=90,in=0] (2,2) node[midway] (A) {A};", [28.45, 0]],
+    ["to-inside", "\\draw (0,0) to[bend left] node (A) {A} (2,0);", [28.45, 8.32]], ["cycle-circle", "\\draw (0,0) -- (2,0) -- (2,1) -- cycle circle (1) node[midway] (A) {A};", [28.45, 14.23]]);
+  const off = [];
+  for (const [name, src, want] of NODES) {
+    let at; try { const h = draw(src + "\\draw (A.center) -- +(1pt,0);"), b = box(h), d = [...h.matchAll(/<path d="M(-?[\d.]+),(-?[\d.]+)/g)].at(-1); at = [+d[1] + b[0], b[3] - +d[2]]; } catch (e) { at = String(e.why ?? e.message); }
+    if (typeof at === "string" || Math.hypot(at[0] - want[0], at[1] - want[1]) > 0.05) off.push([name, at, want]);
+  }
+  check("nodes-by-pos-as-tikz", off.length === 0, off);
+  // (#19298, #19281: olive is a cmyk colour to xcolor, so its mixes are made there)
+  const mixes = { "white!50!olive": [191, 191, 64], "olive!50": [191, 191, 64], "ink!50!olive": [0, 128, 0], "olive!50!ink": [0, 128, 0], "olive!30!red": [217, 38, 0], "red!30!olive": [166, 89, 0], "olive!70!black": [89, 89, 0], "olive": [128, 128, 0], "olive!50!cyan": [64, 191, 64] };
+  const wrong = Object.entries(mixes).filter(([c, v]) => { const g = /fill="rgb\((.*?)\)"/.exec(draw("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[" + c + "] (0,0) rectangle (1,1);")); return !g || g[1] !== v.join(","); });
+  check("olive-mixes-in-cmyk", wrong.length === 0, wrong);
+});
+
 // ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01).
 // Measured with \usetikzlibrary{arrows.meta} loaded, as the preview takes it to be (#18040: its tips widen the box)
 const TEX = [
