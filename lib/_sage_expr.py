@@ -702,6 +702,19 @@ def _rel_sides(e):
     return op[0][4:], Expression(op[1]), Expression(op[2])
 
 
+def _rel_mirror(e):
+    """The relation e read from the right: x == 2 of 2 == x, x > 2 of 2 < x."""
+    tag, a, b = _rel_sides(e)
+    return _one("rel", _relop(_REL_FLIP.get(tag, tag)), b._s, a._s)
+
+
+def _same_assumption(r, a):
+    """Whether the assumption r is the relation a, read from either side:
+    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it."""
+    return isinstance(r, Expression) and (str(r) == str(a) or (
+        isinstance(a, Expression) and a.is_relational() and str(r) == str(_rel_mirror(a))))
+
+
 def _rel_combine(a, b):
     """The relation of two relations combined side by side, as Sage: == with
     == is ==, != with != is !=, == with an inequality is the inequality, two
@@ -1148,7 +1161,11 @@ class Expression:
                 from _sage_poly import poly_hash
                 h = poly_hash(terms)
         if h is None:
-            h = hash(_hash_form(s))
+            h = _hash_form(s)
+            if self.is_relational():
+                # (2 == x and x == 2 are equal, and so one key, as in Sage)
+                h = min(h, _hash_form(_rel_mirror(self)._s))
+            h = hash(h)
         # value is an exact scalar or a certified linear representative,
         # never an approximation or the grid coordinates.
         self._h = h, certified, value
@@ -1238,10 +1255,14 @@ class Expression:
             if a._s[:1] == "R" or b._s[:1] == "R":
                 # relations compared as expressions: the engine's difference
                 # (a - b of two relations is a relation, 0 == 0: the
-                # equality of x == RR(1.5) and x == RDF(1.5) was False)
+                # equality of x == RR(1.5) and x == RDF(1.5) was False).
+                # Mirror images are equal, as in Sage: 2 == x and x == 2,
+                # 2 < x and x > 2 (solve(x - 2, x) has 2 == x)
                 if kind not in ("==", "!="):
                     return False
                 z = _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
+                if not z and a._s[:1] == b._s[:1]:
+                    z = _call("is_zero", _one("sub", a._s, _rel_mirror(b)._s)._s)[0] == "1"
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
@@ -1271,7 +1292,7 @@ class Expression:
             if (a - b).variables():
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
-                        if isinstance(r, Expression) and str(r) == str(self):
+                        if _same_assumption(r, self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
                     # (the interval bounds first; then a positive multiple of one assumption, in one variable
@@ -4438,7 +4459,7 @@ def assume(*args):
                 _ASSUMPTIONS.append(f)
             i += 1
         elif isinstance(a, Expression) and a.is_relational():
-            if not any(isinstance(r, Expression) and str(r) == str(a) for r in _ASSUMPTIONS):
+            if not any(_same_assumption(r, a) for r in _ASSUMPTIONS):
                 op = a._op()
                 if _implied(_relop(op[0][4:]), Expression(op[1]) - Expression(op[2])) is False:
                     # (its negation follows from the others: Sage's refusal)
@@ -4473,7 +4494,7 @@ def forget(*args):
             i += 1
         else:
             for r in list(_ASSUMPTIONS):
-                if isinstance(r, Expression) and str(r) == str(a):
+                if _same_assumption(r, a):
                     _ASSUMPTIONS.remove(r)
         i += 1
 
