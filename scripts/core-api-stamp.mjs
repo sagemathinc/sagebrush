@@ -24,6 +24,7 @@
 //   - this is a push to master, and the checkout is that commit, clean;
 //   - --stamp records something (else: nothing to commit, and no pull request is opened or touched);
 //   - the change is exactly core-api-surface.json and the one CORE_API_LEVEL line of src/pkgset.ts;
+//   - origin/master doesn't already hold exactly these two files (else: current, as when nothing is recorded, #5675);
 //   - the commit's parent is this run's commit.
 // Then, on the one branch the stamp uses and at most one pull request from it, as the pin does: an open stamp pull
 // request with exactly this stamp, queued or pending, is left alone (or queued, if it isn't); an older one is dequeued,
@@ -42,6 +43,10 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const realGit = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const realGh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) || "null");
+// (the enqueue retry on a just-pushed head GitHub hasn't caught up with: 3 tries, 15 s apart)
+export const ENQUEUE_TRIES = 3, ENQUEUE_BACKOFF_S = 15;
+export const HEAD_LAG = /expected head oid does not match/i;
+const realSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // (the stamp the build job made: exactly its two files, copied over this checkout's)
 export const fromDir = (root, dir) => () => {
   const names = existsSync(dir) ? readdirSync(dir).sort() : [];
@@ -132,8 +137,8 @@ export function prProblems(git, masterRef = "origin/master") {
   return out;
 }
 
-// Returns { action: "current" | "queued", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
-export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp }) {
+// Returns { action: "current" | "queued" | "superseded", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
+export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp, sleep = realSleep, log = (m) => console.error(m) }) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`core-api-stamp: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`core-api-stamp: the checkout isn't this run's commit ${sha}`);
@@ -152,6 +157,18 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const pkg = git(["diff", "-U0", "--", "src/pkgset.ts"]).split("\n").filter((l) => /^[-+](?![-+])/.test(l));
   if (pkg.length !== 2 || !pkg.every((l) => /^[-+]export const CORE_API_LEVEL = \d+;$/.test(l))) throw new Error(`core-api-stamp: src/pkgset.ts changes more than its CORE_API_LEVEL line: ${pkg.join(" | ")}`);
   const level = /^\+export const CORE_API_LEVEL = (\d+);$/m.exec(pkg.join("\n"))[1];
+  // (master already holds exactly this stamp, both files byte for byte: an older commit's artifact replayed after master
+  //  merged the identical stamp, with master's head unreadable so stillHead() failed open.  Nothing to commit, push or
+  //  open, #5675.  Master's files are fetched by their branch; a fetch that fails reads as not held: on as before)
+  const held = (() => {
+    try {
+      git(["fetch", "-q", "--no-tags", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=1"] : []), "origin", "+refs/heads/master:refs/remotes/origin/master"]);
+      return FILES.every((f) => blobOf(git)("refs/remotes/origin/master", f) === git(["hash-object", "--", f]));
+    } catch {
+      return false;
+    }
+  })();
+  if (held) return { action: "current", lines: [`master already holds this stamp (core-api-surface.json and src/pkgset.ts at Core API level ${level}, byte for byte): nothing to stamp`] };
   const title = `Core API level ${level}: the stamp of ${sha.slice(0, 12)} (CI run ${env.GITHUB_RUN_ID ?? "?"})`;
   git(["commit", "-q", "-m", title, "--", ...FILES]);
   if (git(["rev-parse", "HEAD^"]) !== sha) throw new Error("core-api-stamp: the stamp commit's parent isn't this run's commit");
@@ -161,11 +178,23 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const blobs = FILES.map((f) => git(["rev-parse", `HEAD:${f}`]));
   const lines = [`stamp commit ${commit} on ${sha}: Core API level ${level}`];
 
+  // (GitHub can answer "expected head oid does not match the current head oid" for a head it was just pushed and hasn't
+  //  caught up with: master went red on it at d17f2510 and 5707fa21 on Dec 20 with the pull request already at that head.
+  //  On that error alone: re-read the pull request's head; if it is still this commit, wait and try again, ENQUEUE_TRIES
+  //  in all; if it moved, stop (a newer run owns it).  Each retry is logged; any other error fails at once, as before)
   const enqueue = (pr, oid) => {
-    try {
-      gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
-    } catch (e) {
-      throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${String(e.stderr ?? e.message).trim().slice(0, 300)}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
+        return;
+      } catch (e) {
+        const why = String(e.stderr ?? e.message).trim().slice(0, 300);
+        if (!HEAD_LAG.test(why) || attempt >= ENQUEUE_TRIES) throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${why}`);
+        const now = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.head?.sha;
+        if (now !== oid) throw new Error(`core-api-stamp: pull request #${pr.number} moved to ${now ?? "an unreadable head"} while queuing ${oid}: not retried (${why})`);
+        log(`core-api-stamp: #${pr.number} at ${oid.slice(0, 12)}: GitHub hasn't caught up with the head yet; retry ${attempt + 1}/${ENQUEUE_TRIES} in ${ENQUEUE_BACKOFF_S} s`);
+        sleep(ENQUEUE_BACKOFF_S * 1000);
+      }
     }
   };
   const queuedOrPending = (pr) => {

@@ -53,6 +53,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "list-names-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n$x\n[1] 2\n\n$a\n[1] 1\n\n$<NA>\n[1] 2\n\n[1] \"a\" NA \n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "list-names-assign-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n[1] 1\n\n$`2`\n[1] \"b\"\n\n$<NA>\n$<NA>[[1]]\n[1] 2\n\n\n$u\n[1] 1\n\n$v\n[1] 2\n\n[1] \"TRUE\" NA    \n"
+  },
+  {
+   "id": "list-names-assign-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named list()\ncharacter(0)\nlist()\n"
+  },
+  {
+   "id": "list-names-assign-subassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$<NA>\n[1] 1\n\n$m\n[1] 2\n\n$<NA>\n[1] 3\n\n[1] 2\n"
+  },
+  {
+   "id": "data-frame-names-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u v\n1 1 3\n2 2 4\n[1] 1 2\n[1] 1 2\n[1] \"v\"   \"v.1\"\n     hello            v       \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n Median :1.50   Median :3.50  \n Mean   :1.50   Mean   :3.50  \n 3rd Qu.:1.75   3rd Qu.:3.75  \n Max.   :2.00   Max.   :4.00  \n"
+  },
+  {
+   "id": "data-frame-names-assign-empty-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    b\n1 1 2\n[1] 2\n[1] \"\"   \".1\"\n[1] 1\n"
+  },
+  {
+   "id": "list-names-assign-too-long",
+   "status": 1,
+   "stderr": "Error in names(y) <- c(\"a\", \"b\", \"c\") : \n  'names' attribute [3] must be the same length as the vector [2]\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/list/test_5.R",

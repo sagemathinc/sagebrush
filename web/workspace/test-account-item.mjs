@@ -203,6 +203,13 @@ try {
   // its own dialogs), and a person's Escape closes it
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").click()`);
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000), "the board page: Account… opens the dialog, inside the board's root");
+  // (#6298: the File menu's keys typed on its focused Done, Ctrl+O, Cmd+O and Ctrl+Alt+N: their own defaults (the
+  //  browser's Open) prevented as the key comes in, before the dialog's own keys, which stop it there, see it; nothing
+  //  opened behind it, the dialog still open)
+  const acctKeys = await ev(`(() => { const d = document.activeElement, done = d?.textContent === "Done" && !!d.closest("dialog.sbacct-dlg[open]");
+    return [{ key: "o", ctrlKey: true }, { key: "o", metaKey: true }, { key: "n", code: "KeyN", ctrlKey: true, altKey: true }].map((k) => { const e = new KeyboardEvent("keydown", { ...k, bubbles: true, cancelable: true }); d.dispatchEvent(e); return done && e.defaultPrevented; }); })()`);
+  await sleep(600);
+  check(J(acctKeys) === J([true, true, true]) && await ev(`!document.querySelector(".sbfopen") && !!document.querySelector("#board dialog.sbacct-dlg[open]")`), "…with it open, Done focused: Ctrl+O's own default (the browser's Open) is prevented, as Cmd+O's and Ctrl+Alt+N's; nothing opened behind it", acctKeys);
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000), "…a person's Escape closes it");
   // in Edit, a note selected (on page 1 of 2): a closed menu's button keeping the focus leaves the note its keys (an
@@ -218,8 +225,11 @@ try {
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: k1.x, y: k1.y, button: "left", clickCount: 1 });
   check(await until(`window.board.grip === "k1" && !window.board.editing`, 3000), "the board page, in Edit: a click selects its note");
   const x0 = await ev(`window.board.item("k1").x`);
+  // (the board's saves, counted: each write of it to this browser's storage)
+  await ev(`(() => { window.__saves = 0; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage && String(k).startsWith("sagebrush-board:")) window.__saves++; return set.call(this, k, v); }; return 1; })()`);
   await press("ArrowRight", "ArrowRight", 39);
   check(await until(`window.board.item("k1").x === ${x0} + 1`, 2000), "…with the File button keeping the focus, menu closed: ArrowRight moves the clicked note", { x0, x: await ev(`window.board.item("k1").x`), focus: await ev(`document.activeElement?.dataset?.sbb ?? null`) });
+  check(await until(`window.__saves > 0`, 3000), "…and saves the board (so the saves counted below are seen)", await ev(`window.__saves`));
   const at0 = await ev(`JSON.stringify(window.board.item("k1"))`);
   await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
   await press("ArrowDown", "ArrowDown", 40);
@@ -233,6 +243,14 @@ try {
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").focus()`);
   await enter();
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000) && await ev(`!window.board.editing`), "…Enter on its focused item (Account…) runs it, and the note's editor doesn't open", await ev(`window.board.editing`));
+  // (#5021: Account open, a person's Delete and Backspace are the dialog's: the selected note stays, unchanged and
+  // selected, the board unchanged and not saved)
+  const before = await ev(`(async () => ({ k1: JSON.stringify(window.board.item("k1")), file: await window.sagebrush.board.json(), saves: window.__saves }))()`);
+  await press("Delete", "Delete", 46);
+  await press("Backspace", "Backspace", 8);
+  await sleep(500);
+  const after = await ev(`(async () => ({ k1: JSON.stringify(window.board.item("k1")), grip: window.board.grip, file: await window.sagebrush.board.json(), saves: window.__saves, open: !!document.querySelector("#board dialog.sbacct-dlg[open]") }))()`);
+  check(after.k1 === before.k1 && after.grip === "k1" && after.file === before.file && after.saves === before.saves && after.open, "…Account open: Delete and Backspace leave the selected note, unchanged and selected, and the board unchanged and unsaved", { k1: [before.k1, after.k1], grip: after.grip, same: after.file === before.file, saves: [before.saves, after.saves], open: after.open });
   await press("Escape", "Escape", 27);
   await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000);
   await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
@@ -259,6 +277,25 @@ try {
   check(await until(`document.activeElement?.textContent === "Account…"`, 2000), "…and ArrowUp back");
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector(${J(B + " .sbacct-menu")}) || document.querySelector(${J(B + " .sbacct-menu")}).hidden`, 2000) && await ev(`window.board.grip === "k1"`), "…Escape closes the account's menu and the note stays selected", await ev(`window.board.grip`));
+  // (#6462: the account's menu open, Shift+Tab back to File and Enter: File opens and the account's menu is closed, as a
+  //  click on File closes it; the focus leaving the account's menu for anything outside it closes it)
+  const shiftTab = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8 }); };
+  const acctOpen = `!document.querySelector(${J(B + " .sbacct-menu")}).hidden || document.querySelector(${J(B + " .sbacct-btn")}).getAttribute("aria-expanded") === "true"`;
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  for (let i = 0; i < 20 && await ev(`document.activeElement?.dataset?.sbb !== "filebtn"`); i++) await shiftTab();
+  check(await ev(`document.activeElement?.dataset?.sbb === "filebtn"`) && await ev(`!(${acctOpen})`), "…the account's menu open, Shift+Tab back to File: the account's menu closes", await ev(`[document.activeElement?.dataset?.sbb ?? document.activeElement?.className, ${acctOpen}]`));
+  await enter();
+  check(await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 3000) && await ev(`!(${acctOpen})`), "…then Enter on File: File opens and the account's menu stays closed", await ev(`[document.querySelector('#board [data-sbb="filemenu"]').hidden, ${acctOpen}]`));
+  await press("Escape", "Escape", 27);
+  // (the focus on the account's button, its menu open, Shift+Tab from the button out of its slot: closed as well; Tab
+  //  within the menu (from its button to its first item) leaves it open)
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  await shiftTab();
+  check(await ev(`document.activeElement === document.querySelector(${J(B + " .sbacct-btn")}) && (${acctOpen})`), "…Shift+Tab from its first item to its own button leaves the account's menu open", await ev(`[document.activeElement?.className, ${acctOpen}]`));
+  await shiftTab();
+  check(await ev(`!(${acctOpen})`), "…and Shift+Tab on out of the account's slot closes it", await ev(`[document.activeElement?.dataset?.sbb ?? document.activeElement?.className, ${acctOpen}]`));
   // (Enter on a focused button of a panel in the board that isn't a <dialog> (as Submit's is: a role=dialog div, its
   //  Close), a note selected: the button is pressed, the panel closes, the note's editor doesn't open)
   await ev(`(() => { const p = document.createElement("div"); p.setAttribute("role", "dialog"); p.id = "kpanel"; const b = document.createElement("button"); b.textContent = "Close"; b.onclick = () => { p.hidden = true; }; p.append(b); document.querySelector("#board").append(p); b.focus(); return 1; })()`);
@@ -356,11 +393,12 @@ try {
   const pa = await ev(rect(SLOT + " a"));
   const covered = await ev(`(() => { const a = document.querySelector("${SLOT} a"), r = a.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a.contains(at) ? null : (at?.id || at?.className || at?.tagName); })()`);
   check(!!pa && pa.top >= 0 && pa.top < 120 && pa.right <= 390 && pa.left >= 0 && covered === null, "a phone: \"Sign in\" at the top, in the window, nothing over it", { pa, covered });
-  // the board page on a narrow phone (280, 320, 335, 360 and 390 px), signed in and out, on a board of one, two and
-  // three pages, its code running or paused (▶ Run shown): the whole bar in the window, each of its targets 24 px or
-  // spaced as one of 24 px (WCAG 2.2's 2.5.8), the account's control uncovered; with pages,
+  // the board page on a narrow phone (280 to 450 px), signed in and out, on a board of one, two and three pages, its
+  // code running or paused (▶ Run shown): the whole bar in the window, each of its targets 24 px or spaced as one of
+  // 24 px (WCAG 2.2's 2.5.8), the account's control uncovered; with pages,
   // the page picker is ⋯'s Page item, its whole page name in the window, its list turning the page (the item following),
-  // and PageDown still turning it. At 400 px the bar is as wide screens have it: the page picker on the bar, no Page item
+  // and PageDown still turning it. At 460 px the bar is as wide screens have it: the page picker on the bar, no Page item
+  // (401 and 450: just above 400 px, the default board's wide bar went past the window's edge, #6267)
   const barOut = (acct) => ev(`(() => { const a = document.querySelector(${J(B)} + " " + ${J(acct)}), r = a?.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const out = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a, #board [data-sbb=top] select")].filter((e) => e.getClientRects().length && !e.closest(".menu")).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth + 0.5 || q.width === 0).map(([n, q]) => n + "@" + Math.round(q.left) + "-" + Math.round(q.right));
     // (WCAG 2.2's 2.5.8: a target under 24 by 24 px, its 24-px circle at its center clear of every other target and of
@@ -379,7 +417,7 @@ try {
   // (the item, its visible text's own right edge too, measured on the text, not the box; its title, the whole name)
   const pageItem = () => ev(`(() => { const i = document.querySelector('#board [data-sbb="pageitem"]'), r = i.getClientRects().length ? i.getBoundingClientRect() : null, g = document.createRange(); g.selectNodeContents(i); const t = [...g.getClientRects()].filter((q) => q.width > 0 && q.bottom <= (r?.bottom ?? 0) + 1); return { text: i.innerText.replace(/\\s+/g, " ").trim(), cur: document.querySelector('#board [data-sbb="pagecur"]').textContent, title: i.title, box: r && [Math.round(r.left), Math.round(r.right), Math.round(r.height)], textRight: t.length ? Math.round(Math.max(...t.map((q) => q.right))) : null, width: innerWidth }; })()`);
   const itemOk = (it, name) => it.cur === name && it.title === name && it.box && it.box[0] >= 0 && it.box[1] <= it.width && it.textRight !== null && it.textRight <= it.width;
-  for (const w of [280, 320, 335, 360, 390]) {
+  for (const w of [280, 320, 335, 360, 390, 401, 450]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: 640, deviceScaleFactor: 2, mobile: true });
     for (const who of ["in", "out"]) {
       mode = who;
@@ -440,11 +478,51 @@ try {
       check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, its targets 24 px or spaced as 24 (WCAG 2.5.8), the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
   }
-  // (at 400 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush whole)
-  await send("Emulation.setDeviceMetricsOverride", { width: 400, height: 640, deviceScaleFactor: 2, mobile: true });
+  // (at 460 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush whole; the default board's
+  //  wide bar, its narrowest, signed out (its widest account), the whole bar in the window, Sign in uncovered, #6267)
+  await send("Emulation.setDeviceMetricsOverride", { width: 460, height: 640, deviceScaleFactor: 2, mobile: true });
+  mode = "out";
+  check(await load(base + "board/") && await until(shown(B + " a"), 10000), "a 460-px window, the board page signed out: loaded, Sign in shown");
+  await ev(`window.sagebrush.board.load(${J(boards[0][1])}).then(() => 1)`); await sleep(300);
+  await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = true, 1)`); await sleep(150);
+  const at460bar = await barOut("a"), wideHome = await ev(`document.querySelector('#board [data-sbb="home"]').innerText.trim()`);
+  check(wideHome === "Sagebrush" && at460bar.acct && at460bar.acct[0] >= 0 && at460bar.acct[1] <= at460bar.width - 8 && at460bar.covered === null && !at460bar.out.length, "…the wide bar (Sagebrush whole) on a one-page board: the whole bar in the window, Sign in uncovered", { wideHome, ...at460bar });
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(400);
-  const at400 = await ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
-  check(at400.pages && at400.item === "none" && at400.fit && at400.home === "Sagebrush", "…at 400 px the bar as on wide screens: the page picker on it, ⤢, Sagebrush; no Page item in ⋯", at400);
+  const at460 = await ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
+  check(at460.pages && at460.item === "none" && at460.fit && at460.home === "Sagebrush", "…at 460 px the bar as on wide screens: the page picker on it, ⤢, Sagebrush; no Page item in ⋯", at460);
+  // (a short window, the early-alpha notice taking the board's foot: each of the bar's menus, narrow (445 px, ⋯ with Show
+  //  everything in it) and wide, kept above the board's foot, every item in it reachable (the menu scrolled to it, not
+  //  the board; nothing over it); the board clips what is past its foot, #6267's review)
+  const menuReach = (btn, menu) => ev(`(() => { document.querySelector('#board [data-sbb="${btn}"]').click(); const m = document.querySelector('#board [data-sbb="${menu}"]'), foot = Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom);
+    const items = [...m.querySelectorAll("button")].filter((b) => b.getClientRects().length), bad = items.filter((b) => { b.scrollIntoView({ block: "nearest" }); const q = b.getBoundingClientRect(), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.top < 0 || q.bottom > foot + 0.5 || !b.contains(at); }).map((b) => b.textContent.trim().slice(0, 30));
+    const r = m.getBoundingClientRect(); let moved = 0; for (let e = m.parentElement; e; e = e.parentElement) { moved += e.scrollTop; e.scrollTop = 0; } document.querySelector('#board [data-sbb="${btn}"]').click(); return { items: items.length, bad, bottom: Math.round(r.bottom), foot: Math.round(foot), open: !m.hidden, moved }; })()`);
+  for (const [w, h] of [[445, 320], [445, 350], [1280, 300]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+    await ev(`(document.documentElement.style.setProperty("--sb-alpha-banner", "44px"), 1)`);
+    await ev(`window.sagebrush.board.load(${J(boards[0][1])}).then(() => 1)`); await sleep(300);
+    const more = await menuReach("menubtn", "menu"), file = await menuReach("filebtn", "filemenu");
+    check(more.items > 5 && !more.bad.length && more.bottom <= more.foot && file.items > 2 && !file.bad.length && file.bottom <= file.foot && !more.open && !file.open && !more.moved && !file.moved, `…a ${w} x ${h} window, a notice at its foot: ⋯ and File above the board's foot, each of their items reachable`, { more, file });
+  }
+  // (at 445 x 200, the notice there too, a board of 15 pages: ⋯'s Page list opened, wheel turns over the list reach its
+  //  last page (one scroller, the menu, not a list scrolling inside a scrolling menu), above the board's foot, uncovered;
+  //  chosen, the board turns to it; the board itself not scrolled, #6267's second review)
+  await send("Emulation.setDeviceMetricsOverride", { width: 445, height: 200, deviceScaleFactor: 2, mobile: true });
+  await ev(`window.sagebrush.board.load(${J({ title: "Fifteen", pages: Array.from({ length: 15 }, (_, i) => ({ title: `Page ${i + 1}`, nodes: [{ id: `f${i}`, title: "F", x: 0, y: 0 }] })) })}).then(() => 1)`); await sleep(300);
+  await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`); await sleep(150);
+  const lc = await ev(`(() => { const q = document.querySelector('#board [data-sbb="pagelist"]').getBoundingClientRect(); return [q.left + q.width / 2, q.top + Math.min(q.height, 40) / 2]; })()`);
+  // (a turn at a time, until the last page is in view, as a person stops there)
+  const lastShown = `(() => { const b = [...document.querySelectorAll('#board [data-sbb="pagelist"] button')].at(-1), q = b.getBoundingClientRect(); return q.top >= 0 && q.bottom <= Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom) + 0.5; })()`;
+  for (let i = 0; i < 40 && !(await ev(lastShown)); i++) { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: lc[0], y: lc[1], deltaX: 0, deltaY: 40 }); await sleep(60); }
+  await sleep(200);
+  const last = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'), b = [...l.querySelectorAll("button")].at(-1), q = b.getBoundingClientRect(), foot = Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    let moved = 0; for (let e = document.querySelector('#board [data-sbb="menu"]').parentElement; e; e = e.parentElement) moved += e.scrollTop;
+    return { text: b.textContent, top: Math.round(q.top), bottom: Math.round(q.bottom), foot: Math.round(foot), hit: b.contains(at), moved }; })()`);
+  const lastIn = last.top >= 0 && last.bottom <= last.foot + 0.5 && last.hit && !last.moved;
+  if (lastIn) await ev(`([...document.querySelectorAll('#board [data-sbb="pagelist"] button')].at(-1).click(), 1)`);
+  const turned = lastIn && await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === "15. Page 15"`, 3000);
+  await ev(`(document.querySelector('#board [data-sbb="menu"]').hidden || document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+  check(lastIn && turned, "…a 445 x 200 window, a notice at its foot, 15 pages: ⋯'s Page list scrolled by the wheel to its last page, in view and chosen", { last, turned });
+  await ev(`(document.documentElement.style.removeProperty("--sb-alpha-banner"), 1)`);
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(300);
   await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = false, 1)`); await sleep(150);

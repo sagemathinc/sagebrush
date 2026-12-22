@@ -12,7 +12,7 @@
 // A talk's Share… (the LaTeX editor's File menu, `talk`): the same dialog for the talk's folder, as a talk's code can
 // read its folder's files (the share page mounts only them).  Its talks are chapters too, the talk's own link first;
 // the open talk is saved first, and a save that fails (or doesn't hold the text on screen) shares nothing.  A talk at
-// the top of the files isn't shared: its folder would be all of them (@sagebrush's ruling, Nov 12).
+// the top of the files isn't shared: its folder would be all of them (the coordinator's ruling, Nov 12).
 import { folderPlan, shareFolderUpload, chapterLink, linksText, goneChapters, type PlanEntry, type FolderShare } from "./folder";
 import { findSecret, secretName, secretWarning, SCANNED } from "./secrets";
 import { uploadCollection, AttemptError, shareStatus, signInUrl, AUTHOR_HINT, type LazyFile } from "./upload";
@@ -179,9 +179,12 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
       if (r.f.notebook) {
         const doc = await h.readNotebook(r.f.entry);
         const cells: any[] = Array.isArray(doc?.cells) ? doc.cells : [];
+        let n = 0;
         for (let i = 0; i < cells.length && !r.warn; i++) {
+          const type = cells[i]?.type ?? cells[i]?.cell_type;
+          const label = type === "markdown" ? "Markdown cell" : type === "raw" ? "Raw cell" : ++n;
           const hit = findSecret(String(cells[i]?.code ?? cells[i]?.source ?? ""));
-          if (hit) r.warn = secretWarning(r.f.rel, hit, i + 1);
+          if (hit) r.warn = secretWarning(r.f.rel, hit, label);
         }
       } else if (SCANNED.test(r.f.rel)) {
         if ((r.f.entry.size ?? 0) > SCAN_BYTES) { unread.push(r.f.rel); continue; }

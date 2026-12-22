@@ -41,8 +41,8 @@ const ELSEWHERE = new Map([
   // (the workspace's Web Lock's name, not its database)
   ["web/notebook/stores.js:const WORKSPACE_LOCK = \"sagebrush-workspace\";", true],
   // (an agent grant's scope string names the workspace, opening nothing)
-  ["web/agents/page.ts:import { WS_DB } from \"../workspace/db\";", true],
-  ["web/agents/page.ts:      scope: { workspace: `${WS_DB}/${ws.identity.workspace}`, page: location.origin + location.pathname },", true],
+  ["web/agents/page/connection.ts:import { WS_DB } from \"../../workspace/db\";", true],
+  ["web/agents/page/connection.ts:      scope: { workspace: `${WS_DB}/${ws.identity.workspace}`, page: location.origin + location.pathname },", true],
 ]);
 const UNRELATED = new Map([
   // (a history checkpoint's own encoded bytes, in the notebooks' history database, not a workspace reference)

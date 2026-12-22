@@ -36,8 +36,8 @@ second generator becomes $x^2 - xy - x \equiv -x$ given $x = y$, so
 $\langle F \bmod p\rangle = \langle x, y\rangle$. The candidate
 $\{x, y\}$ is a reduced Gröbner basis, both generators reduce to zero
 by it, and its leading monomials are those modulo $p$. Yet $I$ has the
-point $(1/N, 1/N)$: the right basis is $\{x - y,\; y^2 - y/N\}$. Astra's
-systematic review found this. With $N = 2147483647 \cdot 2147483629$,
+point $(1/N, 1/N)$: the right basis is $\{x - y,\; y^2 - y/N\}$. A
+systematic correctness review found this. With $N = 2147483647 \cdot 2147483629$,
 the product of the first two primes below $2^{31}$ that our F4 uses,
 Sagebrush returned $\{x, y\}$ with proof on. Steidel (arXiv:1201.5792,
 Remark 4.1) records the same qualification of the theorem, due to Noro

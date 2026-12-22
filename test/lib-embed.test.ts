@@ -63,7 +63,7 @@ test("an assignment before any read replaces the getter with the value, as a pla
   assert.equal("__PYJS_LIB_GZ__" in g, false);
 });
 
-// (the lazy part, P3a: names whose files come from a second blob, decoded on the first read of one of them; grader's
+// (the lazy part, P3a: names whose files come from a second blob, decoded on the first read of one of them; the test review's
 // r820 pins) a blob that isn't exactly the named files, one missing, one extra, or the same count with another
 // name, throws at that first read and settles nothing: every lazy name stays its getter, and a later read throws
 // again rather than finding a partial library; a name the eager part also has, or listed twice, is refused at install
@@ -105,7 +105,7 @@ test("the lazy part: a name the eager part also has, or a name listed twice, is 
   assert.throws(() => h.__PYJS_LIB__, /the embedded library names l\.py twice/);
 });
 
-// (keyed family blobs, design/rill.md §6.3 and daybreak2's ruling for Rill A1.1) each family decodes only on the first
+// (keyed family blobs, design/rill.md §6.3 and the hardening review's ruling for Rill A1.1) each family decodes only on the first
 // read of one of its own files, independently of pathlib's blob and of the other families, and is counted per key
 test("keyed families: each decodes on the first read of its own files only, counted per key", () => {
   const g: any = {};
@@ -137,7 +137,7 @@ test("keyed families: each decodes on the first read of its own files only, coun
 });
 
 // The CLI's packages (scripts/build-cli.mjs, installEmbeddedPackages): the registry plain, each package's files a blob
-// of their own, decoded on the first read of one of its files, never at startup; @sagebrush's ruling, Nov 9, so that a
+// of their own, decoded on the first read of one of its files, never at startup; the coordinator's ruling, Nov 9, so that a
 // package costs a run nothing until it is imported.
 test("embedded packages: each package decodes on the first read of its own files only, counted per package", () => {
   const g: any = {};

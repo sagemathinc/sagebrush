@@ -142,15 +142,17 @@ try {
   // ---- the Start intent: single-use, bound once, 10 minutes
   {
     const r = await P.ev(`code(async () => {
-      const a = pk.startIntent(), b = pk.startIntent();
-      const out = { distinct: a.id !== b.id && /^[a-z2-7]{26}$/.test(a.id), unbound: a.reservation === null, ttl: a.expires - Date.now() };
+      // (the clock read on both sides of startIntent: its 10 minutes counted from a moment between them, however long
+      //  the call took on a loaded host)
+      const before = Date.now(), a = pk.startIntent(), after = Date.now(), b = pk.startIntent();
+      const out = { distinct: a.id !== b.id && /^[a-z2-7]{26}$/.test(a.id), unbound: a.reservation === null, from: a.expires - before, to: a.expires - after };
       a.bind("res-x"); out.bound = a.reservation;
       try { a.bind("res-y"); out.second = "bound"; } catch { out.second = "threw"; }
       b.cancel(); try { b.bind("res-z"); out.afterCancel = "bound"; } catch { out.afterCancel = "threw"; }
       return out;
     })`);
     const o = r.ok ?? {};
-    ok(o.distinct && o.unbound && o.ttl > 599_000 && o.ttl <= 600_000, "an intent: a fresh 128-bit id, unbound, valid 10 minutes", o);
+    ok(o.distinct && o.unbound && o.from >= 600_000 && o.to <= 600_000, "an intent: a fresh 128-bit id, unbound, valid 10 minutes from its making", o);
     ok(o.bound === "res-x" && o.second === "threw" && o.afterCancel === "threw", "an intent binds once; a second bind, or one after cancel, throws", o);
   }
 

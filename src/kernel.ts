@@ -25,14 +25,15 @@ import { initParser, R, libDir, packageModuleNames, installPackageSet, coreBuild
 import { prepareSet } from "./pkgcache";
 import { admitIndex } from "./pkgset";
 import { oneLine } from "./terminal-text";
-import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
-import { exitStatus } from "./notebook-session";
+import { exitStatus, statusText, systemExitCode, cellSyntaxError } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
 import { rillCellSource, rillIsIncomplete } from "./rill";
@@ -287,10 +288,19 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   const execute = async (msg: Msg) => {
     const ct = msg.content;
     const silent = !!ct.silent;
-    if (!silent && ct.store_history !== false) execCount++;
+    // (a blank Python or Sage request, empty or only whitespace, isn't counted, as IPython's run_cell returns before
+    // counting it: its execute_input says the next count, its reply the last, 0 before any; ipykernel 7.4)
+    const blank = (mode === "python" || mode === "sage") && typeof ct.code === "string" && /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u.test(ct.code);
+    if (!silent && ct.store_history !== false && !blank) execCount++;
     const count = execCount;
     status("busy", msg);
-    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: count }, msg);
+    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: blank ? count + 1 : count }, msg);
+    // (and it runs nothing: IPython's reply is ok, even for whitespace Python's tokenizer refuses, U+00A0)
+    if (blank) {
+      send(shell, "execute_reply", { status: "ok", execution_count: count, user_expressions: {}, payload: [] }, msg, msg.idents);
+      status("idle", msg);
+      return;
+    }
     await workerReady;
     const id = nextId++;
     current = { id, msg, count, silent, error: false };
@@ -299,7 +309,9 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
     // (the execution count its values are recorded under, _N and Out[N]: its own when it counts (store_history), else
     // the last one counted, 0 before any, whose entries it replaces, as IPython's displayhook does; a silent request
     // shows and records nothing, as IPython runs it without the displayhook)
-    worker.postMessage({ id, code: ct.code, ...(silent ? { silent } : { count }) });
+    // (and the count a syntax error of the cell says, Cell In[N]: IPython's execution_count as the run starts, its own
+    // when it counts, else the next one)
+    worker.postMessage({ id, code: ct.code, ...(silent ? { silent } : { count }), cell: !silent && ct.store_history !== false ? count : execCount + 1 });
     const r = await done;
     if (killTimer !== null) {
       clearTimeout(killTimer);
@@ -568,14 +580,15 @@ export function kernelWorker(mode: Mode) {
     target() {},
   };
   let errorReported: any = null;
-  const run = (src: string, ns: any, kind: string, filename: string, opts: any = {}) => {
+  // (`count`: the cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
+  const run = (src: string, ns: any, kind: string, filename: string, opts: any = {}, count: number | null = null) => {
     try {
       R.loader.exec(src, ns, kind, filename, opts);
     } catch (e) {
       const exc = R.toPyExc(e);
       flush();
       if (!R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
-        const tb = R.formatException(exc).replace(/\n$/, "");
+        const tb = cellSyntaxError(exc, R.formatException(exc), count).replace(/\n$/, "");
         errorReported = { ename: typeName(exc), evalue: R.str(exc), traceback: tb.split("\n") };
         if (current !== null) port.postMessage({ id: current, error: errorReported });
       } else {
@@ -583,14 +596,16 @@ export function kernelWorker(mode: Mode) {
         // error: Magma's in a cell (lib/_magma.py raises SystemExit(1) once
         // it has printed it: its line is the error's value, and no traceback,
         // the text being on stdout already), or sys.exit(1)
-        const s = exitStatus(exc.code);
+        const code = systemExitCode(exc), s = exitStatus(code);
         if (s.ok) return;
-        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? R.str(exc.code) : "";
+        const said = mode === "magma" ? magmaError : null, t = said === null ? s.text ?? statusText(code) : "";
         errorReported = said !== null ? { ename: "MagmaError", evalue: said, traceback: [] } : { ename: "SystemExit", evalue: t, traceback: [`SystemExit: ${t}`] };
         if (current !== null) port.postMessage({ id: current, error: errorReported });
       }
     }
   };
+  // (Magma: the names the kernel's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -643,7 +658,7 @@ export function kernelWorker(mode: Mode) {
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
     if (m.check !== undefined) {
-      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(m.check, { sage: mode === "sage" }) });
+      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(ipythonCleanup(m.check), { sage: mode === "sage" }) });
       return;
     }
     if (m.complete !== undefined) {
@@ -665,7 +680,7 @@ export function kernelWorker(mode: Mode) {
     if (mode === "magma") {
       let py: string | null = null;
       try {
-        py = magmaToPython(m.code, "<cell>");
+        py = magmaToPython(m.code, "<cell>", { session: magmaSession });
       } catch (e: any) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         const line = m.code.split("\n")[e.line - 1] ?? "";
@@ -673,7 +688,13 @@ export function kernelWorker(mode: Mode) {
         errorReported = { ename: "SyntaxError", evalue: e.message, traceback: text.split("\n") };
         port.postMessage({ id: m.id, error: errorReported });
       }
-      if (py !== null) run(py, main, "exec", "<cell>");
+      if (py !== null) {
+        try {
+          run(py, main, "exec", "<cell>");
+        } finally {
+          magmaSessionRan(magmaSession, main);
+        }
+      }
     } else if (mode === "matlab") {
       // MATLAB: translated in cell mode (src/matlab.ts); its error message is Jupyter's error
       let py: string | null = null;
@@ -714,7 +735,7 @@ export function kernelWorker(mode: Mode) {
       }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");
-      run(ipythonSyntax(m.code, mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") });
+      run(ipythonSyntax(ipythonCleanup(m.code), mode === "sage") + "\n", main, "cell", "<cell>", { sage: mode === "sage", transform: magicTransform(mode === "sage") }, typeof m.cell === "number" ? m.cell : null);
     }
     run(FLUSH, host, "exec", "<figures>");
     flush();

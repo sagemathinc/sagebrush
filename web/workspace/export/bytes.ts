@@ -1,4 +1,4 @@
-// The export's direct writer (E1 r2a heap plan r2c §2; daybreak2's P1): JSON text and UTF-8 written byte by byte
+// The export's direct writer (E1 r2a heap plan r2c §2; the hardening review's P1): JSON text and UTF-8 written byte by byte
 // straight into a slice at an index, exactly as JSON.stringify and TextEncoder write them, with no string, view or
 // scratch buffer per call.  Each function writes at `at` and returns the index after what it wrote; the caller has
 // made room for the most it can write (jsonMax, utf8Max, NUM_MAX).

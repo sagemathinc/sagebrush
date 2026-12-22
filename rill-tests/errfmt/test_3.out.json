@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "scipen-error-header",
+   "status": 1,
+   "stderr": "Error in log(-1e+00, \"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-warning-header",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(-1e+00) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "scipen-digits-not-applied",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(-1.23456) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "scipen-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1e+01)\n"
+  },
+  {
+   "id": "scipen-print-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1e+01)\n"
+  },
+  {
+   "id": "scipen-quote-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1.5e+00, 1e+05, 1e-20, 1e-01, 10L, NA_real_, Inf, -Inf, NaN)\n"
+  },
+  {
+   "id": "scipen-quote-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1e+00 + (0e+00+2e+00i), -(0e+00+2e+00i), 2e+00 * (0e+00+3e+00i), \n    (0e+00+3e+00i):2e+00)\n"
+  },
+  {
+   "id": "scipen-quote-complex-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(complex(real = NaN, imaginary = 1e+01))\n"
+  },
+  {
+   "id": "scipen-positive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1e+10, 1e-10, 123456789012, 0.0001)\n"
+  },
+  {
+   "id": "scipen-default-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1e+05, 1e+15, 1e-05, 123456.7)\n"
+  },
+  {
+   "id": "scipen-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x + 1e+01\n"
+  },
+  {
+   "id": "scipen-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x = 1e+01) \nx + 2.5e+00\n"
+  },
+  {
+   "id": "scipen-clamped-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -9.9e+01) : invalid 'scipen' -99, used -9\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-after-error",
+   "status": 1,
+   "stderr": "Error in f(10) : oops\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-restores-after-error",
+   "status": 1,
+   "stderr": "Error in f(1e+01) : oops\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-inner-call",
+   "status": 1,
+   "stderr": "Error in g(y, 1e+01) : e\nCalls: h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-fixed-field-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f( 99999999999999991611392, - 99999999999999991611392, 0+ 99999999999999991611392i, \n    10000000000000000000000, 1e+300)\n"
+  },
+  {
+   "id": "scipen-fixed-field-padding-error",
+   "status": 1,
+   "stderr": "Error in f( 99999999999999991611392) : e\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/errfmt/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

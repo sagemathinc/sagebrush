@@ -418,22 +418,27 @@ def check_zgcd(inp, out, ref):
     f1, f2 = ints(inp["f"]), ints(inp["g"])
     if not (pdivides(g, f1) and pdivides(g, f2)):
         return "does not divide both inputs"
-    # (the greatest common divisor: the cofactors are coprime over Q when they
-    # are coprime modulo a prime that divides neither leading coefficient, and
-    # g is primitive, so no integer is missing)
+    # (the greatest common divisor: gcd(f1, f2) = gcd(cont f1, cont f2) times
+    # the gcd of the primitive parts (Gauss's lemma), so g's content must be
+    # the contents' gcd, and the cofactors are coprime over Q when they are
+    # coprime modulo a prime that divides neither nonzero leading coefficient)
+    want = 0
+    for c in f1 + f2:
+        want = gcd(want, c)
     content = 0
     for c in g:
         content = gcd(content, c)
-    if content != 1:
-        return "not primitive"
-    a, b = pquo(f1, g), pquo(f2, g)
-    gen = primes_below(2 ** 61)
-    for _ in range(3):
-        p = next(gen)
-        if a[-1] % p and b[-1] % p and coprime_mod(a, b, p):
-            break
-    else:
-        return "a common divisor is left in the cofactors"
+    if content != want:
+        return "content %d, not the inputs' common content %d" % (content, want)
+    if g:
+        a, b = pquo(f1, g), pquo(f2, g)
+        gen = primes_below(2 ** 61)
+        for _ in range(3):
+            p = next(gen)
+            if all(c[-1] % p for c in (a, b) if c) and coprime_mod(a, b, p):
+                break
+        else:
+            return "a common divisor is left in the cofactors"
     if ref is not None and g != canon_uni(ref):
         return "differs from Sage's gcd (up to sign)"
     return None
