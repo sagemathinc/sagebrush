@@ -1125,6 +1125,21 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       { ckpts: c5.checkpoints.length, shared, scans: r.stats.lineEndScans, scanned: r.stats.lineEndScanned, n: doc.length, mode: r.stats.mode });
   }
 }
+// A definition made in a footnote, a heading, a caption or a cell of a table or alignment ends there (pdflatex's text)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{amsmath}\n\\newcommand\\x{old}\n\\newenvironment{mt}{\\begin{tabular}{l|l}}{\\\\ \\hline\\end{tabular}}\n\\begin{document}\n" + b + "\n\\end{document}\n", D = "\\renewcommand\\x{new}\\x";
+  const all = (r) => r.chunks.join("\n").replace(/<annotation[^>]*>[^<]*<\/annotation>/g, "").replace(/<[^>]+>/g, " ");
+  const rows = [["footnote", "\\footnote{@} \\x", "old new"], ["heading", "\\section*{@} \\x", "new old"], ["section", "\\section{@} \\x", "new old"], ["thanks", "A\\thanks{@} \\x", "old"],
+    ["caption", "\\begin{figure}\\caption{@}\\x\\end{figure} \\x", "new old old"],
+    ["tabular", "\\begin{tabular}{l|l}@ & \\x\\\\ \\x & @\\end{tabular} \\x", "new old old new old"], ["tabularnewline", "\\begin{tabular}{l}@\\tabularnewline \\x\\end{tabular} \\x", "new old old"],
+    ["user-env", "\\begin{mt}@ & \\x\\\\ \\x & @\\end{mt} \\x", "new old old new old"], ["nested", "\\begin{tabular}{l}\\begin{tabular}{l}@\\\\ \\x\\end{tabular} \\x\\end{tabular} \\x", "new old old old"],
+    ["braces", "\\begin{tabular}{l|l}{@{} \\x} \\x & \\x\\end{tabular} \\x", "new new old old old"], ["global", "\\begin{tabular}{l|l}\\gdef\\x{new}\\x & \\x\\end{tabular} \\x", "new new new"],
+    ["group-around-a-table", "\\begin{center}@{} \\begin{tabular}{l}a\\end{tabular}\\end{center} \\x", "new old"], ["braces-with-a-line-break", "{@{} \\\\ \\x} \\x", "new new old"], ["parbox-in-a-cell", "\\begin{tabular}{l}\\parbox{2cm}{@{} \\\\ \\x} \\x\\end{tabular}", "new new old"],
+    ["own-environment", "\\newenvironment{tabulary}{\\renewcommand\\x{new}}{}\\begin{tabulary}\\x{} \\\\ \\x\\end{tabulary} \\x", "new new old"]];
+  for (const [n, b, want] of rows) { const got = all(new Engine().update(doc(b.replaceAll("@", D)), { cold: true })).match(/\b(?:old|new)\b/g)?.join(" "); check("local-definition-in-" + n, n === "thanks" ? /old$/.test(got) : got === want, got); }
+  setKatex((src) => src);
+  for (const [n, m] of [["align", "\\begin{align*}@&=\\x\\\\ \\x\\end{align*} \\x"], ["pmatrix", "$\\begin{pmatrix}@&\\x\\\\ \\x\\end{pmatrix}$ \\x"]]) { const got = all(new Engine().update(doc(m.replaceAll("@", D)), { cold: true })).match(/old|new/g)?.join(" "); check("local-definition-in-" + n, got === "new old old old", got); }
+}
 {
   // source positions (sync): each chunk's pos is the offset of the line where it begins; after an edit above them
   // (incremental: the later units' events are reused), the positions follow the text

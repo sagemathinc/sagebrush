@@ -136,6 +136,9 @@ const INPUT_NEST = 16;
 
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const CELL_ENDS = new Set(["\\", "tabularnewline", "cr"]);
+const CELL_ENVS = new Set(["tabular", "tabular*", "tabularx", "tabulary", "longtable", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases",
+  "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "aligned", "alignedat", "split", "gather", "gather*", "gathered", "eqnarray", "eqnarray*"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
@@ -148,7 +151,13 @@ export class Machine extends CoreMachine {
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own)
+  cellTok(t) {
+    if (this.groups[this.groups.length - 1]?.kind !== "cell") return false;
+    return isCs(t) ? CELL_ENDS.has(this.intern.name(t)) : catOf(t) === CAT.ALIGN;
+  }
+  emit(t) { if (this.cellTok(t)) { this.endGroup("cell"); this.beginGroup("cell"); } this.emitTok(t); }
+  emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -529,6 +538,7 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      if (CELL_ENVS.has(env) && this.getS("m:" + env) === undefined) this.beginGroup("cell");
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -548,6 +558,7 @@ export class Machine extends CoreMachine {
     P.prim("end", function (t) {
       const env = this.readArgString();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
+      { const gs = this.groups, n = gs.length; if (gs[n - 1]?.kind === "cell" && gs[n - 2]?.env === env) this.endGroup("cell"); }
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
       coreEnd.call(this, t);
@@ -796,12 +807,14 @@ export class Machine extends CoreMachine {
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
         if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        this.beginGroup("arg");   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
-        this.pushList(arg.concat([this.csTok("sb@eot")]));
+        this.pushList(arg.concat([this.csTok("sb@eog")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    P.prim("sb@eog", function () { this.mark({ k: "eot" }); this.endGroup("arg"); });
     // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
     //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
     //  matter their own ways: as before)
