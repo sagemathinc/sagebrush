@@ -16,11 +16,11 @@ _STAG_STEPS = 3
 def _norm(v):
     if not v.size:
         return 0.0
-    mag = np.abs(v)
-    norm = _math.sqrt(float(np.sum(mag ** 2)))
+    norm = float(np.linalg.norm(v))
     if 2.0**-511 <= norm < _math.inf:
         return norm
     # Scale when the sum of squares could have underflowed or overflowed.
+    mag = np.abs(v)
     scale = float(np.max(mag))
     if scale == 0.0 or not _math.isfinite(scale):
         return scale
@@ -29,7 +29,7 @@ def _norm(v):
 
 def _dot(a, b):
     """a'*b, conjugating a"""
-    return np.sum(np.conj(a) * b) if a.size else 0.0
+    return np.vdot(a, b) if np.iscomplexobj(a) else np.dot(a, b)
 
 
 def _finite(z):
@@ -53,6 +53,56 @@ class _History(list):
     def __setitem__(self, index, value):
         if self.budget is not None:
             list.__setitem__(self, index, value)
+
+
+def _cg_steps(op, b, target, maxit, M, x, callback, bicg, eps):
+    """SciPy tests the residual on entry to a step. Only BiCGSTAB
+    has an additional exit halfway through a step, before the callback.
+    MATLAB's stagnation, best-iterate and history rules stay separate.
+    """
+    dot = np.vdot if np.iscomplexobj(b) else np.dot
+    r = b - op.times(x) if x.any() else b.copy()
+    shadow = r.copy() if bicg else None
+    for it in range(maxit):
+        if np.linalg.norm(r) < target:
+            return x, 0
+        if bicg:
+            rho = dot(shadow, r)
+            if abs(rho) < eps * eps:
+                return x, -10
+            if it:
+                if abs(omega) < eps * eps:
+                    return x, -11
+                p = r + ((rho / previous) * (alpha / omega)) * (p - omega * v)
+            else:
+                p = r.copy()
+            z = M.solve(p)
+            v = op.times(z)
+            denom = dot(shadow, v)
+            if denom == 0:
+                return x, -11
+            alpha = rho / denom
+            s = r - alpha * v
+            x = x + alpha * z
+            if np.linalg.norm(s) < target:
+                return x, 0
+            z = M.solve(s)
+            t = op.times(z)
+            omega = np.divide(dot(t, s), dot(t, t))
+            x = x + omega * z
+            r = s - omega * t
+        else:
+            z = M.solve(r)
+            rho = dot(r, z)
+            p = z if not it else z + np.divide(rho, previous) * p
+            q = op.times(p)
+            alpha = np.divide(rho, dot(p, q))
+            x = x + alpha * p
+            r = r - alpha * q
+        previous = rho
+        if callback is not None:
+            callback(x.copy())
+    return x, maxit
 
 
 def _pcg(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0):
@@ -150,7 +200,9 @@ def _minres(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0):
             flag = 2
             break
         b2 = np.real(_dot(r1, y))
-        if b2 <= 0 or not _finite(b2):
+        if budget is None and b2 == 0:
+            return x, 0, normr / n2b, ii, resvec, ii
+        if b2 <= 0 or (budget is not None and not _finite(b2)):
             if ii == 0:
                 return x, 5, normr / n2b, 0, resvec, 0
             flag = 5
@@ -180,7 +232,7 @@ def _minres(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0):
                 break
             oldb = beta
             b2 = np.real(_dot(r2, y))
-            if b2 < 0 or not _finite(b2):
+            if b2 < 0 or (budget is not None and not _finite(b2)):
                 flag = 5
                 break
             beta = _math.sqrt(b2)
@@ -190,7 +242,9 @@ def _minres(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0):
             epsln = sn * beta
             dbar = -cs * beta
             gamma = _math.hypot(gbar, beta)
-            if gamma == 0 or not _math.isfinite(gamma):
+            if budget is None and gamma == 0:
+                return x, 0, normr / n2b, ii, resvec, ii
+            if gamma == 0 or (budget is not None and not _math.isfinite(gamma)):
                 flag = 4
                 break
             cs, sn = gbar / gamma, beta / gamma
@@ -262,6 +316,12 @@ def _gmres(op, b, tol, restart, outer, M, x0, n, budget, matmul, callback=None,
     if mb is None:
         return x0, 2, 1.0, [0, 0], [_norm(b)], [0, 0]
     n2b = _norm(mb)
+    if n2b == 0 and target is not None:
+        if _norm(b - op.times(x0)) <= target:
+            return x0, 0, 0.0, [0, 0], [], [0, 0]
+        # Singular left preconditioner. Normalizing a zero Arnoldi
+        # vector propagates NaNs through the remaining iterations.
+        n2b = _math.nan
     if n2b == 0:
         return np.zeros_like(x0), 0, 0.0, [0, 0], [0.0], [0, 0]
     tolb = tol * n2b
@@ -280,7 +340,7 @@ def _gmres(op, b, tol, restart, outer, M, x0, n, budget, matmul, callback=None,
     count = 0
     for o in range(1, outer + 1):
         beta = _norm(r)
-        if beta == 0:
+        if beta == 0 and target is None:
             flag = 4
             break
         V = np.zeros((restart + 1, n), dtype=dt)
@@ -340,7 +400,7 @@ def _gmres(op, b, tol, restart, outer, M, x0, n, budget, matmul, callback=None,
             y = np.zeros(k, dtype=dt)
             for i in range(k - 1, -1, -1):
                 y[i] = (g[i] - np.dot(H[i, i + 1:k], y[i + 1:k])) / H[i, i]
-            if not _finite(y):
+            if target is None and not _finite(y):
                 flag = 4
                 break
             step = matmul(y, V[:k])
@@ -520,7 +580,7 @@ def _lsqr(op, b, tol, maxit, M, x0, budget, stats=None):
     if alpha != 0:
         v = v / alpha
     if stats is not None:
-        if alpha == 0 or maxit == 0:
+        if alpha == 0 or maxit <= 0:
             return stats.result(x, 0, 0, 0.0, 0.0)
         ddnorm = 0.0
     w = v.copy()
@@ -546,7 +606,7 @@ def _lsqr(op, b, tol, maxit, M, x0, budget, stats=None):
             phibar *= rhobar / radius
             rhobar = radius
         rho = _math.hypot(rhobar, beta)
-        if rho == 0 or not _math.isfinite(rho):
+        if rho == 0 or (stats is None and not _math.isfinite(rho)):
             flag = 4
             break
         c, s = rhobar / rho, beta / rho
@@ -592,7 +652,7 @@ def _lsqr(op, b, tol, maxit, M, x0, budget, stats=None):
             flag = 3
             break
     if stats is not None:
-        raise ArithmeticError("lsqr: bidiagonalization broke down")
+        return stats.result(x, ii, ii, _math.sqrt(anorm2), _math.inf)
     return xmin, flag, _norm(b - op.times(xmin)) / n2b, imin, resvec, lsvec, ii
 
 
@@ -621,7 +681,10 @@ class _LeastSquares:
             dx = self.damp * (x - self.x0)
             aug = _math.hypot(rnorm, _norm(dx))
             normal = normal - self.damp * dx
-        arnorm, xnorm = _norm(normal), _norm(x)
+        arnorm = _norm(normal)
+        # LSQR's right rotation estimates the correction, LSMR measures
+        # the iterate. Neither updates its estimate before the first step.
+        xnorm = _norm(x - self.x0 if self.method == "lsqr" else x) if it else 0.0
         stop = 0
         if it:
             scale = anorm * xnorm
@@ -657,7 +720,9 @@ def _lsmr(op, b, maxit, M, x0, stats):
         u = u / beta
     v = op.ctimes(u)
     alpha = _norm(v)
-    if beta == 0 or alpha == 0 or maxit == 0:
+    if beta == 0 or alpha == 0 or maxit <= 0 or stats.bnorm == 0:
+        if stats.bnorm == 0 and alpha * beta != 0:
+            return np.zeros_like(x), 0, 0, beta, alpha * beta, alpha, 1.0, 0.0
         return stats.result(x, 0, 0, alpha, 1.0)
     v = v / alpha
     alphabar, zetabar = alpha, alpha * beta

@@ -64,6 +64,21 @@
   "owner": "numeric",
   "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
  },
+ "lib/_numcore_krylov.py :: _cg_steps :: def _cg_steps(op, b, target, maxit, M, x, callback, bicg, eps): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _cg_steps :: for it in range(maxit): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _cg_steps :: return x, maxit #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
  "lib/_numcore_krylov.py :: _gmres :: callback_type=None, target=None, inner_limit=None): #0": {
   "class": "none",
   "owner": "numeric",
@@ -99,7 +114,7 @@
   "owner": "numeric",
   "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
  },
- "lib/_numcore_krylov.py :: _lsmr :: if beta == 0 or alpha == 0 or maxit == 0: #0": {
+ "lib/_numcore_krylov.py :: _lsmr :: if beta == 0 or alpha == 0 or maxit <= 0 or stats.bnorm == 0: #0": {
   "class": "none",
   "owner": "numeric",
   "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
@@ -119,7 +134,7 @@
   "owner": "numeric",
   "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
  },
- "lib/_numcore_krylov.py :: _lsqr :: if alpha == 0 or maxit == 0: #0": {
+ "lib/_numcore_krylov.py :: _lsqr :: if alpha == 0 or maxit <= 0: #0": {
   "class": "none",
   "owner": "numeric",
   "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
@@ -144,10 +159,35 @@
   "owner": "numeric",
   "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
  },
+ "lib/_numcore_krylov.py :: _minres :: if b2 < 0 or (budget is not None and not _finite(b2)): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional history ledger distinguishes MATLAB breakdown handling from SciPy convergence tests."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if b2 <= 0 or (budget is not None and not _finite(b2)): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional history ledger distinguishes MATLAB breakdown handling from SciPy convergence tests."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if budget is None and b2 == 0: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional history ledger distinguishes MATLAB breakdown handling from SciPy convergence tests."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if budget is None and gamma == 0: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional history ledger distinguishes MATLAB breakdown handling from SciPy convergence tests."
+ },
  "lib/_numcore_krylov.py :: _minres :: if budget is None: #0": {
   "class": "none",
   "owner": "numeric",
   "reason": "Without a residual history the solver returns the last iterate."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if gamma == 0 or (budget is not None and not _math.isfinite(gamma)): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional history ledger distinguishes MATLAB breakdown handling from SciPy convergence tests."
  },
  "lib/_numcore_krylov.py :: _minres :: if ii >= maxit: #0": {
   "class": "none",
