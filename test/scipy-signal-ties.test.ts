@@ -41,3 +41,30 @@ for x, peak in (([2, 1, 0], 0), ([0, 1, 2], 2), ([1], 0)):
     "[[0.0], [1.5], [0.0], [0.0]]",
   ].join("\n") + "\n");
 });
+
+// SciPy's cast warnings name a line inside SciPy itself (_peak_finding.py); Sagebrush's name the caller's, as the peak
+// property warnings do in both (scipy-tests/test_signal.py).
+test("the peak functions' cast warnings name the caller's line", () => {
+  const got = py(`
+import sys, warnings
+import numpy as np
+from scipy.signal import find_peaks, peak_prominences, peak_widths
+three, inf = np.complex128(3), np.float32(np.inf)
+y = [0, 1, 3, 1, 0]
+def f(call):
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        call()
+    print([(w.filename == f.__code__.co_filename, w.lineno == sys._getframe(1).f_lineno) for w in ws])
+f(lambda: find_peaks(y, distance=three))
+f(lambda: find_peaks(y, prominence=0, wlen=three))
+f(lambda: find_peaks(y, width=0, rel_height=three))
+f(lambda: peak_prominences(y, [2], wlen=three))
+f(lambda: peak_widths(y, [2], wlen=three))
+f(lambda: peak_widths(y, [2], rel_height=three))
+f(lambda: find_peaks(y, prominence=0, wlen=inf))
+f(lambda: peak_prominences(y, [2], wlen=inf))
+f(lambda: peak_widths(y, [2], wlen=inf))
+`);
+  assert.equal(got, "[(True, True)]\n".repeat(9));
+});

@@ -1,6 +1,7 @@
 # scipy.signal's peak finding: find_peaks, peak_prominences, peak_widths.
 # Every value printed (to the last bit: tolist()), the properties' keys in
 # their order and dtypes, the warnings and the errors must be SciPy's.
+import sys
 import warnings
 from array import array
 from decimal import Decimal
@@ -373,6 +374,20 @@ show("peaks-strings", lambda: peak_prominences(y, ["2"]))
 show("peaks-strings-array", lambda: peak_widths(y, np.array(["2"])))
 show("peaks-string", lambda: peak_prominences(y, "2"))
 show("peaks-bytes", lambda: peak_prominences(y, [b"2"]))
+
+# The line a warning names: the caller's
+def line(name, f):
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        f()
+    print(name, [(w.filename == __file__, w.lineno - sys._getframe(1).f_lineno) for w in ws])
+
+
+line("line-prominences", lambda: peak_prominences([1, 0, 1], [1]))
+line("line-widths", lambda: peak_widths([0, 2, 0], [1], rel_height=0))
+line("line-widths-prominences", lambda: peak_widths([1, 0, 1], [1]))
+line("line-find_peaks-prominence", lambda: find_peaks([0, 2, 0], prominence=0, wlen=2.0))
+line("line-find_peaks-width", lambda: find_peaks([0, 2, 0], width=0, rel_height=0))
 
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
