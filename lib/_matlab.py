@@ -4210,6 +4210,11 @@ def _special(x):
     return "Inf" if x > 0 else "-Inf"
 
 
+def _unscaled(x, ex):
+    """x / 10^ex; the power itself has only a few bits when it is subnormal"""
+    return x * 1e200 / 10.0 ** (ex + 200) if ex < -290 else x / 10.0 ** ex
+
+
 def _scale_exponent(maxabs):
     """the exponent of a matrix's common scale factor: the largest element
     shows as 1.xxxx (from 1000 up) or 0.xxxx (below 0.001)"""
@@ -4247,7 +4252,7 @@ class _NumFmt:
             self.width = 26 if long_ else 13
             return
         ex = _scale_exponent(maxabs)
-        self.scale = 10.0 ** ex
+        self.scale = ex
         self.scale_text = "1.0e%+03d" % ex
         self.kind = "fix"
         self.width = fixw
@@ -4260,13 +4265,13 @@ class _NumFmt:
         if x == 0:
             return "0"
         if self.scale is not None:
-            x = x / self.scale
+            x = _unscaled(x, self.scale)
         if self.kind == "e":
             return "%.*e" % (self.dec, x)
         return "%.*f" % (self.dec, x)
 
 
-def _fmt_complex_parts(A, scalar):
+def _fmt_complex_parts(A, scalar, single=False):
     """real and imaginary formats of a complex array (MATLAB prints both with decimals)"""
     R = A.real
     I = A.imag
@@ -4274,7 +4279,7 @@ def _fmt_complex_parts(A, scalar):
     F = both[np.isfinite(both)]
     maxabs = float(np.max(np.abs(F))) if F.size else 0.0
     long_ = _format["num"] == "long"
-    dec = 15 if long_ else 4
+    dec = (7 if single else 15) if long_ else 4
     allint = _isint_arr(F)
     if (1e-3 <= maxabs < 1e3) or maxabs == 0 or (allint and maxabs < 1e5):
         def f(x):
@@ -4289,12 +4294,11 @@ def _fmt_complex_parts(A, scalar):
             return "%.*e" % (dec, x)
         return f, None
     ex = _scale_exponent(maxabs)
-    sc = 10.0 ** ex
 
     def f(x):
         if x != x or x in (_math.inf, -_math.inf):
             return _special(x)
-        return "%.*f" % (dec, x / sc)
+        return "%.*f" % (dec, _unscaled(x, ex))
     return f, "1.0e%+03d" % ex
 
 
@@ -4396,7 +4400,7 @@ def _numeric_blocks(v):
     if alt is not None:
         return head, alt
     if a.dtype.kind == "c":
-        f, scale = _fmt_complex_parts(M, scalar)
+        f, scale = _fmt_complex_parts(M, scalar, cls == "single")
         parts = []
         for j in range(cols):
             col = []
@@ -4407,9 +4411,10 @@ def _numeric_blocks(v):
                 re_ = f(z.real + 0.0)  # (-0 prints as 0)
                 col.append((re_, sign, f(abs(im)) if im == im else "NaN"))
             parts.append(col)
-        wr = max(9 if not long_ else 19, max(len(p[0]) for c in parts for p in c) + 2)
-        # (the imaginary part's field: at least a one-digit number and a space)
-        wi = max(max(len(p[2]) for c in parts for p in c), len(f(1.0)) + 1)
+        wr = max(9 if not long_ else 11 if cls == "single" else 19, max(len(p[0]) for c in parts for p in c) + 2)
+        # (the imaginary part's field: at least a one-digit number and a space, which e-notation does without:
+        # realmax's page shows 3.4028e+38 +0.0000e+00i)
+        wi = max(max(len(p[2]) for c in parts for p in c), len(f(1.0)) + ("e" not in f(1.0)))
         texts = [["%s %s%si" % (p[0].rjust(wr), p[1], p[2].rjust(wi)) for p in c] for c in parts]
         w = wr + wi + 3
         body = []
@@ -5535,6 +5540,8 @@ def randi_(r, *args):
 @_bs("randperm")
 def randperm_(n, k=None):
     n = _int_arg(n)
+    if k is not None and not 0 <= _int_arg(k) <= n:
+        raise _err("randperm: K must be from 0 to N.")
     u = _rng[0].random_sample(n)
     p = np.argsort(u, kind="stable") + 1
     if k is not None:
@@ -5802,6 +5809,9 @@ def _convert(x, cls):
             return x
         if t is bool:
             return 1.0 if x else 0.0
+        if a.dtype.kind == "c" and not np.any(a.imag):
+            # (stored complex, complex(1,0), it stays so)
+            return x if a.dtype == np.complex128 else a.astype(np.complex128)
         return _box(a.astype(np.complex128 if a.dtype.kind == "c" else np.float64))
     if cls == "single":
         return _canon(a.astype(np.complex64 if a.dtype.kind == "c" else np.float32))
@@ -6400,6 +6410,10 @@ def angle_(x):
 
 @_bs("complex")
 def complex_(a, b=None):
+    if type(a) is Sparse and (b is None or type(b) is Sparse):
+        return _sp.complex_parts(a, b)
+    if b is not None and tuple(_dims(a)) != tuple(_dims(b)) and _numel(a) != 1 and _numel(b) != 1:
+        raise _err("complex: the real and imaginary parts must have the same size, or one must be a scalar.", "MATLAB:sizeDimensionsMustMatch")
     ca, cb = class_(a), class_(b) if b is not None else class_(a)
     if ca in _INTS or cb in _INTS:
         # (complex integers, as complex(uint8(1), uint8(2)) makes in MATLAB, are not
@@ -9618,6 +9632,8 @@ def accumarray_(subs, vals, sz=None, func=None, fill=0.0):
 
 @_bi("disp")
 def disp_(nargout, x):
+    if nargout:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     if type(x) is MapObj:
         # (with its header line, as MATLAB's disp shows a containers.Map)
         h, b = _handle_blocks(x)
@@ -11912,22 +11928,16 @@ def toc_(nargout, t0=None):
     return NOVAL
 
 
-@_bs("clock")
-def clock_():
-    t = _time.localtime()
-    return np.array([float(t.tm_year), float(t.tm_mon), float(t.tm_mday), float(t.tm_hour), float(t.tm_min), float(t.tm_sec)]).reshape((6, 1))
-
-
 @_bs("cputime")
 def cputime_():
-    return _time.time()
+    return float(_time.process_time())
 
 
 def _noop(nargout, *args):
     return NOVAL
 
 
-for _n in ("clc", "drawnow", "pause", "beep", "more", "commandwindow", "dbstop", "profile", "graphics_toolkit"):
+for _n in ("clc", "drawnow", "pause", "more", "commandwindow", "dbstop", "profile", "graphics_toolkit"):
     _B[_n] = Builtin(_noop, _n)
 
 
@@ -12062,14 +12072,46 @@ def usejava_(*a):
     return False
 
 
+_VERSION = "9.14.0"
+
+
 @_bs("version")
-def version_(*a):
-    return Char("9.14.0 (R2023a) (Sagebrush)")
+def version_(option=None):
+    if option is None:
+        return Char(_VERSION + " (R2023a) (Sagebrush)")
+    o = _text(option).lower().lstrip("-")
+    if o == "release":
+        return Char("2023a")
+    if o == "description":
+        return Char("")
+    raise _err("version: only '-release' and '-description' are supported in Sagebrush.")
+
+
+_beep_on = [True]
+
+
+@_bi("beep")
+def beep_(nargout, state=None):
+    """beep on, beep off and s = beep; the sound itself is not made"""
+    if state is not None:
+        w = _text(state).lower()
+        if w not in ("on", "off"):
+            raise _err("beep: the states are 'on' and 'off'.")
+        _beep_on[0] = w == "on"
+        return NOVAL
+    return Char("on" if _beep_on[0] else "off") if nargout else NOVAL
 
 
 @_bs("verLessThan")
-def verlessthan_(*a):
-    return False
+def verlessthan_(toolbox, version):
+    """whether the MATLAB release Sagebrush reports (version) is older than the one given"""
+    name = _text(toolbox)
+    if name.lower() != "matlab":
+        raise _err("Toolbox '%s' not found." % name, "MATLAB:verLessThan:missingToolbox")
+    want = _re.fullmatch(r"\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.\d+)?\s*", _text(version))
+    if not want:
+        raise _err("verLessThan: the version must be text such as '9.14' or '9.14.0'.")
+    return [int(x) for x in _VERSION.split(".")] < [int(x or 0) for x in want.groups()]
 
 
 @_bs("computer")
@@ -12578,14 +12620,13 @@ def mustBeNumericOrLogical_(nargout, v):
 
 @_bi("mustBeReal")
 def mustBeReal_(nargout, v):
-    # _isnumlike includes logical/char values. Complex storage is allowed when
-    # all imaginary components are zero; dtype alone does not decide realness.
-    if not _isnumlike(v) or (_arr(v).dtype.kind == "c" and np.any(_arr(v).imag)):
+    # _isnumlike includes logical/char values. As isreal decides: a value stored complex, complex(1,0), is not real.
+    if not _isnumlike(v) or not _sp.isreal(v):
         _vfail("Value must be real.", "mustBeReal")
     return NOVAL
 
 
-def _pred_validator(name, msg, pred, numeric=True):
+def _pred_validator(name, msg, pred, numeric=True, order=False):
     """Register an elementwise validator; admitted empty arrays skip pred.
 
     The default class check includes numeric, logical and char. Conversion to
@@ -12596,6 +12637,9 @@ def _pred_validator(name, msg, pred, numeric=True):
         if numeric and not (_numeric_class(class_(v)) or class_(v) in ("logical", "char")):
             _vfail(msg, name[0].lower() + name[1:])
         values = _farr(v)
+        if order and values.dtype.kind == "c":
+            # (the order of complex numbers is that of their real parts, as for < and >)
+            values = values.real
         if values.size and not bool(np.all(pred(values))):
             _vfail(msg, name)
         return NOVAL
@@ -12604,12 +12648,12 @@ def _pred_validator(name, msg, pred, numeric=True):
 
 _pred_validator("mustBeFinite", "Value must be finite.", lambda A: np.isfinite(A))
 _pred_validator("mustBeNonNan", "Value must not be NaN.", lambda A: ~np.isnan(A))
-_pred_validator("mustBePositive", "Value must be positive.", lambda A: A > 0)
-_pred_validator("mustBeNonnegative", "Value must be nonnegative.", lambda A: A >= 0)
-_pred_validator("mustBeNegative", "Value must be negative.", lambda A: A < 0)
-_pred_validator("mustBeNonpositive", "Value must not be positive.", lambda A: A <= 0)
+_pred_validator("mustBePositive", "Value must be positive.", lambda A: A > 0, order=True)
+_pred_validator("mustBeNonnegative", "Value must be nonnegative.", lambda A: A >= 0, order=True)
+_pred_validator("mustBeNegative", "Value must be negative.", lambda A: A < 0, order=True)
+_pred_validator("mustBeNonpositive", "Value must not be positive.", lambda A: A <= 0, order=True)
 _pred_validator("mustBeNonzero", "Value must not be zero.", lambda A: A != 0)
-_pred_validator("mustBeInteger", "Value must be integer.", lambda A: np.isfinite(A) & (A == np.floor(A)))
+_pred_validator("mustBeInteger", "Value must be integer.", lambda A: A.dtype.kind != "c" and np.isfinite(A) & (A == np.floor(A)))
 
 
 @_bi("mustBeNonempty")
@@ -12626,12 +12670,47 @@ def mustBeScalarOrEmpty_(nargout, v):
     return NOVAL
 
 
-@_bi("mustBeVector")
-def mustBeVector_(nargout, v, *opt):
-    # This check uses only whether an option was supplied; it does not parse
-    # an option spelling. An empty value must still have a vector shape.
-    if not _isvec(v) or (_numel(v) == 0 and not opt):
-        _vfail("Value must be a 1-by-n vector or an n-by-1 vector.", "mustBeVector")
+def _all_empties(name, opt):
+    if len(opt) > 1 or opt and not (_istext(opt[0]) and _text(opt[0]).lower() == "allow-all-empties"):
+        raise _err("%s: the only option is 'allow-all-empties'." % name)
+    return bool(opt)
+
+
+def _shape_validator(name, msg, ok, option=False):
+    """a validator of the value's size: ok(its dimensions)"""
+    def g(nargout, v, *opt):
+        if opt and not option:
+            raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        if not ok(_dims(v)) and not (option and _all_empties(name, opt) and _numel(v) == 0):
+            _vfail(msg, name)
+        return NOVAL
+    _B[name] = Builtin(g, name)
+
+
+def _vec_dims(d):
+    return len(d) == 2 and 1 in d
+
+
+# (a vector is 1-by-n or n-by-1, n = 0 too: zeros(1,0) is one, [] is not)
+_shape_validator("mustBeVector", "Value must be a 1-by-n vector or an n-by-1 vector.", _vec_dims, option=True)
+_shape_validator("mustBeVectorOrEmpty", "Value must be a 1-by-n vector, an n-by-1 vector, or empty.", lambda d: _vec_dims(d) or 0 in d)
+_shape_validator("mustBeRow", "Value must be a row vector.", lambda d: len(d) == 2 and d[0] == 1)
+_shape_validator("mustBeColumn", "Value must be a column vector.", lambda d: len(d) == 2 and d[1] == 1)
+_shape_validator("mustBeMatrix", "Value must be a matrix.", lambda d: len(d) == 2)
+_shape_validator("mustBeScalar", "Value must be a scalar.", lambda d: all(k == 1 for k in d))
+
+
+@_bi("mustBeFloat")
+def mustBeFloat_(nargout, v):
+    if class_(v) not in ("double", "single"):
+        _vfail("Value must be a floating-point array.", "mustBeFloat")
+    return NOVAL
+
+
+@_bi("mustBeSparse")
+def mustBeSparse_(nargout, v):
+    if type(v) is not Sparse and (not _isnumlike(v) or _numel(v)):
+        _vfail("Value must be sparse.", "mustBeSparse")
     return NOVAL
 
 
@@ -12652,22 +12731,39 @@ _cmp_validator("mustBeLessThan", "less than", lambda a, c: a < c)
 _cmp_validator("mustBeLessThanOrEqual", "less than or equal to", lambda a, c: a <= c)
 
 
+def _between(name, v, lo, hi, open_lo, open_hi, msg):
+    values, low, high = _farr(v), _farr(lo), _farr(hi)
+    above = _broadcast((lambda a, b: a > b) if open_lo else (lambda a, b: a >= b), values, low)
+    below = _broadcast((lambda a, b: a < b) if open_hi else (lambda a, b: a <= b), values, high)
+    if values.size and not bool(np.all(above) and np.all(below)):
+        _vfail(msg, name)
+    return NOVAL
+
+
 @_bi("mustBeInRange")
 def mustBeInRange_(nargout, v, lo, hi, *opt):
-    """Inclusive scalar bounds unless textual flags exclude an endpoint.
+    """Inclusive bounds unless one or two flags exclude an endpoint."""
+    flags = [_text(o).lower() if _istext(o) else None for o in opt]
+    if len(flags) > 2 or any(f not in ("inclusive", "exclusive", "exclude-lower", "exclude-upper") for f in flags):
+        raise _err("mustBeInRange: the boundary flags are 'inclusive', 'exclusive', 'exclude-lower' and 'exclude-upper'.")
+    open_lo = "exclusive" in flags or "exclude-lower" in flags
+    open_hi = "exclusive" in flags or "exclude-upper" in flags
+    show = lambda b: _num2str_g(_scalar(b)) if _numel(b) == 1 else "the bounds given"
+    return _between("mustBeInRange", v, lo, hi, open_lo, open_hi, "Value must be greater than %s%s, and less than %s%s." % (
+        "" if open_lo else "or equal to ", show(lo), "" if open_hi else "or equal to ", show(hi)))
 
-    Non-text/unknown options have no effect. Empty values skip the final
-    failure check, but value/bound conversions and comparisons still execute.
-    """
-    values = _farr(v)
-    lower_bound = _scalar(lo)
-    upper_bound = _scalar(hi)
-    flags = [_text(option).lower() for option in opt if _istext(option)]
-    lower_allowed = values > lower_bound if ("exclusive" in flags or "exclude-lower" in flags) else values >= lower_bound
-    upper_allowed = values < upper_bound if ("exclusive" in flags or "exclude-upper" in flags) else values <= upper_bound
-    if values.size and not bool(np.all(lower_allowed & upper_allowed)):
-        _vfail("Value must be within the range specified by %s and %s." % (_num2str_g(lower_bound), _num2str_g(upper_bound)), "mustBeInRange")
-    return NOVAL
+
+@_bi("mustBeBetween")
+def mustBeBetween_(nargout, v, lo, hi, interval=None):
+    kind = "closed" if interval is None else _text(interval).lower() if _istext(interval) else None
+    ends = {"closed": (False, False), "open": (True, True), "openleft": (True, False), "closedright": (True, False),
+            "openright": (False, True), "closedleft": (False, True)}.get(kind)
+    if ends is None:
+        raise _err("mustBeBetween: the interval types are 'closed', 'open', 'openleft', 'openright', 'closedleft' and 'closedright'.")
+    if not all(_isnumlike(x) for x in (v, lo, hi)):
+        raise _err("mustBeBetween: only numeric, logical and char values are supported in Sagebrush.")
+    show = lambda b: _num2str_g(_scalar(b)) if _numel(b) == 1 else "the bounds given"
+    return _between("mustBeBetween", v, lo, hi, ends[0], ends[1], "Value must be within the range specified by %s and %s." % (show(lo), show(hi)))
 
 
 @_bi("mustBeMember")
@@ -12680,26 +12776,31 @@ def mustBeMember_(nargout, v, s):
     return NOVAL
 
 
+def _char_vector(v):
+    return type(v) is Char and (len(_dims(v)) == 2 and _dims(v)[0] == 1 or tuple(_dims(v)) == (0, 0))
+
+
 @_bi("mustBeText")
 def mustBeText_(nargout, v):
-    # Text representations are checked here, not their length or Char shape.
-    if not (type(v) is Char or type(v) is Str or type(v) is StrArr or (type(v) is Cell and all(type(e) is Char for e in v.a))):
+    # A character vector is one row, or ''; a character matrix is not text here, alone or in a cell.
+    if not (_char_vector(v) or type(v) is Str or type(v) is StrArr or (type(v) is Cell and all(_char_vector(e) for e in v.a))):
         _vfail("Value must be a character vector, string array, or cell array of character vectors.", "mustBeText")
     return NOVAL
 
 
 @_bi("mustBeTextScalar")
 def mustBeTextScalar_(nargout, v):
-    # A Char with at most one row or a Str scalar; not StrArr or Cell storage.
-    if not (type(v) is Str or (type(v) is Char and _dims(v)[0] <= 1)):
+    # A character vector or a string scalar; not StrArr or Cell storage.
+    if not (type(v) is Str or _char_vector(v)):
         _vfail("Value must be a character vector or string scalar.", "mustBeTextScalar")
     return NOVAL
 
 
 @_bi("mustBeNonzeroLengthText")
 def mustBeNonzeroLengthText_(nargout, v):
-    # Nonempty Str/Char or a nonempty Cell of nonempty Char. No StrArr branch.
-    if not ((type(v) is Str and v.s) or (type(v) is Char and v.a.size) or (type(v) is Cell and v.a and all(type(e) is Char and e.a.size for e in v.a))):
+    # Every text of the value has characters: a string (array), a character vector, or a nonempty cell of them.
+    if not ((type(v) is Str and v.s) or (type(v) is StrArr and all(v.a)) or (_char_vector(v) and v.a.size)
+            or (type(v) is Cell and v.a and all(_char_vector(e) and e.a.size for e in v.a))):
         _vfail("Value must be text with one or more characters.", "mustBeNonzeroLengthText")
     return NOVAL
 
@@ -12722,6 +12823,8 @@ def mustBeUnderlyingType_(nargout, v, t):
 
 @_bi("mustBeNonsparse")
 def mustBeNonsparse_(nargout, v):
+    if type(v) is Sparse and _numel(v):
+        _vfail("Value must be nonsparse.", "mustBeNonsparse")
     return NOVAL
 
 
@@ -12729,7 +12832,9 @@ def mustBeNonsparse_(nargout, v):
 def mustBeNonmissing_(nargout, v):
     if _isnumlike(v) and np.any(np.isnan(_farr(v).real)):
         _vfail("Value must not have missing data.", "mustBeNonmissing")
-    if type(v) is StrArr and any(x is None for x in v.a):
+    # (missing: a missing string, and '' in a cell array of character vectors)
+    if (type(v) is StrArr and any(x is None for x in v.a) or type(v) is Str and v.s is None
+            or type(v) is Cell and any(type(e) is Char and not e.a.size for e in v.a)):
         _vfail("Value must not have missing data.", "mustBeNonmissing")
     return NOVAL
 
@@ -12743,20 +12848,19 @@ def mustBeValidVariableName_(nargout, v):
     return NOVAL
 
 
-@_bi("mustBeFile")
-def mustBeFile_(nargout, v):
-    import os
-    if not os.path.isfile(_text(v)):
-        _vfail("The following files do not exist: '%s'." % _text(v), "mustBeFile")
-    return NOVAL
+def _path_validator(name, what, ok):
+    """every name of a text scalar, string array or cell array of character vectors is an existing file (or folder)"""
+    def g(nargout, v):
+        names = list(v.a) if type(v) is StrArr else [_text(e) for e in v.a] if type(v) is Cell else [_text(v)]
+        bad = [n for n in names if not n or not ok(n)]
+        if bad:
+            _vfail("The following %s do not exist: %s." % (what, ", ".join("'%s'" % (n or "") for n in bad)), name)
+        return NOVAL
+    _B[name] = Builtin(g, name)
 
 
-@_bi("mustBeFolder")
-def mustBeFolder_(nargout, v):
-    import os
-    if not os.path.isdir(_text(v)):
-        _vfail("The following folders do not exist: '%s'." % _text(v), "mustBeFolder")
-    return NOVAL
+_path_validator("mustBeFile", "files", lambda n: _os.path.isfile(n))
+_path_validator("mustBeFolder", "folders", lambda n: _os.path.isdir(n))
 
 
 # ------------------------------------------------------------------ more outputs and small functions (from the documentation's examples)
@@ -13370,13 +13474,16 @@ def _civil(t):
     return (y + (1 if m <= 2 else 0), m, d, int(secs // 3600), int(secs % 3600 // 60), secs % 60)
 
 
-@_bs("clock")
-def clock_n(*args):
-    import time
+@_bi("clock")
+def clock_n(nargout, *args):
     if args:
         # (clock takes no inputs: MATLAB's own error for one, as its compatibility fixture expects)
         raise _err("Too many input arguments.", "MATLAB:maxrhs")
-    return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
+    # (the local time, and with a second output whether daylight saving time is in effect)
+    t = _time.time()
+    here = _time.localtime(t)
+    c = _box(np.array([float(v) for v in _civil(t + here.tm_gmtoff)]).reshape((6, 1)))
+    return c if nargout <= 1 else [c, here.tm_isdst > 0]
 
 
 _rng_seed = [0.0]
@@ -14587,22 +14694,44 @@ def pathsep_():
     return Char(":")
 
 
+def _join_path(parts):
+    """fullfile of texts: one separator between parts, those at the very start and the end kept as given, and '.'
+    parts taken out unless one ends the path"""
+    parts = [t for t in parts if t]
+    out = "/".join(parts)
+    lead = _re.match(r"/*", parts[0]).group()[:2] if parts else ""
+    names = [n for n in out.split("/") if n]
+    kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0]
+    return lead + "/".join(kept) + ("/" if out.endswith("/") and kept else "")
+
+
 @_bs("fullfile")
 def fullfile_(*parts):
-    names = []
+    lists, shape = [], None
     for p in parts:
-        t = _text(p) if _istext(p) else None
-        if t is None:
+        if type(p) in (StrArr, Cell):
+            items = [_text(e) for e in p.a] if type(p) is Cell else list(p.a)
+            if any(x is None for x in items):
+                raise _err("fullfile: a missing string is not a file name.")
+            if len(items) != 1:
+                if shape is not None and tuple(shape) != tuple(p.shape):
+                    raise _err("fullfile: the string and cell arrays must have the same size.")
+                shape = p.shape
+        elif _istext(p):
+            items = [_text(p)]
+        elif _isnumlike(p) and _numel(p) == 0:
+            items = [""]
+        else:
             raise _err("All inputs must be strings, character vectors, or cell arrays of character vectors.")
-        if t:
-            names.append(t)
-    if not names:
-        return Char("")
-    out = names[0]
-    for t in names[1:]:
-        out = out.rstrip("/") + "/" + t.lstrip("/") if out else t
-    out = _re.sub(r"/+", "/", out)
-    return Str(out) if any(type(p) is Str for p in parts) else Char(out)
+        lists.append(items)
+    n = 1 if shape is None else _prod(shape)
+    out = [_join_path([x[0] if len(x) == 1 else x[k] for x in lists]) for k in range(n)]
+    strings = any(type(p) in (Str, StrArr) for p in parts)
+    cells = any(type(p) is Cell for p in parts)
+    if shape is None and not (cells and not strings):
+        return Str(out[0]) if strings else Char(out[0])
+    dims = shape or (1, 1)
+    return StrArr(out, dims) if strings else Cell([Char(x) for x in out], dims)
 
 
 @_bi("fileparts")
