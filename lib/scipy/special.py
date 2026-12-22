@@ -64,6 +64,7 @@ __all__ = [
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
+    "hyp1f1", "hyperu",
 ]
 
 _NAN = float("nan")
@@ -158,7 +159,16 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
                 raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % name)
-        c, arrs = _loop(name, args, cplx is not None)
+        confluent = name in ("hyp1f1", "hyperu")
+        c, arrs = _loop(name, args, confluent or cplx is not None)
+        if confluent:
+            if c in "FD":
+                raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % name)
+            # Booleans with a Python integer and no other array take the default
+            # integer's loop.
+            if (any(type(x) is int for x in args)
+                    and all(v.dtype.kind == "b" for x, v in zip(args, arrs) if not _weak(x))):
+                c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
         if (name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc")
@@ -176,6 +186,15 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         # Account for broadcast columns and tuple outputs before flattening.
         if nout > 1 or integer or complex_output or work is not None:
             _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + name)
+        if confluent:
+            from _numpy import _confluent
+            _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + name)
+            cols = [(a if a.dtype.char == c else a.astype(c)).ravel() for a in b]
+            result = _confluent(name, *cols)
+            if type(result) is int:
+                raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
+                                          % (name, *(float(v[result]) for v in cols)))
+            return result.reshape(shape) if shape else result[0]
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
@@ -2564,6 +2583,11 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+# Both scalar and array calls take the native real loop.
+hyp1f1 = _ufunc("hyp1f1", 3, None)
+hyperu = _ufunc("hyperu", 3, None)
 
 
 try:

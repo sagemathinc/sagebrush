@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { hyp1f1 as M, hyperu as U, status } from "../src/runtime/hyp1f1";
+import { WORK_MAX, bigM, bigTerminating, bigU, dyadic, plus } from "../src/runtime/hyp1f1-big";
+import { tgamma, erf, erfc } from "../src/runtime/fdlibm";
+
+function close(x: number, y: number, tol = 5e-13, what: any = "") {
+  assert.ok(x === y || (Number.isFinite(x) && Math.abs(x - y) <= tol * Math.abs(y)), `${what} ${x} versus ${y}`);
+}
+
+test("loops, shapes, values and special points as SciPy 1.18.1", () => {
+  const file = join(__dirname, "../../test/scipy_hyp1f1");
+  const result = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), file + ".py"], { encoding: "utf8" });
+  assert.equal(result, readFileSync(file + ".out", "utf8"));
+});
+
+async function session(code: string) {
+  const { notebookSession } = require("../src/notebook-session");
+  const Obj = require("../src/runtime/object");
+  const s = notebookSession(() => {}, { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code });
+  const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
+  return (name: string, ...args: any[]) => Obj.callObj(Obj.callObj(Obj.getattr(main, "__getitem__"), [name]), args);
+}
+
+test("the array kernel admits its memory, refuses by name and can be interrupted", async () => {
+  const { ARRAY_LIMITS } = require("../src/runtime/numpy");
+  const { requestCtrlC, takeCtrlC } = require("../src/runtime/interrupt");
+  const call = await session(`
+import numpy as np
+from scipy.special import hyp1f1, hyperu
+def attempt(which, a, b, x, n):
+    try:
+        (hyp1f1 if which else hyperu)(np.full(n, a), np.full(n, b), np.full(n, x))
+    except (MemoryError, NotImplementedError, KeyboardInterrupt) as exc:
+        return type(exc).__name__ + " " + str(exc)
+    return "ok"
+`);
+  const saved = ARRAY_LIMITS.bytes;
+  try {
+    for (const which of [0, 1]) {
+      ARRAY_LIMITS.bytes = 32 * 5 * 16 - 1;
+      assert.match(call("attempt", which, 2, 2, 2, 32), /^MemoryError scipy\.special\.(hyperu|hyp1f1) needs .* of working memory/);
+      ++ARRAY_LIMITS.bytes;
+      assert.equal(call("attempt", which, 2, 2, 2, 32), "ok");
+    }
+  } finally {
+    ARRAY_LIMITS.bytes = saved;
+  }
+  assert.match(call("attempt", 1, 26.10260941841582, -9685.637171044247, 3395.392312241716, 2),
+    /^NotImplementedError scipy\.special\.hyp1f1\(26\.10260941841582, -9685\.637171044247, 3395\.392312241716\): /);
+  try {
+    requestCtrlC();
+    assert.match(call("attempt", 0, 1.5, 2.5, 20, 2048), /^KeyboardInterrupt/);
+  } finally {
+    takeCtrlC();
+  }
+});
+
+test("Kummer transformations, contiguous relations and Wronskian", () => {
+  for (const a of [-2.25, -.5, .75, 2.25]) for (const b of [.75, 2, 3.5]) for (const x of [.03125, 1.25, 8]) {
+    const m = M(a, b, x), u = U(a, b, x);
+    close(m, Math.exp(x) * M(b - a, b, -x));
+    close(u, x ** (1 - b) * U(1 + a - b, 2 - b, x));
+    close((b - a) * M(a - 1, b, x) + (2 * a - b + x) * m, a * M(a + 1, b, x), 2e-11);
+    close((b - 1) * M(a, b - 1, x) + x * (b - a) / b * M(a, b + 1, x), (b - 1 + x) * m);
+    close(U(a - 1, b, x) + a * (1 + a - b) * U(a + 1, b, x), (x + 2 * a - b) * u);
+    close(x * U(a, b + 1, x) - (1 + a - b) * U(a, b - 1, x), (x + b - 1) * u);
+    const w = -a * (m * U(a + 1, b + 1, x) + u * M(a + 1, b + 1, x) / b);
+    close(w, -tgamma(b) / tgamma(a) * Math.exp(x) * x ** -b, 2e-11);
+  }
+});
+
+test("erf, upper incomplete gamma and modified Bessel identities", () => {
+  for (const x of [.125, 1, 3]) {
+    close(M(.5, 1.5, -x), Math.sqrt(Math.PI / x) * erf(Math.sqrt(x)) / 2);
+    close(U(.5, .5, x), Math.sqrt(Math.PI) * Math.exp(x) * erfc(Math.sqrt(x)));
+  }
+  // I0(1) and K0(1) rounded from mpmath.
+  close(M(.5, 1, 2), Math.E * 1.2660658777520084);
+  close(U(.5, 1, 2), Math.E * .42102443824070834 / Math.sqrt(Math.PI));
+});
+
+// Exact rational arithmetic: numerator and denominator as integers.
+function ratio(n: bigint, d: bigint): number {
+  if (!n) return 0;
+  const bits = (v: bigint) => (v < 0n ? -v : v).toString(2).length;
+  const s = 64 - bits(n) + bits(d), q = s >= 0 ? (n << BigInt(s)) / d : n / (d << BigInt(-s));
+  let v = Number(q), e = -s;
+  while (e < -1000) { v *= 2 ** -500; e += 500; }
+  while (e > 900) { v *= 2 ** 500; e -= 500; }
+  return v * 2 ** e;
+}
+
+test("terminating cases against exact rational sums", () => {
+  // b = B/4 and x = X/128 are exact.
+  let count = 0;
+  for (const n of [1, 2, 3, 5, 9, 12, 20, 30, 47]) for (const B of [-376, -190, -120, -74, -48, -37, -36, -13, -4, 1, 2, 4, 6, 9, 30, 120, 401])
+    for (const X of [1, 13, 32, 64, 128, 333, 640, 2560, 12800]) {
+      const b = B / 4, x = X / 128;
+      // U(-n,b,x) = (-1)^n sum C(n,s) (b+s)(b+s+1)...(b+n-1) (-x)^s over 128^n
+      let u = 0n, binom = 1n;
+      for (let s = 0; s <= n; ++s) {
+        let t = binom * BigInt(-X) ** BigInt(s);
+        for (let i = s; i < n; ++i) t *= BigInt(32 * (B + 4 * i));
+        u += t;
+        binom = binom * BigInt(n - s) / BigInt(s + 1);
+      }
+      close(U(-n, b, x), ratio(n % 2 ? -u : u, 128n ** BigInt(n)), 1e-13, [-n, b, x]);
+      if (Number.isInteger(b) && b <= 0 && b > -n) continue;
+      for (const y of [X, -X]) {
+        // M: Horner's rule on t(j+1)/t(j) = (j-n) x / ((b+j)(j+1))
+        let p = 1n, q = 1n;
+        for (let j = n - 1; j >= 0; --j) {
+          const r = BigInt(j - n) * BigInt(y) * 4n, d = BigInt(B + 4 * j) * BigInt(j + 1) * 128n;
+          p = d * q + r * p; q *= d;
+        }
+        close(M(-n, b, y / 128), q < 0n ? ratio(-p, -q) : ratio(p, q), 1e-13, [-n, b, y / 128]);
+        ++count;
+      }
+    }
+  assert.ok(count > 2000);
+});
+
+test("conventions at poles, zero and infinity", () => {
+  const inf = Infinity, same = (x: number, y: number, z: any) => assert.ok(Object.is(x + 0, y), `${z}: ${x} versus ${y}`);
+  // The limit in the infinite argument (or x -> 0+) if there is one, else
+  // NaN. SciPy: * other value or NaN, ** does not return.
+  for (const [a, b, x, r] of [
+    [0, -2, 3, 1] /* inf* */, [1, 0, 0, inf], [-3, -2, 1, inf], [-2, -2, 1.5, 3.625],
+    [-1, 2, inf, -inf] /* * */, [-1, 3, inf, -inf] /* * */, [-2, 2, inf, inf], [-2, 2, -inf, inf], [-1, -1, inf, inf], [-1, -1, -inf, -inf] /* * */,
+    [-3, -2.5, inf, inf], [-3, -.5, inf, inf], [-3, -.5, -inf, -inf],
+    [.5, 2, inf, inf] /* ** */, [-2.5, 2, inf, -inf] /* ** */, [2, -2.5, inf, -inf] /* ** */, [2, 2, -inf, 0], [3, 3, -inf, 0], [.5, 2, -inf, 0],
+    [-.5, 2, -inf, inf], [-1.5, -.25, -inf, -inf], [0, 2, inf, 1], [0, 2, -inf, 1],
+    [inf, 2, 1, inf] /* * */, [inf, -.5, 1, -inf] /* * */, [inf, 2, -1, 0] /* * */, [inf, .25, -1, NaN], [-inf, 2, -1, inf] /* * */, [-inf, 2, 1, 0] /* * */,
+    [-.5, 2, 800, -inf] /* inf* */, [2, inf, 3, 1], [2, -inf, 3, NaN] /* * */, [inf, inf, 1, NaN], [1, inf, inf, NaN], [0, inf, inf, 1],
+  ] as number[][]) same(M(a, b, x), r, ["M", a, b, x]);
+  for (const [a, b, x, r] of [
+    [0, 1, 0, 1], [-1, 1, 0, -1], [-2, 1, 0, 2], [-3, 2, 0, -24] /* inf* */, [-2, 3, 0, 12] /* inf* */, [2, 1, 0, inf], [-.5, 2, 0, -inf] /* inf* */,
+    [-.5, 1, 0, -inf] /* inf* */, [-1, 0, 0, 0], [-2, -3, 0, 6], [2, 3, -1, NaN], [2, 3, -inf, NaN], [0, 2, inf, 1],
+    [1, 2, inf, 0], [.5, 2, inf, 0] /* * */, [-1, 1, inf, inf], [-.5, 1, inf, inf] /* * */, [inf, 2, 1, 0] /* * */, [-inf, 2, 1, NaN],
+    [2, inf, 1, inf], [-.5, inf, 1, -inf] /* * */, [-3, inf, 1, -inf], [2, -inf, 1, 0] /* * */, [-2, -inf, 1, inf], [inf, inf, 1, NaN],
+  ] as number[][]) same(U(a, b, x), r, ["U", a, b, x]);
+  close(U(2, -1, 0), 1 / 6);
+  close(U(-2.9999999999999996, 1e-16, 0), 6.8817841970012505773e-16);
+  close(U(-20.25, -19.250000000000004, 0), 909.6372839979938772);
+  close(U(-1000, 1.5, 0) / 1e300, inf);
+  // Exact zeros, also after Kummer's reflection.
+  same(M(-1, -.5, -.5), 0, "zero");
+  same(M(-1, 7, 7), 0, "zero");
+  same(U(-1, 7, 7), 0, "zero");
+});
+
+test("reference values in every region", () => {
+  const rows = JSON.parse(readFileSync(join(__dirname, "../../test/scipy_hyp1f1_values.json"), "utf8"));
+  assert.ok(rows.length > 100);
+  for (const [f, a, b, x, ref] of rows) close((f === "M" ? M : U)(a, b, x), Number(ref), 2e-13, [f, a, b, x]);
+});
+
+test("adaptive precision alone, its zeros, and its limit of work", () => {
+  const value = (r: [number, number] | null) => r![0] * 2 ** r![1];
+  const big = (a: number, b: number, x: number) => value(bigM(dyadic(a), dyadic(b), x));
+  close(big(-40.25, .5, 60), -6413846282681.891, 1e-15);
+  close(big(-3.5, -245.5, 74), 11.954124061139085, 1e-15);
+  assert.deepEqual(bigM(dyadic(-1), dyadic(7), 7), [0, 0]);
+  for (const [a, b, x] of [[-2.25, 1.5, 3], [.75, 2, 1.5], [-3.5, 4, 6], [2.5, -3, .5], [-20.75, 8, 11], [.3, 7.000000001, 20]])
+    close(value(bigU(a, b, x)), U(a, b, x), 1e-13, [a, b, x]);
+  const a = dyadic(-20), b = dyadic(-12);
+  close(value(bigTerminating(a, plus(plus(a, b, -1), dyadic(1)), .01)) * .01 ** 20, U(-20, -12, .01), 1e-14);
+  // Far outside, a refusal comes after bounded work, not after seconds.
+  assert.equal(WORK_MAX, 150000);
+  for (const [a, b, x] of [[26.10260941841582, -9685.637171044247, 3395.392312241716], [-3.6485136865080148, -6583.47748548619, 2350.065363181212]])
+    assert.ok(Number.isNaN(M(a, b, x)));
+  assert.ok(Number.isNaN(U(-1464.0200252624156, -5.185351053300844, 1098.7502288530277)));
+});
+
+test("ordinary arguments stay off the slow routes", () => {
+  const slow: number[][] = [];
+  for (const a of [-20.5, -7.25, -3, -.5, .75, 6, 25]) for (const b of [-29.25, -15.5, -8.25, -2.5, .5, 1, 3, 12.5, 30]) for (const x of [.01, .5, 3.25, 10, 31, 90]) {
+    for (const [f, y] of [[M, x], [M, -x], [U, x]] as [typeof M, number][]) {
+      status.slow = false;
+      f(a, b, y);
+      if (status.slow) slow.push([f === M ? 1 : 0, a, b, y]);
+    }
+  }
+  assert.ok(slow.length <= 4, slow.join(" ; "));
+  // b < a < 0: Kummer's reflection avoids any recurrence.
+  status.slow = false;
+  for (const a of [-39.5, -69.5, -127.5]) for (let x = 1; x < 40; ++x) U(a, a - .25, x);
+  assert.equal(status.slow, false);
+});
+
+test("adjacent doubles at changes of representation", () => {
+  function neighbor(x: number, direction: bigint) {
+    const v = new Float64Array([x]);
+    new BigUint64Array(v.buffer)[0] += direction;
+    return v[0];
+  }
+  function across(f: (z: number) => number, cuts: number[]) {
+    for (const x of cuts) {
+      close(f(neighbor(x, -1n)), f(x), 2e-11, x);
+      close(f(neighbor(x, 1n)), f(x), 2e-11, x);
+    }
+  }
+  across(x => M(.75, 6, x), [-150, -85, -60, -28, 28, 60, 85]);
+  across(x => M(-3, 3, x), [-1, 1]);
+  across(x => M(-2.5, 3, x), [2, 28, 80]);
+  across(b => M(.25, b, -80), [20, 30, 32, 40]);
+  across(a => M(a, 3, 4), [-100, -12, -3, .05, 2, 3, 30, 40]);
+  across(x => U(.75, 1.25, x), [1e-9, .3, 1, 25]);
+  across(b => U(.75, b, .125), [-30, -10, 2, 10, 30]);
+  across(b => U(-3.25, b, .5), [-2.25, 1, 2, 3, 4]);
+  across(x => U(-1.75, 5, x), [.3, 1, 5, 25]);
+  across(a => U(a, 2.25, .125), [-30, -10, -2, .25, 10, 30]);
+  across(a => U(a, 2.25, 130), [-40, 40]);
+});

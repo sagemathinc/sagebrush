@@ -1,0 +1,42 @@
+[
+  {
+    "name": "scipy.special.hyp1f1",
+    "kind": "function",
+    "signature": "(a, b, x)",
+    "summary": "Kummer's confluent hypergeometric function M(a, b, x).",
+    "examples": [
+      {
+        "code": "from scipy.special import hyp1f1\nfloat(hyp1f1(-1, -2, 1))",
+        "expected": "1.5\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
+      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens only for parameters or x in the hundreds and up.",
+      "At infinite arguments the value is the limit, or nan without one. SciPy gives inf for hyp1f1(-1, 2, inf), where the limit is -inf, and does not return for hyp1f1(0.5, 2, inf).",
+      "hyp1f1(0, b, x) is 1 also for b = 0, -1, -2, ..., where SciPy gives inf."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hyperu",
+    "kind": "function",
+    "signature": "(a, b, x)",
+    "summary": "Tricomi's confluent hypergeometric function U(a, b, x).",
+    "examples": [
+      {
+        "code": "from scipy.special import hyperu\nfloat(hyperu(-2, -3, 1))",
+        "expected": "11.0\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
+      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens only for parameters or x in the hundreds and up.",
+      "The largest relative error measured is 5e-13. SciPy's exceed 1e-8 for 1.7% of the points with |a|, |b| < 10 and 0 < x < 30: hyperu(0.5, 0, 1) is 0.68092059030, SciPy gives 0.68092061211.",
+      "At x = 0 and at infinite arguments the value is the limit, or nan without one: hyperu(-3, 2, 0) is -24 (SciPy: inf) and hyperu(0.5, 2, inf) is 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
