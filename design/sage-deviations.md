@@ -367,3 +367,27 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Exact answers where Sage 10.10 gives none, or one that is not right
+
+Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an unfinished result or a wrong value:
+
+| Input | Sage 10.10 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
+| `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
+| `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
+| `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
+| `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |
+| `IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2])` | `[3/2, 3/2]` | `TypeError` | The elements are lists of integers |
+| `A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]; A[0,0].subs(x=1)` | `2*asin(1)` | `pi` | $\arcsin 1 = \pi/2$ |
+| `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
+| `p = MixedIntegerLinearProgram(solver='GLPK'); p.set_integer(p[0]); p.set_max(p[0], 1.5); p.set_objective(p[0]); p.solve()` | `MIPSolverException` (incorrect bounds) | `1.0` | The largest integer up to 1.5 is 1; Sage's default solver gives `1.0` |
+| `Permutations(3, 4).unrank(0)` | `UnboundLocalError` | `ValueError` | The set is empty, so no rank exists |
+
+In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
+$\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
+isn't part of the definition.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.

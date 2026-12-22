@@ -114,3 +114,31 @@ test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3
   // (Matplotlib 3.11.1 prints (1.0, 0.0))
   assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
 });
+
+test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
+  const out = run([
+    "import numpy as np, scipy.special as s, scipy.spatial.distance as d",
+    "from scipy.spatial import KDTree",
+    "print(float(s.jv(.5, 22.)))",
+    "print(float(s.jv(80.5, 0.01)))",
+    "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
+    "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
+    "print(float(d.correlation(np.array([.1, .4, .3, .7], np.float32), np.array([2, 4, 6, 8], np.float64))))",
+    "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
+    "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
+  ].join("\n")).split("\n");
+  // [Sagebrush, SciPy 1.18.1, the exact value: gp, and rational arithmetic for the correlation]
+  const near: [number, number, number][] = [
+    [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
+    [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
+    [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
+  ];
+  near.forEach(([ours, scipy, exact], i) => {
+    assert.equal(Number(out[i]), ours);
+    assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
+  });
+  assert.equal(out[3], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(Number(out[4]), 0.12212375310865864); // SciPy: 0.12212374613192456; exact 0.12212376901150824
+  assert.equal(out[5], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[6], "[[0], [0, 1]]"); // SciPy: ValueError
+});

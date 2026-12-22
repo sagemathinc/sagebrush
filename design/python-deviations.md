@@ -295,3 +295,21 @@ axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
 Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
 resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
 `test/python-deviations.test.ts`.
+
+## SciPy: the more accurate value, and input it refuses
+
+In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
+come from rational or high-precision arithmetic.
+
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
+| `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
+| `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
+| `d.correlation` of `[.1, .4, .3, .7]` (float32) and `[2, 4, 6, 8]` | `0.12212374613192456` | `0.12212375310865864` | The exact value for these inputs is `0.1221237690115...` |
+| `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
+| `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
+
+Ruling: December 22, 2026 (where the reference is provably wrong or less accurate, Sagebrush keeps the right answer).
+Pinned by `test/python-deviations.test.ts`.

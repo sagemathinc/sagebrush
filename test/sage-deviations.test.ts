@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { preparse } from "../src/sagepre";
 
 // The documented deviations from Sage (design/sage-deviations.md), pinned with both texts: a change to any of these
@@ -11,4 +12,40 @@ test("a literal after a comment inside an f-string field is preparsed (Sage 10.1
   const sagebrush = "f'''{RealNumber('1.5') # := comment\n + 2}'''";
   assert.equal(preparse(src), sagebrush);
   assert.notEqual(preparse(src), sage);
+});
+
+// (the runs share one process: a Sage-mode start is the slow part)
+test("exact answers where Sage 10.10 gives none, or one that is not right", () => {
+  const src = [
+    "import math",
+    "def show(f):",
+    "    try:",
+    "        print(f())",
+    "    except Exception as e:",
+    "        print(type(e).__name__)",
+    "f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar)",
+    "show(lambda: (f == g, g in {f}, len({f, g})))",
+    "t = AA['t'].gen()",
+    "show(lambda: pow(t, -2, t^2 + 1))",
+    "show(lambda: EllipticCurve('960d1').rank_bounds())",
+    "P = Partitions(1, min_length=2)",
+    "show(lambda: P.cardinality())",
+    "show(P.first)",
+    "show(P.an_element)",
+    "show(lambda: IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2]))",
+    "A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]",
+    "show(lambda: A[0,0].subs(x=1))",
+    "show(lambda: abs(numerical_integral(math.sqrt, 0, 1)[0] - 2/3) < 1e-8)",
+    "p = MixedIntegerLinearProgram(solver='GLPK'); p.set_integer(p[0]); p.set_max(p[0], 1.5); p.set_objective(p[0])",
+    "show(p.solve)",
+    "show(lambda: Permutations(3, 4).unrank(0))",
+    "X = QQ['X'].gen(); K = NumberField(X^2 - 2, 'u'); u = K.gen(); L = K.extension(X^2 - 3, 'v')",
+    "show(lambda: matrix(L, [[u, 1], [0, -u]]).jordan_form().list())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "[-u, 0, 0, u]"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "[u, 0, 0, -u]"];
+  assert.deepEqual(out.trim().split("\n"), sagebrush);
+  // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
+  assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
 });
