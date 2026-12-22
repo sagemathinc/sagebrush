@@ -1,0 +1,339 @@
+// ci: web-sync.11 order=61 runner=bun chrome
+// /linux/frame in a real browser, across real origins: the app origin (a stand-in Agents page that holds the frame, as
+// web/agents/page/linux-frame.ts does), the Linux origin (this Worker, ./src/dev.ts, as deployed: its frame page, script,
+// headers and session), and a third origin that isn't the app. The SDK, xterm and the guest are stand-ins served under
+// /linux/assets/ (the bucket and its cookie are test-linux-origin.mjs's): a fake kernel whose "Claude Code" runs the
+// frame's own MCP server, the way the guest's claude does, so a tool call goes guest -> frame -> port -> page and back.
+// Checked:
+//   - the frame is cross-origin isolated inside the isolated app page (CORP same-site, allow="cross-origin-isolated");
+//   - hello goes to the parent at the app origin; a frame loaded on its own, or framed by another origin, says nothing;
+//   - the port is taken only from the parent window at the app origin, once: another origin's connect, a same-origin
+//     window that isn't the parent, and a second connect are all ignored;
+//   - malformed port messages are refused, never acted on;
+//   - the guest's MCP server lists exactly the grant; a call outside the grant, a call for a chat with no running turn,
+//     or by the other agent's server, is refused in the frame and never reaches the page;
+//   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
+//   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
+//   - the app origin can't see the guest's storage (a credential canary written in the frame).
+//   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
+import { createHmac, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import worker from "./src/dev.ts";
+import { devtoolsPort } from "../../test-port.mjs";
+
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 400) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const KEY = randomBytes(32);
+
+// ---- the stand-ins under /linux/assets/: the SDK (a fake kernel and guest), xterm and its web links addon
+const FAKE_SDK = String.raw`
+const enc = new TextEncoder(), dec = new TextDecoder();
+const commands = new Map();
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], kills: 0 };
+export async function checkSupport() { return { ok: true, problems: [] }; }
+export class MemoryFs { writeFile() {} }
+function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
+/** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
+F.mcp = (name, args = [], env = {}) => {
+  const out = stream(), inp = stream();
+  let n = 0, buf = "";
+  const wait = new Map();
+  const stdout = new WritableStream({ write(chunk) { buf += typeof chunk === "string" ? chunk : dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); wait.get(m.id)?.(m); wait.delete(m.id); } } });
+  const done = commands.get(name)({ args, env, stdin: inp.s, stdout });
+  return {
+    req: (method, params) => new Promise((r) => { const id = ++n; wait.set(id, r); inp.c.enqueue(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")); }),
+    raw: (line) => inp.c.enqueue(enc.encode(line + "\n")),
+    close: () => { inp.c.close(); return done; },
+  };
+};
+function fakeClaude(args) {
+  const chat = JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0];
+  const out = stream();
+  const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
+  let first = true, waiting = 0, mcp = null;
+  async function onUser(text) {
+    F.prompts.push(text);
+    if (first) { first = false; send({ type: "system", subtype: "init", model: args[args.indexOf("--model") + 1] }); }
+    if (text.startsWith("call ")) {
+      const c = JSON.parse(text.slice(5));
+      send({ type: "assistant", message: { id: "m1", content: [{ type: "tool_use", id: "tu1", name: "mcp__sagebrush__" + c.name, input: c.args }] } });
+      mcp ??= F.mcp("sagebrush-mcp-claude", [chat]);
+      await mcp.req("initialize", { protocolVersion: "2025-06-18" });
+      const r = await mcp.req("tools/call", { name: c.name, arguments: c.args });
+      const said = r.result.content.map((x) => x.text ?? "[" + x.type + "]").join("");
+      send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: said, is_error: !!r.result.isError }] } });
+      send({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "got: " + said }] } });
+    } else if (text === "wait") { waiting++; return; }
+    else send({ type: "assistant", message: { id: "m3", content: [{ type: "text", text: "echo: " + text }] } });
+    for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+    send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
+  }
+  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
+}
+export async function createKernel(opts) {
+  F.opts = JSON.parse(JSON.stringify(opts));
+  return {
+    async exec(cmd, args = []) {
+      const s = [cmd, ...args].join(" ");
+      if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
+      if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async spawn(cmd, args, o) {
+      F.spawns.push({ cmd, args, pty: o?.pty });
+      if (cmd.endsWith("/.local/bin/claude")) return fakeClaude(args);
+      return { output: new ReadableStream(), write() {}, resize() {}, kill() {} };
+    },
+    async addCommand(name, h) { commands.set(name, h); },
+    async mount() { return { unmount: async () => {} }; },
+    async sync() { return true; },
+  };
+}
+`;
+const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } }`;
+const FAKE_LINKS = `export class WebLinksAddon {}`;
+const STANDINS = {
+  "unkernel-0.3.0-261211-8c60aa6/web.mjs": ["text/javascript", FAKE_SDK],
+  "xterm-6.0.0/xterm.mjs": ["text/javascript", FAKE_XTERM],
+  "xterm-6.0.0/xterm.css": ["text/css", ".xterm{}"],
+  "xterm-addon-web-links-0.12.0/addon-web-links.mjs": ["text/javascript", FAKE_LINKS],
+};
+
+// ---- three origins on loopback: the app, Linux, and another
+const ISO = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "same-origin" };
+const order = [];
+const html = (body, headers = ISO) => new Response(`<!doctype html><html><body>${body}</body></html>`, { headers: { "content-type": "text/html", ...headers } });
+let APP = "", LINUX = "", OTHER = "";
+const pass = () => {
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  return `acct_1.${exp}.${createHmac("sha256", KEY).update(`linux-pass-v1|acct_1|${exp}`).digest("base64url")}`;
+};
+// (the stand-in Agents page: it holds the frame as linux-frame.ts does, and records what reaches it)
+const HARNESS = (linux) => `<script>
+window.__h = { hello: [], log: [], calls: [], answer: null, linux: ${JSON.stringify(linux)} };
+addEventListener("message", (e) => { __h.hello.push({ origin: e.origin, fromFrame: e.source === __h.frame.contentWindow, data: e.data }); });
+__h.frame = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame" });
+document.body.append(__h.frame);
+__h.connect = () => {
+  const ch = new MessageChannel();
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
+  __h.port = ch.port1;
+};
+// (a window of the app origin that isn't the frame's parent)
+__h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
+document.body.append(__h.sibling);
+</script>`;
+const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/agents/") return html(HARNESS(LINUX));
+  if (u.pathname === "/sibling") return html("<p>sibling</p>");
+  if (u.pathname === "/api/relay/token") {
+    order.push("token");
+    const cors = req.headers.get("origin") === LINUX ? { "access-control-allow-origin": LINUX, "access-control-allow-credentials": "true", vary: "Origin" } : {};
+    return Response.json({ token: "acct_1.1.sig", expires: 1, relay: "wss://relay-dev.sagebrush.cloud/", pass: pass() }, { headers: { "cache-control": "no-store", ...cors } });
+  }
+  return new Response("not found", { status: 404 });
+} });
+// (localhost on two ports: two origins of one site, as dev.sagebrush.space and linux-dev.sagebrush.space are)
+APP = `http://localhost:${app.port}`;
+const env = { APP_ORIGIN: APP, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
+const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/linux/session") order.push("session");
+  if (u.pathname.startsWith("/linux/assets/")) {
+    const s = STANDINS[u.pathname.slice("/linux/assets/".length)];
+    order.push("asset");
+    return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
+  }
+  return worker.fetch(req, env);
+} });
+LINUX = `http://localhost:${linux.port}`;
+// (the Worker as deployed for this app origin: the frame's frame-ancestors is exactly it)
+const other = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/framer") return html(`<script>window.__said = []; addEventListener("message", (e) => __said.push(e.origin)); const f = Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(LINUX)} + "/linux/frame" }); document.body.append(f);</script>`, {});
+  if (u.pathname === "/inner") return html("<p>another origin</p>", { ...ISO, "cross-origin-resource-policy": "cross-origin" });
+  return new Response("not found", { status: 404 });
+} });
+// (another site altogether)
+OTHER = `http://127.0.0.1:${other.port}`;
+
+const profile = mkdtempSync(join(tmpdir(), "sb-linux-frame-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  // (a frame's context: in this page's process, by its frame id; a frame of another site runs in its own process, an
+  //  attached target whose id is its frame id, evaluated in its own session)
+  const waiting = new Map(), contexts = new Map(), sessions = new Map();
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+    if (m.method === "Runtime.executionContextCreated" && m.params.context.auxData?.isDefault) contexts.set(m.params.context.auxData.frameId, { contextId: m.params.context.id, sessionId: m.sessionId });
+    if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.enable", {}, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
+  };
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const evalIn = async (where, expression) => {
+    if (where === undefined) throw new Error("no such frame");
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...(where?.contextId ? { contextId: where.contextId } : {}) }, where?.sessionId);
+    if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+    return r?.result?.value;
+  };
+  const ev = (expr) => evalIn(null, expr);
+  const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn().catch(() => false)) return true; await sleep(50); } return false; };
+  const frameOf = async (part) => {
+    const all = [];
+    const walk = (t) => { all.push(t.frame); for (const c of t.childFrames ?? []) walk(c); };
+    walk((await send("Page.getFrameTree")).frameTree);
+    const f = all.find((x) => x.url.includes(part));
+    if (!f) { const t = ((await send("Target.getTargets")).targetInfos ?? []).findLast((x) => x.type === "iframe" && x.url.includes(part) && sessions.has(x.targetId)); return t ? { sessionId: sessions.get(t.targetId) } : undefined; }
+    const c = contexts.get(f.id);
+    return c && !c.sessionId ? c : sessions.has(f.id) ? { sessionId: sessions.get(f.id) } : c;
+  };
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+
+  // ---- a frame loaded on its own, and one framed by another origin: neither speaks
+  await send("Page.navigate", { url: LINUX + "/linux/frame" });
+  await until(() => ev("document.readyState === 'complete' && !!document.getElementById('say')"));
+  await sleep(300);
+  ok(/inside Sagebrush's Agents page only/.test(await ev("document.getElementById('say').textContent")), "the frame on its own: refuses to start, says where it runs");
+  await send("Page.navigate", { url: OTHER + "/framer" });
+  await until(() => ev("document.readyState === 'complete'"));
+  await sleep(800);
+  ok((await ev("JSON.stringify(window.__said)")) === "[]", "framed by another origin: frame-ancestors keeps it from loading; nothing is said to that page");
+
+  // ---- the app page holds the frame
+  contexts.clear();
+  await send("Page.navigate", { url: APP + "/agents/" });
+  ok(await until(() => ev("__h.hello.length > 0")), "the frame says hello to the app page");
+  const hello = await ev("JSON.stringify(__h.hello)");
+  ok(hello === JSON.stringify([{ origin: LINUX, fromFrame: true, data: { hello: { v: 1 } } }]), "hello: from the frame's window, at the Linux origin, exactly { hello: { v: 1 } }", hello);
+  const F = await frameOf("/linux/frame");
+  ok(!!F, "the frame's context");
+  ok(await evalIn(F, "crossOriginIsolated === true && location.origin") === LINUX, "the frame is cross-origin isolated inside the isolated app page (CORP same-site; allow=cross-origin-isolated), on the Linux origin");
+  ok(await evalIn(F, "document.documentElement.dataset.app") === APP, "the frame knows exactly the app origin (from the Worker's APP_ORIGIN)");
+
+  // ---- connects that must be ignored: another origin, a same-origin window that isn't the parent
+  await ev(`(() => { const f = Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(OTHER + "/inner")} }); f.id = "other"; document.body.append(f); })()`);
+  await until(async () => !!(await frameOf("/inner")) && (await evalIn(await frameOf("/inner"), "location.origin")) === OTHER);
+  const O = await frameOf("/inner");
+  ok(!!O && (await evalIn(O, "location.origin")) === OTHER, "a window of another site inside the app page");
+  await evalIn(O, `(() => { window.__got = []; const ch = new MessageChannel(); ch.port1.onmessage = (e) => __got.push(e.data); parent.frames[0].postMessage({ connect: { v: 1 } }, "*", [ch.port2]); })()`);
+  const S = await frameOf("/sibling");
+  ok(!!S && (await evalIn(S, "location.origin")) === APP, "a window of the app origin that isn't the frame's parent");
+  await evalIn(S, `(() => { window.__got = []; const ch = new MessageChannel(); ch.port1.onmessage = (e) => __got.push(e.data); parent.frames[0].postMessage({ connect: { v: 1 } }, ${JSON.stringify(LINUX)}, [ch.port2]); })()`);
+  // (from the parent, but the wrong version, or no port, or two)
+  await ev(`(() => { const a = new MessageChannel(), b = new MessageChannel(); window.__bad = []; for (const ch of [a, b]) ch.port1.onmessage = (e) => __bad.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 2 } }, __h.linux, [a.port2]); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux); __h.frame.contentWindow.postMessage({ connect: { v: 1 }, x: 1 }, __h.linux, [b.port2]); })()`);
+  await sleep(500);
+  ok((await evalIn(O, "JSON.stringify(__got)")) === "[]", "another origin's connect (even with \"*\"): ignored, no port taken");
+  ok((await evalIn(S, "JSON.stringify(__got)")) === "[]", "a connect from an app-origin window that isn't the parent: ignored");
+  ok((await ev("JSON.stringify(__bad)")) === "[]", "the parent's connect with another version, no port, or another key: ignored");
+  // ---- the real connect, then a second one ignored
+  await ev("__h.connect()");
+  ok(await until(() => ev("__h.log.some((m) => m.ready)")), "the parent's connect: ready on the port");
+  ok((await ev("JSON.stringify(__h.log.find((m) => m.ready))")) === JSON.stringify({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }), "ready names the protocol version and the pinned agents");
+  await ev(`(() => { const ch = new MessageChannel(); window.__second = []; ch.port1.onmessage = (e) => __second.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); })()`);
+  await sleep(300);
+  ok((await ev("JSON.stringify(__second)")) === "[]", "a second connect, even from the parent: ignored (one port, once)");
+
+  // ---- malformed messages: refused, never acted on
+  const refusedBefore = await ev("__h.log.filter((m) => m.refused).length");
+  for (const bad of ["'x'", "null", "[]", "{}", "{ a: 1, b: 2 }", "{ nope: {} }", "{ turn: { id: 'x' } }", "{ grant: { tools: 'x', instructions: '' } }",
+    "{ grant: { tools: [{ name: 'Bad Name', description: '', inputSchema: {} }], instructions: '' } }", "{ turn: { id: 9, chat: 'c/../x', agent: 'claude', model: '', effort: '', prompt: 'hi' } }",
+    "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
+    "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }"]) {
+    await ev(`__h.port.postMessage(${bad})`);
+  }
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 15}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 15, "15 malformed messages: 15 refusals", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+
+  // ---- the grant, and the guest's MCP server: exactly the grant
+  const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } }], instructions: "GRANT-LINE: read files by address." };
+  await ev(`__h.port.postMessage({ grant: ${JSON.stringify(grant)} })`);
+  await ev(`__h.answer = (c) => ({ content: [{ type: "text", text: "contents of " + c.args.path }] })`);
+  // (a turn boots Linux: token, session, then assets)
+  await ev(`__h.port.postMessage({ turn: { id: 1, chat: "c1", agent: "claude", model: "claude-sonnet-5-6", effort: "high", prompt: "hello" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 1 && m.event.draft.type === 'turn_finished')"), 15000), "a turn: Linux started, Claude Code ready, the turn finished");
+  ok(order.indexOf("token") >= 0 && order.indexOf("token") < order.indexOf("session") && order.indexOf("session") < order.indexOf("asset"), "the relay token (from the app origin, credentialed) and the session before any asset", order.slice(0, 6));
+  const t1 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 1).map((m) => m.event.draft))"));
+  ok(t1[0]?.type === "turn_started" && t1.some((d) => d.type === "turn_info" && d.model === "claude-sonnet-5-6" && d.effort === "high") && t1.some((d) => d.type === "text_delta" && d.text === "echo: hello") && t1.at(-1)?.type === "turn_finished" && t1.at(-1).outcome === "completed", "its events: started, the model and thinking level, the answer, completed", t1);
+  const spawned = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.find((s) => s.cmd.endsWith('/claude')))"));
+  const a = spawned?.args ?? [];
+  ok(a[a.indexOf("--model") + 1] === "claude-sonnet-5-6" && a[a.indexOf("--effort") + 1] === "high" && a.includes("--dangerously-skip-permissions") && JSON.parse(a[a.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0] === "c1", "Claude Code's command line: the exact model and thinking level the page sent; its MCP server for this chat", a);
+  ok(a[a.indexOf("--append-system-prompt") + 1]?.includes("GRANT-LINE: read files by address."), "its instructions carry the page's grant lines");
+  const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
+  ok(opts.net?.backend?.servers?.[0] === "wss://relay-dev.sagebrush.cloud/?t=acct_1.1.sig" && opts.gpu === false && opts.gl === false && opts.disks?.[0]?.name === "sb-agents", "the kernel: the relay with the token, no GPU, its own disk", opts);
+  ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
+  ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
+
+  // the guest, probing its own MCP server: exactly the grant; refusals with no turn, or outside the grant
+  await evalIn(F, `window.__p = __fake.mcp("sagebrush-mcp-claude", ["c1"]); window.__px = __fake.mcp("sagebrush-mcp-codex", [], { SB_CHAT: "c1" }); true`);
+  const list = await evalIn(F, "__p.req('tools/list', {}).then((r) => JSON.stringify(r.result.tools))");
+  ok(list === JSON.stringify(grant.tools), "tools/list: exactly the grant", list);
+  const callsBefore = await ev("__h.calls.length");
+  const noTurn = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))");
+  ok(/"isError":true/.test(noTurn) && /only during a turn/.test(noTurn), "a granted tool with no turn running in that chat: refused in the frame", noTurn);
+  const outside = await evalIn(F, "__p.req('tools/call', { name: 'write', arguments: { path: 'browser:/a', content: 'x' } }).then((r) => JSON.stringify(r.result))");
+  ok(/"isError":true/.test(outside) && /no tool write/.test(outside), "a tool outside the grant: refused in the frame", outside);
+  ok((await ev("__h.calls.length")) === callsBefore, "  ...neither reached the page");
+
+  // a turn that calls the granted tool through the guest's own MCP server
+  await ev(`__h.port.postMessage({ turn: { id: 2, chat: "c1", agent: "claude", model: "claude-opus-5-6", effort: "", prompt: ${JSON.stringify("call " + JSON.stringify({ name: "read", args: { path: "browser:/notes.md" } }))} } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 2 && m.event.draft.type === 'turn_finished')"), 10000), "a turn that calls a tool: finished");
+  const call = JSON.parse(await ev("JSON.stringify(__h.calls.at(-1) ?? null)"));
+  ok(call && call.chat === "c1" && call.actor === "agent:claude-in-browser" && call.name === "read" && JSON.stringify(call.args) === JSON.stringify({ path: "browser:/notes.md" }) && Number.isSafeInteger(call.id), "the call at the page: its chat, the agent's actor, the tool and its arguments", call);
+  const t2 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 2).map((m) => m.event.draft))"));
+  ok(t2.some((d) => d.type === "text_delta" && d.text === "got: contents of browser:/notes.md") && t2.some((d) => d.type === "tool_call_started" && d.name === "Read" && d.summary === "browser:/notes.md") && t2.some((d) => d.type === "tool_call_finished" && d.status === "ok"), "the page's answer reached the guest; the call is a row in words (Read browser:/notes.md)", t2);
+  // during a running turn of c1: another chat, or the other agent's server, still refused
+  await ev(`__h.port.postMessage({ turn: { id: 3, chat: "c1", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
+  await until(() => ev("__h.log.some((m) => m.steerable?.turn === 3 && m.steerable.on)"));
+  const c2 = await evalIn(F, `__fake.mcp("sagebrush-mcp-claude", ["c2"]).req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))`);
+  const cx = await evalIn(F, "__px.req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))");
+  const big = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: { path: 'x'.repeat(5 << 20) } }).then((r) => JSON.stringify(r.result))");
+  const notObj = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: ['browser:/a'] }).then((r) => JSON.stringify(r.result))");
+  ok(/only during a turn/.test(c2) && /only during a turn/.test(cx), "during c1's Claude turn: a call for chat c2, or from Codex's server for c1, is refused", [c2, cx]);
+  ok(/at most 4 MiB/.test(big) && /must be an object/.test(notObj), "arguments over 4 MiB, or not an object: refused", [big.slice(0, 120), notObj]);
+  ok((await ev("__h.calls.length")) === callsBefore + 1, "  ...none of them reached the page");
+  // steer into it, which ends it
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "and more" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'completed')")), "steer: the message goes into the running turn, which completes");
+  ok((await evalIn(F, "JSON.stringify(__fake.prompts.slice(-2))")) === JSON.stringify(["wait", "and more"]), "  ...as one more line to the same Claude Code process");
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "late" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 3)")), "a steer after its turn ended: said lost, never quietly dropped");
+  // Stop
+  await ev(`__h.port.postMessage({ turn: { id: 4, chat: "c4", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
+  await until(() => ev("__h.log.some((m) => m.steerable?.turn === 4 && m.steerable.on)"));
+  const kills = await evalIn(F, "__fake.kills");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 4 } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 4 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'interrupted')")) && (await evalIn(F, "__fake.kills")) === kills + 1, "Stop: the turn ends interrupted, its process killed");
+
+  // ---- the guest's storage stays on the Linux origin: a credential canary
+  await evalIn(F, `(async () => { localStorage.setItem("lf-canary", "sk-canary"); await new Promise((r) => { const q = indexedDB.open("canary-db"); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+  ok(await evalIn(F, `localStorage.getItem("lf-canary")`) === "sk-canary" && !!(await evalIn(F, "localStorage.getItem('lf-chat-c1')")), "the frame keeps its own storage (the canary, the chat's session)");
+  const seen = await ev(`(async () => { const names = ((await indexedDB.databases?.()) ?? []).map((d) => d.name); let ls = "ok"; try { void __h.frame.contentWindow.localStorage; ls = "readable"; } catch { ls = "refused"; } return JSON.stringify({ local: localStorage.getItem("lf-canary"), chat: localStorage.getItem("lf-chat-c1"), idb: names.includes("canary-db"), doc: __h.frame.contentDocument === null, ls }); })()`);
+  ok(seen === JSON.stringify({ local: null, chat: null, idb: false, doc: true, ls: "refused" }), "the app origin sees none of it: not its localStorage or IndexedDB, not the frame's document or storage", seen);
+  code = failures ? 1 : 0;
+} catch (e) {
+  console.log("FAIL " + (e?.stack ?? e));
+  failures++;
+} finally {
+  chrome.kill("SIGKILL");
+  app.stop(true); linux.stop(true); other.stop(true);
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+process.exit(failures ? 1 : code);

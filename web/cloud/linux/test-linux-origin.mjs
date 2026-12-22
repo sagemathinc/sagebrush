@@ -30,7 +30,8 @@ function bucket(over = {}) {
 const NOW = 1795000000, KEY = randomBytes(32), RELAY_KEY = randomBytes(32);
 const clock = Date.now;
 Date.now = () => NOW * 1000;
-const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), ...over });
+const APP = "https://dev.sagebrush.space";
+const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), APP_ORIGIN: APP, ...over });
 const bindings = env();
 const sign = (key, text) => createHmac("sha256", key).update(text).digest("base64url");
 function signed(context, account = "disk_0-A", expires = NOW + 600) {
@@ -45,8 +46,10 @@ const headers = {
 };
 async function request(path, init = {}, e = bindings) {
   const r = await worker.fetch(new Request(SITE + path, init), e);
-  const page = path === "/linux/" && r.status === 200;
-  ok(Object.entries(headers).every(([k, v]) => r.headers.get(k) === v) &&
+  const page = (path === "/linux/" || path === "/linux/frame") && r.status === 200;
+  // (the frame's page alone is same-site, for the app page to embed it; everything else same-origin)
+  const corp = path === "/linux/frame" && r.status === 200 ? "same-site" : "same-origin";
+  ok(Object.entries({ ...headers, "cross-origin-resource-policy": corp }).every(([k, v]) => r.headers.get(k) === v) &&
     (page || (!r.headers.has("x-frame-options") && !r.headers.has("content-security-policy"))) &&
     (init.method !== "HEAD" || !r.body), `${init.method ?? "GET"} ${path} (${r.status}): isolation and page-only headers`);
   return r;
@@ -105,13 +108,15 @@ ok((await request(X, { headers: { cookie: tossed + "; " + cookie } })).status ==
 ok((await request("/linux", { method: "POST" })).status === 405, "POST only on session");
 r = await request("/linux");
 ok(r.status === 308 && r.headers.get("location") === "/linux/", "canonical slash");
-for (const p of ["/", "/linux/frame", "/linuxx/", "/api/relay/token", "/linux/x", "/linux/assets/", "/linux/assets/nope.mjs", "/linux/assets/xterm-6.0.0/../LICENSE", "/linux/assets/xterm-6.0.0--xterm.mjs", "/linux/assets/__proto__"]) {
+for (const p of ["/", "/linux/frame/", "/linux/frame.mjs", "/linuxx/", "/api/relay/token", "/linux/x", "/linux/assets/", "/linux/assets/nope.mjs", "/linux/assets/xterm-6.0.0/../LICENSE", "/linux/assets/xterm-6.0.0--xterm.mjs", "/linux/assets/__proto__"]) {
   ok((await request(p)).status === 404, `${p}: 404`);
 }
 
 // ---- the page script's module is fresh: exactly ./src/linux-client.js, as gen-linux-client.mjs writes it
-const { render } = await import("./gen-linux-client.mjs");
-ok(readFileSync(new URL("./src/linux-client.gen.ts", import.meta.url), "utf8") === render(readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8")), "src/linux-client.gen.ts is fresh (node web/cloud/linux/gen-linux-client.mjs)");
+const { render, OUTPUTS } = await import("./gen-linux-client.mjs");
+for (const [src, out, name] of OUTPUTS) {
+  ok(readFileSync(new URL(`./src/${out}`, import.meta.url), "utf8") === render(readFileSync(new URL(`./src/${src}`, import.meta.url), "utf8"), `./${src}`, name), `src/${out} is fresh (node web/cloud/linux/gen-linux-client.mjs)`);
+}
 
 // ---- the page and its policy
 r = await request("/linux/");
@@ -129,6 +134,45 @@ ok(!/apt-get/.test(html) && /git clone …/.test(html) && /pip install …/.test
 ok(/kept in this browser, on this computer, between visits/.test(html) && /<button id="erase">Erase my Linux disk<\/button>/.test(html) && !/fresh machine/.test(html), "the directions: files are kept in this browser; an erase button");
 r = await request("/linux/", { method: "HEAD" });
 ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-security-policy") === csp, "HEAD /linux/: the same headers, no body");
+
+// ---- /linux/frame: the Agents page's frame (./src/frame-client.js), framed by the app origin only
+{
+  r = await request("/linux/frame");
+  const fhtml = await r.text(), fcsp = r.headers.get("content-security-policy") ?? "";
+  ok(r.status === 200 && fcsp === `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ${APP} wss://relay-dev.sagebrush.cloud; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors ${APP}; base-uri 'none'; form-action 'none'`, "the frame's exact CSP: framed by the app origin only; its fetches to here, the app (the relay token) and the relay", fcsp);
+  ok(!r.headers.has("x-frame-options") && r.headers.get("cross-origin-resource-policy") === "same-site" && r.headers.get("cache-control") === "no-store", "the frame: no X-Frame-Options (its CSP names the one ancestor), CORP same-site (the isolated app page embeds it), never cached");
+  ok(fhtml.includes(`<html lang="en" data-app="${APP}">`), "the app origin written into the page: the script's one postMessage target");
+  const fs = [...fhtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  ok(fs.length === 1 && /src="\/linux\/frame\.js"/.test(fs[0][1]) && fs[0][2].trim() === "" && !/\son[a-z]+=| style=|<style|\/linux\/assets\//i.test(fhtml), "one script, /linux/frame.js: nothing inline, no early asset load", fs.map((s) => s[0]));
+  r = await request("/linux/frame", { method: "HEAD" });
+  ok(r.status === 200 && r.headers.get("content-security-policy") === fcsp && (await r.text()) === "", "HEAD /linux/frame: the same headers, no body");
+  for (const bad of [undefined, "", "*", "null", `${APP}/`, `${APP}/agents/`, "http://dev.sagebrush.space", "https://*.sagebrush.space", `${APP}" onload="x`, `${APP} https://evil.example`, "javascript:alert(1)", "https://user@dev.sagebrush.space"]) {
+    r = await request("/linux/frame", {}, env({ APP_ORIGIN: bad }));
+    ok(r.status === 503 && !r.headers.has("content-security-policy"), `APP_ORIGIN ${JSON.stringify(bad)}: no frame (503, closed)`);
+  }
+  r = await request("/linux/frame.js");
+  const fjs = await r.text();
+  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js, exactly, same-origin only");
+  r = await request("/linux/frame.css");
+  ok(r.status === 200 && r.headers.get("content-type") === "text/css; charset=utf-8" && (await r.text()).includes("#term"), "the frame's styles");
+  // (what the script asks for: only listed assets, the agents' rows matching what the guest checks)
+  const UK3 = /const UK3 = "([^"]+)"/.exec(fjs)?.[1];
+  const wants = [...fjs.matchAll(/A \+ (?:UK3 \+ )?"([^"]+)"/g)].map((m) => (m[0].includes("UK3") ? UK3 : "") + m[1]);
+  ok(UK3 === "unkernel-0.3.0-261211-8c60aa6" && wants.length === 7 && wants.every((p) => Object.hasOwn(ASSETS, p)), "the frame asks only for listed assets (SDK 0.3.0, xterm and web links, Debian f690ed22, the two agents)", wants);
+  const claude = ASSETS["agents/claude-2.1.354-linux-arm64.gz"], codex = ASSETS["agents/codex-0.177.4-linux-arm64.tgz"];
+  ok(fjs.includes(`url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: ${claude.size}, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef"`), "Claude Code: the listed file, and the binary inside checked against Anthropic's manifest sha256 in the guest");
+  ok(fjs.includes(`url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: ${codex.size}`) && fjs.includes('integrity: "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q=="') && /sha512sum -c --quiet/.test(fjs), "Codex: the listed tarball, checked against npm's sha512 in the guest before it is unpacked");
+  ok(/if \(n !== p\.size\) throw/.test(fjs), "a provided file of another size than listed is never mounted");
+  ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /servers: \[relayUrl\(t\)\]/.test(fjs), "the guest's network: Sagebrush's relay only, never a public proxy (fails closed without a token)");
+  ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
+  ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
+  const posts = [...fjs.matchAll(/\.postMessage\(([^;]*?)\);/g)].map((m) => m[1]);
+  ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
+  ok(/e\.source !== window\.parent \|\| e\.origin !== APP/.test(fjs) && /if \(port \|\|/.test(fjs) && /e\.ports\.length !== 1/.test(fjs), "the port: taken once, from the parent window at APP only, exactly one port");
+  ok((fjs.match(/addEventListener\("message"/g) ?? []).length === 1, "one window message listener (the handshake)");
+  const on = fjs.slice(fjs.indexOf("const ON = {"), fjs.indexOf("function onPort"));
+  ok(on.length > 0 && !/\b(read|exec|shell|file|spawn)\b\s*:/.test(on) && !/vm\.(exec|spawn)/.test(on), "the page's messages: no file read, exec or shell among them");
+}
 
 // ---- its script
 r = await request("/linux/app.js");
@@ -316,7 +360,8 @@ for (const headers of [{}, { range: "bytes=1-3" }]) {
 const config = readFileSync(new URL("./cloudflare.config.ts", import.meta.url), "utf8");
 ok(config.includes('if (mode !== "dev") throw') && config.includes('name: "sagebrush-linux-dev"') && config.includes('domains: ["linux-dev.sagebrush.space"]'), "DEV only on the Linux domain");
 ok(config.includes('LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" })') && config.includes("LINUX_ASSET_HMAC: bindings.secret()") &&
-  (config.match(/bindings\./g) ?? []).length === 2 && !/RELAY_HMAC|\bassets:/.test(config), "only R2 and the asset key, no site assets or relay key");
+  config.includes('APP_ORIGIN: bindings.text("https://dev.sagebrush.space")') &&
+  (config.match(/bindings\./g) ?? []).length === 3 && !/RELAY_HMAC|\bassets:/.test(config), "only R2, the asset key and the exact app origin; no site assets or relay key");
 
 Date.now = clock;
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
