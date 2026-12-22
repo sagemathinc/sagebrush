@@ -44,9 +44,18 @@ export type AgentHistoryDeps = {
  *  which resolves once no agent's history of `ref` is open in this tab (the page awaits it before opening its own). */
 export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; idle(ref: string): Promise<void> } {
   const open = new Map<string, { h: Promise<History>; users: number; done: Promise<void>; end: () => void }>();
+  // If the page leaves during keep(), the shown history can still be
+  // draining autosaves. Wait for it too before reopening the same notebook.
+  const keeping = new Map<string, Promise<void>>();
   NB_HISTORY_HOOK.open = async (ref: string): Promise<AuthoredHistory | null> => {
     const own = d.shown?.(ref) ?? null;
-    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
+    if (own) return { keep: async (doc, meta) => {
+      const result = own.keep(doc, meta);
+      const done = result.then(() => {}, () => {});
+      keeping.set(ref, done);
+      try { return await result; }
+      finally { if (keeping.get(ref) === done) keeping.delete(ref); }
+    }, fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
     let o = open.get(ref);
     if (!o) {
       let end!: () => void;
@@ -85,6 +94,6 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   };
   return {
     uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; NB_JOURNAL_HOOK.store = undefined; },
-    idle: (ref) => open.get(ref)?.done ?? Promise.resolve(),
+    idle: (ref) => open.get(ref)?.done ?? keeping.get(ref) ?? Promise.resolve(),
   };
 }

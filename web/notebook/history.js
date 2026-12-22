@@ -168,6 +168,17 @@ const setLastKept = (id, v) => { try { localStorage.setItem(KEPT + id, JSON.stri
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
+  close() {
+    // The page has switched notebooks. Detach its UI now, but keep the old
+    // graph for the autosaves already waiting for the authored patch.
+    const pending = this.pendingKeep;
+    if (pending && pending.session === this.session && pending.gen === this.gen && pending.edits.length) {
+      pending.closing = true;
+      this.listeners.clear();
+      return;
+    }
+    super.close();
+  }
   /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
    * merge of `base`, the head and `doc`, so a change the head has and the page doesn't show yet is kept, never
@@ -180,6 +191,7 @@ export class NotebookHistory extends PatchHistory {
     // IndexedDB. Keep only the versioned fields of overlapping autosaves.
     const pending = this.pendingKeep;
     if (pending?.session === this.session && pending.gen === this.gen) {
+      if (pending.closing) return null;
       const before = base.noVersions ? null : toRecords(base);
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
@@ -235,7 +247,7 @@ export class NotebookHistory extends PatchHistory {
     session.cancelPreview(preview);
     const env = { ...preview, time: encodePatchId(decodePatchId(preview.time).timeMs, makeClientId()) };
     if (this.store.append(env) === false) throw new Error("TimeTravel couldn't keep this version");
-    const pending = { session, gen: this.gen, edits: [] };
+    const pending = { session, gen: this.gen, edits: [], closing: false };
     this.pendingKeep = pending;
     let applied = false;
     try {
@@ -257,14 +269,22 @@ export class NotebookHistory extends PatchHistory {
       // append failed, an edit of the displayed result must include the missing
       // change relative to the preceding version, without a refused parent.
       if (pending.edits.length && this.session === session && this.gen === pending.gen) {
-        const displayed = toRecords(doc);
-        let parent = applied ? doc : previous;
-        for (const edit of pending.edits) {
-          // Several flushes can still report the same synced base while the
-          // workspace lock is held. Chain those edits in typing order.
-          const base = !edit.before ? NO_VERSIONS : edit.before.isEqual(displayed) ? parent : fromRecords(edit.before);
-          parent = fromRecords(edit.doc);
-          this.record(parent, base, edit.meta);
+        try {
+          const displayed = toRecords(doc);
+          let parent = applied ? doc : previous;
+          for (const edit of pending.edits) {
+            // Several flushes can still report the same synced base while the
+            // workspace lock is held. Chain those edits in typing order.
+            const base = !edit.before ? NO_VERSIONS : edit.before.isEqual(displayed) ? parent : fromRecords(edit.before);
+            parent = fromRecords(edit.doc);
+            this.record(parent, base, edit.meta);
+          }
+        } finally {
+          if (pending.closing) {
+            super.close();
+            // A quick return to this notebook must see the entire queue.
+            await this.store.appending;
+          }
         }
       }
     }
