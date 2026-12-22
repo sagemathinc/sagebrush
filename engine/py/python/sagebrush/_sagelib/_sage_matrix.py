@@ -217,6 +217,11 @@ def _sr_lcm(d, den, entry=False, initial=None):
         power = 1 if m == 1 or n == 1 else min(m, n)
         shared[base] = power
         gcd *= base ** power
+    # Sage 10.10 is nondeterministic and sometimes inconsistent here.
+    # Up to rational content the exact LCM D0 is d*den/gcd. Correctness
+    # requires D*M polynomial and D/D0 a nonzero rational. Select the
+    # modal shape from the input factors where the samples agree up to
+    # constants, otherwise keep the canonical factored LCM.
     common = _math.gcd(a, b)
     if any(t._op()[0] != "symbol" for t in vars_d | vars_den):
         # The polynomial coefficient comparison does not apply to
@@ -230,6 +235,17 @@ def _sr_lcm(d, den, entry=False, initial=None):
         if not shared and not overlap:
             common = 1
     elif add_d:
+        # Raising a shared variable's power after a multivariate sum
+        # can lose that power in the observed ordered fold. Take the
+        # maximum multiplicity directly, retaining every other factor.
+        if not entry and len(vars_d) > 1 and len(right) == 1 and shared:
+            base, power = next(iter(right.items()))
+            if base in vars_d and power > shared[base]:
+                left[base] = power
+                D0 = _sa().SR(_math.lcm(a, b))
+                for t, n in left.items():
+                    D0 *= t ** n
+                return D0
         common = _sr_sum_content(d, left, shared, common, entry, initial)
     elif add_den:
         common = _sr_sum_content(den, right, shared, common, entry)

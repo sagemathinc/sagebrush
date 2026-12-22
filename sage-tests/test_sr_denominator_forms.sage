@@ -20,46 +20,51 @@ def rational_function(s):
     # Work in QQ(x,y), independently of SR denominator and factor.
     return K(sage_eval(s, locals=dict(x=K(X), y=K(Y))))
 
-def clears(D, entries):
-    return all((D*m).denominator() == 1 for m in entries)
+def rational_unit(f):
+    return f != 0 and f.denominator() == 1 and f.numerator().is_constant()
 
-def verify(row, result, observations, expect_missing_x):
+def verify(row, result, observations):
+    # LCM of the reduced denominators in QQ[x,y]. This calculation
+    # uses no SR factoring, matrix denominator or sample as an oracle.
+    entries = [rational_function(str(m)) for m in row]
+    D0 = R.one()
+    for m in entries:
+        D0 = D0.lcm(m.denominator())
+    D = rational_function(result)
+    if not all((D*m).denominator() == 1 for m in entries):
+        return False
+    if not rational_unit(D / D0):
+        return False
+
     counts = {}
     for n, form in observations:
         counts[form] = counts.get(form, 0) + n
-    entries = [rational_function(str(m)) for m in row]
-    D = rational_function(result)
-    if not clears(D, entries):
+    forms = {s: rational_function(s) for s in counts}
+    first = forms[observations[0][1]]
+    if not all(rational_unit(f / first) for f in forms.values()):
+        # These observations are findings only. No string target.
+        return True
+    if not all(rational_unit(f / D0) for f in forms.values()):
         return False
-    rank = {}
-    for form, n in counts.items():
-        f = rational_function(form)
-        ratio = D / f
-        # Run 2 dropped one x in both folds on four reverse rows. Keep
-        # the samples and verify that the missing factor is exactly x.
-        if expect_missing_x and not ratio.numerator().is_constant():
-            if n != 1 or clears(f, entries) or not clears(X*f, entries):
-                return False
-            expect_missing_x = False
-            ratio = ratio / X
-        if ratio.denominator() != 1 or not ratio.numerator().is_constant() or ratio == 0:
-            return False
-        # For proportional polynomials |D/f| is the ratio of contents.
-        rank[form] = (n, abs(ratio.numerator().constant_coefficient()))
-    return not expect_missing_x and (not deterministic or result == max(rank, key=rank.get))
+    if not deterministic:
+        return True
+    # For proportional polynomials |D0/f| ranks smaller contents first.
+    rank = {s: (counts[s], abs((D0/f).numerator().constant_coefficient()))
+            for s, f in forms.items()}
+    return result in counts and result == max(rank, key=rank.get)
 
 def check(line, matrices, *observed):
     try:
-        # Sage validates the recorded samples against their first tuple.
-        # Only Sagebrush must reproduce a deterministic choice.
+        # Sage validates the first recorded tuple. Only Sagebrush must
+        # make a deterministic choice, separately for each matrix.
         results = observed[0][1:]
         if deterministic:
             results = tuple(str(matrix(SR, [row]).denominator()) for row in matrices)
-        ok = results in [obs[1:] for obs in observed]
+        ok = True
         for j, row in enumerate(matrices):
             observations = [(obs[0], obs[j+1]) for obs in observed]
-            missing_x = j > 0 and line in (256, 303, 350, 397)
-            ok = ok and verify(row, results[j], observations, missing_x)
+            if not verify(row, results[j], observations):
+                ok = False
         print(line, "PASS" if ok else "FAIL " + repr(results))
     except Exception as err:
         print(line, "FAIL", type(err).__name__, str(err))
@@ -100,6 +105,10 @@ grid(255, 2*x^2, 2*(x*y+x),
     (2, '2*(x*y + x)*x', '2*(x*y + x)*x', '6*(x*y + x)*x'),
     (2, '2*x^2*(y + 1)', '2*(x*y + x)*x', '6*(x*y + x)*x'),
     (1, '4*(x*y + x)^2/(y + 1)', '2*(x*y + x)*x', '6*(x*y + x)*x'))
+# Black-box finding, Sage 10.10 runs 1-5. On lines 256, 303, 350
+# and 397 the pair and triple in run 2 lack a factor of x. For
+# example, the pair below gives (y+1)/x on multiplying the second
+# entry. Keep the raw observations, including the inconsistent ones.
 grid(256, 2*(x*y+x), 2*x^2,
     (2, '2*(x*y + x)*x', '2*(x*y + x)*x', '6*(x*y + x)*x'),
     (1, '2*x^2*(y + 1)', '2*(x*y + x)*x', '6*(x*y + x)*x'),
@@ -428,3 +437,15 @@ check(439, [[1/(2*x^2+2*x) + 1/(4*x*y+4*x)]],
 check(440, [[1/(2*x*y+2*x) + 1/(4*x*y+8*x)]],
     (3, '4*(x*y + 2*x)*(y + 1)'),
     (2, '4*(x*y + 2*x)^2*(y + 1)/(x*(y + 2))'))
+
+# Further black-box findings only, from five isolated Sage 10.10 runs.
+# For the single entry 1/(a*p) + 1/(b*q), all five prints differed
+# from Sagebrush on these seven neighbours, while still clearing the
+# entries up to rational content. Each row gives p, q, a, b, D.
+# x^2+x,   x^3+x^2, 2, 4, 4*(x^2 + x)*x
+# x^2+3*x, x^2+x,   2, 4, 4*(x^2 + 3*x)*(x + 1)
+# x^2+3*x, x^2+x,   3, 3, 3*(x^2 + 3*x)*(x + 1)
+# x^2+3*x, x^2+x,   1, 1, (x^2 + 3*x)*(x + 1)
+# x^2+x,   x^4+x^3, 2, 4, 4*(x^2 + x)*x^2
+# x^2+x,   x^4+x^3, 3, 3, 3*(x^2 + x)*x^2
+# x^2+x,   x^4+x^3, 1, 1, (x^2 + x)*x^2
