@@ -321,7 +321,8 @@ export class CocalcProjectStore {
     // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
     //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
-      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
+      // (nor does it say anything of the file or the sign-in: gone, or lapsed, it stays said, #18377)
+      if (dequeued) { if ((this.asking && this.state === this.asking) || this.state === "missing" || this.paused) this.emitState(); else this.restoreState(); }
       return Promise.resolve("saved");
     }
     this.keepDraft(doc);

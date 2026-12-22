@@ -2937,6 +2937,20 @@ for (const outside of [true, false]) {
   ok(t.p.text.includes("x = 2") && draft?.doc.cells[0].code === "x = 3" && !(await t.kv.get(t.drafts.recoveryKey)), "landing with a newer document queued: keep its draft, no recovery copy");
   t.store.close();
 }
+// #18377: a queued duplicate of what's saved, answered while the file is gone or the sign-in lapsed: that stays said, a
+// listener waiting for the queue to clear is still told
+for (const why of ["missing", "paused"]) {
+  const t = await openWithDrafts(memKv());
+  t.store.markEdited(); await t.store.save(docOf("x = 2"));
+  t.store.noteQueued(docOf("x = 2"));
+  if (why === "missing") { t.p.missing = true; await t.c.advance(CHECK_VISIBLE_MS); } else t.s.emit("authLapse");
+  const before = t.last().state, problem = t.last().problem, told = t.states.length;
+  const answer = await t.store.save(docOf("x = 2"));
+  ok(before === why && answer === "saved" && t.store.state === why && t.last().state === why && t.last().problem === problem && t.states.length > told && t.store.queuedDoc === null,
+    `#18377: a queued duplicate saved while ${why}: still ${why}, and said`);
+  if (why === "paused") { t.s.emit("reconnected"); await t.c.advance(MIN_GAP); ok(t.store.state === "clean", "#18377: ...signed in again: clean"); }
+  t.store.close();
+}
 // (an older queue notification, then an older save: inspect the actual draft before a landing can remove it)
 {
   const t = await openWithDrafts(memKv());
