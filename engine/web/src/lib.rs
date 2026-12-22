@@ -2256,6 +2256,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "content": c.to_string(), "factors": fs.iter().map(|(g, e)| json!([big(g), e])).collect::<Vec<_>>() }))
         }
         // ---- polynomials over a number field Q[y]/(T), T monic (poly/src/nf.rs) ----
+        "nf_polredabs" => {
+            let r = sagebrush_classgroup::api::polredabs(&bigs(v.get("f"))?)?;
+            Ok(json!({ "poly": big(&r.poly), "alpha": big(&r.alpha),
+                       "den": r.den.to_string(),
+                       "assumes": r.assumed.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>() }))
+        }
         "nf_factor" => {
             let k = nf_field(v)?;
             let f = kpoly(v.get("f"), k.degree())?;

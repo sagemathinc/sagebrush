@@ -16595,7 +16595,8 @@ def IsIsomorphic(A, B):
     - number fields: of two degrees, false; of degree 2 (QuadraticField,
       NumberField of a quadratic, CyclotomicField(3), (4), (6)), whether the
       discriminants' quotient is a rational square, Q(sqrt(d1)) = Q(sqrt(d2));
-      of a higher degree, refused;
+      of a higher degree, whether A's defining polynomial has a root in B
+      (each root checked exactly);
     - Sym(n) and DihedralGroup(n): groups of two orders, false; of one type
       and degree, true; DihedralGroup(3) and Sym(3), true; DihedralGroup(n!/2)
       and Sym(n), n >= 4, false (its rotation has order n!/2, more than any
@@ -16622,9 +16623,12 @@ def IsIsomorphic(A, B):
             return _iso_result(False)
         if A.degree() == 1:
             return _iso_result(True)  # (CyclotomicField(1) and (2): both the rationals)
-        if A.degree() != 2:
-            raise MagmaError("IsIsomorphic of number fields of degree more than 2 is not supported yet", "'IsIsomorphic'")
-        return _iso_result(_rational_square(_quadratic_disc(A) * _quadratic_disc(B)))
+        if A.degree() == 2:
+            return _iso_result(_rational_square(_quadratic_disc(A) * _quadratic_disc(B)))
+        # (higher degree: whether A's defining polynomial has a root in B, each root checked exactly; on plain
+        # copies of the two fields, so Magma's element types stay out of the polynomial ring)
+        plain = lambda K: _snf.NumberField_absolute(list(K._uf), "a", irreducible=True)
+        return _iso_result(plain(A).is_isomorphic(plain(B)))
     known = (int, _Fraction, _IntegerRing, _RationalField, _MFinField, _MNumberField) + groups
     if all(isinstance(x, known) and not isinstance(x, bool) for x in (A, B)):
         raise _bad_types("IsIsomorphic", (A, B))
