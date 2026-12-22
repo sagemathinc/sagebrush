@@ -213,6 +213,20 @@ try {
     const t0 = performance.now(), sp = errorLine(new Error("ENOENT: no such file, open '/srv/My Secret Project/a b'")), huge = errorLine(new Error("a/".repeat(100_000) + " " + "b".repeat(100_000)));
     ok(!/Secret|Project|srv/.test(sp) && /ENOENT/.test(sp) && huge.length < 400 && performance.now() - t0 < 500, "…nor a path with spaces; and a very long message costs nothing", [sp, huge.length]);
   }
+  {
+    const l = errorLine(new Error("volume vm-prod is over; host web-1 gone; get vols%2Fvm-prod%2Frepo%2Fx failed"));
+    ok(/is over/.test(l) && /failed/.test(l) && !/prod|web-1/.test(l), "a log line leaves out a short volume or host name, and an encoded key", l);
+  }
+  {
+    // reads reach the ledger by themselves, in a runner with no waitUntil too (Bun)
+    const { FileLedgers } = await import("../ledger-disk.ts"), ledgers = new FileLedgers(null, () => clock), handed = [];
+    const e = { ...env, ledger: (b, v) => { const L = ledgers.for(b, v); return new Proxy(L, { get: (o, k) => (k === "count" ? async (d) => { handed.push(d); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) }); } };
+    const at = clock;
+    for (let i = 0; i < 3; i++) { await s3(e, rw, "GET", `${V}/repo/config`); clock += 6000; }
+    await new Promise((f) => setTimeout(f, 0));
+    ok(handed.length >= 1 && Object.values(handed[0])[0].B >= 1, "reads are handed to the ledger every few seconds with no waitUntil", handed);
+    clock = at;
+  }
   // ---------- reads: Range, list ----------
   await s3(env, rw, "PUT", `${V}/repo/data/dd/r`, { body: "0123456789" });
   r = await s3(env, rw, "GET", `${V}/repo/data/dd/r`, { headers: { range: "bytes=2-5" } });

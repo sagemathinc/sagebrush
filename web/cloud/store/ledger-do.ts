@@ -149,6 +149,11 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
 
   async alarm(): Promise<void> {
     const now = Date.now(), jobs = ["settleAt", "copyAt"] as const;
+    // (an alarm set by a version that kept no due times was for settling)
+    if ((await this.storage.get<number>("settleAt")) === undefined) {
+      const s = await this.core.state();
+      if (s.open + s.checking > 0) await this.storage.put("settleAt", now);
+    }
     for (const job of jobs) {
       if (((await this.storage.get<number>(job)) ?? Infinity) > now) continue;
       // (due again soon, before it runs, so one that fails or is cut off isn't forgotten; cleared when nothing is left)

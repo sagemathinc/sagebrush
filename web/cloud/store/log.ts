@@ -8,7 +8,8 @@ export function errorLine(e: unknown): string {
     .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "<name>")
     .replace(/\bSB(?:T\d|Owner|Admin)\S*(?:\s+[A-Za-z0-9_:.-]{20,})?/g, "<token>")
     .replace(/(?:[a-z]+:\/\/|[A-Za-z]:\\)?\S*[/\\]\S*/g, "<path>")
-    .replace(/\bbucket \S+/g, "bucket <name>")
+    .replace(/\S*%(?:2f|5c)\S*/gi, "<path>")
+    .replace(/\b(bucket|volume|host) \S+/g, "$1 <name>")
     .replace(/[A-Za-z0-9_-]{20,}/g, "<id>")
     .replace(/[\x00-\x1f\x7f]+/g, " ")
     .slice(0, 200);

@@ -13,7 +13,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `ledger-do.ts` | the ledger as a Durable Object (`VolumeLedger`), with an alarm that reconciles |
 | `ledger-disk.ts` | the ledger under Bun: one SQLite database in the data directory |
 | `usage.ts` | the day records' shape, the reads counted in memory, and rate limits |
-| `log.ts` | what a log line may say about an error: no path, key, volume, bucket or token |
+| `log.ts` | what a log line may say about an error: paths, keys, tokens, long ids and quoted, bucket or volume names are taken out by pattern |
 | `backend*.ts` | the object store: R2 (`backend-r2.ts`) or a directory (`backend-disk.ts`) |
 | `worker.ts`, `worker-config.ts` | the Cloudflare Worker entry (R2, the ledger's Durable Objects), and its configuration check |
 | `serve.ts` | the Bun entry (a directory on disk): self-hosting and development |
@@ -36,6 +36,8 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 - **Disk upgrades** keep the existing names on case-sensitive filesystems. On a case-insensitive filesystem the first startup escapes uppercase letters in existing object paths. Back up the directory before upgrading. A conflicting destination or a segment too long after escaping stops startup without replacing that object.
 - **Usage by day** is kept by the ledger, which counts a write or a delete in the same step that changes the stored total. `GET /v1/usage` answers from it. A copy goes to `_sb/usage/<bucket>/<volume>/` at most once a minute; it holds the ledger's whole numbers, so it can be late but not wrong.
   - Reads, heads and lists are counted in memory and handed to the ledger every few seconds. If the process or Worker isolate stops first, those requests are missing from the counts. Bytes never are.
+  - Where a look has to settle which of two crossing requests came last, it corrects bytes only: each request was counted once.
+  - A day tells 64 roles apart; the rest are added up as `other`.
   - A day record written before the ledger kept usage is added to that day once. `total.json` is the ledger's total, so run the inventory for a volume older than its ledger.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
 - **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.

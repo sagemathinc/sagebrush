@@ -28,10 +28,18 @@ function addCounts(a: DayCounts, b: DayCounts) {
   a.bytesAdded += b.bytesAdded; a.bytesRemoved += b.bytesRemoved; a.A += b.A; a.B += b.B;
 }
 
-/** Add `b` to the day record `a`, its roles too. */
+/** The most roles a day tells apart: a token's role is free text, and a day is one stored value. */
+export const DAY_ROLES = 64;
+
+/** Add `b` to the day record `a`, its roles too (past DAY_ROLES, and a name an object can't hold, as "other"). */
 export function addDay(a: DayRecord, b: DayRecord) {
   addCounts(a, b);
-  for (const [role, c] of Object.entries(b.roles ?? {})) addCounts((a.roles[role] ??= zero()), c);
+  for (const [name, c] of Object.entries(b.roles ?? {})) {
+    const known = name !== "__proto__" && (Object.hasOwn(a.roles, name) || Object.keys(a.roles).length < DAY_ROLES);
+    const role = known ? name : "other";
+    if (!Object.hasOwn(a.roles, role)) a.roles[role] = zero();
+    addCounts(a.roles[role], c);
+  }
 }
 
 /** One request's counts, as a day record. */

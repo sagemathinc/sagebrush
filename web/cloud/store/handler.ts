@@ -198,7 +198,9 @@ export async function handle(req: Request, env: Env, ctx: Ctx = {}): Promise<Res
   // (the reads counted here are handed to their volumes' ledgers every 5 s while there are any)
   if (st.reads.hasPending() && now() - st.lastFlush > 5000) {
     st.lastFlush = now();
-    ctx.waitUntil?.(st.reads.flush());
+    // (sent off whether or not the runner has a waitUntil: Bun's has none)
+    const sent = st.reads.flush();
+    ctx.waitUntil?.(sent);
   }
   // (every response carries the server's clock: prune measures ages on it. Set in place: a re-wrapped body would lose
   //  its length)
