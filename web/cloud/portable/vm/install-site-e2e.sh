@@ -37,7 +37,7 @@ refuses "one name for both" "two different names" --download "$OLD" --site sage.
 refuses "an option it doesn't have" "not understood" --download "$OLD" --bogus
 refuses "a certificate without its key" "go together" --download "$OLD" "${A[@]}" --cert /etc/hostname
 refuses "a folder that's no host release" "isn't an agent host release" --download "$OLD" "${A[@]}" --agent-host /etc
-mkdir "$W/h"; touch "$W/h/install.sh" "$W/h/manifest.json" "$W/h/manifest.sig"
+mkdir "$W/h"; touch "$W/h/install.sh" "$W/h/manifest.json" "$W/h/manifest.sig" "$W/h/sagebrush-host-linux-x64.sha256"
 refuses "a host release without its executables" "no sagebrush-host-\* executable" --download "$OLD" "${A[@]}" --agent-host "$W/h"
 refuses "not a download" "isn't sagebrush-server-nN" --download /etc/passwd "${A[@]}"
 mkdir "$W/d"; cp "$OLD" "$OLD.sha256" "$W/d/"; echo x >> "$W/d/$(basename "$OLD")"
@@ -80,12 +80,28 @@ sudo tee -a /etc/caddy/Caddyfile > /dev/null <<< $'\nother.test {\n\ttls interna
 state() { sudo sh -c "sha256sum $UNIT /etc/caddy/*; readlink $S/current; ls $S/releases; sha256sum $D/config.json"; }
 as_was() { [ "$1" = "$(state)" ] && answers sage.test / 200 && [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ]; }
 keeps() { local why=$1 re=$2 was; shift 2; was=$(state); ! run "$@" && grep -qE "$re" "$W/out" && as_was "$was"; ok $? "the site goes on as it was: $why"; }
+# (a Caddyfile and a service file that only root and Caddy may read: another user looks for a copy of what's in them,
+# through the upgrades that fail and the one that works)
+printf '\nthird.test {\n\ttls internal\n\trespond "SECRET-1234"\n}\n' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; sudo chgrp caddy /etc/caddy/Caddyfile; sudo chmod 0640 /etc/caddy/Caddyfile; sudo chmod 0600 $UNIT
+sudo -u nobody bash -c 'n=0; while [ ! -e "$1" ]; do n=$((n+1)); grep -ls SECRET-1234 /etc/caddy/* /etc/caddy/.s* /opt/.sagebrush-install.*/{adapted,caddy.log,own/adapted,keep/Caddyfile}; done; echo "looked $n times"' - "$W.end" > "$W/seen" 2>&1 &
 o=$(changed "$OLD" "$W/other" 'echo changed >> RUNBOOK.md')
 keeps "other contents under a number it has" "other files under the same number" --download "$o"; rm -r "$W/other"
 b=$(changed "$NEW" "$W/broken" 'echo changed >> RUNBOOK.md')
 keeps "a release its own check refuses" "check found a problem" --download "$b"; rm -r "$W/broken"
 b=$(changed "$NEW" "$W/dead" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != serve ] || exit 1\n[ \$1 != check ] || exit 0\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
 was=$(state); ! run --download "$b" && grep -q "runs $(name "$OLD") again" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")"; [ $r = 0 ] && as_was "$was"; ok $? "the site goes on as it was: a release that doesn't start"; rm -r "$W/dead"
+cat > "$W/stub" <<'U'
+#!/bin/bash
+# a release that changes the database, and then doesn't start
+case $1 in
+  check) exit 0 ;;
+  serve) python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("INSERT OR IGNORE INTO portable_migrations VALUES (\"share/9999-newer.sql\", 0)"); c.commit()'; exit 1 ;;
+  *) exec "${0%/*}/real" "$@" ;;
+esac
+U
+b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
+grep -q "own check" "$W/out"; r=$?; ! run --download "$b" && [ $r != 0 ] && grep -q "runs $(name "$OLD") again" "$W/out" && grep -q "own check finds a problem" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && answers sage.test / 200; ok $? "…one that changed the database first: the release before runs, and the person is told to restore the backup (not said before)"
+sudo rm -r "$S/releases/$(name "$NEW")" "$W/dead"; sudo -u sagebrush python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("DELETE FROM portable_migrations WHERE name LIKE \"%9999%\""); c.commit()'
 keeps "a certificate that's none" "isn't a certificate" --download "$NEW" --cert "$W/empty" --key "$W/empty"
 sudo cp /etc/hosts "$W/hosts"; sudo sed -i 's/ files.test//' /etc/hosts; sleep 5   # (systemd-resolved reads it again after a moment)
 keeps "the files' name gone from DNS" "files.test isn't in DNS" --download "$NEW"; sudo cp "$W/hosts" /etc/hosts; sleep 5
@@ -99,15 +115,16 @@ for _ in 1 2 3 4 5 6 7; do sudo systemctl restart sagebrush; done 2> /dev/null
 
 B=$(sudo sha256sum $D/config.json)
 run --download "$NEW" && grep -q "the newer script" "$W/out"; ok $? "a newer download, by its own script (the config on one line, the service restarted too often just before)"
-answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "…the site runs it, and keeps the release before for open tabs"
+answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && sudo grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "…the site runs it, and keeps the release before for open tabs"
+touch "$W.end"; wait $!; rm "$W.end"; [ "$(grep -vc '^looked' "$W/seen")" = 0 ] && [ "$(sed -n 's/^looked \([0-9]*\) times/\1/p' "$W/seen")" -gt 50 ] && [ "$(sudo stat -c %a /etc/caddy/Caddyfile $UNIT | tr '\n' ' ')" = "640 600 " ]; ok $? "…what a private Caddyfile holds was never in reach of another user, during these upgrades or after, and it and the service file stay private"
 [ "$B" = "$(sudo sha256sum $D/config.json)" ] && sudo grep -q "tls internal" /etc/caddy/sagebrush.caddy; ok $? "…its settings and certificate as they were"
-[ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ] && [ "$(grep -c "^import .*sagebrush.caddy" /etc/caddy/Caddyfile)" = 1 ]; ok $? "…another site of this Caddy still answers"
-run --download "$NEW" && grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "the newer one again: the release before is still kept"
+[ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ] && [ "$(sudo grep -c "^import .*sagebrush.caddy" /etc/caddy/Caddyfile)" = 1 ]; ok $? "…another site of this Caddy still answers"
+run --download "$NEW" && sudo grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "the newer one again: the release before is still kept"
 
 # as RUNBOOK.md, section 6 has it: both names in the Caddyfile itself
 sudo cp -a /etc/caddy "$W/caddy"; sudo sed -i '/^import .*sagebrush.caddy/d' /etc/caddy/Caddyfile; sudo rm /etc/caddy/sagebrush.caddy
 printf '\nsage.test {\n\ttls internal\n\treverse_proxy 127.0.0.1:8787\n}\n\nfiles.test {\n\ttls internal\n\treverse_proxy 127.0.0.1:8788\n}\n' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; sudo systemctl reload caddy
-C=$(sha256sum /etc/caddy/Caddyfile); run --download "$NEW" && [ "$C" = "$(sha256sum /etc/caddy/Caddyfile)" ] && [ ! -e /etc/caddy/sagebrush.caddy ] && answers sage.test / 200; ok $? "a site set up by hand: upgraded, its Caddyfile left as it is"
+C=$(sudo sha256sum /etc/caddy/Caddyfile); run --download "$NEW" && [ "$C" = "$(sudo sha256sum /etc/caddy/Caddyfile)" ] && [ ! -e /etc/caddy/sagebrush.caddy ] && answers sage.test / 200; ok $? "a site set up by hand: upgraded, its Caddyfile left as it is"
 keeps "a certificate for a site whose Caddyfile is its owner's" "your own /etc/caddy/Caddyfile" --download "$NEW" --cert "$W/own.crt" --key "$W/own.key"
 sudo cp -a "$W/caddy/." /etc/caddy/; sudo systemctl reload caddy
 

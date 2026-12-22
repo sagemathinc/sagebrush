@@ -89,7 +89,7 @@ in_dns() { local h; for h in "$SITE" "$FILES"; do getent hosts "$h" > /dev/null 
 if [ -n "$CERT$KEY" ]; then [ -n "$CERT" ] && [ -n "$KEY" ] && [ -f "$CERT" ] && [ -f "$KEY" ] && [ -z "$TLS" ] || refuse "--cert FILE and --key FILE go together, without --local-ca"; fi
 if [ -n "$HOSTDIR" ]; then
   for f in install.sh manifest.json manifest.sig; do [ -f "$HOSTDIR/$f" ] || refuse "$HOSTDIR has no $f: it isn't an agent host release"; done
-  compgen -G "$HOSTDIR/sagebrush-host-*" > /dev/null || refuse "$HOSTDIR has no sagebrush-host-* executable: it isn't an agent host release"
+  compgen -G "$HOSTDIR/sagebrush-host-*" | grep -qv "\.[a-z0-9]*$" || refuse "$HOSTDIR has no sagebrush-host-* executable: it isn't an agent host release"
 fi
 case $DOWNLOAD in
   https://*) ;;
@@ -169,7 +169,8 @@ try "$BIN" init --data "$T/scratch" --admin-email "${EMAIL:-admin@example.org}" 
 try relay "$BIN" relay --data "$T/scratch" || { said; refuse "the server doesn't accept --relay-for $RELAY (above)"; }
 [ -z "$SIGNUP" ] || try "$BIN" signup --data "$T/scratch" on || refuse "--signup isn't in this release yet: leave it out, and make the accounts as the admin"
 rm -rf "$T/scratch" "$T/scratch.backup-key" "$T/try.log"
-install -d -o root -g caddy -m 0750 "$T/keep"; install -d -o caddy -g caddy -m 0700 "$T/caddy"
+# (what may hold secrets of the owner's, a Caddyfile's say: in own, only root's; in keep, Caddy's too)
+install -d -m 0700 "$T/own"; install -d -o root -g caddy -m 0750 "$T/keep"; install -d -o caddy -g caddy -m 0700 "$T/caddy"
 if [ -n "$CERT" ]; then
   install -o root -g caddy -m 0640 "$CERT" "$T/keep/crt"; install -o root -g caddy -m 0640 "$KEY" "$T/keep/key"
   pub=$(openssl x509 -in "$T/keep/crt" -noout -pubkey 2> /dev/null) || refuse "$CERT isn't a certificate (PEM)"
@@ -185,9 +186,9 @@ if [ -n "$HOSTDIR" ]; then
 fi
 
 # (Caddy: as its own user, on a copy beside its Caddyfile, so what that imports is found)
-TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); chmod 0644 "$TRY"
+TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); chgrp caddy "$TRY"; chmod 0640 "$TRY"
 grep -vxF "import $OURS" "$CADDY" > "$TRY" || true
-as_caddy adapt --config "$TRY" --adapter caddyfile > "$T/adapted" 2> "$T/caddy.log" || { tail -5 "$T/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY as it is (above)"; }
+as_caddy adapt --config "$TRY" --adapter caddyfile > "$T/own/adapted" 2> "$T/own/caddy.log" || { tail -5 "$T/own/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY as it is (above)"; }
 THEIRS=$(python3 -I -c '
 import json, sys
 found = set()
@@ -198,7 +199,7 @@ def walk(x):
     elif isinstance(x, list):
         for v in x: walk(v)
 walk(json.load(open(sys.argv[1])))
-print(len(found & set(sys.argv[2:])))' "$T/adapted" "$SITE" "$FILES")
+print(len(found & set(sys.argv[2:])))' "$T/own/adapted" "$SITE" "$FILES")
 HAND=
 if [ "$THEIRS" != 0 ]; then
   # (a site set up by hand has both names in the Caddyfile itself: that goes on working as it is)
@@ -218,7 +219,7 @@ else
   }
   if [ -n "$CERT" ]; then write "$T/keep/crt $T/keep/key"; else write "$TLS"; fi > "$T/keep/try.caddy"
   printf '\nimport %s\n' "$T/keep/try.caddy" >> "$TRY"
-  as_caddy validate --config "$TRY" --adapter caddyfile > "$T/caddy.log" 2>&1 || { tail -5 "$T/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY with this site added (above)"; }
+  as_caddy validate --config "$TRY" --adapter caddyfile > "$T/own/caddy.log" 2>&1 || { tail -5 "$T/own/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY with this site added (above)"; }
 fi
 rm -f "$TRY"; TRY=
 
@@ -255,16 +256,19 @@ restart() { # the server, answering within a minute
 }
 undo_server() {
   echo "Putting the release before back." >&2
-  cp -a "$T/keep/unit" "$UNIT"; ln -sfn "$OLD" "$S/current"
-  if restart; then echo "The site runs $(basename "$OLD") again." >&2
+  cp -a "$T/own/unit" "$UNIT"; ln -sfn "$OLD" "$S/current"
+  if restart; then
+    echo "The site runs $(basename "$OLD") again." >&2
+    # (a release starts on a database newer than itself, and only its check says so)
+    as "$OLD/bin/sagebrush-server" check --data "$D/site" > "$T/own/check.log" 2>&1 || { grep FAIL "$T/own/check.log" >&2; echo "But its own check finds a problem (above). If it's the database, which the new release may have changed, restore your backup: RUNBOOK.md, section 12." >&2; }
   else echo "It doesn't start either (journalctl -u sagebrush says why). If it's the database, which the new release may have changed, restore your backup: RUNBOOK.md, section 12." >&2; fi
 }
 if [ -z "$NEW" ]; then
   PREV=$(sed -n 's/^ExecStart=.*\( --previous [^ ]*\).*/\1/p' "$UNIT"); [ "$OLD" = "$R" ] || PREV=" --previous $OLD"
-  cp -a "$UNIT" "$T/keep/unit"
-  sed -E "/^ExecStart=/{s| --previous [^ ]*||g;s|\$|$PREV|}" "$UNIT" > "$T/unit"
+  cp -a "$UNIT" "$T/own/unit"
+  sed -E "/^ExecStart=/{s| --previous [^ ]*||g;s|\$|$PREV|}" "$UNIT" > "$T/own/unit.new"
   UNDO_SERVER=1
-else cat > "$T/unit" <<U
+else cat > "$T/own/unit.new" <<U
 [Unit]
 Description=Sagebrush (self-hosted)
 After=network-online.target
@@ -286,7 +290,7 @@ ReadWritePaths=$D
 WantedBy=multi-user.target
 U
 fi
-install -m 0644 "$T/unit" "$UNIT"; ln -sfn "$R" "$S/current"
+install -m "$(stat -c %a "$UNIT" 2> /dev/null || echo 644)" "$T/own/unit.new" "$UNIT"; ln -sfn "$R" "$S/current"
 restart || { journalctl -u sagebrush -n 15 --no-pager -o cat | cut -c1-300 >&2; die "the server doesn't start (above)"; }
 systemctl enable -q sagebrush
 echo "It runs."
