@@ -66,6 +66,16 @@ shown to you once.
 
 ## Let people sign up
 
+**This needs an image newer than `n368`.** Releases up to `n368` don't have the `signup` command, and that includes
+`n34`, the one this page uses. To check an image, run this with its tag: the usage line it prints lists `signup` if the
+image has it.
+
+```sh
+docker run --rm sagemathinc/sagebrush-cloud:latest help
+```
+
+To move your site to a newer image, see "Upgrading" below.
+
 By default nobody can sign up on their own. To let them, turn sign-up on and restart:
 
 ```sh

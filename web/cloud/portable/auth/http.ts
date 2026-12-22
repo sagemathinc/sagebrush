@@ -17,7 +17,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { canonEmail } from "./email.ts";
-import { makeOtp, makeVerifier, normalizeOtp, passwordProblem, verify } from "./password.ts";
+import { makeOtp, makeVerifier, normalizeOtp, PASSWORD_MAX_BYTES, passwordProblem, verify } from "./password.ts";
 import { admitSignup, blocked, fail, succeeded, type Gate } from "./limits.ts";
 import { readBounded } from "./body.ts";
 import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
@@ -41,8 +41,10 @@ export interface AuthDeps {
   next(req: Request): Promise<Response>;
 }
 
-const BODY_MAX = 4096;
-/** A kept return's form-encoded size at most: a sign-in's email and password take the rest of BODY_MAX */
+/** A form's size at most: three passwords (the current one, the new one, the new one again) with every byte
+ * percent-encoded, and 5,120 bytes for the rest (a return, an email, a name) */
+const BODY_MAX = 5120 + 3 * 3 * PASSWORD_MAX_BYTES;
+/** A kept return's form-encoded size at most: the other fields take the rest of BODY_MAX */
 export const RETURN_MAX = 1024;
 // (a sign-in page's two ways on, its own button and the link to the other page, are both full width: the link is a
 // button's size and shape, so a person with no account sees where to go)
@@ -96,7 +98,7 @@ export function safeReturn(v: string | null | undefined): string | null {
   const out = u.pathname + u.search + u.hash;
   if (!out.startsWith("/") || out.startsWith("//") || out.includes("\\") || /%2f|%5c/i.test(u.pathname) || u.pathname.startsWith("/auth/")) return null;
   if (new URL(out, "http://site.invalid").origin !== "http://site.invalid") return null;
-  // (form-encoded, at most RETURN_MAX bytes: with an email and a password it still fits a sign-in form's BODY_MAX)
+  // (form-encoded, at most RETURN_MAX bytes: with every other field at its longest it still fits a form's BODY_MAX)
   if (encodeURIComponent(out).length > RETURN_MAX) return null;
   return out;
 }

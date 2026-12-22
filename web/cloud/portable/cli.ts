@@ -182,7 +182,8 @@ export function sampleRecord<R>(probe: () => "free" | "held" | "absent", read: (
   }
 }
 
-/** config.json, written whole: a 0600 temp file, fsynced, renamed, the directory fsynced */
+/** config.json, written whole: a 0600 temp file, fsynced, renamed, the directory fsynced.  Its writer holds init's lock
+ * from before it read the config it changes, so that no other command's change is lost. */
 function writeConfig(dir: string, c: SiteConfig) {
   const p = paths(dir);
   const tmp = p.config + ".tmp";
@@ -235,11 +236,13 @@ async function openDb(dir: string): Promise<Database> {
 const keyNote = (file: string) => `\nBackup key: ${file}. It decrypts this site's backups: keep a copy somewhere other than this machine and the backup bucket.`;
 
 async function init(argv: string[]) {
+  // (before anything is written: the directory, the lock, the backup key)
+  if (argv.includes("--signup") && arg(argv, "auth") === "workos") die("--signup is for the built-in sign-in (with WorkOS, accounts are made there)");
   const dir = dataDir(arg(argv, "data"));
   const email = canonEmail(arg(argv, "admin-email") ?? "");
   if (!email) die("--admin-email must be an email address this site accepts (plain ASCII)");
   const lockDb = takeLock(paths(dir).initLock);
-  if (!lockDb) die("another init is running for this directory");
+  if (!lockDb) die("another init, or a command that changes or backs up the config, is running for this directory");
   // (an existing config is kept: a crash after it was written resumes here with the same secrets; it is checked like a
   // new one before the admin is made)
   let c: SiteConfig;
@@ -255,7 +258,6 @@ async function init(argv: string[]) {
     const listen = arg(argv, "listen") ?? "127.0.0.1:8787";
     const proxy = arg(argv, "trusted-proxy") ?? (listen.startsWith("127.0.0.1:") ? "127.0.0.1" : null);
     if (proxy !== null && !isIP(proxy)) die("--trusted-proxy is one IP address (the reverse proxy's, as this server sees it)");
-    if (argv.includes("--signup") && auth !== "builtin") die("--signup is for the built-in sign-in (with WorkOS, accounts are made there)");
     c = {
       ...(argv.includes("--signup") ? { signup: true } : {}),
       v: 1, auth, public_url: arg(argv, "public-url") ?? "http://site.localhost:8787", listen, trusted_proxy: proxy,
@@ -447,12 +449,13 @@ function installed(): { assets?: { n: number; cloud: string; core: string; engin
   }
 }
 
-/** The backup's locks: the server stopped (its lock free) and no init running; held until the process ends */
+/** The backup's locks: the server stopped (its lock free) and nothing changing the config (init's lock); held until the
+ * process ends */
 function coldLocks(dir: string): Database[] {
   const server = takeLock(paths(dir).serverLock);
   if (!server) die("the server is running for this directory: stop it first (a backup is a cold copy)");
   const initL = takeLock(paths(dir).initLock);
-  if (!initL) die("an init is running for this directory");
+  if (!initL) die("an init, or another command that changes or backs up the config, is running for this directory");
   return [server!, initL!];
 }
 
@@ -542,8 +545,8 @@ async function backupKey(argv: string[]) {
   const file = resolve(out!);
   if (file === dir || file.startsWith(dir + "/")) die("the backup key goes outside the data directory");
   if (existsSync(file)) die(`${file} exists: choose a new file (a key file is never replaced)`);
-  const c = readConfig(dir);
   const locks = coldLocks(dir);
+  const c = readConfig(dir);
   const k = await newKey();
   writeKeyFile(file, k);
   writeConfig(dir, { ...c, backup_recipient: k.recipient, backup_mac_key: macKeyText(k.mac) });
@@ -666,12 +669,16 @@ function version() {
 
 /** Sign-up on or off, in the config; a running server reads it at its next start */
 async function signup(argv: string[]) {
-  const dir = resolve(arg(argv, "data") ?? die("--data DIR"));
+  const dir = dataDir(arg(argv, "data"));
   const want = argv.find((a, i) => (a === "on" || a === "off") && argv[i - 1] !== "--data");
   if (!want) die("signup --data DIR on|off");
+  // (init's lock only: the server may be running)
+  const lockDb = takeLock(paths(dir).initLock);
+  if (!lockDb) die("an init, a backup or a backup-key is running for this directory: nothing was changed, try again when it's done");
   const c = readConfig(dir);
   if (c.auth !== "builtin") die("sign-up is for the built-in sign-in: this site's accounts are made in WorkOS");
   writeConfig(dir, { ...c, signup: want === "on" });
+  lockDb!.close();
   console.log(`Sign-up is ${want}${want === "on" ? `: whoever can reach ${c.public_url} can make an account there, with any address they type (nothing is mailed to check it)` : ": only an admin makes accounts"}. It takes effect when the server next starts.`);
 }
 

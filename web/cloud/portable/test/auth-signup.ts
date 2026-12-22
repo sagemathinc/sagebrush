@@ -67,6 +67,16 @@ r = await on("POST", "/auth/signup", { ...ada, email: "admin2@example.org", role
 ok(byEmail(db, "admin2@example.org")?.role === "user", "never an admin, whatever the form carries");
 r = await on("POST", "/auth/signup", { ...ada, email: "away@example.org", return: "https://evil.example/" });
 ok(r.headers.get("location") === "/", "never sent to another site");
+{
+  // (every field at its limit, almost every byte percent-encoded: the form is still read)
+  const long = "\u6f22".repeat(341) + "a", long2 = "\u5b57".repeat(341) + "b", email = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}`;
+  const f = { name: "\u6f22".repeat(100), email, password: long, confirm: long, return: "/" + "%25".repeat(200) };
+  r = await on("POST", "/auth/signup", f);
+  const s = session(r);
+  ok(Buffer.byteLength(long) === 1024 && email.length === 254 && r.status === 303 && s && r.headers.get("location") === f.return, `a password of 1,024 bytes that aren't ASCII, with every other field at its limit: made (${r.status})`);
+  r = await on("POST", "/auth/password", { current: long, password: long2, confirm: long2 }, s);
+  ok(s && r.status === 303 && session(await on("POST", "/auth/login", { email, password: long2 })), `...and changed for another as long, which signs in (${r.status})`);
+}
 
 // ---- an address that has an account: refused, the account as it was
 insertAccount(db, { email: "invited@example.org", role: "user", actor: "test", v: null });
