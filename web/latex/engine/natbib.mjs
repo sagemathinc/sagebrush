@@ -19,7 +19,7 @@ const spaced = (s) => (s + " ").replace(/\s+$/, " ");
 const NAMED = new Set(["citealt", "citealp"]);
 // (\Citet and the rest: the author's first letter a capital, "De la Cruz et al. (2001)", only in author-year citations, as
 //  pdflatex sets them)
-const capital = (on, h) => (on ? h.replace(/^((?:<[^>]*>|\s)*)(\p{Ll})/u, (_, a, c) => a + c.toUpperCase()) : h);
+const capital = (on, h) => (on ? h.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : h);
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"];
 
@@ -187,8 +187,8 @@ class Natbib {
     // (\defcitealias's texts, "(alias?)" for a key without one: \citetalias's one as \citeauthor's, \citepalias's as
     //  \citep's, raised under super)
     if (r.as) {
-      const { sup, ay, sep, supSep } = this.nat, E = (s) => (plain ? s : esc(s)), keys = r.key.split(",").map((k) => k.trim());
-      const ts = keys.map((k, n) => { const b = this.bib.get(k), h = r.as[n] === null ? "(alias?)" : this.labelHtml(r.as[n], plain); return !b ? this.citeMiss(k, plain) : plain ? h : '<a href="#' + b.id + '">' + h.replace(/<a\b[^>]*>|<\/a>/g, "") + "</a>"; }).join(E(sup ? supSep : sep));
+      const { sup, ay, sep, supSep } = this.nat, E = (s) => (plain ? s : esc(s)), as = new Map(r.key.split(",").map((k, n) => [k.trim(), r.as[n]]));
+      const ts = this.natFound(r).map(({ k, b }) => { const a = as.get(k) ?? null, h = a === null ? "(alias?)" : this.labelHtml(a, plain); return !b ? this.citeMiss(k, plain) : plain ? h : '<a href="#' + b.id + '">' + h.replace(/<a\b[^>]*>|<\/a>/g, "") + "</a>"; }).join(E(sup ? supSep : sep));
       if (r.cmd === "citetalias") return ts + (ay ? this.postNote(r, plain) : "");
       const [bo, bc] = [...(sup ? this.nat.supBr : this.nat.br)].map(E), t = (bo ?? "") + (sup ? "" : this.preNote(r, plain)) + ts + (sup ? "" : this.postNote(r, plain)) + (bc ?? "");
       return sup ? this.preNote(r, plain) + this.raised(t, plain) + (r.opt ? " " + this.noteHtml(r.opt, plain) : "") : t;

@@ -2177,7 +2177,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const L = "de la Cruz, Abe, and Li", D = "de la Cruz et al.", U = "De la Cruz, Abe, and Li", C = "De la Cruz et al.";
     for (const [opts, want] of [
       ["numbers", ["2, 1", "3, 1, 2", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[Paper I, (alias?)]", "Smith [3], " + D + " [1, p. 5]", "élan", "[?]"]],
-      ["numbers,sort&compress", ["1, 2", "1–3", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[Paper I, (alias?)]", D + " [1], Smith [3, p. 5]", "élan", "[?]"]],
+      ["numbers,sort&compress", ["1, 2", "1–3", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[(alias?), Paper I]", D + " [1], Smith [3, p. 5]", "élan", "[?]"]],
       ["authoryear", ["2; 1", "3; 1; 2", C + " (2001)", U + " (2001)", "(" + C + ", 2001; Smith, 2003)", "(see " + U + ", 2001; Smith, 2003, p. 5)", U + " 2001, p. 2", C + ", 2001", C, L + "; Smith", "(see Smith, 2003, or better " + D + ", 2001)", "(alias?)", "Paper I, p. 5", "(see Paper I, p. 5)", "(Paper I; (alias?))", "Smith (2003); " + D + " (2001, p. 5)", "Élan", "(?)"]],
       ["super", ["2;1", "3;1;2", D + "^{1}", L + "^{1}", "^{1;3}", "see ^{1;3} p. 5", L + "^{1}, p. 2", "^{1}", D, L + "; Smith", "see ^{3}, or better ^{1}", "(alias?)", "Paper I", "see ^{Paper I} p. 5", "^{Paper I;(alias?)}", "Smith^{3}; " + D + "^{1}, p. 5", "élan", "^{?}"]],
       ["super,square", { 10: "[see ^{3}, or better ^{1}]", 14: "^{[Paper I;(alias?)]}" }],
@@ -2187,6 +2187,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       for (const [i, w] of Object.entries(want)) check("natbib-more-" + opts + "-" + i, got[i] === w, [LINES[i], got[i], w]);
     }
     const N = (b) => new Engine().update("\\documentclass{article}\n" + b, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    check("natbib-more-capital-not-in-markup", N("\\usepackage{natbib}\n\\begin{document}\nA \\Citet{b}, \\Citet{c}.\n\\begin{thebibliography}{9}\n\\bibitem[{\\em van} Li(2005)]{b} B.\n\\bibitem[{van der Berg}(2006)]{c} C.\n\\end{thebibliography}\n\\end{document}\n").startsWith("A van Li (2005), Van der Berg (2006)."), null);
     check("natbib-more-own-citenum", N("\\newcommand{\\citenum}[1]{own #1}\n\\begin{document}\nA \\citenum{k}.\n\\end{document}\n") === "A own k.", null);
     check("natbib-more-cited", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]).keys.join() === "a,b,c", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]));
   }
