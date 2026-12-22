@@ -11843,8 +11843,7 @@ def structfun_(nargout, f, s, *args):
     if type(s) is not Struct or _numel(s) != 1:
         raise _err("structfun: S must be a scalar structure.")
     vals = [s.a[0][n] for n in s.fields]
-    r = _apply_each(nargout, fh, [], uniform, handler, lambda k: [vals[k]], (len(vals), 1),
-                    "MATLAB:structfun:NotAScalarOutput")
+    r = _apply_each(nargout, fh, [], uniform, handler, lambda k: [vals[k]], (len(vals), 1), "")
     if not uniform and r is not NOVAL:
         # (each output a structure with S's fields)
         outs = [r] if nargout <= 1 else r
