@@ -82,9 +82,12 @@ def _constrain(a, name, rules, scalar):
             raise ValueError((one if scalar else many).format(name))
 
 
+_PLAIN_NUMBERS = frozenset((float, int, _np.float64, _np.float32, _np.int64, _np.int32))
+
+
 def _parameters(params):
     """params, (value, name, constraint) each, checked: (True, floats), or (False, arrays) where one has dimensions."""
-    if all((type(x) is float or type(x) is int) and (rules is None or rules is _NONNEG and x > 0) for x, _, rules in params):
+    if all(type(x) in _PLAIN_NUMBERS and (rules is None or rules is _NONNEG and x > 0) for x, _, rules in params):
         return True, [float(x) for x, _, _ in params]
     arrays = [_doubles(x) for x, _, _ in params]
     scalar = not any(a.ndim for a in arrays)
@@ -206,6 +209,13 @@ def _narrow_bounds(low, high, dt, endpoint):
 
 
 def _integers(g, low, high, size, dtype, lemire, endpoint):
+    if (dtype is int or dtype is _np.int64) and type(low) is int and (high is None or type(high) is int) \
+            and (size is None or type(size) is int and size > 0):
+        # (the common Python int bounds and size, drawn at once)
+        if high is None:
+            low, high = 0, low
+        r = _r.bounded(g, low, high, size if size is None else [size], lemire, "int64", bool(endpoint))
+        return r if size is not None or dtype is int else _np.int64(r)
     dt = _np.dtype(dtype)
     if dt.kind not in "biu":
         raise TypeError("Unsupported dtype %r for %s" % (dt, "integers" if lemire else "randint"))
@@ -486,9 +496,6 @@ class RandomState:
         return _gamma(self._aug, size, shape, scale)
 
     def randint(self, low, high=None, size=None, dtype=int):
-        # (the common Python int bounds and size, drawn at once)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size > 0:
-            return _r.bounded(self._g, low, high, [size], False, "int64", False)
         return _integers(self._g, low, high, size, dtype, False, False)
 
     def random_integers(self, low, high=None, size=None):
@@ -880,7 +887,7 @@ class MT19937(BitGenerator):
     @property
     def state(self):
         key, pos = _r.get_state(self._g)[:2]
-        return {"bit_generator": "MT19937", "state": {"key": _np.array(key, dtype=_np.uint32), "pos": pos}}
+        return {"bit_generator": type(self).__name__, "state": {"key": _np.array(key, dtype=_np.uint32), "pos": pos}}
 
     @state.setter
     def state(self, value):
@@ -917,7 +924,7 @@ class PCG64(BitGenerator):
     @property
     def state(self):
         state, inc, has_uint32, uinteger = _r.pcg_state(self._g)
-        return {"bit_generator": "PCG64", "state": {"state": state, "inc": inc},
+        return {"bit_generator": type(self).__name__, "state": {"state": state, "inc": inc},
                 "has_uint32": has_uint32, "uinteger": uinteger}
 
     @state.setter

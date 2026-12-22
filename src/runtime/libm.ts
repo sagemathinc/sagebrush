@@ -550,8 +550,8 @@ function powfExp2(xd: number, signBias: number): number {
  * same as the output of glibc 2.39's expf at every float32 in (-12, -2^-30] */
 export const glibcExpf = (x: number): number => powfExp2(x * 1.4426950408889634, 0);
 
-// log1p in float: fdlibm's algorithm (its notice is above glibcLog1p) with float coefficients, every operation rounded
-// to float.  For -1 < x <= 0 only, where numpy.random calls it.  Compared with the output of glibc 2.39's log1pf at
+// log1p in float: s_log1pf.c as NetBSD's, OpenBSD's and newlib's libm have it, fdlibm's log1p (its notice is above
+// glibcLog1p) converted to float by Ian Lance Taylor, Cygnus Support; every operation rounded to float.  For -1 < x <= 0 only, where numpy.random calls it.  Compared with the output of glibc 2.39's log1pf at
 // all 2^24 values -k/2^24: the same.
 const LPF = [6.6666668653e-01, 4.0000000596e-01, 2.8571429849e-01, 2.2222198546e-01, 1.8183572590e-01, 1.5313838422e-01,
   1.4798198640e-01].map(fround);

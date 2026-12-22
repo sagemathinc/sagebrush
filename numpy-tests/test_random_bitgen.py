@@ -100,3 +100,24 @@ for j in range(1, 24):
         k = 2**24 - (2**23 + m) * 2 / 2**j
         if k == int(k):
             print(j, m, repr(chosen([8388000 << 9, int(k) << 8, 0xffffff00]).standard_normal(dtype=np.float32)), repr(chosen([0xffffff00, int(k) << 8]).standard_exponential(dtype=np.float32)))
+
+
+class Mine(np.random.PCG64):
+    pass
+
+
+b = Mine(3)
+b.state = b.state
+print(b.state["bit_generator"], np.random.Generator(b).integers(0, 100, 5))
+r, g = np.random.RandomState(3), np.random.default_rng(3)
+print(r.randint(5), r.randint(-3, 4), type(r.randint(5)).__name__, g.integers(5), g.integers(-3, 4, endpoint=True), type(g.integers(5)).__name__)
+print(r.randint(0, 100, 9, dtype=np.uint32), g.integers(0, 100, 9, dtype=np.int32), r.normal(np.float64(2), np.float32(0.5)))
+
+
+class Other(np.random.MT19937):
+    pass
+
+
+b = Other(3)
+b.state = b.state
+print(b.state["bit_generator"], np.random.Generator(b).integers(0, 100, 5))
