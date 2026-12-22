@@ -330,16 +330,6 @@
   },
   {
     "suite": "web",
-    "name": "web/page/test-focus-takeover.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48652474240
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/project/test-project-port.mjs",
     "issue": 17140,
     "since": "2026-12-21",
