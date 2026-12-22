@@ -1,9 +1,9 @@
 // ci: web-runner order=409 runner=bun chrome
-// Saved outputs drawn as JupyterLab draws them (Codex audit B1318, the Agents page's notebook pane, which is this
-// component): a display_data of text alone after a stream is a block of its own, never run into the stream; a display
-// whose only rich form is text/latex is typeset; a stream's carriage returns and backspaces are shown overwritten
-// ("10%\\r20%" shows "20%", "AB\\bC" shows "AC"), live across messages too, and saved as written. In headless Chromium,
-// through the real notebook component over the real journal store.
+// A cell's outputs drawn as JupyterLab (4.6.7) draws them, loaded from a notebook and live: a display_data of text alone
+// after a stream is a block of its own, and so are stdout and stderr; a display with LaTeX and nothing richer is text
+// with its equations typeset; a stream's carriage returns and backspaces are applied ("10%\\r20%" shows "20%"), however
+// it was split into messages, in linear work; and each is saved as it came. In headless Chromium, through the real
+// notebook component over the real journal store. (The streams and equations one by one: test-overstrike.mjs.)
 //   CHROME=google-chrome bun web/notebook/test-loaded-outputs.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,10 +23,12 @@ try {
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
-    `export { createNotebook, overstrikeSteps } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
   ].join("\n"));
-  const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
+  const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm",
+    // (a stand-in for the isolated output page, so a remote kernel's outputs are sent to a frame as on the site)
+    define: { __SB_OUTPUT_SHELL__: J("<!doctype html>"), __SB_OUTPUT_MATH__: J({ js: "none", css: "none" }) } });
   if (!b.success) throw new Error(String(b.logs));
   // (the real math module, as the page loads it; its stylesheet served empty: CSS changes no text)
   const m = await Bun.build({ entrypoints: [join(web, "math.ts")], outdir: site, naming: "sagebrush-math.js", target: "browser", format: "esm" });
@@ -72,7 +74,20 @@ try {
   check(r.err === "doneing\n", "the same on stderr (a shorter line writes over the start of the longer, as a terminal and Jupyter do)", r.err);
   check(J(r.savedCtl) === J(r.ctlIn), "…saved as written, carriage returns and backspaces kept", { got: r.savedCtl, want: r.ctlIn });
   check(r.live === "step 3/3\nok\n", "live, across messages: each carriage return overwrites the line, a newline keeps it", r.live);
-  check(r.bar && r.bar.text === "99%\n" && r.bar.steps <= r.bar.chars, "a progress bar of 20,000 returns: shown as its last line, each character taken once (work bounded by the text, not the writes)", r.bar);
+  check(r.bar && r.bar.text === "99%\n" && r.bar.work <= 3 * r.bar.chars, "a progress bar of 20,000 returns: shown as its last line, the characters written to the page bounded by its text", r.bar);
+  check(r.back && r.back.text === "" && r.back.work <= 4 * r.back.chars, "80,000 backspaces over a line of 80,000: shown as JupyterLab does, in linear work", r.back);
+  for (const [i, s] of r.streams.entries()) {
+    check(J(s.loaded) === J(s.want), `stream ${i}, loaded: the blocks JupyterLab shows`, s);
+    check(J(s.live) === J(s.want), `stream ${i}, live: the same`, s);
+    check(s.kept && J(s.saved) === J(s.wantSaved), `stream ${i}: saved as written`, s);
+  }
+  for (const l of r.latex) {
+    check(J(l.got) === J(l.want) && l.typeset, `text/latex ${l.tex}: its equations typeset, its text around them`, l);
+    check(J(l.saved) === J(l.savedWant), `text/latex ${l.tex}: saved as it came`, l.saved);
+  }
+  check(r.liveLatex.typed && J(r.liveLatex.saved) === J([{ output_type: "display_data", data: { "text/latex": "$x^2$" }, metadata: {} }]), "a live LaTeX-only display is typeset, and saved with the types it came with", r.liveLatex);
+  check(J(r.host.sent) === J([{ id: "o1", kind: "math", body: "\\alpha" }, { id: "o2", kind: "text", body: "and" }, { id: "o3", kind: "math", body: "\\beta" }]) && !r.host.here && /alpha.* and .*beta/.test(r.host.text),
+    "a remote kernel's LaTeX goes to the isolated frame, part by part, never typeset on the page; its whole text until then", r.host);
   check(J(r.liveSaved) === J([{ output_type: "stream", name: "stdout", text: "step 1/3\rstep 2/3\rstep 3/3\nok\n" }]), "…saved as written", r.liveSaved);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

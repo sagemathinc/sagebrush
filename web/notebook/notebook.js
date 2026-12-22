@@ -68,10 +68,12 @@ const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdo
   if (!srcdoc) { mathFramesP = null; return null; }
   return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP }));
 }));
+// (a host's math as its text: its TeX, or the whole of a text with several equations in it)
+const hostTex = (el) => (el.sbOutputs?.length > 1 ? el.sbBundle?.["text/latex"] : null) ?? el.sbOutputs?.find((o) => o.kind === "math")?.body;
 const hostText = (el) => {
   const pre = document.createElement("pre");
   pre.className = "txt";
-  pre.textContent = (el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "(output from a remote kernel)") + "\n";
+  pre.textContent = (el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "(output from a remote kernel)") + "\n";
   return el.replaceChildren(pre);
 };
 class HostOutput extends HTMLElement {
@@ -106,6 +108,8 @@ import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
+import { hasOverstrike, newLine, take } from "./overstrike.js";
+import { latexParts } from "./latex-parts.js";
 import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -260,34 +264,6 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  *   still shown (another document loaded takes its cells out)
  * @returns {import("./types").Notebook}
  */
-// A stream's text as a terminal shows it (Jupyter too): a carriage return not before a newline goes back to the start
-// of its line, what follows writing over it; a backspace deletes the character before it on its line. As a state that
-// takes text a part at a time (a live stream's messages), each character once: the line being written (its characters
-// and the cursor), whether the last part ended in a carriage return (a newline next makes it CRLF, a line break), and
-// what's finished. `overstrikeSteps` counts the characters taken (the tests bound the work with it).
-const OVERSTRIKE = /[\r\b]/;
-export let overstrikeSteps = 0;
-export const overstrikeState = () => ({ line: [], at: 0, cr: false });
-/** `text` taken into the state `o`; returns the finished lines it completed (each with its newline). */
-export function overstrikeTake(o, text) {
-  let done = "";
-  for (let i = 0; i < text.length; i++) {
-    overstrikeSteps++;
-    const c = text[i];
-    if (o.cr) { o.cr = false; if (c !== "\n") o.at = 0; }
-    if (c === "\n") { done += o.line.join("") + "\n"; o.line = []; o.at = 0; }
-    else if (c === "\r") o.cr = true;
-    else if (c === "\b") { if (o.at > 0) { o.line.splice(o.at - 1, 1); o.at--; } }
-    else { o.line[o.at] = c; o.at++; }
-  }
-  return done;
-}
-export function resolveOverstrike(s) {
-  if (!OVERSTRIKE.test(s)) return s;
-  const o = overstrikeState(), done = overstrikeTake(o, s);
-  return done + o.line.join("");
-}
-
 export function createNotebook(root, opts = {}) {
   addStyle();
   installPlotTip();
@@ -403,56 +379,50 @@ export function createNotebook(root, opts = {}) {
   // (`kind`: the text is a run's error ({exception: {ename, evalue}}) or its value ({result: true}), as the kernel says:
   //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result;
   //  its `mark` says which one: a marked <pre> goes on only with the same mark, so two values in a row are two outputs,
-  //  and one without a mark (a loaded output) is always its own)
+  //  and one without a mark (a loaded output) is always its own.
+  //  A stream's stdout and stderr are blocks of their own, as in Jupyter)
   function appendText(box, text, isErr, kind = null) {
-    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null;
+    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null, err = !!isErr;
     let pre = box.lastElementChild;
-    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k && (mark === null || pre.sbMark !== mark))) {
+    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k ? mark === null || pre.sbMark !== mark : pre.sbErr !== err)) {
       pre = box.appendChild(h("pre", "txt"));
       if (k) { pre.sbKind = k; pre.sbMark = mark; }
+      else pre.sbErr = err;
       if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
     }
-    // (a stream's carriage returns and backspaces: shown as a terminal (and Jupyter) shows them, overwritten; kept as
-    //  written for saving)
-    if (!k) {
-      const last = pre.lastChild;
-      const run = last && last.sbTail !== undefined && (last.nodeType === 1) === !!isErr ? last : null;
-      if (run || OVERSTRIKE.test(text)) return overstrike(pre, run, text, isErr), pre;
-    }
-    pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+    if (!k && (pre.lastChild?.sbLine || hasOverstrike(text))) overstrike(pre, text, err);
+    else pre.appendChild(textNode(text, err));
     return pre;
   }
-  // (a stream run with \r or \b in it, as two nodes: its finished lines (`done`, only ever appended to) and the line
-  //  still being written (the run's tail), each write taken into the run's state once (overstrikeTake), so a progress
-  //  bar's thousands of returns cost no more than their characters; the tail keeps the run's text as written (sbRaw),
-  //  which saveOutputs saves, the finished lines' node none of it)
-  function overstrike(pre, run, text, isErr) {
-    const mk = () => (isErr ? h("span", "e") : document.createTextNode(""));
+  const textNode = (text, err) => (err ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+  // (a stream with carriage returns or backspaces in it (overstrike.js): from the first one on, its last node is the
+  //  line being written, sbLine its state, only what a write changes of it replaced; each write's finished lines go in
+  //  a node before it. What the stream wrote, for saving, is kept on that last node (sbRaw), and "" on the others)
+  function overstrike(pre, text, err) {
+    let run = pre.lastChild?.sbLine ? pre.lastChild : null;
     if (!run) {
-      // (the line the run continues, written before it without a \r: taken into it, so a \r goes back to its start)
-      const prev = pre.lastChild;
-      let carry = "";
-      if (prev && prev.sbTail === undefined && prev.sbRaw === undefined && (prev.nodeType === 1 ? isErr && prev.classList?.contains("e") : !isErr && prev.nodeType === 3)) {
-        const t = prev.textContent, j = t.lastIndexOf("\n");
-        carry = t.slice(j + 1);
-        prev.textContent = t.slice(0, j + 1);
+      // (the line so far, in however many writes it came: taken into the state, so a return goes to its start)
+      let line = "";
+      for (let n; (n = pre.lastChild) && n.sbRaw === undefined && !n.sbRelabel; ) {
+        const t = n.textContent, j = t.lastIndexOf("\n") + 1;
+        line = t.slice(j) + line;
+        if (j) { n.textContent = t.slice(0, j); break; }
+        n.remove();
       }
-      const done = mk();
-      done.sbRaw = "";
-      run = mk();
-      run.sbRaw = carry;
-      run.sbTail = overstrikeState();
-      run.sbDone = done;
-      overstrikeTake(run.sbTail, carry);
-      pre.append(done, run);
+      run = pre.appendChild(err ? h("span", "e") : document.createTextNode(""));
+      run.sbShown = err ? run.appendChild(document.createTextNode("")) : run;
+      run.sbLine = newLine();
+      run.sbRaw = line;
+      run.sbShown.data = take(run.sbLine, line).mid;
     }
     run.sbRaw += text;
-    const lines = overstrikeTake(run.sbTail, text);
-    if (lines) {
-      if (isErr) run.sbDone.append(lines);
-      else run.sbDone.appendData(lines);
+    const { done, keep, tail, mid } = take(run.sbLine, text), shown = run.sbShown;
+    if (done) {
+      const lines = textNode(done, err);
+      lines.sbRaw = "";
+      run.before(lines);
     }
-    run.textContent = run.sbTail.line.join("");
+    shown.replaceData(keep, shown.length - keep - tail, mid);
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
@@ -502,6 +472,30 @@ export function createNotebook(root, opts = {}) {
       for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) renderMd(c);
     }, () => { mystLoading = null; });
   }
+  // A display's own LaTeX (IPython.display.Latex, a saved notebook's text/latex): text with equations in it
+  // (latex-parts.js), each typeset, the text around them as text.
+  function appendLatexText(box, b) {
+    const parts = latexParts(b["text/latex"]), math = parts.filter((p) => typeof p !== "string");
+    // (a remote kernel's: in its isolated frame, as appendLatex's, each part a block of its own there; one with no
+    //  equation, or that a frame can't take, as its text)
+    if (drawingHost) {
+      const sent = parts.filter((p) => typeof p !== "string" || p.trim());
+      if (PACKAGED_SHELL && OUTPUT_MATH && math.length && sent.length <= FRAME_PROTOCOL.outputsPerRender && math.every((p) => p.tex.length <= FRAME_PROTOCOL.mathChars)) {
+        return drawHostOutputs(box, b, sent.map((p, i) => (typeof p === "string" ? { id: `o${i + 1}`, kind: "text", body: p.trim() } : { id: `o${i + 1}`, kind: "math", body: p.tex })));
+      }
+    }
+    const el = h("div", "latex-out");
+    el.sbBundle = { ...b };
+    if (drawingHost) el.append(h("div", "math", { textContent: b["text/plain"] ?? b["text/latex"] }));
+    else for (const p of parts) {
+      if (typeof p === "string") { el.append(p); continue; }
+      const m = h("span", p.display ? "math display" : "math", { textContent: p.raw });
+      m.dataset.tex = p.tex;
+      el.append(m);
+    }
+    box.appendChild(el);
+    if (!drawingHost && math.length) typesetMath(el);
+  }
   // Typeset math (show(expr), integrate_steps): text/latex through KaTeX,
   // with the text form until KaTeX has loaded (and if it cannot).
   function appendLatex(box, b) {
@@ -511,7 +505,7 @@ export function createNotebook(root, opts = {}) {
     //  its text below)
     if (drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex.length <= FRAME_PROTOCOL.mathChars) return appendHostOutput(box, b, "math", tex);
     const el = h("div", "latex-out");
-    el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, ...(b["application/vnd.sagebrush.typeset"] ? { "application/vnd.sagebrush.typeset": "1" } : {}) };
+    el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
     const m = h("div", "math display", { textContent: b["text/plain"] ?? tex });
     el.appendChild(m);
     box.appendChild(el);
@@ -553,11 +547,12 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
-  function appendHostOutput(box, b, kind, body) {
+  const appendHostOutput = (box, b, kind, body) => drawHostOutputs(box, b, [{ id: "o1", kind, body }]);
+  function drawHostOutputs(box, b, outputs) {
     const el = document.createElement("sb-host-output");
     el.className = "host-out";
     el.sbBundle = { ...b };
-    el.sbOutputs = [{ id: "o1", kind, body }];
+    el.sbOutputs = outputs;
     box.appendChild(el);
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
@@ -675,10 +670,12 @@ export function createNotebook(root, opts = {}) {
     t.innerHTML = html;
     return !!t.content.textContent.trim() || !!t.content.querySelector("img, svg, video, audio, canvas, picture");
   }
+  const RICHER_THAN_LATEX = [PLOTLY, SCENE3D, GRAPH, "application/json", "text/html", "text/markdown", "image/svg+xml", "image/png", "image/jpeg", "image/webp"];
   function drawDisplay(box, b, md) {
-    // (math: this page's own typeset displays, and any display whose only rich form is LaTeX (a saved notebook's
-    //  text/latex, which Jupyter typesets); one with a richer form (HTML, Markdown, a picture) is drawn as that)
-    if (typeof b["text/latex"] === "string" && (b["application/vnd.sagebrush.typeset"] || Object.keys(b).every((k) => k === "text/latex" || k === "text/plain"))) return appendLatex(box, b);
+    if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
+    // (a display with LaTeX and nothing richer this page can draw, whatever else is in its bundle, is typeset, as
+    //  Jupyter does)
+    if (typeof b["text/latex"] === "string" && b["text/latex"].trim() && !RICHER_THAN_LATEX.some((t) => b[t])) return appendLatexText(box, b);
     // (HTML before Markdown, as Jupyter orders them: a table whose Markdown can't hold a cell's text, a | in it say,
     //  shows from its HTML; an empty one, R's 0 x 0 frame's say, isn't drawn: its text is)
     if (b["text/markdown"] && typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) {
@@ -913,7 +910,8 @@ export function createNotebook(root, opts = {}) {
   //  so a loaded box can change without a new child. Rendered output (Markdown, LaTeX, a figure) is drawn once from its
   //  bundle; KaTeX typesetting it later rewrites its text, which is not a change to the output and must not make the
   //  loaded outputs be rebuilt from the page's partial bundles, losing their other MIME types, metadata and counts)
-  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
+  //  (a stream's carriage returns and backspaces as written: a write may change nothing shown)
+  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? [...e.childNodes].map((n) => n.sbRaw ?? n.textContent).join("") : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
     if (box) {
@@ -1901,7 +1899,8 @@ export function createNotebook(root, opts = {}) {
   }
   // Only our diagnostics carry a formatter. Never rewrite ordinary stderr that happens to mention a cell.
   function diagnostic(cell, format) {
-    const span = appendText(cell.out, format() + "\n", true).lastChild;
+    // (a node of its own, never a stream's line being written)
+    const span = appendText(cell.out, "", true).appendChild(textNode(format() + "\n", true));
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
   function showStatus(cell, st) {
@@ -4020,10 +4019,10 @@ export function createNotebook(root, opts = {}) {
     for (const el of box.children) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
-      else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? "") + "\n");
+      else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbBundle?.["text/latex"] ?? "") + "\n");
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
-      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
+      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
