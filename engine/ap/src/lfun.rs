@@ -1278,8 +1278,8 @@ mod tests {
         assert!(l_values_checked(&mutated, 389, Some(1), &cb(0.5, 1.0), 0, 53, Check::Once).is_ok());
         mutated[7] -= 2;
         assert_eq!(l_values_checked(&mutated, 389, Some(1), &cb(0.5, 1.0), 0, 53, Check::Once).err(), Some(LfunError::CheckFailed));
-        // a twist by -1 (a_n (-1/n)... here simply a_n with the signs of odd n
-        // flipped at primes 3 mod 4): same conductor, different data, checked anew
+        // a_n multiplied by (-1)^(number of prime factors 3 mod 4), a twist-like
+        // change: the same conductor given, different data, checked anew
         let mut tw = c389.clone();
         for (i, a) in tw.iter_mut().enumerate().skip(1) {
             let mut m = i;
@@ -1296,7 +1296,8 @@ mod tests {
             }
             *a *= sgn;
         }
-        assert!(l_values_checked(&tw, 389, None, &cb(0.5, 1.0), 0, 53, Check::Once).err().is_some() || !l_values_checked(&tw, 389, None, &cb(0.5, 1.0), 0, 53, Check::Always).unwrap().check.is_zero());
+        // (not an L-function of conductor 389: the check must fail, not be reused)
+        assert_eq!(l_values_checked(&tw, 389, None, &cb(0.5, 1.0), 0, 53, Check::Once).err(), Some(LfunError::CheckFailed));
         // a larger |Re s| needs more a_n: the check runs again
         let more = l_values_checked(&c389, 389, None, &cb(2.0, 1.0), 1, 53, Check::Once).unwrap();
         assert!(!more.check.is_zero());
