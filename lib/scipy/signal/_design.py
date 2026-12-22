@@ -303,8 +303,9 @@ def tf2zpk(b, a):
     a, b = xp_promote(a, b, force_floating=True)
     k = b[0]
     b = b / b[0]
-    z = np.roots(b)
-    p = np.roots(a)
+    # (a constant polynomial has no roots, of its own dtype)
+    z = np.roots(b) if len(b) > 1 else np.zeros(0, b.dtype)
+    p = np.roots(a) if len(a) > 1 else np.zeros(0, a.dtype)
     return (z, p, k)
 
 
