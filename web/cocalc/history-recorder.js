@@ -148,6 +148,10 @@ export class HistoryRecorder {
     this.queue.done = new Promise((resolve) => { finish = resolve; });
     try {
       await null;
+      // (that flush also made the last edit's version, after the copy above: it's this retirement's too. What the
+      //  history gets later isn't, #18293)
+      const made = this.history.patches();
+      if (made.length > this.finalPatches.length) this.finalPatches = [...made];
       if (saving(s)) await this.waitForSave(saveDeadline);
       this.env.clearTimeout(waitTimer);
       if (this.writable() && !saving(s)) {

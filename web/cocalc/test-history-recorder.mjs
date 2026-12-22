@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { fakeSession } from "./fake-session.js";
 import { HistoryRecorder } from "./history-recorder.js";
+import { toIpynb } from "../notebook/ipynb.js";
 import { CocalcProjectStore } from "./store.js";
 import { ENTRY_WRITES } from "./entry-boot.js";
 
@@ -510,6 +511,74 @@ await row("#16381 a switch seals after the edit the notebook's detach queues", a
   for (let i = 0; i < 5; i++) await Promise.resolve();
   assert.equal(seals, 1);
   store.close();
+});
+// (the real store with its file open; `order` is what reached the project, a save or a segment, as each landed)
+async function opened(...items) {
+  const env = Object.assign(clock(), { hidden: () => false, onVisibility: () => () => {} });
+  const docOf = (code) => ({ name: "lab: α", mode: "python", cells: [{ id: "c1", type: "code", code }] });
+  const f = fakeSession({ now: env.now, files: { [path]: toIpynb(docOf("x = 0")) } }), order = [];
+  const wire = { held: null }, { create, writeIfUnchanged } = f.files;
+  f.files.create = async (p, b) => { const v = await create(p, b); if (p.startsWith(dir + "seg-")) order.push("segment"); return v; };
+  f.files.writeIfUnchanged = async (p, b, base) => {
+    if (p === path) await wire.held;
+    const v = await writeIfUnchanged(p, b, base);
+    if (p === path) order.push("save");
+    return v;
+  };
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true }), history = historyOf(...items);
+  await store.load();
+  store.attachHistory(Promise.resolve(history));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  await r.queue.done;
+  const ids = () => [...f.disk].filter(([p]) => p.startsWith(dir + "seg-")).map(([, { bytes }]) => JSON.parse(gunzipSync(bytes)).envs.map((e) => e.time));
+  return { ...f, env, store, history, r, order, wire, docOf, ids };
+}
+// (the page's order: detachHistory, then the notebook's detach, whose flush makes the last edit's version and starts
+//  its save, with no other out)
+for (const sealed of [false, true]) await row("#18293 a switch within the autosave delay seals the last edit after its save" + (sealed ? ", all before it sealed" : ""), async () => {
+  const t = await opened(envelope(0));
+  if (sealed) await t.r.seal();
+  t.order.length = 0;
+  t.store.detachHistory();
+  t.history.add(envelope(1)); t.store.markEdited(); // (the notebook's "change")
+  const saved = t.store.save(t.docOf("x = 1"));
+  await Promise.resolve(); await Promise.resolve();
+  t.history.add(envelope(2)); // (after the switch: not this recorder's)
+  assert.equal(await saved, "saved");
+  await t.r.queue.done;
+  assert.deepEqual(t.order, ["save", "segment"]);
+  assert.deepEqual(t.ids(), sealed ? [["id0"], ["id1"]] : [["id0", "id1"]]);
+  t.store.close();
+});
+// (waiting loses nothing: a seal takes several replies from the project, which a page that is going never gets, and the
+//  history stays in this browser, where the next opening seals it)
+for (const gone of [false, true]) await row("#18292 a pagehide seal waits for a queued save" + (gone ? "; the page gone, the next opening seals" : ""), async () => {
+  const t = await opened(envelope(0)), held = Promise.withResolvers();
+  t.wire.held = held.promise;
+  t.store.markEdited();
+  const first = t.store.save(t.docOf("x = 1"));
+  t.store.markEdited(); t.store.noteQueued(t.docOf("x = 2"));
+  t.store.sealHistory();
+  await t.env.events.get("pagehide")();
+  held.resolve(); await first;
+  await t.env.advance(0); await t.r.queue.done;
+  assert.ok(t.store.queuedDoc != null);
+  assert.deepEqual(t.order, ["save"]);
+  if (gone) {
+    t.store.close();
+    const next = new HistoryRecorder({ files: { ...t.files }, session: t.session, env: t.env, path, history: t.history });
+    await next.seal(); next.close();
+    assert.deepEqual(t.order, ["save", "segment"]);
+  } else {
+    const second = t.store.save(t.store.queuedDoc);
+    await t.env.advance(5000); await second;
+    await t.env.advance(0); await t.r.queue.done;
+    assert.deepEqual(t.order, ["save", "save", "segment"]);
+    t.store.close();
+  }
+  assert.deepEqual(t.ids(), [["id0"]]);
 });
 await row("retire gives up a stuck pending save and releases its listener", async () => {
   const listeners = new Set();
