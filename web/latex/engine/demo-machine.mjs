@@ -164,7 +164,7 @@ export class Machine extends CoreMachine {
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     // (defined in the group it is loaded in, as LaTeX's \newcommand and \def do: only "loaded" itself is global)
     for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), false);
+      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn, pkg: true }), false);
   }
   // (a name LaTeX's \newcommand and \providecommand define: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
@@ -775,7 +775,7 @@ export class Machine extends CoreMachine {
       // (\magma, ours, gives way to the document's: Magma is a Sagebrush extension, not a package's command)
       if (!this.unset(this.intern.name(cs)) && !(this.intern.name(cs) === "magma" && this.getS("m:magma") === ourMagma)) {
         this.d("E-ALREADY-DEFINED"); this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment();
-        this.mark({ k: "err", code: "already-defined", name: this.intern.name(cs) });
+        this.mark({ k: "err", code: "already-defined", name: this.intern.name(cs), pkg: this.mean(cs).pkg });
         return;
       }
       this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);

@@ -412,6 +412,11 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   is("\\usepackage{sb+plus}", "X\\sbplus", "XPLUS", "a package's name with a +");
   is("\\usepackage{" + "amsmath,".repeat(70) + "sbtestpkg}", "X\\sbfoo", "XPKG", "after one package named 70 times");
   is("\\usepackage{" + Array.from({ length: 70 }, (_, i) => "sbpad" + i).join() + ",sbtestpkg}", "X\\sbfoo", "XPKG", "after 70 other packages");
+  // \newcommand of a package's command, in the preamble
+  for (const [pre, cls, name] of [["\\usepackage{sbtestpkg}", "article", "sbfoo"], ["", "sbtestcls", "sbfoo"]]) {
+    const r = is(pre + "\\newcommand{\\sbfoo}{DOC}", "X\\sbfoo", "XPKG", "\\newcommand after the " + (pre ? "package" : "class") + ", in the preamble: the first one stays", cls);
+    check(r.p.includes("redefined:" + name), "and it is said to be already defined", r.p);
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
