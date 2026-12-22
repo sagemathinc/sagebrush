@@ -2231,6 +2231,8 @@ function intNum(x: any): number {
   if (typeof v === "number" && Number.isInteger(v)) return v;
   if (typeof v === "bigint") return Number(v);
   if (typeof v === "boolean") return +v;
+  // (a 0-d integer array, a[0, ...] of one say, as NumPy's __index__ of it)
+  if (v instanceof NDArray && v.ndim === 0 && v.dt.isInt) return Number(v.data[v.offset]);
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined && v.$npscalar !== v) return intNum(v.$npscalar);
   return raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
 }
@@ -9958,15 +9960,17 @@ newBuiltinModule("_numpy", (m) => {
   // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
   // method (NotImplemented), and an in-place operator refuses it. A wrapping operand also needs the ufunc,
   // so that its hook receives the original operands in the right order)
+  // (forward: an operator that defers, in place or not, is asked. DEFER is a wrapper of higher priority: Python then asks
+  // its reflected method; null is __array_ufunc__ = None)
+  const DEFER = Symbol("defer");
   const overrideOf = (o: any, forward = false): any => {
     const t = hookType(o);
     if (t === undefined) return undefined;
     const au = Obj.lookupType(t, "__array_ufunc__");
     if (au !== undefined) return au;
     if (Obj.lookupType(t, "__array_wrap__") == null) return undefined;
-    // A higher priority wrapper gets its reflected operator first.
-    if (forward && (pyScalar(Obj.getattr(o, "__array_priority__", 0), true)?.v ?? 0) > 0) return null;
-    return true;
+    // A higher priority wrapper (a list subclass too) gets its reflected operator first.
+    return forward && priorityDefers(o) ? DEFER : true;
   };
   const viaUfunc = (name: string, args: any[], out?: any) => {
     const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
@@ -9982,25 +9986,29 @@ newBuiltinModule("_numpy", (m) => {
   // a float, -1e6 where it has none or it doesn't convert) is above an ndarray's 0.0 is given the forward operator:
   // NotImplemented, so that Python asks its reflected method, whether or not it has one; the in-place operators too.
   // Reflected methods never defer. An ndarray, a Python or NumPy scalar or a list never has a priority: a lookup only for other objects)
-  const priorityDefers = (o: any): boolean => {
-    if (o === null || typeof o !== "object" || Array.isArray(o) || o instanceof NDArray || pyScalar(o, true) !== null) return false;
+  const priorityDefers = (o: any): boolean =>
+    hookType(o) !== undefined && !(o instanceof NDArray) && arrayPriority(o) > 0;
+  const arrayPriority = (o: any): number => {
     // (NumPy reads it with PyFloat_AsDouble: a number, or an object with __float__ or __index__, never a str or
     // bytes; an error from the lookup or the conversion is cleared, as no priority)
     let f: any;
     try {
       const p = Obj.getattrOpt(o, "__array_priority__");
-      if (p === Obj.NO_ATTR) return false;
+      if (p === Obj.NO_ATTR) return -1e6;
       if (typeof p !== "number" && typeof p !== "bigint" && typeof p !== "boolean") {
         const pt = Obj.typeOf(p);
-        if (Obj.lookupType(pt, "__float__") === undefined && Obj.lookupType(pt, "__index__") === undefined) return false;
+        if (Obj.lookupType(pt, "__float__") === undefined && Obj.lookupType(pt, "__index__") === undefined) return -1e6;
       }
       f = Obj.callObj(T.float, [p]);
     } catch {
-      return false;
+      return -1e6;
     }
-    const v = typeof f === "number" ? f : f instanceof Obj.FloatBox ? f.v : Number(f);
-    return v > 0;
+    return typeof f === "number" ? f : f instanceof Obj.FloatBox ? f.v : Number(f);
   };
+  // (a 0-d array and one object that is no array: the object loop is one call of Python's operator, the object's
+  // reflected method)
+  // (one of a priority below an array's leaves the result unwrapped)
+  const lone = (a: NDArray, o: any, au: any): boolean => au === true && a.ndim === 0 && !isOperand(o) && arrayPriority(o) < 0;
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -10008,7 +10016,7 @@ newBuiltinModule("_numpy", (m) => {
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
       const au = overrideOf(o, true);
-      if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
+      if (au !== undefined) return au === null || au === DEFER || lone(a, o, au) ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
       o = sageArray(o) ?? unflat(o);
       if (isO(a) || isO(o)) objRefuse();
@@ -10027,7 +10035,8 @@ newBuiltinModule("_numpy", (m) => {
       return operatorResult(binaryK(pick(o, a), o, a));
     }).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
-      const au = overrideOf(o);
+      const au = overrideOf(o, true);
+      if (au === DEFER) return NotImplemented;
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
       if (priorityDefers(o)) return NotImplemented;
       o = sageArray(o) ?? unflat(o);
@@ -10068,8 +10077,8 @@ newBuiltinModule("_numpy", (m) => {
   }
   // (@ is NumPy's matmul ufunc: an overriding operand is asked through numpy.matmul, as the other operators' ufuncs)
   M("__matmul__", (a: NDArray, o: any) => {
-    const au = overrideOf(o);
-    if (au !== undefined) return au === null ? NotImplemented : viaUfunc("matmul", [a, o]);
+    const au = overrideOf(o, true);
+    if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc("matmul", [a, o]);
     if (matmulDefers(o)) return NotImplemented;
     return matmul(a, matmulOperand(o, false));
   });
@@ -10078,7 +10087,11 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
     return matmul(matmulOperand(o, false), a);
   });
-  M("__divmod__", (a: NDArray, o: any) => tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]));
+  M("__divmod__", (a: NDArray, o: any) => {
+    const au = overrideOf(o, true);
+    if (au === null || au === DEFER || priorityDefers(o)) return NotImplemented;
+    return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
+  });
   M("__rdivmod__", (a: NDArray, o: any) => tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
@@ -10095,8 +10108,8 @@ newBuiltinModule("_numpy", (m) => {
     const compare = (left: FlatBase | FlatIter, o: any) => {
       const a = left instanceof FlatIter ? flatArray(left) : left;
       // A flatiter operator passes its C-order array to an override.
-      const au = overrideOf(o);
-      if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
+      const au = overrideOf(o, true);
+      if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
       const flat = left instanceof FlatIter || o instanceof FlatIter;
       o = sageArray(o) ?? unflat(o);
@@ -10162,7 +10175,7 @@ newBuiltinModule("_numpy", (m) => {
   M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : permArg(axes.length === 1 ? axes[0] : tuple(axes))));
   M("swapaxes", (a: NDArray, x: any, y: any) => {
     const order = a.shape.map((_, i) => i);
-    const i = normAxis(Number(x), a.ndim, "axis1"), j = normAxis(Number(y), a.ndim, "axis2");
+    const i = normAxis(intNum(x), a.ndim, "axis1"), j = normAxis(intNum(y), a.ndim, "axis2");
     [order[i], order[j]] = [order[j], order[i]];
     return tr(a, order);
   });

@@ -136,5 +136,6 @@
   "test_unique_zeros.py",
   "test_upstream_issue_guards.py",
   "test_wide_scalar_warn_caller.py",
+  "test_zero_d_scalars.py",
   "test_zlib_stream.py"
 ]

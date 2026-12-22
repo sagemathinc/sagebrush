@@ -300,6 +300,7 @@ class RandomState:
         return arr
 
     def choice(self, a, size=None, replace=True, p=None):
+        a = _np._scalar_arg(a)
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
         n = len(pop)
         shape = size

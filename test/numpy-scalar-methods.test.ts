@@ -66,7 +66,7 @@ for mode in ["raise", "call"]:
             print(mode, label, "-> %s: %s" % (type(e).__name__, e))
 `;
 const NIE = (s: string) => "NotImplementedError: numpy: " + s;
-const UNDER = (s: string) => NIE(s + " under np.errstate(...='raise') or 'call' is not supported yet");
+const UNDER = (s: string, m: string) => NIE(`${s} under np.errstate(over='${m}') is not supported yet for 1e+300`);
 const ABSENT = (t: string, m: string) => `AttributeError: '${t}' object has no attribute '${m}': numpy.${t}.${m} is not in Sagebrush yet (to find what is: sagebrush --search ${m} --mode python, or the search box)`;
 test("NumPy scalars' methods answer initial=, where=, out= as NumPy's and refuse the rest by name", () => {
   const want = [
@@ -94,12 +94,12 @@ test("NumPy scalars' methods answer initial=, where=, out= as NumPy's and refuse
     ["complex dtype", NIE("float64.sum() with a complex dtype is not supported yet")],
     ["complex dtype positional", NIE("float32.mean() with a complex dtype is not supported yet")],
     ["bool round", ABSENT("bool", "round")],
-    ["raise sum f32 overflow", UNDER("float64.sum()")],
-    ["raise ordinary sum", UNDER("int64.sum()")],
-    ["raise round", UNDER("float64.round()")],
-    ["call sum f32 overflow", UNDER("float64.sum()")],
-    ["call ordinary sum", UNDER("int64.sum()")],
-    ["call round", UNDER("float64.round()")],
+    ["raise sum f32 overflow", UNDER("float64.sum()", "raise")],
+    ["raise ordinary sum", "np.int64(10)"],
+    ["raise round", "np.float64(2.0)"],
+    ["call sum f32 overflow", UNDER("float64.sum()", "call")],
+    ["call ordinary sum", "np.int64(10)"],
+    ["call round", "np.float64(2.0)"],
   ].map(([label, err]) => `${label} -> ${err}`);
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", REFUSALS], { encoding: "utf8" }).trimEnd().split("\n");
   assert.deepEqual(got, want);
