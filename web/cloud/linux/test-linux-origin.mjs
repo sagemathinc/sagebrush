@@ -300,6 +300,11 @@ ok(["0.2.0-261123-8f039c5", "0.3.0-261211-8c60aa6"].every((v) => ["LICENSE", "LI
   const U3 = "unkernel-0.3.0-261211-8c60aa6/";
   ok(["web.mjs", "_chunks/core.mjs", "_chunks/client.mjs", "_chunks/vk-host.mjs", "_chunks/vk-shader.mjs", "unkernel.wasm", "kwvk-naga.wasm", "virgl.mjs", "virgl.wasm", "distros.json"].every((f) => Object.hasOwn(ASSETS, U3 + f)), "the frame's SDK, 0.3.0-261211-8c60aa6: web.mjs and every file it names beside it");
   ok(ASSETS["debian-13.7-f690ed220a14dcec.erofs"]?.size === 77791232 && ASSETS["debian-13.7-f690ed220a14dcec.erofs"].sha256 === "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78", "its Debian image (abi 7): the size and sha256 its distros.json gives");
+  // (each row's type exactly as its object was uploaded: .mjs text/javascript, .wasm application/wasm, .json
+  //  application/json, LICENSE text/plain, .gz and .tgz application/gzip, .erofs application/octet-stream)
+  const TYPE = (p) => /\.mjs$/.test(p) ? "text/javascript" : /\.wasm$/.test(p) ? "application/wasm" : /\.json$/.test(p) ? "application/json" : /\/LICENSE(-MIT)?$/.test(p) ? "text/plain" : /\.t?gz$/.test(p) ? "application/gzip" : /\.erofs$/.test(p) ? "application/octet-stream" : null;
+  const frameRows = Object.keys(ASSETS).filter((p) => p.startsWith(U3) || p.startsWith("xterm-addon-web-links-0.12.0/") || p.startsWith("agents/") || p === "debian-13.7-f690ed220a14dcec.erofs");
+  ok(frameRows.length === 17 && frameRows.every((p) => ASSETS[p].type === TYPE(p)), "the frame's 17 rows: each type exactly its R2 object's", frameRows.map((p) => [p, ASSETS[p].type]));
   ok(keyOf("agents/claude-2.1.354-linux-arm64.gz") === "agents--claude-2.1.354-linux-arm64.gz" && ASSETS["agents/claude-2.1.354-linux-arm64.gz"].type === "application/gzip", "the agents' keys in the bucket: agents--<file>");
 }
 ok(keyOf("unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") === "unkernel-0.2.0-261123-8f039c5--_chunks--core.mjs", "the bucket's key: the path, \"/\" as \"--\"");
