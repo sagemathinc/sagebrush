@@ -20,7 +20,7 @@
 //    incomplete?}    an interpreter started (seed: its entropy, absent when
 //                    reproducible randomness is off)
 //   {type: "run", id: sid:n, sid, n, kind: "code" | "interact", at (the
-//    version when it was asked for), cell? | code?, src (hash of the code),
+//    version when it was asked for), atAutosave?, cell?, code?, src (hash of the code),
 //    mode, repl?, iid?, values?, t, ms, out (hash of its output), clock?,
 //    overflow?, status?: "interrupted", foreign?, reads?}   (foreign: another
 //    notebook's run in the same interpreter, its code inline; reads: the
@@ -192,10 +192,8 @@ export class NotebookHistory extends PatchHistory {
         const { patches } = await this.store.loadInitial();
         this.session?.applyRemoteBatch(patches);
       }
-      let count = 0;
       const seen = row && new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
       while (row) {
-        count++;
         if (!seen.has(row.autosaveId)) {
           if (!this.head()) await this.keepVersion(row.base);
           await this.keepVersion(row.doc, { autosaveId: row.autosaveId });
@@ -206,7 +204,7 @@ export class NotebookHistory extends PatchHistory {
         await this.store.acknowledge(main, row);
         row = await this.store.pending(main, through);
       }
-      return finish?.(count);
+      return finish?.();
     };
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request("sagebrush-history-replay:" + this.store.id, run) : run();
@@ -438,7 +436,19 @@ export class NotebookHistory extends PatchHistory {
     if (s.kernel && s.kernel !== "browser") plan.blocking.push("the interpreter ran outside this browser");
     if (s.incomplete) plan.blocking.push("some of this interpreter's earlier runs are not in this history (it was cleared, or the runs were another notebook's before Sagebrush recorded those too)");
     if (!s.seed) plan.warnings.push("reproducible randomness was off");
-    const runs = this.records("run").filter((r) => r.sid === s.id && (r.at != null && order.has(r.at) ? order.get(r.at) <= idx : r.t < nextMs));
+    // A run requested during a classic save can precede its version in
+    // the journal. Resolve the ID even after reload. Output-only saves
+    // have no version, so they keep the original position.
+    let autosaves;
+    const runs = this.records("run").filter((r) => {
+      if (r.sid !== s.id) return false;
+      let at = r.at;
+      if (r.atAutosave) {
+        autosaves ??= new Map(ed.map(t => [this.metaOf(t)?.autosaveId, t]));
+        at = autosaves.get(r.atAutosave) ?? at;
+      }
+      return at != null && order.has(at) ? order.get(at) <= idx : r.t < nextMs;
+    });
     const files = this.records("file").filter((f) => f.sid === s.id && f.t < nextMs);
     const last = runs.reduce((m, r) => Math.max(m, r.n), -1);
     const evs = [...runs.map((r) => ({ n: r.n, run: r })), ...files.filter((f) => f.n < last || runs.length === 0).map((f) => ({ n: f.n, file: f }))].sort((a, b) => a.n - b.n);
