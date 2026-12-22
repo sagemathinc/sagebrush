@@ -7942,7 +7942,7 @@ def find_(nargout, x, n=None, direction=None):
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
         if d == "last":
-            nz = nz[nz.size - k:] if k else nz[:0]
+            nz = nz[max(nz.size - k, 0):] if k else nz[:0]  # (all of them when there are fewer than k)
         else:
             nz = nz[:k]
     d = _dims(x)
