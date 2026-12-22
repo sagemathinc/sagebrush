@@ -1275,14 +1275,48 @@ def _indices(shape):
                 yield prefix + (i,)
 
 
+def _discard_imag(x):
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=4)
+    return x.real
+
+
+def _fill_value(fill, dtype):
+    # SciPy's cast to the output type: an array must cast safely, a complex
+    # NumPy scalar loses its imaginary part with a warning, Python's complex
+    # is refused, and a real number is truncated toward zero and must fit.
+    if fill is None:
+        fill = np.nan
+    size = np.size(fill)
+    if size > 1:
+        raise ValueError("`fillvalue` must be scalar or an array with one element.")
+    if isinstance(fill, np.ndarray):
+        bad = not np.can_cast(fill.dtype, dtype)
+    else:
+        bad = dtype.kind != "c" and np.iscomplexobj(fill) and not isinstance(fill, np.complexfloating)
+    if size == 0 and not bad:
+        raise ValueError("`fillvalue` cannot be an empty array.")
+    if not bad:
+        if dtype.kind != "c" and isinstance(fill, np.complexfloating):
+            fill = _discard_imag(fill)
+        if dtype.kind in "iu" and not isinstance(fill, str):
+            value, info = np.asarray(fill).item(), np.iinfo(dtype)
+            bad = not math.isfinite(value) or not info.min <= int(value) <= info.max
+            fill = 0 if bad else int(value)
+    if bad:
+        if dtype.kind != "c":
+            _discard_imag(np.complex128(0))
+        raise ValueError("could not cast `fillvalue` directly to the output type (it was first converted to complex).")
+    return fill
+
+
 def _direct(x, kernel, mode, flip, boundary=0, fill=0, two_d=False):
     # Correlation traverses the template in index order. The two-dimensional
     # convolution loop instead traverses it from its leading coefficient.
     dtype = np.result_type(x, kernel)
     if dtype.kind == "b":
         raise ValueError("convolve2d not available for this type." if two_d else "Unsupported type")
-    if boundary == 0 and dtype.kind != "c" and np.iscomplexobj(fill):
-        raise ValueError("could not cast `fillvalue` directly to the output type (it was first converted to complex).")
+    if boundary == 0:
+        fill = _fill_value(fill, dtype)
     x = x.astype(dtype)
     kernel = kernel.astype(dtype)
     pads = []
@@ -1377,12 +1411,24 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     up, down = int(up), int(down)
     if up < 1 or down < 1:
         raise ValueError("Both up and down must be >= 1")
+    if x.ndim == 0:
+        raise IndexError("tuple index out of range")
     mode = mode.lower()
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     dtype = np.result_type(h, x, np.float32)
-    if dtype.kind != "c" and isinstance(cval, complex):
+    if np.ndim(cval):
+        if isinstance(cval, np.ndarray):
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        raise TypeError("must be real number, not " + type(cval).__name__)
+    if cval is None or isinstance(cval, str):
+        raise TypeError("must be real number, not " + type(cval).__name__)
+    if dtype.kind != "c" and isinstance(cval, np.complexfloating):
+        cval = _discard_imag(cval)
+    elif dtype.kind != "c" and isinstance(cval, complex):
         raise TypeError("must be real number, not complex")
+    elif dtype.kind != "c" and np.iscomplexobj(cval):
+        raise TypeError("float() argument must be a string or a real number, not 'complex'")
     h = h.astype(dtype)
     x = np.moveaxis(x.astype(dtype), axis, -1)
     n = _output_len(len(h), x.shape[-1], up, down)
