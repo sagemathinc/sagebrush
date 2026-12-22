@@ -585,6 +585,52 @@ class Series(object):
             raise _unsupported("numpy.asarray(Series) of a str column (Series.to_numpy() gives its '<U' array)")
         return _export(self._pd_col, "numpy.asarray(Series)")
 
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        """NumPy's override (NEP 13), as pandas 3.1's Series: a ufunc call with an operator (np.add, np.less, ...) is
+        that operator, aligned on the index as Series arithmetic; any other ufunc call the ufunc of the values, two
+        Series aligned first, a Series of the result on the index (each of a tuple's); a method (reduce, accumulate,
+        outer, at) or out= the ufunc of the values, an array, as without the override."""
+        # (pandas' dispatch of a ufunc to its dunder method: the operator, and the one for the Series as the second
+        # operand, an arithmetic one's __r...__ and a comparison's mirror)
+        S = Series
+        operators = {"add": (S.__add__, S.__radd__), "subtract": (S.__sub__, S.__rsub__),
+                     "multiply": (S.__mul__, S.__rmul__), "true_divide": (S.__truediv__, S.__rtruediv__),
+                     "divide": (S.__truediv__, S.__rtruediv__), "floor_divide": (S.__floordiv__, S.__rfloordiv__),
+                     "remainder": (S.__mod__, S.__rmod__), "power": (S.__pow__, S.__rpow__),
+                     "equal": (S.__eq__, S.__eq__), "not_equal": (S.__ne__, S.__ne__), "less": (S.__lt__, S.__gt__),
+                     "less_equal": (S.__le__, S.__ge__), "greater": (S.__gt__, S.__lt__),
+                     "greater_equal": (S.__ge__, S.__le__), "matmul": (S.__matmul__, S.__rmatmul__)}
+        if method == "__call__" and not kwargs and len(inputs) == 2:
+            pair = operators.get(ufunc.__name__)
+            if pair is not None:
+                a, b = inputs
+                return pair[0](a, b) if isinstance(a, Series) else pair[1](b, a)
+        if any(isinstance(o, Series) for o in kwargs.get("out", ())):
+            return NotImplemented
+        series = [x for x in inputs if isinstance(x, Series)]
+        if method == "__call__" and series:
+            # (an ndarray out= is filled, and the result a Series on the index, as pandas')
+            index, name = series[0]._pd_index, series[0]._pd_name
+            values = list(inputs)
+            if len(series) == 2:
+                # (two Series: aligned on their indexes as Series arithmetic, the union, missing values NaN)
+                left, right, index, name = series[0]._pd_operand(series[1], "numpy.%s" % ufunc.__name__)
+                aligned = iter([Series._pd_new(left, index, None), Series._pd_new(right, index, None)])
+                values = [next(aligned) if isinstance(x, Series) else x for x in inputs]
+            values = [np.asarray(x) if isinstance(x, Series) else x for x in values]
+            r = ufunc(*values, **kwargs)
+
+            def wrap(v):
+                if isinstance(v, np.ndarray) and v.ndim == 1 and len(v) == len(index):
+                    return Series(v, index=index.copy(), name=name)
+                return v
+            return tuple(wrap(v) for v in r) if isinstance(r, tuple) else wrap(r)
+        run = {"__call__": ufunc, "reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer,
+               "at": ufunc.at}.get(method)
+        if run is None:
+            return NotImplemented
+        return run(*[np.asarray(x) if isinstance(x, Series) else x for x in inputs], **kwargs)
+
     def __len__(self):
         return len(self._pd_col)
 
@@ -648,19 +694,79 @@ class Series(object):
         R.check_args("Series.max", axis, kwargs)
         return R.reduce_column(self._pd_col, "max", skipna)
 
+    def prod(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+        """The product, missing values skipped (see _pd_reduce.moment_column)."""
+        R.check_args("Series.prod", axis, kwargs)
+        return R.moment_column(self._pd_col, "prod", R.bool_skipna(skipna), min_count=min_count)
+
+    product = prod
+
+    def std(self, axis=None, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """The standard deviation over count - ddof (see _pd_reduce.moment_column)."""
+        R.check_args("Series.std", axis, kwargs)
+        return R.moment_column(self._pd_col, "std", R.bool_skipna(skipna), ddof)
+
+    def var(self, axis=None, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """The variance over count - ddof (see _pd_reduce.moment_column)."""
+        R.check_args("Series.var", axis, kwargs)
+        return R.moment_column(self._pd_col, "var", R.bool_skipna(skipna), ddof)
+
+    def cumsum(self, axis=None, skipna=True, *args, **kwargs):
+        """The running sum, on the index (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("sum", axis, skipna, args, kwargs)
+
+    def cumprod(self, axis=None, skipna=True, *args, **kwargs):
+        """The running product, on the index (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("prod", axis, skipna, args, kwargs)
+
+    def _pd_cumulative(self, op, axis, skipna, args, kwargs):
+        name = "Series.cum" + op
+        if args:
+            raise _unsupported("%s(*args)" % name)
+        skipna = R.cumulative_skipna(skipna, "cum" + op)
+        R.check_args(name, axis, kwargs)
+        return Series._pd_new(R.cumulative_column(self._pd_col, op, skipna, name), self._pd_index.copy(), self._pd_name)
+
+    def argmax(self, axis=None, skipna=True, *args, **kwargs):
+        """The position of the largest value (see _pd_reduce.arg_column)."""
+        if args:
+            raise _unsupported("Series.argmax(*args)")
+        R.check_args("Series.argmax", axis, kwargs)
+        # (pandas takes skipna=None as an argument of NumPy's, skipna then True; any other value by its truth)
+        return R.arg_column(self._pd_col, "max", True if skipna is None else skipna)
+
+    def argmin(self, axis=None, skipna=True, *args, **kwargs):
+        """The position of the smallest value (see _pd_reduce.arg_column)."""
+        if args:
+            raise _unsupported("Series.argmin(*args)")
+        R.check_args("Series.argmin", axis, kwargs)
+        return R.arg_column(self._pd_col, "min", True if skipna is None else skipna)
+
+    def round(self, decimals=0, *args, **kwargs):
+        """The values rounded to decimals places, on the index (see _pd_reduce.round_column)."""
+        if args:
+            raise _unsupported("Series.round(*args)")
+        if kwargs:
+            R.numpy_keywords("round", kwargs)
+        return Series._pd_new(R.round_column(self._pd_col, decimals), self._pd_index.copy(), self._pd_name)
+
     def count(self):
         return R.reduce_column(self._pd_col, "count", True)
 
     def any(self, *, axis=0, bool_only=False, skipna=True, **kwargs):
         """Whether any value is true (see _pd_reduce.truth_column)."""
-        if kwargs or axis not in (0, "index", None) or bool_only:
-            raise _unsupported("Series.any(axis=, bool_only=, **kwargs)")
+        if kwargs:
+            R.numpy_keywords("any", kwargs)
+        if axis not in (0, "index", None) or bool_only:
+            raise _unsupported("Series.any(axis=, bool_only=)")
         return R.truth_column(self._pd_col, "any", skipna)
 
     def all(self, *, axis=0, bool_only=False, skipna=True, **kwargs):
         """Whether every value is true (see _pd_reduce.truth_column)."""
-        if kwargs or axis not in (0, "index", None) or bool_only:
-            raise _unsupported("Series.all(axis=, bool_only=, **kwargs)")
+        if kwargs:
+            R.numpy_keywords("all", kwargs)
+        if axis not in (0, "index", None) or bool_only:
+            raise _unsupported("Series.all(axis=, bool_only=)")
         return R.truth_column(self._pd_col, "all", skipna)
 
     def take(self, indices, axis=0, **kwargs):
