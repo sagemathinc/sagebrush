@@ -189,8 +189,9 @@ def _buffer(value, argname, dtype, cname):
         if value.ndim != 1:
             raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % value.ndim)
         name = value.dtype.name
-        if name == "float16":
-            raise ValueError("Does not understand character buffer dtype format string ('e')")
+        code = "e" if name == "float16" else "w" if value.dtype.kind == "U" else None
+        if code is not None:
+            raise ValueError("Does not understand character buffer dtype format string ('%s')" % code)
         if value.dtype != dtype:
             got = "Python object" if name == "object" else "'%s'" % _C_NAMES.get(name, name)
             raise ValueError("Buffer dtype mismatch, expected 'const %s' but got %s" % (cname, got))

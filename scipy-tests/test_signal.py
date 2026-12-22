@@ -353,6 +353,13 @@ for name, how in (("raise", {"invalid": "raise"}), ("ignore", {"invalid": "ignor
         show("errstate-fp-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: find_peaks(y, width=0, wlen=v)))
     show("errstate-distance-" + name, lambda: with_errstate(how, lambda: find_peaks(y, distance=np.inf)))
 
+# (an array of strings has no C type at all)
+show("data-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2"]), L, R)))
+show("data-unicode-long", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2.25"], dtype="U9"), L, R)))
+show("data-unicode-2d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([["2"]]), L, R)))
+show("data-left-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), np.array(["0"]), R)))
+show("data-right-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, np.array(["2"]))))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")
