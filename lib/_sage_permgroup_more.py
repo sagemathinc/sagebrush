@@ -188,7 +188,10 @@ def set_stabilizer(G, points, action):
 # E. A. O'Brien, Handbook of Computational Group Theory (2005), section 4.6;
 # A. Seress, Permutation Group Algorithms (2003), chapter 9.  At a level, the
 # elements found so far act on the images still to try, so one failure
-# excludes a whole orbit of them.
+# excludes a whole orbit of them. Below that level one element of each coset
+# of the subgroup known there is enough, the one with the least base images:
+# where that subgroup's stabilizer of the points before b takes b to a later
+# base point, the later point's image must be the larger (Seress, section 9.1).
 
 def _order(n, gens):
     return int(_engine(n, gens, "order"))
@@ -250,6 +253,10 @@ def _search(n, chain, images, accept):
     holding each group's element so far, and pass accept(state) at the end
     (the element, or None)."""
 
+    # below[j]: the earlier base points that the subgroup found takes to the
+    # j-th while it fixes the points before them
+    below = [[] for _ in chain]
+
     def descend(level, state):
         # (an explicit stack: a base can be longer than the recursion limit)
         stack = []
@@ -259,7 +266,8 @@ def _search(n, chain, images, accept):
                 if g is not None:
                     return g
             else:
-                stack.append((level, state, iter(images(level, state))))
+                least = max((state[0][b] for b in below[level]), default=-1)
+                stack.append((level, state, iter([c for c in images(level, state) if c > least])))
             while stack:
                 level, state, todo = stack[-1]
                 c = next(todo, None)
@@ -290,6 +298,9 @@ def _search(n, chain, images, accept):
             else:
                 gens.append(g)
                 reached = set(_point_orbit(gens, b))
+        for later in range(level + 1, len(chain)):
+            if chain[later][0] in reached:
+                below[later].append(b)
         order *= len(reached)
     return gens, order
 

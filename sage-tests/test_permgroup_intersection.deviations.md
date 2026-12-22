@@ -4,7 +4,7 @@ No mathematical deviation: every line of test_permgroup_intersection.out is Sage
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `AlternatingGroup(5).intersection(SymmetricGroup(4))` | `[(1,2,3), (2,3,4)]` | `[(2,3,4), (1,2,3)]` |
+| `AlternatingGroup(5).intersection(SymmetricGroup(4))` | `[(1,2,3), (2,3,4)]` | `[(2,3,4), (1,2)(3,4)]` |
 | `AlternatingGroup(4).intersection(DihedralGroup(4))` | `[(1,3)(2,4), (1,4)(2,3)]` | `[(1,2)(3,4), (1,3)(2,4)]` |
 
 Groups on points other than 1, ..., n are refused (NotImplementedError).
