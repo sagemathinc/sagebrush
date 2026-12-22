@@ -150,7 +150,41 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  #10220 above: 177,246 / 64,597 measured by CI on the shipped build (checks job 154117439703), + 64)
 // (177,404 / 64,703: Dec 18 2026, #18185 (the LaTeX editor on the CLI's notebook page: its URLs on that page's own
 //  path, web/latex/boot.ts): 177,340 / 64,639 measured by CI on the shipped build (checks job 155015524242), + 64)
-const AGG_RAW = 177404, AGG_GZIP = 64703;
+// (178,291 / 65,276: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
+//  or unsupported package and an undefined control sequence in the page module (diags.ts, the editor), their messages
+//  in the tools chunk: 178,227 / 65,212 measured on the shipped build of its merge with master 99e5fdfd (after R0; +4,330 /
+//  +1,583 over master's 173,897 / 63,629), + 64)
+// (178,717 / 65,433: Dec 14 2026, how unsupported things fail (#5837) on master: 178,653 / 65,369 measured on the shipped
+//  build of its merge with master, + 64)
+// (178,785 / 65,567: Dec 14 2026, #5837's source-mark code moved from the page module to the tools chunk (#15468): both
+//  are in this first use, so it pays the split's own +68 / +134 (178,721 / 65,503 measured, + 64); every .tex open
+//  fetches 2,215 / 820 less)
+// (180,684 / 65,961: Dec 15 2026, #5837 on master after #9143: 180,620 / 65,897 measured on the shipped build of its
+//  merge with master (+4,448 / +1,797 over master's 176,172 / 64,100), + 64)
+// (180,994 / 66,069: Dec 15 2026, #5837 on master after #10125 and #10215: 180,930 / 66,005 measured on the shipped
+//  build of its merge with master (+4,435 / +1,746 over master's 176,495 / 64,259), + 64)
+// (181,582 / 66,329: Dec 17 2026, #5837 merged with master after #10220 and #10779: 181,518 / 66,265 measured on the
+//  shipped build (+4,389 / +1,724 over master's 177,129 / 64,541), + 64)
+// (181,760 / 66,485: Dec 17 2026, #5837's source-mark styles and drawing moved from the page module to the tools chunk
+//  (the +8% line on the LaTeX group): both are in this first use, so it pays the move's own +178 / +156 (page -1,070 /
+//  -304, tools +1,248 / +460, measured at the same toolchain): 181,696 / 66,421, + 64)
+// (181,877 / 66,520: Dec 18 2026, #5837 merged with master after #15106: CI measured 181,696 / 66,400 at 1e1fef6d
+//  (checks job 154816909900), plus #15106's own +117 / +56 in sagebrush-agent-run.js (a file #5837 doesn't touch, so
+//  the sums add): 181,813 / 66,456, + 64)
+// (181,971 / 66,562: Dec 18 2026, #5837 merged with master after #18185: 181,907 / 66,498 measured by CI on the shipped
+//  build at 4ab99d6c (checks job 155517634524), + 64)
+// (182,191 / 66,658: Dec 20 2026, #19488 (the document's page, engine/page.mjs in the main LaTeX group; #19960 moves
+//  geometry's reader to a lazy chunk): 182,127 / 66,594 measured by CI on the shipped build of its merge with master
+//  at 2d14524e, + 64)
+// (182,705 / 66,805: Dec 20 2026, #19573 (a package file beside the .tex that stops the preview: said in latex_check, the
+//  localpkg warning and its \usepackage line, in the tools chunk) merged with master after #19488: 182,641 / 66,741
+//  measured by CI on the shipped build at 9836a7cb (checks job 156371392398), + 64)
+// (184,965 / 67,640: Dec 21 2026, #19470 (latex_build's page count: pages.ts's measurePage and pageSlices, and the
+//  page's measuring frame, in the tools chunk) merged with master after #19573: 184,901 / 67,576 measured by CI on the
+//  shipped build at b509f0b2 (checks job 156870596134), + 64)
+// (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
+//  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
+const AGG_RAW = 185035, AGG_GZIP = 67672;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

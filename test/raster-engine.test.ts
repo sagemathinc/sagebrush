@@ -68,7 +68,7 @@ test("the engine's outcomes are typed: 0 a result, 1 the input refused, 2 memory
 });
 
 test("the refusal record is the last call's: a successful call after a refusal clears it, and so does rs_begin", () => {
-  // (grader's n1 on #945: the record never outlives the call that made it.  100 pages: the 3000 x 3000
+  // (the test review's n1 on #945: the record never outlives the call that made it.  100 pages: the 3000 x 3000
   // picture's 36 MB, some 550 pages, is refused in-band, and a small drawing has room)
   const e = fresh();
   e.rs_begin(100);

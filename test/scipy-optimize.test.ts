@@ -114,7 +114,7 @@ for w in (1, 0):
   assert.equal(out, [...each("BFGS"), ...each("CG"), "True True", "[-4.0, -2.0]", "[-4.0, -2.0]", ""].join("\n"));
 });
 
-// OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
+// OPT671-WORK-1 (the correctness review): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's
 // admission it is refused, with the function never called; at the admission
@@ -122,7 +122,7 @@ for w in (1, 0):
 // they are made, so one n x m array is its peak, charged with the vectors
 // beside it (scipy-tests/test_optimize_memory.py traces the true peak under
 // CPython against the same charge); a long input with one output, one-sided,
-// is astra's second case.
+// is the correctness review's second case.
 test("scipy.optimize: each step's working memory is admitted at once, refused one byte under it", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const np = require("../src/runtime/numpy");

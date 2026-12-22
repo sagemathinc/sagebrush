@@ -694,6 +694,58 @@ for name, f in [("none-nan", lambda: S([1, 2], index=O([None, "a"])) + S([1, 2],
                 ("float-nan-nan", lambda: S([1, 2], index=[np.nan, 1.0]) + S([1, 2], index=[2.0, np.nan]))]:
     case("missing-labels-" + name, lambda: joined(f()))
 
+# (issue #16650: indexes pandas' Index.equals finds equal, a None matching a float NaN there and a NaT only a NaT, are
+# lined up by position with the left's labels; unequal ones are joined, each kind of missing label apart)
+MISSING = {"none": None, "nan": np.nan, "nat": pd.NaT}
+SHAPES = {"alone": lambda l, r: ([l], [r]), "shared": lambda l, r: ([l, "a"], [r, "a"]),
+          "apart": lambda l, r: ([l, "a"], [r, "b"]), "twice": lambda l, r: ([l, l], [r, r])}
+for ln, lm in MISSING.items():
+    for rn, rm in MISSING.items():
+        for sn, shape in SHAPES.items():
+            left, right = shape(lm, rm)
+            case("missing-grid-%s-%s-%s" % (ln, rn, sn), lambda left=left, right=right: joined(
+                S([2.0] * len(left), index=O(left)) - S([60.0] * len(right), index=O(right))))
+            case("missing-grid-frame-%s-%s-%s" % (ln, rn, sn), lambda left=left, right=right: joined(
+                D({"v": [2.0] * len(left)}, index=O(left)) - D({"v": [60.0] * len(right)}, index=O(right))))
+for name, a, b in [("none-nan", O([None]), O([np.nan])), ("nan-nan", O([np.nan]), O([float("nan")])),
+                   ("none-nat", O([None]), O([pd.NaT])), ("nan-nat", O([np.nan]), O([pd.NaT])),
+                   ("nat-nat", O([pd.NaT]), O([pd.NaT])), ("float-object", I([np.nan, 1.0]), O([None, 1])),
+                   ("float-float", I([np.nan]), I([np.nan])), ("float32-none", O([np.float32("nan")]), O([None])),
+                   ("decimal-none", O([__import__("decimal").Decimal("NaN")]), O([None]))]:
+    case("index-equals-" + name, lambda a=a, b=b: (bool(a.equals(b)), bool(b.equals(a))))
+
+
+def _rows(f):
+    # (a result's values, or the error's name)
+    try:
+        r = f()
+        return r.to_numpy().tolist() if isinstance(r, D) else r.tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
+# (labels that aren't equal to themselves: the same object always matches, a Decimal NaN any Decimal NaN, a complex
+# NaN any complex NaN, None a complex NaN only from the left; an array or a signaling NaN only itself)
+DEC = __import__("decimal").Decimal
+for name, make in [("decimal-nan", lambda: DEC("NaN")), ("complex-nan", lambda: complex("nan")),
+                   ("array", lambda: np.array([1, 2])), ("snan", lambda: DEC("sNaN"))]:
+    v = make()
+    same = O([v, v])
+    case("self-labels-%s-equals" % name, lambda same=same: bool(same.equals(same)))
+    case("self-labels-%s-sub" % name, lambda same=same: _rows(lambda: S([2, 7], index=same) - S([2, 7], index=same)))
+for name, make in [("decimal-nan", lambda: DEC("NaN")), ("complex-nan", lambda: complex("nan"))]:
+    a, b = O([make(), make()]), O([make(), make()])
+    case("apart-labels-%s-equals" % name, lambda a=a, b=b: bool(a.equals(b)))
+    case("apart-labels-%s-sub" % name, lambda a=a, b=b: _rows(lambda: S([2, 7], index=a) - S([1, 3], index=b)))
+case("none-complex-nan-equals", lambda: (bool(O([None]).equals(O([complex("nan")]))),
+                                         bool(O([complex("nan")]).equals(O([None])))))
+case("none-complex-nan-sub", lambda: _rows(lambda: S([2], index=O([None])) - S([60], index=O([complex("nan")]))))
+# (a concat that joins indexes pandas finds equal still refuses their repeated labels, inner or sorted)
+cat_a = D({"x": [2, 7, 5]}, index=O([None, "a", "a"]))
+cat_b = D({"y": [60, 3, 9]}, index=O([np.nan, "a", "a"]))
+case("concat-equal-repeated-inner", lambda: _rows(lambda: pd.concat([cat_a, cat_b], axis=1, join="inner")))
+case("concat-equal-repeated-sort", lambda: _rows(lambda: pd.concat([cat_a, cat_b], axis=1, sort=True)))
+
 # object values with a missing one: pandas computes where the values aren't missing, NaN elsewhere; the reflected **
 # with a scalar 1 leaves out every value (pandas' "1 ** np.nan is 1" mask), NaN throughout
 ob = S([None, 2], dtype=object)

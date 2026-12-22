@@ -114,3 +114,76 @@ for name, grid in [("[[A,B],[A,0,0]]", [[R1, R12], [R1, 0, 0]]), ("[[A,B],[0,A,0
                    ("[[A,0,A,0],[D]]", [[R1, 0, R1, 0], [R14]]), ("[[A,0,0],[D]]", [[R1, 0, 0], [R14]]), ("[[0,0,A],[D]]", [[0, 0, R1], [R14]]),
                    ("[[B,0,0,0],[D]]", [[R12, 0, 0, 0], [R14]])]:
     show("block_matrix(%s, subdivide=False)" % name, lambda: block_matrix(grid, subdivide=False))
+
+# Integer and rational matrix blocks among field blocks (TESTS item 3 of #2622): an explicit field converts them into
+# it, and without one their parents join the fields' one as Sage's coercion does (ZZ into every field, QQ into a number
+# field, never into a finite field); blocks whose parents have none in common are refused, naming the parent found so
+# far and the block that does not fit.  (Sage gives a rational block converted into GF(5) the parent of its integers
+# modulo 5 rather than GF(5): that row is not here.)
+print("-- integer and rational blocks among field blocks")
+K2 = NumberField(t^2 + 1, 'i'); i2 = K2.gen()
+M1 = matrix(ZZ, [[2]]); M8 = matrix(ZZ, [[8]]); M22 = matrix(ZZ, [[2, 7], [3, 4]]); Q1 = matrix(QQ, [[1/2]]); Q5 = matrix(QQ, [[1/5]])
+G1 = matrix(GF(5), [[2]]); G7 = matrix(GF(7), [[3]]); KA = matrix(K2, [[i2]]); KB = matrix(K2, [[i2, 1], [0, i2]]); M2 = matrix(ZZ, [[1], [2]])
+for name, f in [("block_matrix(GF(5), [[M1]])", lambda: block_matrix(GF(5), [[M1]], subdivide=False)),
+                ("block_matrix(GF(5), [[M22, 1]])", lambda: block_matrix(GF(5), [[M22, 1]], subdivide=False)),
+                ("block_matrix(GF(5), [[Q5]])", lambda: block_matrix(GF(5), [[Q5]], subdivide=False)),
+                ("block_matrix(Zmod(6), [[M8 - 1]])", lambda: block_matrix(Zmod(6), [[M8 - 1]], subdivide=False)),
+                ("block_matrix(K2, [[Q1, KA]])", lambda: block_matrix(K2, [[Q1, KA]], subdivide=False)),
+                ("block_matrix([[G1, M8]])", lambda: block_matrix([[G1, M8]], subdivide=False)),
+                ("block_matrix([[M8, G1]])", lambda: block_matrix([[M8, G1]], subdivide=False)),
+                ("block_matrix([[G1, M8], [3, 0]])", lambda: block_matrix([[G1, M8], [3, 0]], subdivide=False)),
+                ("block_matrix([[Q1, KA]])", lambda: block_matrix([[Q1, KA]], subdivide=False)),
+                ("block_matrix([[KB, M2]])", lambda: block_matrix([[KB, M2]], subdivide=False)),
+                ("block_matrix([[G1, Q1]])", lambda: block_matrix([[G1, Q1]], subdivide=False)),
+                ("block_matrix([[Q1, G1]])", lambda: block_matrix([[Q1, G1]], subdivide=False)),
+                ("block_matrix([[M1, G7, G1]])", lambda: block_matrix([[M1, G7, G1]], subdivide=False)),
+                ("block_matrix([[G1, M1, Q1]])", lambda: block_matrix([[G1, M1, Q1]], subdivide=False))]:
+    show(name, f)
+
+# Scalars take part in finding the common parent; fields with one in common (GF(p) and Z/pZ into GF(p^k), QQ into AA,
+# AA into QQbar) join, the rest are refused; a denominator that is not a unit is refused with Sage's error for that
+# ring.
+print("-- common parents with scalars, field extensions and denominators")
+Z = matrix(ZZ, [[-13]]); G = matrix(GF(5), [[3]]); E = GF(25, 'b'); Eb = matrix(E, [[E.gen()]])
+K3 = NumberField(t^2 + 1, 'j'); j3 = K3.gen()
+for name, f in [("block_matrix([[Z, G, 1/2]])", lambda: block_matrix([[Z, G, 1/2]], subdivide=False)),
+                ("block_matrix([[Z, G, GF(7)(3)]])", lambda: block_matrix([[Z, G, GF(7)(3)]], subdivide=False)),
+                ("block_matrix([[Z, G, E(1)]])", lambda: block_matrix([[Z, G, E(1)]], subdivide=False)),
+                ("block_matrix([[Z, GF(5)(3)]])", lambda: block_matrix([[Z, GF(5)(3)]], subdivide=False)),
+                ("block_matrix([[G, 2]])", lambda: block_matrix([[G, 2]], subdivide=False)),
+                ("block_matrix([[Q1, E(1)]])", lambda: block_matrix([[Q1, E(1)]], subdivide=False)),
+                ("block_matrix([[Z, G, Eb]])", lambda: block_matrix([[Z, G, Eb]], subdivide=False)),
+                ("block_matrix([[Eb, G]])", lambda: block_matrix([[Eb, G]], subdivide=False)),
+                ("block_matrix([[G, GF(125) block]])", lambda: block_matrix([[G, matrix(GF(125, 'c'), [[1]])]], subdivide=False)),
+                ("block_matrix([[GF(25) block, GF(125) block]])", lambda: block_matrix([[matrix(E, [[1]]), matrix(GF(125, 'c'), [[1]])]], subdivide=False)),
+                ("block_matrix([[GF(25) block, GF(625) block]])", lambda: block_matrix([[matrix(E, [[1]]), matrix(GF(625, 'd'), [[1]])]], subdivide=False)),
+                ("block_matrix([[Zmod(5) block, GF(25) block]])", lambda: block_matrix([[matrix(Zmod(5), [[1]]), matrix(E, [[1]])]], subdivide=False)),
+                ("block_matrix([[Zmod(5) block, G]])", lambda: block_matrix([[matrix(Zmod(5), [[1]]), G]], subdivide=False)),
+                ("block_matrix([[QQ, AA, QQbar blocks]])", lambda: block_matrix([[Q1, matrix(AA, [[1]]), matrix(QQbar, [[1]])]], subdivide=False)),
+                ("block_matrix([[QQbar, AA blocks]])", lambda: block_matrix([[matrix(QQbar, [[1]]), matrix(AA, [[1]])]], subdivide=False)),
+                ("block_matrix([[K3 block, QQbar block]])", lambda: block_matrix([[matrix(K3, [[j3]]), matrix(QQbar, [[1]])]], subdivide=False)),
+                ("block_matrix([[K3 block, AA block]])", lambda: block_matrix([[matrix(K3, [[j3]]), matrix(AA, [[1]])]], subdivide=False)),
+                ("block_matrix([[Z, K3 block, j3]])", lambda: block_matrix([[Z, matrix(K3, [[j3]]), j3]], subdivide=False)),
+                ("block_matrix([[G, RDF block]])", lambda: block_matrix([[G, matrix(RDF, [[2]])]], subdivide=False))]:
+    show(name, f)
+for R, d in [(GF(9, 'a'), 3), (Zmod(6), 2), (GF(65521), 65521), (GF(94906249), 94906249), (GF(94906297), 94906297), (GF(2147483647), 2147483647), (Zmod(10^12), 10^12)]:
+    show("block_matrix(%s, [[matrix(QQ, [[1/%d]])]])" % (R, d), lambda: block_matrix(R, [[matrix(QQ, [[1/d]])]], subdivide=False))
+# (a Python float or complex beside field blocks: Sage's parents for them, RDF and CDF, join no finite field)
+for name, f in [("block_matrix([[Z, GF(5)(2), float(2)]])", lambda: block_matrix([[Z, GF(5)(2), float(2)]], subdivide=False)),
+                ("block_matrix([[G, float(2)]])", lambda: block_matrix([[G, float(2)]], subdivide=False)),
+                ("block_matrix([[G, complex(2)]])", lambda: block_matrix([[G, complex(2)]], subdivide=False)),
+                ("block_matrix([[G, int(2)]])", lambda: block_matrix([[G, int(2)]], subdivide=False))]:
+    show(name, f)
+# (a Python float or complex beside floating-point blocks keeps master's path: the blocks' field, as in Sage; with a
+# finite field and a symbolic entry, Sage's positive-characteristic refusal, #19238)
+for name, f in [("block_matrix([[matrix(RR, [[1]]), float(2)]])", lambda: block_matrix([[matrix(RR, [[1]]), float(2)]], subdivide=False)),
+                ("block_matrix([[matrix(RDF, [[1]]), float(2)]])", lambda: block_matrix([[matrix(RDF, [[1]]), float(2)]], subdivide=False)),
+                ("block_matrix([[matrix(CDF, [[1]]), complex(2)]])", lambda: block_matrix([[matrix(CDF, [[1]]), complex(2)]], subdivide=False)),
+                ("block_matrix([[matrix(CC, [[1]]), complex(2)]])", lambda: block_matrix([[matrix(CC, [[1]]), complex(2)]], subdivide=False)),
+                ("block_matrix([[float(2), SR.var('x'), G]])", lambda: block_matrix([[float(2), SR.var('x'), G]], subdivide=False))]:
+    show(name, f)
+# (one floating-point field, its entry first, with integers or rationals besides: that field, as in Sage)
+for name, f in [("block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]])", lambda: block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]], subdivide=False)),
+                ("block_matrix([[matrix(CDF, [[1]]), float(2.5)]])", lambda: block_matrix([[matrix(CDF, [[1]]), float(2.5)]], subdivide=False)),
+                ("block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]])", lambda: block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]], subdivide=False))]:
+    show(name, f)

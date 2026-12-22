@@ -444,6 +444,123 @@ section("nodes", () => {
   check("every-node-style", near(box(draw("[every node/.style={draw}] \\node at (0,0) {A};"))[2], 7.28297, 0.02) && named("\\node {$\\notacommand x$};") === "a node's text KaTeX can't typeset: $\\notacommand x$", named("\\node {$\\notacommand x$};"));
 });
 
+// ---- the baseline option (Dec 19 2026): the picture's y that sits on the text's baseline, so its bottom is that far
+// below it (TeX's box: depth max(0, b - y0), height max(0, y1 - b)). TeX's numbers from pdflatex (pgf 3.1.11a): each
+// picture's \\dp, or b - y0 when it is above or below the picture. A bare number is pt; plain baseline is 0pt. Read when
+// the picture ends, so the current bounding box and every node are known
+section("baseline", () => {
+  const BASE = [
+    ["none", "", "\\draw (0,0) rectangle (1,2);", null],
+    ["plain", "baseline", "\\draw (0,-1) rectangle (1,2);", 28.65274],
+    ["bbox-center", "baseline=(current bounding box.center)", "\\draw (0,0) rectangle (1,2);", 28.65274],
+    ["ex", "baseline=-0.5ex", "\\draw (0,-1) rectangle (1,1);", 26.49997],
+    ["yshift-bbox", "baseline={([yshift=-1ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 24.3472],
+    ["node-base", "baseline=(char.base)", "\\node[draw] (char) at (0,1) {x}; \\draw (0,0) -- (1,0);", 26.49997],
+    ["above", "baseline=3cm", "\\draw (0,0) rectangle (1,2);", 85.55826],
+    ["below", "baseline=-2cm", "\\draw (0,0) rectangle (1,2);", -56.70551],
+    ["node-center", "baseline=(M.center)", "\\node (M) at (2,3) {$M$}; \\draw (0,0) -- (1,1);", 85.55823],
+    ["scaled-north", "scale=2,baseline=(current bounding box.north)", "\\draw (0,0) rectangle (1,1);", 57.30548],
+    ["xy-point", "baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["bare-number", "baseline=1", "\\draw (0,0) rectangle (1,2);", 1.2],
+    ["bbox-south", "baseline=(current bounding box.south)", "\\draw[->] (0,0) -- (1,1);", 0],
+    // (TESTS and Codex on #19053: the point and its shift are read in the canvas, outside the picture's scale, rotate,
+    //  x/y vectors; a node's mid anchor is half the picture font's ex above its base, whatever the node's own font)
+    ["scale-half-yshift", "scale=0.5,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (2,2);", 12.27],
+    ["scale-yshift-ex", "scale=2,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 26.5],
+    ["scale-yshift-cm", "scale=2,baseline={([yshift=0.5cm]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 42.88],
+    ["scale-point", "scale=2,baseline={(0,0.25)}", "\\draw (0,0) rectangle (1,1);", 7.31],
+    ["xy-vectors-point", "x=2cm,y=2cm,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,1);", 14.43],
+    ["yscale-point", "yscale=0.5,baseline={(0,1)}", "\\draw (0,0) rectangle (1,2);", 28.65],
+    ["scale-point-tall", "scale=2,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["scale-yshift-pt", "scale=2,baseline={([yshift=5pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 62.10548],
+    ["rotate-xshift", "rotate=90,baseline={([xshift=10pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 14.42638],
+    ["node-mid-large", "baseline=(A.mid)", "\\node[font=\\Large] (A) {x};", 5.48575],
+  ];
+  const bad = [];
+  for (const [name, o, body, want] of BASE) {
+    let got;
+    try { const va = /vertical-align:([^;]+);/.exec(draw((o ? "[" + o + "]" : "") + body))[1]; got = va === "baseline" ? null : -parseFloat(va); } catch (e) { got = "ERR " + (e.why ?? e.message); }
+    if (!(want === null ? got === null : typeof got === "number" && Math.abs(got - want) <= 0.05)) bad.push([name, got, want]);
+  }
+  check("baseline-as-tex", bad.length === 0 && BASE.length === 23, bad);
+  // (a picture under 1pt tall, its span 1pt: its top on the baseline, as TeX's box of height 0 and depth 0.4pt, the
+  //  stroke below the baseline, not above it)
+  const thin = draw("[baseline=(current bounding box.north)] \\draw (0,0) -- (1,0);"), tva = parseFloat(/vertical-align:([^;]+);/.exec(thin)[1]), th = parseFloat(/height:([\d.]+)pt/.exec(thin)[1]);
+  check("baseline-thin-picture-top", near(tva + th, 0), [tva, th]);
+  // (what it doesn't draw is named: another option before the point, an anchor of the bounding box it doesn't have)
+  const rot = named("[baseline={([rotate=10]current bounding box.center)}] \\draw (0,0) -- (1,1);"), anc = named("[baseline=(current bounding box.base)] \\draw (0,0) -- (1,1);");
+  const nw = named("[baseline=(current bounding box.northwest)] \\draw (0,0) -- (1,1);");
+  check("baseline-unsupported-named", /baseline option/.test(rot ?? "") && /current bounding box/.test(anc ?? "") && /current bounding box/.test(nw ?? ""), [rot, anc, nw]);
+});
+// ---- \\clip and \\definecolor in a picture (Dec 19 2026; R's tikzDevice writes both, many times in one picture). A clip
+// path's own extent joins the box, which then takes nothing more until its scope ends (pdflatex, pgf 3.1.11a: each
+// picture's current bounding box); what follows it in its scope is painted inside it, nested clips inside each other.
+// \\definecolor is xcolor's (rgb, RGB, gray, HTML, cmyk), local to the picture and to its scope, as TeX's groups
+section("clip-definecolor", () => {
+  const CLIP = [
+    ["clip-first", "\\clip (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);", [0, 0, 28.45274, 28.45274]],
+    ["clip-after", "\\draw (-1,-1) -- (3,3); \\clip (0,0) rectangle (1,1);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-scope-ends", "\\begin{scope}\\path[clip] (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);\\end{scope} \\draw (0,0) -- (2,0);", [-0.2, -0.2, 57.10548, 28.45274]],
+    ["clip-nested", "\\path[clip] (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);", [0, 0, 56.90549, 56.90549]],
+    ["clip-drawn", "\\path[draw,clip] (0,0) rectangle (1,1); \\fill (0.5,0.5) circle (1);", [-0.2, -0.2, 28.65274, 28.65274]],
+    ["clip-empty-scope", "\\begin{scope}\\clip (0,0) rectangle (1,1);\\end{scope} \\draw (-1,-1) -- (3,3);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-circle", "\\clip (0,0) circle (1); \\fill (-2,-2) rectangle (2,2);", [-28.45274, -28.45274, 28.45274, 28.45274]],
+  ];
+  const bad = [];
+  for (const [name, src, t] of CLIP) { let b; try { b = box(draw(src)); } catch (e) { bad.push([name, e.why ?? e.message]); continue; } if (!b.every((v, q) => Math.abs(v - t[q]) <= 0.05)) bad.push([name, b, t]); }
+  check("clip-boxes-as-tex", bad.length === 0, bad);
+  // (painted inside: the path after a clip refers to it, the one before doesn't; a nested clip is inside the outer one;
+  //  after its scope, nothing is clipped)
+  const h = draw("\\draw (0,0) -- (1,0); \\begin{scope}\\clip (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);\\end{scope} \\draw (0,1) -- (1,1);");
+  const ps = [...h.matchAll(/<path d="[^"]*" fill="[^"]*" stroke="[^"]*"( clip-path="url\(#([^)]+)\)")?/g)].map((m) => m[2] ?? null), cps = [...h.matchAll(/<clipPath id="([^"]+)"( clip-path="url\(#([^)]+)\)")?>/g)].map((m) => [m[1], m[3] ?? null]);
+  check("clip-painted-inside", ps.length === 3 && ps[0] === null && ps[2] === null && cps.length === 2 && ps[1] === cps[1][0] && cps[1][1] === cps[0][0] && cps[0][1] === null, [ps, cps]);
+  // (a node's text is drawn when it lies inside the clip, named when the clip would cut it)
+  const inside = named("\\clip (0,0) rectangle (2,1); \\node at (1,0.5) {$x$};"), across = named("\\clip (0,0) rectangle (2,1); \\node at (2,0.5) {$x$};"), round = named("\\clip (0,0) circle (1); \\node at (0,0) {$x$};");
+  check("clip-node-text", inside === null && /text across a clip/.test(across ?? "") && /text across a clip/.test(round ?? ""), [inside, across, round]);
+  // (\definecolor: each model's colour as xcolor's; a later one replaces an earlier; local to its scope and its picture)
+  const col = (src) => [...draw(src).matchAll(/stroke="(rgb\([^)]+\)|#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+  const c1 = col("\\definecolor{a}{gray}{0.20} \\draw[a] (0,0) -- (1,0); \\definecolor{a}{RGB}{50,136,189} \\draw[a] (0,0) -- (1,1); \\definecolor{b}{rgb}{1,0.5,0} \\draw[b] (0,0) -- (0,1); \\definecolor{c}{HTML}{3288BD} \\draw[c] (0,0) -- (1,2); \\definecolor{d}{cmyk}{0,1,1,0.5} \\draw[d] (0,0) -- (2,1);");
+  check("definecolor-models", JSON.stringify(c1) === JSON.stringify(["rgb(51,51,51)", "rgb(50,136,189)", "rgb(255,128,0)", "rgb(50,136,189)", "rgb(128,0,0)"]), c1);
+  const R1 = { colors: {}, idn: 0 }, scoped = named("\\begin{scope}\\definecolor{z}{gray}{0.5}\\end{scope} \\draw[draw=z] (0,0) -- (1,0);");
+  draw("\\definecolor{z}{gray}{0.5} \\draw[z] (0,0) -- (1,0);", { label }, R1);
+  check("definecolor-local", /colour the preview doesn't know: z/.test(scoped ?? "") && !Object.hasOwn(R1.colors, "z"), [scoped, R1.colors]);
+  const unk = named("\\definecolor{q}{hsb}{0.5,1,1} \\draw[q] (0,0) -- (1,0);"), out = named("\\definecolor{q}{RGB}{300,0,0} \\draw[q] (0,0) -- (1,0);");
+  // (Codex on #19239 at 3baebced, pdflatex's results: a definition replaces xcolor's own name; a \\foreach pass is a TeX
+  //  group for colours but not for clips (a pgf scope); cmyk as xcolor converts it (1 - min(1, c + k)); a mix rounded
+  //  once, at the end; any name and 0. read; an empty \\clip clips everything; the box frozen after the clip path's own
+  //  nodes; a triangle is not a rectangle, a closed --- rectangle is; a rectangle and a circle leave a hole (pgf's
+  //  rectangle goes up its first side); clip's .style replaces it, .append style adds; fill with clip refused)
+  const fillOf = (src) => { try { return (/<path d="[^"]*" fill="([^"]+)"/.exec(draw(src)) || [])[1]; } catch (e) { return "ERR " + (e.why ?? e.message); } };
+  const tryDraw = (src) => { try { return draw(src); } catch (e) { return "ERR " + (e.why ?? e.message); } }, tryBox = (h) => (h.startsWith("ERR") ? [NaN, NaN, NaN, NaN] : box(h));
+  const cx = [
+    [fillOf("\\definecolor{red}{RGB}{0,0,255}\\fill[red] (0,0) rectangle (1,1);"), "rgb(0,0,255)"],
+    [fillOf("\\definecolor{foo}{rgb}{1,0,0}\\foreach \\i in {1}{\\definecolor{foo}{rgb}{0,0,1}}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(255,0,0)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.5,.25,0,.5}\\fill[red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,32,64)"],
+    // (Codex round 2: a tint of a cmyk colour mixes in cmyk, white there 0,0,0,0: (0.5,0,0,0.25), RGB (64,191,191))
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!50] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    // (Codex's final review: a gray first (white, gray, black...) takes the other's model, so white!50!ink is the same
+    //  cmyk tint; a 0% mix takes the other colour as it is, model and all; a tiny cmyk component is read)
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[white!50!ink] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!0!red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,64,64)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.0000001,0,0,.5}\\fill[ink] (0,0) rectangle (1,1);"), "rgb(128,128,128)"],
+    [fillOf("\\definecolor{foo}{rgb}{.5,.5,.5}\\fill[foo!50] (0,0) rectangle (1,1);"), "rgb(191,191,191)"],
+    [fillOf("\\definecolor{123}{RGB}{0,255,0}\\fill[123] (0,0) rectangle (1,1);"), "rgb(0,255,0)"],
+    [fillOf("\\definecolor{foo}{gray}{0.}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(0,0,0)"],
+  ];
+  check("definecolor-as-xcolor", cx.every(([g, w]) => g === w), cx);
+  const e6 = tryDraw("\\draw (0,0)--(1,0);\\clip;\\fill[red] (0,0) rectangle (2,2);"), e7 = tryDraw("\\foreach \\i in {1}{\\clip (0,0) rectangle (1,1);}\\fill[red] (-1,-1) rectangle (3,3);");
+  check("clip-empty-and-foreach", tryBox(e6).every((v, q) => Math.abs(v - [-0.2, -0.2, 28.65274, 0.2][q]) <= 0.05) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e6) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e7), [tryBox(e6), tryBox(e7)]);
+  const b10 = tryBox(tryDraw("\\clip (0,0) rectangle (2,2) node[draw,minimum size=1cm] {};"));
+  check("clip-own-nodes-in-box", b10.every((v, q) => Math.abs(v - [0, 0, 71.33185, 71.33185][q]) <= 0.05), b10);
+  const tri = named("\\clip (0,0)--(2,0)--(2,2)--(2,2)--cycle;\\node at (.5,1.5) {A};"), lin = named("\\clip (0,0)--(2,0)--(2,2)--(0,2)--(0,0);\\node at (1,1) {A};");
+  check("clip-rect-or-not", /text across a clip/.test(tri ?? "") && lin === null, [tri, lin]);
+  const hole = /<clipPath[^>]*><path d="M0,113.82M0,113.82L0,0L113.82,0L113.82,113.82Z/.test(tryDraw("\\clip (-2,-2) rectangle (2,2) (0,0) circle (1);\\fill[blue] (-3,-3) rectangle (3,3);"));
+  check("rectangle-pgf-direction", hole, null);
+  const st13 = tryDraw("\\tikzset{clip/.style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);"), ap13 = tryDraw("\\tikzset{clip/.append style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);");
+  check("clip-style-semantics", !/<clipPath/.test(st13) && /stroke="rgb\(0,0,0\)"/.test(st13) && /<clipPath/.test(ap13) && /stroke="rgb\(0,0,0\)"/.test(ap13), null);
+  check("clip-fill-refused", /clipping path that is also filled/.test(named("\\path[clip,fill=blue] (0,0) rectangle (2,2);\\fill[red] (1,1) rectangle (3,3);") ?? ""), null);
+  check("definecolor-unsupported-named", /definecolor the preview doesn't draw/.test(unk ?? "") && /definecolor the preview doesn't draw/.test(out ?? ""), [unk, out]);
+});
 section("bounds", () => {
   const t0 = Date.now();
   const cases = {
@@ -484,7 +601,7 @@ section("bounds", () => {
     "a font unknown": "\\node[font=\\Tiny] {};",
     "a turned node": "\\node[rotate=30] {};",
     "a node turned with its picture": "\\begin{scope}[rotate=30, transform shape] \\node {}; \\end{scope}",
-    "\\clip": "\\clip (0,0) rectangle (1,1);",
+    "\\shade": "\\shade (0,0) rectangle (1,1);",
     "an axis inside": "\\begin{axis} \\end{axis}",
     "a picture past its source size": "\\draw (0,0) -- (1,0);" + " ".repeat(TIKZ_LIMITS.SRC_MAX),
     "an empty picture": "",
@@ -505,7 +622,7 @@ section("bounds", () => {
     "an unknown command": /^\\frobnicate isn't drawn/, "an unknown option": /: wiggly$/, "a node's text width": /^a node's text width isn't drawn by the preview yet$/,
     "too many nodes": /^more than 2000 nodes in a picture$/, "an anchor unknown": /^an anchor the preview doesn't know: top$/, "a node not defined": /^a node not defined before it is used: \(Z\)$/,
     "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a turned node": /^a turned or stretched node isn't drawn by the preview yet$/, "a node turned with its picture": /\(transform shape\)/,
-    "\\clip": /^\\clip isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
+    "\\shade": /^\\shade isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
   };
   // (each in its own process, killed at 10 s; each must also finish its own work within 1.5 s)
   const slow = [];

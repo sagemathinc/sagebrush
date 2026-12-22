@@ -78,7 +78,7 @@ test("--check reports a stale entry (checkErrors, what the CLI's --check runs): 
   assert.match(C.checkErrors(surface(NEW), surface(NEW), [entry()], consts, 10 * 1024 * 1024).join(), /over its caps/);
 });
 
-// (reviewed REMOVALS, upstream's: @sagebrush's ruling on P3b-1, Nov 7. CPython 3.14.10's pathlib no longer has
+// (reviewed REMOVALS, upstream's: the coordinator's ruling on P3b-1, Nov 7. CPython 3.14.10's pathlib no longer has
 // PureWindowsPath.ntpath, a class attribute 3.14.4's class body made with `import ntpath`)
 const withMember = (members: object) => ({
   format: "sagebrush-core-api", api: 1, level: 5, prefixes: [],
@@ -112,9 +112,9 @@ test("a removal entry applies only to its exact name and kind", () => {
   assert.deepEqual(C.merge(before, after, 6, [removal({ name: "m.C.other" })]).problems, ["m.C.ntpath: removed"]);
   // (a signature entry for the name, not a removal, doesn't remove it)
   assert.deepEqual(C.merge(before, after, 6, [entry({ name: "m.C.ntpath" })]).problems, ["m.C.ntpath: removed"]);
-  // (nor one with the removal's own old string but another new: only new "(absent)" removes; grader's U5)
+  // (nor one with the removal's own old string but another new: only new "(absent)" removes; the test review's U5)
   assert.deepEqual(C.merge(before, after, 6, [removal({ new: "(module2)" })]).problems, ["m.C.ntpath: removed"]);
-  // (a prefix of the name, a class or a shorter member name, excuses nothing longer; grader's U4)
+  // (a prefix of the name, a class or a shorter member name, excuses nothing longer; the test review's U4)
   for (const name of ["m.C", "m.C.nt", "m"]) assert.deepEqual(C.merge(before, after, 6, [removal({ name })]).problems, ["m.C.ntpath: removed"], name);
 });
 
@@ -127,8 +127,8 @@ test("a removal entry's shape: the kind in parentheses and the upstream release 
   assert.equal(C.staleChanges(withMember({ ntpath: { kind: "module", since: 1 } }), [removal()]).length, 1);
 });
 
-// (the removals ledger, @sagebrush's ruling on #830: an applied removal is recorded in the surface's "removed" section,
-// and --check holds core-api-changes.json's "(absent)" entries to exactly that record, name and old kind; grader's
+// (the removals ledger, the coordinator's ruling on #830: an applied removal is recorded in the surface's "removed" section,
+// and --check holds core-api-changes.json's "(absent)" entries to exactly that record, name and old kind; the test review's
 // R1 (a wrong name) and R2 (a wrong kind) fail it)
 test("an applied removal is recorded in the surface's removed section, kept through later merges", () => {
   const before = withMember({ ntpath: { kind: "module", since: 1 } });

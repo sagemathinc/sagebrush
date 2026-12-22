@@ -104,6 +104,11 @@ def _common_name(indexes):
     return names[0] if all(n == names[0] for n in names[1:]) else None
 
 
+def common_name(indexes):
+    """The name all the indexes share, else None (pandas' consensus name)."""
+    return _common_name(indexes)
+
+
 def join_indexes(indexes):
     """The indexes end to end, named when all share one name: an Index of
     their labels (concat's dtype rules), but a RangeIndex as pandas' after a
@@ -128,7 +133,7 @@ def join_indexes(indexes):
     return Index(col, name=name)
 
 
-def join_labels(indexes, how, sort, align=False):
+def join_labels(indexes, how, sort, align=False, series=False):
     """The labels of the other axis: the union of indexes in order of first
     appearance (how='outer'; the NaNs one label, None and NaT others) or the labels every
     index has, in the first one's order (how='inner'); sorted if sort and
@@ -136,14 +141,49 @@ def join_labels(indexes, how, sort, align=False):
     it is). A dtype the indexes share (int8, float32) is kept; align (an
     arithmetic's alignment, pandas' Index.union) keeps an object index's
     dtype, where concat infers one (pandas' union_indexes appends: None
-    labels of a str inference become NaN)."""
-    from ._pd_index import Index
+    labels of a str inference become NaN).
+
+    For an unsorted concat (not align), pandas' _get_combined_index: where
+    the first index equals every other by Index.equals (first on the left,
+    as pandas asks it: None and a float NaN alike), the first is kept and the
+    values lined up by position; an inner join of such indexes whose labels
+    differ (None against NaN) with a repeated label refuses it, a ValueError
+    for Series (pandas' reindex) and InvalidIndexError for frames (its
+    intersection).  Indexes of the very same repeated labels still join:
+    pandas refuses those unless they are one object, and Sagebrush copies an
+    index into each Series or frame, so it can't tell them apart.  A sorted
+    concat of equal indexes whose order the sort leaves (safe_sorted's)
+    keeps them by position too; a sort that moves labels keeps the joins
+    below."""
+    from ._pd_index import Index, RangeIndex
     first = indexes[0]
-    if all(ix.equals(first) for ix in indexes[1:]):
-        return None
+    if not align and all(first.equals(ix) for ix in indexes[1:]):
+        # (a sorted concat too, where the sort leaves the first index's order: pandas sorts it, then reindexes no piece
+        # whose index equals it, so the values stay by position; a sort that moves labels keeps the joins below)
+        labels = first.tolist()
+        unsorted = sort and _same_order(_concat_sorted(labels, _dtype_name(first)), labels)
+        if not sort or unsorted:
+            if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
+                if series:
+                    raise ValueError("cannot reindex on an axis with duplicate labels")
+                from .errors import InvalidIndexError
+                raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+            return None
+    # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
+    # them its refusal of repeated labels in an inner or sorted concat)
+    if all(_same_labels(ix, first) for ix in indexes[1:]):
+        # (but a sorted concat whose sort moves the labels sorts them below: list == finds a NaN equal to itself where
+        # both lists hold the one NaN object, as the runtime's tolist() can give)
+        labels = first.tolist()
+        if align or not sort or _same_order(_concat_sorted(labels, _dtype_name(first)), labels):
+            return None
+    name = _common_name(indexes)
+    plain = not align and all(type(ix) in (Index, RangeIndex) for ix in indexes)
     if how == "inner":
-        others = [set(_keys(ix)) for ix in indexes[1:]]
-        labels = [lab for lab in first.tolist() if all(lab in o for o in others)]
+        labels, dtype = _intersection(indexes, plain)
+    elif not align and all(first.equals(ix) for ix in indexes[1:]):
+        # (equal indexes: pandas' union is the first one, dtype and all, which the sort then orders)
+        labels, dtype = first.tolist(), (_dtype_name(first) if plain else None)
     else:
         seen = {}
         for ix in indexes:
@@ -152,12 +192,21 @@ def join_labels(indexes, how, sort, align=False):
                 if key not in seen:
                     seen[key] = lab
         labels = list(seen.values())
-    if sort:
-        labels = safe_sorted(labels)
-    # (an empty index takes the other's dtype, as pandas' union)
-    if align and any(len(ix) and ix._pd_column().dtype == "object" for ix in indexes):
-        return Index(Column("object", labels), name=_common_name(indexes))
-    return labels_index(labels, shared_dtype(indexes), _common_name(indexes))
+        # (an object index's None labels stay objects: inferring float64 would make a None a NaN, which the piece's
+        # own None then doesn't find, losing its value (pandas' union loses it there itself))
+        dtype = "object" if plain and _keeps_object(indexes) else None
+
+    def make(labels):
+        if dtype is not None:
+            return _labels_of(labels, dtype, name)
+        # (an empty index takes the other's dtype, as pandas' union)
+        if align and any(len(ix) and ix._pd_column().dtype == "object" for ix in indexes):
+            return Index(Column("object", labels), name=name)
+        return labels_index(labels, shared_dtype(indexes), name)
+    out = make(labels)
+    if not sort:
+        return out
+    return make(safe_sorted(labels) if align else _concat_sorted(labels, _dtype_name(out)))
 
 
 def labels_index(labels, dtype, name):
@@ -177,6 +226,134 @@ def _missing_key(lab):
 _MISSING = object()
 
 
+def _intersection(indexes, plain):
+    # (pandas' intersection of each index in turn: an index equal to the result (Index.equals, None against a float
+    # NaN too) leaves it as it is, dtype and all; otherwise the result's labels the index has too, by pandas' hash
+    # table (_hash_key), of their common dtype (for plain indexes; None to infer it))
+    from ._pd_index import Index
+    cur = indexes[0]
+    labels = cur.tolist()
+    dtype = _dtype_name(cur) if plain else None
+    for ix in indexes[1:]:
+        if cur.equals(ix):
+            continue
+        keys = set(_hash_key(lab) for lab in ix.tolist())
+        labels = [lab for lab in labels if _hash_key(lab) in keys]
+        dtype = _common_dtype(dtype, _dtype_name(ix)) if plain else None
+        cur = _labels_of(labels, dtype, None) if dtype is not None else Index(labels)
+    return labels, dtype
+
+
+def _hash_key(lab):
+    # (pandas' hash tables: every Python float NaN one label (a float64 index's NaNs are those); any other NaN object
+    # (np.float32, np.float64, Decimal, complex) only itself; None only None, never a NaN)
+    return _NAN if type(lab) is float and lab != lab else lab
+
+
+_NAN = object()
+
+
+def _dtype_name(index):
+    d = index._pd_column().dtype
+    if d == STR:
+        return "str"
+    return d if isinstance(d, str) else None
+
+
+def _labels_of(labels, dtype, name):
+    from ._pd_index import Index
+    if dtype == "object":
+        return Index(Column("object", labels), name=name)
+    if dtype == "str":
+        return Index(labels, dtype="str", name=name)
+    if dtype in INTS + FLOATS or dtype == "bool":
+        return Index(Column(dtype, np.array(labels, dtype=dtype)), name=name)
+    return Index(labels, name=name)
+
+
+def _concat_sorted(labels, dtype):
+    # (concat's sort of the joined labels, pandas' safe_sort: an object index by numpy's argsort (_object_argsort),
+    # where a NaN compares false both ways; labels that don't compare (None among numbers), safe_sorted's order; any
+    # other dtype safe_sorted)
+    if dtype != "object":
+        return safe_sorted(labels)
+    try:
+        return [labels[i] for i in _object_argsort(labels)]
+    except TypeError:
+        return safe_sorted(labels)
+
+
+def _object_argsort(v):
+    # (numpy 2.5's argsort of an object array, its generic quicksort: median-of-three partitions while a part has
+    # more than 16 items, an insertion sort below, each comparison a <; checked against numpy on random arrays with
+    # NaN of 2 to 200 items. numpy's heapsort fallback past a recursion depth of twice log2 n isn't taken here: the
+    # labels concat sorts don't reach it)
+    order = list(range(len(v)))
+    if len(order) < 2:
+        return order
+    stack = []
+    pl, pr = 0, len(v) - 1
+    while True:
+        while pr - pl > 15:
+            pm = pl + ((pr - pl) >> 1)
+            if v[order[pm]] < v[order[pl]]:
+                order[pm], order[pl] = order[pl], order[pm]
+            if v[order[pr]] < v[order[pm]]:
+                order[pr], order[pm] = order[pm], order[pr]
+            if v[order[pm]] < v[order[pl]]:
+                order[pm], order[pl] = order[pl], order[pm]
+            vp = v[order[pm]]
+            pi, pj = pl, pr - 1
+            order[pm], order[pj] = order[pj], order[pm]
+            while True:
+                pi += 1
+                while v[order[pi]] < vp:
+                    pi += 1
+                pj -= 1
+                while vp < v[order[pj]]:
+                    pj -= 1
+                if pi >= pj:
+                    break
+                order[pi], order[pj] = order[pj], order[pi]
+            order[pi], order[pr - 1] = order[pr - 1], order[pi]
+            if pi - pl < pr - pi:
+                stack.append((pi + 1, pr))
+                pr = pi - 1
+            else:
+                stack.append((pl, pi - 1))
+                pl = pi + 1
+        for i in range(pl + 1, pr + 1):
+            vi = order[i]
+            j = i
+            while j > pl and v[vi] < v[order[j - 1]]:
+                order[j] = order[j - 1]
+                j -= 1
+            order[j] = vi
+        if not stack:
+            return order
+        pl, pr = stack.pop()
+
+
+def _keeps_object(indexes):
+    # (plain indexes, one of them object with a None label, which inferring float64 would make a NaN)
+    return any(ix._pd_column().dtype == "object" and any(v is None for v in ix.tolist()) for ix in indexes)
+
+
+def label_position(index, lab):
+    """The position (or positions) of a concat's joined label in a piece's
+    index, as pandas' get_indexer finds it: a NaT in a DatetimeIndex its one
+    NaT; a None never in an index of numbers (whose lookup would take it
+    for a NaN); else the index's own lookup. KeyError where it hasn't it."""
+    from ._pd_index import DatetimeIndex
+    if lab is NaT and isinstance(index, DatetimeIndex):
+        p = [i for i, v in enumerate(index.tolist()) if v is NaT]
+        if len(p) == 1:
+            return p[0]
+    elif lab is None and _dtype_name(index) in INTS + FLOATS:
+        raise KeyError(lab)
+    return index._pd_positions(lab)
+
+
 def join_name(left, right):
     """The name of an outer join of two indexes, as pandas' align gives it:
     the left one's, or the right one's when only the left one is empty."""
@@ -193,8 +370,19 @@ def shared_dtype(indexes):
     return None
 
 
-def _keys(index):
-    return index.tolist()
+def _same_order(xs, ys):
+    # (the same labels at each position, each the same object: a sort that moved none of them; both lists from one
+    # tolist(), whose numbers are new objects at each call)
+    return len(xs) == len(ys) and all(x is y for x, y in zip(xs, ys))
+
+
+def _same_labels(a, b):
+    # (two indexes with the same labels in order by ==: plain and range indexes compare their label lists, any other
+    # kind (DatetimeIndex, IntervalIndex) by its own equals)
+    from ._pd_index import Index, RangeIndex
+    if type(a) in (Index, RangeIndex) and type(b) in (Index, RangeIndex):
+        return a.tolist() == b.tolist()
+    return a.equals(b)
 
 
 def _increasing(labels):
@@ -539,6 +727,13 @@ def keep_positions(index, labels, errors):
     stringy = lambda lab: isinstance(lab, str) or lab is None or (isinstance(lab, float) and lab != lab)
     has_str = by_isin and any(isinstance(lab, str) for lab in labs)
     mixed = has_str and not all(stringy(lab) for lab in labs)
+    # (a list without strings holding pd.NaT or a time converts as pandas' datetime array of it: pd.NaT, None and a
+    # float NaN all its NaT. Lists with strings keep the lookups below)
+    from ._pd_datetime import Timestamp
+    as_times = (isinstance(index, DatetimeIndex) and not any(isinstance(lab, str) for lab in labs)
+                and any(lab is NaT or isinstance(lab, Timestamp) for lab in labs)
+                and all(lab is NaT or lab is None or isinstance(lab, Timestamp) or (isinstance(lab, float) and lab != lab)
+                        for lab in labs))
     gone = set()
     missing = []
     for lab in labs:
@@ -554,6 +749,15 @@ def keep_positions(index, labels, errors):
             continue
         if has_str and not mixed and not isinstance(lab, str):
             if not index.isna().any():
+                missing.append(lab)
+            continue
+        if as_times and not isinstance(lab, Timestamp):
+            # (pd.NaT, or a None or float NaN beside a NaT or a time, drops every NaT label, as pandas' drop finds it;
+            # a None or NaN alone, or beside strings, is looked up below as before)
+            nat = [int(i) for i in np.flatnonzero(index.isna())]
+            if nat:
+                gone.update(nat)
+            else:
                 missing.append(lab)
             continue
         try:

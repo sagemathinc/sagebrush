@@ -53,7 +53,7 @@ concurrency:
   group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('master-push-{0}', github.run_id) || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
-# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
+# The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; the coordinator's ruling on a review
 # of the runner plan): with the repository variable SB_CI_RUNNER set (their label), the jobs named in
 # scripts/ci-runner-jobs.json run there, and only for trusted events: a merge-queue group and a push to master or a
 # track (reviewed code).  And with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026,
@@ -84,6 +84,7 @@ jobs:
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
       node_tests: ${{ steps.paths.outputs.node_tests }}
+      magma_gates: ${{ steps.paths.outputs.magma_gates }}
       node_tests_shards: ${{ steps.paths.outputs.node_tests_shards }}
       pr_fast: ${{ steps.paths.outputs.pr_fast }}
       web: ${{ steps.paths.outputs.web }}
@@ -317,8 +318,25 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # (2: on a pull request the checkout is GitHub's merge commit, whose first parent is the base; the census parity
+          #  scope below diffs against it)
+          fetch-depth: 2
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
+      # (the scoped census parity check, dist/test/arraybuffer-sites-parity-scoped.test.js, reads the PR's changed files
+      #  from this list; push, schedule and dispatch runs leave it unset, so that test skips and the long tier's full check
+      #  stays the authority.  A failed diff fails the step: no empty list is written, so the check fails closed)
+      - name: census parity scope (the PR's changed files)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^1 >/dev/null
+          # (--no-renames: a rename lists both its old and new path, so reviewed entries under the old path are seen;
+          #  core.quotePath=false: non-ASCII names come through unquoted)
+          git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/parity-files.txt"
+          echo "SAGEBRUSH_PARITY_FILES_FROM=$RUNNER_TEMP/parity-files.txt" >> "$GITHUB_ENV"
+          echo "census parity scope: $(wc -l < "$RUNNER_TEMP/parity-files.txt") changed files"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
@@ -509,7 +527,10 @@ jobs:
     #  'on': the PR pool, whose hook admits this job only for a batch/ head (scripts/ci-runner-jobs.json pr_head_prefix).
     #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026.
     #  A fork's pull request always gets GitHub's label, never CI_RUNNER: #13154)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (master's push runs checks on the main spot pool when SB_CI_RUNNER is set: the coordinator, Dec 20 2026, because
+    #  master's hosted queue was the bottleneck; checks is about 14-17 hosted minutes per push and uses no secrets.
+    #  Rollback: clear SB_CI_RUNNER.  Fork pull requests still run on hosted runners)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER != '' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed)
     timeout-minutes: 25
@@ -713,6 +734,8 @@ jobs:
         # the base's source and require every resulting sha256 and byte count to equal its pins.)
         run: |
           if [ -f wasm/pins.json ]; then timeout 8m node "$GITHUB_WORKSPACE/scripts/wasm-fetch-or-build.mjs" --root "$RUNNER_TEMP/size-base"; fi
+          # (the head's offline caps apply to the base's build: scripts/size-base-offline-caps.mjs)
+          node "$GITHUB_WORKSPACE/scripts/size-base-offline-caps.mjs" "$GITHUB_WORKSPACE/web/offline-inventory.mts"
           timeout 8m sh -c 'pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs'
       - name: record (the base)
         if: steps.resolve.outputs.need_new == 'true'
@@ -740,6 +763,8 @@ jobs:
         working-directory: ${{ runner.temp }}/size-side
         run: |
           if [ -f wasm/pins.json ]; then timeout 8m node "$GITHUB_WORKSPACE/scripts/wasm-fetch-or-build.mjs" --root "$RUNNER_TEMP/size-side"; fi
+          # (the head's offline caps apply to the base's build: scripts/size-base-offline-caps.mjs)
+          node "$GITHUB_WORKSPACE/scripts/size-base-offline-caps.mjs" "$GITHUB_WORKSPACE/web/offline-inventory.mts"
           timeout 8m sh -c 'pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs'
       - name: record (the master side)
         if: steps.resolve.outputs.side != ''
@@ -1588,11 +1613,11 @@ jobs:
           npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
           #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
-          if ! npx playwright install --with-deps webkit firefox; then
-            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
-            "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
-            npx playwright install --with-deps webkit firefox
-          fi
+          #  A first install that hangs instead of failing (a mirror that stops answering) used the whole step, so that
+          #  retry never ran, and the step's own retry then failed on the lock the killed install held (train #19203,
+          #  twice, Dec 19): scripts/ci-browser-install.sh caps the first try at 6 minutes, stops only that install's
+          #  processes, waits for apt's and dpkg's locks, finishes interrupted package setup, and retries.
+          "$GITHUB_WORKSPACE/scripts/ci-browser-install.sh" 360 -- npx playwright install --with-deps webkit firefox
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}
@@ -3070,6 +3095,38 @@ jobs:
           kill -0 "$server_pid"
           node scripts/web-tests.mjs run lookalike-controls
 
+  # (the Magma consistency gates in the PR tier, the coordinator's ruling (b), Dec 20 2026: a pull request touching Magma's
+  #  bindings or catalog (scripts/ci-paths.mjs magma_gates) runs the two gates a train otherwise first meets -- catalog
+  #  gate 2 for magma mode and the Magma docsearch index -- so a missing catalog or index entry fails on its own run, not
+  #  in a train.  #21241, #21120, #20896.  On GitHub's runners: a few minutes, free for a public repository)
+  magma-gates:
+    needs: [changes, wasm-modules]
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',magma-gates,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.magma_gates == 'true') }}
+    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: "Magma gates: catalog gate 2 (magma mode) and the Magma docsearch index"
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-name-pattern='^(catalog.gate.2:.every.public.name.of.magma.mode.|every.intrinsic.Magma.mode.binds.)' --files dist/test/catalog.test.js dist/test/docsearch.test.js
+
   ci:
     # (under PR CI fast the aggregate reports as ci-fast, never as ci, the check master's ruleset requires: a fast run
     #  is never the last CI before master, so a fast pull request lands only inside a train, whose batch/* run is the full
@@ -3079,6 +3136,7 @@ jobs:
     needs:
       - changes
       - census
+      - magma-gates
       - records
       - node-tests
       - language-node
@@ -3121,7 +3179,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           RESULTS: >-
-            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.records.result }}
+            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.magma-gates.result }} ${{ needs.records.result }}
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}

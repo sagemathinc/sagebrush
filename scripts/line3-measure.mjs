@@ -1,7 +1,7 @@
 // Line 3 of the site asset budget (scripts/site-asset-budget.mjs): the DEV bootstrap's own bytes, measured on an
 // identifier-stable measuring variant of the page (not shipped), and cross-checked against the shipped DEV-minus-PROD
-// delta. The frozen case document is line-3 case r4 (sha256 2f4170f1…e422), jointly frozen by the grader and
-// daybreak2; its section numbers are cited below.
+// delta. The frozen case document is line-3 case r4 (sha256 2f4170f1…e422), jointly frozen by the test review and
+// the hardening review; its section numbers are cited below.
 //
 // The measuring variant is web/build.ts with SAGEBRUSH_MEASURE_IDS=keep: the app bundle minified for whitespace and
 // syntax but NOT identifiers, so the DEV page's script is the PROD page's script with the DEV-only code inserted

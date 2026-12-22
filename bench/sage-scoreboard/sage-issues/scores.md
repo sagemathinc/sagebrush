@@ -7,7 +7,7 @@
 
 ## UNREVIEWED candidates: agreement with Sage 10.10, which may be wrong
 
-37 / 197 agree.
+37 / 196 agree.
 
 | area | agree | total |
 |---|---|---|
@@ -19,7 +19,7 @@
 | numtheory | 0 | 15 |
 | other | 2 | 13 |
 | plotting | 2 | 3 |
-| polynomials | 5 | 28 |
+| polynomials | 5 | 27 |
 | symbolic | 13 | 76 |
 
 Differences by area and kind:
@@ -42,7 +42,6 @@ Differences by area and kind:
 - other, setup:AttributeError (3): i11643_1, i12300_1, i17764_1
 - other, setup:ImportError (3): i25798_1, i36425_1, i38245_1
 - polynomials, error AttributeError (3): i24950_2, i37370_1, i6473_1
-- polynomials, setup:AttributeError (3): i13153_1, i20282_2, i24950_1
 - symbolic, setup:AttributeError (3): i17504_1, i21009_1, i30326_3
 - coercion, setup:AttributeError (2): i19669_1, i23212_1
 - coercion, setup:NotImplementedError (2): i28238_1, i28610_1
@@ -54,6 +53,7 @@ Differences by area and kind:
 - numtheory, setup:NotImplementedError (2): i26408_1, i28609_2
 - other, setup:NameError (2): i30239_1, i38295_1
 - polynomials, wrong (2): i10708_1, i9548_1
+- polynomials, setup:AttributeError (2): i13153_1, i24950_1
 - polynomials, setup:ValueError (2): i20722_1, i32327_1
 - symbolic, error ValueError (2): i17109_2, i34140_1
 - symbolic, setup:ValueError (2): i17428_1, i29616_1

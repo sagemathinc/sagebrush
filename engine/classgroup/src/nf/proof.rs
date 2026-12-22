@@ -1,6 +1,7 @@
-//! The unconditional certificate for the class group, the class number and
-//! the regulator (unconditional=True, see lib/_erh.py): no GRH, at a cost about
-//! sqrt|d_K|, so for small discriminants only.
+//! Given the maximal order, certify the class group, class number and
+//! regulator without GRH (unconditional=True, see lib/_erh.py). The order
+//! itself can use Miller's test under GRH. Cost about sqrt|d_K|, so for
+//! small discriminants only.
 //!
 //! bnfinit (nf/bnf.rs) finds relations (e_i) = prod_P P^(v_i) over the
 //! factor base S (the prime ideals of norm below its bound).  Let L be the
@@ -90,7 +91,7 @@ impl Default for Limits {
 /// so that every residue and every sum of two residues fits a u64 (and a
 /// signed i64), and p = j l + 1 has j up to 2^8, enough candidates: a unit
 /// index bound or a prime factor of h* at or above PRIME_MAX is refused
-/// before any arithmetic modulo it (daybreak's CORR-A83-1 and HARD-A83-2).
+/// before any arithmetic modulo it (the hardening review's CORR-A83-1 and HARD-A83-2).
 pub const PRIME_MAX: u64 = 1 << 24;
 
 /// The bound on the character primes p (see PRIME_MAX).
@@ -277,7 +278,7 @@ fn upper_f64(b: &Ball) -> f64 {
 
 /// The factor base is every prime ideal of norm below its bound, each
 /// once (step 1 relies on it): as a multiset of (p, e, f, HNF basis), it
-/// equals what decompose finds (daybreak's AUDIT-A83-3: comparing counts
+/// equals what decompose finds (the hardening review's AUDIT-A83-3: comparing counts
 /// and norms alone let a duplicate stand in for a missing prime).
 fn check_factor_base(o: &Order, rel: &Relations) -> Result<(), String> {
     let dk = o.disc()?;
@@ -1170,7 +1171,7 @@ mod tests {
         }
     }
 
-    /// Daybreak's CORR-A83-1 and HARD-A83-2: primes at or above 2^24 (and
+    /// the hardening review's CORR-A83-1 and HARD-A83-2: primes at or above 2^24 (and
     /// at and above 2^63, where `l as i64` would turn negative) are refused
     /// before any arithmetic, by both saturation steps.
     #[test]
@@ -1192,7 +1193,7 @@ mod tests {
         assert!(unit_saturated(&ch, &units.exps, w, l).is_ok());
     }
 
-    /// Daybreak's AUDIT-A83-3: a factor base with one prime replaced by a
+    /// the hardening review's AUDIT-A83-3: a factor base with one prime replaced by a
     /// duplicate of another of the same norm, or relations and elements of
     /// different numbers, are refused.
     #[test]

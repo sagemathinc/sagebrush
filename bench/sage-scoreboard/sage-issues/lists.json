@@ -320,12 +320,6 @@
 },
 {
 "issue": 13360,
-"id": "i13360_1",
-"key": "d0c39fb9bf1cd659",
-"area": "polynomials"
-},
-{
-"issue": 13360,
 "id": "i13360_2",
 "key": "289500876f561de7",
 "area": "polynomials"
@@ -1196,13 +1190,13 @@
 },
 {
 "issue": 23312,
-"id": "i23312_2",
+"id": "i23312_1",
 "key": "f60ab7535b9d60c2",
 "area": "polynomials"
 },
 {
 "issue": 23312,
-"id": "i23312_3",
+"id": "i23312_2",
 "key": "e5d4a8eaab67e973",
 "area": "polynomials"
 },
@@ -1537,12 +1531,6 @@
 "area": "polynomials"
 },
 {
-"issue": 24971,
-"id": "i24971_1",
-"key": "f2c9a2b15d3dc882",
-"area": "other"
-},
-{
 "issue": 24988,
 "id": "i24988_1",
 "key": "511cb5073cc57dd3",
@@ -1627,12 +1615,6 @@
 "area": "polynomials"
 },
 {
-"issue": 25762,
-"id": "i25762_2",
-"key": "acb3c8deba078f15",
-"area": "polynomials"
-},
-{
 "issue": 25836,
 "id": "i25836_1",
 "key": "fe65fc1974d63389",
@@ -1679,12 +1661,6 @@
 "id": "i26138_1",
 "key": "9dfd356b388d825f",
 "area": "symbolic"
-},
-{
-"issue": 26155,
-"id": "i26155_1",
-"key": "7f122ff5afd0374b",
-"area": "coercion"
 },
 {
 "issue": 26229,
@@ -2947,6 +2923,12 @@
 "area": "polynomials"
 },
 {
+"issue": 39345,
+"id": "i39345_1",
+"key": "fb6adc1b64346ada",
+"area": "numtheory"
+},
+{
 "issue": 39350,
 "id": "i39350_1",
 "key": "5a415b3baf6e4d47",
@@ -3877,12 +3859,6 @@
 "id": "i20261_1",
 "key": "a7ba5cfba95aaf8f",
 "area": "coercion"
-},
-{
-"issue": 20282,
-"id": "i20282_2",
-"key": "f5245b1ef37f7520",
-"area": "polynomials"
 },
 {
 "issue": 20436,
@@ -4976,15 +4952,6 @@
 "triage": "ruling"
 },
 {
-"issue": 13360,
-"id": "i13360_1",
-"key": "d0c39fb9bf1cd659",
-"area": "polynomials",
-"sage_still_wrong": true,
-"error": false,
-"triage": "untriaged"
-},
-{
 "issue": 14425,
 "id": "i14425_3",
 "key": "99eda7782c02bcd9",
@@ -5572,13 +5539,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 8571,
-"id": "i8571_1",
-"key": "b89c426aeef350b7",
-"area": "other",
-"sage": "?crash"
-},
-{
 "issue": 8751,
 "id": "i8751_2",
 "key": "ce31ddcad54b20f5",
@@ -5591,13 +5551,6 @@
 "key": "241a3ea8469d6165",
 "area": "coercion",
 "sage": "?setup:UnboundLocalError"
-},
-{
-"issue": 9011,
-"id": "i9011_1",
-"key": "53a7f86657051818",
-"area": "linalg",
-"sage": "?crash"
 },
 {
 "issue": 9416,
@@ -5626,13 +5579,6 @@
 "key": "ad80f309c0f87e6d",
 "area": "polynomials",
 "sage": "!NameError"
-},
-{
-"issue": 9866,
-"id": "i9866_1",
-"key": "f344612ee2fca1b1",
-"area": "other",
-"sage": "?setup:AttributeError"
 },
 {
 "issue": 9902,
@@ -5726,13 +5672,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 11206,
-"id": "i11206_1",
-"key": "04fc6ef3b94e9603",
-"area": "other",
-"sage": "?setup:NameError"
-},
-{
 "issue": 11248,
 "id": "i11248_1",
 "key": "ce746a2a62269605",
@@ -5745,13 +5684,6 @@
 "key": "47701aeaa9666f57",
 "area": "other",
 "sage": "!NameError"
-},
-{
-"issue": 11436,
-"id": "i11436_1",
-"key": "eb27c0d7fe7d3714",
-"area": "other",
-"sage": "?setup:ModuleNotFoundError"
 },
 {
 "issue": 11493,
@@ -5887,13 +5819,6 @@
 "sage": "?setup:NameError"
 },
 {
-"issue": 12589,
-"id": "i12589_1",
-"key": "99819de45d1206fe",
-"area": "symbolic",
-"sage": "?crash"
-},
-{
 "issue": 12809,
 "id": "i12809_2",
 "key": "741774b2d29b9694",
@@ -6025,13 +5950,6 @@
 "key": "fbdfb5735dee2c37",
 "area": "symbolic",
 "sage": "?setup:NameError"
-},
-{
-"issue": 14736,
-"id": "i14736_1",
-"key": "e9ede1e1ced4dc77",
-"area": "symbolic",
-"sage": "?crash"
 },
 {
 "issue": 14743,
@@ -6349,13 +6267,6 @@
 "sage": "?setup:NameError"
 },
 {
-"issue": 17970,
-"id": "i17970_1",
-"key": "27df0c46ed03a38c",
-"area": "symbolic",
-"sage": "?crash"
-},
-{
 "issue": 18034,
 "id": "i18034_3",
 "key": "e8e83d38bff94481",
@@ -6506,13 +6417,6 @@
 "issue": 20447,
 "id": "i20447_1",
 "key": "966ceea3534ef289",
-"area": "other",
-"sage": "?crash"
-},
-{
-"issue": 20626,
-"id": "i20626_1",
-"key": "6188266c428b0921",
 "area": "other",
 "sage": "?crash"
 },
@@ -6683,13 +6587,6 @@
 "key": "16589467fa765487",
 "area": "symbolic",
 "sage": "?setup:UnboundLocalError"
-},
-{
-"issue": 23312,
-"id": "i23312_1",
-"key": "a07f1bfcf6d9f345",
-"area": "polynomials",
-"sage": "?crash"
 },
 {
 "issue": 23412,
@@ -6942,13 +6839,6 @@
 "key": "91e4e9a5fc356d08",
 "area": "other",
 "sage": "!NameError"
-},
-{
-"issue": 27401,
-"id": "i27401_1",
-"key": "9ca689b6ef7c46a2",
-"area": "symbolic",
-"sage": "?crash"
 },
 {
 "issue": 27816,
@@ -7259,13 +7149,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 31603,
-"id": "i31603_1",
-"key": "8bf0740cb603e397",
-"area": "numtheory",
-"sage": "?crash"
-},
-{
 "issue": 31643,
 "id": "i31643_1",
 "key": "e3e9384a8d101432",
@@ -7441,13 +7324,6 @@
 "sage": "?crash"
 },
 {
-"issue": 34378,
-"id": "i34378_1",
-"key": "2c13ad2754959002",
-"area": "other",
-"sage": "!ModuleNotFoundError"
-},
-{
 "issue": 34438,
 "id": "i34438_2",
 "key": "aece5fd116085e76",
@@ -7595,6 +7471,13 @@
 "sage": "!NameError"
 },
 {
+"issue": 36126,
+"id": "i36126_1",
+"key": "3d88fe7519bd0857",
+"area": "other",
+"sage": "!NameError"
+},
+{
 "issue": 36417,
 "id": "i36417_1",
 "key": "c2b5d30988416710",
@@ -7694,14 +7577,14 @@
 },
 {
 "issue": 39345,
-"id": "i39345_1",
+"id": "i39345_2",
 "key": "a2d922de42eaa892",
 "area": "numtheory",
 "sage": "?setup:NameError"
 },
 {
 "issue": 39345,
-"id": "i39345_2",
+"id": "i39345_3",
 "key": "cb795282edcfab2b",
 "area": "numtheory",
 "sage": "?setup:AttributeError"
@@ -7733,13 +7616,6 @@
 "key": "849813dfb22ae653",
 "area": "other",
 "sage": "?setup:UnboundLocalError"
-},
-{
-"issue": 39814,
-"id": "i39814_1",
-"key": "c2cb654ace596c6c",
-"area": "polynomials",
-"sage": "!SyntaxError"
 },
 {
 "issue": 39849,
@@ -7857,6 +7733,38 @@
 "id": "i26650_1",
 "key": "5c10b07831251a67",
 "area": "symbolic"
+}
+],
+"not_yet_run": [
+{
+"issue": 11206,
+"id": "i11206_1",
+"key": "382eaa58e1239253",
+"area": "other"
+},
+{
+"issue": 13360,
+"id": "i13360_1",
+"key": "e5944948d4d63b51",
+"area": "polynomials"
+},
+{
+"issue": 13811,
+"id": "i13811_2",
+"key": "a56a6cfa3279465f",
+"area": "other"
+},
+{
+"issue": 13833,
+"id": "i13833_1",
+"key": "6378be60c3df5771",
+"area": "coercion"
+},
+{
+"issue": 23380,
+"id": "i23380_1",
+"key": "c6fc974115fc449c",
+"area": "plotting"
 }
 ],
 "triaged_not_wrong": [

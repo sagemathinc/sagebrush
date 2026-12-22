@@ -39,8 +39,8 @@ const CLI = process.env.CLI ?? join(root, "build", "cli", "pyjs.cjs");
 const TEX_S = Number(process.env.SCOREBOARD_TEX_S ?? 300), CLI_S = Number(process.env.SCOREBOARD_CLI_S ?? 120);
 const BAR = { text: 0.85, struct: 0.9, visual: 0.8 };
 
-const run = (cmd, args, cwd, secs) => new Promise((res) => {
-  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true });
+const run = (cmd, args, cwd, secs, env) => new Promise((res) => {
+  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
   let out = "";
   p.stdout.on("data", (b) => { if (out.length < 4 << 20) out += b; }); p.stderr.on("data", (b) => { if (out.length < 4 << 20) out += b; });
   const k = setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} }, secs * 1000);
@@ -206,7 +206,10 @@ async function one(d) {
     const cwd = join(tdir, dirname(d.main)), file = basename(d.main), pdf = file.replace(/\.tex$/i, ".pdf");
     // (only the output PDF a previous run left beside the main file; an asset of the same name elsewhere is kept)
     rmSync(join(cwd, pdf), { force: true });
-    const tex = await run("latexmk", [d.engine === "xelatex" ? "-xelatex" : "-pdf", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S);
+    // (the archive's own files, themes in a subfolder too, found as a TeX distribution finds them: TEXINPUTS searches its root
+    //  recursively, then the defaults. -norc: a third-party archive's latexmkrc is Perl, never run here (one sets
+    //  --shell-escape); -pvc- as well, so continuous preview, which never exits, can't start)
+    const tex = await run("latexmk", ["-norc", d.engine === "xelatex" ? "-xelatex" : "-pdf", "-pvc-", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S, { TEXINPUTS: tdir + "//:" });
     // (usable: a PDF made by this run, which didn't time out; a nonzero exit with a PDF is kept and counted apart)
     r.tex = { ms: tex.ms, rc: tex.rc, timeout: tex.timeout, pdf: !tex.timeout && existsSync(join(cwd, pdf)) };
     let pdfText = "", pdfImages = 0;

@@ -6,11 +6,14 @@
 import { checkResult, checkText, type CheckResult } from "./check";
 import type { ToolTarget } from "./agent-tools";
 import { applyStep, stepsOf } from "./overlay";
+import { pageSlices, measurePage } from "./pages";
 // (latex_build's engine driver, here, out of the page module; its shared rules handed in: page.ts buildDeps)
 export { latexBuild } from "./build";
+// (the source's marks, the editor's when a check has one: diags.ts, here out of the page module)
+export { place, sourceMarks } from "./diags";
 
 type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
-const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40;
+const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40, PAGES_MOST = 100000;
 export const DEFAULT_SHOTS = 12;
 
 function report(t: ToolTarget): CheckResult | null {
@@ -150,12 +153,18 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
       }
     } else {
       for (const ch of t.preview.querySelectorAll(":scope > .ch:not([hidden])")) page.appendChild(ch.cloneNode(true));
-      page.style.width = PAGE_W + "px"; page.style.maxWidth = "none";
+      // (the page's box PAGE_W wide, its padding inside it: as content-box its padding made it wider than the picture,
+      //  which cut off the right end of every line)
+      page.style.width = PAGE_W + "px"; page.style.maxWidth = "none"; page.style.boxSizing = "border-box";
       await inline(page); await document.fonts.ready;
-      const H = Math.round(page.getBoundingClientRect().height), ph = Math.round(PAGE_W * 1.294);
-      const count = Math.max(1, Math.ceil(H / ph));
+      // (the pages: cut at each page break in the document's flow, each part then by the page's height, and nothing drawn
+      //  no page, pages.ts; measured in a frame holding just what the picture draws, its CSS and the copy, so the cuts
+      //  fall where the picture has them whether or not the editor's styles are in this page)
+      const m = await measured(page, css, PAGE_W), ph = Math.round(PAGE_W * 1.294);
+      const slices = pageSlices(m.h, m.cuts, ph, PAGES_MOST, m.ink);
+      const count = slices.length;
       const nums = (want && want.length ? want : Array.from({ length: count }, (_, k) => k + 1).slice(0, DEFAULT_SHOTS)).filter((n) => n >= 1 && n <= count).slice(0, MAX_SHOTS);
-      for (const n of nums) { await shoot(n, PAGE_W, Math.min(ph, H - (n - 1) * ph), (n - 1) * ph); info.push({ n }); }
+      for (const n of nums) { await shoot(n, PAGE_W, slices[n - 1].h, slices[n - 1].y); info.push({ n }); }
     }
     const total = beamer ? live.length : info.length;
     const summary = { file: t.file(), class: beamer ? "beamer" : "other", [beamer ? "frames" : "pages"]: total, shown: info,
@@ -167,6 +176,24 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
 }
 
 /** The element's copy drawn as a PNG: w x h CSS pixels of it, from y down, at `scale` (the canvas floor(w·s) x floor(h·s)). */
+/** The copy's page breaks and drawn extents (pages.ts measurePage), measured as draw() draws it: in a frame `w` wide
+ * holding only `css` and the copy, so neither this page's own styles nor the editor's (loaded or not) move them. */
+async function measured(el: HTMLElement, css: string, w: number): Promise<{ h: number; cuts: [number, number][]; ink: [number, number][] }> {
+  const f = document.createElement("iframe");
+  // (sandboxed: no script runs in it, whatever the copy holds; same-origin only so this page can write and measure it)
+  f.setAttribute("sandbox", "allow-same-origin");
+  f.style.cssText = `position:fixed;left:-30000px;top:0;width:${w}px;height:200px;border:0;visibility:hidden`;
+  document.body.appendChild(f);
+  try {
+    const d = f.contentDocument!;
+    d.open();
+    d.write(`<!doctype html><html><head><style>${css.replace(/<\/style/gi, "<\\/style")}</style></head><body style="margin:0"><div class="tex-page sb-shot" style="position:static;width:${w}px">${new XMLSerializer().serializeToString(el)}</div></body></html>`);
+    d.close();
+    await Promise.all([...d.images].map((i) => i.decode().catch(() => null)));
+    await d.fonts.ready;
+    return measurePage(d.querySelector(".page")!);
+  } finally { f.remove(); }
+}
 async function draw(el: HTMLElement, css: string, w: number, h: number, y: number, scale = 1): Promise<{ type: "image"; data: string; mimeType: string }> {
   const xhtml = new XMLSerializer().serializeToString(el);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 ${y} ${w} ${h}"><foreignObject x="0" y="0" width="${w}" height="${y + h}">` +

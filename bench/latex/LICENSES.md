@@ -461,3 +461,52 @@ checks its sha256, or generates it, or takes it from `scripts/latex-examples.mjs
 | A428 | Comparison of $f(R,T)$ Gravity with Type Ia Supernovae Data (Vincent R. Siggia and Eric D. Carlson) | [arXiv:2410.01967](https://arxiv.org/abs/2410.01967v2) | CC BY 4.0 (arXiv's license field) |
 | A429 | The Confluent Heun functions in Black Hole Perturbation Theory: a spacetime interpretation (Marica Minucci and Rodrigo Panosso Macedo) | [arXiv:2411.19740](https://arxiv.org/abs/2411.19740v3) | CC BY 4.0 (arXiv's license field) |
 | A430 | The stability of the greybody factor of Hayward black hole (Liang-Bi Wu, Rong-Gen Cai and Libo Xie) | [arXiv:2411.07734](https://arxiv.org/abs/2411.07734v2) | CC BY 4.0 (arXiv's license field) |
+| B010 | `slide.tex`, the demo talk of tuna/THU-Beamer-Theme | [tuna/THU-Beamer-Theme @ 061f088d](https://github.com/tuna/THU-Beamer-Theme/tree/061f088d1c7e4b2d2f1f581f3745945ecbb63f25) | LPPL-1.3c (the repository's license) |
+| B011 | `main.tex`, the demo talk of FvNCCR228/SCU-Beamer-Theme | [FvNCCR228/SCU-Beamer-Theme @ dfe9dd08](https://github.com/FvNCCR228/SCU-Beamer-Theme/tree/dfe9dd08b7583a0612fb57dd158823cc16f0dc28) | LPPL-1.3c (the repository's license) |
+| B012 | `Demo.tex`, the demo talk of ambropo/JambroBeamerTheme | [ambropo/JambroBeamerTheme @ 85392371](https://github.com/ambropo/JambroBeamerTheme/tree/853923712c183b063afbebc857f94772ae8f277c) | GPL-3.0 (the repository's license) |
+| B013 | `sthlmNordLightDemo.tex`, the demo talk of mholson/sthlmNordBeamerTheme | [mholson/sthlmNordBeamerTheme @ c369a82e](https://github.com/mholson/sthlmNordBeamerTheme/tree/c369a82e2d4f26a463ad5f8108fb7937523af72a) | GPL-3.0 (the repository's license) |
+| B014 | `beamertheme-pure-minimalistic-demo.tex`, the demo talk of kai-tub/latex-beamer-pure-minimalistic | [kai-tub/latex-beamer-pure-minimalistic @ 1a1a0548](https://github.com/kai-tub/latex-beamer-pure-minimalistic/tree/1a1a0548e6c143a80ada0c4912b51a11adf7a115) | GPL-3.0 (the repository's license) |
+| B015 | `examples/beamerthemeexamplebase.tex`, the demo talk of jrnold/beamercolorthemesolarized | [jrnold/beamercolorthemesolarized @ ec7d8999](https://github.com/jrnold/beamercolorthemesolarized/tree/ec7d899954dd1d920c5f9f0768a2b88b6e6c9b10) | GPL-3.0 (the repository's license) |
+| B016 | `main.tex`, the demo talk of YangLaTeX/thubeamer | [YangLaTeX/thubeamer @ 210c08e2](https://github.com/YangLaTeX/thubeamer/tree/210c08e200224e73e7535bb2a450e9f390520552) | LPPL-1.3c (the repository's license) |
+| B017 | `sample.tex`, the demo talk of pm25/SimpleDarkBlue-BeamerTheme | [pm25/SimpleDarkBlue-BeamerTheme @ c87d1eda](https://github.com/pm25/SimpleDarkBlue-BeamerTheme/tree/c87d1eda90abcb4851d830a85905e882fdce7f7e) | Unlicense (the repository's license) |
+| B018 | `example.tex`, the demo talk of sonnyhcl/beamerthemefdu | [sonnyhcl/beamerthemefdu @ b71b0c9b](https://github.com/sonnyhcl/beamerthemefdu/tree/b71b0c9bab91af3cf7956cb63bd1133eb48be63c) | Apache-2.0 (the repository's license) |
+| B019 | `oxford_poster.tex`, the demo talk of gbaydin/oxford-poster | [gbaydin/oxford-poster @ 11dd3901](https://github.com/gbaydin/oxford-poster/tree/11dd39013047acfca8989f5eb222cf11017a1c89) | MIT (the repository's license) |
+| B021 | `demo.tex`, the demo talk of famuvie/beamerthemesimple | [famuvie/beamerthemesimple @ aaadda62](https://github.com/famuvie/beamerthemesimple/tree/aaadda6212a2bdcd5ff24de1b465e56d13b1fee2) | BSD-3-Clause (the repository's license) |
+| B022 | `example.tex`, the demo talk of peterpf/beamer-material-theme | [peterpf/beamer-material-theme @ 0a89dc87](https://github.com/peterpf/beamer-material-theme/tree/0a89dc8730299692d17b0999359031cf01224702) | GPL-3.0 (the repository's license) |
+| B023 | `slide.tex`, the demo talk of GohUnTsuan/RUC-Beamer-Theme | [GohUnTsuan/RUC-Beamer-Theme @ cb04e44c](https://github.com/GohUnTsuan/RUC-Beamer-Theme/tree/cb04e44c9f66ba000a63615993d052ed389200ea) | MIT (the repository's license) |
+| B025 | `sample.tex`, the demo talk of Adarsh-Barik/SimpleBeamerTheme | [Adarsh-Barik/SimpleBeamerTheme @ b575507d](https://github.com/Adarsh-Barik/SimpleBeamerTheme/tree/b575507d825d67b208be91cdf6581baff29a74c4) | MIT (the repository's license) |
+| B026 | `main.tex`, the demo talk of YangLaTeX/hitszbeamer | [YangLaTeX/hitszbeamer @ 2b939c9f](https://github.com/YangLaTeX/hitszbeamer/tree/2b939c9f3dc96dfd3d928ab7f2cfbb60c03a1084) | LPPL-1.3c (the repository's license) |
+| B027 | `slide.tex`, the demo talk of hithesis/HITBeamer | [hithesis/HITBeamer @ f8ac19a2](https://github.com/hithesis/HITBeamer/tree/f8ac19a25e0ca5549be7b7e98513188b817a4828) | LPPL-1.3c (the repository's license) |
+| B028 | `fragment/example.tex`, the demo talk of EagleoutIce/beamer-themes | [EagleoutIce/beamer-themes @ 479afdbe](https://github.com/EagleoutIce/beamer-themes/tree/479afdbe459275b82e46ee9f2f17123acc2b0b6d) | GPL-3.0 (the repository's license) |
+| B029 | `slides.tex`, the demo talk of luistar/unina-beamer | [luistar/unina-beamer @ abf8c9f3](https://github.com/luistar/unina-beamer/tree/abf8c9f3984209aa19bba6e4a81f95a867345e5d) | GPL-3.0 (the repository's license) |
+| B030 | `example/example.tex`, the demo talk of driesbenoit/ugent-beamer | [driesbenoit/ugent-beamer @ 58176b06](https://github.com/driesbenoit/ugent-beamer/tree/58176b06079bb06a89ee59dd48b3220137e2f490) | GPL-3.0 (the repository's license) |
+| B031 | `slide.tex`, the demo talk of iamjarryfeng/Waseda-Beamer-Slide | [iamjarryfeng/Waseda-Beamer-Slide @ 6a58e437](https://github.com/iamjarryfeng/Waseda-Beamer-Slide/tree/6a58e437647349262fc6a2ec464671514cc0bfd9) | LPPL-1.3c (the repository's license) |
+| B032 | `main.tex`, the demo talk of martinhelso/UiB | [martinhelso/UiB @ bb5ac662](https://github.com/martinhelso/UiB/tree/bb5ac662a1415f25b010a52a2779fe5f88596860) | MIT (the repository's license) |
+| B033 | `slide.tex`, the demo talk of Allenpandas/BJTU-Beamer-Theme | [Allenpandas/BJTU-Beamer-Theme @ fd879555](https://github.com/Allenpandas/BJTU-Beamer-Theme/tree/fd8795557b290a89d9d0e7ac5e0d00cabf55c15e) | LPPL-1.3c (the repository's license) |
+| B034 | `example.tex`, the demo talk of zlliang/beamer-fudan | [zlliang/beamer-fudan @ 340fa58b](https://github.com/zlliang/beamer-fudan/tree/340fa58be9a3cad6a102b5e95763adb1c5599bba) | MIT (the repository's license) |
+| B035 | `Demo.tex`, the demo talk of 103yiran/XDUtheme | [103yiran/XDUtheme @ 4ebb453c](https://github.com/103yiran/XDUtheme/tree/4ebb453ca4d1eda5bf8267f989e674cc16146543) | GPL-3.0 (the repository's license) |
+| B036 | `example/beamertheme-spectrum-example.tex`, the demo talk of samcarter/beamertheme-spectrum | [samcarter/beamertheme-spectrum @ 330c2d02](https://github.com/samcarter/beamertheme-spectrum/tree/330c2d02c589ad7db187767163e87d9aedf53152) | LPPL-1.3c (the repository's license) |
+| B037 | `slide.tex`, the demo talk of ShinoharaHaruna/SDU-Beamer-Theme | [ShinoharaHaruna/SDU-Beamer-Theme @ a1fcaba5](https://github.com/ShinoharaHaruna/SDU-Beamer-Theme/tree/a1fcaba5fd27eabb257a16635c1a84560b789cd8) | MIT (the repository's license) |
+| B038 | `sii-beamer.tex`, the demo talk of XD111ds/sii-beamer-theme | [XD111ds/sii-beamer-theme @ c5d9c643](https://github.com/XD111ds/sii-beamer-theme/tree/c5d9c643e6377aa66aad35ab78d8184c9f626d15) | GPL-3.0 (the repository's license) |
+| B039 | `example.tex`, the demo talk of HFUTTUG/HFUT-Beamer | [HFUTTUG/HFUT-Beamer @ dddbfc74](https://github.com/HFUTTUG/HFUT-Beamer/tree/dddbfc74b97b3014157bd5953cf956d06f7cdb71) | LPPL-1.3c (the repository's license) |
+| B040 | `slide.tex`, the demo talk of xinchen13/WHU-Beamer-Theme | [xinchen13/WHU-Beamer-Theme @ 3d9b3314](https://github.com/xinchen13/WHU-Beamer-Theme/tree/3d9b331449ab91e90cdbb1744cd9772396f41815) | LPPL-1.3c (the repository's license) |
+| B041 | `presentation.tex`, the demo talk of pmichaillat/latex-presentation | [pmichaillat/latex-presentation @ 78cb7f56](https://github.com/pmichaillat/latex-presentation/tree/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d) | MIT (the repository's license) |
+
+## The course-documents corpus (corpus-course.json)
+
+Original documents written for this benchmark by the Sagebrush contributors on 2026-12-19, in the forms instructors use: exams in the `exam` class, homework sheets,
+a problem-set template, beamer lectures and a syllabus. They are in this repository (`course/*.tex`), and
+`course-corpus.mjs` writes each one as a pinned archive for `scoreboard.mjs`.
+
+| id | document | source | author, date | license |
+|---|---|---|---|---|
+| K01 | an exam with parts, points, solutions and a grade table | `course/exam-midterm.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K02 | a quiz with multiple choice, check boxes, fill-ins and a point table | `course/exam-quiz-choices.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K03 | an exam with subparts, boxed points and a combined grade table | `course/exam-final-subparts.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K04 | a homework sheet with amsthm problems, enumitem labels and fancyhdr | `course/hw-amsthm-enumitem.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K05 | a problem sheet with tcolorbox answer boxes | `course/hw-answer-boxes.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K06 | a problem-set template with its own problem environment and framed answers | `course/pset-template.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K07 | a beamer lecture with overlays, columns and blocks (Madrid) | `course/beamer-lecture-overlays.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K08 | a beamer handout with theorem blocks and a fragile frame | `course/beamer-handout-blocks.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K09 | a beamer lecture in the metropolis theme | `course/beamer-metropolis.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K10 | a course syllabus with tables and lists | `course/syllabus.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |

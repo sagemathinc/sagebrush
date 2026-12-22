@@ -419,7 +419,7 @@ def _dtclass(dt):
 def _contig(a):
     """a C-contiguous array with a's values (a copy: Sagebrush's numpy's
     ascontiguousarray can return a view whose reshape(-1) is a copy)"""
-    return np.array(a)
+    return np.array(a, order="C")
 
 
 def _canon(a):
@@ -473,7 +473,22 @@ def _arr(v):
         return np.array([[float(v)]])
     if t is Sparse:
         return _sp.full_arr(v)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _err("Expected a numeric value, not %s." % class_(v))
+
+
+def _vo_op(name, a, b):
+    """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop"""
+    import _matlab_datetime
+    return _matlab_datetime.binop(name, a, b)
+
+
+def _value_refusal(v):
+    """a datetime, duration or calendarDuration where only numbers go: arithmetic, comparisons and the numeric
+    functions on them come next (design/matlab-datetime.md), refused clearly until then"""
+    return _err("Arithmetic, comparisons and numeric functions on %s values are not supported in Sagebrush yet."
+                % class_(v))
 
 
 def _farr(v, name="the operation"):
@@ -498,6 +513,8 @@ def _farr(v, name="the operation"):
         return np.array([[float(v)]])
     if t is Sparse:
         return _farr(_sp.full(v), name)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _optype(name, v)
 
 
@@ -524,6 +541,8 @@ def _dims(v):
         return (v.m, v.n)
     if isinstance(v, Undef):
         raise _undefined(v.name or "?")
+    if isinstance(v, ValueObj):
+        return v.shape
     return (1, 1)
 
 
@@ -539,6 +558,8 @@ def _numel(v):
         return len(v.a)
     if t is Sparse:
         return v.m * v.n
+    if isinstance(v, ValueObj):
+        return len(v.a)
     return 1
 
 
@@ -863,6 +884,8 @@ def _scalar_div(a, b):
 def plus(a, b):
     if type(a) is float and type(b) is float:
         return a + b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('plus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("plus", a, b)
     if type(a) is Str or type(b) is Str or type(a) is StrArr or type(b) is StrArr:
@@ -873,6 +896,8 @@ def plus(a, b):
 def minus(a, b):
     if type(a) is float and type(b) is float:
         return a - b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('minus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("minus", a, b)
     return _elementwise(a, b, _sub, "minus")
@@ -881,6 +906,8 @@ def minus(a, b):
 def times(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('times', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("times", a, b)
     return _elementwise(a, b, _mul, "times")
@@ -889,6 +916,8 @@ def times(a, b):
 def rdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('rdivide', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("rdivide", a, b)
     return _elementwise(a, b, _div, "rdivide")
@@ -946,6 +975,8 @@ def _matprod_finite(*vals):
 def mtimes(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mtimes', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         if not (_isscalar(a) or _isscalar(b)):
             _matprod_finite(a, b)
@@ -1009,7 +1040,9 @@ def _rcond_estimate(A):
     as LAPACK's dgecon uses it), from the LU factors: ||A^-1||_1 is the
     1-norm of U^-1 L^-1, the row permutation aside; 0 if A is singular"""
     n = A.shape[0]
-    anorm = float(np.max(np.sum(np.abs(A), axis=0)))
+    # Overflow here selects the scaled norm below and needs no warning.
+    with np.errstate(over="ignore"):
+        anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
     ex = 0
@@ -1017,7 +1050,8 @@ def _rcond_estimate(A):
         # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
         # power of two, exactly, so the sum doesn't overflow)
         ex = _math.frexp(float(np.max(np.abs(A))))[1]
-        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
+        with np.errstate(over="ignore"):
+            anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -1332,6 +1366,8 @@ def mldivide(a, b):
 def mrdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mrdivide', a, b)
     if not _isscalar(b):
         _solve_finite("A linear solve (/)", a, b, rows=_dims(a)[0], cols=_dims(b)[0])
     if type(a) is Sparse or type(b) is Sparse:
@@ -1418,6 +1454,8 @@ def mpower(a, b):
 
 def uminus(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        return _vo_op("uminus", a, None)
     if t is Sparse:
         return _sp.unop("uminus", a)
     if t is float:
@@ -1469,6 +1507,8 @@ def _cmp(a, b, f, name):
 def eq(a, b):
     if type(a) is float and type(b) is float:
         return a == b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('eq', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("eq", a, b)
     return _cmp(a, b, lambda x, y: x == y, "eq")
@@ -1477,6 +1517,8 @@ def eq(a, b):
 def ne(a, b):
     if type(a) is float and type(b) is float:
         return a != b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ne', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ne", a, b)
     return _cmp(a, b, lambda x, y: x != y, "ne")
@@ -1485,6 +1527,8 @@ def ne(a, b):
 def lt(a, b):
     if type(a) is float and type(b) is float:
         return a < b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('lt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("lt", a, b)
     return _cmp(a, b, lambda x, y: x < y, "lt")
@@ -1493,6 +1537,8 @@ def lt(a, b):
 def le(a, b):
     if type(a) is float and type(b) is float:
         return a <= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('le', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("le", a, b)
     return _cmp(a, b, lambda x, y: x <= y, "le")
@@ -1501,6 +1547,8 @@ def le(a, b):
 def gt(a, b):
     if type(a) is float and type(b) is float:
         return a > b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('gt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("gt", a, b)
     return _cmp(a, b, lambda x, y: x > y, "gt")
@@ -1509,6 +1557,8 @@ def gt(a, b):
 def ge(a, b):
     if type(a) is float and type(b) is float:
         return a >= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ge', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ge", a, b)
     return _cmp(a, b, lambda x, y: x >= y, "ge")
@@ -1626,6 +1676,13 @@ def cond(v):
 
 def transpose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is complex or t is Obj:
         return a
     if t is np.ndarray:
@@ -1649,6 +1706,13 @@ def transpose(a):
 
 def ctranspose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is Obj:
         return a
     if t is complex:
@@ -1679,6 +1743,8 @@ def _scalar(v, what="value"):
             raise _err("Index exceeds the number of array elements. Index must not exceed 0.")
         x = a.reshape(-1)[0]
         return float(x.real) if a.dtype.kind == "c" else float(x)
+    if isinstance(v, ValueObj):
+        raise _value_refusal(v)
     raise _err("Expected a numeric %s, not %s." % (what, class_(v)))
 
 
@@ -1767,6 +1833,9 @@ def colon(a, b, c=None):
         start, step, stop = a, 1.0, b
     else:
         start, step, stop = a, b, c
+    if isinstance(start, ValueObj) or isinstance(step, ValueObj) or isinstance(stop, ValueObj):
+        # (t1:hours(1):t2, d1:d2: a value class's range, lib/_matlab_datetime.py)
+        return _vo_op("colon", (start, step, stop), None)
     cls = "double"
     for v in (start, step, stop):
         k = class_(v)
@@ -1886,6 +1955,19 @@ class Str:
 
     def __repr__(self):
         return "Str(%r)" % self.s
+
+
+class ValueObj:
+    """A MATLAB value class built into Sagebrush whose whole array is one object (datetime, duration,
+    calendarDuration: lib/_matlab_datetime.py; design/matlab-datetime.md): `shape` (MATLAB's dims) and `a`, a numpy
+    array whose first axis holds the elements in column-major order. The core's type dispatch reaches it through
+    one branch per place, after the fast paths for doubles, so other values never pay for it. A subclass gives:
+    mclass (its class name), _like(items, shape) (a value of the same kind, from a list of elements or an array of
+    them), fill (an element for gaps a growth leaves), convert(v) (another value as this class, for assignment and
+    concatenation: a value of the same kind, or an error as MATLAB's), copy(), blocks() (display), getprop(name) and
+    setprop(name, v) (dot access), and binop(name, other, swapped) for the operators it supports."""
+    __slots__ = ()
+    _value_class = True
 
 
 class StrArr:
@@ -3050,8 +3132,10 @@ def index(obj, args):
         if t is Char:
             return Char(r)
         return _box(r)
-    if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr or isinstance(obj, ValueObj):
         pos, out = _positions(obj.shape, args)
+        if isinstance(obj, ValueObj):
+            return obj._like(obj.a[pos.reshape(-1)], out)
         if t is ObjArr:
             # (each selected object a copy, admitted first at its own cost: obj(ones(1, n)), or one large element
             # selected many times, needs more than the array holds)
@@ -3156,6 +3240,8 @@ def fieldname(v):
 
 
 def field_cs(obj, name, ctx=None):
+    if isinstance(obj, ValueObj):
+        return [obj.getprop(name)]
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
@@ -3194,6 +3280,8 @@ def field_cs(obj, name, ctx=None):
 
 
 def field(obj, name):
+    if isinstance(obj, ValueObj):
+        return obj.getprop(name)
     if type(obj) is Obj:
         return _cd().get(obj, name, None, True)
     if type(obj) is ObjArr:
@@ -3359,6 +3447,9 @@ def _asg(cur, path, i, v):
     last = i == len(path) - 1
     if kind == "f" and type(cur) is Obj:
         return _cd().set_member(cur, arg, path, i, v, _CD_CTX[0])
+    if kind == "f" and isinstance(cur, ValueObj):
+        # (a value class's property: t.Format = ..., t.Month = 3; one level deeper, t.Format(1) = ..., through it)
+        return cur.setprop(arg, v if last else _asg(cur.getprop(arg), path, i + 1, v))
     if kind == "f" and type(cur) is ObjArr:
         raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                    "comma-separated list assignment." % len(cur.a), "MATLAB:index:expected_one_output_for_assignment")
@@ -3553,9 +3644,11 @@ def _resize(cur, dims, filled=None):
         items = [{f: _empty_double() for f in cur.fields} for _ in range(total)]
     elif t is StrArr:
         items = [None] * total
+    elif isinstance(cur, ValueObj):
+        items = [cur.fill] * total
     else:
         items = [_empty_double() for _ in range(total)]
-    if cur.a:
+    if len(cur.a):
         vecs = [np.arange(x, dtype=np.int64) for x in o]
         pos = _combine(vecs, nw).reshape(-1)
         for k, p in enumerate(pos):
@@ -3698,6 +3791,11 @@ def _assign_paren_any(cur, args, v, brace=False):
         for k, p in enumerate(pos):
             cur.a[int(p)] = vals[0 if nv == 1 else k]
         return _strarr(cur.a, cur.shape)
+    if isinstance(cur, ValueObj):
+        vals = cur.convert(v).a
+        for k, p in enumerate(pos):
+            cur.a[int(p)] = vals[0 if nv == 1 else k]
+        return cur
     raise _err("Unable to perform indexed assignment on a value of type %s." % class_(cur))
 
 
@@ -3753,6 +3851,8 @@ def _empty_like(v):
         return Char("")
     if t is Str or t is StrArr:
         return StrArr([], (0, 0))
+    if isinstance(v, ValueObj):
+        return v._like(v.a[:0], (0, 0))
     if t is np.ndarray:
         return np.zeros((0, 0), dtype=v.dtype)
     if t is bool:
@@ -3782,7 +3882,7 @@ def _set_numeric(cur, pos, v):
         else:
             va = _contig(va.real)
     flat_v = va.reshape(-1)
-    out = np.array(out)  # (a fresh contiguous array: its reshape(-1) is a view)
+    out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
         if flat_v.dtype.kind not in "iu":
@@ -3891,6 +3991,8 @@ def class_(v):
         return _sp.class_(v)
     if isinstance(v, Undef):
         raise _undefined(v.name)
+    if isinstance(v, ValueObj):
+        return v.mclass
     return t.__name__
 
 # ------------------------------------------------------------------ concatenation
@@ -3966,6 +4068,17 @@ def _cat(vals, dim, narrow=True):
             if r is not None:
                 return r
             break
+        if isinstance(v, ValueObj):
+            # (a value class's concatenation: every part converted to it, as its own conversions allow)
+            parts = [v.convert(x) for x in vals if _numel(x) != 0]
+            if not parts:
+                # (all empty: the value class's own empties keep their sizes, cat(2, NaT(0,1), NaT(0,2)) is 0-by-3;
+                # a 0-by-0 one drops out, as [] does)
+                parts = [x for x in vals if isinstance(x, ValueObj) and tuple(_dims(x)) != (0, 0)]
+                if not parts:
+                    return v._like(v.a[:0], (0, 0))
+            r = _cat_containers(parts, dim, Cell)
+            return v._like(np.array(r.a), r.shape)
     cls = _cat_class(vals)
     # Empty values mixed with nonempty values are omitted (but count for class).
     parts = [v for v in vals if _numel(v) != 0]
@@ -4527,6 +4640,11 @@ def _brief(v, in_cell):
     if t is StrArr:
         # (as a table's or cell's element shows a string array: {5×1 string})
         return "%s string" % _dimstr(d) if in_cell else "[%s string]" % _dimstr(d)
+    if isinstance(v, ValueObj):
+        # (a datetime, duration or calendarDuration: one is its text, {[09-Jan-2019]}; more, {1×3 datetime})
+        if len(v.a) == 1:
+            return "[%s]" % v.elem_text() if in_cell else v.elem_text()
+        return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
     if t is Cell:
         if (not in_cell and len(d) == 2 and d[0] == 1 and len(v.a) > 1
                 and all(type(e) is Char and len(_dims(e)) == 2 and _dims(e)[0] == 1 for e in v.a)):
@@ -4715,6 +4833,8 @@ def _blocks(v):
     if t is Struct:
         h, b = _struct_blocks(v)
         return h, b, True
+    if isinstance(v, ValueObj):
+        return v.blocks()
     if t is Obj or t is ObjArr:
         h, b = _cd().blocks(v)
         return h, b, True
@@ -7525,6 +7645,8 @@ def diff_(x, n=1.0, dim=None):
 def _minmax(nargout, args, which):
     """max/min: (x), (x, [], dim or vecdim or 'all'), (a, b); flags 'linear',
     'omitnan' (the default) and 'includenan'; [m, i] outputs"""
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     big = which == "max"
     flags = [_text(a).lower() for a in args[1:] if _istext(a)]
     for fl in flags:
@@ -7767,9 +7889,33 @@ def sort_(nargout, x, *args):
 
 
 @_bi("sortrows")
-def sortrows_(nargout, x, col=None):
+def sortrows_(nargout, x, col=None, direction=None):
     M = _mat_kept(x)
-    cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
+    if _istext(col) or type(col) in (StrArr, Cell):
+        if direction is not None:
+            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+        direction, col = col, None
+    if col is None:
+        cols = list(range(1, M.shape[1] + 1))
+    else:
+        v = _arr(col).reshape(-1)
+        if (not isvector_(col) or v.dtype.kind == "c"
+                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
+            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
+        cols = [int(c) for c in v]
+    if direction is not None:
+        # (an explicit direction overrides the signs of the column indices)
+        if type(direction) is Cell:
+            dirs = [_text(d) for d in direction.a]
+        else:
+            dirs = _strings_of(direction)
+        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
+            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
+        if _istext(direction):
+            dirs *= len(cols)
+        if len(dirs) != len(cols):
+            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
+        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
     # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
     # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
     # then phase angle; ties in their original order)
@@ -8774,7 +8920,7 @@ def chol_(nargout, x, *args):
         try:
             L = np.linalg._chol(M, False, False)
         except np.linalg.LinAlgError as e:
-            # (MATLAB's words and identifier, real MATLAB R2026b, /scratch/matlab-tmp/o20 rows 1 and 6)
+            # (MATLAB's words and identifier, real MATLAB R2026b, a local run's rows 1 and 6)
             if "not positive definite" not in str(e):
                 raise
             raise _err("Matrix must be positive definite.", "MATLAB:posdef")
@@ -9793,6 +9939,8 @@ def fprintf_(nargout, *args):
     if not args:
         return NOVAL
     s = _sprintf(_text(args[0]), args[1:])
+    # (the number of bytes written: in the file's encoding for a file, UTF-8 for the screen)
+    nbytes = len(s.encode("utf-8"))
     if fid == 1:
         _write(_strip_links(s))
     elif fid == 2:
@@ -9801,9 +9949,8 @@ def fprintf_(nargout, *args):
         h = _files.get(fid)
         if h is None:
             raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
-        h.fh.write(s)
-    # (the number of bytes written)
-    return float(len(s.encode("utf-8"))) if nargout >= 1 else NOVAL
+        nbytes = h.fh.write(s)
+    return float(nbytes) if nargout >= 1 else NOVAL
 
 
 def _num2str_scalar(x, prec=None):
@@ -11153,17 +11300,23 @@ def _apply_each(nargout, f, arrays, uniform, handler, elems, shape, nonscalar=""
     n = _prod(shape)
     nout = max(1, nargout)
     results = [[] for _ in range(nout)]
+
+    def outputs(r):
+        if nout == 1:
+            return [r]
+        if type(r) is not list or len(r) < nout:
+            raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+        return r
+
     for k in range(n):
         argv = elems(k)
         try:
-            r = f.call(nout, argv)
+            r = outputs(f.call(nout, argv))
         except MatlabError as e:
             if handler is None:
                 raise
             st = _struct1({"message": Char(e.message), "identifier": Char(e.identifier), "index": float(k + 1)})
-            r = handler.call(nout, [st] + argv)
-        if nout == 1:
-            r = [r]
+            r = outputs(handler.call(nout, [st] + argv))
         for j in range(nout):
             results[j].append(r[j])
     outs = []
@@ -11204,6 +11357,8 @@ def _str_cells(v):
 @_bi("cellfun")
 def cellfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     # (a string array: each element as though it were a character vector, as cellfun's page says)
     arrays = [_str_cells(a) if type(a) in (Str, StrArr) else a for a in arrays]
     if _istext(f):
@@ -11259,6 +11414,8 @@ def _element(a, k):
 @_bi("arrayfun")
 def arrayfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     fh = _fn_arg(f)
     shape = _dims(arrays[0])
     for a in arrays[1:]:
@@ -11357,6 +11514,23 @@ def _same_handle(a, b):
 
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        # (first, before strings, cells and structs: two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
+        # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
+        if type(a) is not type(b):
+            import _matlab_datetime
+            conv = _matlab_datetime.equal_text(a, b)
+            if conv is None:
+                return False
+            if isinstance(a, ValueObj):
+                b = conv
+            else:
+                a = conv
+        if type(a) is not type(b) or _dims(a) != _dims(b):
+            return False
+        A, B = a.a, b.a
+        same = (A == B) | (np.isnan(A) & np.isnan(B)) if nan_equal else (A == B)
+        return bool(np.all(same))
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
         return _cd().isequal(a, b, lambda x, y: _isequal2(x, y, nan_equal))
     if ta is Cell or tb is Cell:
@@ -12906,12 +13080,14 @@ def trapz_n(*args):
             # (the halved sum of the pair sums, trapz(Y), times X: a scalar X gives X*trapz(Y) on
             # MathWorks' trapz page, finite where X times a pair sum would overflow, and nonzero
             # where X / 2 would underflow)
-            q = np.sum(A[1:] + A[:-1], axis=0) / 2
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
                 q = _scalar(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
-            q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
     else:
         q = np.zeros(A.shape[1])
     q = q.reshape((1, -1)) if dim == 1 else q.reshape((-1, 1))
@@ -14556,37 +14732,86 @@ def fileread_(f, *opts):
 
 
 class _MFile:
-    __slots__ = ("fh", "name", "mode", "big")
+    __slots__ = ("fh", "name", "mode", "big", "l64")
 
 
 class _ByteFile:
     """an open file as MATLAB has it: bytes (fread, fwrite), with the text functions' reads and writes (fgetl, fgets,
-    fprintf) in UTF-8 over them; MATLAB opens every file in binary, its 't' changing only line endings on Windows"""
-    __slots__ = ("raw",)
+    fprintf) in the encoding fopen was given (UTF-8 by default) over them; MATLAB opens every file in binary, its 't'
+    changing only line endings on Windows"""
+    __slots__ = ("raw", "eof", "enc")
 
-    def __init__(self, raw):
+    def __init__(self, raw, enc="utf-8"):
         self.raw = raw
+        self.eof = False
+        self.enc = enc
 
     def write(self, s):
-        return self.raw.write(s.encode("utf-8"))
+        return self.raw.write(s.encode(self.enc, "replace"))
 
-    def readline(self):
-        return self.raw.readline().decode("utf-8", "replace")
+    def readchar(self):
+        # (fgets and fread count characters, leaving the next byte for either kind of read: in UTF-8 a lead byte takes
+        # only the continuation bytes after it, so a stray byte never swallows the next line; other encodings here are
+        # one byte per character)
+        b = self.raw.read(1)
+        if not b:
+            self.eof = True
+            return ""
+        if self.enc != "utf-8":
+            return b.decode(self.enc, "replace")
+        lead = b[0]
+        more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
+        for _ in range(more):
+            c = self.raw.read(1)
+            if not c:
+                self.eof = True
+                break
+            if c[0] >> 6 != 2:
+                self.raw.seek(-1, 1)
+                break
+            b += c
+        return b.decode("utf-8", "replace")
 
-    def read(self, n=-1):
-        return self.raw.read(n).decode("utf-8", "replace")
-
-    def tell(self):
-        return self.raw.tell()
+    def readline(self, n=None):
+        if n is None:
+            line = self.raw.readline()
+            if not line.endswith(b"\n"):
+                self.eof = True
+            return line.decode(self.enc, "replace")
+        chars = []
+        while len(chars) < n:
+            c = self.readchar()
+            if not c:
+                break
+            chars.append(c)
+            if c == "\n":
+                break
+        return "".join(chars)
 
     def seek(self, pos, whence=0):
-        return self.raw.seek(pos, whence)
+        p = self.raw.seek(pos, whence)
+        self.eof = False
+        return p
 
     def close(self):
         self.raw.close()
 
 
 _next_fid = [3]
+
+
+def _file_encoding(e):
+    """fopen's encoding argument as a Python codec: UTF-8, US-ASCII and ISO-8859-1 (latin-1); any other encoding is
+    refused rather than read as something else"""
+    import codecs
+    name = _text(e) if _istext(e) else ""
+    try:
+        c = codecs.lookup(name).name
+    except LookupError:
+        c = ""
+    if c in ("utf-8", "ascii", "latin-1", "iso8859-1"):
+        return c
+    raise _err("fopen: the encoding '%s' is not supported in Sagebrush yet." % name)
 
 
 @_bi("fopen")
@@ -14609,8 +14834,9 @@ def fopen_(nargout, f, mode=None, *rest):
     fmt = _text(rest[0]).lower() if rest and _istext(rest[0]) else "n"
     if fmt not in ("n", "native", "l", "ieee-le", "b", "ieee-be", "a", "s", "ieee-le.l64", "ieee-be.l64"):
         raise _err("Invalid machine format.", "MATLAB:fopen:InvalidMachineFormat")
+    enc = _file_encoding(rest[1]) if len(rest) >= 2 else "utf-8"
     try:
-        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]))
+        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]), enc)
     except OSError as e:
         # (the system's message, without Python's "[Errno 2]" and file name)
         if nargout >= 2:
@@ -14622,7 +14848,8 @@ def fopen_(nargout, f, mode=None, *rest):
     mf.fh = fh
     mf.name = t
     mf.mode = m
-    mf.big = fmt in ("b", "ieee-be", "ieee-be.l64")
+    mf.big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
+    mf.l64 = fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
     _files[fid] = mf
     return float(fid) if nargout <= 1 else [float(fid), Char("")]
 
@@ -14679,20 +14906,21 @@ def fgetl_(fid):
 
 
 @_bs("fgets")
-def fgets_(fid, *n):
-    line = _fh(fid).readline()
+def fgets_(fid, n=None):
+    fh = _fh(fid)
+    if n is not None:
+        n = _int_arg(n, "character count")
+        if n < 0:
+            raise _err("fgets: the character count must be nonnegative.")
+        if n == 0:
+            return Char("")
+    line = fh.readline(n)
     return Char(line) if line else -1.0
 
 
 @_bs("feof")
 def feof_(fid):
-    fh = _fh(fid)
-    pos = fh.tell()
-    c = fh.read(1)
-    if not c:
-        return True
-    fh.seek(pos)
-    return False
+    return _fh(fid).eof
 
 
 @_bs("frewind")
@@ -15119,6 +15347,12 @@ _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", 
            "maxk", "mink"))
 # (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
 _lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
+# (datetime, duration and calendarDuration, design/matlab-datetime.md: lazy too, in matlab-more)
+_lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds", "seconds", "minutes", "hours", "days",
+                                  "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",
+                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat",
+                                  "year", "quarter", "month", "week", "day", "hour", "minute", "second", "ymd", "hms",
+                                  "timeofday", "isweekend", "isbetween", "dateshift"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",

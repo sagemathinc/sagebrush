@@ -14,13 +14,19 @@ reporter calls wrong. This folder turns those into checks of Sagebrush.
 2. **`extract.py`** classifies every issue by area (its `c:` component label, else keywords in its title) and extracts
    **cases**: one `sage:` session ending in a one-line expression whose output the issue shows.
    - A case is kept only if it's self-contained and deterministic: no files, network, timing, randomness (any
-     `random`-family call), magics, display, private (`._`) methods or external programs, and a reported output that
-     is a value or an exception.
+     `random`-family call), magics, display, private (`._`) methods, dynamic code (`eval`, `exec`, `compile`,
+     `__import__`, `getattr`, `sage_eval`, `preparse`, `libgap.eval`, `pari` on a string) or external programs, and
+     a reported output that is a value or an exception.
    - A setup prompt the issue shows raising is dropped: in the REPL the session went on after it.
    - Setups are canonical (no blank or comment-only lines, as the scoreboard's parser drops them); backslash
      continuations and triple-quoted strings can't round-trip, so they're refused.
    - It writes `index.json` here: per issue, its number, area and case count, or why it was skipped.
-3. **`run_issues.py sage`** runs each case through Sage 10.10 (`SAGE_ORACLE`), twice; **`run_issues.py sagebrush`**
+3. **Run cases only on an isolated machine with no credentials** (a throwaway VM, deleted after the run). Cases are
+   code taken from public issue text. `run_issues.py sage` and `sagebrush` refuse to start when they find credentials:
+   a variable named like a token, key or password, a private key in `~/.ssh`, a CLI credential store, or a cloud
+   metadata service account.
+
+   **`run_issues.py sage`** runs each case through Sage 10.10 (`SAGE_ORACLE`), twice; **`run_issues.py sagebrush`**
    through `sagebrush --sage`. Both use the scoreboard's runner (`../run.py`), in chunks, with this folder's program:
    - **Isolation**: after each case, the globals it created or changed (`var()`, ...) are restored and assumptions
      are forgotten, so no case sees another's state, and chunk composition can't change a result.
@@ -38,7 +44,8 @@ reporter calls wrong. This folder turns those into checks of Sagebrush.
      bug.
    - **Sagebrush also wrong**: Sagebrush prints the reported output, split into the same wrong value (a copied bug),
      the same error (often a missing feature), and a bug Sage 10.10 has fixed.
-   - **Sage can't run it**, and **nondeterministic**: listed apart.
+   - **Sage can't run it**, **nondeterministic**, and **not yet run** (extracted since the last Sage pass): listed
+     apart.
 5. **`run_issues.py rows`** writes two files, both re-parsed with the scoreboard's own parser (every row must
    round-trip exactly):
    - **`rows.sage`/`rows.out`**: REVIEWED rows only. An area owner checked the case and its Sage 10.10 output
@@ -74,7 +81,7 @@ ever posted to sagemath/sage.
 ```sh
 export SAGE_ISSUES_CACHE=/path/to/cache SAGE_ORACLE=/path/to/sage-10.10/sage
 python3 fetch.py && python3 extract.py
-python3 run_issues.py sage          # two passes over about 1,150 cases
+python3 run_issues.py sage          # two passes over about 1,150 cases (isolated machine only)
 python3 run_issues.py sagebrush     # needs a built CLI (dist/src/cli.js); run it on a spot VM
 python3 run_issues.py lists && python3 run_issues.py rows && python3 run_issues.py score
 python3 test_sage_issues.py         # the pipeline's own tests (no Sage or Sagebrush needed)
