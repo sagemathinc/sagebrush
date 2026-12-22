@@ -739,19 +739,19 @@ trace dok_matrix int64 int64 () -2
 trace dia_array int64 int64 () -2
 trace dia_matrix int64 int64 () -2
 trace bsr int64 int64 () -2
-sin csr_array csr_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
-sin csr_matrix csr_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
-sin csc_array csc_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
-sin csc_matrix csc_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
-sin coo_array coo_array float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
-sin coo_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
-sin lil_array AttributeError: 'lil_array' object has no attribute 'sign'
-sin lil_matrix AttributeError: 'lil_matrix' object has no attribute 'sign'
-sin dok_array AttributeError: 'dok_array' object has no attribute 'sign'
-sin dok_matrix AttributeError: 'dok_matrix' object has no attribute 'sign'
-sin dia_array dia_array float64 (1, 2) 1 [[0.0, 1.0]] [1]
-sin dia_matrix dia_matrix float64 (1, 2) 1 [[0.0, 1.0]] [1]
-sin bsr bsr_array float64 (1, 2) 2 [[0.0, 1.0]] [[0, 1], [0]]
+sign csr_array csr_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
+sign csr_matrix csr_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 1], [1]]
+sign csc_array csc_array float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
+sign csc_matrix csc_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0, 0, 1], [0]]
+sign coo_array coo_array float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+sign coo_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
+sign lil_array AttributeError: 'lil_array' object has no attribute 'sign'
+sign lil_matrix AttributeError: 'lil_matrix' object has no attribute 'sign'
+sign dok_array AttributeError: 'dok_array' object has no attribute 'sign'
+sign dok_matrix AttributeError: 'dok_matrix' object has no attribute 'sign'
+sign dia_array dia_array float64 (1, 2) 1 [[0.0, 1.0]] [1]
+sign dia_matrix dia_matrix float64 (1, 2) 1 [[0.0, 1.0]] [1]
+sign bsr bsr_array float64 (1, 2) 2 [[0.0, 1.0]] [[0, 1], [0]]
 nanmax csr_array coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
 nanmax csr_matrix coo_matrix float64 (1, 2) 1 [[0.0, 1.0]] [[0], [1]]
 nanmax csc_array coo_array float64 (2,) 1 [0.0, 1.0] [[1]]
@@ -860,3 +860,428 @@ index float ValueError: Inexact indices into sparse matrices are not allowed
 index name IndexError: Index dimension must be 1 or 2. Got 0
 index pairs IndexError: shape mismatch: indexing arrays could not be broadcast together with shapes (2,) (3,)
 bsr ((int 2, int 2), ndarray int64 (1, 2, 2) [[[1, 2], [3, 4]]], ndarray int64 (1, 2, 2) [[[2, 2], [3, 4]]], ndarray int64 (1, 2, 2) [[[7, 10], [15, 22]]], ndarray int64 (1, 2, 2) [[[1, 3], [2, 4]]], ndarray int64 (1, 2, 2) [[[2, 4], [6, 8]]])
+empty (0, 3) (0, 3) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 3) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 3) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (3, 0) multiply ValueError: inconsistent shapes (0, 3) and (3, 0)
+empty (0, 3) (3, 0) / ValueError: inconsistent shapes (0, 3) and (3, 0)
+empty (0, 3) (3, 0) dense * ValueError: inconsistent shapes (0, 3) and (3, 0)
+empty (0, 3) (0, 0) multiply ValueError: inconsistent shapes (0, 3) and (0, 0)
+empty (0, 3) (0, 0) / ValueError: inconsistent shapes (0, 3) and (0, 0)
+empty (0, 3) (0, 0) dense * ValueError: inconsistent shapes (0, 3) and (0, 0)
+empty (0, 3) (1, 0) multiply ValueError: inconsistent shapes (0, 3) and (1, 0)
+empty (0, 3) (1, 0) / ValueError: inconsistent shapes (0, 3) and (1, 0)
+empty (0, 3) (1, 0) dense * ValueError: inconsistent shapes (0, 3) and (1, 0)
+empty (0, 3) (0, 1) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 1) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 1) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0,) multiply ValueError: inconsistent shapes (0, 3) and (0,)
+empty (0, 3) (0,) / ValueError: inconsistent shapes (0, 3) and (0,)
+empty (0, 3) (0,) dense * ValueError: inconsistent shapes (0, 3) and (0,)
+empty (0, 3) (1,) multiply csr_array float64 (0, 3) 0 [] [[0], []]
+empty (0, 3) (1,) / csr_array float64 (0, 3) 0 [] [[0], []]
+empty (0, 3) (1,) dense * csr_array float64 (0, 3) 0 [] [[0], []]
+empty (0, 3) (3,) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (3,) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (3,) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 3) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 3) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 3) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (1, 3) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (1, 3) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (1, 3) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 1) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 1) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (0, 3) (0, 1) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (3, 0) (0, 3) multiply ValueError: inconsistent shapes (3, 0) and (0, 3)
+empty (3, 0) (0, 3) / ValueError: inconsistent shapes (3, 0) and (0, 3)
+empty (3, 0) (0, 3) dense * ValueError: inconsistent shapes (3, 0) and (0, 3)
+empty (3, 0) (3, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (0, 0) multiply ValueError: inconsistent shapes (3, 0) and (0, 0)
+empty (3, 0) (0, 0) / ValueError: inconsistent shapes (3, 0) and (0, 0)
+empty (3, 0) (0, 0) dense * ValueError: inconsistent shapes (3, 0) and (0, 0)
+empty (3, 0) (1, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (0, 1) multiply ValueError: inconsistent shapes (3, 0) and (0, 1)
+empty (3, 0) (0, 1) / ValueError: inconsistent shapes (3, 0) and (0, 1)
+empty (3, 0) (0, 1) dense * ValueError: inconsistent shapes (3, 0) and (0, 1)
+empty (3, 0) (0,) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (0,) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (0,) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1,) multiply csr_array float64 (3, 0) 0 [[], [], []] [[0, 0, 0, 0], []]
+empty (3, 0) (1,) / csr_array float64 (3, 0) 0 [[], [], []] [[0, 0, 0, 0], []]
+empty (3, 0) (1,) dense * csr_array float64 (3, 0) 0 [[], [], []] [[0, 0, 0, 0], []]
+empty (3, 0) (3,) multiply ValueError: inconsistent shapes (3, 0) and (3,)
+empty (3, 0) (3,) / ValueError: inconsistent shapes (3, 0) and (3,)
+empty (3, 0) (3,) dense * ValueError: inconsistent shapes (3, 0) and (3,)
+empty (3, 0) (3, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (1, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 1) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 1) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 0) (3, 1) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (0, 0) (0, 3) multiply ValueError: inconsistent shapes (0, 0) and (0, 3)
+empty (0, 0) (0, 3) / ValueError: inconsistent shapes (0, 0) and (0, 3)
+empty (0, 0) (0, 3) dense * ValueError: inconsistent shapes (0, 0) and (0, 3)
+empty (0, 0) (3, 0) multiply ValueError: inconsistent shapes (0, 0) and (3, 0)
+empty (0, 0) (3, 0) / ValueError: inconsistent shapes (0, 0) and (3, 0)
+empty (0, 0) (3, 0) dense * ValueError: inconsistent shapes (0, 0) and (3, 0)
+empty (0, 0) (0, 0) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 0) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 0) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0,) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0,) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0,) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1,) multiply csr_array float64 (0, 0) 0 [] [[0], []]
+empty (0, 0) (1,) / csr_array float64 (0, 0) 0 [] [[0], []]
+empty (0, 0) (1,) dense * csr_array float64 (0, 0) 0 [] [[0], []]
+empty (0, 0) (3,) multiply ValueError: inconsistent shapes (0, 0) and (3,)
+empty (0, 0) (3,) / ValueError: inconsistent shapes (0, 0) and (3,)
+empty (0, 0) (3,) dense * ValueError: inconsistent shapes (0, 0) and (3,)
+empty (0, 0) (0, 0) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 0) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 0) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (1, 0) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) multiply coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) / coo_array float64 (0, 0) 0 [] [[], []]
+empty (0, 0) (0, 1) dense * coo_array float64 (0, 0) 0 [] [[], []]
+empty (1, 3) (0, 3) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (0, 3) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (0, 3) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (3, 0) multiply ValueError: inconsistent shapes (1, 3) and (3, 0)
+empty (1, 3) (3, 0) / ValueError: inconsistent shapes (1, 3) and (3, 0)
+empty (1, 3) (3, 0) dense * ValueError: inconsistent shapes (1, 3) and (3, 0)
+empty (1, 3) (0, 0) multiply ValueError: inconsistent shapes (1, 3) and (0, 0)
+empty (1, 3) (0, 0) / ValueError: inconsistent shapes (1, 3) and (0, 0)
+empty (1, 3) (0, 0) dense * ValueError: inconsistent shapes (1, 3) and (0, 0)
+empty (1, 3) (1, 0) multiply ValueError: inconsistent shapes (1, 3) and (1, 0)
+empty (1, 3) (1, 0) / ValueError: inconsistent shapes (1, 3) and (1, 0)
+empty (1, 3) (1, 0) dense * ValueError: inconsistent shapes (1, 3) and (1, 0)
+empty (1, 3) (0, 1) multiply coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (0, 1) / coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (0, 1) dense * coo_array float64 (0, 3) 0 [] [[], []]
+empty (1, 3) (0,) multiply ValueError: inconsistent shapes (1, 3) and (0,)
+empty (1, 3) (0,) / ValueError: inconsistent shapes (1, 3) and (0,)
+empty (1, 3) (0,) dense * ValueError: inconsistent shapes (1, 3) and (0,)
+empty (1, 3) (1,) multiply csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (1, 3) (1,) / csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (1, 3) (1,) dense * csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (1, 3) (3,) multiply coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (3,) / coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (3,) dense * coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) multiply coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) / coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) dense * coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) multiply coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) / coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 3) dense * coo_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 0, 0], [0, 1, 2]]
+empty (1, 3) (1, 1) multiply csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (1, 3) (1, 1) / csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (1, 3) (1, 1) dense * csr_array float64 (1, 3) 3 [[1.0, 1.0, 1.0]] [[0, 3], [0, 1, 2]]
+empty (3, 1) (0, 3) multiply ValueError: inconsistent shapes (3, 1) and (0, 3)
+empty (3, 1) (0, 3) / ValueError: inconsistent shapes (3, 1) and (0, 3)
+empty (3, 1) (0, 3) dense * ValueError: inconsistent shapes (3, 1) and (0, 3)
+empty (3, 1) (3, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (3, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (3, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (0, 0) multiply ValueError: inconsistent shapes (3, 1) and (0, 0)
+empty (3, 1) (0, 0) / ValueError: inconsistent shapes (3, 1) and (0, 0)
+empty (3, 1) (0, 0) dense * ValueError: inconsistent shapes (3, 1) and (0, 0)
+empty (3, 1) (1, 0) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (1, 0) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (1, 0) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (0, 1) multiply ValueError: inconsistent shapes (3, 1) and (0, 1)
+empty (3, 1) (0, 1) / ValueError: inconsistent shapes (3, 1) and (0, 1)
+empty (3, 1) (0, 1) dense * ValueError: inconsistent shapes (3, 1) and (0, 1)
+empty (3, 1) (0,) multiply coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (0,) / coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (0,) dense * coo_array float64 (3, 0) 0 [[], [], []] [[], []]
+empty (3, 1) (1,) multiply csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (1,) / csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (1,) dense * csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (3,) multiply coo_array float64 (3, 3) 9 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1, 2]]
+empty (3, 1) (3,) / coo_array float64 (3, 3) 9 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1, 2]]
+empty (3, 1) (3,) dense * coo_array float64 (3, 3) 9 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1, 2]]
+empty (3, 1) (3, 1) multiply coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (3, 1) (3, 1) / coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (3, 1) (3, 1) dense * coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (3, 1) (1, 1) multiply csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (1, 1) / csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (1, 1) dense * csr_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2, 3], [0, 0, 0]]
+empty (3, 1) (3, 1) multiply coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (3, 1) (3, 1) / coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (3, 1) (3, 1) dense * coo_array float64 (3, 1) 3 [[1.0], [1.0], [1.0]] [[0, 1, 2], [0, 0, 0]]
+empty (2, 3) (0, 3) multiply ValueError: inconsistent shapes (2, 3) and (0, 3)
+empty (2, 3) (0, 3) / ValueError: inconsistent shapes (2, 3) and (0, 3)
+empty (2, 3) (0, 3) dense * ValueError: inconsistent shapes (2, 3) and (0, 3)
+empty (2, 3) (3, 0) multiply ValueError: inconsistent shapes (2, 3) and (3, 0)
+empty (2, 3) (3, 0) / ValueError: inconsistent shapes (2, 3) and (3, 0)
+empty (2, 3) (3, 0) dense * ValueError: inconsistent shapes (2, 3) and (3, 0)
+empty (2, 3) (0, 0) multiply ValueError: inconsistent shapes (2, 3) and (0, 0)
+empty (2, 3) (0, 0) / ValueError: inconsistent shapes (2, 3) and (0, 0)
+empty (2, 3) (0, 0) dense * ValueError: inconsistent shapes (2, 3) and (0, 0)
+empty (2, 3) (1, 0) multiply ValueError: inconsistent shapes (2, 3) and (1, 0)
+empty (2, 3) (1, 0) / ValueError: inconsistent shapes (2, 3) and (1, 0)
+empty (2, 3) (1, 0) dense * ValueError: inconsistent shapes (2, 3) and (1, 0)
+empty (2, 3) (0, 1) multiply ValueError: inconsistent shapes (2, 3) and (0, 1)
+empty (2, 3) (0, 1) / ValueError: inconsistent shapes (2, 3) and (0, 1)
+empty (2, 3) (0, 1) dense * ValueError: inconsistent shapes (2, 3) and (0, 1)
+empty (2, 3) (0,) multiply ValueError: inconsistent shapes (2, 3) and (0,)
+empty (2, 3) (0,) / ValueError: inconsistent shapes (2, 3) and (0,)
+empty (2, 3) (0,) dense * ValueError: inconsistent shapes (2, 3) and (0,)
+empty (2, 3) (1,) multiply csr_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 3, 6], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (1,) / csr_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 3, 6], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (1,) dense * csr_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 3, 6], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (3,) multiply coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (3,) / coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (3,) dense * coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 3) multiply coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 3) / coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 3) dense * coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (1, 3) multiply coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (1, 3) / coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (1, 3) dense * coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 1) multiply coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 1) / coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (2, 3) (2, 1) dense * coo_array float64 (2, 3) 6 [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] [[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]]
+empty (1, 1) (0, 3) multiply ndarray float64 (0, 3) []
+empty (1, 1) (0, 3) / ndarray float64 (0, 3) []
+empty (1, 1) (0, 3) dense * ndarray float64 (0, 3) []
+empty (1, 1) (3, 0) multiply ndarray float64 (3, 0) [[], [], []]
+empty (1, 1) (3, 0) / ndarray float64 (3, 0) [[], [], []]
+empty (1, 1) (3, 0) dense * ndarray float64 (3, 0) [[], [], []]
+empty (1, 1) (0, 0) multiply ndarray float64 (0, 0) []
+empty (1, 1) (0, 0) / ndarray float64 (0, 0) []
+empty (1, 1) (0, 0) dense * ndarray float64 (0, 0) []
+empty (1, 1) (1, 0) multiply ndarray float64 (1, 0) [[]]
+empty (1, 1) (1, 0) / ndarray float64 (1, 0) [[]]
+empty (1, 1) (1, 0) dense * ndarray float64 (1, 0) [[]]
+empty (1, 1) (0, 1) multiply ndarray float64 (0, 1) []
+empty (1, 1) (0, 1) / ndarray float64 (0, 1) []
+empty (1, 1) (0, 1) dense * ndarray float64 (0, 1) []
+empty (1, 1) (0,) multiply ndarray float64 (1, 0) [[]]
+empty (1, 1) (0,) / ndarray float64 (1, 0) [[]]
+empty (1, 1) (0,) dense * ndarray float64 (1, 0) [[]]
+empty (1, 1) (1,) multiply csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1,) / csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1,) dense * csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (3,) multiply ndarray float64 (1, 3) [[1.0, 1.0, 1.0]]
+empty (1, 1) (3,) / ndarray float64 (1, 3) [[1.0, 1.0, 1.0]]
+empty (1, 1) (3,) dense * ndarray float64 (1, 3) [[1.0, 1.0, 1.0]]
+empty (1, 1) (1, 1) multiply csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) / csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) dense * csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) multiply csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) / csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) dense * csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) multiply csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) / csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty (1, 1) (1, 1) dense * csr_array float64 (1, 1) 1 [[1.0]] [[0, 1], [0]]
+empty csr_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_array float64 (0, 3) 0 [] [[0], []], ndarray float64 (3,) [0.0, 0.0, 0.0], csr_array float64 (0, 2) 0 [] [[0], []], csr_array bool (0, 3) 0 [] [[0], []])
+empty csr_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_matrix float64 (0, 3) 0 [] [[0], []], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], csr_matrix float64 (0, 2) 0 [] [[0], []], csr_matrix bool (0, 3) 0 [] [[0], []])
+empty csc_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csc_array float64 (0, 3) 0 [] [[0, 0, 0, 0], []], ndarray float64 (3,) [0.0, 0.0, 0.0], csc_array float64 (0, 2) 0 [] [[0, 0, 0], []], csc_array bool (0, 3) 0 [] [[0, 0, 0, 0], []])
+empty csc_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csc_matrix float64 (0, 3) 0 [] [[0, 0, 0, 0], []], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], csc_matrix float64 (0, 2) 0 [] [[0, 0, 0], []], csc_matrix bool (0, 3) 0 [] [[0, 0, 0, 0], []])
+empty coo_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_array float64 (0, 3) 0 [] [[0], []], ndarray float64 (3,) [0.0, 0.0, 0.0], csr_array float64 (0, 2) 0 [] [[0], []], csr_array bool (0, 3) 0 [] [[0], []])
+empty coo_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_matrix float64 (0, 3) 0 [] [[0], []], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], csr_matrix float64 (0, 2) 0 [] [[0], []], csr_matrix bool (0, 3) 0 [] [[0], []])
+empty lil_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_array float64 (0, 3) 0 [] [[0], []], ndarray float64 (3,) [0.0, 0.0, 0.0], csr_array float64 (0, 2) 0 [] [[0], []], csr_array bool (0, 3) 0 [] [[0], []])
+empty lil_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], csr_matrix float64 (0, 3) 0 [] [[0], []], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], csr_matrix float64 (0, 2) 0 [] [[0], []], csr_matrix bool (0, 3) 0 [] [[0], []])
+empty dok_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], dok_array float64 (0, 3) 0 [] [], ndarray float64 (3,) [0.0, 0.0, 0.0], csr_array float64 (0, 2) 0 [] [[0], []], csr_array bool (0, 3) 0 [] [[0], []])
+empty dok_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], dok_matrix float64 (0, 3) 0 [] [], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], csr_matrix float64 (0, 2) 0 [] [[0], []], csr_matrix bool (0, 3) 0 [] [[0], []])
+empty dia_array (coo_array float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], dia_array float64 (0, 3) 0 [] [], ndarray float64 (3,) [0.0, 0.0, 0.0], dia_array float64 (0, 2) 0 [] [], csr_array bool (0, 3) 0 [] [[0], []])
+empty dia_matrix (coo_matrix float64 (0, 3) 0 [] [[], []], ndarray float64 (0,) [], dia_matrix float64 (0, 3) 0 [] [], matrix float64 (1, 3) [[0.0, 0.0, 0.0]], dia_matrix float64 (0, 2) 0 [] [], csr_matrix bool (0, 3) 0 [] [[0], []])
+empty vector coo_array float64 (0, 3) 0 [] [[], []]
+repeated + dense ndarray float64 (1, 2) [[3.0, 0.0]]
+repeated + sparse (csr_array int64 (1, 2) 2 [[3, 5]] [[0, 2], [1, 0]], csr_array int64 (1, 2) 2 [[-3, 5]] [[0, 2], [0, 1]], csr_array int64 (1, 2) 1 [[9, 0]] [[0, 1], [0]], csr_array int64 (1, 2) 2 [[3, 6]] [[0, 2], [1, 0]])
+repeated coo ndarray float64 (2, 2) [[1.0, 4.0], [4.0, 1.0]]
+repeated uint8 (ndarray int64 (1,) [300], ndarray int64 (2,) [44, 0])
+repeated comparison (csr_array bool (1, 2) 2 [[True, True]] [[0, 2], [0, 1]], csr_array bool (1, 2) 1 [[False, True]] [[0, 1], [1]], csr_array bool (1, 2) 1 [[True, False]] [[0, 1], [0]])
+unsorted slice (csr_array int64 (1, 2) 2 [[2, 1]] [[0, 2], [1, 0]], csr_matrix int64 (1, 3) 3 [[3, 2, 1]] [[0, 3], [0, 1, 2]], csc_matrix int64 (2, 1) 2 [[2], [1]] [[0, 2], [1, 0]], csr_matrix int64 (1, 3) 3 [[3, 2, 1]] [[0, 3], [2, 1, 0]])
+hidden entries dia_array int64 (3, 3) 3 [[1, 0, 0], [0, 2, 0], [0, 0, 0]] [0]
+explicit zeros (ndarray int64 (2,) [1, 1], ndarray int64 (2,) [1, 1], (ndarray int64 (2,) [0, 1], ndarray int64 (2,) [0, 1]), ndarray int64 (2,) [1, 1])
+repeated wide ndarray float64 (4,) [0.0, 0.0, 0.0, 3.0]
+times dense csr_array coo_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense csr_matrix coo_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense csc_array coo_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 2, 0, 1, 1, 2], [0, 0, 1, 1, 2, 2]]
+times dense csc_matrix coo_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 2, 0, 1, 1, 2], [0, 0, 1, 1, 2, 2]]
+times dense coo_array coo_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense coo_matrix coo_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense lil_array coo_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense lil_matrix coo_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense dok_array coo_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense dok_matrix coo_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 1, 1, 2, 2], [0, 1, 1, 2, 0, 2]]
+times dense dia_array dia_array int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [-2, 0, 1]
+times dense dia_matrix dia_matrix int64 (3, 3) 6 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [-2, 0, 1]
+times dense bsr coo_array int64 (3, 3) 9 [[1, 4, 0], [0, 15, 24], [42, 0, 45]] [[0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1, 2]]
+nan maximum csr_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum csr_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum csc_array csc_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 1, 2], [0, 0]]
+nan maximum csc_matrix csc_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 1, 2], [0, 0]]
+nan maximum coo_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum coo_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum lil_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum lil_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum dok_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum dok_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum dia_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum dia_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan maximum bsr csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum csr_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum csr_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum csc_array csc_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 1, 2], [0, 0]]
+nan minimum csc_matrix csc_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 1, 2], [0, 0]]
+nan minimum coo_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum coo_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum lil_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum lil_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum dok_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum dok_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum dia_array csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum dia_matrix csr_matrix float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+nan minimum bsr csr_array float64 (1, 2) 2 [[nan, 1.0]] [[0, 2], [0, 1]]
+< nan csr_array csr_array bool (1, 2) 0 [[False, False]] [[0, 0], []]
+< nan csr_matrix csr_matrix bool (1, 2) 0 [[False, False]] [[0, 0], []]
+< nan csc_array csc_array bool (1, 2) 0 [[False, False]] [[0, 0, 0], []]
+< nan csc_matrix csc_matrix bool (1, 2) 0 [[False, False]] [[0, 0, 0], []]
+< nan coo_array coo_array bool (1, 2) 0 [[False, False]] [[], []]
+< nan coo_matrix coo_matrix bool (1, 2) 0 [[False, False]] [[], []]
+< nan lil_array lil_array bool (1, 2) 0 [[False, False]] [[]]
+< nan lil_matrix lil_matrix bool (1, 2) 0 [[False, False]] [[]]
+< nan dok_array dok_array bool (1, 2) 0 [[False, False]] []
+< nan dok_matrix dok_matrix bool (1, 2) 0 [[False, False]] []
+< nan dia_array dia_array bool (1, 2) 0 [[False, False]] []
+< nan dia_matrix dia_matrix bool (1, 2) 0 [[False, False]] []
+0 - a csr_array csr_array int64 (1, 2) 2 [[-1, -2]] [[0, 2], [0, 1]]
+0 - a csr_matrix csr_matrix int64 (1, 2) 2 [[-1, -2]] [[0, 2], [0, 1]]
+0 - a csc_array csc_array int64 (1, 2) 2 [[-1, -2]] [[0, 1, 2], [0, 0]]
+0 - a csc_matrix csc_matrix int64 (1, 2) 2 [[-1, -2]] [[0, 1, 2], [0, 0]]
+0 - a coo_array coo_array int64 (1, 2) 2 [[-1, -2]] [[0, 0], [0, 1]]
+0 - a coo_matrix coo_matrix int64 (1, 2) 2 [[-1, -2]] [[0, 0], [0, 1]]
+0 - a lil_array csr_array int64 (1, 2) 2 [[-1, -2]] [[0, 2], [0, 1]]
+0 - a lil_matrix csr_matrix int64 (1, 2) 2 [[-1, -2]] [[0, 2], [0, 1]]
+0 - a dok_array dok_array int64 (1, 2) 2 [[-1, -2]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1))]
+0 - a dok_matrix dok_matrix int64 (1, 2) 2 [[-1, -2]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1))]
+0 - a dia_array dia_array int64 (1, 2) 2 [[-1, -2]] [0, 1]
+0 - a dia_matrix dia_matrix int64 (1, 2) 2 [[-1, -2]] [0, 1]
+0 - a bsr bsr_array int64 (1, 2) 2 [[-1, -2]] [[0, 1], [0]]
+round csr_array csr_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round csr_matrix csr_matrix float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round csc_array csc_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 1, 2], [0, 0]]
+round csc_matrix csc_matrix float64 (1, 2) 2 [[1.3, -2.7]] [[0, 1, 2], [0, 0]]
+round coo_array coo_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 0], [0, 1]]
+round coo_matrix coo_matrix float64 (1, 2) 2 [[1.3, -2.7]] [[0, 0], [0, 1]]
+round lil_array csr_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round lil_matrix csr_matrix float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round dok_array csr_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round dok_matrix csr_matrix float64 (1, 2) 2 [[1.3, -2.7]] [[0, 2], [0, 1]]
+round dia_array dia_array float64 (1, 2) 2 [[1.3, -2.7]] [0, 1]
+round dia_matrix dia_matrix float64 (1, 2) 2 [[1.3, -2.7]] [0, 1]
+round bsr bsr_array float64 (1, 2) 2 [[1.3, -2.7]] [[0, 1], [0]]
+own conj csr_array bool False
+own conj csr_matrix bool False
+own conj csc_array bool False
+own conj csc_matrix bool False
+own conj coo_array bool False
+own conj coo_matrix bool False
+own conj lil_array bool False
+own conj lil_matrix bool False
+own conj dok_array bool False
+own conj dok_matrix bool False
+own conj dia_array bool False
+own conj dia_matrix bool False
+own conj bsr bool False
+operator / 4 ndarray float64 (2,) [0.25, 0.25]
+operator T (ndarray complex128 (2, 1) [[(-1-0j)], [2j]], ndarray complex128 (2, 1) [[(1+0j)], [2j]])
+dok order (dok_array int64 (2, 2) 4 [[9, 2], [3, 4]] [(np.int32(0), np.int32(0)), (np.int32(0), np.int32(1)), (np.int32(1), np.int32(0)), (np.int32(1), np.int32(1))], str [(0, 0), (0, 1), (1, 0), (1, 1)])
+dok + 0 (dok_array int64 (2, 2) 2 [[0, 1], [2, 0]] [(0, 1), (1, 0)], dok_array int64 (1, 2) 1 [[0, 1]] [(0, 1)], dok_array int64 (1, 2) 1 [[0, 2]] [(0, 1)], dok_array float64 (1, 2) 1 [[0.0, 1.0]] [(0, 1)])
+dok large (int 1, int 1, int 1)
+dok astype int8 128 OverflowError: Python integer 128 out of bounds for int8
+dok astype int8 300 OverflowError: Python integer 300 out of bounds for int8
+dok astype int8 1.5 dok_array int8 (1, 1) 1 [[1]] [(np.int32(0), np.int32(0))]
+dok astype int8 nan ValueError: cannot convert float NaN to integer
+dok astype int8 inf OverflowError: cannot convert float infinity to integer
+dok astype int8 1e+30 OverflowError: Python int too large to convert to C long
+dok astype uint8 128 dok_array uint8 (1, 1) 1 [[128]] [(np.int32(0), np.int32(0))]
+dok astype uint8 300 dok_array uint8 (1, 1) 1 [[44]] [(np.int32(0), np.int32(0))]
+dok astype uint8 1.5 dok_array uint8 (1, 1) 1 [[1]] [(np.int32(0), np.int32(0))]
+dok astype uint8 nan NoneType None
+dok astype uint8 inf NoneType None
+dok astype uint8 1e+30 NoneType None
+dok astype int64 128 dok_array int64 (1, 1) 1 [[128]] [(np.int32(0), np.int32(0))]
+dok astype int64 300 dok_array int64 (1, 1) 1 [[300]] [(np.int32(0), np.int32(0))]
+dok astype int64 1.5 dok_array int64 (1, 1) 1 [[1]] [(np.int32(0), np.int32(0))]
+dok astype int64 nan ValueError: cannot convert float NaN to integer
+dok astype int64 inf OverflowError: cannot convert float infinity to integer
+dok astype int64 1e+30 OverflowError: Python int too large to convert to C long
+lil row list ValueError: row index 9 out of bounds
+lil column list IndexError: column index (9) out of bounds
+lil set row list IndexError: row index (9) out of bounds
+setdiag [1.5] (0, 2) (Int64DType int64, Int64DType int64, Float64DType float64, Int64DType int64, Int64DType int64, Int64DType int64)
+setdiag [1.5] (2, 2) (Float64DType float64, Float64DType float64, Float64DType float64, Int64DType int64, Int64DType int64, Int64DType int64)
+setdiag [] (0, 2) (Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64)
+setdiag [] (2, 2) (Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64)
+setdiag [1.5, 2] (0, 2) (Int64DType int64, Int64DType int64, Float64DType float64, Int64DType int64, Int64DType int64, Int64DType int64)
+setdiag [1.5, 2] (2, 2) (Float64DType float64, Float64DType float64, Float64DType float64, Int64DType int64, Int64DType int64, Int64DType int64)
+index dtype (Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64, Int64DType int64)
+complex shapes ValueError: operands could not be broadcast together with shapes (2,3) (3,2)
+complex shapes r ValueError: operands could not be broadcast together with shapes (2,3) (3,2)
+complex order (ndarray bool (1, 3) [[True, False, False]], csr_array bool (1, 3) 2 [[True, True, False]] [[0, 2], [0, 1]], ndarray bool (1, 2) [[False, True]])
+whole key csr_array int64 (1, 3) 2 [[1, 0, 2]] [[0, 2], [0, 2]]
+cast stack (csr_array float32 (2, 2) 2 [[3.0, 0.0], [3.0, 0.0]] [[0, 1, 2], [0, 0]], csr_array int64 (2, 2) 4 [[3, 0], [3, 0]] [[0, 2, 4], [0, 0, 0, 0]], csr_array int64 (1, 2) 1 [[300, 0]] [[0, 1], [0]])
+lil item ValueError: can only convert an array of size 1 to a Python scalar
+lil item list ValueError: Trying to assign a sequence to an item
+lil diagonal ValueError: can only convert an array of size 1 to a Python scalar
+patterns (csr_array int64 (2, 3) 5 [[2, 2, 2], [0, 3, 3]] [[0, 3, 5], [0, 1, 2, 1, 2]], csr_array int64 (2, 3) 4 [[0, -2, 2], [0, 3, -3]] [[0, 2, 4], [1, 2, 1, 2]], csr_array int64 (2, 3) 1 [[1, 0, 0], [0, 0, 0]] [[0, 1, 1], [0]], csr_array bool (2, 3) 2 [[True, False, False], [True, False, False]] [[0, 1, 2], [0, 0]], csr_array bool (2, 3) 4 [[True, True, False], [True, False, True]] [[0, 2, 4], [0, 1, 0, 2]], csr_array bool (2, 3) 4 [[False, True, True], [False, True, True]] [[0, 2, 4], [1, 2, 1, 2]], csr_array bool (2, 3) 2 [[False, False, True], [False, True, False]] [[0, 1, 2], [2, 1]], csr_array int64 (2, 3) 5 [[1, 2, 2], [0, 3, 3]] [[0, 3, 5], [0, 1, 2, 1, 2]], csr_array int64 (2, 3) 3 [[5, 0, 7], [0, 9, 0]] [[0, 2, 3], [0, 2, 1]])
+same columns (csr_array int64 (2, 2) 4 [[2, 1], [1, 2]] [[0, 2, 4], [0, 1, 0, 1]], csr_array int64 (2, 2) 2 [[0, 1], [0, 1]] [[0, 1, 2], [1, 1]], csr_array bool (2, 2) 2 [[True, False], [True, False]] [[0, 1, 2], [0, 0]])
+mixed == (csr_array bool (1, 2) 1 [[False, True]] [[0, 1], [1]], csr_array bool (1, 2) 1 [[False, True]] [[0, 1], [1]], csr_array bool (1, 2) 1 [[True, False]] [[0, 1], [0]])
+vectors == (csr_array bool (3,) 2 [True, True, False] [[0, 2], [0, 1]], csr_array bool (3,) 2 [False, True, True] [[0, 2], [1, 2]], csc_array bool (2, 2) 3 [[True, True], [False, True]] [[0, 1, 3], [0, 0, 1]])
+nan == (csr_array bool (1, 2) 1 [[False, True]] [[0, 1], [1]], csr_array bool (1, 2) 1 [[True, False]] [[0, 1], [0]])
+scalar == (csr_array bool (2, 3) 1 [[False, False, True], [False, False, False]] [[0, 1, 1], [2]], csr_array bool (2, 3) 2 [[False, False, True], [False, True, False]] [[0, 1, 2], [2, 1]], csr_array bool (2, 3) 5 [[False, True, True], [True, True, True]] [[0, 2, 5], [1, 2, 0, 1, 2]], csr_array bool (2, 3) 3 [[False, True, False], [True, False, True]] [[0, 1, 3], [1, 0, 2]], csr_array bool (2, 3) 3 [[False, True, False], [True, False, True]] [[0, 1, 3], [1, 0, 2]], csr_array bool (2, 3) 6 [[True, True, True], [True, True, True]] [[0, 3, 6], [0, 1, 2, 0, 1, 2]], csc_matrix bool (2, 2) 2 [[False, False], [True, True]] [[0, 1, 2], [1, 1]])
+wide sums (ndarray int64 (1,) [0], ndarray int64 (1,) [0], csr_array int64 (1, 1) 0 [[0]] [[0, 0], []])
+unsigned sums (ndarray uint64 (2,) [300, 100], uint64 uint64 () 400, ndarray uint64 (2,) [300, 100])
+bool sums (ndarray int64 (2,) [2, 1], int64 int64 () 3, ndarray int64 (2,) [2, 1])
+dok backwards (coo_array float64 (2, 3) 3 [[0.0, 3.0, 0.0], [2.0, 0.0, 1.0]] [[1, 1, 0], [2, 0, 1]], ndarray float64 (2, 3) [[0.0, 3.0, 0.0], [2.0, 0.0, 1.0]], ndarray float64 (2, 3) [[0.0, 3.0, 0.0], [2.0, 0.0, 1.0]], ndarray float64 (2, 3) [[0.0, 3.0, 0.0], [2.0, 0.0, 1.0]], ndarray float64 (2,) [3.0, 3.0], dok_array float64 (2, 3) 3 [[0.0, 6.0, 0.0], [4.0, 0.0, 2.0]] [(1, 2), (1, 0), (0, 1)])
+dia corners (ndarray float64 (2,) [13.0, 6.0], ndarray float64 (3,) [5.0, 5.0, 9.0], csr_array int64 (2, 3) 4 [[4, 0, 9], [1, 5, 0]] [[0, 2, 4], [0, 2, 0, 1]])
+fraction stack coo_array int64 (2, 1) 3 [[0], [1]] [[0, 0, 1], [0, 0, 0]]
+dense order (ndarray int64 (2, 3) [[0, 1, -1], [2, -1, 2]], ndarray int64 (2, 3) [[0, -2, -1], [-1, 1, -3]], ndarray int64 (2, 3) [[2, 2, 5], [1, 5, 3]], ndarray int64 (1, 2) [[2, 2]])
+big bool csr_array False ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(189+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1701+0j)', '(24833+0j)', '(35037+0j)') ('csr_array', 'bool', '(3090+0j)', '(45763+0j)', '(64713+0j)') ('csr_array', 'bool', '(855+0j)', '(12643+0j)', '(16849+0j)') ('csr_array', 'bool', '(4809+0j)', '(94299+0j)', '(101587+0j)') ('csc_array', 'bool', '(3095+0j)', '(43597+0j)', '(46314+0j)') ('int64', (30,), '(987+0j)') ('int64', (40,), '(1016+0j)') ('float64', (40,), '(1016+0j)') ('float64', (40, 2), '(2020+0j)') ('float64', (40, 30), '(5755+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csc_array', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)')
+big bool csr_array True ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(189+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1701+0j)', '(23903+0j)', '(35037+0j)') ('csr_array', 'bool', '(3090+0j)', '(44746+0j)', '(64713+0j)') ('csr_array', 'bool', '(855+0j)', '(11985+0j)', '(16849+0j)') ('csr_array', 'bool', '(4809+0j)', '(96344+0j)', '(101587+0j)') ('csc_array', 'bool', '(3095+0j)', '(43673+0j)', '(46314+0j)') ('int64', (30,), '(1156+0j)') ('int64', (40,), '(1176+0j)') ('float64', (40,), '(1176+0j)') ('float64', (40, 2), '(2367+0j)') ('float64', (40, 30), '(5889+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csc_array', 'bool', '(1891+0j)', '(37002+0j)', '(28871+0j)')
+big bool csc_matrix False ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(189+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1701+0j)', '(33898+0j)', '(25969+0j)') ('csc_matrix', 'bool', '(3090+0j)', '(59449+0j)', '(46031+0j)') ('csc_matrix', 'bool', '(855+0j)', '(18170+0j)', '(13074+0j)') ('csc_matrix', 'bool', '(4809+0j)', '(93087+0j)', '(98864+0j)') ('csr_matrix', 'bool', '(3095+0j)', '(45555+0j)', '(47177+0j)') ('int64', (1, 30), '(987+0j)') ('int64', (40, 1), '(1016+0j)') ('float64', (40,), '(1016+0j)') ('float64', (40, 2), '(2020+0j)') ('float64', (40, 30), '(5755+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)')
+big bool csc_matrix True ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(189+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1701+0j)', '(33269+0j)', '(25969+0j)') ('csc_matrix', 'bool', '(3090+0j)', '(60274+0j)', '(46031+0j)') ('csc_matrix', 'bool', '(855+0j)', '(17055+0j)', '(13074+0j)') ('csc_matrix', 'bool', '(4809+0j)', '(91648+0j)', '(98864+0j)') ('csr_matrix', 'bool', '(3095+0j)', '(44939+0j)', '(47177+0j)') ('int64', (1, 30), '(1156+0j)') ('int64', (40, 1), '(1176+0j)') ('float64', (40,), '(1176+0j)') ('float64', (40, 2), '(2367+0j)') ('float64', (40, 30), '(5889+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)')
+big int8 csr_array False ('csr_array', 'int8', '(-1292+0j)', '(26873+0j)', '(38914+0j)') ('csr_array', 'int8', '(1269+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42387+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13097+0j)', '(19193+0j)') ('csr_array', 'int8', '(-6891+0j)', '(94428+0j)', '(101023+0j)') ('csc_array', 'int8', '(-778+0j)', '(44209+0j)', '(46034+0j)') ('int64', (30,), '(-1964+0j)') ('int64', (40,), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csr_array', 'int8', '(32029+0j)', '(15055+0j)', '(21086+0j)') ('csc_array', 'int8', '(790+0j)', '(38373+0j)', '(28824+0j)')
+big int8 csr_array True ('csr_array', 'int8', '(-1746+0j)', '(26663+0j)', '(38914+0j)') ('csr_array', 'int8', '(-102+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42727+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13013+0j)', '(19193+0j)') ('csr_array', 'int8', '(-5967+0j)', '(95541+0j)', '(101023+0j)') ('csc_array', 'int8', '(-3751+0j)', '(43932+0j)', '(46034+0j)') ('int64', (30,), '(-1964+0j)') ('int64', (40,), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csr_array', 'int8', '(30189+0j)', '(15018+0j)', '(21086+0j)') ('csc_array', 'int8', '(310+0j)', '(36430+0j)', '(28824+0j)')
+big int8 csc_matrix False ('csc_matrix', 'int8', '(790+0j)', '(38373+0j)', '(28824+0j)') ('csc_matrix', 'int8', '(1850+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(56778+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(19357+0j)', '(14171+0j)') ('csc_matrix', 'int8', '(-10345+0j)', '(92494+0j)', '(98386+0j)') ('csr_matrix', 'int8', '(859+0j)', '(44856+0j)', '(46684+0j)') ('int64', (1, 30), '(-1964+0j)') ('int64', (40, 1), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csc_matrix', 'int8', '(31194+0j)', '(19860+0j)', '(15526+0j)') ('csc_matrix', 'int8', '(790+0j)', '(38373+0j)', '(28824+0j)')
+big int8 csc_matrix True ('csc_matrix', 'int8', '(4401+0j)', '(36963+0j)', '(28824+0j)') ('csc_matrix', 'int8', '(1489+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(55584+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(17257+0j)', '(14171+0j)') ('csc_matrix', 'int8', '(-1611+0j)', '(90279+0j)', '(98386+0j)') ('csr_matrix', 'int8', '(-4108+0j)', '(44333+0j)', '(46684+0j)') ('int64', (1, 30), '(-1964+0j)') ('int64', (40, 1), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csc_matrix', 'int8', '(31540+0j)', '(20065+0j)', '(15526+0j)') ('csc_matrix', 'int8', '(4401+0j)', '(36963+0j)', '(28824+0j)')
+big uint8 csr_array False ('csr_array', 'uint8', '(240628+0j)', '(26873+0j)', '(38914+0j)') ('csr_array', 'uint8', '(24053+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42387+0j)', '(60752+0j)') ('csr_array', 'bool', '(952+0j)', '(14351+0j)', '(18558+0j)') ('csr_array', 'uint8', '(629013+0j)', '(94428+0j)', '(101023+0j)') ('csc_array', 'uint8', '(390646+0j)', '(44209+0j)', '(46034+0j)') ('uint64', (30,), '(127060+0j)') ('uint64', (40,), '(132387+0j)') ('float64', (40,), '(132387+0j)') ('float64', (40, 2), '(262148+0j)') ('float64', (40, 30), '(126911+0j)') ('csr_array', 'uint8', '(254697+0j)', '(26883+0j)', '(38998+0j)') ('csc_array', 'uint8', '(236054+0j)', '(38373+0j)', '(28824+0j)')
+big uint8 csr_array True ('csr_array', 'uint8', '(240686+0j)', '(26663+0j)', '(38914+0j)') ('csr_array', 'uint8', '(25754+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42727+0j)', '(60752+0j)') ('csr_array', 'bool', '(952+0j)', '(13415+0j)', '(18558+0j)') ('csr_array', 'uint8', '(622513+0j)', '(95541+0j)', '(101023+0j)') ('csc_array', 'uint8', '(392537+0j)', '(43932+0j)', '(46034+0j)') ('uint64', (30,), '(157012+0j)') ('uint64', (40,), '(162595+0j)') ('float64', (40,), '(162595+0j)') ('float64', (40, 2), '(325380+0j)') ('float64', (40, 30), '(150463+0j)') ('csr_array', 'uint8', '(256875+0j)', '(26855+0j)', '(38998+0j)') ('csc_array', 'uint8', '(237110+0j)', '(36430+0j)', '(28824+0j)')
+big uint8 csc_matrix False ('csc_matrix', 'uint8', '(236054+0j)', '(38373+0j)', '(28824+0j)') ('csc_matrix', 'uint8', '(23610+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(56778+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(952+0j)', '(19573+0j)', '(14426+0j)') ('csc_matrix', 'uint8', '(626839+0j)', '(92494+0j)', '(98386+0j)') ('csr_matrix', 'uint8', '(391259+0j)', '(44856+0j)', '(46684+0j)') ('uint64', (1, 30), '(127060+0j)') ('uint64', (40, 1), '(132387+0j)') ('float64', (40,), '(132387+0j)') ('float64', (40, 2), '(262148+0j)') ('float64', (40, 30), '(126911+0j)') ('csc_matrix', 'uint8', '(253118+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'uint8', '(236054+0j)', '(38373+0j)', '(28824+0j)')
+big uint8 csc_matrix True ('csc_matrix', 'uint8', '(229681+0j)', '(36963+0j)', '(28824+0j)') ('csc_matrix', 'uint8', '(26577+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(55584+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(952+0j)', '(20083+0j)', '(14426+0j)') ('csc_matrix', 'uint8', '(621493+0j)', '(90279+0j)', '(98386+0j)') ('csr_matrix', 'uint8', '(388596+0j)', '(44333+0j)', '(46684+0j)') ('uint64', (1, 30), '(157012+0j)') ('uint64', (40, 1), '(162595+0j)') ('float64', (40,), '(162595+0j)') ('float64', (40, 2), '(325380+0j)') ('float64', (40, 30), '(150463+0j)') ('csc_matrix', 'uint8', '(241858+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'uint8', '(229681+0j)', '(36963+0j)', '(28824+0j)')
+big int64 csr_array False ('csr_array', 'int64', '(-1292+0j)', '(26873+0j)', '(38914+0j)') ('csr_array', 'int64', '(-27403+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42387+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13097+0j)', '(19193+0j)') ('csr_array', 'int64', '(-296604+0j)', '(94299+0j)', '(101587+0j)') ('csc_array', 'int64', '(-152837+0j)', '(43597+0j)', '(46314+0j)') ('int64', (30,), '(-1964+0j)') ('int64', (40,), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csr_array', 'int64', '(32029+0j)', '(15055+0j)', '(21086+0j)') ('csc_array', 'int64', '(790+0j)', '(38373+0j)', '(28824+0j)')
+big int64 csr_array True ('csr_array', 'int64', '(-1746+0j)', '(26663+0j)', '(38914+0j)') ('csr_array', 'int64', '(-23398+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42727+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13013+0j)', '(19193+0j)') ('csr_array', 'int64', '(-85542+0j)', '(96344+0j)', '(101587+0j)') ('csc_array', 'int64', '(-215523+0j)', '(43673+0j)', '(46314+0j)') ('int64', (30,), '(-1964+0j)') ('int64', (40,), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csr_array', 'int64', '(30189+0j)', '(15018+0j)', '(21086+0j)') ('csc_array', 'int64', '(310+0j)', '(36430+0j)', '(28824+0j)')
+big int64 csc_matrix False ('csc_matrix', 'int64', '(790+0j)', '(38373+0j)', '(28824+0j)') ('csc_matrix', 'int64', '(-710+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(56778+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(19357+0j)', '(14171+0j)') ('csc_matrix', 'int64', '(-468918+0j)', '(93087+0j)', '(98864+0j)') ('csr_matrix', 'int64', '(15556+0j)', '(45555+0j)', '(47177+0j)') ('int64', (1, 30), '(-1964+0j)') ('int64', (40, 1), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csc_matrix', 'int64', '(31194+0j)', '(19860+0j)', '(15526+0j)') ('csc_matrix', 'int64', '(790+0j)', '(38373+0j)', '(28824+0j)')
+big int64 csc_matrix True ('csc_matrix', 'int64', '(4401+0j)', '(36963+0j)', '(28824+0j)') ('csc_matrix', 'int64', '(1489+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(55584+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(17257+0j)', '(14171+0j)') ('csc_matrix', 'int64', '(-317563+0j)', '(91648+0j)', '(98864+0j)') ('csr_matrix', 'int64', '(-61559+0j)', '(44939+0j)', '(47177+0j)') ('int64', (1, 30), '(-1964+0j)') ('int64', (40, 1), '(-2013+0j)') ('float64', (40,), '(-2013+0j)') ('float64', (40, 2), '(-4092+0j)') ('float64', (40, 30), '(4799+0j)') ('csc_matrix', 'int64', '(31540+0j)', '(20065+0j)', '(15526+0j)') ('csc_matrix', 'int64', '(4401+0j)', '(36963+0j)', '(28824+0j)')
+big float32 csr_array False ('csr_array', 'float32', '(-161.5+0j)', '(26873+0j)', '(38914+0j)') ('csr_array', 'float32', '(-428.171875+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42387+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13097+0j)', '(19193+0j)') ('csr_array', 'float32', '(-4634.4375+0j)', '(94299+0j)', '(101587+0j)') ('csc_array', 'float32', '(-2388.078125+0j)', '(43597+0j)', '(46314+0j)') ('float32', (30,), '(-245.5+0j)') ('float32', (40,), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csr_array', 'float32', '(4003.625+0j)', '(15055+0j)', '(21086+0j)') ('csc_array', 'float32', '(98.75+0j)', '(38373+0j)', '(28824+0j)')
+big float32 csr_array True ('csr_array', 'float32', '(-218.25+0j)', '(26663+0j)', '(38914+0j)') ('csr_array', 'float32', '(-365.59375+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42727+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13013+0j)', '(19193+0j)') ('csr_array', 'float32', '(-1336.59375+0j)', '(96344+0j)', '(101587+0j)') ('csc_array', 'float32', '(-3367.546875+0j)', '(43673+0j)', '(46314+0j)') ('float32', (30,), '(-245.5+0j)') ('float32', (40,), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csr_array', 'float32', '(3773.625+0j)', '(15018+0j)', '(21086+0j)') ('csc_array', 'float32', '(38.75+0j)', '(36430+0j)', '(28824+0j)')
+big float32 csc_matrix False ('csc_matrix', 'float32', '(98.75+0j)', '(38373+0j)', '(28824+0j)') ('csc_matrix', 'float32', '(-11.09375+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(56778+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(19357+0j)', '(14171+0j)') ('csc_matrix', 'float32', '(-7326.84375+0j)', '(93087+0j)', '(98864+0j)') ('csr_matrix', 'float32', '(243.0625+0j)', '(45555+0j)', '(47177+0j)') ('float32', (1, 30), '(-245.5+0j)') ('float32', (40, 1), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csc_matrix', 'float32', '(3899.25+0j)', '(19860+0j)', '(15526+0j)') ('csc_matrix', 'float32', '(98.75+0j)', '(38373+0j)', '(28824+0j)')
+big float32 csc_matrix True ('csc_matrix', 'float32', '(550.125+0j)', '(36963+0j)', '(28824+0j)') ('csc_matrix', 'float32', '(23.265625+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(55584+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(17257+0j)', '(14171+0j)') ('csc_matrix', 'float32', '(-4961.921875+0j)', '(91648+0j)', '(98864+0j)') ('csr_matrix', 'float32', '(-961.859375+0j)', '(44939+0j)', '(47177+0j)') ('float32', (1, 30), '(-245.5+0j)') ('float32', (40, 1), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csc_matrix', 'float32', '(3942.5+0j)', '(20065+0j)', '(15526+0j)') ('csc_matrix', 'float32', '(550.125+0j)', '(36963+0j)', '(28824+0j)')
+big float64 csr_array False ('csr_array', 'float64', '(-161.5+0j)', '(26873+0j)', '(38914+0j)') ('csr_array', 'float64', '(-428.171875+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42387+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13097+0j)', '(19193+0j)') ('csr_array', 'float64', '(-4634.4375+0j)', '(94299+0j)', '(101587+0j)') ('csc_array', 'float64', '(-2388.078125+0j)', '(43597+0j)', '(46314+0j)') ('float64', (30,), '(-245.5+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csr_array', 'float64', '(4003.625+0j)', '(15055+0j)', '(21086+0j)') ('csc_array', 'float64', '(98.75+0j)', '(38373+0j)', '(28824+0j)')
+big float64 csr_array True ('csr_array', 'float64', '(-218.25+0j)', '(26663+0j)', '(38914+0j)') ('csr_array', 'float64', '(-365.59375+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(2899+0j)', '(42727+0j)', '(60752+0j)') ('csr_array', 'bool', '(925+0j)', '(13013+0j)', '(19193+0j)') ('csr_array', 'float64', '(-1336.59375+0j)', '(96344+0j)', '(101587+0j)') ('csc_array', 'float64', '(-3367.546875+0j)', '(43673+0j)', '(46314+0j)') ('float64', (30,), '(-245.5+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csr_array', 'float64', '(3773.625+0j)', '(15018+0j)', '(21086+0j)') ('csc_array', 'float64', '(38.75+0j)', '(36430+0j)', '(28824+0j)')
+big float64 csc_matrix False ('csc_matrix', 'float64', '(98.75+0j)', '(38373+0j)', '(28824+0j)') ('csc_matrix', 'float64', '(-11.09375+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(56778+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(19357+0j)', '(14171+0j)') ('csc_matrix', 'float64', '(-7326.84375+0j)', '(93087+0j)', '(98864+0j)') ('csr_matrix', 'float64', '(243.0625+0j)', '(45555+0j)', '(47177+0j)') ('float64', (1, 30), '(-245.5+0j)') ('float64', (40, 1), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csc_matrix', 'float64', '(3899.25+0j)', '(19860+0j)', '(15526+0j)') ('csc_matrix', 'float64', '(98.75+0j)', '(38373+0j)', '(28824+0j)')
+big float64 csc_matrix True ('csc_matrix', 'float64', '(550.125+0j)', '(36963+0j)', '(28824+0j)') ('csc_matrix', 'float64', '(23.265625+0j)', '(3765+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(36972+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(2899+0j)', '(55584+0j)', '(43129+0j)') ('csc_matrix', 'bool', '(925+0j)', '(17257+0j)', '(14171+0j)') ('csc_matrix', 'float64', '(-4961.921875+0j)', '(91648+0j)', '(98864+0j)') ('csr_matrix', 'float64', '(-961.859375+0j)', '(44939+0j)', '(47177+0j)') ('float64', (1, 30), '(-245.5+0j)') ('float64', (40, 1), '(-251.625+0j)') ('float64', (40,), '(-251.625+0j)') ('float64', (40, 2), '(-511.5+0j)') ('float64', (40, 30), '(4794.625+0j)') ('csc_matrix', 'float64', '(3942.5+0j)', '(20065+0j)', '(15526+0j)') ('csc_matrix', 'float64', '(550.125+0j)', '(36963+0j)', '(28824+0j)')
+big complex128 csr_array False ('csr_array', 'complex128', '(-212.25+2426j)', '(27435+0j)', '(39074+0j)') ('csr_array', 'complex128', '(-655.390625+303.875j)', '(2836+0j)', '(3976+0j)') ('csr_array', 'bool', '(1897+0j)', '(27435+0j)', '(39074+0j)') ('csr_array', 'bool', '(2894+0j)', '(42186+0j)', '(60676+0j)') ('csr_array', 'bool', '(927+0j)', '(12974+0j)', '(19269+0j)') ('csr_array', 'complex128', '(-20812.515625-664.5j)', '(94241+0j)', '(101882+0j)') ('csc_array', 'complex128', '(-10954.078125-761.75j)', '(44030+0j)', '(46338+0j)') ('complex128', (30,), '(-245.5+1156j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40, 2), '(-511.5+2367j)') ('complex128', (40, 30), '(4794.625+1095j)') ('csr_array', 'complex128', '(4008.5+1149j)', '(15343+0j)', '(21162+0j)') ('csc_array', 'complex128', '(110.75+2387j)', '(38165+0j)', '(28884+0j)')
+big complex128 csr_array True ('csr_array', 'complex128', '(-171.125+2390j)', '(27057+0j)', '(39074+0j)') ('csr_array', 'complex128', '(-618.6875+284.75j)', '(2928+0j)', '(3976+0j)') ('csr_array', 'bool', '(1897+0j)', '(27057+0j)', '(39074+0j)') ('csr_array', 'bool', '(2894+0j)', '(42650+0j)', '(60676+0j)') ('csr_array', 'bool', '(927+0j)', '(13294+0j)', '(19269+0j)') ('csr_array', 'complex128', '(-19150.078125-1981.25j)', '(95310+0j)', '(101882+0j)') ('csc_array', 'complex128', '(-12715.5625-724j)', '(43966+0j)', '(46338+0j)') ('complex128', (30,), '(-245.5+1156j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40, 2), '(-511.5+2367j)') ('complex128', (40, 30), '(4794.625+1095j)') ('csr_array', 'complex128', '(3889.5+1183j)', '(15093+0j)', '(21162+0j)') ('csc_array', 'complex128', '(202.625+2426j)', '(37147+0j)', '(28884+0j)')
+big complex128 csc_matrix False ('csc_matrix', 'complex128', '(110.75+2387j)', '(38165+0j)', '(28884+0j)') ('csc_matrix', 'complex128', '(-219.640625+133.375j)', '(3713+0j)', '(2926+0j)') ('csc_matrix', 'bool', '(1897+0j)', '(38165+0j)', '(28884+0j)') ('csc_matrix', 'bool', '(2894+0j)', '(56906+0j)', '(43116+0j)') ('csc_matrix', 'bool', '(927+0j)', '(19201+0j)', '(14184+0j)') ('csc_matrix', 'complex128', '(-19367.734375-745.375j)', '(93525+0j)', '(99031+0j)') ('csr_matrix', 'complex128', '(-9379.6875-563.75j)', '(45454+0j)', '(47201+0j)') ('complex128', (1, 30), '(-245.5+1156j)') ('complex128', (40, 1), '(-251.625+1176j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40, 2), '(-511.5+2367j)') ('complex128', (40, 30), '(4794.625+1095j)') ('csc_matrix', 'complex128', '(3890.625+1156j)', '(20019+0j)', '(15539+0j)') ('csc_matrix', 'complex128', '(110.75+2387j)', '(38165+0j)', '(28884+0j)')
+big complex128 csc_matrix True ('csc_matrix', 'complex128', '(885.375+2417j)', '(37236+0j)', '(28884+0j)') ('csc_matrix', 'complex128', '(-60.953125+73.5j)', '(4059+0j)', '(2926+0j)') ('csc_matrix', 'bool', '(1897+0j)', '(37236+0j)', '(28884+0j)') ('csc_matrix', 'bool', '(2894+0j)', '(55239+0j)', '(43116+0j)') ('csc_matrix', 'bool', '(927+0j)', '(17381+0j)', '(14184+0j)') ('csc_matrix', 'complex128', '(-20329.359375-599.5j)', '(91923+0j)', '(99031+0j)') ('csr_matrix', 'complex128', '(-11676.875-1282.125j)', '(45195+0j)', '(47201+0j)') ('complex128', (1, 30), '(-245.5+1156j)') ('complex128', (40, 1), '(-251.625+1176j)') ('complex128', (40,), '(-251.625+1176j)') ('complex128', (40, 2), '(-511.5+2367j)') ('complex128', (40, 30), '(4794.625+1095j)') ('csc_matrix', 'complex128', '(3990.375+1185j)', '(20177+0j)', '(15539+0j)') ('csc_matrix', 'complex128', '(885.375+2417j)', '(37236+0j)', '(28884+0j)')

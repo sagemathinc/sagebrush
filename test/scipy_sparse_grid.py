@@ -3,6 +3,7 @@ under Sagebrush, then compare the two outputs with scipy_sparse_grid_compare.py.
 
     python scipy_sparse_grid.py SHARD SHARDS SKIP > out.txt      (default: 0 1 0, everything)
 
+It takes minutes, so no test runs it: use it by hand after changing lib/scipy/sparse.
 Each line is: case, tab, outcome. A case is Python source, so a line can be pasted into a session after `prelude`."""
 import sys
 from random import Random
@@ -14,7 +15,6 @@ from scipy.sparse import linalg
 SEED = 21042
 FORMATS = ["csr", "csc", "coo", "lil", "dok", "dia", "bsr"]
 DTYPES = ["bool", "int8", "int64", "float32", "float64", "complex128"]
-W = s.csr_array((1, 1)).__class__
 
 
 def D(shape, dtype, seed=0):
@@ -294,6 +294,24 @@ for cls in classes():
             add(let(code, "C('%s',(2,3),'%s')" % (cls, dtype)))
             if cls[:3] in ("csr", "csc", "coo"):
                 add(let(code, "U('%s','%s')" % (cls, dtype)), let(code, "U('%s','%s',(127,100,5,0,120))" % (cls, dtype)))
+
+# Shapes with a zero.
+EMPTY = [(0, 3), (3, 0), (0, 0)]
+NOTHING = """a.sum()|a.sum(axis=0)|a.sum(axis=1)|a.mean()|a.mean(axis=0)|a.max()|a.max(axis=0)|a.argmin(axis=1)|a.T|-a|a*2|a/2|a==0|a!=0|a<1|a+0|a**2|a.count_nonzero(axis=0)|a.nonzero()|a.trace()|a.diagonal()
+do(a,'setdiag',2.5)|do(a,'resize',(3,3))|a.reshape(-1,1)|a.astype('int8')|a[:0]|a[0]|a[:,[0]]|s.hstack([a,a])|s.vstack([a,a])|s.kron(a,a)|linalg.norm(a)|a.toarray()|list(a)|str(a)|a.copy()""".replace("\n", "|").split("|")
+for cls in classes():
+    for m, n in EMPTY:
+        for code in NOTHING:
+            add(let(code, "s.%s(%r,dtype='%s')" % (cls, (m, n), rng.choice(DTYPES))))
+        for code in BIN + CALLS[:9]:
+            for sh in some([(m, n), (1, n), (m, 1), (1, 1), (n,), (1,), (n, 2), (0,), (0, 0), (2, 3)], 4):
+                a = "s.%s(%r,dtype='%s')" % (cls, (m, n), rng.choice(DTYPES))
+                b = "np.zeros(%r,dtype='%s')" % (sh, rng.choice(DTYPES))
+                add(let(code, a, b), let(code, b, a))
+                if len(sh) == 2:
+                    add(let(code, a, "s.%s(%r,dtype='%s')" % (rng.choice(list(classes())), sh, rng.choice(DTYPES))))
+        for sh in some([(2, 3), (3, 2), (1, 3), (3, 1)], 2):
+            add(let("a.multiply(b)", "C('%s',%r,'int64')" % (cls, sh), "np.zeros(%r)" % ((m, n),)))
 
 # Construction.
 for cls in classes():

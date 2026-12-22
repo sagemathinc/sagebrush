@@ -157,7 +157,7 @@ each("conj", lambda C: C([[1j, 0], [-2, 3]]).conj())
 each("real", lambda C: (C([[1j, 0], [-2, 3]]).real, C([[1j, 0], [-2, 3]]).imag))
 each("nonzero", lambda C: C([[1, 0], [-2, 3]]).nonzero())
 each("trace", lambda C: C([[1, 0], [-2, 3]]).trace(-1))
-each("sin", lambda C: C([[0., 1.]]).sign())
+each("sign", lambda C: C([[0., 1.]]).sign())
 each("nanmax", lambda C: C([[nan, 1.], [0, -1]]).nanmax(axis=0))
 each("product", lambda C: C([[1, 2], [3, 4]]) @ s.csc_matrix([[0, 1], [1, 1]]))
 each("row times column", lambda C: C([[1, 2]]).multiply(R([[3], [4]])))
@@ -172,6 +172,11 @@ def after(a, f):
 
 def add(a, b):
     a += b
+    return a
+
+
+def put(a, key, value):
+    a[key] = value
     return a
 
 
@@ -191,3 +196,121 @@ row("index name", lambda: R([[1, 2]])["x"])
 row("index pairs", lambda: s.lil_matrix([[1, 2], [3, 4]])[[0, 1], [0, 1, 0]])
 B = bsr([[1, 2], [3, 4]])
 row("bsr", lambda: (B.blocksize, B.data, (B + R([[1, 0], [0, 0]])).data, (B @ B).data, B.T.data, (B * 2).data))
+
+# Elementwise products with an empty dense operand, and empty sparse ones.
+for m, n in ((0, 3), (3, 0), (0, 0), (1, 3), (3, 1), (2, 3), (1, 1)):
+    for shape in ((0, 3), (3, 0), (0, 0), (1, 0), (0, 1), (0,), (1,), (3,), (m, n), (1, n), (m, 1)):
+        for name, f in (("multiply", lambda a, b: a.multiply(b)), ("/", lambda a, b: a / b), ("dense *", lambda a, b: b * a)):
+            row("empty %s %s %s" % ((m, n), shape, name), lambda: f(R(np.ones((m, n))), np.ones(shape)))
+each("empty", lambda C: (C((0, 3)).multiply(np.ones((0, 3))), C((0, 3)) @ np.ones(3), C((0, 3)) + C((0, 3)), C((0, 3)).sum(axis=0),
+                         C((0, 3)) @ C((3, 2)), C((0, 3)) != C((0, 3))), blocks=False)
+row("empty vector", lambda: R((3,)).multiply(np.ones((0, 3))))
+
+# Repeated entries, hidden entries and explicit zeros.
+twice = lambda dtype="int64", v=(1, 2): R((np.array(v, dtype=dtype), [0, 0], [0, 2]), shape=(1, 2))
+row("repeated + dense", lambda: twice() + np.zeros((1, 2)))
+row("repeated + sparse", lambda: (twice() + R([[0, 5]]), R([[0, 5]]) - twice(), twice().multiply(twice()), twice() @ R([[1, 2], [3, 4]])))
+row("repeated coo", lambda: s.coo_array(([1, 2, 3], ([0, 0, 1], [1, 1, 0])), shape=(2, 2)) + np.ones((2, 2)))
+row("repeated uint8", lambda: (twice("uint8", (200, 100)).sum(axis=1, dtype=int), twice("uint8", (200, 100)).sum(axis=0, dtype=int)))
+row("repeated comparison", lambda: (twice() == R([[3, 0]]), twice() <= 2, twice() != 0))
+row("unsorted slice", lambda: (R(([1, 2], [1, 0], [0, 2]), shape=(1, 2))[:], s.csr_matrix([[1, 2, 3]])[0, ::-1],
+                               s.csc_matrix([[1], [2]])[::-1, 0], s.csr_matrix([[1, 2, 3]])[:, ::-1]))
+row("hidden entries", lambda: after(s.dia_array((np.array([[1, 2, 3]]), [0]), shape=(2, 3)), lambda a: a.resize((3, 3))))
+zeros = lambda: R(([1, 0, 2], [0, 1, 1], [0, 2, 3]), shape=(2, 2))
+row("explicit zeros", lambda: (zeros().count_nonzero(axis=0), zeros().count_nonzero(axis=1), zeros().nonzero(), zeros().tocsc().count_nonzero(axis=0)))
+row("repeated wide", lambda: R((np.array([1., 2.]), np.array([5, 5]), np.array([0, 0, 0, 0, 2])), shape=(4, 2**31 + 9)).sum(axis=1))
+
+# Values that only one branch gets right.
+three = np.arange(1, 10).reshape(3, 3)
+each("times dense", lambda C: C([[1, 2, 0], [0, 3, 4], [6, 0, 5]]).multiply(three))
+each("nan maximum", lambda C: C([[nan, 1.]]).maximum(R([[1., nan]])))
+each("nan minimum", lambda C: C([[nan, 1.]]).minimum(R([[1., nan]])))
+each("< nan", lambda C: C([[1., 2.]]) < nan, blocks=False)
+each("0 - a", lambda C: 0 - C([[1, 2]]))
+each("round", lambda C: round(C([[1.26, -2.74]]), 1))
+each("own conj", lambda C: (lambda a: a.conj() is a)(C([[1., 2.]])))
+row("operator / 4", lambda: (linalg.aslinearoperator(np.eye(2)) / 4) @ np.ones(2))
+row("operator T", lambda: (linalg.aslinearoperator(np.array([[1j, 2]])).T @ np.array([[1j]]), linalg.aslinearoperator(np.array([[1j, 2]])).H @ np.array([[1j]])))
+row("dok order", lambda: (lambda a: (put(a, (slice(0, 1), slice(0, 1)), R([[9]])), str([tuple(map(int, k)) for k in a.keys()])))(s.dok_array([[1, 2], [3, 4]])))
+row("dok + 0", lambda: (s.dok_array([[0, 1], [2, 0]]) + 0, 0 + s.dok_array([[0, 1]]), sum([s.dok_array([[0, 1]])] * 2), s.dok_array([[0, 1]]) + 0.0))
+row("dok large", lambda: (lambda a: (a.nnz, (a + 0).nnz, sum([a, a]).nnz))(put(s.dok_array((5000, 5000)), (0, 0), 1)))
+for dtype in ("int8", "uint8", "int64"):
+    for value in (128, 300, 1.5, nan, inf, 1e30):
+        row("dok astype %s %s" % (dtype, value), lambda: s.dok_array([[value]]).astype(dtype) if dtype != "uint8" or value < 1000 else None)
+L2 = s.lil_matrix([[1, 2], [3, 4]])
+row("lil row list", lambda: L2[[9]])
+row("lil column list", lambda: L2[:, [9]])
+row("lil set row list", lambda: put(L2.copy(), [9], 1))
+for values in ([1.5], [], [1.5, 2]):
+    for shape in ((0, 2), (2, 2)):
+        row("setdiag %s %s" % (values, shape), lambda: tuple(after(getattr(s, f + "_array")(np.zeros(shape, dtype=int)), lambda a: a.setdiag(values)).dtype
+                                                             for f in formats))
+row("index dtype", lambda: (lambda a, c: tuple(x.indices.dtype for x in (a + c, c + a, a.multiply(c), a @ c, a == c, a != c, c.tocsr())))(
+    R(np.eye(2)), s.coo_array((np.ones(2), (np.array([0, 1]), np.array([0, 1]))), shape=(2, 2))))
+
+# The operands' order in an error, a whole-array key, and a stack whose cast adds the repeated entries.
+row("complex shapes", lambda: np.ones((3, 2)) < s.csr_array(np.ones((2, 3), dtype=complex)))
+row("complex shapes r", lambda: s.csr_array(np.ones((2, 3), dtype=complex)) >= np.ones((3, 2)))
+row("complex order", lambda: (R([[1j, 2, 1]]) > np.array([[0, 2, 1 + 1j]]), R([[1j, 2, 1]]) >= R([[0, 2, 1 + 1j]]), R([[nan + 1j, 1]]) <= np.array([[1j, 1]])))
+row("whole key", lambda: R([[1, 0, 2]])[()])
+row("cast stack", lambda: (s.vstack([twice(), twice()], dtype="float32"), s.vstack([twice(), twice()]), s.vstack([twice("uint8", (200, 100))], dtype=int)))
+row("lil item", lambda: put(L2.copy(), (0, 0), np.array([1, 2, 3])))
+row("lil item list", lambda: put(L2.copy(), (0, 0), [1, 2]))
+row("lil diagonal", lambda: after(L2.copy(), lambda a: a.setdiag(np.array([[1, 2]]))))
+
+
+# Shortcuts for small operands: patterns that differ, mixed dtypes, orders and pointers.
+P, Q = R([[1, 0, 2], [0, 3, 0]]), R([[1, 2, 0], [0, 0, 3]])
+row("patterns", lambda: (P + Q, P - Q, P.multiply(Q), P == Q, P <= Q, P != Q, P > Q, P.maximum(Q), P + R([[4, 0, 5], [0, 6, 0]])))
+row("same columns", lambda: (R([[1, 0], [1, 1]]) + R([[1, 1], [0, 1]]), R([[0, 1], [0, 0]]) + R([[0, 0], [0, 1]]), R([[0, 1], [0, 0]]) == R([[0, 0], [0, 1]])))
+row("mixed ==", lambda: (R([[1, 2]]) == R([[1.5, 2.]]), R([[1, 0]], dtype="int8") >= R([[1.5, -1]]), R([[True, False]]) <= R([[2, -1]])))
+row("vectors ==", lambda: (R([1, 0, 2]) == R([1, 0, 3]), R([1, 0, 2]) <= R([0, 0, 3]), s.csc_array([[1, 0], [2, 0]]) == s.csc_array([[1, 0], [0, 0]])))
+row("nan ==", lambda: (R([[nan, 1.]]) == R([[nan, 1.]]), R([[nan, 0.]]) != R([[nan, 0.]])))
+row("scalar ==", lambda: (P == 2, P > 1, P != 1, P == 0, P < 1, P >= 0, s.csc_matrix([[1, 0], [2, 2]]) == 2))
+row("wide sums", lambda: (R(([2**62] * 4, ([0] * 4, [0, 1, 2, 3])), shape=(1, 4)).sum(axis=1), R([[2**62] * 4]) @ np.ones(4, dtype=int), R([[2**62] * 4]) @ R([[3]] * 4)))
+row("unsigned sums", lambda: [(a.sum(axis=0), a.sum(), a.sum(axis=1)) for a in (R([[200, 100], [100, 0]], dtype="uint8"),)][0])
+row("bool sums", lambda: [(a.sum(axis=0), a.sum(), a.sum(axis=1)) for a in (s.lil_array([[True, True], [True, False]]),)][0])
+
+
+def backwards():
+    a = s.dok_array((2, 3))
+    a[1, 2], a[1, 0], a[0, 1] = 1, 2, 3
+    return a
+
+
+row("dok backwards", lambda: (backwards().tocoo(), backwards().tocoo().tocsr().toarray(), backwards().tocsr().toarray(), backwards().tocsc().toarray(), backwards() @ np.ones(3), backwards() + backwards()))
+row("dia corners", lambda: (lambda a: (a @ np.ones(3), a.T @ np.ones(2), a.tocsr()))(s.dia_array(([[1, 2, 3], [4, 5, 6], [7, 8, 9]], [-1, 0, 2]), shape=(2, 3))))
+row("fraction stack", lambda: s.vstack([s.coo_array(([.6, .6], ([0, 0], [0, 0])), shape=(1, 1)), s.coo_array([[1.]])], dtype=int))
+row("dense order", lambda: (np.array([[1], [2]]) - P, P - np.array([1, 2, 3]), P + np.array([[1, 2, 3]]), s.dok_array([[1, 0]]) + np.array([[1, 2]])))
+
+
+# Larger operands, canonical or not, against sums of digests.
+def big(cls, dtype, seed, raw):
+    rng = np.random.RandomState(seed)
+    i, j, v = rng.randint(0, 40, 300), rng.randint(0, 30, 300), rng.randint(-60, 60, 300)
+    v = (v / 8 if dtype[0] in "fc" else v).astype(dtype) + (1j if dtype[0] == "c" else np.zeros(1, dtype=dtype)[0])
+    if not raw:
+        return getattr(s, cls)((v.astype(dtype), (i, j)), shape=(40, 30))
+    order = np.argsort(i if cls[:3] == "csr" else j, kind="stable")
+    major, minor, m = (i, j, 40) if cls[:3] == "csr" else (j, i, 30)
+    ptr = np.append(0, np.cumsum(np.bincount(major, minlength=m)))
+    return getattr(s, cls)((v.astype(dtype)[order], minor[order], ptr), shape=(40, 30))
+
+
+def digest(a):
+    """Position-weighted sums of the stored arrays."""
+    if not s.issparse(a):
+        a = np.asarray(a)
+        return a.dtype.name, a.shape, str(complex((a.ravel() * (np.arange(a.size) % 7 + 1.)).sum()))
+    parts = [a.data] + ([a.indices, a.indptr] if a.format in ("csr", "csc") else list(a.coords) if a.format == "coo" else [])
+    return (type(a).__name__, a.dtype.name) + tuple(str(complex((x.astype(complex) * (np.arange(x.size) % 7 + 1)).sum())) for x in parts)
+
+
+for dtype in ("bool", "int8", "uint8", "int64", "float32", "float64", "complex128"):
+    for cls in ("csr_array", "csc_matrix"):
+        for raw in (False, True):
+            a, b = big(cls, dtype, 1, raw), big(cls, dtype, 2, False)
+            print("big", dtype, cls, raw, *[digest(f()) for f in (
+                lambda: a + b, lambda: b.multiply(a), lambda: a != b, lambda: a == b, lambda: a < b, lambda: a @ b.T, lambda: a.T @ b,
+                lambda: a.sum(axis=0), lambda: a.sum(axis=1), lambda: a @ np.ones(30), lambda: a @ np.ones((30, 2)), lambda: a + np.ones((40, 30)),
+                lambda: a.maximum(b), lambda: a.tocsc() + b.tocoo())])
