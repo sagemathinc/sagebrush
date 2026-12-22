@@ -534,6 +534,13 @@ def _mul_engine_reservation(r, k, c, p):
     r c) + 8 (r + k + c) + 64 words, at most the fixed allowance (the bound
     engine/web's bin_ops tests check against the plan's own extra words over
     a grid of shapes), the reply and the slack."""
+    if p == 2:
+        # gf2_mat::product_words plus unpacking for the SBW1 reply.
+        stride = (c + 63) // 64
+        packed = r * ((k + 63) // 64) + (k + r) * stride
+        bits = min(8, max(1, 3 * (k.bit_length() - 1) // 4))
+        tables = (4 << bits) * min(16, stride) if min(r, k) >= 64 else 0
+        return 8 * (packed + tables + r * c) + _mul_reply_len(r, c) + _ECH_ENGINE_SLACK
     b64 = _mul_batch64(p)
     classical = r * c + (k * c if k > b64 else c)
     n0 = 384 if b64 > 0 else 64
@@ -640,6 +647,12 @@ def _mul_fill(pieces, buf, rowsrc, r, c):
     import array
     import itertools
     per = _ECH_PIECE // 8
+    if isinstance(rowsrc, array.array):
+        if len(rowsrc) != r * c:
+            raise RuntimeError("Sagebrush: a packed matrix without %d entries" % (r * c))
+        for i in range(0, r * c, per):
+            pieces.append(rowsrc[i:i + per].tobytes())
+        return buf
     rows = 0
     for row in rowsrc:
         if type(row) is list and len(row) == c and c <= per - len(buf):
@@ -697,7 +710,7 @@ def _mul_pack(arows, brows, r, k, c, p):
 
 
 def _mul_bin_call(arows, brows, base, r, k, c, p):
-    """The product's rows (lists of elements over base) by the binary
+    """The product's rows (packed words for p = 2, else elements) by the binary
     nmod_mat_mul, or None when the engine predates the op (the loop).  The
     engine's refusals map by code, as the echelon's: its reservation
     refused (Cap) is the memory error, a domain failure ValueError, a
@@ -735,7 +748,7 @@ def _mul_bin_call(arows, brows, base, r, k, c, p):
         raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
     if rd.u641() != r * c:
         raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
-    return _mul_rows(rd, base, r, c)
+    return _ech_words(rd, r, c) if p == 2 else _mul_rows(rd, base, r, c)
 
 
 def _mul_rows(rd, base, r, c):
