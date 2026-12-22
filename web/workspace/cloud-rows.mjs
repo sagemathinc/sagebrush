@@ -19,6 +19,8 @@
 //   7. the volume a mount names is gone, as 404 and as 410: no automatic recreation; sync fails as "volume-missing", every
 //      local file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; the security review's
 //      condition 4, §1b; host's ruling, Dec 12).
+//   8. the folder's own changes (write, remove, rename: Files) on the real Workspace, each with an edit landing after its
+//      last look and before the workspace's change: refused, the edit kept, nothing in Trash; undisturbed, done.
 // Every wait is on an event or a condition (P.until), never a sleep. Syncs are called explicitly (never start(): its
 // watch would sync at times the rows don't choose).
 import { crash, device, offline, open } from "./cloud-devices.mjs";
@@ -31,7 +33,7 @@ export function pageEntry({ workspace, client, volume, ws, core }) {
   return [
     `export { Workspace } from ${J(workspace)};`,
     `export { CloudClient } from ${J(client)};`,
-    `export { VolumeSync } from ${J(volume)};`,
+    `export { VolumeSync, sha256 } from ${J(volume)};`,
     `export { workspaceFiles } from ${J(ws)};`,
     `export * as coreModule from ${J(core)};`,
   ].join("\n");
@@ -70,6 +72,36 @@ window.seen = (state) => states.filter((s) => s.state === state).length;
 // (the device's stored base: VolumeSync keeps it per volume, device and folder (Files.scope), by default in localStorage)
 window.baseKey = () => files.scope === undefined ? "sagebrush-cloud-volume:" + vid + ":" + device : "sagebrush-cloud-folder:" + JSON.stringify([vid, device, files.scope]);
 window.baseGeneration = () => { try { return JSON.parse(localStorage.getItem(baseKey()))?.generation ?? null; } catch { return null; } };
+// (row 8, in a workspace of its own: what each change answered, then the text left there)
+window.changes = async () => {
+  const w = await m.Workspace.open({ name: "cloud-changes" });
+  const f = m.workspaceFiles(w, (await w.stat("/D")) ?? (await w.mkdir("/D")));
+  const sha = (t) => m.sha256(enc.encode(t)), put = (p, t) => w.putFile("/D/" + p, enc.encode(t));
+  const text = async (p) => { try { return dec.decode(await f.read(p)); } catch { return null; } };
+  const trash = async () => (await w.list("/Trash")).filter((e) => e.kind === "file").length;
+  const before = (op, edit) => { w[op] = async (...a) => { delete w[op]; await edit(); return w[op](...a); }; };
+  const out = {};
+  await put("r", "old");
+  before("write", () => put("r", "typed"));
+  out.write = [await f.write("r", enc.encode("new"), await sha("old")), await text("r")];
+  before("remove", () => put("r", "typed again"));
+  out.remove = [await f.remove("r", await sha("typed")), await text("r"), await trash()];
+  before("rename", () => put("r", "typed once more"));
+  out.rename = [await f.rename("r", "moved", await sha("typed again")), await text("r"), await text("moved")];
+  before("create", () => put("n", "typed"));
+  out.create = [await f.write("n", enc.encode("new"), null), await text("n")];
+  out.taken = [await f.rename("r", "n", await sha("typed once more")), await text("r"), await text("n")];
+  out.under = [await f.write("r/y", enc.encode("new"), null), await text("r")];
+  await put("x/y", "old");
+  out.full = [await f.write("x", enc.encode("new"), null), await text("x/y")];
+  out.removed = [await f.remove("x/y", await sha("old")), await text("x/y"), await trash()];
+  before("remove", () => put("x/late", "typed"));
+  out.emptied = [await f.write("x", enc.encode("new"), null), await text("x/late")];
+  out.moved = [await f.rename("x/late", "kept/late", await sha("typed")), await text("kept/late")];
+  out.turned = [await f.write("x", enc.encode("new"), null), await text("x")];
+  out.written = [await f.write("x", enc.encode("newer"), await sha("new")), await text("x")];
+  return out;
+};
 window.ready = true;
 </script>`;
 
@@ -106,6 +138,17 @@ export async function runRows({ h, cookies, serve, ok }) {
       await b.ev(`(release(), true)`);
       return { base, ra: await a.ev(`pending`), rb: await b.ev(`pending`) };
     };
+
+    // ---- 8. the folder's changes on the real workspace, an edit landing just before each (first: it needs no volume)
+    {
+      const got = await a.ev(`changes()`);
+      const want = {
+        write: [false, "typed"], remove: [false, "typed again", 0], rename: ["changed", "typed once more", null], create: [false, "typed"],
+        taken: ["taken", "typed once more", "typed"], under: [false, "typed once more"], full: [false, "old"], removed: [true, null, 1],
+        emptied: [false, "typed"], moved: ["done", "typed"], turned: [true, "new"], written: [true, "newer"],
+      };
+      for (const k of Object.keys(want)) ok(J(got?.[k]) === J(want[k]), `row 8: a folder's change on the real workspace (${k})`, { got: got?.[k], want: want[k] });
+    }
 
     // ---- 1. a tab killed mid-push: after its uploads, before its commit
     {

@@ -6,11 +6,15 @@
 // Trash; two devices pushing at once both land. And what it never does: a volume that answers 404 is "volume-missing"
 // with every local file kept; an unreadable HEAD or a corrupted object never triggers removals.
 //
+// Then the same two devices at random (races, below): a person's edits, the other device's whole syncs, split pushes and
+// failed requests at every wait of a sync, on a volume in memory, so that a seed gives the same run every time.
+//
 //   node web/cloud/sync/test-cloud-volume.mjs
+//   SEED=<n> ROUNDS=1 node web/cloud/sync/test-cloud-volume.mjs    (one random round again; the first seed is printed)
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CoreError, mockCore, conflictName, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
 
 const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
 
@@ -159,7 +163,7 @@ function memWorkspace() {
     },
     async stat(path) { return entries.get(path); },
     async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
-    async mkdir(path) { parents(path); return entries.get(path) ?? ws.folder(path); },
+    mkdir: async (path) => { parents(path); return entries.get(path) ?? ws.folder(path); },
     async putFile(path, bytes) {
       const sha = await sha256(bytes);
       edit("write", path);
@@ -228,6 +232,168 @@ const memStore = () => {
   const m = new Map();
   return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) };
 };
+
+/** The volume's client, in memory: HEAD, the commit's check of it, and every object by its name. */
+function memClient() {
+  const objects = new Map();
+  let head = { generation: 0, snapshot: null, index: [] }, pushes = 0, key = null, config = null;
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const stale = () => new CloudError(409, "conflict", "HEAD moved", head);
+  return {
+    async createVolume(o) { config = bytes(o.config); key = bytes(o.key); return { vid: "a".repeat(26) }; },
+    async keys() { return ["0".repeat(64)]; },
+    async head() { return head; },
+    async push(_vid, base) { if (base !== head.generation) throw stale(); return { push_id: "p" + ++pushes, lease_ms: 60000 }; },
+    async putObject(_vid, _push, name, b) { objects.set(name, b); },
+    async commit(_vid, c) {
+      if (c.base_generation !== head.generation) throw stale();
+      head = { generation: head.generation + 1, snapshot: c.snapshot, index: c.index };
+      return { generation: head.generation };
+    },
+    async read(_vid, kind, id) {
+      if (kind === "config") return config;
+      if (kind === "keys") return key;
+      if (!objects.has(id)) throw new CloudError(404, "missing", id);
+      return objects.get(id);
+    },
+  };
+}
+
+/** One random round: two devices, each over one kind of folder, and what is wrong at its end (null if nothing). Every
+ *  text a person writes is different, and `dropped` once a person, on any device, replaces or deletes a file holding it.
+ *  At the end, at rest: both devices hold the same files, and so does the volume; every text not dropped is in them; every
+ *  conflict copy made was reported; and no text a person dropped is back, unless a conflict copy kept it, or a commit's
+ *  reply was lost (the device can't tell its own push from another's then: not yet handled, nothing gone by it). */
+async function races(seed, count) {
+  let a = seed >>> 0;
+  const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+  const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
+  const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b"];
+  const edits = pick([0.01, 0.04, 0.15]), others = pick([0, 0.02, 0.08]), faults = pick([0, 0, 0.02]), most = pick([0, 1, 2]);
+  const written = new Map(), dropped = new Set(), kept = new Set(), log = [];
+  // (`left`: events still to come during syncs. Without an end to them, a push of one file at a time never catches up)
+  let replyLost = false;
+  let quiet = true, texts = 0, clock = 1e12, left = 40;
+  const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
+  const devices = [];
+
+  const names = (d) => d.f.paths();
+  const drop = (d, p) => { dropped.add(d.f.text(p)); d.f.del(p); };
+  /** a person's edit on `d`, all at once: a file written (what stands in its way gone first) or deleted */
+  const person = (d) => {
+    const here = names(d);
+    count.edits++;
+    if (here.length && chance(0.3)) {
+      const p = pick(here);
+      log.push(`${d.name} deletes ${p} (${d.f.text(p)})`);
+      return drop(d, p);
+    }
+    const p = here.length && chance(0.4) ? pick(here) : pick(PATHS);
+    for (const q of here) if (q === p || q.startsWith(p + "/") || p.startsWith(q + "/")) drop(d, q);
+    if (d.f.ws) for (const q of [...d.f.ws.entries.keys()]) if (q === "/drive/" + p || q.startsWith("/drive/" + p + "/")) d.f.ws.entries.delete(q);
+    const text = `text ${++texts} by ${d.name}`;
+    log.push(`${d.name} writes ${p}: ${text}`);
+    written.set(text, p);
+    d.f.put(p, text);
+  };
+  /** a file already in sync whose bytes go back to being on their way, or have come (the workspace adapter's only) */
+  const download = (d, all) => {
+    if (!d.f.ws) return;
+    for (const [q, e] of d.f.ws.entries) {
+      if (e.kind !== "file") continue;
+      if (e.remote && (all || chance(0.5))) { const { remote: _, ...here } = e; d.f.ws.entries.set(q, here); log.push(`${d.name} has ${q} again`); }
+      else if (!all && !e.remote && chance(0.1)) { const { sha256: _, ...rest } = e; d.f.ws.entries.set(q, { ...rest, remote: true }); count.pending++; log.push(`${d.name} waits for ${q}`); }
+    }
+  };
+  /** what may happen on `d` at one wait of its sync */
+  const wait = async (d, request) => {
+    if (quiet || left <= 0) return;
+    if (chance(edits)) { left--; person(d); }
+    if (chance(edits / 8)) download(d);
+    const o = devices.find((x) => x !== d);
+    if (chance(others) && !devices.some((x) => x.nested) && !o.running) {
+      o.nested = true;
+      left--;
+      person(o);
+      await go(o);
+      o.nested = false;
+    }
+    if (request && chance(faults)) { left--; count.faults++; throw new CloudError(503, "unavailable", "injected"); }
+  };
+  /** each of `methods` of `at`, with a wait of `d` before it and one after */
+  const waits = (d, at, methods, request) => {
+    for (const m of methods) {
+      const f = at[m];
+      at[m] = async (...args) => {
+        // (what an operation does while it holds the workspace's lock isn't a wait anyone can use)
+        if (d.held) return f(...args);
+        await wait(d, request);
+        d.held = true;
+        let out;
+        try { out = await f(...args); } finally { d.held = false; }
+        try { await wait(d, request); } catch (e) { if (m === "commit") { replyLost = true; count.replies++; } throw e; }
+        return out;
+      };
+    }
+  };
+  const go = async (d) => {
+    d.running = true;
+    const s = await d.sync.sync();
+    d.running = false;
+    log.push(`${d.name} synced: ${s.state} ${s.message ?? s.generation} ${s.conflicts?.join() ?? ""}: ${d.f.names()}`);
+    for (const c of s.conflicts ?? []) d.reported.add(c);
+    if (s.state === "error" && /kept changing/.test(s.message)) count.gaveUp++;
+    return s;
+  };
+  for (const [i, name] of ["a", "b"].entries()) {
+    const f = FOLDERS[chance(0.5) ? "memory" : "workspace"](), client = { ...base }, d = { name, f, made: new Set(), reported: new Set() };
+    const repo = await VolumeSync.open(client, mockCore, vid, pass);
+    const edit = repo.edit.bind(repo);
+    repo.edit = (from, changes, ...rest) => {
+      if (most && changes.filter((c) => c.bytes !== null).length > most) { count.splits++; return Promise.reject(new CoreError("TooLarge", "split")); }
+      return edit(from, changes, ...rest);
+    };
+    const rename = f.sync.rename;
+    f.sync.rename = async (from, to, sha) => {
+      const r = await rename(from, to, sha);
+      if (r === "done" || r === undefined) { d.made.add(to); kept.add(sha); count.copies++; log.push(`${name} keeps ${from} as ${to}`); }
+      return r;
+    };
+    waits(d, client, ["head", "push", "putObject", "commit", "read"], true);
+    if (f.ws) waits(d, f.ws, ["stat", "list", "contents", "mkdir", "putFile", "create", "write", "remove", "rename"]);
+    else waits(d, f.sync, ["list", "sha", "read", "write", "remove", "rename"]);
+    d.sync = new VolumeSync(f.sync, { vid, client, repo, device: "dev-" + name, store: memStore(), now: () => ++clock });
+    devices[i] = d;
+  }
+
+  quiet = false;
+  for (let i = 0; i < 8; i++) {
+    const d = pick(devices);
+    for (let n = Math.floor(random() * 4); n > 0; n--) person(d);
+    await go(d);
+  }
+  quiet = true;
+  for (const d of devices) download(d, true);
+  const fail = (what) => ({ what, seed, log, settings: { edits, others, faults, most } });
+  let last = -1;
+  for (let i = 0; ; i++) {
+    const s = [await go(devices[0]), await go(devices[1])];
+    if (s.some((x) => x.state !== "idle")) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s));
+    if (s[1].generation === last && s[0].generation === last) break;
+    if (i > 10) return fail("the devices never come to rest");
+    last = s[1].generation;
+  }
+  const [x, y] = devices.map((d) => names(d).map((p) => p + " = " + d.f.text(p)));
+  if (x.join("\n") !== y.join("\n")) return fail("the devices differ:\n  a: " + x.join(", ") + "\n  b: " + y.join(", "));
+  const third = memFiles();
+  await new VolumeSync(third, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
+  if (names({ f: third }).map((p) => p + " = " + third.text(p)).join("\n") !== x.join("\n")) return fail("the volume differs: " + third.names());
+  const live = new Set(names(devices[0]).map((p) => devices[0].f.text(p)));
+  for (const t of written.keys()) if (!dropped.has(t) && !live.has(t)) return fail(`"${t}" (${written.get(t)}) is gone, and nobody replaced or deleted it`);
+  for (const d of devices) for (const c of d.made) if (!d.reported.has(c)) return fail(`${d.name}'s conflict copy ${c} was never reported`);
+  if (!replyLost) for (const t of live) if (dropped.has(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
+  return null;
+}
 
 const h = await startCloud({ accounts: [A, B], cloud: true });
 try {
@@ -1263,6 +1429,21 @@ try {
     ok(s.state === "idle" && s.conflicts.join() === COPY && d.b.text(COPY) === "edited" && failed === (how === "error") && (how !== "watched" || more), "a conflict copy, then " + how + ": still reported: " + JSON.stringify(s));
     s = await d.sb.sync();
     ok(s.state === "idle" && s.conflicts.length === 0, "…and not again: " + JSON.stringify(s));
+  }
+
+  // ---- two devices at random (races)
+  {
+    const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, pending: 0, gaveUp: 0 }, wrong = [];
+    for (let i = 0; i < rounds; i++) {
+      const w = await races(first + i, count);
+      if (w) wrong.push(w);
+    }
+    console.log(`races: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
+    for (const w of wrong.slice(0, 5)) console.log(`races: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
+    if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
+    ok(wrong.length === 0, `${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
+    ok(rounds < 100 || Object.entries(count).every(([k, n]) => k === "gaveUp" || n > 0), "every kind of event came up: " + JSON.stringify(count));
   }
 
   // ---- conflict names
