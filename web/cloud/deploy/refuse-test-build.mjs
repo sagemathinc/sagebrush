@@ -10,7 +10,6 @@
 //   refuseTestBuild(siteDir) -> the parsed version.json     (throws when refused)
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 export function refuseTestBuild(siteDir) {
   const f = join(siteDir, "version.json");
@@ -22,7 +21,8 @@ export function refuseTestBuild(siteDir) {
   return v;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// (import.meta.main, not a comparison of paths: through a symlink the paths differ and nothing would be checked)
+if (import.meta.main) {
   const dirs = process.argv.slice(2);
   try {
     if (!dirs.length) throw new Error("usage: node web/cloud/deploy/refuse-test-build.mjs <site-dir>...");

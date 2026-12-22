@@ -10,7 +10,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,17 @@ test("the command: every dir given checked; exit 1, saying which and why, on a t
   assert.ok(no.stderr.includes(join(bad, "version.json")), no.stderr);
   assert.match(no.stderr, /^FAILED: .*testHooks true/m);
   assert.equal(cli().status, 1);
+});
+
+test("the command run through a symlink checks too: a linked checkout, a linked script", () => {
+  const bad = site({ ...BUILT, testHooks: true }), links = tmp();
+  symlinkSync(here, join(links, "deploy"));
+  symlinkSync(join(here, "refuse-test-build.mjs"), join(links, "refuse.mjs"));
+  for (const p of [join(links, "deploy", "refuse-test-build.mjs"), join(links, "refuse.mjs")]) {
+    const r = spawnSync(process.execPath, [p, bad], { encoding: "utf8" });
+    assert.equal(r.status, 1, `${p}: ${r.stdout}`);
+    assert.match(r.stderr, /testHooks true/);
+  }
 });
 
 // ---- check-artifact.mjs: an artifact as build-release.sh makes it, with the real build's DEV Build Output (the
