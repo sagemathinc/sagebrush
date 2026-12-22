@@ -1031,7 +1031,12 @@ class Renderer {
       for (const [k, th] of Object.entries(this.thms)) if (th.within === n.cmd) this.thmCtr[k] = 0;
       if (!n.star && (this.book || level >= 1)) num = this.secNum(level);
     }
-    if (n.cmd === "chapter" && this.book) this.flushFootnotes(flow);
+    if (n.cmd === "chapter" && this.book) {
+      this.flushFootnotes(flow);
+      // (report's and book's \chapter start a new page, as LaTeX's \clearpage; book's blank left-hand page before it
+      //  isn't drawn, as no page without ink is)
+      if (this.cls === "report" || this.cls === "book") { flow.pageBreak(); this.col = 1; }
+    }
     const id = this.nid("sec");
     // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
     //  numbered one's, as in TeX)
@@ -1078,9 +1083,10 @@ class Renderer {
   }
   // (a title printed on a page of its own: book's and report's, article's with the titlepage option; its notes are that
   //  page's, numbered, before the body)
-  titlePage() { const o = String(this.clsOpt || ""); return /\bnotitlepage\b/.test(o) ? false : /^(book|report|amsbook)$/.test(this.cls || "") || /\btitlepage\b/.test(o); }
+  // (amsbook's title is a page of its own whatever its options: its notitlepage changes nothing, as pdfLaTeX's two pages)
+  titlePage() { const o = String(this.clsOpt || ""); if (this.cls === "amsbook") return true; return /\bnotitlepage\b/.test(o) ? false : /^(book|report)$/.test(this.cls || "") || /\btitlepage\b/.test(o); }
   // (the title's notes end the title's page: at the first page break or footnote flush after \maketitle, once)
-  titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; if (this.titleNotes()) flow.block("\u0001TN\u0002"); } }
+  titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && !this.tnHold && this.cls !== "beamer") { this.tnOut = true; if (this.titleNotes()) flow.block("\u0001TN\u0002"); } }
   flushFootnotes(flow) {
     // (the paragraph first: a page break it holds ends its page, and that page's notes are set there, once)
     if (!flow.inline) flow.par();
@@ -1967,7 +1973,21 @@ const CMDS = {
   keywords: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.meta.keywords = this.inline(a, ctx); return j; },
   subjclass: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); this.meta.subjclass = { year: o ? esc(this.str(o).trim()) : "2020", h: this.inline(a, ctx) }; return j; },
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.fieldThanks("date", () => { [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); }); return j; },
-  maketitle: function (nodes, i, ctx, flow) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); if (this.titlePage()) this.titleNotesHere(flow); return i; },
+  // (the title page (report, book, amsbook, or the titlepage option; not with notitlepage): the title's notes and the
+  //  footnotes so far at its foot, then a page of its own, the text starting on the next, in its first column)
+  // (a title page starts a page and ends it: what came before it is on the page before. Its notes, \thanks, are at its
+  //  foot; in the AMS classes at the start of the page after it, ahead of the text, as amsbook's pdfLaTeX pages have them)
+  maketitle: function (nodes, i, ctx, flow) {
+    const tp = this.titlePage() && !flow.inline;
+    if (tp) { flow.pageBreak(); this.col = 1; }
+    this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+    if (tp) {
+      if (this.ams()) { this.tnHold = true; flow.pageBreak(); this.tnHold = false; this.titleNotesHere(flow); }
+      else { this.titleNotesHere(flow); flow.pageBreak(); }
+      this.col = 1;
+    }
+    return i;
+  },
   titlepage: function (nodes, i, ctx, flow) { flow.block("\u0001TITLE\u0002"); return i; },   // (beamer's title frame)
   alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
   structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
