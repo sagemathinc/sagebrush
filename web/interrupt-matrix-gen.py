@@ -22,11 +22,11 @@ CASES = [
     dict(id="E3a", transport="engineCall:mat_rank", owner="linear algebra (ff matrices)", mode="sage", s0=600, smin=200, smax=2048, leak_from=4,
          grow=dict(kind="scale", p=3), setup="M = random_matrix(GF(32003), S)", target="_r = [M.rank() for _ in range(5)]",
          probe="assert matrix(GF(32003), [[1, 2], [2, 4]]).rank() == 1"),
-    dict(id="E6a", transport="mpCall:groebner", owner="multivariate (sage)", mode="sage", s0=6, smin=4, smax=9,
-         grow=dict(kind="step", step=1), retained=True,
-         setup="R = PolynomialRing(GF(32003), 'x', S)\nX = R.gens()\nI = R.ideal([sum(prod(X[(j + t) % S] for t in range(d)) for j in range(S)) for d in range(1, S)] + [prod(X) - 1])",
+    dict(id="E6a", transport="mpCall:groebner", owner="multivariate (sage)", mode="sage", s0=5, smin=0, smax=6,
+         grow=dict(kind="log", c=0.8), retained=True,
+         setup="_rung = [(0, 7), (10, 12), (11, 14), (11, 13), (13, 20), (0, 8), (12, 14)][S]\n_vars, _eqs = _rung if _rung[0] else (_rung[1], 0)\nR = PolynomialRing(GF(32003), 'x', _vars)\nX = R.gens()\n_seed = [1]\ndef _next():\n    _seed[0] = (_seed[0] * 48271) % 2147483647\n    return _seed[0] % 32003\n_mon = [X[a] * X[b] for a in range(_vars) for b in range(a, _vars)] + list(X) + [R(1)]\nI = R.ideal([sum(_next() * q for q in _mon) for _ in range(_eqs)] if _eqs else [sum(prod(X[(j + t) % _vars] for t in range(d)) for j in range(_vars)) for d in range(1, _vars)] + [prod(X) - 1])",
          target="_r = I.groebner_basis()",
-         probe="assert (X[0] + X[1])**2 - X[0]**2 - X[1]**2 == 2 * X[0] * X[1]\nassert len(I.gens()) == len(X) and I.gens()[0] in R\nR2 = PolynomialRing(GF(32003), 'y', 2)\nassert len(R2.ideal([R2.gen(0)**2 - 1, R2.gen(1) - 1]).groebner_basis()) == 2"),
+         probe="assert (X[0] + X[1])**2 - X[0]**2 - X[1]**2 == 2 * X[0] * X[1]\nassert len(I.gens()) == (_eqs or _vars) and I.gens()[0] in R\nR2 = PolynomialRing(GF(32003), 'y', 2)\nassert len(R2.ideal([R2.gen(0)**2 - 1, R2.gen(1) - 1]).groebner_basis()) == 2"),
     # newforms' trace forms to a large bound (what hecke_matrix(p) on a weight-4 space asks for): the
     # divisor counts and the per-prime Heilbronn images, each polled for Stop
     dict(id="E9n", transport="engineCall:newforms", owner="modular symbols", mode="sage", s0=6000, smin=1000, smax=200000,

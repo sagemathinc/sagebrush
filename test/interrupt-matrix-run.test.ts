@@ -143,6 +143,16 @@ test("E6a (retained: true) probes the ring, generators and ideal built before th
   assert.ok(r.stdout.lastIndexOf("I = R.ideal(", setupEnd) > 0);
 });
 
+test("E6a: its ladder has seven different ideals, cyclic-8 (tried first) between the quadrics that fill the gap below it and one past it", () => {
+  const src = (s: number) => spawnSync(process.execPath, [matrix, "--print-driver", "E6a", String(s), "1"], { encoding: "utf8" }).stdout;
+  const rungs = /_rung = (\[.*\])\[(\d+)\]/.exec(src(5))!;
+  const ladder = JSON.parse(rungs[1].replaceAll("(", "[").replaceAll(")", "]"));
+  assert.equal(new Set(ladder.map(String)).size, ladder.length);
+  assert.deepEqual(ladder[5], [0, 8], "cyclic-8, the usual pick, is where the calibration starts");
+  assert.deepEqual(ladder.filter((x: number[]) => !x[0]).map((x: number[]) => x[1]), [7, 8]);
+  assert.equal(ladder.length, 7, "smin 0 and smax 6 are its ends");
+});
+
 test("a Stop dispatch that keeps failing (EPERM): the cells are INVALID with the error kept, the row isn't KNOWN, and --ci fails (astra CORR-168-R2-1)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "intr-run-"));
   try {
