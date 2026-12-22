@@ -371,15 +371,16 @@ Pinned by `sage-tests/test_modforms_corrected.sage` and `engine/py/test_modular_
 
 ## The generator of a newform's eigenvalue field
 
-When `a_2` generates the field of a newform, it is the generator, as in Sage. Otherwise Sage 10.10 shows no simple rule:
-the generator is `2 - 2*a_3` at level 34 and weight 4, `a_2 + 2*a_3` at 49 and 4, and `a_11 - 4` at 52 and 4. Sage 10.9
-often chooses another one. Sagebrush takes the first of `a_3, a_5, ...` (primes not dividing the level), then of small integer
-combinations, that generates the field, which it proves by exact linear algebra. So the defining polynomial and the printed
-coefficients can differ from Sage's, by an isomorphism of the field.
+When `a_2` generates the field of a newform, it is the generator, as in Sage. Otherwise the generator of Sage 10.10 changes
+from run to run: fresh processes gave `2 - 2*a_3`, `2 + 2*a_3`, `2 + a_3` and `2 - a_3` at level 34 and weight 4. Sagebrush
+always makes the same choice. It takes the first that generates the field of: the eigenvalues `a_p` for the first six primes `p`
+not dividing the level; the integer combination of Hecke operators that splits off the orbit, which always generates.
+Exact linear algebra proves the degree. So the defining polynomial and the printed coefficients can differ from Sage's,
+by an isomorphism of the field.
 
 | Input | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
-| `Newforms(98, names='a')[1].coefficients(5)` | `[1, 1, -1/2*a1 + 1/2, 1, a1 - 1]` | `[1, 1, a1, 1, -2*a1]` |
+| `Newforms(98, names='a')[1].coefficients(5)` | varies; `[1, 1, -1/2*a1 + 1/2, 1, a1 - 1]` in one run | `[1, 1, a1, 1, -2*a1]` |
 
 `engine/py/test_modular_forms.py` compares what does not depend on the generator: minimal polynomials, traces, norms and
 the traces of products of coefficients.

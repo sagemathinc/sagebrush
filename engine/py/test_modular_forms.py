@@ -62,6 +62,7 @@ def check_indices():
     f = CuspForms(11, 2).gen(0)
     g = ModularForms(11, 2).gen(1)
     assert f.coefficients([-1, 2]) == [0, -2]
+    raises(ValueError, lambda: f.coefficients([-3]))  # as in Sage
     assert str(g.coefficients([-1, 2])) == "[0, 36/5]"
     assert f.coefficients(QQ(3)) == [-1] and f.coefficients(3) == [1, -2, -1]
     assert str(g.coefficients(QQ(3))) == "[48/5]"
@@ -337,6 +338,8 @@ def check_eta_relations():
         assert str(rels[0]) == want, (rels, want)
     assert str(eta_poly_relations([one, v], 2)) == "[x1 - 1]"
     assert str(eta_poly_relations([one, one], 3)) == "[x1 - 1, x2 - 1]"
+    for pair in ([one, v], [v, v]):
+        raises(IndexError, lambda: eta_poly_relations(pair, 2, labels=["a", "b", "c"]))
     # No relation of degree below 3 in each variable (kernel 0 in Sage at
     # relative precision 160), where Sage 10.10 raises TypeError.
     assert eta_poly_relations([EtaProduct(9, {1: -12, 3: 12}), EtaProduct(9, {1: 24, 9: -24})], 3) is None
@@ -361,6 +364,9 @@ def check_other_generators():
         assert K.gen().minpoly().degree() == K.degree(), where
         # multiplicativity, exactly in the field
         assert a[5] == a[1] * a[2] and a[9] == a[1] * a[4] and a[11] == a[2] * a[3], where
+    # No a_p for the first six primes generates 512.2.a.g: only the operator
+    # that separates the orbits does.
+    assert (512, 2) in {(n, k) for n, k, *_ in rows}
     # One such orbit no longer blocks the rational forms of its space.
     fs = Newforms(98, names="a")
     assert fs[0].coefficients(5) == [1, -1, 2, 1, 0]

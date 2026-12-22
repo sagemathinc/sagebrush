@@ -212,6 +212,8 @@ def _eta_poly_relations(eta_elements, degree, labels, verbose):
     if d <= 1:
         return None
     P = PolynomialRing(QQ, names=labels)
+    if P.ngens() != 2:
+        raise IndexError("two labels are needed, one for each eta function")
     constant = [x - 1 for x, h in zip(P.gens(), (f, g)) if not h._r]
     if constant:
         # The other function, if not 1 as well, is transcendental over QQ.
@@ -353,16 +355,11 @@ def _generators(o, s):
     # At a prime p | N an eigenvalue of a newform with trivial character is
     # 0 or +-p^(k/2-1), so it cannot generate a field of degree > 1.
     from itertools import islice
-    primes = list(islice((p for p in range(2, s) if o._N % p and all(p % d for d in range(2, p))), 6))
-    for p in primes:
+    for p in islice((p for p in range(2, s) if o._N % p and all(p % d for d in range(2, p))), 6):
         yield [(p, 1)]
+    # T separates the orbits: its characteristic polynomial on this one is
+    # irreducible of degree d, so its eigenvalue always generates the field.
     yield [(int(q), int(r)) for q, r in o._T]
-    small = primes[:4]
-    for c in range(1, 4):
-        for i, p in enumerate(small):
-            for q in small[i + 1:]:
-                yield [(p, 1), (q, c)]
-                yield [(p, 1), (q, -c)]
 
 
 def _generator_trace_rows(o, B, V, s):
@@ -412,9 +409,8 @@ def _eigenbasis(o, name):
     """Recover the eigenform in the power basis of an eigenvalue from its trace form.
 
     Let t be the eigenvalue of the first operator T of _generators that
-    generates the field: T_2 when a_2 does, as in Sage. Otherwise Sage 10.10
-    picks a generator by no evident rule (and not the one of Sage 10.9), so
-    the generator here is a choice of its own.
+    generates the field: T_2 when a_2 does, as in Sage. Otherwise the
+    generator of Sage 10.10 changes from run to run; here it is fixed.
 
     Write V_i = T^i Tr(f) in the echelon basis of the new space. Its
     q^n coefficient is Tr(t^i a_n). Thus the first dependence of the
