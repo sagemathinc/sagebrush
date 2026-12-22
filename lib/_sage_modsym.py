@@ -31,6 +31,13 @@ _FRAC = 160    # a Fraction (the object and its two ints), plus their bits / 8
 
 
 def _nbytes(x):
+    # (exact types first: isinstance against Fraction's abstract base
+    # dominated the ledger's cost on large matrices)
+    t = type(x)
+    if t is _Fr:
+        return _FRAC + (x.numerator.bit_length() + x.denominator.bit_length()) // 8
+    if t is int:
+        return _INT + abs(x).bit_length() // 8
     if isinstance(x, _Fr):
         return _FRAC + (x.numerator.bit_length() + x.denominator.bit_length()) // 8
     return _INT + abs(int(x)).bit_length() // 8
@@ -39,18 +46,35 @@ def _nbytes(x):
 def _row_bytes(r):
     """The charge of a row: a dict {column: number} or a list of numbers."""
     vals = r.values() if isinstance(r, dict) else r
-    return sum(_SLOT + _nbytes(v) for v in vals)
+    return _SLOT * len(vals) + sum(map(_nbytes, vals))
 
 
 def _bits(x):
     """The bits of a number: numerator and denominator for a Fraction."""
+    t = type(x)
+    if t is _Fr:
+        return x.numerator.bit_length() + x.denominator.bit_length()
+    if t is int:
+        return abs(x).bit_length()
     if isinstance(x, _Fr):
         return x.numerator.bit_length() + x.denominator.bit_length()
     return abs(int(x)).bit_length()
 
+def _intbits(r):
+    """The bits of the largest entry of a nonempty row of ints."""
+    return max(max(r), -min(r)).bit_length()
+
+def _int_row_bytes(r):
+    """_row_bytes of a row of ints, or slightly more (one floor for the row)."""
+    return len(r) * (_SLOT + _INT) + sum(map(int.bit_length, map(abs, r))) // 8
+
+def _den(x):
+    t = type(x)
+    return x.denominator if t is _Fr else 1 if t is int else _Fr(x).denominator
+
 def _maxbits(r):
     vals = r.values() if isinstance(r, dict) else r
-    return max((_bits(v) for v in vals), default=0)
+    return max(map(_bits, vals), default=0)
 
 def _sum_bits(terms, count):
     """A sound bound, in bits (numerator and denominator alike), for a sum
@@ -1039,64 +1063,64 @@ def _rref(rows, ncols):
 # ---- dense exact linear algebra on lists of Fractions (subspaces)
 
 def _rref_int(rows, n):
-    """_rref of dense rationals rows, by integer elimination: each row
-    scaled to integers and kept primitive (divided by its content) as it
-    is reduced, so the entries stay small; Fractions only at the end.  Each
-    new row is reserved before it is computed (n entries of at most the
-    bits a product and difference of its operands can have) and settled."""
+    """_rref of dense rationals rows: each row scaled to integers and made
+    primitive (divided by its content), each reserved before it is made;
+    then the engine's exact elimination (_engine_rref)."""
     from math import lcm
     ch = _charge()
     A = []
     for r in rows:
-        d = 1
-        for x in r:
-            d = lcm(d, _Fr(x).denominator)
+        d = lcm(1, *map(_den, r))
         res = _reserve(ch, n, _maxbits(r) + d.bit_length(), frac=False)
-        v = [int(_Fr(x) * d) for x in r]
+        if d == 1:
+            v = [x if type(x) is int else int(x) for x in r]
+        else:
+            v = [x.numerator * (d // x.denominator) if type(x) is _Fr else int(_Fr(x) * d) for x in r]
         if any(v):
             v = _primitive(v)
             _settle(ch, res, v)
             A.append(v)
         else:
             ch.give(res)
-    piv = []
-    prow = 0
-    for c in range(n):
-        sel = next((i for i in range(prow, len(A)) if A[i][c]), None)
-        if sel is None:
-            continue
-        A[prow], A[sel] = A[sel], A[prow]
-        P = A[prow]
-        pc = P[c]
-        pb = _maxbits(P)
-        for i in range(len(A)):
-            if i != prow and A[i][c]:
-                a = A[i][c]
-                old = A[i]
-                res = _reserve(ch, n, pc.bit_length() + _maxbits(old) + a.bit_length() + pb + 1, frac=False)
-                new = _primitive([pc * x - a * y for x, y in zip(old, P)])
-                _settle(ch, res, new)
-                ch.give(_row_bytes(old))
-                A[i] = new
-        piv.append(c)
-        prow += 1
+    if not A:
+        return [], []
+    return _engine_rref(A, n, ch)
+
+
+def _engine_rref(A, n, ch):
+    """The reduced echelon form of the integer rows A (n columns) by the
+    engine's exact elimination: (pivot columns, rows {column: Fraction}),
+    as _rref_int's. The request text is charged before it is written (a
+    decimal digit per 3.3 bits, and a separator). The engine's working
+    storage is outside this ledger and the reply has no cheap sharp bound
+    beforehand, so the reply is charged as it arrives, before it is parsed
+    (each entry at most the reply's digits over its common denominator),
+    as _rref_exact's is."""
+    from _sagebrush_lib import linalg
+    from _sagebrush_lib._engine import call
+    text = sum(len(r) * ((_intbits(r) * 78 >> 8) + 3) for r in A if r)
+    ch.take(text)
+    r = call("mat_rref", m=linalg._enc(A), wire="csv")
+    ch.give(text)
+    piv = [int(c) for c in r["pivots"]]
+    den, body = int(r["den"]), r["rows"]
+    res = len(piv) * n * (_SLOT + _FRAC + (den.bit_length() + 7) // 8) + 2 * len(body)
+    ch.take(res)
     out = []
-    for i, c in enumerate(piv):
-        pc = A[i][c]
-        res = _reserve(ch, n, _maxbits(A[i]) + pc.bit_length())
-        row = {j: _Fr(x, pc) for j, x in enumerate(A[i]) if x}
-        _settle(ch, res, row)
-        out.append(row)
+    used = 0
+    for row in linalg._dec(body):
+        d = {j: _Fr(x, den) for j, x in enumerate(row) if x}
+        used += _row_bytes(d)
+        out.append(d)
+    del body, r
+    if len(out) != len(piv):
+        raise ArithmeticError("internal error: engine echelon form of rank %d with %d pivots" % (len(out), len(piv)))
+    _settle_bytes(ch, res, used)
     return piv, out
 
 
 def _primitive(v):
-    g = 0
-    for x in v:
-        if x:
-            g = _gcd(g, x)
-            if g == 1:
-                break
+    g = _gcd(*v)
     return [x // g for x in v] if g > 1 else v
 
 
@@ -1129,58 +1153,139 @@ def _kernel(M, n):
 
 
 def _mat_mul(A, B):
-    n = len(B[0]) if B else 0
+    return _qq_product(A, B)
+
+
+def _scaled(rows, ch):
+    """Rows of rationals as integer rows over one denominator each, each
+    reserved before it is made: (integer rows, denominators, numerator
+    bits, bytes reserved)."""
+    from math import lcm
+    out, dens, bits, held = [], [], [], 0
+    for r in rows:
+        d = lcm(1, *map(_den, r))
+        held += _reserve(ch, len(r), _maxbits(r) + d.bit_length(), False)
+        v = [x.numerator * (d // x.denominator) if type(x) is _Fr else int(_Fr(x) * d) for x in r]
+        out.append(v)
+        dens.append(d)
+        bits.append(_intbits(v) if v else 0)
+    return out, dens, bits, held
+
+
+def _engine_mul(A, B, ch, bits):
+    """The product of integer matrices by the engine, as integer rows. The
+    request and the reply's text (bits[i]: a bound on the bits of row i's
+    entries) are charged before the call, at a decimal digit per 3.3 bits
+    and a separator, and let go once the reply is parsed."""
+    from _sagebrush_lib import linalg
+    from _sagebrush_lib._engine import call
+    m = len(B[0]) if B else 0
+    text = sum(len(r) * ((_intbits(r) * 78 >> 8) + 3) for M in (A, B) for r in M if r)
+    text += sum(m * ((b * 78 >> 8) + 3) for b in bits)
+    ch.take(text)
+    out = linalg._dec(call("mat_mul", a=linalg._enc(A), b=linalg._enc(B), wire="csv"))
+    ch.give(text)
+    return out
+
+
+# (the multiply-adds below which a product stays in Python)
+_SMALL_PRODUCT = 512
+
+
+def _qq_product(A, B, cols=None):
+    """The exact product A B of rational matrices (rows), or of A and the
+    columns cols of B, as rows of Fractions, by one integer product in the
+    engine: row i of A times D_i and B times E are integral, so entry
+    (i, j) is an integer over D_i E, of at most the bits of row i's
+    largest scaled entry plus B's plus those of the inner dimension. Each
+    integer copy is reserved before it is made, and the result's rows,
+    from those bounds, before the product is formed; then settled."""
     ch = _charge()
-    bmax = [_maxbits(r) for r in B]
-    out = []
-    for r in A:
-        terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a]
-        res = _reserve(ch, n, _sum_bits(terms, len(terms)))
-        row = [sum((a * B[t][j] for t, a in enumerate(r) if a), _Fr(0)) for j in range(n)]
-        _settle(ch, res, row)
+    if not A:
+        return []
+    k = len(B)
+    m = (len(B[0]) if B else 0) if cols is None else len(cols)
+    if not k or not m:
+        _reserve(ch, len(A) * m, 1)
+        return [[_Fr(0)] * m for _ in A]
+    if len(A) * k * m <= _SMALL_PRODUCT:
+        # (below an engine call's overhead: row by row, as Fractions)
+        cols = range(m) if cols is None else cols
+        bmax = [_maxbits(r) for r in B]
+        out = []
+        for r in A:
+            terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a]
+            res = _reserve(ch, m, _sum_bits(terms, len(terms)))
+            row = [sum((a * B[t][j] for t, a in enumerate(r) if a), _Fr(0)) for j in cols]
+            _settle(ch, res, row)
+            out.append(row)
+        return out
+    from math import lcm
+    held = 0
+    if cols is not None:
+        held = k * (m + 2) * _SLOT
+        ch.take(held)
+        B = [[r[j] for j in cols] for r in B]
+    E = 1
+    for r in B:
+        E = lcm(E, *map(_den, r))
+    held += _reserve(ch, k * m, max(map(_maxbits, B)) + E.bit_length(), False)
+    Bi = [[x.numerator * (E // x.denominator) if type(x) is _Fr else int(_Fr(x) * E) for x in r] for r in B]
+    Ai, D, abits, more = _scaled(A, ch)
+    held += more
+    bb = max(_intbits(r) for r in Bi)
+    wbits = [a + bb + k.bit_length() for a in abits]
+    res = sum(_reserve(ch, m, w + d.bit_length() + E.bit_length()) for w, d in zip(wbits, D))
+    W = _engine_mul(Ai, Bi, ch, wbits)
+    del Ai, Bi
+    out, used = [], 0
+    for w, d in zip(W, D):
+        q = d * E
+        row = [_Fr(x, q) for x in w]
+        used += _row_bytes(row)
         out.append(row)
+    del W
+    _settle_bytes(ch, res, used)
+    ch.give(held)
     return out
 
 
 def _poly_at(coeffs, M):
     """A nonzero rational multiple of sum c_i M^i (coeffs constant first)
-    for the square matrix M, computed in integers (Horner on the matrix
-    scaled to integers): only its kernel and image are used.  Each row of
-    each step is reserved before it is computed, from the bits of the
-    operands, and settled; the previous step's matrix is let go."""
+    for the square matrix M, as integer rows (Horner on the matrix scaled
+    to integers, the products in the engine): only its kernel and image
+    are used.  Each step's rows are reserved before they are computed,
+    from the bits of the operands, and settled; the previous step's matrix
+    is let go."""
     n = len(M)
     from math import lcm
     ch = _charge()
     den = 1
     for r in M:
-        for x in r:
-            den = lcm(den, _Fr(x).denominator)
+        den = lcm(den, *map(_den, r))
     A = []
     for r in M:
         res = _reserve(ch, n, _maxbits(r) + den.bit_length(), frac=False)
-        row = [int(_Fr(x) * den) for x in r]
-        _settle(ch, res, row)
+        row = [x.numerator * (den // x.denominator) if type(x) is _Fr else int(_Fr(x) * den) for x in r]
+        _settle_bytes(ch, res, _int_row_bytes(row))
         A.append(row)
     cden = 1
     for c in coeffs:
         cden = lcm(cden, _Fr(c).denominator)
     c = [int(_Fr(x) * cden) for x in coeffs]
     deg = len(c) - 1
-    ab = max((_maxbits(r) for r in A), default=0) + n.bit_length() + 1
+    ab = max((_intbits(r) for r in A if r), default=0) + n.bit_length() + 1
     # den^deg e(M) = sum c_i A^i den^(deg - i)
     res = _reserve(ch, n * n, abs(c[deg]).bit_length(), frac=False)
     R = [[c[deg] if i == j else 0 for j in range(n)] for i in range(n)]
     held = res
     for i in range(deg - 1, -1, -1):
-        cols = list(zip(*A))
-        rb = max((_maxbits(r) for r in R), default=0)
-        new, size = [], 0
-        for r in R:
-            res = _reserve(ch, n, rb + ab, frac=False)
-            row = [sum(x * y for x, y in zip(r, col)) for col in cols]
-            _settle(ch, res, row)
-            size += _row_bytes(row)
-            new.append(row)
+        rb = max((_intbits(r) for r in R if r), default=0)
+        # (every row of the product reserved before the engine forms it)
+        res = _reserve(ch, n * n, rb + ab, frac=False)
+        new = _engine_mul(R, A, ch, [rb + ab] * n)
+        size = sum(map(_int_row_bytes, new))
+        _settle_bytes(ch, res, size)
         # (the previous step's matrix is let go)
         ch.give(held)
         R, held = new, size
@@ -1190,13 +1295,7 @@ def _poly_at(coeffs, M):
         s = c[i] * den ** (deg - i)
         for j in range(n):
             R[j][j] += s
-    out = []
-    for r in R:
-        res = _reserve(ch, n, _maxbits(r))
-        row = [_Fr(x) for x in r]
-        _settle(ch, res, row)
-        out.append(row)
-    return out
+    return R
 
 
 def _restrict(B, M):
@@ -1205,18 +1304,28 @@ def _restrict(B, M):
     if not B:
         return []
     n = len(B[0])
-    _, piv = _echelon(B, n)
-    ch = _charge()
-    mmax = [_maxbits(r) for r in M]
-    out = []
-    for b in B:
-        terms = [(_bits(b[t]), mmax[t]) for t in range(n) if b[t]]
-        res = _reserve(ch, n, _sum_bits(terms, len(terms)))
-        w = [sum((b[t] * M[t][j] for t in range(n) if b[t]), _Fr(0)) for j in range(n)]
-        _settle(ch, res, w)
-        # in an echelon basis, the coordinate on row i is w's entry at its pivot
-        out.append([w[p] for p in piv])
-    return out
+    piv = _reduced_pivots(B)
+    if piv is None:
+        _, piv = _echelon(B, n)
+    # in an echelon basis, the coordinate on row i is b M's entry at its
+    # pivot: only those columns of M are needed
+    return _qq_product(B, M, piv)
+
+
+def _reduced_pivots(B):
+    """The pivot columns of B when its rows are already in reduced echelon
+    form (else None): the leading columns, strictly increasing, with a 1
+    there and zeros above and below."""
+    piv = []
+    for r in B:
+        j = next((j for j, x in enumerate(r) if x), None)
+        if j is None or (piv and j <= piv[-1]) or r[j] != 1:
+            return None
+        piv.append(j)
+    for i, j in enumerate(piv):
+        if any(B[h][j] for h in range(len(B)) if h != i):
+            return None
+    return piv
 
 
 # ---- degeneracy maps and the new subspace
