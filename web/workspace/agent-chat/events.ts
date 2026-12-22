@@ -152,6 +152,8 @@ export interface Thread {
   // came from; the page's applied_seq above is its own, separate from these
   agent_seq?: number;
   agent_instance?: string;
+  /** the messages waiting to go to the agent, first to go first (their ids): kept, so a reload sends each in its turn */
+  queue?: string[];
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];

@@ -211,6 +211,8 @@ An agent whose hello (or agent.ready) lists the feature `chat.resume` keeps each
   - When the pairing ends or the page reloads, a running turn of such an agent is *away* rather than interrupted: nothing on the page binds to it, and a new message waits for its end.
   - A replay finishes the turn with the agent's own events. Another run of the agent, or an agent without the feature, ends it as interrupted.
   - A replayed artifact never moves the pane.
+  - What comes live for a thread between its `chat.resume` and the replay waits for the replay, at most 30 s, so the messages before it aren't skipped. A message that is in both counts as live.
+  - The thread's queued messages go on once the replay is in; one the log already has is never sent again.
   - The agent's bounds (ids of at most 256 bytes, 256 logs, 32 MiB) are in its lib/log.mjs.
 
 ## 5. Testing
