@@ -4,6 +4,7 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 (determinants, inverses, eigenvalues and eigenvectors, SVD, QR) by numpy."""
 
 import cmath
+import itertools
 import math
 import sys as _sys
 
@@ -1293,6 +1294,32 @@ def _is_complex_base(base):
     return base is CDF or type(base).__name__ in ("ComplexField_",) or repr(base).startswith("Complex")
 
 
+def _finite_entries(M):
+    """Refuse a NaN or an infinity, as scipy does (Sage's ValueError)."""
+    for r in M._rows:
+        for x in r:
+            z = complex(x)
+            if not (math.isfinite(z.real) and math.isfinite(z.imag)):
+                raise ValueError("array must not contain infs or NaNs")
+
+
+def _doubles_hold(M, *more):
+    """Whether the entries of M (and the lists of entries more) are far from
+    the ends of the doubles' range: RR's exponents go much further, and
+    RR(1e310) is an infinity in numpy, RR(1e-330) a zero."""
+    if M._base is RDF or M._base is CDF:
+        return True
+    lo, hi = 2.0 ** -500, 2.0 ** 500
+    for r in itertools.chain(M._rows, more):
+        for x in r:
+            if x:
+                a = float(abs(x))
+                # (a NaN, or an infinity of the field itself, stays numpy's)
+                if not lo < a < hi and a == a and not (a == math.inf and x == x + x):
+                    return False
+    return True
+
+
 def _array(M):
     np = _np()
     cx = _is_complex_base(M._base)
@@ -1345,6 +1372,11 @@ def _det(M):
         return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
                 - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
                 + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    if _is_complex_base(M._base):
+        # (no complex LU in this numpy: the field's own elimination)
+        import _sage_ffmat
+        piv, d = _sage_ffmat._echelon(M._rows, M._base, n, False)[1:]
+        return d if len(piv) == n else M._base.zero()
     return _elt(M._base, np.linalg.det(_array(M)))
 
 
@@ -1352,7 +1384,14 @@ def _inverse(M):
     np = _np()
     if not M.is_square():
         raise ArithmeticError("self must be a square matrix")
-    return _from_array(M._base, np.linalg.inv(_array(M)))
+    if _is_complex_base(M._base) or not _doubles_hold(M):
+        return None
+    try:
+        return _from_array(M._base, np.linalg.inv(_array(M)))
+    except np.linalg.LinAlgError:
+        if M._base is not RDF:
+            return None
+        raise ZeroDivisionError("input matrix must be nonsingular") from None
 
 
 def _scalar_over(c, M):
@@ -1376,12 +1415,28 @@ def _rank(M):
     np = _np()
     if M.nrows() == 0 or M.ncols() == 0:
         return _sa().Integer(0)
+    if _is_complex_base(M._base):
+        s = _complex_singular_values(M)
+        tol = max(M.nrows(), M.ncols()) * 2.0 ** -52 * s[0]
+        return _sa().Integer(sum(1 for x in s if x > tol))
     return _sa().Integer(int(np.linalg.matrix_rank(_array(M))))
+
+
+def _complex_singular_values(M):
+    """The singular values of a complex matrix A + B i, those of the real
+    [[A, -B], [B, A]], which has each of them twice."""
+    np = _np()
+    a = _array(M)
+    s = np.linalg.svd(np.block([[a.real, -a.imag], [a.imag, a.real]]), compute_uv=False).tolist()
+    return s[::2]
 
 
 def _eig(np, a):
     """eigenvalues and eigenvectors: real where they are real, as Sagebrush's
-    numpy gives them (np.linalg._eig); NumPy's own eig under CPython"""
+    numpy gives them (np.linalg._eig); NumPy's own eig under CPython and for
+    complex matrices"""
+    if a.dtype.kind == "c":
+        return np.linalg.eig(a)
     f = getattr(np.linalg, "_eig", None)
     return f(a) if f is not None else np.linalg.eig(a)
 
@@ -1396,9 +1451,96 @@ def _no_generalized(args, kwds):
         _sage_matrix_more.refuse_generalized_numeric()
 
 
+def _eigenvalue_options(M, args, kwds):
+    """(algorithm, tol, homogeneous) from the arguments of eigenvalues, as
+    Sage reads them; they were all ignored."""
+    double = M._base is RDF or M._base is CDF
+    names = ("other", "algorithm", "tol", "homogeneous") if double else ("other", "extend", "algorithm")
+    if len(args) > (1 if double else 3):
+        raise TypeError("eigenvalues() takes at most %d positional argument%s (%d given)"
+                        % (1 if double else 3, "" if double else "s", len(args)))
+    for k in kwds:
+        if k not in names:
+            raise TypeError("eigenvalues() got an unexpected keyword argument '%s'" % k)
+    if not double:
+        # (Sage's names there choose a library, not a problem)
+        if kwds.get("algorithm") not in (None, "flint", "mpmath", "pari"):
+            raise ValueError("algorithm value not recognized")
+        return "default", None, False
+    algorithm, tol = kwds.get("algorithm", "default"), kwds.get("tol")
+    if algorithm not in ("default", "symmetric", "hermitian"):
+        raise ValueError("algorithm must be 'default', 'symmetric', or 'hermitian', not %s" % (algorithm,))
+    if algorithm == "symmetric" and M._base is CDF:
+        raise TypeError("cannot apply symmetric algorithm to matrix with complex entries")
+    if tol is not None:
+        try:
+            t = float(tol)
+        except (TypeError, ValueError):
+            raise TypeError("tolerance parameter must be a real number, not %s" % (tol,)) from None
+        if not t >= 0:
+            raise ValueError("tolerance parameter must be positive, not %s" % t)
+        tol = t
+    return algorithm, tol, bool(kwds.get("homogeneous", False))
+
+
+def _grouped(ws, tol):
+    """[(mean, how many)]: each value in turn joins the first group whose mean
+    is less than tol away, else starts one, as Sage groups them."""
+    groups = []
+    for w in ws:
+        for g in groups:
+            if abs(sum(g[1:], g[0]) / len(g) - w) < tol:
+                g.append(w)
+                break
+        else:
+            groups.append([w])
+    Z = _sa().Integer
+    return [(sum(g[1:], g[0]) / len(g), Z(len(g))) for g in groups]
+
+
+def _hermitian_eigenvalues(M):
+    """The eigenvalues, ascending, of the symmetric or hermitian matrix with
+    M's lower triangle (the upper one is not read, as LAPACK's)."""
+    np = _np()
+    a = _array(M)
+    if a.dtype.kind != "c":
+        m, k = _to_unit(a)
+        return [math.ldexp(x, -k) for x in np.linalg.eigvalsh(m).tolist()]
+    # (A + B i hermitian: the real symmetric [[A, -B], [B, A]] has each of its eigenvalues twice)
+    a = np.tril(a, -1)
+    a = a + a.conj().T + np.diag([complex(M._rows[i][i]).real for i in range(M.nrows())])
+    m, k = _to_unit(np.block([[a.real, -a.imag], [a.imag, a.real]]))
+    return [math.ldexp(x, -k) for x in np.linalg.eigvalsh(m).tolist()[::2]]
+
+
+def _to_unit(a):
+    """(a * 2^k, k) with the largest entry near 1 where it is far from it."""
+    big = max((abs(x) for r in a.tolist() for x in r), default=0.0)
+    if big == 0 or 2.0 ** -400 < big < 2.0 ** 400:
+        return a, 0
+    k = -math.frexp(big)[1]
+    h = k // 2
+    return a * 2.0 ** h * 2.0 ** (k - h), k
+
+
 def _eigenvalues(M, *args, **kwds):
     """The eigenvalues, in the order LAPACK gives them."""
+    algorithm, tol, homogeneous = _eigenvalue_options(M, args, kwds)
     _no_generalized(args, kwds)
+    if not M.is_square():
+        raise ValueError("matrix must be square, not %s x %s" % (M.nrows(), M.ncols()))
+    _finite_entries(M)
+    if algorithm != "default":
+        F = RealDoubleElement if M._base is RDF else CDF
+        out = [F(x) for x in (_hermitian_eigenvalues(M) if M.nrows() else [])]
+    else:
+        out = _plain_eigenvalues(M)
+    if homogeneous:
+        return [(x, RDF(1)) for x in out]
+    return out if tol is None else _grouped(out, tol)
+
+
+def _plain_eigenvalues(M):
     np = _np()
     w = _eig(np, _array(M))[0]
     out = []
@@ -1415,6 +1557,7 @@ def _eigenvalues(M, *args, **kwds):
 def _eigenvectors_right(M, *args, **kwds):
     """[(eigenvalue, [unit eigenvector], 1)], as LAPACK gives them."""
     _no_generalized(args, kwds)
+    _square_finite(M)
     np = _np()
     w, v = _eig(np, _array(M))
     return _pairs(M, w, v)
@@ -1422,6 +1565,7 @@ def _eigenvectors_right(M, *args, **kwds):
 
 def _eigenvectors_left(M, *args, **kwds):
     _no_generalized(args, kwds)
+    _square_finite(M)
     np = _np()
     w, v = _eig(np, _array(M).T)
     return _pairs(M, w, v)
@@ -1439,6 +1583,12 @@ def _pairs(M, w, v):
     return out
 
 
+def _square_finite(M):
+    if not M.is_square():
+        raise ArithmeticError("self must be a square matrix")
+    _finite_entries(M)
+
+
 def _eigenmatrix_checks(M):
     """Sage's errors for an eigenmatrix: a non-square matrix, then an empty
     one (its IndexError), then a NaN or an infinity (scipy's ValueError)."""
@@ -1446,9 +1596,7 @@ def _eigenmatrix_checks(M):
         raise ArithmeticError("self must be a square matrix")
     if M.nrows() == 0:
         raise IndexError("list index out of range")
-    import math
-    if not all(math.isfinite(z.real) and math.isfinite(z.imag) for r in M._rows for z in map(complex, r)):
-        raise ValueError("array must not contain infs or NaNs")
+    _finite_entries(M)
 
 
 def _eigenmatrix_right(M, other=None):
@@ -1530,6 +1678,7 @@ def _LU(M):
 def _SVD(M):
     """(U, S, V) with self = U S V^*."""
     np = _np()
+    _finite_entries(M)
     u, s, vh = np.linalg.svd(_array(M))
     m, n = M.nrows(), M.ncols()
     S = np.zeros((m, n))
@@ -1539,13 +1688,25 @@ def _SVD(M):
     return _from_array(M._base, u), _from_array(M._base, S), _from_array(M._base, V)
 
 
-def _singular_values(M):
+def _singular_values(M, eps=None):
+    """The singular values, descending; those of at most eps as 0 (Sage's
+    eps='auto': the larger dimension times 2^-52 times the largest)."""
     np = _np()
-    return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
+    if eps is not None and eps != "auto":
+        eps = float(eps)
+    _finite_entries(M)
+    if _is_complex_base(M._base):
+        s = _complex_singular_values(M) if M.nrows() and M.ncols() else []
+    else:
+        s = np.linalg.svd(_array(M), compute_uv=False).tolist()
+    if eps == "auto":
+        eps = max(M.nrows(), M.ncols()) * 2.0 ** -52 * s[0] if s else 0.0
+    return [RealDoubleElement(0.0 if eps is not None and x <= eps else x) for x in s]
 
 
 def _QR(M):
     np = _np()
+    _finite_entries(M)
     q, r = np.linalg.qr(_array(M), mode="complete")
     return _from_array(M._base, q), _from_array(M._base, r)
 
@@ -1553,17 +1714,78 @@ def _QR(M):
 def _norm(M, p=2):
     np = _np()
     a = _array(M)
-    if p == "frob" or p == "fro":
+    if p == "frob":
         return RealDoubleElement(float(np.linalg.norm(a, "fro")))
     from _sage_ffmat import _inf_sign
     sign = _inf_sign(p)
+    if not sign:
+        # (a string or a fraction reached numpy, which has names of its own)
+        try:
+            n = int(p)
+            whole = n == p and not isinstance(p, str)
+        except (TypeError, ValueError):
+            whole = False
+        if not whole:
+            raise ValueError("matrix norm 'p' must be +/- infinity, 'frob' or an integer, not %s" % (p,))
+        if n not in (-2, -1, 1, 2):
+            raise ValueError("matrix norm integer values of 'p' must be -2, -1, 1 or 2, not %s" % (p,))
+        p = n
+        if _is_complex_base(M._base) and p in (2, -2) and M.nrows() and M.ncols():
+            s = _complex_singular_values(M)
+            return RealDoubleElement(s[0] if p == 2 else s[-1])
     return RealDoubleElement(float(np.linalg.norm(a, sign * np.inf if sign else p)))
 
 
 def _solve_right(M, b):
+    """x with M x = b for a square M, None where the caller's own elimination
+    has to do it: a complex system (this numpy has no complex LU), entries of
+    RR far outside the doubles' range, a matrix over RR that numpy calls
+    singular (the system may have solutions).  Over RDF and CDF a matrix
+    that is not square gives the least squares solution of smallest norm, as
+    Sage's."""
     np = _np()
     import _sage_ffmat
-    if isinstance(b, _sage_ffmat.FFMatrix):
+    double = M._base is RDF or M._base is CDF
+    many = isinstance(b, _sage_ffmat.FFMatrix)
+    if not M.is_square():
+        return _least_squares(M, b, many)
+    if _is_complex_base(M._base):
+        if double:
+            _finite_entries(M)
+            if len(_sage_ffmat._echelon(M._rows, M._base, M.ncols(), False)[1]) < M.ncols():
+                raise np.linalg.LinAlgError("Singular matrix")
+        return None
+    if not _doubles_hold(M, *(b._rows if many else [[M._base(t) for t in b]])):
+        return None
+    try:
+        return _solve_square(np, M, b, many)
+    except np.linalg.LinAlgError:
+        if double:
+            raise
+        return None
+
+
+def _least_squares(M, b, many):
+    np = _np()
+    cx = _is_complex_base(M._base)
+    if many:
+        _finite_entries(b)
+        rhs = _array(b)
+    else:
+        rhs = np.array([complex(t) if cx else float(t) for t in b], dtype=complex if cx else float)
+    _finite_entries(M)
+    n = M.ncols()
+    if not n or not M.nrows():
+        x = np.zeros((n, b.ncols()) if many else (n,))
+    else:
+        x = np.linalg.lstsq(_array(M), rhs)[0]
+    if many:
+        return _from_array(M._base, x)
+    return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])
+
+
+def _solve_square(np, M, b, many):
+    if many:
         return _from_array(M._base, np.linalg.solve(_array(M), _array(b)))
     x = np.linalg.solve(_array(M), np.array([complex(t) if _is_complex_base(M._base) else float(t) for t in b]))
     return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])

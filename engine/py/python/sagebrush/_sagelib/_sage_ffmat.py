@@ -2713,7 +2713,9 @@ class FFMatrix:
             raise ArithmeticError("self must be a square matrix")
         if _numpy_solve_field(self._base):
             import _sage_rdf
-            return _sage_rdf._inverse(self)
+            x = _sage_rdf._inverse(self)
+            if x is not None:
+                return x
         _admit_size(self._base, n, n, 3)
         x = _mp(self, "inverse") if _mp_solve_field(self._base) else None
         if x is not None:
@@ -2962,9 +2964,12 @@ class FFMatrix:
             # (no right-hand sides: the ncols x 0 solution, as Sage's; numpy
             # called a square one singular)
             return FFMatrix(self._base, [[] for _ in range(self._ncols)], 0)
-        if _numpy_solve_field(self._base) and self.is_square():
+        if _numpy_solve_field(self._base):
             import _sage_rdf
-            return _sage_rdf._solve_right(self, b)
+            if self.is_square() or self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
+                x = _sage_rdf._solve_right(self, b)
+                if x is not None:
+                    return x
         x = _mp(self, "solve_right", b) if _mp_solve_field(self._base) and self.is_square() else None
         if x is not None:
             return x
@@ -3277,7 +3282,7 @@ class FFMatrix:
             sage: matrix(GF(7), [[1]]).augment(matrix(QQ, [[1/2]]))
             [1 4]
         """
-        from _sage_matrix import Vector
+        from _sage_matrix import Vector, _plain_base
         if type(other) in (list, tuple, range, int):
             raise TypeError("a matrix must be augmented with another matrix, or a vector")
         if isinstance(other, (FFVector, Vector)):
@@ -3290,7 +3295,7 @@ class FFMatrix:
             # entries converted into it, or the conversion's error; but a
             # matrix over GF(5) has no image over GF(7), where Sage 10.9
             # takes the residues' lifts)
-            if isinstance(other, FFMatrix) and _extension_pushout(self._base, other._base) is None:
+            if isinstance(other, FFMatrix) and not _plain_base(other._base) and _extension_pushout(self._base, other._base) is None:
                 self._join_field(other, "augmenting")
             _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
             other = FFMatrix(self._base, other._rows, other.ncols())

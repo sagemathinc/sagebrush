@@ -331,7 +331,12 @@ def _eig(a, balance=True):
     a = _float(a)
     _square(a)
     nobalance = not balance
-    return _stacked(lambda m: _L.eig(m, nobalance), a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
+    def eig1(m):
+        # (brought near 1 as dgeev does: the products of entries near 1e200 or 1e-200 over- and underflowed)
+        m, k = _scaled(m)
+        w, v = _L.eig(m, nobalance)
+        return (_ldexp(w, -k) if k else w), v
+    return _stacked(eig1, a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
 
 
 def _eigvals(a, balance=True):
@@ -378,6 +383,15 @@ def eigvalsh(a, UPLO="L"):
 
 def _svd1(m, full, uv):
     m, k = _scaled(m)
+    if m.size and not k:
+        a = _np.abs(m)
+        big = float(_np.max(a))
+        if 0.0 < big < 2.0 ** 500 and bool(_np.any((a > 0) & (a < 2.0 ** -900))):
+            # (subnormal entries beside ordinary ones: a rotation between two of them is not orthogonal, their
+            # quotients by the rounded hypot having no correct bit, and the largest singular value 1 came out as
+            # sqrt(2).  2^400 / big brings them back to full precision, exactly, and no square overflows)
+            k = 400 - _math.frexp(big)[1]
+            m = _ldexp(m, k)
     if not uv:
         return _ldexp(_L.svd(m, False, False), -k)
     u, s, vh = _L.svd(m, full, True)

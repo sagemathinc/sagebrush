@@ -2213,7 +2213,9 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let e = 0; e < M; e++) {
       const col = new Float64Array(M);
       col[e] = 1;
-      for (let k = 0; k < N; k++) {
+      // (twice: what one pass leaves of the other columns is of the order of the rounding, and dividing by a small
+      // norm made it as large as 1e-8 of the column)
+      for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) {
         if (k === j || (So[k] === 0 && k > j)) continue;
         let dot = 0;
         for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
@@ -2221,7 +2223,9 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
       }
       let nrm = 0;
       for (let i = 0; i < M; i++) nrm = FD.v8hypot(nrm, col[i]);
-      if (nrm > 1e-8) {
+      // (the squared distances of the unit vectors from the span sum to its codimension, at least 1: one of them is
+      // at least 1 / sqrt(M) away)
+      if (nrm > 0.5 / Math.sqrt(M)) {
         for (let i = 0; i < M; i++) Uo[i * N + j] = col[i] / nrm;
         break;
       }

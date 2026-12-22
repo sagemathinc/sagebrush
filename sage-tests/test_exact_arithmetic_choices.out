@@ -1,0 +1,18 @@
+prime_range(5/2, 8) | [3, 5, 7]
+prime_range(2.5, 7) | [3, 5]
+prime_range(2.5) | [2]
+sigma(6, -1) | 2
+sigma(2, -1) | 3/2
+euler_phi(6.0) | 2
+inverse_mod(1/2, 7) | 2
+inverse_mod(3/1, 7) | 5
+inverse_mod(Mod(2, 15), 5) | 3
+cyclotomic_polynomial(5/2) | ERR TypeError no conversion of this rational to integer
+Mod(1, 1).log() | 0
+equal spaces, equal hashes | (True, True)
+GF(4) augmented by GF(2) | [z2  1]
+GF(7) augmented by GF(5) | ERR TypeError no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over
+RR, no solution | ERR ValueError matrix equation has no solutions
+RR, singular, no solution | ERR ValueError matrix equation has no solutions
+singular values of a singular matrix | [0.0, 0.0]
+subnormal singular value | [1.0, 1e-323, 0.0, 0.0]
