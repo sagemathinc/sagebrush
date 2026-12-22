@@ -7,7 +7,7 @@
 //   pyjs -i program.py        run, then stay interactive
 //   pyjs --emit program.py    print the generated JavaScript
 
-import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
+import { readFileSync, readSync, writeSync, fstatSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
 import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
@@ -39,6 +39,7 @@ import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
 import { readSource } from "./runtime/source-coding";
+import { setStdioEncoding } from "./runtime/stdio-encoding";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -158,6 +159,18 @@ function readStdin(): Buffer | null {
     chunks.push(Buffer.from(buf.subarray(0, n)));
   }
   return Buffer.concat(chunks, total);
+}
+// Whether a descriptor is at the beginning of its file, or null for a pipe or a terminal, which have no position
+function atFileStart(fd: number): boolean | null {
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    if (st.size === 0) return true;
+    // (Node has no lseek: Linux tells a descriptor's position here; elsewhere a file with contents is appended to)
+    return /^pos:\s*0$/m.test(readFileSync(`/proc/self/fdinfo/${fd}`, "utf8"));
+  } catch {
+    return false;
+  }
 }
 // (one in another language, which is UTF-8)
 const readStdinText = (): string | null => readStdin()?.toString("utf8") ?? null;
@@ -1191,6 +1204,14 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     R.stderr.flush();
     if (failed !== null) process.exitCode = failed;
     else process.stdout.write(compile(source, file, "__main__", false, false, { sage: sage || file.endsWith(".sage") }).code + "\n");
+    return;
+  }
+  // (the program's standard streams, before anything is written to them; the servers' and kernels', which commands above
+  // run, stay UTF-8, as Jupyter's are)
+  const badStdio = setStdioEncoding(process.env.PYTHONIOENCODING, atFileStart);
+  if (badStdio !== null) {
+    process.stderr.write(`sagebrush: PYTHONIOENCODING: ${oneLine(badStdio)}\n`);
+    process.exitCode = 1;
     return;
   }
   // (in the prompt's worker the prompt is always interactive: its stdin is no terminal of its own)

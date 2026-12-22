@@ -13,7 +13,7 @@
 import { T, raise, PyBytes, typeName, unbox } from "./object";
 import * as SP from "./strpos";
 
-type Codec = { name: string; kind: "utf8" | "utf16" | "utf32" | "ascii" | "latin1" | "charmap" | "rawesc"; le: boolean; bom: boolean; table?: number[] };
+export type Codec = { name: string; kind: "utf8" | "utf16" | "utf32" | "ascii" | "latin1" | "charmap" | "rawesc"; le: boolean; bom: boolean; table?: number[] };
 // (cp1252: latin-1 but 0x80-0x9F, five of them undefined, -1)
 const CP1252 = Array.from({ length: 256 }, (_, i) => i);
 [0x20ac, -1, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, -1, 0x17d, -1,
@@ -507,4 +507,38 @@ function rawEscDecode(b: Uint8Array, errors: string): string {
     i = k;
   }
   return out.join("");
+}
+
+export function joinBytes(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+// How many of b's last bytes start a character (or an escape) that more bytes could finish: what an incremental
+// decoder keeps for its next call
+export function incompleteTail(b: Uint8Array, encoding: string): number {
+  const c = codecOf(encoding, "decode"), n = b.length;
+  if (c.kind === "utf8") {
+    for (let k = 1; k <= 3 && k <= n; k++) {
+      if ((b[n - k] & 0xc0) === 0x80) continue;
+      const r = nextUtf8(b, n - k);
+      return r[2] === "unexpected end of data" ? k : 0;
+    }
+    return 0;
+  }
+  if (c.kind === "utf32") return n % 4;
+  if (c.kind === "utf16") {
+    const odd = n % 2, hi = n - odd - 2;
+    return odd + (hi >= 0 && (b[c.le ? hi + 1 : hi] & 0xfc) === 0xd8 ? 2 : 0);
+  }
+  if (c.kind === "rawesc") {
+    // (a backslash after an even number of them, then nothing, or u or U and too few hex digits)
+    const m = /(?:^|[^\\])(?:\\\\)*(\\(?:u[0-9a-fA-F]{0,3}|U[0-9a-fA-F]{0,7})?)$/.exec(String.fromCharCode(...b.subarray(Math.max(0, n - 4096))));
+    return m === null ? 0 : m[1].length;
+  }
+  return 0;
 }

@@ -1124,13 +1124,13 @@ function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
       if ("text/plain" in b) {
-        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
-        else B.stdout.write(b["text/plain"] + "\n");
+        if (result && host.result) host.result(() => B.stdout.show(b["text/plain"] + "\n"));
+        else B.stdout.show(b["text/plain"] + "\n");
       }
       return false;
     }
   }
-  B.stdout.write(displayText(v) + "\n");
+  B.stdout.show(displayText(v) + "\n");
   return false;
 }
 B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
