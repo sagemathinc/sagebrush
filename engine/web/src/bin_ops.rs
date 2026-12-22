@@ -16,7 +16,8 @@
 //! polynomial is a `U641` of its coefficients,
 //! constant term first, each in [0, p), at least one, the last nonzero
 //! (one encoding per polynomial: the caller answers the zero polynomial),
-//! at most the op's length cap (the JSON ops' caps, nmod_ops.rs).
+//! at most the op's length cap (the frame for resultants, otherwise
+//! the JSON ops' caps, nmod_ops.rs).
 //!
 //! Admission follows the wire format's order (S1, S2): the frame and its
 //! cap (sagebrush_wire::admit, no allocation), then every argument's
@@ -84,10 +85,15 @@ struct BinOp {
 /// p is below 2^63 for every op.
 const MAX_P: u64 = 1 << 63;
 
+// The resultant has a one-word reply and an actual-length reservation.
+// Split the available SBW1 bytes equally between its U641 vectors after
+// allowing for the framing, scalar and longest op name.
+const RESULTANT_MAX_LEN: usize = (wire::FRAME_CAP - request_cap(2, 0).unwrap()) / 16;
+
 static BIN_OPS: [BinOp; 4] = [
     BinOp { name: "nmod_poly_mul", kind: Kind::Mul, polys: 2, max_len: MUL_MAX_LEN },
     BinOp { name: "nmod_poly_divrem", kind: Kind::Divrem, polys: 2, max_len: DIV_MAX_LEN },
-    BinOp { name: "nmod_poly_resultant", kind: Kind::Resultant, polys: 2, max_len: GCD_MAX_LEN },
+    BinOp { name: "nmod_poly_resultant", kind: Kind::Resultant, polys: 2, max_len: RESULTANT_MAX_LEN },
     BinOp { name: "nmod_poly_gcd", kind: Kind::Gcd, polys: 2, max_len: GCD_MAX_LEN },
 ];
 
@@ -192,7 +198,8 @@ fn bound(kind: Kind, la: usize, lb: usize) -> Option<u64> {
         // min(la, lb) words, the resultant just one
         Kind::Gcd | Kind::Resultant => {
             let frames = nmod_poly::gcd_frame_bytes(la, lb)?;
-            (frames.checked_add(tables(nmod_poly::gcd_table_len(la, lb))?)?.checked_add(4096)?, wire::ok_u641_len(&[la.min(lb)])?)
+            let out = if kind == Kind::Resultant { 1 } else { la.min(lb) };
+            (frames.checked_add(tables(nmod_poly::gcd_table_len(la, lb))?)?.checked_add(4096)?, wire::ok_u641_len(&[out])?)
         }
     };
     inputs.checked_add(compute)?.checked_add(u64::try_from(reply).ok()?)
