@@ -20,6 +20,7 @@ export const LATEX_LAZY = {
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
   JOURNALS: "dist/sagebrush-latex-journals.js",
+  DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
@@ -236,6 +237,9 @@ export const LATEX_LAZY_CAPS = {
   // (JOURNALS: Dec 20 2026, its measurement + 64: 1,783 raw in CI's size gate, 714 gzip in the TESTS budget run (a
   //  shipped build, the budget script under Node); was a provisional 2,048 / 1,024)
   JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 1847, gzip: 778 },
+  // (the names a document prints, redefined or in babel's languages: engine/docnames.mjs, the worker's, fetched when a
+  //  document uses one, loads babel, or gives caption a name=; RAWB raw / GZB gzip measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 99999, gzip: 99999 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 22 2026: 7,058 B / 3,231 B (Node v26's zlib,
   //  level 9) measured + 64)

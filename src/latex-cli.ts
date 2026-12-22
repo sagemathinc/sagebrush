@@ -23,6 +23,7 @@ import {
   installFrontmatter,
   installGeometry,
   installJournals,
+  installDocNames,
   installNatbib,
   installAlgorithms,
 } from "../web/latex/engine/render.mjs";
@@ -31,6 +32,7 @@ import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
 import * as journalsCode from "../web/latex/engine/journals.mjs";
+import * as docNamesCode from "../web/latex/engine/docnames.mjs";
 import * as natbibCode from "../web/latex/engine/natbib.mjs";
 import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
@@ -55,6 +57,7 @@ installFigures(figuresCode);
 installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
 installJournals(journalsCode);
+installDocNames(docNamesCode);
 installNatbib(natbibCode);
 installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);

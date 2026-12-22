@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms } from "./render.mjs";
+import { render, installStale, algorithms, docNames } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -119,6 +119,10 @@ async function withChunk(r, what, kind, load, again) {
  *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
  *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
  *  again (again()); a failed one's notice stays on what follows. */
+// (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
+//  babel, or gives the caption package a name=)
+const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
+const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.includes("caption") && texts.some((t) => /name\s*=/.test(t))))));
 export async function withChunks(r, {
   beamer,
   frontmatter,
@@ -127,9 +131,11 @@ export async function withChunks(r, {
   figures,
   geometry,
   journals,
+  docnames,
   natbib,
 }, again) {
   r = await withBeamer(r, beamer, again);
+  if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
@@ -157,6 +163,7 @@ export class Engine {
   update(text, { cold = false, sage, inputs } = {}) {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
+    if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
@@ -257,6 +264,7 @@ export class Engine {
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
+      needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needNatbib: !!out.needNatbib,
       needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
