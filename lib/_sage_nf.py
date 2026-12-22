@@ -1362,7 +1362,12 @@ class NumberFieldElement:
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
+            c = self._c[0]
+            if c.denominator != 1:
+                # (as the equal rational number, whose hash is Sage's)
+                from sage_all import Rational
+                return hash(Rational(c))
+            return hash(c)
         return hash(tuple(self._c))
 
     def __eq__(self, other):

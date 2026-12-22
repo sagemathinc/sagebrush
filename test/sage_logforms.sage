@@ -177,7 +177,12 @@ for field in [complex, CC, CDF]:
     collision = field(-1000000, 1)
     assert hash(u) == hash(collision) and not bool(u == collision) and not bool(collision == u)
     equal_keys(log(-1)/(I*pi), field(1))
-    equal_keys(log(2)/log(4), field(0.5))
+    # Sage 10.10: equal, but a rational that is not an integer hashes
+    # apart from the equal floats, so a set keeps both.
+    for c in [log(2)/log(4), SR(1/2), 1/2]:
+        assert keys(c, field(0.5)) == (True, False, None, 2), (c, field)
+        assert keys(field(0.5), c) == (True, False, None, 2), (field, c)
+    equal_keys(log(2)/log(4), 1/2)
     assert not bool(log(2)/log(8) == field(float(1/3)))
     # Sage 10.10 compares these equal. The nonreal QQbar certificate
     # hashes by minimal polynomial, so it cannot share the complex key.
@@ -198,7 +203,9 @@ for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQ
     triple(u, v, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
     assert not bool(u == t) and not bool(t == u)
-equal_keys(log(2)/log(4), float(0.5))
+# As the complex fields above: equal, with a hash apart (Sage 10.10).
+for t in [float(0.5), 0.5, RDF(0.5), RealField(100)(0.5)]:
+    assert keys(log(2)/log(4), t) == keys(t, log(2)/log(4)) == (True, False, None, 2), t
 # A rounded third differs from the exact ratio, even though Sage 10.10
 # compares them equal at the precision of the real operand.
 assert not bool(log(2)/log(8) == float(1/3))
@@ -211,7 +218,8 @@ for z in [log(6)-log(2)-log(3), log(3+2*sqrt(2))-2*log(1+sqrt(2)),
     triple(3*log(5)+z, log(5)*u, log(5)*v)
 equal_keys(log(6), log(2)+log(3))
 equal_keys(exp(log(6)-log(2)-log(3)), 1)
-equal_keys(log(2)/log(4), Fraction(int(1), int(2)))
+# (Python's Fraction hashes as the float; in Sage 10.10 it is not even equal)
+assert keys(log(2)/log(4), Fraction(int(1), int(2))) == (True, False, None, 2)
 equal_keys(log(6)/log(36), 1/2)
 equal_keys(log(sqrt(2))/log(2), 1/2)
 equal_keys(exp(log(6)-log(2)-log(3)+1), e)

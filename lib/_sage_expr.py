@@ -1145,9 +1145,17 @@ class Expression:
         # a new dictionary equality. Require each SR key's own reduction
         # (cached with its hash, including refusals) and compare the actual
         # hashes, also for non-SR numbers. A collision never proves equality.
+        # A rational that is not an integer hashes as Sage's rationals do,
+        # unlike the equal float: here it counts with the hash that equal
+        # numbers of every type share (log(2)/log(4) == CC(0.5)).
+        def key(v):
+            h = hash(v)
+            q = v._h[2] if isinstance(v, Expression) else v
+            return _Fraction.__hash__(q) if isinstance(q, _Fraction) else h
+
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = hash(left) == hash(right)
+            same = key(left) == key(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):
