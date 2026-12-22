@@ -7,7 +7,8 @@
 //   1. read HEAD; load its index files;
 //   2. the remote changes: diff(base, head); the local ones: every file whose SHA-256 differs from the base's;
 //   3. merge at file level: a path changed on one side only takes that side; changed on both, both are kept: the
-//      remote's under the name, ours renamed "name (conflict, <device>).ext" and pushed (workspace-files §7.2);
+//      remote's under the name, ours renamed "name (conflict, <device>).ext" and pushed (workspace-files §7.2). So too
+//      where one side has a file and the other a folder of that name;
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
@@ -100,6 +101,30 @@ const b64 = (bytes: Bytes) => {
   return btoa(s);
 };
 
+/** A push's changes in an order that can be cut anywhere between units: each written file with the removals its name needs
+ *  (a file where its folder goes, or the files of a folder where it goes), before the other writes that need them; the
+ *  other removals last, so a renamed file's new name is never pushed after its old one is gone. */
+function inOrder(changes: Change[]): Change[][] {
+  const above = (p: string) => p.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"));
+  const writes = new Map<string, Change[]>(), removals = new Map<string, Change>();
+  for (const c of changes) if (c.bytes !== null) writes.set(c.path, [c]); else removals.set(c.path, c);
+  for (const [p, c] of removals) {
+    const at = above(p).find((f) => writes.has(f));
+    if (at === undefined) continue;
+    writes.get(at)!.unshift(c);
+    removals.delete(p);
+  }
+  for (const [p, unit] of writes) {
+    for (const f of above(p)) {
+      const c = removals.get(f);
+      if (!c) continue;
+      unit.unshift(c);
+      removals.delete(f);
+    }
+  }
+  return [...writes.values(), ...[...removals.values()].map((c) => [c])];
+}
+
 /** "dir/name (conflict, device).ext": the extension kept last; a dotfile's leading dot is part of its name. */
 export function conflictName(path: string, device: string, taken: (p: string) => boolean): string {
   const slash = path.lastIndexOf("/");
@@ -159,6 +184,8 @@ export class VolumeSync {
   /** what a pull that hasn't ended yet did here, by path (null: the file went): a pull that fails leaves the base where it
    *  was, and the next one must not take these for the person's changes */
   private pulled = new Map<string, string | null>();
+  /** the conflict copies made since a sync last ended in sync: a push split or retried, or an error, forgets none */
+  private conflicts: string[] = [];
   private unwatch: (() => void) | null = null;
 
   constructor(readonly files: Files, o: VolumeOptions) {
@@ -260,6 +287,7 @@ export class VolumeSync {
         this.again = false;
         s = await this.once();
       } while (this.again && (s.state === "idle"));
+      if (s.state === "idle") this.conflicts = [];
       return s;
     })().finally(() => (this.running = null));
     return this.running;
@@ -319,7 +347,6 @@ export class VolumeSync {
     };
 
     // (theirs, applied: what HEAD has that the base didn't)
-    const conflicts: string[] = [];
     const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
     if (headSnap && base?.snapshot !== head.snapshot) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
@@ -327,10 +354,52 @@ export class VolumeSync {
       // (what an unfinished pull did, and HEAD has since undone: to be undone here too)
       const told = new Set(diff.map((d) => d.path));
       for (const p of pulled.keys()) if (!told.has(p)) diff.push({ path: p, kind: p in baseFiles ? "changed" : "removed" });
-      const used = new Set<string>(); // (names found taken only when a conflict copy was moved there)
-      const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p) || used.has(p);
+      // (names no conflict copy may take: any here, any the volume has or is sending, any found taken as one was moved)
+      const used = new Set(diff.filter((d) => d.kind !== "removed").map((d) => d.path));
+      const folders = new Set<string>();
+      const above = (p: string) => { const out: string[] = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; };
+      const listed = (p: string, sha: string) => { local.set(p, sha); for (const f of above(p)) folders.add(f); };
+      for (const [p, sha] of local) listed(p, sha);
+      const taken = (p: string) => local.has(p) || folders.has(p) || skipped.has(p) || ours.has(p) || p in agreed || used.has(p);
+      // (our file moved to `copy`, to be pushed under that name; false if it wasn't: it changed, or the name was taken)
+      const aside = async (p: string, copy: string, sha: string) => {
+        const moved = await this.files.rename(p, copy, sha);
+        // (its folders too: one with nothing in it, which no listing shows, may be what has the name)
+        if (moved === "taken") for (const f of [copy, ...above(copy)]) used.add(f);
+        if (moved !== "done") return false;
+        pulled.set(p, null);
+        local.delete(p);
+        ours.delete(p);
+        listed(copy, sha);
+        ours.set(copy, sha);
+        this.conflicts.push(copy);
+        return true;
+      };
+      // (a name is a file or a folder, never both: what stands here in the way of the volume's p, a file at a folder it
+      // needs or files under it, goes first: to Trash if it's as agreed (the volume can't have it any more), and
+      // otherwise aside as a conflict copy, a folder's files together. False if any of it changed meanwhile)
+      const clear = async (p: string) => {
+        const file = above(p).find((f) => local.has(f));
+        const inside = folders.has(p) ? [...local.keys()].filter((q) => q.startsWith(p + "/")) : [];
+        let copy: string | null = null;
+        for (const q of file !== undefined ? [file] : inside) {
+          const now = await this.files.sha(q);
+          if (now === null) local.delete(q);
+          else if (now === before(q)) {
+            if (!(await this.files.remove(q, now))) return false;
+            pulled.set(q, null);
+            local.delete(q);
+            ours.delete(q);
+          } else {
+            copy ??= conflictName(file ?? p, device, taken);
+            if (!(await aside(q, file !== undefined ? copy : copy + q.slice(p.length), now))) return false;
+          }
+        }
+        return true;
+      };
       // (written and changed files first, each once its own bytes are read and checked; removals only after all of
-      // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
+      // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base. The one
+      // removal that can't wait, of what stands in the way of a file, comes once that file's bytes are checked)
       const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
       for (const d of ordered) {
         const p = d.path;
@@ -355,19 +424,21 @@ export class VolumeSync {
           }
           // (changed on both sides, or here since it was listed: both kept, ours under a new name)
           if (now !== null && now !== before(p)) {
-            const copy = conflictName(p, device, taken);
-            const moved = await this.files.rename(p, copy, now);
-            if (moved === "taken") used.add(copy);
-            if (moved !== "done") continue;
-            pulled.set(p, null);
-            local.set(copy, now);
-            ours.set(copy, now);
-            conflicts.push(copy);
+            await aside(p, conflictName(p, device, taken), now);
             continue;
           }
+          if (now === null && !(await clear(p))) continue;
           if (await this.files.write(p, bytes, now)) {
             pulled.set(p, sha);
             break;
+          }
+          // (something new here, perhaps in its way: listed again, and ours as any other, but for what this pull wrote)
+          if (now === null) {
+            for (const [q, was] of await this.files.list(skipped)) {
+              if (local.has(q)) continue;
+              listed(q, was);
+              if (was !== before(q)) ours.set(q, was);
+            }
           }
         }
         ours.delete(p);
@@ -397,7 +468,7 @@ export class VolumeSync {
       return this.tell(s);
     };
 
-    if (ours.size === 0) return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
+    if (ours.size === 0) return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts: [...this.conflicts] });
 
     // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
     // send; that's the volume's state, not any file's)
@@ -425,16 +496,17 @@ export class VolumeSync {
       pushed[p] = now;
     }
     if (changes.length === 0)
-      return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
+      return settled({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts: [...this.conflicts], ...(tooLarge.length ? { too_large: tooLarge } : {}) });
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
-    let batch = changes, staged: Staged;
+    let units = inOrder(changes), batch = changes, staged: Staged;
     for (;;) {
       try {
         staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms: this.now() });
         break;
       } catch (e) {
-        if (!(e instanceof CoreError && e.kind === "TooLarge" && batch.length > 1)) throw e;
-        batch = batch.slice(0, Math.ceil(batch.length / 2));
+        if (!(e instanceof CoreError && e.kind === "TooLarge" && units.length > 1)) throw e;
+        units = units.slice(0, Math.ceil(units.length / 2));
+        batch = units.flat();
       }
     }
     const generation = await this.push(head.generation, staged);
@@ -448,7 +520,7 @@ export class VolumeSync {
     }
     this.saveBase({ generation, snapshot: staged.snapshot, files: agreed, owed });
     if (deferred.size > 0) return "more";
-    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
+    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts: [...this.conflicts], ...(tooLarge.length ? { too_large: tooLarge } : {}) });
   }
 
   /** Upload `staged` under a push's lease and commit it at `base`: the new generation, or "moved" on a 409. A 410

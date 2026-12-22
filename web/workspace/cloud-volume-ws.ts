@@ -26,15 +26,18 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     throw new Error(`${e.path}: its bytes aren't here`);
   };
   const shaOf = async (e: Entry) => e.sha256 ?? (await sha256(await bytesOf(e)));
-  // (the folders a file's path needs, made first: a remote file may be the first in its folder here)
+  // (the folders a file's path needs, made first: a remote file may be the first in its folder here. False if a file has
+  // the name of one)
   const parents = async (rel: string) => {
     const segs = rel.split("/").slice(0, -1);
     for (let i = 1; i <= segs.length; i++) {
       const p = join(root, segs.slice(0, i).join("/"));
       const e = await ws.stat(p);
       if (!e) await ws.mkdir(p);
+      else if (e.kind === "file") return false;
       else if (e.kind !== "folder") throw new Error(`${p} is a ${e.kind}, not a folder`);
     }
+    return true;
   };
   // (before every read and write: a missing folder reads as "no files", which a sync would push as deletions, and a
   // write would make it again; only the workspace root is always there)
@@ -90,14 +93,28 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
         return ws.write(p, bytes, { base: e.rev ?? 0, expect: asRead(e) }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
       }
       await here();
-      await parents(rel);
+      if (!(await parents(rel))) {
+        if (expect === undefined) throw new Error(`a folder of ${p} is a file`);
+        return false;
+      }
       if (expect === undefined) await ws.putFile(p, bytes);
       else {
+        // (a folder left with nothing in it goes to Trash, to make room; looked into as it goes, holding the lock)
+        const e = await ws.stat(p);
+        if (e?.kind === "folder") {
+          const empty = async () => (await ws.list(p, { recursive: true })).every((x) => x.kind === "folder");
+          try {
+            await ws.remove(p, asRead(e), undefined, { still: empty });
+          } catch (x) {
+            if (changed(x)) return false;
+            throw x;
+          }
+        }
         try {
           await ws.create(p, { content: bytes });
         } catch (x) {
-          // (a file made there meanwhile; a name taken in any other way is an error, as before)
-          if (codeOf(x) === "exists" && (await ws.stat(p))?.kind === "file") return false;
+          // (a file or folder made there meanwhile; a name taken in any other way is an error, as before)
+          if (codeOf(x) === "exists" && ["file", "folder"].includes((await ws.stat(p))?.kind as string)) return false;
           throw x;
         }
       }
@@ -118,7 +135,7 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     async rename(from, to, expect) {
       const e = await still(from, expect);
       if (!e) return "changed";
-      await parents(to);
+      if (!(await parents(to))) return "taken";
       try {
         await ws.rename(join(root, from), join(root, to), { expect: { ...asRead(e), rev: e.rev ?? 0 } });
       } catch (x) {
