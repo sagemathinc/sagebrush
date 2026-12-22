@@ -15,4 +15,4 @@ Predicted Dec 22 2026, before any code. Shares of the whole line (A1 to A5).
 Notes:
 
 - Full 3-descent depends on degree-8 class groups. If those are too slow, implementing and performance grow, and A4 waits for the subexponential class groups from workstream H.
-- The Magma oracle is 2.18. Its `ThreeDescent` on 5077a1 (rank 3) did not finish within 2 minutes in the first probe, so the reference times for F5 may be partial.
+- The Magma oracle is 2.18. Its `ThreeDescent` on 5077a1 (rank 3) is recorded as ">120 s (did not finish)" (first probe, Dec 22), never as a time; the reference times for F5 may be partial.
