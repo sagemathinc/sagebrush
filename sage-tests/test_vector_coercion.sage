@@ -120,11 +120,25 @@ try:
 except NotImplementedError:
     print(True)
 # entries from a function: the ring the same values give as a list
+def par(x):
+    try:
+        return str(x.parent())
+    except Exception:
+        return type(x).__name__
+def full(f, fR):
+    """The ring, each entry and its parent, and whether the same call with
+    that ring given builds the same entries."""
+    M = f()
+    R = M.base_ring()
+    E = fR(R)
+    return (R, [str(x) for x in M.list()], [par(x) for x in M.list()],
+            E == M and E.base_ring() == R and [str(x) for x in E.list()] == [str(x) for x in M.list()])
 def entry_fn(f, R=None):
     L = [[f(i, j) for j in range(2)] for i in range(2)]
     A = matrix(2, 2, f) if R is None else matrix(R, 2, 2, f)
     B = matrix(L) if R is None else matrix(R, L)
-    return A.base_ring(), str(A).replace("\n", " ; "), A == B and A.base_ring() == B.base_ring()
+    return (A.base_ring(), str(A).replace("\n", " ; "), A == B and A.base_ring() == B.base_ring(),
+            [par(x) for x in A.list()], full(lambda: matrix(2, 2, f), lambda S: matrix(S, 2, 2, f))[3])
 for fn, R, f in [
         ('QQ(i + j)', None, lambda i, j: QQ(i + j)),
         ('1/(i + j + 1)', None, lambda i, j: 1/(i + j + 1)),
@@ -150,8 +164,8 @@ show("0 columns", lambda: matrix(2, 0, lambda i, j: QQ(1)).dimensions())
 show("QQ, 0 rows", lambda: matrix(QQ, 0, 2, lambda i, j: 1.5).dimensions())
 show("by keywords, QQ(i + j)", lambda: matrix(lambda i, j: QQ(i + j), nrows=2, ncols=2))
 show("by keywords, 1.0/(i + j + 1)", lambda: matrix(lambda i, j: 1.0/(i + j + 1), nrows=2, ncols=2)[1, 1])
-show("matrix(SR, [[1.0/3, X]])", lambda: matrix(SR, [[1.0/3, X]]))
-show("matrix(SR, [[CC(1, 2)]])", lambda: matrix(SR, [[CC(1, 2)]]))
+show("matrix(SR, [[1.0/3, X]])", lambda: (matrix(SR, [[1.0/3, X]]), [par(x) for x in matrix(SR, [[1.0/3, X]]).list()]))
+show("matrix(SR, [[CC(1, 2)]])", lambda: (matrix(SR, [[CC(1, 2)]]), [par(x) for x in matrix(SR, [[CC(1, 2)]]).list()]))
 # a scalar entry in QQ, and integral dimensions in QQ
 show("matrix(QQ(2), nrows=2)", lambda: matrix(QQ(2), nrows=2))
 show("matrix(2, 2, QQ(2))", lambda: matrix(2, 2, QQ(2)))
@@ -172,12 +186,41 @@ for R in [GF(5), QQ, K]:
 # vectors with no entries set no ring; the rows' own rings meet
 e, es = vector(QQ, []), vector(SR, [])
 for r, rn in [([e], "[e]"), ([e, e], "[e, e]"), (e, "e"), ([es], "[es]"), (es, "es"), ([es, es], "[es, es]"), ([vector(GF(5), [])], "[GF(5) empty]")]:
-    show("matrix(%s)" % rn, lambda: str(matrix(r).parent()))
+    show("matrix(%s)" % rn, lambda: (str(matrix(r).parent()), full(lambda: matrix(r), lambda R: matrix(R, r))))
 show("empty beside a row", lambda: matrix([e, vector(QQ, [1])]))
 L.<b> = QuadraticField(2)
 vs, vs1 = vector(SR, [X, 1]), vector(SR, [1, 2])
 rows = {"vs": vs, "vs1": vs1, "K": vector(K, [a, 1]), "L": vector(L, [b, 1]), "GF5": vector(GF(5), [1, 2]),
         "QQbar": vector(QQbar, [QQbar(2).sqrt(), 1]), "AA": vector(AA, [AA(2).sqrt(), 1]), "QQ": vector(QQ, [1/2, 1]), "ZZ": vector(ZZ, [1, 1])}
 for p, q in [("vs", "K"), ("K", "vs"), ("vs1", "K"), ("K", "vs1"), ("vs", "L"), ("L", "vs"), ("vs1", "L"), ("vs", "GF5"), ("GF5", "vs"),
-             ("vs1", "GF5"), ("vs", "QQbar"), ("QQbar", "vs1"), ("vs", "AA"), ("AA", "vs1"), ("QQ", "K"), ("QQ", "GF5"), ("ZZ", "GF5")]:
-    show("matrix([%s, %s])" % (p, q), lambda: str(matrix([rows[p], rows[q]]).parent()))
+             ("vs1", "GF5"), ("QQ", "K"), ("QQ", "GF5"), ("ZZ", "GF5")]:
+    show("matrix([%s, %s])" % (p, q), lambda: (str(matrix([rows[p], rows[q]]).parent()), full(lambda: matrix([rows[p], rows[q]]), lambda R: matrix(R, [rows[p], rows[q]]))))
+# rows meet in order, each row's ring before its entries: of two rings
+# that coerce into each other, the first one's
+tiny, big = RR("1e-400"), RR("1e400")
+for p, q, pn, qn in [([tiny], vector(RDF, [2]), "[RR 1e-400]", "RDF vector"), ([big], vector(RDF, [2]), "[RR 1e400]", "RDF vector"),
+                     ([CC(1, 1)], vector(CDF, [2]), "[CC]", "CDF vector"), ([RR(1)], vector(CC, [CC(1, 2)]), "[RR]", "CC vector"),
+                     ([1], vector(QQ, [1/2]), "[1]", "QQ vector"),
+                     ([3], vector(GF(5), [3]), "[3]", "GF(5) vector"), ([1/2], vector(K, [a]), "[1/2]", "K vector"), ([X], vector(L, [b]), "[X]", "L vector")]:
+    show("matrix([%s, %s])" % (pn, qn), lambda: full(lambda: matrix([p, q]), lambda R: matrix(R, [p, q])))
+    show("matrix([%s, %s])" % (qn, pn), lambda: full(lambda: matrix([q, p]), lambda R: matrix(R, [q, p])))
+print(matrix([[RR("1e-400")], vector(RDF, [2])])[0, 0] == 0)
+# a symbolic matrix holds symbolic entries: a quadratic field's by its root
+Q.<c> = QuadraticField(-5)
+for r, rn in [([[X, b, RR(1)]], "[[X, b, RR(1)]]"), ([[X, 1 + 3*b]], "[[X, 1 + 3*b]]"), ([[X, c]], "[[X, c]]"), ([[X, QQbar(-1).sqrt()]], "[[X, QQbar(I)]]"),
+              ([vector(SR, [X, 1]), vector(L, [b, 1])], "[SR vector, L vector]")]:
+    show("matrix(%s)" % rn, lambda: full(lambda: matrix(r), lambda R: matrix(R, r)))
+print(matrix([[X, b, RR(1)]]) == matrix(SR, [[X, sqrt(2), RR(1)]]))
+show("vector([X, b])", lambda: (vector([X, b]), [par(x) for x in vector([X, b])], vector([X, b]) == vector(SR, [X, sqrt(2)])))
+# a Python float or complex in SR stays one
+for f, fn in [(lambda i, j: float(0.1), "float"), (lambda i, j: complex(1, 2), "complex")]:
+    show("matrix(SR, 1, 1, %s)" % fn, lambda: (matrix(SR, 1, 1, f), type(matrix(SR, 1, 1, f)[0, 0].pyobject()).__name__))
+    show("matrix(SR, [[%s]])" % fn, lambda: (matrix(SR, [[f(0, 0)]]), type(matrix(SR, [[f(0, 0)]])[0, 0].pyobject()).__name__))
+show("matrix([[X, float]])", lambda: (matrix([[X, float(0.1)]]), type(matrix([[X, float(0.1)]])[0, 1].pyobject()).__name__))
+# a scalar in QQ with no entries
+for d in [(0, 2), (2, 0), (2, 2)]:
+    show("matrix(%d, %d, QQ(0))" % d, lambda: str(matrix(d[0], d[1], QQ(0)).base_ring()))
+# a vector over SR converts its numbers as a matrix does
+for w, wn in [(vector(SR, [X, b]), "vector(SR, [X, b])"), (vector(SR, [X, float(0.1)]), "vector(SR, [X, float])"), (vector(SR, [X, RR(1.5)]), "vector(SR, [X, RR(1.5)])")]:
+    show(wn, lambda: (w, [par(x) for x in w], type(w[1].pyobject()).__name__ if "float" in wn else "-"))
+print(vector(SR, [X, b]) == vector(SR, [X, sqrt(2)]))

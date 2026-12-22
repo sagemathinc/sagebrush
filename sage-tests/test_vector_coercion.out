@@ -145,23 +145,23 @@ matrix(SR) * a | ERR TypeError
 vector(SR) * QQbar(2) | (2*X, 0) | Vector space of dimension 2 over Symbolic Ring
 Rational Field Rational Field
 True
-entries QQ(i + j) over None | (Rational Field, '[0 1] ; [1 2]', True) | tuple
-entries 1/(i + j + 1) over None | (Rational Field, '[  1 1/2] ; [1/2 1/3]', True) | tuple
-entries 1.0/(i + j + 1) over None | (Real Field with 53 bits of precision, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True) | tuple
-entries RDF(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True) | tuple
-entries CC(i, j) over None | (Complex Field with 53 bits of precision, '[                    0.000000000000000                    1.00000000000000*I] ; [                     1.00000000000000 1.00000000000000 + 1.00000000000000*I]', True) | tuple
-entries float(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True) | tuple
-entries complex(i, j) over None | (Complex Double Field, '[        0.0       1.0*I] ; [        1.0 1.0 + 1.0*I]', True) | tuple
-entries GF(5)(i + j) over None | (Finite Field of size 5, '[0 1] ; [1 2]', True) | tuple
-entries Zmod(6)(i + 5*j) over None | (Ring of integers modulo 6, '[0 5] ; [1 0]', True) | tuple
-entries a*i + j over None | (Number Field in a with defining polynomial y^2 + 1, '[    0     1] ; [    a a + 1]', True) | tuple
-entries AA(2).sqrt()*i over None | (Algebraic Real Field, '[                 0                  0] ; [1.414213562373095? 1.414213562373095?]', True) | tuple
-entries QQbar(-1).sqrt()*i over None | (Algebraic Field, '[0 0] ; [I I]', True) | tuple
-entries X*i + j over None | (Symbolic Ring, '[    0     1] ; [    X X + 1]', True) | tuple
-entries i if j else QQ(1)/2 over None | (Rational Field, '[1/2   0] ; [1/2   1]', True) | tuple
-entries i if j else RR(1.5) over None | (Real Field with 53 bits of precision, '[ 1.50000000000000 0.000000000000000] ; [ 1.50000000000000  1.00000000000000]', True) | tuple
-entries 1.0/(i + j + 1) over Symbolic Ring | (Symbolic Ring, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True) | tuple
-entries QQ(i + j) over Integer Ring | (Integer Ring, '[0 1] ; [1 2]', True) | tuple
+entries QQ(i + j) over None | (Rational Field, '[0 1] ; [1 2]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries 1/(i + j + 1) over None | (Rational Field, '[  1 1/2] ; [1/2 1/3]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries 1.0/(i + j + 1) over None | (Real Field with 53 bits of precision, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True, ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+entries RDF(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True, ['Real Double Field', 'Real Double Field', 'Real Double Field', 'Real Double Field'], True) | tuple
+entries CC(i, j) over None | (Complex Field with 53 bits of precision, '[                    0.000000000000000                    1.00000000000000*I] ; [                     1.00000000000000 1.00000000000000 + 1.00000000000000*I]', True, ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+entries float(i)/3 over None | (Real Double Field, '[               0.0                0.0] ; [0.3333333333333333 0.3333333333333333]', True, ['Real Double Field', 'Real Double Field', 'Real Double Field', 'Real Double Field'], True) | tuple
+entries complex(i, j) over None | (Complex Double Field, '[        0.0       1.0*I] ; [        1.0 1.0 + 1.0*I]', True, ['Complex Double Field', 'Complex Double Field', 'Complex Double Field', 'Complex Double Field'], True) | tuple
+entries GF(5)(i + j) over None | (Finite Field of size 5, '[0 1] ; [1 2]', True, ['Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+entries Zmod(6)(i + 5*j) over None | (Ring of integers modulo 6, '[0 5] ; [1 0]', True, ['Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6', 'Ring of integers modulo 6'], True) | tuple
+entries a*i + j over None | (Number Field in a with defining polynomial y^2 + 1, '[    0     1] ; [    a a + 1]', True, ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+entries AA(2).sqrt()*i over None | (Algebraic Real Field, '[                 0                  0] ; [1.414213562373095? 1.414213562373095?]', True, ['Algebraic Real Field', 'Algebraic Real Field', 'Algebraic Real Field', 'Algebraic Real Field'], True) | tuple
+entries QQbar(-1).sqrt()*i over None | (Algebraic Field, '[0 0] ; [I I]', True, ['Algebraic Field', 'Algebraic Field', 'Algebraic Field', 'Algebraic Field'], True) | tuple
+entries X*i + j over None | (Symbolic Ring, '[    0     1] ; [    X X + 1]', True, ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+entries i if j else QQ(1)/2 over None | (Rational Field, '[1/2   0] ; [1/2   1]', True, ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field'], True) | tuple
+entries i if j else RR(1.5) over None | (Real Field with 53 bits of precision, '[ 1.50000000000000 0.000000000000000] ; [ 1.50000000000000  1.00000000000000]', True, ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+entries 1.0/(i + j + 1) over Symbolic Ring | (Symbolic Ring, '[ 1.00000000000000 0.500000000000000] ; [0.500000000000000 0.333333333333333]', True, ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+entries QQ(i + j) over Integer Ring | (Integer Ring, '[0 1] ; [1 2]', True, ['Integer Ring', 'Integer Ring', 'Integer Ring', 'Integer Ring'], True) | tuple
 entries None | ERR TypeError
 entries str | ERR TypeError
 0 rows | (0, 2) | tuple
@@ -169,8 +169,8 @@ entries str | ERR TypeError
 QQ, 0 rows | (0, 2) | tuple
 by keywords, QQ(i + j) | [0 1] ; [1 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
 by keywords, 1.0/(i + j + 1) | 0.333333333333333 | Real Field with 53 bits of precision
-matrix(SR, [[1.0/3, X]]) | [0.333333333333333                 X] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
-matrix(SR, [[CC(1, 2)]]) | [1.00000000000000 + 2.00000000000000*I] | Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+matrix(SR, [[1.0/3, X]]) | ([0.333333333333333                 X], ['Symbolic Ring', 'Symbolic Ring']) | tuple
+matrix(SR, [[CC(1, 2)]]) | ([1.00000000000000 + 2.00000000000000*I], ['Symbolic Ring']) | tuple
 matrix(QQ(2), nrows=2) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
 matrix(2, 2, QQ(2)) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
 matrix(ZZ, 2, 2, QQ(2)) | [2 0] ; [0 2] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
@@ -183,28 +183,60 @@ graph, nrows=3 | ERR ValueError
 True
 True
 True
-matrix([e]) | Full MatrixSpace of 1 by 0 dense matrices over Integer Ring | str
-matrix([e, e]) | Full MatrixSpace of 2 by 0 dense matrices over Integer Ring | str
-matrix(e) | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring | str
-matrix([es]) | Full MatrixSpace of 1 by 0 dense matrices over Integer Ring | str
-matrix(es) | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring | str
-matrix([es, es]) | Full MatrixSpace of 2 by 0 dense matrices over Integer Ring | str
-matrix([GF(5) empty]) | Full MatrixSpace of 1 by 0 dense matrices over Integer Ring | str
+matrix([e]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([e, e]) | ('Full MatrixSpace of 2 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix(e) | ('Full MatrixSpace of 0 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([es]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix(es) | ('Full MatrixSpace of 0 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([es, es]) | ('Full MatrixSpace of 2 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
+matrix([GF(5) empty]) | ('Full MatrixSpace of 1 by 0 dense matrices over Integer Ring', (Integer Ring, [], [], True)) | tuple
 empty beside a row | ERR ValueError
 matrix([vs, K]) | ERR TypeError
 matrix([K, vs]) | ERR TypeError
 matrix([vs1, K]) | ERR TypeError
 matrix([K, vs1]) | ERR TypeError
-matrix([vs, L]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([L, vs]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([vs1, L]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
+matrix([vs, L]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['X', '1', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
+matrix([L, vs]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['sqrt(2)', '1', 'X', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
+matrix([vs1, L]) | ('Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring', (Symbolic Ring, ['1', '2', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True)) | tuple
 matrix([vs, GF5]) | ERR TypeError
 matrix([GF5, vs]) | ERR TypeError
 matrix([vs1, GF5]) | ERR TypeError
-matrix([vs, QQbar]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([QQbar, vs1]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([vs, AA]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([AA, vs1]) | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring | str
-matrix([QQ, K]) | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1 | str
+matrix([QQ, K]) | ('Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial y^2 + 1', (Number Field in a with defining polynomial y^2 + 1, ['1/2', '1', 'a', '1'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True)) | tuple
 matrix([QQ, GF5]) | ERR TypeError
-matrix([ZZ, GF5]) | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5 | str
+matrix([ZZ, GF5]) | ('Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5', (Finite Field of size 5, ['1', '1', '1', '2'], ['Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5', 'Finite Field of size 5'], True)) | tuple
+matrix([[RR 1e-400], RDF vector]) | (Real Field with 53 bits of precision, ['1.00000000000000e-400', '2.00000000000000'], ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+matrix([RDF vector, [RR 1e-400]]) | (Real Double Field, ['2.0', '0.0'], ['Real Double Field', 'Real Double Field'], True) | tuple
+matrix([[RR 1e400], RDF vector]) | (Real Field with 53 bits of precision, ['1.00000000000000e400', '2.00000000000000'], ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision'], True) | tuple
+matrix([RDF vector, [RR 1e400]]) | (Real Double Field, ['2.0', '+infinity'], ['Real Double Field', 'Real Double Field'], True) | tuple
+matrix([[CC], CDF vector]) | (Complex Field with 53 bits of precision, ['1.00000000000000 + 1.00000000000000*I', '2.00000000000000'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([CDF vector, [CC]]) | (Complex Double Field, ['2.0', '1.0 + 1.0*I'], ['Complex Double Field', 'Complex Double Field'], True) | tuple
+matrix([[RR], CC vector]) | (Complex Field with 53 bits of precision, ['1.00000000000000', '1.00000000000000 + 2.00000000000000*I'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([CC vector, [RR]]) | (Complex Field with 53 bits of precision, ['1.00000000000000 + 2.00000000000000*I', '1.00000000000000'], ['Complex Field with 53 bits of precision', 'Complex Field with 53 bits of precision'], True) | tuple
+matrix([[1], QQ vector]) | (Rational Field, ['1', '1/2'], ['Rational Field', 'Rational Field'], True) | tuple
+matrix([QQ vector, [1]]) | (Rational Field, ['1/2', '1'], ['Rational Field', 'Rational Field'], True) | tuple
+matrix([[3], GF(5) vector]) | (Finite Field of size 5, ['3', '3'], ['Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+matrix([GF(5) vector, [3]]) | (Finite Field of size 5, ['3', '3'], ['Finite Field of size 5', 'Finite Field of size 5'], True) | tuple
+matrix([[1/2], K vector]) | (Number Field in a with defining polynomial y^2 + 1, ['1/2', 'a'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+matrix([K vector, [1/2]]) | (Number Field in a with defining polynomial y^2 + 1, ['a', '1/2'], ['Number Field in a with defining polynomial y^2 + 1', 'Number Field in a with defining polynomial y^2 + 1'], True) | tuple
+matrix([[X], L vector]) | (Symbolic Ring, ['X', 'sqrt(2)'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([L vector, [X]]) | (Symbolic Ring, ['sqrt(2)', 'X'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+False
+matrix([[X, b, RR(1)]]) | (Symbolic Ring, ['X', 'sqrt(2)', '1.00000000000000'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, 1 + 3*b]]) | (Symbolic Ring, ['X', '3*sqrt(2) + 1'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, c]]) | (Symbolic Ring, ['X', 'I*sqrt(5)'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([[X, QQbar(I)]]) | (Symbolic Ring, ['X', 'I'], ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix([SR vector, L vector]) | (Symbolic Ring, ['X', '1', 'sqrt(2)', '1'], ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring'], True) | tuple
+True
+vector([X, b]) | ((X, sqrt(2)), ['Symbolic Ring', 'Symbolic Ring'], True) | tuple
+matrix(SR, 1, 1, float) | ([0.1], 'float') | tuple
+matrix(SR, [[float]]) | ([0.1], 'float') | tuple
+matrix(SR, 1, 1, complex) | ([(1+2j)], 'complex') | tuple
+matrix(SR, [[complex]]) | ([(1+2j)], 'complex') | tuple
+matrix([[X, float]]) | ([  X 0.1], 'float') | tuple
+matrix(0, 2, QQ(0)) | Rational Field | str
+matrix(2, 0, QQ(0)) | Rational Field | str
+matrix(2, 2, QQ(0)) | Rational Field | str
+vector(SR, [X, b]) | ((X, sqrt(2)), ['Symbolic Ring', 'Symbolic Ring'], '-') | tuple
+vector(SR, [X, float]) | ((X, 0.1), ['Symbolic Ring', 'Symbolic Ring'], 'float') | tuple
+vector(SR, [X, RR(1.5)]) | ((X, 1.50000000000000), ['Symbolic Ring', 'Symbolic Ring'], '-') | tuple
+True

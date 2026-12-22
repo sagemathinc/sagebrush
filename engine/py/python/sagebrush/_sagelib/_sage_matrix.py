@@ -90,6 +90,9 @@ def _vector_kind(data):
     rank = lambda v: {id(sa.QQ): 1, id(sa.SR): 2}.get(id(v._ring), 0) if isinstance(v, Vector) and not isinstance(v, SeriesVector) and list.__len__(v) else 0
     if isinstance(data, Vector):
         return rank(data)
+    if _is_rational(data):
+        # (a scalar entry in QQ: matrix(0, 2, QQ(0)) is over QQ, with no entries)
+        return 1
     if isinstance(data, (list, tuple)):
         return max([rank(r) for r in data] or [0])
     return 0
@@ -1283,8 +1286,11 @@ class Matrix:
         if base is _sa().SR:
             # (an inexact number is SR's inexact number, as Sage: matrix(SR,
             # [[1.0/3]]) is 0.333333333333333, not the exact binary fraction)
-            inexact = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None
-            self._rows = [[_sa().SR(x) if inexact(x) else _norm(x) for x in r] for r in rows]
+            # (a number in SR as Sage converts it, never kept as it is: a
+            # Python float stays one, SR(0.1r); an inexact number is SR's; an
+            # algebraic number its exact form, or NotImplementedError)
+            number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
+            self._rows = [[_sr_entry(x) if number(x) else _norm(x) for x in r] for r in rows]
         else:
             self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
@@ -4197,10 +4203,17 @@ def vector(*args):
         if _sage_ffmat._is_ff(ring):
             return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
         if ring is sa.SR:
-            v = Vector(sa.SR(x) for x in entries)
+            v = Vector(_sr_entry(x) for x in entries)
             v._ring = ring
             return v
-    v = Vector(_norm(x) for x in entries)
+    if ring is sa.SR:
+        # (a number in SR as Sage converts it, as a matrix over SR does: a
+        # Python float stays one; it was made an exact rational, and a
+        # number field's element was kept unconverted)
+        number = lambda x: type(x) in (float, complex) or _inexact_parent(x) is not None or _algebraic_element(x)
+        v = Vector(_sr_entry(x) if number(x) else _norm(x) for x in entries)
+    else:
+        v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and (v.base_ring() is sa.QQ or v.base_ring() is sa.ZZ and any(_is_rational(x) for x in entries)):
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; so is
@@ -4421,10 +4434,10 @@ class SeriesModule:
 
 
 def _row_rings(data):
-    """The rings of the vectors among a matrix constructor's data (data
-    itself, or its rows), each with entries: they meet with the entries'
-    parents (a row over SR beside one over a number field: the rows' rings
-    meet, not only their entries)."""
+    """The ring of each row of a matrix constructor's data that is a vector
+    with entries, else None, row by row (data a vector: its one ring): they
+    meet with the entries' parents, in order (a row over SR beside one over
+    a number field: the rows' rings meet, not only their entries)."""
     import _sage_ffmat
     def ring(v):
         if isinstance(v, _sage_ffmat.FFVector):
@@ -4432,8 +4445,7 @@ def _row_rings(data):
         if isinstance(v, Vector) and not isinstance(v, SeriesVector) and list.__len__(v):
             return v._ring
         return None
-    rs = [ring(data)] if isinstance(data, (Vector, _sage_ffmat.FFVector)) else [ring(r) for r in data] if isinstance(data, (list, tuple)) else []
-    return [r for r in rs if r is not None]
+    return [ring(data)] if isinstance(data, (Vector, _sage_ffmat.FFVector)) else [ring(r) for r in data] if isinstance(data, (list, tuple)) else []
 
 
 def _inferred_field(rows, extra=()):
@@ -4460,15 +4472,22 @@ def _inferred_field(rows, extra=()):
             return sa.SR if getattr(K, "_emb", None) else None
         return _sage_ffmat._vector_pushout(B, R)
 
+    # (in order, row by row, each row's own ring before its entries: the
+    # first of two rings that coerce into each other is kept, as Sage, RR
+    # before RDF over RR and RDF before RR over RDF)
+    rows = list(rows)
+    aligned = len(extra) == len(rows)
     base = sa.ZZ
-    for R in extra:
-        base = meet(base, R)
-        if base is None:
-            raise TypeError("unable to find a common ring for all elements")
-    for x in chain.from_iterable(rows):
-        parent = _sage_ffmat._scalar_parent(x)
-        if parent is None:
-            raise TypeError("unable to find a common ring for all elements")
+    parents = ([R for R in extra if R is not None] if not aligned else [])
+    for k, row in enumerate(rows):
+        if aligned and extra[k] is not None:
+            parents.append(extra[k])
+        for x in row:
+            parent = _sage_ffmat._scalar_parent(x)
+            if parent is None:
+                raise TypeError("unable to find a common ring for all elements")
+            parents.append(parent)
+    for parent in parents:
         base = meet(base, parent)
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
@@ -4486,19 +4505,38 @@ def _algebraic_element(x):
     return P is not None and f._ring_class(P) in ("nf", "AA", "QQbar")
 
 
+def _sr_entry(x):
+    """x as an entry of a matrix or vector over SR, as Sage converts it: a
+    Python float stays one (SR(0.1r) is 0.1), an element of a quadratic
+    field with its standard embedding is c + d*sqrt(D); an element SR has no
+    exact form for here is NotImplementedError, never kept unconverted."""
+    sa = _sa()
+    if type(x) is float:
+        import _sage_expr
+        return _sage_expr._ObjectExpression(x)
+    import _sage_nf
+    if isinstance(x, _sage_nf.NumberFieldElement):
+        K = x.parent()
+        uf, emb = getattr(K, "_uf", ()), str(getattr(K, "_emb", None) or "")
+        if len(uf) == 3 and uf[1] == 0 and uf[2] == 1 and _F(uf[0]).denominator == 1 and emb and not emb.lstrip().startswith("-"):
+            c = x.list()
+            return sa.SR(c[0]) + sa.SR(c[1]) * sa.SR(-int(uf[0])).sqrt()
+    elif _algebraic_element(x):
+        try:
+            return sa.SR(x)
+        except (TypeError, NotImplementedError):
+            pass
+    else:
+        return sa.SR(x)
+    raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
+
+
 def _inferred_rows(base, rows):
     # A residue with modulus divisible by the characteristic maps through
     # the prime field before embedding in its extension.
     import _sage_ff
     if base is _sa().SR:
-        def sr(x):
-            # (an algebraic number SR does not take: kept as the entry, as
-            # a matrix over SR of such rows always was)
-            try:
-                return base(x)
-            except (TypeError, NotImplementedError):
-                return x
-        return [[sr(x) for x in row] for row in rows]
+        return [[_sr_entry(x) for x in row] for row in rows]
     if isinstance(base, _sage_ff.FiniteField_ext):
         return [[base._prime_field(x) if isinstance(x, _sage_ff.IntegerMod) else x
                  for x in row] for row in rows]
