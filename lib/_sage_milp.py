@@ -1503,10 +1503,13 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs"):
             elif solver == "glpk":
                 rounded = _round_relaxation(x, frac, rows, l, h, glpk_costs)
             if rounded is not None:
-                val = sum(ci * xi for ci, xi in zip(c, rounded))
-                if best[0] is None or val > best[0][0]:
-                    best[0] = (val, rounded)
-                continue
+                value = sum(ci * xi for ci, xi in zip(c, rounded))
+                if best[0] is None or value > best[0][0]:
+                    best[0] = (value, rounded)
+                if value >= val:
+                    continue
+                # Rounding lowered the objective, so this node may still hold
+                # a better integer point: search on.
         if not frac:
             best[0] = (val, x)
             continue

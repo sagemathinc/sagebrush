@@ -115,3 +115,12 @@ def display():
     print((x + 0)*v, x*z, x*v-x*v)
 
 attempt(display)
+
+# Rounding a relaxation can lower the objective: a better point may be left.
+def tight(c, row, upper):
+    p = P(solver='GLPK'); v = p.new_variable(integer=True, nonnegative=True); x, y = v[0], v[1]
+    p.set_max(x, 5); p.set_max(y, upper); p.set_objective(c[0]*x + c[1]*y); p.add_constraint(row[0]*x + row[1]*y <= row[2])
+    print(p.solve(), p.get_values(x), p.get_values(y))
+attempt(lambda: tight((100000, 0.008), (1, 1e-6, 2.000004), 3))
+attempt(lambda: tight((1000000, 0.4), (2, 1e-5, 4.00001), 5))
+attempt(lambda: tight((1000, 0.003), (3, 3e-6, 6.000018), 6))
