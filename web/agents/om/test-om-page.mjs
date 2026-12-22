@@ -26,7 +26,7 @@ const ok = (id, cond, msg, detail) => {
 };
 
 // ---- the stand-in: OpenRouter's API at /api/v1, answered as OpenRouter answers a browser (CORS)
-const seen = [];
+const seen = [], notes = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
@@ -46,7 +46,9 @@ const stub = createServer((req, res) => {
     if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
-    const last = users.at(-1) ?? "";
+    // (the person's words, without the context note the page adds after them (N2); the note itself kept for a check)
+    const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
+    notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (/CREDIT/.test(last)) { res.writeHead(402, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 1024 tokens, but can only afford 3. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit" } })); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
@@ -139,6 +141,7 @@ try {
   await say("hello there", `/hello: hello there/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
+  ok("OM-note", notes.at(-1) === "[Sagebrush: no file open beside this chat.]", "N2: the message ends with the context note (no file open)", notes.at(-1));
   ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
   ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
   ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");

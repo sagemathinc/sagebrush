@@ -74,8 +74,9 @@ export const session = new ChatSession({
   pairing: () => pairing,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
+  opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,

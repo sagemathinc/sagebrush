@@ -4,14 +4,18 @@
 // transcript trimmed to nothing is never given as its whole history, and a long one keeps its newest exchanges; a
 // provider's error never carries a key; a chat's zero retention outlives a change of its model; Stop during the paid
 // version's lookup stops at once; an entry served by the Batch API only isn't listed; a row's cost a step is the one its
-// tooltip says. Fake keys only, and stand-ins on this computer.
+// tooltip says. With the tools (N2): a model taking over a chat is told the files its agents made; a turn that ends
+// without an answer names the call that kept failing; a tool's answer never carries a kept key; the context note, at the
+// end of the current request, is never cut to fit a small context. Fake keys only, and stand-ins on this computer.
 //   bun web/agents/om/test-om-fixes.mjs
 import { createServer } from "node:http";
 // (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 globalThis.__sbRetryMs = 1;
-const { catalogue, endpointBase, keyFor, openModels, ownTranscript, setKey } = await import("./open-model.ts");
+const { catalogue, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
+const { contextNote } = await import("./context-note.ts");
+const { fitMsgs, NEW_MESSAGE } = await import("./pi-harness.ts");
 const { scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
@@ -246,6 +250,58 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   ok(far.every(([k, v]) => k === false && v === ""), "…and refused for any other endpoint, and for OpenRouter", far);
   for (const h of ["http://localhost:8080/v1", "http://[::1]:8080/v1"]) ok(setKey(h, "local", true) && keyFor(h) === "local" && !(localStorage.getItem("sb-open-model-keys-v1") ?? "").includes('"local"'), `a short key for ${h}: kept for this tab only`);
   s.close();
+}
+
+// ---- N2: what a model taking over is told of the files made; the failing call named; keys out of tool answers; the
+//      context note never cut
+{
+  const turn = (tools) => ({ kind: "turn", turn_id: "u", state: "completed", outcome: "completed", parts: [], attention: {}, started: 1, tools });
+  const t = { id: "h", entries: [
+    { kind: "user", id: "a", text: "x", mode: "sent", time: 1 },
+    turn({ c1: { call: "c1", tool: "write", summary: "browser:/a.md", status: "ok", output: "Made browser:/a.md" }, c2: { call: "c2", tool: "edit", summary: "browser:/b.md", status: "error", output: "refused" },
+      c3: { call: "c3", tool: "run_python", summary: "plot", status: "ok", output: "ok\n[saved: browser:/Agents/x 1/p.png, browser:/Agents/x 1/q.csv]" } }),
+    { kind: "user", id: "m", text: "", mode: "note", time: 2, marker: "context-cleared" },
+    turn({ c4: { call: "c4", tool: "write", summary: "browser:/after.md", status: "ok", output: "Made" } }),
+  ] };
+  ok(filesMade(t).join() === "browser:/after.md", "the files made since the last Context cleared, only", filesMade(t));
+  t.entries.splice(2, 1);
+  ok(filesMade(t).join() === "browser:/a.md,browser:/Agents/x 1/p.png,browser:/Agents/x 1/q.csv,browser:/after.md", "…a write that worked and what run_python saved, never a refused edit", filesMade(t));
+  // (a model taking over the chat: its first request says them, before the new message)
+  const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
+  const s = await stand(() => ({ status: 200, sse }));
+  mem.clear();
+  const th = { id: "h2", title: "x", entries: t.entries, artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
+  const om = openModels({ thread: (id) => (id === "h2" ? th : undefined), save() {}, files: { locations: () => [] }, context: () => [] });
+  await om.turn("go on", () => {}, "h2").done;
+  const body = JSON.parse(s.bodies.find((b) => b.includes('"messages"')) ?? "{}");
+  const u = body.messages?.filter((m) => m.role === "user").at(-1);
+  const text = typeof u?.content === "string" ? u.content : (u?.content ?? []).map((c) => c.text ?? "").join("");
+  ok(/\[Files created or changed in this chat so far, by its agents' tools: browser:\/a\.md, browser:\/Agents\/x 1\/p\.png, browser:\/Agents\/x 1\/q\.csv, browser:\/after\.md\]/.test(text) && text.includes(`${NEW_MESSAGE}go on\n\n[Sagebrush: no file open beside this chat.]`), "a model taking over: told the files its chat's agents made, then the new message with its context note", text.slice(-400));
+  s.close();
+}
+{
+  // (the same read failing until the guard stops the run: the turn's last words name it and its error)
+  let n = 0;
+  const call = (i) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${i}`, type: "function", function: { name: "read", arguments: JSON.stringify({ path: "browser:/missing.md" }) } }] }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
+  const s = await stand(() => ({ status: 200, sse: call(++n) }));
+  mem.clear();
+  const L = { id: "browser", label: "This browser", kind: "browser", caps: { history: true }, place: { name: "browser" }, writable: () => true, status: () => "online", onChange: () => () => {}, async versions(ps) { return ps.map((p) => ({ path: p, missing: true })); }, async list() { return []; } };
+  const th = { id: "s", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
+  const om = openModels({ thread: (id) => (id === "s" ? th : undefined), save() {}, files: { locations: () => [L] } });
+  const evs = [];
+  await om.turn("read it", (d) => evs.push(d), "s").done;
+  const said = evs.filter((d) => d.type === "text_delta").map((d) => d.text).join("");
+  ok(/_Stopped: read browser:\/missing\.md failed 3 times: browser:\/missing\.md isn't there/.test(said), "a turn the guard stopped: its last words name the failing call, how often, and its error", said);
+  s.close();
+}
+{
+  setKey("openrouter", FAKE, false);
+  const r = scrubKeys(`a ${FAKE} b sk-ant-${"x".repeat(24)} c`);
+  ok(!r.includes(FAKE) && !/sk-ant-x/.test(r) && /^a \[key\] b \[key\] c$/.test(r), "a tool's answer: kept keys and key-shaped text out of it", r);
+  const budget = localBudget(2048, LOCAL_MAX_TOKENS), sys = { role: "system", content: OM_SYSTEM_LEAN_TOOLS + "\n" + "t".repeat(1300) };
+  const req = `draw a spiral${"!".repeat(900)}\n\n${contextNote([{ address: "browser:/paper.tex", shown: true }, { address: "browser:/x.md" }])}`;
+  const f = fitMsgs([sys, { role: "user", content: `[Earlier:\n${"e".repeat(5000)}]\n\n${NEW_MESSAGE}${req}` }, { role: "assistant", content: "{}" }, { role: "user", content: "Result of ls:\n" + "r".repeat(3000) }], 2, budget, 1);
+  ok(f[1].content.endsWith(NEW_MESSAGE + req) && f[0].content === sys.content, "the current request with its context note, at 2,048 tokens with the lean tools: never cut (nor the system prompt)", f.map((m) => m.content.length));
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

@@ -21,6 +21,9 @@ export interface LocalTurn {
   steer?(text: string): boolean;
 }
 
+/** The files open beside a chat, by address, the one the person was looking at marked. */
+export type OpenFiles = { address: string; shown?: boolean }[];
+
 export interface SessionHost {
   /** the kept threads, or null for a first visit (or a format this can't read) */
   load(): Saved | null;
@@ -29,7 +32,10 @@ export interface SessionHost {
   /** the page's pairing with an agent, if any */
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
-  demo?(prompt: string, emit: (d: Draft) => void, chat?: string): LocalTurn;
+  demo?(prompt: string, emit: (d: Draft) => void, chat?: string, opened?: OpenFiles): LocalTurn;
+  /** the files open beside a chat now, for an agent that is told them: taken as the person sends a message and given to
+   *  its turn (demo), which may start later, once a running one has ended */
+  opened?(chat: string): OpenFiles | undefined;
   /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
   /** the in-browser agent of a chat (by its id), or null: none, or not this page's prototype */
   localAgent?(threadId: string): string | null;
@@ -65,6 +71,7 @@ export class ChatSession {
   /** the paired agent's permission cards (agent-cards.ts): kept as admitted, answered once, Allow with its digest */
   readonly cards: PermissionCards;
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
+  private readonly openedAt = new WeakMap<UserEntry, OpenFiles>(); // the files open as each message was sent
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
   private readonly atEnd = new Map<string, () => void>(); // what stopThen does as a thread's turn ends
   /** the messages that went to the paired agent and no turn has begun for, by thread, in the order it runs them, each with
@@ -215,7 +222,7 @@ export class ChatSession {
     if (mode === "queued" && !busy && !away) mode = "sent";
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
     // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
-    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; }
+    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; const o = this.host.opened?.(thread.id); if (o) this.openedAt.set(entry, o); }
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
     const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
@@ -264,7 +271,7 @@ export class ChatSession {
       const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id);
       if (t && !t.answers) t.answers = entry.id;
       if (t && local && !t.agent) t.agent = local;
-    }, thread.id);
+    }, thread.id, this.openedAt.get(entry));
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
     turn.done.then(() => {
