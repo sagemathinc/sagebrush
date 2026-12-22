@@ -11,6 +11,7 @@ pub mod grh;
 pub mod mem;
 pub mod miller;
 pub mod order;
+pub mod polred;
 pub mod prime;
 pub mod proof;
 pub mod roots;

@@ -68,6 +68,14 @@ fn monic(f: &[BigInt]) -> Result<(), String> {
     Ok(())
 }
 
+/// polredabs of the monic integer polynomial f (constant term first): the
+/// canonical defining polynomial and a root of it over f's power basis
+/// (nf/polred.rs).
+pub fn polredabs(f: &[BigInt]) -> Result<crate::nf::polred::Polred, String> {
+    monic(f)?;
+    crate::nf::polred::polredabs(f)
+}
+
 pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
     monic(f)?;
     let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
