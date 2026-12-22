@@ -20,3 +20,9 @@ chebyshev [0.0, 0.0, 0.0]
 chebyshev nan
 chebyshev 2.0
 jensenshannon [inf, inf, inf]
+canberra 1.3333333333333333
+canberra 0.8333333333333333
+canberra 0.3333333333333333
+canberra 0.0
+canberra [1.3333333333333333]
+canberra [nan]

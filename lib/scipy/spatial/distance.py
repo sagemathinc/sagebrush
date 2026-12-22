@@ -94,10 +94,13 @@ def braycurtis(u, v, w=None):
 
 
 def canberra(u, v, w=None):
-    """Sum of absolute differences relative to the magnitudes of each pair."""
+    """Sum of absolute differences relative to the magnitudes of each pair.
+
+    Undefined terms (0/0, or a missing value) are left out of the sum.
+    """
     u, v = _vector(u), _vector(v, float)
-    den = abs(u) + abs(v)
-    return _weighted(abs(u - v) / (den + (den == 0)), w).sum()
+    with np.errstate(invalid="ignore"):
+        return np.nansum(_weighted(abs(u - v) / (abs(u) + abs(v)), w))
 
 
 def correlation(u, v, w=None, centered=True):

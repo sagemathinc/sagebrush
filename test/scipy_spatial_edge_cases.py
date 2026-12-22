@@ -41,3 +41,12 @@ row("chebyshev", lambda: distance.pdist(np.empty((3, 0)), "chebyshev").tolist())
 row("chebyshev", lambda: float(distance.chebyshev(rows[0], rows[1])))
 row("chebyshev", lambda: float(distance.chebyshev(rows[1], rows[2])))
 row("jensenshannon", lambda: distance.pdist([[nan, -1., 2.], [1., 1., 1.], [-1., nan, 2.]], "jensenshannon").tolist())
+
+# Only the scalar function skips the undefined terms.
+u, v = np.array([1., nan, 0., inf, 3.]), np.array([2., 1., 0., inf, -1.])
+row("canberra", lambda: float(distance.canberra(u, v)))
+row("canberra", lambda: float(distance.canberra(u, v, w=[1, 2, 3, 4, .5])))
+row("canberra", lambda: float(distance.canberra(u[:3], v[:3])))
+row("canberra", lambda: float(distance.canberra([nan, nan], [1, 2])))
+row("canberra", lambda: distance.pdist([u, v], distance.canberra).tolist())
+row("canberra", lambda: distance.pdist([u, v], "canberra").tolist())
