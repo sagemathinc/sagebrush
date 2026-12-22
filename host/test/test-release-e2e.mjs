@@ -6,7 +6,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -134,6 +134,11 @@ if (process.platform === "linux") {
     r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "held"]);
     ok(r.code !== 0 && /Nothing was changed/.test(r.out) && r.out.includes(f.split("/")[0]) && readFileSync(join(d, f), "utf8") === text && readdirSync(d).join() === f.split("/")[0] && !existsSync(unitPath("held", home)), `install into a folder with ${f}, that isn't a host's: refused, nothing in it changed`, r.out);
   }
+  // (a link into another host's folder isn't this one's)
+  const dirL = join(home, "held-link"), toI = join(dirI, "versions", "0.1.1", "sagebrush-host");
+  mkdirSync(join(dirL, "bin"), { recursive: true }); symlinkSync(toI, join(dirL, "bin", "current"));
+  r = await exec(v1, ["install", "--no-start", "--dir", dirL, "--name", "held"]);
+  ok(r.code !== 0 && /Nothing was changed/.test(r.out) && readlinkSync(join(dirL, "bin", "current")) === toI && readdirSync(dirL).join() === "bin", "install into a folder whose bin/current leads into another host's: refused, the link as it was", r.out);
   // (what an install that was killed left isn't in the way of the next)
   const dirQ = join(home, "quit");
   mkdirSync(join(dirQ, "versions", "0.1.1"), { recursive: true }); mkdirSync(join(dirQ, "state"));
@@ -591,7 +596,7 @@ esac
   atExit = () => { sq ??= Bun.listen({ hostname: "127.0.0.1", port: M1, socket: { data() {} } }); };
   kid.kill("SIGTERM");
   ok(await until(async () => (await st())?.waiting?.port === M1, 15000, 100), "(macOS: the host waits for its port)");
-  r = await go(["install", "--port", String(M2)]);
+  r = await go(["install", "--port", String(M2), "--wait", "5"]);
   ok(r.code === 0 && (await st())?.port === M2 && !(await st()).waiting && linkOf(r.out)?.endsWith(`port=${M2}`), "macOS: a host that waits for its port, installed with --port N: it's loaded again and runs on N", { out: r.out, args: kid?.spawnargs });
   atExit = () => {}; sq?.stop(true);
   // (a running host that doesn't answer isn't restarted unasked)

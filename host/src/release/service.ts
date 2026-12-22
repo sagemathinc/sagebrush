@@ -545,7 +545,11 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
         `(After Ctrl-C here the host still restarts by itself when they end${linux ? "" : ", but new options then need this install again"}.)`,
       ].join("\n"));
       b = await waitRestart(dir, s0!.pid, VERSION, seconds, "restart");
-      if (b.is === "later") { process.exitCode = 1; return; }
+      if (b.is === "later") {
+        if (!loadedNow) say("The new options need this same install again after that: until then launchd starts the host with the ones it had.");
+        process.exitCode = 1;
+        return;
+      }
       if (b.is === "cancelled") { putBack(); return fail("Its options are as they were."); }
       // (launchd starts it again with the options it was loaded with: others need it loaded again, also when the host only
       //  waits for its port, which may be what's changing)
@@ -728,7 +732,7 @@ const BACK_MS = 120_000;
  *  asked or never did). */
 async function waitRestart(dir: string, pid: number, to: string, seconds: number, what: "upgrade" | "rollback" | "restart"): Promise<Back> {
   const until = Date.now() + seconds * 1000;
-  let last = "", gone = 0, since = 0;
+  let last = "", gone = 0, since = 0, blocked: HostStatus | null = null;
   while (Date.now() < until && !(gone && Date.now() - gone > BACK_MS)) {
     await sleep(1000);
     const s = await adminCall(dir, "status"), old = s ? null : oldHost(dir);
@@ -736,6 +740,7 @@ async function waitRestart(dir: string, pid: number, to: string, seconds: number
     if (s && s.pid !== pid) {
       if (!s.waiting) return { is: "up", s };
       if (Date.now() - (since ||= Date.now()) > PORT_MS) return { is: "waiting", s };
+      blocked = s;
       continue;
     }
     // (the same host, no longer draining: the upgrade was cancelled, or didn't go ahead)
@@ -747,6 +752,8 @@ async function waitRestart(dir: string, pid: number, to: string, seconds: number
     const line = s ? `waiting for ${s.draining!.waiting} turn(s)` : "restarting…";
     if (line !== last) { say(line); last = line; }
   }
+  // (restarted already, and waiting for its port: nothing more comes of its turns)
+  if (blocked) return { is: "waiting", s: blocked };
   if (gone) return { is: "gone", s: {} };
   say(`Not restarted yet: it still will, once its turns end. To see:${lines(command(dir, "upgrade", "--status"))}`);
   return { is: "later", s: {} };

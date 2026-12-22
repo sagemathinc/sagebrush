@@ -22,7 +22,7 @@
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { CHANNELS, isKey, type Channel } from "./key.ts";
 
@@ -192,9 +192,15 @@ export const layout = (dir: string) => ({
 });
 export const exeOf = (dir: string, v: string) => join(dir, "versions", v, EXE);
 const LINK_RE = new RegExp(`(?:^|/)versions/([^/]+)/${EXE}$`);
-/** The version a link (bin/current, bin/previous) points at, or null. */
+/** The version a link (bin/current, bin/previous) points at, or null: also for a link into another folder's versions. */
 export function linkVersion(link: string): string | null {
-  try { const m = LINK_RE.exec(readlinkSync(link)); return m && VERSION_RE.test(m[1]) ? m[1] : null; } catch { return null; }
+  try {
+    const to = resolve(dirname(link), readlinkSync(link)), m = LINK_RE.exec(to), dir = dirname(dirname(resolve(link)));
+    if (!m || !VERSION_RE.test(m[1])) return null;
+    if (to === exeOf(dir, m[1])) return m[1];
+    // (written with the folder's other name: a symlink to it, say)
+    return realpathSync(dirname(dirname(dirname(to)))) === realpathSync(dir) ? m[1] : null;
+  } catch { return null; }
 }
 export const isInstalled = (dir: string) => linkVersion(layout(dir).current) !== null;
 export const isLink = (f: string) => { try { return lstatSync(f).isSymbolicLink(); } catch { return false; } };
