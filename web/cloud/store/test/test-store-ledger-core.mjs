@@ -84,8 +84,10 @@ try {
     await L.reconcile(there({})); let s = await L.state();
     ok(s.bytes === 0 && s.checking === 0, "an inventory that listed a known object before its delete doesn't bring it back", s);
     const g = await L.deleting("g", 0, true);
-    await L.reconcile(async () => { await L.deleted("g", g); return { etag: "g1", size: 50 }; }); await L.reconcile(there({})); s = await L.state();
+    await L.reconcile(async () => { await L.deleted("g", g); return { etag: "g1", size: 50 }; }); t += 10; await L.reconcile(there({})); s = await L.state();
     ok(s.bytes === 0 && s.checking === 0, "a look answered just before the delete of an object the ledger never knew doesn't count it", s);
+    await L.deleted("w", await L.deleting("w", 0, true)); await L.reconcile(there({})); await L.adopt([{ key: "w", size: 50, etag: "w1" }]); t += 10; await L.reconcile(there({})); s = await L.state();
+    ok(s.bytes === 0 && s.checking === 0, "nor does an inventory that listed it before the delete, with a reconcile in between", s);
     const id = await L.deleting("u", 0, true); await L.adopt([{ key: "u", size: 50, etag: "u1" }]); await L.undelete("u", id);
     await L.reconcile(there({ u: { etag: "u1", size: 50 } })); s = await L.state();
     ok(s.bytes === 50 && s.checking === 0, "an object an inventory met while prune looked at it is counted", s);
@@ -221,7 +223,8 @@ try {
     await L.deleting("X", 0);
     await L.reconcile(async () => null);
     s = await L.state();
-    ok(s.bytes === 0 && s.objects === 0 && s.checking === 0, "a delete whose answer was lost: uncounted by its mark", s);
+    clock += 600_000; await L.reconcile(async () => null);
+    ok(s.bytes === 0 && s.objects === 0 && (await L.state()).checking === 0, "a delete whose answer was lost: uncounted at the first look, its mark gone after the grace", s);
     // a commit whose reservation was already settled still counts, and is checked
     const w3 = await L.reserve({ key: "Z", bytes: 10, epoch: 0, limits: lim });
     await L.abandon(w3.id);
@@ -446,7 +449,7 @@ try {
       // a write that arrives after the delete's answer, its object gone
       {
         const { L, open } = fresh(), w = await open("k", 5), d = await L.deleting("k", 0);
-        await L.deleted("k", d); await L.commit({ id: w.id, etag: "k", size: 5 }); await L.reconcile(async () => null); await L.reconcile(async () => null);
+        await L.deleted("k", d); await L.commit({ id: w.id, etag: "k", size: 5 }); await L.reconcile(async () => null); t += 2000; await L.reconcile(async () => null);
         const u = await L.usage(day), s = await L.state();
         ok(u.A === 2 && u.bytesAdded === 5 && u.bytesRemoved === 5 && s.bytes === 0 && s.checking === 0, "usage: a commit after the delete that took its object: two requests", { u, s });
       }
@@ -459,6 +462,7 @@ try {
       // deletes of keys that never were leave nothing behind
       {
         const { S, L } = fresh(); for (let i = 0; i < 200; i++) await L.deleted("n" + i, await L.deleting("n" + i, 0));
+        t += 2000;
         await L.reconcile(async () => null);
         const left = [...(await S.list("")).keys()].filter((k) => /n\d/.test(k));
         ok(left.length === 0 && (await L.usage(day)).A === 200, "deletes of keys that never were leave no rows", left.slice(0, 5));
@@ -484,10 +488,14 @@ try {
       for (let seed = 1; seed <= FUZZ && bad.length < 3; seed++) {
         let x = seed * 2654435761 >>> 0, t = Date.UTC(2026, 11, 19), etag = 0, sent = 0, lost = 0, looking = null, rec = null;
         const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
-        const L = new LedgerCore(new MemStore(), () => t, 600_000), there = new Map(), ops = [], trace = [], settle = () => new Promise((r) => setImmediate(r));
+        const L = new LedgerCore(new MemStore(), () => t, 600_000), there = new Map(), ops = [], trace = [], old = rnd(2) === 0, settle = () => new Promise((r) => setImmediate(r));
         // (the answer to a look is what was there when it was asked, given some steps later)
         const look = (k) => new Promise((r) => { const v = there.get(k) ?? null; looking = () => { looking = null; r(v); }; });
+        // (half of them start with objects from before the ledger, which inventories count: listed now, adopted some steps later)
+        if (old) for (const k of ["k0", "k1"]) if (rnd(3)) there.set(k, { etag: "old" + k, size: 100 });
+        let listed = null;
         for (let i = 0; i < 24; i++) {
+          if (old && rnd(4) === 0) { trace.push(listed ? "adopt" : "list"); if (listed) await L.adopt(listed); listed = listed ? null : [...there].map(([key, o]) => ({ key, ...o })); }
           const what = rnd(6), k = "k" + rnd(2);
           if (what === 0) { const size = 1 + rnd(3) * 7, r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many }); if (r.ok) { ops.push({ put: r.id, k, size }); trace.push(`put${r.id} ${k} ${size}`); } }
           else if (what === 1) { const id = await L.deleting(k, 0, rnd(2) === 0); if (typeof id === "number") { ops.push({ del: id, k }); trace.push(`del${id} ${k}`); } }
@@ -499,13 +507,15 @@ try {
             else { ops.splice(n, 1); if (rnd(5) === 0) { lost++; trace.push("lose" + (o.put ?? o.del)); } else { trace.push("answer" + (o.put ?? o.del)); if (o.put) await L.commit({ id: o.put, etag: o.etag, size: o.size }, o.k); else await L.deleted(o.k, o.del); } }
           }
           // (time passes the grace only when nothing sent is still on its way, as the deadlines ensure)
-          if (rnd(8) === 0 && ops.every((o) => o.landed)) { lost += ops.length; t += 601_000; trace.push("grace"); }
+          if (rnd(8) === 0 && ops.every((o) => o.landed)) { lost += ops.length; listed = null; t += 601_000; trace.push("grace"); }
         }
         while (rec) { looking?.(); await settle(); }
         lost += ops.length; for (const o of ops) if (!o.landed) { if (o.put) await L.abandon(o.put); else await L.undelete(o.k, o.del); }
+        if (listed) await L.adopt(listed);
+        if (old) await L.adopt([...there].map(([key, o]) => ({ key, ...o })));
         for (let i = 0; i < 3; i++) { t += 601_000; await L.reconcile(async (k) => there.get(k) ?? null); }
         const s = await L.state(), u = (await L.usage("2026-12-19")) ?? { A: 0, bytesAdded: 0, bytesRemoved: 0 }, bytes = [...there.values()].reduce((n, o) => n + o.size, 0);
-        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || u.bytesAdded - u.bytesRemoved !== bytes || u.A > sent || (!lost && u.A !== sent)) bad.push({ seed, bytes, s, u, sent, lost, trace: trace.join(", ") });
+        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || (!old && u.bytesAdded - u.bytesRemoved !== bytes) || u.A > sent || (!lost && u.A !== sent)) bad.push({ seed, bytes, s, u, sent, lost, trace: trace.join(", ") });
       }
       ok(bad.length === 0, `${FUZZ} random interleavings: the ledger ends at what is stored, the day adds up to it, and no request is counted twice`, bad[0]);
     }

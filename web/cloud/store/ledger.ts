@@ -108,8 +108,11 @@ export class LedgerCore {
     await this.s.put(Q + key, (await this.seq(key)) + 1);
   }
 
-  private async check(key: string) {
-    await this.s.put(C + key, this.now());
+  // (each mark is its own, so a look can tell that the key was marked again while it was made. One left by a delete of an
+  //  object the ledger never knew is held for the grace: an inventory may have listed the object before it went)
+  private async check(key: string, hold = false) {
+    const was = await this.s.get<number | string>(C + key), kept = typeof was === "string" && was.startsWith("hold ") ? was.split(" ")[1] : undefined;
+    await this.s.put(C + key, `${hold || kept ? "hold" : "look"} ${hold ? this.now() : kept ?? this.now()} ${Math.random().toString(36).slice(2)}`);
   }
 
   async state(): Promise<LedgerState> {
@@ -256,8 +259,7 @@ export class LedgerCore {
     }
     if (k) await this.unrecord(key, k, role, A);
     else await this.tally(role, { A });
-    // (marked anew, so a look made just before the delete landed isn't used)
-    if (!known) await this.s.put(C + key, `deleted ${id ?? this.now()}`);
+    if (!known) await this.check(key, true);
     if (known && (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0) await this.s.delete(C + key);
     return k ? k.size : null;
   }
@@ -340,16 +342,25 @@ export class LedgerCore {
     for (const [ck, mark] of await this.s.list<number | string>(C)) {
       const key = ck.slice(C.length);
       if ((await this.openOn(key)).length > 0) { remaining++; continue; }
+      // (a held mark stays for its time; what is recorded meanwhile is settled all the same)
+      const held = typeof mark === "string" && mark.startsWith("hold ") && this.now() - Number(mark.split(" ")[1]) < this.graceMs;
+      if (held && !(await this.s.get(K + key))) { remaining++; continue; }
       const before = await this.seq(key);
       const l = await look(key);
       if (l === "error" || (await this.seq(key)) !== before || (await this.openOn(key)).length > 0 || (await this.s.get(C + key)) !== mark) { remaining++; continue; }
-      // (still there, with a delete marked before or during the look: it may land yet, so looked at again once the mark is gone)
-      if (l && (await this.marks(key)).size > 0) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + key);
+      // (a delete marked before or during the look: there, it may land yet; gone, it's uncounted, but an inventory may
+      //  have listed it before. Looked at again once the delete's mark is gone)
+      if ((await this.marks(key)).size > 0) {
+        if (!l && rec) await this.unrecord(key, rec, undefined, 0);
+        remaining++;
+        continue;
+      }
       // (a key never counted here, and there: an inventory met it, so it was stored before, not written now)
       // (every write and delete here was counted as a request when it was answered or lapsed: a look corrects bytes only)
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h, before === 0 ? null : "correct");
       else if (!l && rec) await this.unrecord(key, rec, undefined, 0);
+      if (held) { remaining++; continue; }
       await this.s.delete(C + key);
       checked++;
     }
