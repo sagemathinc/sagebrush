@@ -1,0 +1,11 @@
+D1 v*z | ((z, 2*z), Cyclotomic Field of order 5 and degree 4)
+D2 z*v | (z, 2*z)
+D3 v/z | (-z^3 - z^2 - z - 1, -2*z^3 - 2*z^2 - 2*z - 2)
+D4 vZZ*z | (z, 2*z)
+D5 v*0 | (0, 0)
+D6 matrix | [  z 2*z]
+D7 set | (1, 1)
+D8 hashes | (True, True)
+D9 conv 12->9 | zeta9^3
+D10 conv 18->12 | zeta12^2
+D11 conv rational | 3

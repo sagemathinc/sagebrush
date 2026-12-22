@@ -212,23 +212,27 @@ class Vector(list):
             return None
         return _sa().vector(F, list(self))
 
-    def _nf_lift(self, other, op):
-        """self over other's number field when other is a number field element and self is over ZZ or QQ,
-        as Sage's vector(QQ, [1])/a over QuadraticField(2) (it was over SR, audit B1356); a cyclotomic
-        field's element is Sage's TypeError."""
-        import _sage_nf
-        if not isinstance(other, _sage_nf.NumberFieldElement) or self.base_ring() not in (_sa().ZZ, _sa().QQ):
+    def _nf_lift(self, other):
+        """self over other's field when other is a number field element and self is over ZZ or QQ, as Sage's
+        vector(QQ, [1])/a over QuadraticField(2) (it was over SR, audit B1356).  A cyclotomic field's too,
+        whatever its generator's name: Sage has it for the default name only, and for CyclotomicField(5, 'z')
+        a TypeError (sage-tests/test_nf_vector_b1356.deviations.md)."""
+        nf = _sys.modules.get("_sage_nf")  # (not loaded: other is no such element)
+        if nf is None:
             return None
-        K = other.parent()
-        if getattr(K, "_cyclotomic_order", None) is not None:
-            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, self.parent(), K))
-        return _sa().vector(K, list(self))
+        if not isinstance(other, nf.NumberFieldElement):
+            rel = _sys.modules.get("_sage_nf_relative")
+            if rel is None or not isinstance(other, rel._RelativeElement):
+                return None
+        if self.base_ring() not in (_sa().ZZ, _sa().QQ):
+            return None
+        return _sa().vector(other.parent(), list(self))
 
     def __mul__(self, other):
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
-        L = self._nf_lift(other, "*")
+        L = self._nf_lift(other)
         if L is not None:
             return L * other
         if _is_ffvector(other):
@@ -259,7 +263,7 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
-        L = self._nf_lift(other, "*")
+        L = self._nf_lift(other)
         if L is not None:
             return L * other
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
@@ -272,7 +276,7 @@ class Vector(list):
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
             return L * (_inexact_parent(other)(1) / other)
-        L = self._nf_lift(other, "/")
+        L = self._nf_lift(other)
         if L is not None:
             return L * ~other
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
@@ -1996,8 +2000,9 @@ class Matrix:
         import _sage_ffmat
         if isinstance(other, _sage_ffmat.FFVector):
             # (a matrix over ZZ times a vector over GF(q): in GF(q), as Sage
-            # coerces; over QQ or another ring, Sage's TypeError)
-            if self._base is _sa().ZZ and self.ncols() == len(other):
+            # coerces; over QQ, times one over a field of characteristic 0;
+            # another ring, Sage's TypeError)
+            if (self._base is _sa().ZZ or self._base is _sa().QQ and other._base.characteristic() == 0) and self.ncols() == len(other):
                 # (by shape: a matrix with no rows keeps its columns)
                 return _sage_ffmat.matrix(other._base, self.nrows(), self.ncols(), [x for r in self._rows for x in r]) * other
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))

@@ -52,5 +52,34 @@ vecZZ/a | (1/2*a, 3/2*a)
 vecK/2 | (1/2*a, 1/2)
 vecQQ/(1/2) | Rational Field
 vecZZ/2 | Rational Field
-vecQQ/zeta | ERR TypeError
+vecQQ/zeta | (-zeta5^3 - zeta5^2 - zeta5 - 1)
 vecQQ/a parent | Vector space of dimension 1 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+transitive | (True, True, True, True, 0)
+unequal | (False, False, False, True)
+rational | (True, True, True)
+conv 9->3 | zeta3
+conv 9->3 no | ERR ValueError
+conv 12->4 | zeta4 + 1/2
+conv 12->4 no | ERR ValueError
+conv 12->1 | -1
+conv 4->3 no | ERR TypeError
+conv 12->9 no | ERR TypeError
+in | (True, False, True, False)
+mixed div | -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1
+mixed div 0 | ERR ZeroDivisionError
+mixed parents | [Cyclotomic Field of order 3 and degree 2, Cyclotomic Field of order 6 and degree 2, Cyclotomic Field of order 12 and degree 4, Cyclotomic Field of order 36 and degree 12]
+hash 257 | True
+eq 257 514 | True
+name zeta | (zeta, False, True)
+latex | [z^{2}, \zeta_{5}^{2}, \zeta_{5}^{2}]
+latex field | [\Bold{Q}(\zeta_{5}), \Bold{Q}(\zeta_{5})]
+vec12*z3 | ((zeta12^2 - 1, 2*zeta12^2 - 2), (zeta12^2 - 1, 2*zeta12^2 - 2), (-zeta12^2, -2*zeta12^2))
+vec3*z12 | ((zeta12, 2*zeta12), (zeta12, 2*zeta12), (-zeta12^3 + zeta12, -2*zeta12^3 + 2*zeta12))
+vec3*z4 | ERR TypeError
+vec3+vec12 | (zeta12 + 1, zeta12^2)
+vec3==vec12 | (True, False)
+mat3*z12 | [           zeta12 zeta12^3 - zeta12]
+mat3*mat12 | [zeta12^2 + zeta12 - 1]
+mat3+z12 | [zeta12^2 + zeta12 - 1]
+mat3*vec12 | (zeta12^2 + zeta12 - 1)
+poly | (X + zeta12^2 - 1, (zeta12^2 - 1)*X)

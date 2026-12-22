@@ -245,7 +245,17 @@ def _common_field(a, b):
         # precision, the left one of RDF and RR or CDF and CC, complex when
         # either is; matrix(RDF)*matrix(CDF) is over CDF)
         return _num_pushout(a, b)
-    return None
+    return _cyclo_meet(a, b)
+
+
+def _cyclo_meet(a, b):
+    """The one of two cyclotomic fields that the other maps into, a when each does (Q(zeta_3) and
+    Q(zeta_6)), as Sage; None otherwise, and for other rings."""
+    import sys
+    nf = sys.modules.get("_sage_nf")
+    if nf is None:
+        return None
+    return a if nf._cyclo_maps(b, a) else b if nf._cyclo_maps(a, b) else None
 
 
 def _never_meets(P, B):
@@ -540,7 +550,7 @@ def _admit(B, o):
         except Exception:
             return None
         import _sage_qqbar as qb
-        if P is B or P == B or (B is qb.QQbar and P is qb.AA):
+        if P is B or P == B or (B is qb.QQbar and P is qb.AA) or _cyclo_meet(B, P) is B:
             return B(o)
     return None
 
@@ -569,6 +579,10 @@ def _pushout(B, o):
         # double one when both are doubles (RDF with CDF or a Python complex
         # is CDF, as Sage), else ComplexField of the lower precision (RR or
         # RDF with CC is CC)
+        if _nf_base(B):
+            # (a scalar of a larger cyclotomic field: that field)
+            P = _scalar_parent(o)
+            return None if P is None or P is B else _cyclo_meet(B, P)
         k, c = _num_kind(B), _complex_kind(o)
         if k is None or k[0] or c is None:
             return None
@@ -776,6 +790,9 @@ def _vector_pushout(R, S):
     if "nf" in (a, b):
         if a == "QQ" or b == "QQ":
             return S if a == "QQ" else R
+        F = _cyclo_meet(R, S)
+        if F is not None:
+            return F
         # (a number field without an embedding meets nothing else: Sage's
         # TypeError; with one, it meets AA, QQbar, the numerical fields and
         # other number fields by its embedding: not modelled)
@@ -1270,7 +1287,18 @@ class FFVector:
         return "(" + ", ".join(repr(x) for x in self._e) + ")"
 
     def _latex_(self):
-        return "\\left(" + ", ".join(repr(x) for x in self._e) + "\\right)"
+        from _sage_expr import _latex_vector
+        return _latex_vector(self._e)
+
+    def dict(self):
+        """The nonzero entries, by position.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); (vector(QQ, [1, 0, 3])*a).dict()
+            {0: a, 2: 3*a}
+        """
+        return {i: x for i, x in enumerate(self._e) if x}
 
     def __len__(self):
         return len(self._e)
@@ -1428,11 +1456,11 @@ class FFVector:
 
     def _finite_meet(self, o):
         """(the ring, this vector over it, o in it) when this vector is over
-        GF(q) or Z/n and o is a scalar over another such ring that Sage's
+        GF(q) or Z/n (or a cyclotomic field) and o is a scalar over another such ring that Sage's
         coercion meets with it (_pushout: Z/m and Z/n in Z/gcd(m, n), GF(p^k)
         with Z/n when p divides n), else None."""
         B = self._base
-        if not _mod_ring(B) or _vec_base(o) is not None:
+        if not (_mod_ring(B) or _nf_base(B)) or _vec_base(o) is not None:
             return None
         K = _pushout(B, o)
         if K is None:
@@ -1450,9 +1478,10 @@ class FFVector:
             return o._vecmat(self)
         import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
-            # (times a matrix over ZZ: in GF(q), as Sage coerces; another
-            # ring: Sage's TypeError)
-            if o._base is _sa().ZZ and o.nrows() == len(self._e):
+            # (times a matrix over ZZ: in GF(q), as Sage coerces; over QQ,
+            # when this field has characteristic 0; another ring: Sage's
+            # TypeError)
+            if (o._base is _sa().ZZ or o._base is _sa().QQ and self._base.characteristic() == 0) and o.nrows() == len(self._e):
                 # (by shape: a matrix with no rows keeps its columns)
                 return matrix(self._base, o.nrows(), o.ncols(), [x for r in o._rows for x in r])._vecmat(self)
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), o.parent()))
