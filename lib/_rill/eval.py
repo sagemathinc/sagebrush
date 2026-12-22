@@ -1376,13 +1376,16 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
+            # and the expanded call keeps the call as written, which an error raised while its arguments run names:
+            # f <- function(...) mean(...); f(stop("x")) is "Error in mean(...) : x", never the expanded promises,
+            # R 4.5.3)
             if isinstance(e, _AliasCall):
                 e = _AliasCall(name, args, e.alias, e.shown)
             elif name == "warning":
                 e = _AliasCall(name, args, name, written)
             else:
-                e = Lang(e.fn, args)
+                e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else written)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1783,7 +1786,10 @@ def _alias_frames(e, err):
 
 
 def _method_call(e, method):
-    return Lang(sym(method), e.args)
+    """the method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
+    f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...))"""
+    shown = e.shown if isinstance(e, ShownCall) and e.shown is not None else e
+    return Lang(sym(method), shown.args)
 
 
 def _as_method(e, err):

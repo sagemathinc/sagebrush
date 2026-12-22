@@ -144,7 +144,10 @@ def check_required(call, sig, plan):
             if frames is not None:
                 err.frames = frames[0]
                 if frames[1] is not None:
-                    err.call = Lang(sym(frames[1]), call.args)
+                    # (the method's header takes the call's arguments as written: a closure's forwarded `...`
+                    # stays `...`, R 4.5.3: f <- function(...) median(...); f() is "Error in median.default(...)")
+                    from .values import written_args
+                    err.call = Lang(sym(frames[1]), written_args(call))
             raise err
 
 
