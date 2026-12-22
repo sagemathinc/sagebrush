@@ -488,7 +488,8 @@ def arith(sess, call, args):
         from .dates import arithmetic
         return arithmetic(sess, call, args)
     if any(has_class(v, "difftime") for _, v in args):
-        raise NotSupported("arithmetic on difftime values")
+        from .dates import duration_arithmetic
+        return duration_arithmetic(sess, call, args)
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_dim_table(v) for _, v in args):
@@ -676,6 +677,9 @@ def logic(sess, call, args):
         if args[0][1] is NULL:
             raise RError("invalid argument type", call)
         x = _vec(args[0][1])
+        if x.attrs and has_class(x, "difftime"):
+            from .dates import logic_error
+            raise logic_error(call, x)
         _check_attrs(x)
         if x.type not in ("logical", "integer", "double", "complex"):
             if not x.data:
@@ -686,6 +690,9 @@ def logic(sess, call, args):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
                            _result_attrs(len(x.data), x))
     x, y = _vec(args[0][1]), _vec(args[1][1])
+    if x.attrs and has_class(x, "difftime") or y.attrs and has_class(y, "difftime"):
+        from .dates import logic_error
+        raise logic_error(call, x, y)
     _check_attrs(x, y)
     for v in (x, y):
         if v.type not in ("logical", "integer", "double", "complex"):
@@ -831,6 +838,9 @@ def combine(sess, call, args):
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
         if v.attrs and set(v.attrs) != {"names"}:
+            if any(has_class(d, "difftime") for _, d in args):
+                from .dates import combine_durations
+                return combine_durations(sess, call, args)
             raise NotSupported("c() of values with attributes other than names")
         named = named or name is not None or bool(v.attrs)
         vals.append((name, v))
@@ -1105,6 +1115,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
             raise NotSupported("printing dates or time differences longer than max.print")
         from . import dates
+        if has_class(v, "summaryDefault") and "units" in v.attrs:
+            dates.print_summary(sess, v, digits)
+            return
         dates.print_value(v, sess.write_out, opts, quote)
         return
     if factors.is_factor(v):
@@ -1354,6 +1367,9 @@ def _printable_list_leaf(v):
         return False
     if not v.attrs or set(v.attrs) == {"names"}:
         return True
+    if "class" in v.attrs and "dim" not in v.attrs:
+        from .dates import is_time
+        return is_time(v)
     from .mat import dims
     return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
@@ -1399,6 +1415,8 @@ def _write_list(sess, v, opts, limit):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
+            print_value(sess, e, opts.digits)
         elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
             # (each element cut at max.print on its own, R 4.5.3)
             _print_prefix(sess, e, opts, limit)
@@ -1862,6 +1880,8 @@ months_ = _lazy("dates", "months")
 julian_ = _lazy("dates", "julian")
 difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
+units_assign_ = _lazy("dates", "units<-")
+as_difftime_ = _lazy("dates", "as.difftime")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
@@ -2055,6 +2075,8 @@ FORMALS = {
     "julian": Closure("x", "origin", DOTS, required=("x",)),
     "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
     "units": Closure("x", required=("x",)),
+    "units<-": Closure("x", "value", required=("x", "value")),
+    "as.difftime": Closure("tim", "format", "units", "tz", required=("tim",)),
     "Sys.Date": Closure(),
     "Sys.getenv": Closure("x", "unset", "names"),
     "Sys.setenv": Closure(DOTS),
@@ -2597,6 +2619,8 @@ BUILTINS["months"] = months_
 BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
+BUILTINS["units<-"] = units_assign_
+BUILTINS["as.difftime"] = as_difftime_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv

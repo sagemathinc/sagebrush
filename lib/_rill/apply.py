@@ -20,6 +20,10 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
 def _data(value, caller):
     if value is NULL:
         return RList([])
+    if caller in ("lapply", "sapply", "vapply") and isinstance(value, RVector) and value.attrs and "class" in value.attrs:
+        from .dates import elements, is_time
+        if is_time(value):
+            return elements(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value

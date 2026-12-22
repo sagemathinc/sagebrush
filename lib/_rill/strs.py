@@ -194,6 +194,16 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
         raise NotSupported("str() of a %s vector" % v.type)
     n = len(v.data)
     names = v.attrs.get("names") if v.attrs else None
+    if v.attrs and set(v.attrs) == {"class", "units"} and list(v.attrs["class"].data) == ["difftime"]:
+        # (its first 4 numbers as as.character() writes them, then its unit, R 4.5.3)
+        from .base import coerce
+        if v.type != "double" or not n:
+            raise NotSupported("str() of an empty time difference")
+        text = " ".join("NA" if s is None else s for s in coerce(RVector("double", v.data[:4]), "character"))
+        size = "" if n == 1 else " " if in_df else " [1:%d]" % n
+        unit, _ = _vector_line(RVector("character", v.attrs["units"].data), False, depth, scipen, attribute=True)
+        return "'difftime' num%s %s%s" % (size, text, " ..." if n > 4 else ""), \
+            [_names_lead(depth) + '(*, "units")= ' + unit]
     if v.attrs and set(v.attrs) != {"names"}:
         raise NotSupported("str() of a vector with attributes other than names")
     nested = depth > 0 or attribute or in_df

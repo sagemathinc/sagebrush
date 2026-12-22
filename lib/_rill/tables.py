@@ -14,7 +14,7 @@ import math
 
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 USE_NA = ("no", "ifany", "always")
 # (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
@@ -167,6 +167,9 @@ def table(sess, call, args):
         names = list(dnn.data)
     else:
         raise NotSupported("table(dnn =) other than one name per factor")
+    if any(has_class(v, "difftime") for _, v, _ in items):
+        from .dates import numbers
+        items = [(tag, numbers(v) if has_class(v, "difftime") else v, expr) for tag, v, expr in items]
     for _, v, _ in items:
         if not isinstance(v, RVector):
             raise NotSupported("table() of this kind of value")

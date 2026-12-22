@@ -172,6 +172,10 @@ def _same_class(a, b):
     ca, cb = a.get("class"), b.get("class")
     if ca is None or cb is None or list(ca.data) != list(cb.data):
         return False
+    ua, ub = a.get("units"), b.get("units")
+    if ua is not None and ub is not None and list(ua.data) != list(ub.data):
+        # (time differences in different units)
+        return False
     la, lb = a.get("levels"), b.get("levels")
     return (la is None) == (lb is None) and (la is None or list(la.data) == list(lb.data))
 

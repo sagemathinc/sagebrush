@@ -900,6 +900,9 @@ def _as_list_value(x, args):
     if isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"}):
         with mem.reserve(len(x.data), "list"):
             return RList([RVector(x.type, [e]) for e in x.data], dict(x.attrs) if x.attrs else None)
+    from .dates import elements, is_time
+    if is_time(x):
+        return elements(x)
     raise NotSupported("as.list() of this kind of value")
 
 

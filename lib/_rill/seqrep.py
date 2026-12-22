@@ -132,8 +132,11 @@ def seq(sess, call, args):
     if has_class(from_ if from_ is not None else to, "Date"):
         from . import dates
         return dates.seq(sess, call, args)
-    if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
+    if has_class(to, "Date") or has_class(by, "difftime"):
         raise NotSupported("seq() with these classed endpoints")
+    if has_class(from_, "difftime") or has_class(to, "difftime"):
+        from .dates import sequence
+        return sequence(sess, call, args)
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
         if name not in ("from", "to", "by", "length.out", "along.with"):

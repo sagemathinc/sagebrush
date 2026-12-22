@@ -11,7 +11,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .factors import is_factor
-from .frames import _column_ok, nrow_of
+from .frames import _column_ok, _is_time_column, nrow_of
 from .values import NULL, Lang, RList, RVector, sym
 
 # (the call print() formats a list column under)
@@ -44,7 +44,7 @@ def dollar_column(x, name, value):
     are dropped; a factor stays a factor."""
     old = x.attrs["names"].data
     at = old.index(name) if name in old else None
-    if value is not NULL and _column_ok(value):
+    if value is not NULL and (_column_ok(value) or _is_time_column(value)):
         n, k = nrow_of(x), len(value.data)
         # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
         if k != n and (k == 0 or n == 0 or n % k):
@@ -71,7 +71,7 @@ def _set_column(x, at, name, value, what):
                 return x
             kept = list(old[:at]) + list(old[at + 1:])
             return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
-    if not _column_ok(value):
+    if not _column_ok(value) and not _is_time_column(value):
         raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
     if k != n and (k == 0 or n == 0 or n % k):

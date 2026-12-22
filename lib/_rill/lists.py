@@ -129,7 +129,10 @@ def double_bracket(sess, call, args):
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
         cls = x.attrs.get("class")
-        if not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
+        if cls is not None and cls.data[-1] == "difftime" and "dim" not in x.attrs:
+            from .dates import _unclassed
+            x = _unclassed(x)
+        elif not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
             raise NotSupported("[[ on a vector with attributes other than names")
     n = len(x.data)
     e = i.data[0]
