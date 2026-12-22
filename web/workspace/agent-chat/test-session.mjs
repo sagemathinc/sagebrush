@@ -900,6 +900,38 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(!sp.canRetry(tp) && sp.retry(tp, tp.entries[0]) === false && p.h.demos.length === 0, "retry: never the paired agent's chat");
 }
 
+// a turn run in the page says which message it answers: messages queued while another ran come before their turns
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("first", "sent"); h.demos[0].emit({ type: "turn_started" });
+  s.submit("second", "queued"); s.submit("third", "queued");
+  h.demos[0].finish(); await tick();
+  h.demos[1].emit({ type: "turn_started" }); h.demos[1].finish(); await tick();
+  h.demos[2].emit({ type: "turn_started" }); h.demos[2].finish(); await tick();
+  const said = t.entries.filter((e) => e.kind === "turn").map((e) => t.entries.find((x) => x.id === e.answers)?.text);
+  check(said.join() === "first,second,third", "each turn names the message it answers", said);
+  s.retry(t, t.entries.find((e) => e.text === "second")); h.demos[3].emit({ type: "turn_started" });
+  check(t.entries.at(-1).answers === t.entries.find((e) => e.text === "second").id, "…a retried one too");
+}
+
+// stopThen (Stop and clear): done as the running turn ends, before a queued message starts; at once with nothing running;
+// not at all, then or later, if the turn doesn't end in time
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current(), order = [];
+  s.submit("first", "sent"); s.submit("waiting", "queued");
+  const p = s.stopThen(t, () => order.push(`then, ${h.demos.length} started, ${s.isRunning(t) ? "running" : "idle"}`));
+  check(h.demos[0].interrupted === 1 && !order.length, "stopThen stops the turn, and waits for its end");
+  h.demos[0].finish();
+  check((await p) === true && order.join() === "then, 1 started, idle" && h.demos[1]?.prompt === "waiting", "…done before the queued message starts, which then does", { order, demos: h.demos.map((d) => d.prompt) });
+  let late = 0;
+  check((await s.stopThen(t, () => late++, 20)) === false && late === 0, "a turn that doesn't end in time: false, nothing done");
+  h.demos[1].finish(); await tick();
+  check(late === 0 && !s.isRunning(t), "…nor when it ends later");
+  check((await s.stopThen(t, () => late++)) === true && late === 1, "nothing running: done at once");
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

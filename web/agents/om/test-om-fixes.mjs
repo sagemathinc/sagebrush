@@ -175,6 +175,25 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   s.close();
 }
 
+// ---- the paid version offered: a permission (Allow and Deny, as its words say), never the repeat pause's Continue and Stop
+{
+  const s = await stand((_n, req) => (req.url.endsWith("/models")
+    ? { status: 200, body: { data: [{ id: "a/b", name: "A: B", pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"] }] } }
+    : { status: 429, headers: { "retry-after": "60" }, body: { error: { code: 429, message: "rate limited" } } }));
+  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  const t = { id: "p", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b:free", name: "B", web: false } };
+  const om = openModels({ thread: (id) => (id === "p" ? t : undefined), save() {} });
+  const evs = [];
+  const lt = om.turn("hi", (d) => evs.push(d), "p");
+  const card = (state) => evs.find((d) => d.type === "attention" && d.state === state);
+  for (let i = 0; i < 500 && !card("open"); i++) await new Promise((r) => setTimeout(r, 10));
+  lt.answer(card("open")?.id, false);
+  await lt.done;
+  const own = [card("open"), card("denied")].map((c) => c && [c.buttons, c.allow, c.deny, c.allowed, c.denied].filter(Boolean).join());
+  ok(/Allow: use it/.test(card("open")?.summary ?? "") && own[0] === "" && own[1] === "", "the paid version's card: Allow and Deny, as it says, not Continue and Stop", { own, card: card("open") });
+  s.close();
+}
+
 // ---- OpenRouter's list: an entry served only by the Batch API (its endpoints have no chat) isn't listed
 {
   const CHAT = ["/api/v1/chat/completions"];

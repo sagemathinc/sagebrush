@@ -11,8 +11,12 @@ import { uiNext } from "./ui-flag";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
-export function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string) {
-  t.entries.push({ kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+export function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  // (above the messages still `waiting` in the queue, which are answered after it; never above a turn)
+  const ids = new Set(waiting.map((e) => e.id));
+  let at = t.entries.length;
+  for (let i = at - 1; i >= 0; i--) { const e = t.entries[i]; if (e.kind === "turn" || !(ids.has(e.id) || e.mode === "note")) break; if (ids.has(e.id)) at = i; }
+  t.entries.splice(at, 0, { kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
   save();
   if (t.id === current().id) renderAll();
 }

@@ -11,7 +11,7 @@
 // The behaviour, its threshold (CoCalc: any paste of two lines or more) and the Markdown-or-code hints are adapted from
 // CoCalc's frontend (editors/slate/format/auto-format.ts, slate/elements/code-block/editable.tsx's markdownCandidate and
 // shouldPreferRichText, misc/detect-language.ts), by permission of the copyright owner; written afresh here.
-import type { BlockEditor } from "../../board/blocks";
+import { kindOf, splitBlocks, type BlockEditor } from "../../board/blocks";
 
 /** A pasted text's language, as fenced: `fence` is the fence's info string ("" for none). */
 export interface PasteLang { id: string; fence: string; label: string }
@@ -26,6 +26,10 @@ export function isBlockPaste(text: string): boolean {
   const t = text.trim();
   return /\n/.test(t) || t.length >= PASTE_MIN_CHARS;
 }
+
+/** Whether a paste after `before` (the field's text up to the caret) goes into a fenced code block or display math still
+ *  open there: it's code already. */
+export const inOpenBlock = (before: string) => { const last = splitBlocks(before + "\nx").at(-1); return !!last && ["code", "math"].includes(kindOf(last.src)); };
 
 // ---- the guess
 
@@ -369,9 +373,8 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
     const ta = editor.field;
     if (!ta || e.target !== ta || !isBlockPaste(text)) return;
-    // (into a fenced code block or display math: it's code already)
-    if (/^ {0,3}(`{3,}|~{3,}|\$\$|\\\[)/.test(ta.value)) return;
     const start = ta.selectionStart;
+    if (inOpenBlock(ta.value.slice(0, start))) return;
     // (the editor pastes it, as ever; the bar after that)
     setTimeout(() => { if (editor.field === ta && ta.value.slice(start, start + text.length) === text && document.activeElement === ta) show(ta, start, text); });
   }, true);

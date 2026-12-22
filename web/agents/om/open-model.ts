@@ -323,8 +323,8 @@ export function openModels(d: OMDeps) {
       const streamed = new Set<string>();
       const stream = (turn: number, delta: string) => { const id = `p${runs}-${turn}`; if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); } emit({ type: "text_delta", message: id, revision: 1, text: delta }); };
       // (a question in the turn, Continue or Stop: an attention card the person answers; Stop (or the Stop button) ends it)
-      // (its buttons' words, and what the card says once answered: a question, not a permission)
-      const ask = (id: string, title: string, summary: string, words = { buttons: "two" as const, allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" }) => new Promise<boolean>((resolve) => {
+      // (`words`: its buttons', and what the card says once answered; Allow and Deny without them)
+      const ask = (id: string, title: string, summary: string, words: { buttons?: "two"; allow?: string; deny?: string; allowed?: string; denied?: string } = {}) => new Promise<boolean>((resolve) => {
         if (ac.signal.aborted) return resolve(false);
         emit({ type: "attention", id, kind: "question", state: "open", title, summary, ...words });
         const onAbort = () => answerIt(false);
@@ -334,7 +334,7 @@ export function openModels(d: OMDeps) {
       });
       // (no step cap: the same call REPEAT_PAUSE times in a row pauses the turn (William, Dec 20): Continue or Stop)
       const askRepeat = async (tool: string, times: number) => {
-        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`);
+        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };

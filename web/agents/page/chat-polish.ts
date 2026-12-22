@@ -9,9 +9,9 @@ import { mountCopyCode } from "../copy-code";
 import type { OMThread } from "../om/label";
 import { toast } from "./dom";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
-import { lastOpen } from "./pane";
+import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
-import { agentName, current, interrupt, isRunning, save, session, state } from "./session";
+import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { LINUX_PROTO, editor, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -23,18 +23,28 @@ export function mountChatPolish() {
 
 // ---- Retry (a failed or interrupted turn): the person's message it answered, sent again as a new turn below
 
-/** The person's message a turn answered: the last of theirs before it. */
+const asks = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.marker && e.mode !== "note";
+/** The person's message a turn answered, as the turn says. One kept from before turns said it: the only message between
+ *  it and the turn before it; with more than one there (some were queued), not known: null. */
 function messageOf(t: Thread, turn: Turn): UserEntry | null {
-  const i = t.entries.indexOf(turn);
-  for (let k = i - 1; k >= 0; k--) { const e = t.entries[k]; if (e.kind === "user" && !e.marker && e.mode !== "note") return e; }
-  return null;
+  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && e.id === turn.answers) ?? null;
+  let one: UserEntry | null = null;
+  for (let k = t.entries.indexOf(turn) - 1; k >= 0; k--) {
+    const e = t.entries[k];
+    if (e.kind === "turn") { if (e.retried) continue; break; }
+    if (!asks(e) || e.mode === "steer") continue;
+    if (one) return null;
+    one = e;
+  }
+  return one;
 }
-/** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's has moved on),
- *  where the chat's agent runs in this page; with "another model" where that agent is an open model. */
+/** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
+ *  turn, has moved on), where the chat's agent runs in this page; with "another model" where that agent is an open
+ *  model. */
 export function retryableOf(t: Thread, turn: Turn): { other: boolean } | null {
   if (!uiNext() || !session.canRetry(t) || !messageOf(t, turn)) return null;
   const i = t.entries.indexOf(turn);
-  if (t.entries.slice(i + 1).some((e) => e.kind === "user" && !e.marker && e.mode !== "note")) return null;
+  if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;
   return { other: hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. */
@@ -66,15 +76,16 @@ export async function clearContext(t: Thread) {
   }
   const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
   if (!got) return;
-  if (got.stop && isRunning(t)) {
-    interrupt(t);
-    for (let i = 0; i < 100 && isRunning(t); i++) await new Promise((r) => setTimeout(r, 100));
-    if (isRunning(t)) { toast("It didn't stop: try again in a moment.", 5000); return; }
-  }
-  // (an open model's context is cut at the line itself (om/open-model.ts historyOf); an agent in browser forgets its
-  //  session)
-  if (!pageAgent?.has(t.id)) linuxClaude?.clear?.(t.id);
-  addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+  const clear = () => {
+    // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
+    //  given goes; an agent in browser forgets its session)
+    if (pageAgent?.has(t.id)) delete (t as OMThread).openModel?.preamble;
+    else linuxClaude?.clear?.(t.id);
+    addMarker(t, "context-cleared", `Context cleared · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, session.queues.get(t.id));
+  };
+  // (stopped first: cleared as its turn ends, before a message waiting in the queue is answered)
+  if (!got.stop) clear();
+  else if (!(await session.stopThen(t, clear))) toast("It didn't stop: try again in a moment.", 5000);
 }
 
 // ---- Clone (chat-clone.ts): the dialog, then the clone made here and shown
@@ -104,6 +115,9 @@ export async function cloneChat(t: Thread) {
     toast,
   });
   if (!id) return;
+  // (the chat shown is left as New chat leaves it: a running cell stopped only if the person says so; else the clone
+  //  waits in the list)
+  if (!(await mayLeaveThread())) { renderAll(); return; }
   state.current = id;
   setOpenArtifact(lastOpen(current()));
   save();
@@ -142,8 +156,9 @@ const OPEN = "dialog[open], .cl-dlg, .tmenu, #who-info:not([hidden]), #send-menu
  *  stop a long-running agent by the way). The Stop button always stops. */
 export function escapeStops(e: KeyboardEvent): boolean {
   const t = e.target instanceof Element ? e.target : null;
-  // (an Escape that ends an input method's composition is the input method's)
-  if (e.isComposing || !t || !t.closest(".composer")) return false;
+  // (an Escape that ends an input method's composition is the input method's; a held Escape's repeats are the press that
+  //  closed something, never a new one)
+  if (e.isComposing || e.repeat || !t || !t.closest(".composer")) return false;
   for (const el of document.querySelectorAll<HTMLElement>(OPEN)) if (el.isConnected && !el.closest("[hidden]") && el.getClientRects().length) return false;
   return true;
 }

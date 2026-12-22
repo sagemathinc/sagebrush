@@ -62,19 +62,20 @@ export function openFilesOf(t: Thread): Artifact[] {
   return t.artifacts.filter((a) => !closed.has(a.id)).map((a) => ({ ...JSON.parse(JSON.stringify(a)), turn_id: "" }));
 }
 
-/** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words. */
+/** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
+ *  still waiting in the queue (neither was sent). */
 export function lastExchanges(t: Thread, n: number): string {
   const ex: string[][] = [];
   for (const e of t.entries) {
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.text.trim()) ex.push([`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]); continue; }
+    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) ex.push([`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]); continue; }
     const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
     if (text) (ex.at(-1) ?? (ex[0] = [])).push(`**Agent:** ${text}`);
   }
   const s = ex.slice(-Math.max(1, n)).map((x) => x.join("\n\n")).join("\n\n");
   return s.length > 24_000 ? "(earlier parts left out)\n\n" + s.slice(-24_000) : s;
 }
-/** The clone's preamble, from its source's last exchanges. */
-export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges(t, n); return x.trim() ? `You are a clone of the agent in the chat "${t.title}": a new chat with the same settings, which starts fresh. Its last ${n === 1 ? "exchange" : `${n} exchanges`}, as Markdown, so you know where it was:\n\n${x}` : ""; };
+/** The clone's preamble, from its source's last exchanges (never its title, which can be a note's first line). */
+export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges(t, n); return x.trim() ? `You are a clone of another chat's agent: a new chat with the same settings, which starts fresh. That chat's last ${n === 1 ? "exchange" : `${n} exchanges`}, as Markdown, so you know where it was:\n\n${x}` : ""; };
 
 /** The Clone… dialog for chat `t`: what the clone gets, its options; resolves with the new chat's id, or null. */
 export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
