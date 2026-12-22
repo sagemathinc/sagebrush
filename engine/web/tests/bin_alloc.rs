@@ -195,6 +195,8 @@ fn binary_calls_allocate_only_within_their_reservation() {
         ("nmod_poly_divrem", P, DIV_MAX_LEN, 60),
         ("nmod_poly_divrem", P, DIV_MAX_LEN, 59),
         ("nmod_poly_resultant", P, 1, 1),
+        ("nmod_poly_subresultants", P, 257, 257),
+        ("nmod_poly_subresultants", 2, 257, 256),
         ("nmod_poly_resultant", P, GCD_MAX_LEN, GCD_MAX_LEN),
         ("nmod_poly_resultant", (1 << 61) - 1, 65537, 65536),
         ("nmod_poly_gcd", P, 1, 1),

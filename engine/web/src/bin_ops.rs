@@ -5,6 +5,7 @@
 //! - `nmod_poly_mul(p, a, b)` -> [a b];
 //! - `nmod_poly_divrem(p, a, b)` -> [q, r], a = q b + r, deg r < deg b;
 //! - `nmod_poly_gcd(p, a, b)` -> [the monic gcd];
+//! - `nmod_poly_subresultants(p, a, b)` -> [row lengths, concatenated coefficients];
 //! - `nmod_poly_resultant(p, a, b)` -> [one word, the resultant];
 //! - `nmod_echelon(p, M, flags)` -> [pivots, det] or [pivots, det, rows]:
 //!   the JSON op's echelon (nmod_ops.rs) on a `MAT1` of words, without its
@@ -16,7 +17,7 @@
 //! polynomial is a `U641` of its coefficients,
 //! constant term first, each in [0, p), at least one, the last nonzero
 //! (one encoding per polynomial: the caller answers the zero polynomial),
-//! at most the op's length cap (the frame for resultants, otherwise
+//! at most the op's length cap (the frame for resultants and subresultants, otherwise
 //! the JSON ops' caps, nmod_ops.rs).
 //!
 //! Admission follows the wire format's order (S1, S2): the frame and its
@@ -73,6 +74,7 @@ enum Kind {
     Divrem,
     Gcd,
     Resultant,
+    Subresultants,
 }
 
 struct BinOp {
@@ -90,9 +92,10 @@ const MAX_P: u64 = 1 << 63;
 // allowing for the framing, scalar and longest op name.
 const RESULTANT_MAX_LEN: usize = (wire::FRAME_CAP - request_cap(2, 0).unwrap()) / 16;
 
-static BIN_OPS: [BinOp; 4] = [
+static BIN_OPS: [BinOp; 5] = [
     BinOp { name: "nmod_poly_mul", kind: Kind::Mul, polys: 2, max_len: MUL_MAX_LEN },
     BinOp { name: "nmod_poly_divrem", kind: Kind::Divrem, polys: 2, max_len: DIV_MAX_LEN },
+    BinOp { name: "nmod_poly_subresultants", kind: Kind::Subresultants, polys: 2, max_len: RESULTANT_MAX_LEN },
     BinOp { name: "nmod_poly_resultant", kind: Kind::Resultant, polys: 2, max_len: RESULTANT_MAX_LEN },
     BinOp { name: "nmod_poly_gcd", kind: Kind::Gcd, polys: 2, max_len: GCD_MAX_LEN },
 ];
@@ -196,6 +199,18 @@ fn bound(kind: Kind, la: usize, lb: usize) -> Option<u64> {
         // the half-gcd's polynomials (or Euclid's monic result) and the
         // tables, plus 4 KiB (nmod_ops.rs GCD_PEAK); the gcd is at most
         // min(la, lb) words, the resultant just one
+        Kind::Subresultants => {
+            // One row of at most j+1 words per index. Allow for row
+            // headers, working copies and the two flattened vectors.
+            let d = la.min(lb).checked_sub(1)?;
+            let count = d.checked_mul(d.checked_add(1)?)? / 2;
+            let reply = wire::ok_u641_len(&[d, count])?;
+            if reply > wire::FRAME_CAP {
+                return None;
+            }
+            let extra = words(count)?.checked_mul(2)?.checked_add(words(d)?.checked_mul(20)?)?;
+            (extra.checked_add(4096)?, reply)
+        }
         Kind::Gcd | Kind::Resultant => {
             let frames = nmod_poly::gcd_frame_bytes(la, lb)?;
             let out = if kind == Kind::Resultant { 1 } else { la.min(lb) };
@@ -298,6 +313,17 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
             };
             drop((a, b));
             (nmod_poly::trim(q), Some(nmod_poly::trim(r)))
+        }
+        Kind::Subresultants => {
+            let rows = nmod_poly::subresultants(a, b, &m);
+            let mut lengths = Vec::with_capacity(rows.len());
+            let mut coeffs = Vec::with_capacity(rows.iter().map(|(_, r)| r.len()).sum());
+            for (_, row) in rows {
+                sagebrush_interrupt::check();
+                lengths.push(row.len() as u64);
+                coeffs.extend(row);
+            }
+            (lengths, Some(coeffs))
         }
         Kind::Resultant => (vec![crate::nmod_ops::resultant(&m, a, b)], None),
         Kind::Gcd => {

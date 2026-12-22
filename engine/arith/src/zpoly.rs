@@ -695,6 +695,127 @@ fn primitive_sign(a: ZPoly) -> ZPoly {
     }
 }
 
+/// Ducos' subresultant PRS, in increasing determinant index. Both
+/// arguments must be trimmed and nonzero. Keep the indices for QQ:
+/// the exponent used to undo denominator clearing depends on the
+/// index, which need not equal the degree.
+pub fn subresultants(mut a: ZPoly, mut g: ZPoly) -> Vec<(usize, ZPoly)> {
+    use sagebrush_bigint::div_exact;
+    if a.len() < g.len() {
+        std::mem::swap(&mut a, &mut g);
+    }
+    let mut out = Vec::new();
+    if g.len() <= 1 {
+        return out;
+    }
+
+    // S_(n-1) = prem(a,-g). Count all m-n+1 factors of -lc(g),
+    // even when a cancellation drops the degree by more than one.
+    let n = g.len() - 1;
+    let mut s = const_pow(&g[n], a.len() - g.len());
+    // Horner reduction keeps just n growing coefficients even
+    // when the dividend is much longer than the divisor.
+    let mut r = a.split_off(a.len() - n);
+    let mut power = BigInt::one();
+    while let Some(x) = a.pop() {
+        sagebrush_interrupt::check();
+        let lead = std::mem::take(&mut r[n - 1]);
+        power = -(&power * &g[n]);
+        for i in (1..n).rev() {
+            if i % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            r[i] = &lead * &g[i] - &r[i - 1] * &g[n];
+        }
+        r[0] = &lead * &g[0] + x * &power;
+    }
+    r = trim(r);
+    while !r.is_empty() {
+        sagebrush_interrupt::check();
+        let (n, k) = (g.len() - 1, r.len() - 1);
+        let d = n - k;
+        let (l, b) = (&g[n], &r[k]);
+        // Structure theorem: r=S_(n-1), S_(n-2)..S_(k+1) vanish,
+        // C=S_k=(b/s)^(d-1) r. Lazard's binary powering keeps each
+        // intermediate b^i/s^(i-1) integral and determinant-sized.
+        out.push((n - 1, r.clone()));
+        if d > 1 {
+            let e = d - 1;
+            let mut t = b.clone();
+            for bit in (0..e.ilog2()).rev() {
+                sagebrush_interrupt::check();
+                t = div_exact(&t * &t, &s);
+                if e >> bit & 1 != 0 {
+                    t = div_exact(t * b, &s);
+                }
+            }
+            let mut row = Vec::with_capacity(k + 1);
+            for (i, x) in r.iter().enumerate() {
+                if i % 256 == 0 {
+                    sagebrush_interrupt::check();
+                }
+                row.push(div_exact(x * &t, &s));
+            }
+            out.push((k, row));
+        }
+        if k == 0 {
+            break;
+        }
+        let row = &out.last().unwrap().1;
+        let c = &row[k];
+
+        // H_i = c*x^i mod r. Start at H_k=c*x^k-C and accumulate
+        // T=sum_{i<n} g_i H_i. Ducos' exact divisions give T/l
+        // and H_(i+1)=x H_i - lc_(k-1)(H_i) r/b. Leave the final
+        // shift unreduced until multiplying by b. Thus the next row
+        // is (-1)^(d+1) b*c*(g mod r)/(s*l) = prem(g,-r)/(l*s^d).
+        let mut h = Vec::with_capacity(k);
+        let mut t = Vec::with_capacity(k);
+        for j in 0..k {
+            if j % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            h.push(-&row[j]);
+            t.push(&g[j] * c);
+        }
+        for i in k..n {
+            sagebrush_interrupt::check();
+            for j in 0..k {
+                if j % 256 == 0 {
+                    sagebrush_interrupt::check();
+                }
+                t[j] += &g[i] * &h[j];
+            }
+            if i + 1 < n {
+                let lead = h[k - 1].clone();
+                for j in (0..k).rev() {
+                    if j % 256 == 0 {
+                        sagebrush_interrupt::check();
+                    }
+                    let x = if j == 0 { BigInt::zero() } else { std::mem::take(&mut h[j - 1]) };
+                    h[j] = x - div_exact(&lead * &r[j], b);
+                }
+            }
+        }
+        for j in 0..k {
+            if j % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            let mut x = div_exact(std::mem::take(&mut t[j]), l);
+            if j > 0 {
+                x += &h[j - 1];
+            }
+            let y = div_exact(x * b - &h[k - 1] * &r[j], &s);
+            t[j] = if d % 2 == 0 { -y } else { y };
+        }
+        s = c.clone();
+        g = r;
+        r = trim(t);
+    }
+    out.reverse();
+    out
+}
+
 /// The resultant of a and b (constant term first), multimodular: the
 /// resultant modulo primes not dividing either leading coefficient, by
 /// Euclid's algorithm with Res(a, b) = (-1)^(deg a deg b) lc(b)^(deg a -
@@ -875,6 +996,34 @@ fn const_pow(c: &BigInt, e: usize) -> BigInt {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subresultants_commute_with_reduction() {
+        let mut seed = 41717;
+        for (m, n, bits) in [(7, 7, 8), (11, 8, 4), (23, 18, 127), (30, 2, 16)] {
+            for _ in 0..12 {
+                let mut a = rand_poly(m + 1, bits, &mut seed);
+                let mut b = rand_poly(n + 1, bits, &mut seed);
+                for x in a[..m].iter_mut().chain(&mut b[..n]) {
+                    if rng(&mut seed) % 3 != 0 {
+                        *x = BigInt::zero();
+                    }
+                }
+                let rows = subresultants(a.clone(), b.clone());
+                let r = rows.first().filter(|(j, _)| *j == 0).map(|(_, v)| v[0].clone()).unwrap_or_default();
+                assert_eq!(r, resultant(&a, &b));
+                for p in [2, 3, 1000003, 9223372036854775783] {
+                    let md = Modulus::new(p);
+                    let (x, y) = (reduce(&a, &md), reduce(&b, &md));
+                    if x.len() != a.len() || y.len() != b.len() {
+                        continue;
+                    }
+                    let want: Vec<_> = rows.iter().map(|(j, v)| (*j, reduce(v, &md))).filter(|(_, v)| !v.is_empty()).collect();
+                    assert_eq!(nmod_poly::subresultants(x, y, &md), want);
+                }
+            }
+        }
+    }
+
     #[test]
     fn resultant_matches_sylvester() {
         use crate::zmat::{det_bareiss, ZMat};

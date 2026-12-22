@@ -165,6 +165,21 @@
   "owner": "the primes engine (li, prime_pi, zeta zeros)",
   "reason": "one li call's size: at most 2^16 values, so one message's work and reply stay bounded; a caller with more makes several calls"
  },
+ "engine/web/src/lib.rs :: poly_subresultants :: hold_for_reply(op_reserve(op, u64::try_from(bytes).map_err(|_| \"subresultants too large\")?)?); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
+ },
+ "engine/web/src/lib.rs :: poly_subresultants :: let norm = |p: &[BigInt]| u128::from(zpoly::max_bits(p)) + u128::from(p.len().ilog2() / 2 + 1); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The row norm exponent for the Hadamard bound."
+ },
  "engine/web/src/lib.rs :: prime_pi_op :: const PRIMES_SPAN_MAX: u64 = 1 << 24; #0": {
   "class": "1",
   "disposition": {
