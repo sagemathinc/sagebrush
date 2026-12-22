@@ -249,6 +249,29 @@ def _session_of(ns):
     return None if hook is None else hook(ns)
 
 
+def _restore(ns, names):
+    """Restore session bindings, including deleted and still-lazy names."""
+    import sage_all
+    s = _session_of(ns)
+    defaults = s._names if s is not None else frozenset(sage_all.__all__)
+    if names is None:
+        names = defaults
+    elif isinstance(names, str):
+        names = names.split(",") if "," in names else names.split()
+    for name in names:
+        if name not in defaults:
+            ns.pop(name, None)
+            continue
+        if s is not None:
+            s._dead.discard(name)
+            # An assignment may have shadowed a domain before its first
+            # use. Return that name to lazy lookup without importing it.
+            if name not in sage_all.__dict__:
+                ns.pop(name, None)
+                continue
+        ns[name] = getattr(sage_all, name)
+
+
 def session_copy(src, dst=None, skip=()):
     """Copy namespace src's names into dst (a new dict if None), except
     those in skip, and return dst.  A copy of a session's namespace is a

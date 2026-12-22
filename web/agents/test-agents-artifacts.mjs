@@ -183,7 +183,7 @@ const t0 = Date.now();
 const stamps = [];
 const stamp = (what) => stamps.push(`${what} +${Date.now() - t0}ms`);
 const profile = mkdtempSync(join(tmpdir(), "sb-agents-art-"));
-// (--password-store=basic: no OS keyring, whose absence can stall Chrome's first load; c1's F1, the grader's hypothesis)
+// (--password-store=basic: no OS keyring, whose absence can stall Chrome's first load; c1's F1, the test review's hypothesis)
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 stamp("spawned");
 const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -211,7 +211,7 @@ const logs = []; // (the page's errors and warnings: shown when something fails)
 const urls = new Map(); // (request id -> URL, to name a failed request)
 const bad = []; // (the failed requests and non-2xx responses: shown when something fails)
 let loads = 0; // (the page's load events so far)
-// (logging only, A14 r2.8 per @sagebrush's ruling: each request's start, status and end, ms after the spawn, printed
+// (logging only, A14 r2.8 per the coordinator's ruling: each request's start, status and end, ms after the spawn, printed
 // once for the first pairing load, so a slow first load names the request that held it)
 const timing = new Map();
 let firstLoadLogged = false;
@@ -2018,7 +2018,7 @@ try {
     const closed = !(await ev(`document.body.classList.contains('has-artifact')`));
     ok(stayed.open && /couldn't be saved or kept/.test(stayed.bar) && stayed.text === "h = 0  # held" && rec === "h = 0" && copy === "h = 0  # held" && closed, "closing while the workspace is busy: the notebook stays with its edit, the waiting save is refused where it would write, Try again keeps the edit as a copy", { stayed, rec, copy, closed });
 
-    // (a2, astra's r5 item) a Markdown cell's editor already open when a close fails: Alt+ArrowUp/Down in it change
+    // (a2, the correctness review's r5 item) a Markdown cell's editor already open when a close fails: Alt+ArrowUp/Down in it change
     // nothing (the order stays), the download has the order shown, and Try again copies that order
     const O2 = "/notes/held-md.ipynb";
     await call("workspace.create", { path: O2, content: docFor(O2, [{ type: "markdown", code: "# first" }, { code: "second = 2" }]), mode: "python" });
@@ -2414,7 +2414,7 @@ try {
   }
 
   // ======================================================================== A12 step 1: an agent's edit by cell
-  // (cases E1-E20 of /scratch/sagebrush-reviews/agents-panel/a12-step1-r2.1 + r2.2; whole JSON read from the store)
+  // (cases E1-E20 of a review evidence folder + r2.2; whole JSON read from the store)
   if (want("edit")) {
     // E17 (page, an old helper): no notebook.edit in its hello, so notebooks are written whole as before, and the page
     // takes no notebook.edit from it
@@ -2702,7 +2702,7 @@ try {
       await ev(`(delete window.__sbTestApplyEdits, true)`);
       ok(!res2.ok && /another connection/.test(res2.msg) && !JSON.stringify(after2.cells[0]).includes("x = 99"), "E31: the branch's owner changed while the edit waited: refused, nothing changed", res2);
     }
-    // E21 (astra's C1): the authority lost while the edit waits, at each of its waits W1-W4 (r2.6), by the turn
+    // E21 (the correctness review's C1): the authority lost while the edit waits, at each of its waits W1-W4 (r2.6), by the turn
     // finishing (a) or the person revoking the grant (b); E21c: another turn started meanwhile. Refused, nothing changed.
     const lose = async (how) => {
       if (how === "a") event(turn, { type: "turn_finished", outcome: "completed" });
@@ -2796,7 +2796,7 @@ try {
       const cs = (await rec(path)).cells;
       ok(!res.ok && cs[2].code === "# other tab" && /# mine/.test(cs[1].code) && cs[0].code === "x = 1", `${during ? "E23b" : "E23"}: after a rollback, another tab's change (made ${during ? "during the apply" : "after it"}) and the person's next edit both survive`, { res, cs: cs.map((c) => c.code) });
     }
-    // E25 (grader's D-1): an edit that changes nothing (each cell set to what it is) is answered ok, the record and its
+    // E25 (the test review's D-1): an edit that changes nothing (each cell set to what it is) is answered ok, the record and its
     // revision unchanged, and nothing saved
     {
       const { path, ids } = await mk(null, { form: true });
@@ -2838,7 +2838,7 @@ try {
         results.push({ hidden, res: res.ok, st, changedTab, stored });
       }
       ok(results.every((x) => x.res && x.st.tab === draft && x.st.inDraft && x.st.caret === 3 && x.changedTab && x.stored), "E24: the agent's edit of a notebook (not open, then in a hidden tab) leaves the shown tab, the focus and the caret as they were; its tab says it changed; the edit is stored", results);
-      // E26-E28 (astra's A12-R2-F1, board's ruling): the person's own choice while the edit waits (W1: a notebook not
+      // E26-E28 (the correctness review's A12-R2-F1, board's ruling): the person's own choice while the edit waits (W1: a notebook not
       // open, its mount; W4: one in a hidden tab, the document's stat) is kept: E26 they move to input B and put its
       // caret at 2, the edit ok; E27 the same, the edit refused (the turn finished); E28 they move A's caret 3 -> 5, ok
       await ev(`(() => { const b = document.createElement('input'); b.id = 'sbtest-b'; b.value = 'bbbbbb'; document.body.append(b); return true; })()`);

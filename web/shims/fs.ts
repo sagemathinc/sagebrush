@@ -196,7 +196,7 @@ interface Entry {
    * append, gone once Python writes it over or truncates it, or the page puts
    * it again (another version) */
   origin?: string;
-  /** os.chmod's permission bits and os.utime's access time: session-local (P3b-2, @sagebrush's ruling): stat shows
+  /** os.chmod's permission bits and os.utime's access time: session-local (P3b-2, the coordinator's ruling): stat shows
    * them for the session, the page's change callback (bytes only) never carries them, a reload forgets them */
   perm?: number;
   atime?: number;
@@ -445,7 +445,7 @@ export function onceWrite(h: OpenFile, data: Uint8Array): void {
 }
 
 // The interpreter's file descriptors (os.open, os.read, os.write, os.lseek, os.fstat, os.close: P3b-2, the design note
-// astra cleared): this worker's own table, one per session, dropped with the worker. A descriptor holds its entry,
+// the correctness review cleared): this worker's own table, one per session, dropped with the worker. A descriptor holds its entry,
 // not its path, as onceOpen's handle does (a rename keeps it, an unlink orphans it, a new file at the path is another
 // entry). Numbers are the lowest free from 3 (0, 1 and 2 stay the standard streams), and name only entries here: no
 // host, Tauri or internal descriptor is reachable through them. Every write is checked when it happens
