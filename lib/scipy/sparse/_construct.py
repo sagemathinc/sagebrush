@@ -177,7 +177,10 @@ def vstack(blocks, format=None, dtype=None):
 
 def kron(A, B, format=None):
     matrix = not isinstance(A, sparray) and not isinstance(B, sparray)
-    a, b = _sparse(A), _sparse(B).tocoo()
+    a, b = _sparse(A), _sparse(B)
+    if b.format == "dia":
+        # (its nnz counts zeros on the diagonals)
+        b = b.tocoo()
     if a.ndim != 2 or b.ndim != 2:
         _unsupported("kron with sparse vectors")
     m, n = b.shape

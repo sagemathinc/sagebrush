@@ -200,22 +200,95 @@ def _width(dtype):
     return np.dtype(dtype).itemsize
 
 
-def _group(major, minor, width, visited):
-    """Number the distinct (major, minor) pairs, sorted. Return the order in which to emit them, the number of each
-    input pair, and the pairs. The order is sorted, or for visited = 1 that of the first visit in each major, and
-    for visited = -1 the reverse of that.
+def _cells(data):
+    """The values as a list whose sums and products are the dtype's, up to the wrap _gather applies to integers."""
+    return data.tolist() if data.dtype.kind in "biu" or data.dtype == np.float64 else list(data)
+
+
+def _gather(values, dtype):
+    """An array of a list computed from _cells. Integers wrap."""
+    if dtype.kind not in "iu":
+        return np.array(values, dtype=dtype)
+    wide = dtype if dtype.itemsize == 8 else np.dtype(np.int64)
+    try:
+        return np.array(values, dtype=wide).astype(dtype)
+    except OverflowError:
+        low = -2**63 if wide.kind == "i" else 0
+        return np.array([(v - low) % 2**64 + low for v in values], dtype=wide).astype(dtype)
+
+
+def _totals(index, values, size):
+    """The sums of an array of values by index (a list), added in order in their own dtype."""
+    out = [0] * size
+    # (Python's complex sum, unlike its product, is NumPy's)
+    for i, v in zip(index, values.tolist() if values.dtype == np.complex128 else _cells(values)):
+        out[i] += v
+    return _gather(out, values.dtype)
+
+
+def _merge(p, i, q, j):
+    """Walk the rows of two canonical patterns (lists of pointers and indices) together. Return for each entry of
+    their union its position in either one, or that one's length, then its index and the row pointers.
     """
-    if len(major) and (int(major.max()) + 1) * width >= 2**63:
-        # Number the minor indices, whose range can exceed what a joint key holds.
-        labels, minor = np.unique(minor, return_inverse=True)
-        order, where, major, minor = _group(major, minor, len(labels), visited)
-        return order, where, major, labels[minor]
-    width = max(1, width)
-    keys = major.astype(np.int64) * width + minor
-    distinct, first, where = np.unique(keys, return_index=True, return_inverse=True)
-    major = distinct // width
-    order = np.lexsort((visited * first, major)) if visited else np.arange(len(distinct))
-    return order, where.reshape(-1), major, distinct - major * width
+    left, right, minor, ptr = [], [], [], [0]
+    for r in range(len(p) - 1):
+        s, e, t, f = p[r], p[r + 1], q[r], q[r + 1]
+        while s < e and t < f:
+            x, y = i[s], j[t]
+            minor.append(x if x < y else y)
+            left.append(s if x <= y else len(i))
+            right.append(t if y <= x else len(j))
+            if x <= y:
+                s += 1
+            if y <= x:
+                t += 1
+        while s < e:
+            left.append(s)
+            right.append(len(j))
+            minor.append(i[s])
+            s += 1
+        while t < f:
+            left.append(len(i))
+            right.append(t)
+            minor.append(j[t])
+            t += 1
+        ptr.append(len(minor))
+    return left, right, minor, ptr
+
+
+def _union(a, b, x, y):
+    """The same for any two patterns, adding repeated entries of the values x and y. A row lists its indices in the
+    reverse order of the first visit.
+    """
+    sides, minor, ptr, slots = [], [], [0], []
+    p, i, q, j = a.indptr.tolist(), a.indices.tolist(), b.indptr.tolist(), b.indices.tolist()
+    places = [0] * len(i), [0] * len(j)
+    for r in range(len(p) - 1):
+        first, seen = len(minor), {}
+        for start, stop, indices, place in ((p[r], p[r + 1], i, places[0]), (q[r], q[r + 1], j, places[1])):
+            for t in range(start, stop):
+                k = indices[t]
+                slot = seen.get(k)
+                if slot is None:
+                    slot = seen[k] = len(minor)
+                    minor.append(k)
+                place[t] = slot
+        slots.extend(range(len(minor) - 1, first - 1, -1))
+        ptr.append(len(minor))
+    for place, values in zip(places, (x, y)):
+        if values.ndim > 1:
+            total = np.zeros((len(minor),) + values.shape[1:], dtype=values.dtype)
+            for t, slot in enumerate(place):
+                total[slot] += values[t]
+        else:
+            total = _totals(place, values, len(minor))
+        sides.append(total[np.array(slots, dtype=np.int64)])
+    return sides[0], sides[1], [minor[slot] for slot in slots], ptr
+
+
+def _compact(ptr, keep):
+    """Row pointers after dropping the entries where keep is false."""
+    return np.concatenate([np.zeros(1, dtype=np.int64), np.cumsum(keep)])[ptr]
 
 
 def _pack(like, shape, data, indices, indptr, index):
@@ -253,18 +326,23 @@ def _to_blocks(a, blocksize):
     m, n = a.shape
     if m % r or n % c:
         raise ValueError("invalid blocksize %s" % (blocksize,))
-    rows, cols, data = a.tocsr()._triples()
-    rows, cols = rows.astype(np.int64), cols.astype(np.int64)
+    a = a.tocsr()
+    rows, cols = a._coordinate_lists()
     # Blocks of a row come in the order of their first entry.
-    order, where, major, minor = _group(rows // r, cols // c, n // c, 1)
-    rank = np.empty(len(order), dtype=np.int64)
-    rank[order] = np.arange(len(order))
-    blocks = np.zeros((len(major), r, c), dtype=a.dtype)
-    np.add.at(blocks, (rank[where], rows % r, cols % c), data)
-    indptr = np.zeros(m // r + 1, dtype=np.int64)
-    indptr[1:] = np.cumsum(np.bincount(major, minlength=m // r))
+    places, seen, minor, ptr, current = [], {}, [], [0], 0
+    for i, j in zip(rows, cols):
+        if i // r != current:
+            ptr.extend([len(minor)] * (i // r - current))
+            current, seen = i // r, {}
+        slot = seen.get(j // c)
+        if slot is None:
+            slot = seen[j // c] = len(minor)
+            minor.append(j // c)
+        places.append((slot * r + i % r) * c + j % c)
+    ptr.extend([len(minor)] * (m // r - current))
+    blocks = _totals(places, a.data, len(minor) * r * c).reshape((len(minor), r, c))
     like = object.__new__(bsr_matrix if a._matrix else bsr_array)
-    return _pack(like, a.shape, blocks, minor[order], indptr, a._index)
+    return _pack(like, a.shape, blocks, np.array(minor, dtype=np.int64), np.array(ptr, dtype=np.int64), a._index)
 
 
 class _Sparse:
@@ -480,13 +558,10 @@ class _Sparse:
 
     def _entries(self):
         if self.format == "coo":
-            for i, j, v in zip(self.row, self.col, self.data):
-                yield int(i), int(j), v
+            yield from zip(self.row.tolist(), self.col.tolist(), self.data)
         elif self.format in ("csr", "csc"):
-            for i in range(self._major()):
-                for t in range(int(self.indptr[i]), int(self.indptr[i + 1])):
-                    j = int(self.indices[t])
-                    yield (j, i, self.data[t]) if self.format == "csc" else (i, j, self.data[t])
+            rows, cols = self._coordinate_lists()
+            yield from zip(rows, cols, self.data)
         elif self.format == "dok":
             for (i, j), v in self._dict.items():
                 yield int(i), int(j), self._cell(v)
@@ -550,8 +625,14 @@ class _Sparse:
         if self.format == "csc":
             yield from self.tocsr()
             return
+        if self.format == "csr" and self.ndim == 2:
+            shape = (1, self.shape[1]) if self._matrix else self.shape[1:]
+            for start, stop in zip(self.indptr.tolist(), self.indptr[1:].tolist()):
+                yield _pack(self, shape, self.data[start:stop].copy(), self.indices[start:stop],
+                            np.array([0, stop - start]), self._index)
+            return
         for i in range(self.shape[0]):
-            yield self[i].tocsr() if self.format == "csr" and self.ndim == 2 else self[i]
+            yield self[i]
 
     def __len__(self):
         raise TypeError("sparse array length is ambiguous; use getnnz() or shape[0]")
@@ -625,7 +706,17 @@ class _Sparse:
             return self[:, :]
         if self.format == "dia":
             return type(self)((self.data.copy(), self.offsets.copy()), shape=self.shape)
-        return _new(self.format, self._matrix, self.shape, self.dtype, self._entries(), self._index, raw=True)
+        result = object.__new__(type(self))
+        result._setup(self.shape, self.dtype, self._index)
+        if self.format == "dok":
+            result._dict = dict(self._dict)
+            return result
+        result.data = self.data.copy()
+        if self.format == "coo":
+            result.row, result.col, result._canonical = self.row.copy(), self.col.copy(), False
+        else:
+            result.indices, result.indptr = self.indices.copy(), self.indptr.copy()
+        return result
 
     def astype(self, dtype, casting="unsafe", copy=True):
         if isinstance(dtype, str) and dtype in ("float16", "f2", "e"):
@@ -1209,10 +1300,13 @@ class _Sparse:
             if not self.nnz:
                 return np.zeros(1, dtype=dtype).sum(out=out)
             # Coalesce in the storage dtype before promoting the sum.
-            return self._dedupe()._triples()[2].sum(out=out)
-        rows, cols, data = self._triples()
-        values = np.zeros(self.shape[1 - axis], dtype=dtype)
-        np.add.at(values, rows if axis else cols, data.astype(dtype))
+            return (self._dedupe().data if isinstance(self, _Numeric) else self._triples()[2]).sum(out=out)
+        if self.format in ("coo", "csr", "csc"):
+            index, data = self._coordinate_lists()[1 - axis], self.data
+        else:
+            triples = self._triples()
+            index, data = triples[1 - axis].tolist(), triples[2]
+        values = _totals(index, data.astype(dtype), self.shape[1 - axis])
         return self._reduce_result(values, axis, out)
 
     def mean(self, axis=None, dtype=None, out=None):
@@ -1446,6 +1540,19 @@ class _Sparse:
             return self @ half @ half if exponent % 2 else half @ half
         return self.power(exponent)
 
+    def _coordinate_lists(self):
+        """Row and column lists in storage order. A vector is row zero."""
+        if self.format not in ("csr", "csc"):
+            rows, cols, _ = self._triples()
+            return rows.tolist(), cols.tolist()
+        major, start = [], 0
+        for i, stop in enumerate(self.indptr[1:].tolist()):
+            if stop > start:
+                major.extend([i] * (stop - start))
+                start = stop
+        minor = self.indices.tolist()
+        return (minor, major) if self.format == "csc" else (major, minor)
+
     def _triples(self):
         """Row, column and value arrays in storage order. A vector is row zero."""
         if self.format == "coo":
@@ -1470,24 +1577,24 @@ class _Sparse:
         order of the first visit.
         """
         b = self._like(other)
-        canonical = self.has_canonical_format and b.has_canonical_format
         dtype = np.result_type(self.dtype, b.dtype)
-        shape = self.data.shape[1:]
-        sizes = self.shape if self.format != "bsr" else tuple(n // k for n, k in zip(self.shape, self.blocksize))
-        width = sizes[0] if self.format == "csc" else sizes[-1]
-        major = np.concatenate([np.repeat(np.arange(len(x.indptr) - 1), np.diff(x.indptr)) for x in (self, b)])
-        minor = np.concatenate([self.indices, b.indices]).astype(np.int64)
-        order, where, major, minor = _group(major, minor, width, 0 if canonical else -1)
-        values = []
-        for x, part in ((self, where[:len(self.indices)]), (b, where[len(self.indices):])):
-            v = np.zeros((len(major),) + shape, dtype=dtype)
-            np.add.at(v, part, x.data.astype(dtype))
-            values.append(v[order])
-        data = op(*values)
-        keep = (data != 0).reshape((len(data), -1)).any(axis=1) if shape else data != 0
-        indptr = np.zeros(len(self.indptr), dtype=np.int64)
-        indptr[1:] = np.cumsum(np.bincount(major[order][keep], minlength=len(self.indptr) - 1))
-        return _pack(self, self.shape, data[keep], minor[order][keep], indptr, max(self._index, b._index, key=_width))
+        x, y = self.data.astype(dtype, copy=False), b.data.astype(dtype, copy=False)
+        if not (self.has_canonical_format and b.has_canonical_format):
+            x, y, minor, ptr = _union(self, b, x, y)
+        elif len(self.indices) == len(b.indices) and (self.indptr == b.indptr).all() and (self.indices == b.indices).all():
+            minor, ptr = self.indices, self.indptr
+        else:
+            left, right, minor, ptr = _merge(self.indptr.tolist(), self.indices.tolist(),
+                                             b.indptr.tolist(), b.indices.tolist())
+            zero = np.zeros((1,) + x.shape[1:], dtype=dtype)
+            x = np.concatenate([x, zero])[np.array(left, dtype=np.int64)]
+            y = np.concatenate([y, zero])[np.array(right, dtype=np.int64)]
+        data = op(x, y)
+        minor, ptr = np.asarray(minor, dtype=np.int64), np.asarray(ptr, dtype=np.int64)
+        keep = (data != 0).reshape((len(data), -1)).any(axis=1) if data.ndim > 1 else data != 0
+        if not keep.all():
+            data, minor, ptr = data[keep], minor[keep], _compact(ptr, keep)
+        return _pack(self, self.shape, data, minor, ptr, max(self._index, b._index, key=_width))
 
     def _scalar_binopt(self, other, op):
         result = self._dedupe()._with_data(op(self.data, other))
@@ -1642,7 +1749,12 @@ class _Sparse:
     def _add_dense(self, other):
         rows, cols, data = self._triples()
         out = np.array(other, dtype=np.result_type(self.dtype, other.dtype))
-        np.add.at(out, (rows, cols) if self.ndim == 2 else (cols,), data.astype(out.dtype))
+        if not isinstance(self, _Numeric) or self.has_canonical_format:
+            out[(rows, cols) if self.ndim == 2 else cols] += data.astype(out.dtype)
+        else:
+            # Each repeated entry is added in turn.
+            for i, j, v in zip(rows.tolist(), cols.tolist(), data.astype(out.dtype)):
+                out[(i, j) if self.ndim == 2 else j] += v
         return matrix(out) if self._matrix else out
 
     def __add__(self, other):
@@ -1698,6 +1810,18 @@ class _Sparse:
         a = np.broadcast_to(other, self.shape) - self.toarray()
         return matrix(a) if self._matrix or dense else a
 
+    def _complement(self):
+        """True where this boolean array has no entry."""
+        result = type(self)(~self.toarray())
+        if not self.has_canonical_format:
+            # SciPy's rows then run backwards.
+            ptr = result.indptr
+            major = np.repeat(np.arange(len(ptr) - 1), np.diff(ptr))
+            result.indices = result.indices[(ptr[:-1] + ptr[1:] - 1)[major] - np.arange(len(major))]
+        result._index = self._index
+        result.indices, result.indptr = result.indices.astype(self._index), result.indptr.astype(self._index)
+        return result
+
     def _comparison(self, other, op):
         dense = isinstance(other, matrix)
         other = _operand(other)
@@ -1718,7 +1842,7 @@ class _Sparse:
                           % (other, symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
             if np.isnan(other):
                 return type(self)(np.ones(self.shape, dtype=bool))
-            return type(a)(np.ones(a.shape, dtype=bool)) - a._scalar_binopt(other, _ordering(negated))
+            return a._scalar_binopt(other, _ordering(negated))._complement()
         if not issparse(other):
             if self.dtype.kind == "c" or other.dtype.kind == "c":
                 op = _ordering(op)
@@ -1729,7 +1853,7 @@ class _Sparse:
         # A true comparison at implicit zeros fills the entire shape.
         warnings.warn("Comparing two sparse matrices using %s is inefficient. Try using %s instead."
                       % (symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
-        return type(a)(np.ones(a.shape, dtype=bool)) - a._binopt(other, _ordering(negated))
+        return a._binopt(other, _ordering(negated))._complement()
 
     def __eq__(self, other):
         return self._comparison(other, operator.eq)
@@ -1817,15 +1941,30 @@ class _Sparse:
             return np.reshape(self._dense_product(other.ravel()), self.shape[:-1] + (1,))
         dtype = np.result_type(self.dtype, other.dtype)
         shape = self.shape[:-1] + other.shape[1:]
-        out = np.zeros(shape, dtype=dtype)
         other = other.astype(dtype)
-        rows, cols, data = self._dia_triples() if self.format == "dia" else self._triples()
+        if self.format == "dia":
+            rows, cols, data = self._dia_triples()
+            rows, cols = rows.tolist(), cols.tolist()
+        elif self.format in ("lil", "dok", "bsr"):
+            rows, cols, data = self._triples()
+            rows, cols = rows.tolist(), cols.tolist()
+        else:
+            rows, cols = self._coordinate_lists()
+            data = self.data
+        data = data.astype(dtype)
         with np.errstate(over="ignore", invalid="ignore"):
-            for i, k, v in zip(rows.tolist(), cols.tolist(), data.astype(dtype)):
-                if self.ndim == 1:
-                    out[...] += v * other[k]
-                else:
-                    out[i] += v * other[k]
+            if other.ndim == 1:
+                out, vector = [0] * (self.shape[0] if self.ndim == 2 else 1), _cells(other)
+                for i, k, v in zip(rows, cols, _cells(data)):
+                    out[i] += v * vector[k]
+                out = _gather(out, dtype).reshape(shape)
+            else:
+                out = np.zeros(shape, dtype=dtype)
+                for i, k, v in zip(rows, cols, data):
+                    if self.ndim == 1:
+                        out[...] += v * other[k]
+                    else:
+                        out[i] += v * other[k]
         if self.format == "coo" and not self._matrix and other.ndim == 1 and shape == (1,):
             return out[0]
         return out if shape else out[()]
@@ -1847,8 +1986,7 @@ class _Sparse:
         if self.format == "bsr":
             m, _ = self.shape
             _, n = other.shape
-            inner = self.blocksize[1], other.blocksize[1] if other.format == "bsr" else 1
-            a, b = self, _to_blocks(other, inner)
+            a, b = self, _to_blocks(other, (self.blocksize[1], other.blocksize[1] if other.format == "bsr" else 1))
             shape = m, n
         else:
             shape = self.shape[:-1] + other.shape[1:]
@@ -1858,43 +1996,56 @@ class _Sparse:
         # Accumulate a row (or, for CSC, a column) at a time. SciPy emits each in reverse order of the first
         # visit, omitting exact cancellations. Blocks come in the order of the first visit, zero or not.
         first, second = (b, a) if self.format == "csc" else (a, b)
-        lengths = np.diff(second.indptr)[first.indices]
-        total = int(lengths.sum())
-        majors = len(first.indptr) - 1
-        if not total:
-            if not shape:
-                return np.array(0, dtype=dtype)
-            if self.format == "bsr":
-                return _pack(self, shape, np.zeros((0, self.blocksize[0], inner[1]), dtype=dtype),
-                             np.zeros(0, dtype=np.int64), np.zeros(majors + 1, dtype=np.int64), self._index)
-            return type(self)(shape, dtype=dtype)
-        _workspace("Sparse matrix product", 96 * total * (self.blocksize[0] * inner[1] if self.format == "bsr" else 1))
-        left = np.repeat(np.arange(len(first.indices)), lengths)
-        ends = np.cumsum(lengths)
-        right = np.arange(total) - np.repeat(ends - lengths, lengths) + second.indptr[first.indices][left]
-        major = np.repeat(np.arange(majors), np.diff(first.indptr))[left]
-        minor = second.indices[right].astype(np.int64)
-        x, y = first.data.astype(dtype)[left], second.data.astype(dtype)[right]
-        values = np.matmul(x, y) if self.format == "bsr" else x * y
-        width = int(minor.max()) + 1
-        blocks = self.format == "bsr" and values.shape[1:] + self.blocksize != (1, 1, 1, 1)
-        order, where, major, minor = _group(major, minor, width, 1 if blocks else -1)
-        data = np.zeros((len(major),) + values.shape[1:], dtype=dtype)
-        np.add.at(data, where, values)
-        data = data[order]
-        major, minor = major[order], minor[order]
-        if not blocks:
-            keep = data.reshape(-1) != 0
-            data, major, minor = data[keep], major[keep], minor[keep]
+        p, i, q, j = first.indptr.tolist(), first.indices.tolist(), second.indptr.tolist(), second.indices.tolist()
+        r, inner, c = self.blocksize + (b.blocksize[1],) if self.format == "bsr" else (1, 1, 1)
+        total = sum([q[k + 1] - q[k] for k in i])
+        if not total and self.format != "bsr":
+            return type(self)(shape, dtype=dtype) if shape else np.array(0, dtype=dtype)
+        _workspace("Sparse matrix product", 96 * total * r * c)
+        x, y = (_cells(s.data.astype(dtype).reshape(-1)) for s in (first, second))
+        minor, values, ptr = [], [], [0]
+        with np.errstate(over="ignore", invalid="ignore"):
+            for m in range(len(p) - 1):
+                row = {}
+                for t in range(p[m], p[m + 1]):
+                    k = i[t]
+                    if r == inner == c == 1:
+                        v = x[t]
+                        for u in range(q[k], q[k + 1]):
+                            n = j[u]
+                            row[n] = row.get(n, 0) + v * y[u]
+                        continue
+                    for u in range(q[k], q[k + 1]):
+                        block = row.get(j[u])
+                        if block is None:
+                            block = row[j[u]] = [0] * (r * c)
+                        for g in range(r):
+                            for h in range(c):
+                                for w in range(inner):
+                                    block[g * c + h] += x[(t * r + g) * inner + w] * y[(u * inner + w) * c + h]
+                keys = list(row)
+                if r == inner == c == 1:
+                    keys.reverse()
+                    values.extend([row[n] for n in keys])
+                else:
+                    for n in keys:
+                        values.extend(row[n])
+                minor.extend(keys)
+                ptr.append(len(minor))
+        data, minor, ptr = _gather(values, dtype), np.array(minor, dtype=np.int64), np.array(ptr, dtype=np.int64)
+        if r == inner == c == 1:
+            keep = data != 0
+            if not keep.all():
+                data, minor, ptr = data[keep], minor[keep], _compact(ptr, keep)
         if not shape:
             return np.array(data[0] if len(data) else 0, dtype=dtype)
-        indptr = np.zeros(majors + 1, dtype=np.int64)
-        indptr[1:] = np.cumsum(np.bincount(major, minlength=majors))
+        if self.format == "bsr":
+            data = data.reshape((-1, r, c))
         index = max(self._index, other._index, key=_width)
         if len(shape) == 2:
-            return _pack(self, shape, data, minor, indptr, index)
+            return _pack(self, shape, data, minor, ptr, index)
         full = (self.shape[0] if self.ndim == 2 else 1, other.shape[1] if other.ndim == 2 else 1)
-        return _pack(self, full, data, minor, indptr, index).tocsr().reshape(shape)
+        return _pack(self, full, data, minor, ptr, index).tocsr().reshape(shape)
 
     def _rmatmul(self, other):
         if _scalarlike(other):
@@ -1944,8 +2095,13 @@ _reducers = {"max": lambda a: a.max(), "min": lambda a: a.min(),
 
 class _Numeric(_Data):
     def eliminate_zeros(self):
-        self._store([(i, j, v) for i, j, v in self._entries() if v != 0],
-                    self.has_canonical_format, raw=True)
+        keep = self.data != 0
+        self.data = self.data[keep]
+        if self.format == "coo":
+            self.row, self.col = self.row[keep], self.col[keep]
+        else:
+            self.indices = self.indices[keep]
+            self.indptr = _compact(self.indptr, keep).astype(self._index)
 
     def sum_duplicates(self):
         if not self.has_canonical_format:
@@ -2032,6 +2188,14 @@ class _Numeric(_Data):
 class _Compressed(_Numeric):
     def _sorted(self, strict):
         if len(self.indices) < 2:
+            return True
+        if len(self.indices) < 64:
+            indices, start, step = self.indices.tolist(), 0, int(strict)
+            for stop in self.indptr[1:].tolist():
+                for t in range(start + 1, stop):
+                    if indices[t] < indices[t - 1] + step:
+                        return False
+                start = stop
             return True
         steps = np.diff(self.indices.astype(np.int64))
         ends = self.indptr[1:-1]
