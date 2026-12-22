@@ -131,6 +131,13 @@ def _quoted(e):
     return '"' + "".join(kept) + '"| __truncated__'
 
 
+def _clipped(text):
+    """Numbers' text joined by spaces, as str() shows it: past STRING_MAX characters (a large scipen's fixed notation),
+    its first ones and "| __truncated__", STRING_MAX in all (R 4.5.3)."""
+    cut = "| __truncated__"
+    return text if len(text) <= STRING_MAX else text[:STRING_MAX - len(cut)] + cut
+
+
 def _chr_budget(n, named, width):
     """The widths a top-level character vector's values may take: the line's width less 5 and less the words before
     them ("chr [1:n] ", with "Named " before those when it has names), as R 4.5.3 fits them (rill-tests/str/)."""
@@ -163,7 +170,7 @@ def _values(v, nested, scipen, budget=None):
         return " ".join(out) + (" ..." if len(out) < n else "")
     k = min(n, SHOWN[t])
     if t == "complex":
-        return " ".join(_complexes(v.data[:k], scipen)) + (" ..." if k < n else "")
+        return _clipped(" ".join(_complexes(v.data[:k], scipen))) + (" ..." if k < n else "")
     if t == "double" and not _short(v.data[:k]):
         k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])
@@ -171,7 +178,7 @@ def _values(v, nested, scipen, budget=None):
         strs = _numbers(head.data, scipen)
     else:
         strs = [s.strip() for s in fmt.format_elements(head, False)]
-    return " ".join(strs) + (" ..." if k < n else "")
+    return _clipped(" ".join(strs)) + (" ..." if k < n else "")
 
 
 def _names_lead(depth):
@@ -221,7 +228,7 @@ def _factor_line(f):
     for l in lev:
         if shown and used >= LEVEL_BUDGET:
             break
-        q = '"' + fmt.escape_string(l) + '"'
+        q = _quoted(l)
         shown.append(q)
         # (each level counts its escaped width and its quotes and separator)
         used += fmt.width(q) + 1
@@ -286,15 +293,21 @@ def str_lines(x, scipen=0, width=WIDTH):
 _TRUNCATED = object()
 
 
+def _name_width(nm):
+    return 2 if nm is None else fmt.width(nm) if nm.isalnum() and nm.isascii() else fmt.width(fmt.escape_string(nm, ""))
+
+
 def _push_children(stack, lst, depth, in_df):
     names = lst.attrs.get("names").data if lst.attrs and lst.attrs.get("names") is not None else [""] * len(lst.data)
+    # (padded to the widest of all the names, those past LIST_SHOWN too, each as wide as its escapes, "a\\n" 3, though it
+    # is written raw, R 4.5.3)
+    w = max((_name_width(nm) for nm in names), default=0)
     names = ["NA" if nm is None else nm for nm in names[:LIST_SHOWN]]
-    w = max((fmt.width(nm) for nm in names), default=0)
     lead = " " + " .." * (depth - 1) + "$ "
     if len(lst.data) > LIST_SHOWN:
         stack.append((_TRUNCATED, "  " + ".. " * (depth - 1) + "[list output truncated]", depth, in_df, False))
     for nm, e in reversed(list(zip(names, lst.data[:LIST_SHOWN]))):
-        tag = lead + nm + " " * (w - fmt.width(nm)) + ":"
+        tag = lead + nm + " " * (w - _name_width(nm)) + ":"
         # (a vector's or factor's line begins with a space after the colon; a list's or data frame's doesn't)
         nested = isinstance(e, RList)
         stack.append((e, tag if nested else tag + " ", depth, in_df, False))
@@ -388,7 +401,7 @@ def str_need(x, scipen=0, width=WIDTH):
             names = v.attrs.get("names").data if v.attrs and v.attrs.get("names") is not None else None
             # (the tags are padded to the widest name at this level)
             shown = min(len(v.data), LIST_SHOWN)
-            chars += shown * max((fmt.width(nm) for nm in names[:LIST_SHOWN] if nm is not None), default=0) if names else 0
+            chars += shown * max((ESCAPED * len(nm) for nm in names if nm is not None), default=0) if names else 0
             walk.append(((v, 0), depth + 1))
         elif fa.is_factor(v):
             n, c = _factor_bound(v, depth)
