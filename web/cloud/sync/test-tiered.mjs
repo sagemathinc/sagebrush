@@ -161,6 +161,9 @@ const wallTime = Date.now;
 const eventTime = async (env, name) => (await env.EVENT.fetch("https://test/" + name)).json();
 Date.now = () => verification.getStore()?.now ?? wallTime();
 export class TieredAccount extends SyncAccount {
+  // (the deployment's window for one upload: no row here lets an upload expire, and the test entry's 3 s refuses a slow
+  // one on a busy machine)
+  uploadReserveMs() { return 3600_000; }
   async verifyBegin(a) {
     const now = await eventTime(this.env, "time");
     return verification.run({ now }, () => super.verifyBegin(a));
@@ -272,7 +275,12 @@ async function signIn(id, origin = SITE) {
   return r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 }
 const post = (s, path, body, origin = SITE) => at(origin, path, { method: "POST", headers: { cookie: s, origin, "content-type": "application/json" }, body: JSON.stringify(body) });
-const put = (s, bytes) => at(SITE, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { cookie: s, origin: SITE, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(bytes) }, body: bytes });
+// (a refused upload stops its section here, not at a later register that misses the chunk)
+const put = async (s, bytes) => {
+  const r = await at(SITE, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { cookie: s, origin: SITE, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(bytes) }, body: bytes });
+  if (r.status !== 200 && r.status !== 201) throw new Error("an upload was refused: " + r.status + " " + await r.text());
+  return r;
+};
 const get = (s, path, origin = SITE) => at(origin, path, { headers: { cookie: s, origin } });
 const gate = (name, on) => at(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`);
 const register = (s, m) => post(s, "/api/sync/v1/manifest", { manifest: m });
