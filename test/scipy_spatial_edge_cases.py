@@ -100,3 +100,12 @@ for cls in (KDTree, cKDTree):
         row(dtype, lambda: s.count_neighbors(s, [.5, 1, 2], weights=a).tolist())
         row(dtype, lambda: float(s.count_neighbors(t, 1, weights=(a, None))))
         row(dtype, lambda: float(s.count_neighbors(t, 1, weights=(None, b))))
+
+# One float32 vector and one of another type. Sums of small integers are exact.
+v = np.array([4, 0, 4, 0, 2, 2], np.float32)
+for dtype in ("int8", "uint8", "int16", "int32", "int64", "float64", "float32"):
+    u = np.array([0, 5, 5, 1, 0, 1], dtype)
+    row(dtype, lambda: distance.correlation(u, v))
+    row(dtype, lambda: distance.correlation(v, u))
+    row(dtype, lambda: distance.cosine(u, v))
+row("large", lambda: distance.correlation(np.array([0, 2e18, 2e18, 1, 0]), np.array([3e18, 0, 3e18, 0, 0], np.float32)))

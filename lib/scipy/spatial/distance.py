@@ -117,8 +117,8 @@ def correlation(u, v, w=None, centered=True):
     if centered:
         u = u - (u.mean() if w is None else np.float64(_inner(u, w)))
         v = v - (v.mean() if w is None else np.float64(_inner(v, w)))
+    dtype = np.float32 if w is None and np.result_type(u, v) == np.float32 else np.float64
     uw, vw = (u, v) if w is None else (u * w, v * w)
-    dtype = np.float32 if uw.dtype == vw.dtype == np.float32 else np.float64
     den = math.sqrt(_inner(u, uw) * _inner(v, vw))
     if not den:
         return dtype(np.nan)
@@ -329,7 +329,8 @@ def _inner(x, y):
         total = v[0] + v[2] + (v[1] + v[3])
     for i in range(end, n):
         total = _fused(a[i], b[i], total)
-    return total
+    # Not a Python float, whose product with a float32 result is rounded to float32.
+    return np.float64(total)
 
 
 def _two_lanes(values):
