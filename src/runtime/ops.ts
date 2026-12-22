@@ -479,6 +479,7 @@ export function binaryDunder(a: any, b: any, op: string): any {
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && typeof (ta as any).$sqConcat === "function") return (ta as any).$sqConcat(a, b);
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }

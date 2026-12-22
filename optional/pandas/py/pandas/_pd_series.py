@@ -776,7 +776,7 @@ class Series(object):
             raise _unsupported("Series.take(**kwargs)")
         if axis not in (0, "index", "rows"):
             raise ValueError("No axis named %s for object type Series" % (axis,))
-        return self._pd_take(take_positions(indices, len(self)))
+        return self._pd_take(take_positions(indices, self._pd_index))
 
     # --- comparisons ---------------------------------------------------------
 
@@ -1897,26 +1897,33 @@ def _export(col, what, readonly=True):
     return a
 
 
-def take_positions(indices, n):
+def take_positions(indices, index):
     """take's positions: numbers as integers (a float truncated), negative
-    ones from the end, each within n (pandas' IndexError otherwise)."""
-    from ._pd_index import Index
-    if isinstance(indices, (Series, Index)):
+    ones from the end, each within the selected axis."""
+    n = len(index)
+    if isinstance(indices, (Series, Index, np.ndarray)):
         indices = indices.tolist()
-    if isinstance(indices, np.ndarray):
-        vals = indices.tolist()
-    elif isinstance(indices, (list, tuple, range)):
-        vals = list(indices)
-    else:
-        # (a scalar: pandas casts it with numpy, whose 0-d result has no length)
-        _intp(indices)
-        raise TypeError("len() of unsized object")
+    scalar = not isinstance(indices, (list, tuple, range))
     out = []
-    for i in vals:
+    for i in ([indices] if scalar else indices):
         i = _intp(i)
         if i < -n or i >= n:
             raise IndexError("indices are out-of-bounds")
         out.append(i + n if i < 0 else i)
+    if scalar:
+        # pandas 3.1 checks bounds first, then fails to build an index from
+        # the single label. A RangeIndex needs no materialized labels.
+        if isinstance(index, RangeIndex):
+            raise TypeError("len() of unsized object")
+        from ._pd_interval import IntervalIndex
+        label = index[out[0]]
+        if isinstance(index, IntervalIndex):
+            raise TypeError("Index(...) must be called with a collection of some kind, %s was passed" % label.left)
+        dtype = index._pd_column().dtype
+        if dtype is STR or dtype is DT:
+            name = "numpy.datetime64" if dtype is DT else type(label).__name__
+            raise TypeError("Argument 'values' has incorrect type (expected numpy.ndarray, got %s)" % name)
+        raise AssertionError(type(label))
     return out
 
 

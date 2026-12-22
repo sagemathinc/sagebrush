@@ -56,13 +56,10 @@ part of this packet. Public CI and independent final review remain required.
 
 ## Current disposition
 
-20 rows are exact complete observations. 26 rows are capability gaps: missing
-scalar methods or unsupported required scalar method arguments. These provide
-ZERO numerical agreement. Three additional rows return the same encoded number
-with wrong scalar versus zero-dimensional ndarray boxing; these are behavior
-gaps and are not counted as agreement. Every mismatch has the immutable real
-golden and an exact current observation in KNOWN.json, an owning numpy work
-item, and issue #4153. These are observed cases, not 29 distinct new bugs.
+40 rows match the complete reference observations. Eight capability gaps
+remain for unsupported method arguments. One behavior gap remains for
+scalar versus zero-dimensional ndarray boxing. Each mismatch retains its
+reference result in golden.json and its current observation in KNOWN.json.
 
 The normal harness requires every KNOWN to remain different from reference and
 identical to its pinned current observation. Missing exemption, changed
