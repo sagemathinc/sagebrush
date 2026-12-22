@@ -1713,6 +1713,8 @@ def _lazy(module, name):
             from .warnings import ENTRIES
         elif module == "specfn":
             from .specfn import ENTRIES
+        elif module == "binfn":
+            from .binfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2043,10 +2045,10 @@ FORMALS = {
     "which.max": Closure("x", required=("x",)),
     "which.min": Closure("x", required=("x",)),
     "range": Closure(DOTS, "na.rm", "finite"),
-    "cumsum": Primitive("x"),
-    "cumprod": Primitive("x"),
-    "cummax": Primitive("x"),
-    "cummin": Primitive("x"),
+    "cumsum": Primitive("x", any_name=True),
+    "cumprod": Primitive("x", any_name=True),
+    "cummax": Primitive("x", any_name=True),
+    "cummin": Primitive("x", any_name=True),
     "diff": Closure("x", "lag", "differences", DOTS, required=("x",)),
     "unique": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
     "duplicated": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
@@ -2679,6 +2681,37 @@ FORMALS["factorial"] = Closure("x", required=("x",))
 FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
 FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
+# (plan80 family 2: pmin, pmax, tabulate, findInterval, .bincode, nextn and the bitw functions, binfn.py)
+pmin_ = _lazy("binfn", "pmin")
+pmax_ = _lazy("binfn", "pmax")
+tabulate_ = _lazy("binfn", "tabulate")
+findInterval_ = _lazy("binfn", "findInterval")
+bincode_ = _lazy("binfn", ".bincode")
+nextn_ = _lazy("binfn", "nextn")
+bitwNot_ = _lazy("binfn", "bitwNot")
+bitwAnd_ = _lazy("binfn", "bitwAnd")
+bitwOr_ = _lazy("binfn", "bitwOr")
+bitwXor_ = _lazy("binfn", "bitwXor")
+BUILTINS["pmin"] = pmin_
+BUILTINS["pmax"] = pmax_
+BUILTINS["tabulate"] = tabulate_
+BUILTINS["findInterval"] = findInterval_
+BUILTINS[".bincode"] = bincode_
+BUILTINS["nextn"] = nextn_
+BUILTINS["bitwNot"] = bitwNot_
+BUILTINS["bitwAnd"] = bitwAnd_
+BUILTINS["bitwOr"] = bitwOr_
+BUILTINS["bitwXor"] = bitwXor_
+FORMALS["pmin"] = Closure(DOTS, "na.rm")
+FORMALS["pmax"] = Closure(DOTS, "na.rm")
+FORMALS["tabulate"] = Closure("bin", "nbins", required=("bin",))
+FORMALS["findInterval"] = Closure("x", "vec", "rightmost.closed", "all.inside", "left.open", "checkSorted", "checkNA",
+                                  required=("x", "vec"))
+FORMALS[".bincode"] = Closure("x", "breaks", "right", "include.lowest", required=("x", "breaks"))
+FORMALS["nextn"] = Closure("n", "factors", required=("n",))
+FORMALS["bitwNot"] = Closure("a", required=("a",))
+for _f in ("bitwAnd", "bitwOr", "bitwXor"):
+    FORMALS[_f] = Closure("a", "b", required=("a", "b"))
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
