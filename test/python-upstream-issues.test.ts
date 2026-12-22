@@ -66,6 +66,20 @@ with warnings.catch_warnings():
     f = np.float32([5,5,5]), np.float32([1e8,1,-1e8])
     v = s.logsumexp(f[0], b=f[1])
     assert v == 5 and v.dtype == np.float32
+# A huge, infinite or nan weight sends only its own row through the slow sums.
+redone, sums = [], s._signed_sums
+s._signed_sums = lambda x, w: (redone.append(len(x)), sums(x, w))[1]
+x, w = np.tile([1.,2.,3.], (50,1)), np.ones((50,3))
+x[7] = 5
+for dt, big, count in ((float,1e300,1), (np.float32,1e38,1), (float,np.inf,0), (float,np.nan,0)):
+    u = w.astype(dt)
+    u[7] = [big,-big,1]
+    u[9,1] = -.5
+    v, g = s.logsumexp(x.astype(dt), b=u, axis=1, return_sign=True)
+    assert sum(redone) == count, (big, redone)
+    one = s.logsumexp(x[:7].astype(dt), b=w[:7].astype(dt), axis=1)
+    assert np.array_equal(v[:7], one) and g[:7].tolist() == [1]*7
+    redone.clear()
 `);
 
 row("softmax and log_softmax of integers", "[-inf, -inf]", "[-1.31326163, -0.31326166]", `
@@ -240,6 +254,7 @@ assert n.matrix_rank([3j,4.], rtol=1.) == 0
 assert type(n.matrix_rank([3.,4.],1.)) is type(n.matrix_rank([3.,4.])) is int
 for v in ([np.nan,1.], [np.inf,1.]):
     assert n.matrix_rank(v,1e-13) == n.matrix_rank(v,rtol=1e-13) == 1
+# a zero vector has rank 0 even where its length 0 exceeds the tolerance
 assert n.matrix_rank([0.,0.],-1.) == n.matrix_rank([],1.) == 0
 # The shape follows the tolerance's alone, and is the row matrix's.
 for t in (1, [1], [1,2], [[1],[9]], [], np.ones((2,3))):
@@ -290,6 +305,13 @@ with np.errstate(over="raise"):
     assert np.allclose(n.norm(y,axis=0), [[5e200,5**.5],[5e-200,0.]], rtol=1e-15, atol=0)
     assert np.allclose(n.norm(y,axis=(0,2)), [5e200,5e-200], rtol=1e-15, atol=0)
     assert n.norm([np.inf,1e200]) == np.inf and np.isnan(n.norm([np.nan,1e200]))
+    # the error state is as it was
+    try:
+        np.sum(np.full(2,1e308))
+    except FloatingPointError:
+        pass
+    else:
+        raise AssertionError("overflow not raised")
 # the length itself overflows, which is reported
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")

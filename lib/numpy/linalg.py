@@ -670,37 +670,41 @@ def _rescaled(rows, r):
     return out
 
 
-def _sum_quietly(squares, axis, keepdims):
-    # An overflow here is made good, or reported, by _rescaled.
-    old = _np.geterr()
-    _np._set_err(_np._err_after(None, None, "ignore", "ignore", None))
+_set_modes = _np._np._set_invalid_mode
+
+
+def _length(squares, axis=None, keepdims=False):
+    # The square root of the sum, silent about an overflow, which _rescaled makes good or reports. (The mode is set
+    # directly, as np.errstate costs more than a short sum.)
+    e = _np._err
+    _set_modes(e["invalid"], e["divide"], "ignore", e["under"])
     try:
-        return _np.sum(squares) if axis is None else _np.add.reduce(squares, axis=axis, keepdims=keepdims)
+        return _np.sqrt(_np.sum(squares) if axis is None else _np.add.reduce(squares, axis=axis, keepdims=keepdims))
     finally:
-        _np._set_err(old)
+        _set_modes(e["invalid"], e["divide"], e["over"], e["under"])
 
 
-def _euclidean(x, axis=None, keepdims=False):
+def _length_again(x, r):
+    # The length of all of x, where the usual arithmetic gave r, not in [3.2e-16, inf).
+    if r != r or (r >= 1.1e-146 and r != _math.inf and r.dtype != _np.float32) or (r == 0 and not x.any()):
+        return r
+    return _rescaled(x.reshape(1, -1), _np.asarray(r).reshape(1))[0]
+
+
+def _euclidean(x, axis, keepdims=False):
     # The usual arithmetic, then again on scaled entries for just the reductions whose squares overflowed, or
-    # underflowed enough to lose digits (numpy#19097).
-    cplx = x.dtype.kind == "c"
-    if axis is None:
-        if x.ndim == 1 and not cplx:
-            # (a dot product, which doesn't warn, tells the usual case)
-            p = x @ x
-            if 1e-30 < p < 1e30:
-                return _np.sqrt(_np.sum(x * x))
-            if p == 0 and not x.any():
-                return _np.sqrt(p)
-        r = _np.sqrt(_sum_quietly((x.conj() * x).real if cplx else x * x, None, False))
-        v = float(r)
-        # (sqrt(tiny / eps) for float32, then for float64)
-        if 3.2e-16 <= v < _math.inf or v != v or (1.1e-146 <= v < 1 and r.dtype != _np.float32):
+    # underflowed enough to lose digits (numpy#19097): below sqrt(tiny / eps), 3.2e-16 for float32 and 1.1e-146 for
+    # float64.
+    r = _length((x.conj() * x).real if x.dtype.kind == "c" else x * x, axis, keepdims)
+    if r.size <= 64:
+        # (a few lengths: as floats, faster than by array operations)
+        v = r.tolist() if r.ndim == 1 else _np.ravel(r).tolist()
+        if v and min(v) >= 3.2e-16 and max(v) < _math.inf:
             return r
-        if v == 0 and not x.any():
-            return r
-        return _rescaled(x.reshape(1, -1), _np.asarray(r).reshape(1))[0]
-    r = _np.sqrt(_sum_quietly((x.conj() * x).real if cplx else x * x, axis, keepdims))
+    return _lengths_again(x, r, axis)
+
+
+def _lengths_again(x, r, axis):
     low = r < (3.2e-16 if r.dtype == _np.float32 else 1.1e-146)
     high = r == _math.inf
     count = _np.count_nonzero(low)
@@ -720,14 +724,16 @@ def _euclidean(x, axis=None, keepdims=False):
 def norm(x, ord=None, axis=None, keepdims=False):
     """As NumPy 2.5's."""
     x = _np.asarray(x)
-    if x.dtype.kind not in "fc":
+    kind = x.dtype.kind
+    if kind not in "fc":
         x = x.astype(_np.float64)
     if axis is None:
-        ndim = x.ndim
-        if ord is None or (isinstance(ord, str) and ord in ("f", "fro") and ndim == 2) or (ord == 2 and ndim == 1):
-            r = _euclidean(x)
+        if ord is None or (isinstance(ord, str) and ord in ("f", "fro") and x.ndim == 2) or (ord == 2 and x.ndim == 1):
+            r = _length((x * x.conj()).real if kind == "c" else x * x)
+            if not 3.2e-16 <= float(r) < _math.inf:
+                r = _length_again(x, r)
             if keepdims:
-                return _reshape(r, (1,) * ndim)
+                return _reshape(r, (1,) * x.ndim)
             return r
     nd = x.ndim
     if axis is None:

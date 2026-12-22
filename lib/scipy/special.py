@@ -2551,9 +2551,13 @@ def _logsumexp(a, b, axis):
         total = m + s
         size = np.abs(total)
         single = a.dtype == np.float32
-        high = max(1.0, float(np.max(np.abs(b))))
-        low = (1e-30 if single else 1e-290) * high
-        sure = (size >= low) & (size < np.inf)
+        # (small beside the largest weight: of all of b, and where that isn't
+        # enough of the slice, which takes longer to find)
+        weights, tiny = np.abs(b), 1e-30 if single else 1e-290
+        enough = size >= tiny * max(1.0, float(np.max(weights)))
+        if not np.all(enough):
+            enough = size >= tiny * np.maximum(np.max(weights, axis=axis, keepdims=True), 1.0)
+        sure = enough & (size < np.inf)
         if np.any(b < 0):
             bound = np.sum(np.abs(b_i_max), axis=axis, keepdims=True) + np.sum(np.abs(exp), axis=axis, keepdims=True)
             sure &= (bound < np.inf) & (bound <= size * (16 if single else _sum_limit(a.size // max(1, m.size))))

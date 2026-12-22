@@ -99,6 +99,7 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `logsumexp(np.empty(0), return_sign=True)` (scipy#27140) | -inf, -1 | -inf, 0: the sign of an empty sum, 0 |
 | `softmax(np.array([0, 1], dtype="uint64"))` (the shift wraps in an unsigned dtype, scipy#27139) | nan, 0 | 0.2689414213699951, 0.7310585786300049, as for the same float64 input |
 | `log_softmax(np.array([-20000, 20000], dtype="int16"))` (the same in a signed dtype) | -inf, -inf | -40000, 0 |
+| `softmax` and `log_softmax` of int8 or uint8 | float16 | float32, more precise: Sagebrush has no float16 |
 | `comb(-1, 0, repetition=True)` (scipy#27145), `comb(0, -1, repetition=True)` | nan | 0, as SciPy's own `exact=True` |
 
 The rows for `logsumexp`, `softmax`, `log_softmax` and `comb` are checked in test/python-upstream-issues.test.ts.
