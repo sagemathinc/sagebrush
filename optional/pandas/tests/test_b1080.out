@@ -38,3 +38,39 @@
 ['IndexError: positional indexers are out-of-bounds', 'RuntimeWarning: invalid value encountered in cast']
 == iloc-int-list-write
 [7, 100]
+== iloc-object-float-array-read
+[7]
+== iloc-inf-tuple-read
+['IndexError: positional indexers are out-of-bounds']
+== iloc-nan-tuple-read
+['IndexError: positional indexers are out-of-bounds', 'RuntimeWarning: invalid value encountered in cast']
+== iloc-huge-read
+['IndexError: positional indexers are out-of-bounds', 'RuntimeWarning: invalid value encountered in cast']
+== iloc-float-index-series-read
+[[9]]
+== iloc-float-index-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-float-series-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-empty-float-index-write
+[7, 9]
+== iloc-object-index-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-float-row-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-float-column-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-string-list-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== bool-index-getitem
+[7]
+== bool-index-loc
+[7]
+== bool-index-frame
+[[7, 1]]
+== bool-index-frame-loc-columns
+[[7], [9]]
+== bool-index-frame-iloc-columns-write
+[[100, 1], [100, 2]]
+== bool-index-wrong-length
+!! IndexError: Boolean index has wrong length: 2 instead of 3

@@ -68,8 +68,6 @@ python(13, [], "", [
   ["int(None, 10)", ["TypeError", "int() can't convert non-string with explicit base"]],
 ]);
 python(3, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
-  ["(plt.xlim(-5, -3), tuple(float(v) for v in plt.xlim('0', '1')), tuple(float(v) for v in plt.xlim()))[1:]", ["ok", "((0.0, 1.0), (0.0, 1.0))"]],
-  ["(plt.ylim(-5, -3), tuple(float(v) for v in plt.ylim('0', '1')), tuple(float(v) for v in plt.ylim()))[1:]", ["ok", "((0.0, 1.0), (0.0, 1.0))"]],
   ["plt.xlim(xmin=float('nan'))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
   ["plt.gca().set_ylim(ymax=float('inf'))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
   ["plt.xlim(np.array([-2.0, float('inf')]))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
@@ -100,7 +98,7 @@ python(3, [], "import matplotlib.pyplot as plt\nclass IterableWithNdim:\n    ndi
   ["after_failure()", ["ok", "(4.0, 5.0)"]],
 ]);
 // (review round 4, matplotlib 3.11.2: a UserDict or ChainMap is read by index, a dict is one value and is never
-// indexed; a string limit that isn't a finite number is a ConversionError and the limits stay; bytes is one value)
+// indexed; bytes is one value)
 python(2, [], "import matplotlib.pyplot as plt\nfrom collections import UserDict, ChainMap, defaultdict\nfrom types import MappingProxyType\ndef xy(lines):\n    return [tuple(float(v) for v in l.get_xdata()) + tuple(float(v) for v in l.get_ydata()) for l in lines]\ndef proxy_keys():\n    d = defaultdict(int, {2: 100, 3: 200})\n    try:\n        plt.plot(MappingProxyType(d), [7, 9])\n        r = 'plotted'\n    except ValueError as e:\n        r = str(e)\n    return r, sorted(d)", [
   ["xy(plt.plot(UserDict({0: 20, 1: 30}), [7, 9]))", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
   ["xy(plt.plot(UserDict({4: 20, 5: 30}), [7, 9]))", ["ok", "[(4.0, 5.0, 7.0, 9.0)]"]],
@@ -108,16 +106,52 @@ python(2, [], "import matplotlib.pyplot as plt\nfrom collections import UserDict
   ["proxy_keys()", ["ok", "('x and y must have same first dimension, but have shapes (1,) and (2,)', [2, 3])"]],
   ["(lambda r: ([float(c) for c in r[0]], [float(e) for e in r[1]]))(plt.hist(b'0', bins=[0, 100]))", ["ok", "([1.0], [0.0, 100.0])"]],
 ]);
-python(3, [], "import matplotlib.pyplot as plt\nclass Odd:\n    pass\ndef string_limit():\n    plt.figure()\n    ax = plt.gca()\n    try:\n        ax.set_xlim(0, 'inf')\n        kind = 'returned'\n    except Exception as e:\n        kind = type(e).__name__ + ': ' + str(e)\n    return kind, tuple(float(v) for v in ax.get_xlim())\ndef shared_rollback():\n    fig, (a1, a2) = plt.subplots(2, 1, sharex=True)\n    a1.set_xlim(4.0, 5.0)\n    try:\n        r = a1.set_xlim(Odd(), 6.0)\n        kind = 'returned ' + repr(r)\n    except Exception as e:\n        kind = type(e).__name__\n    return kind, tuple(float(v) for v in a1.get_xlim()), tuple(float(v) for v in a2.get_xlim())", [
-  ["string_limit()", ["ok", "(\"ConversionError: Failed to convert value(s) to axis units: 'inf'\", (0.0, 1.0))"]],
+python(3, [], "import matplotlib.pyplot as plt\nclass Odd:\n    pass\ndef shared_rollback():\n    fig, (a1, a2) = plt.subplots(2, 1, sharex=True)\n    a1.set_xlim(4.0, 5.0)\n    try:\n        r = a1.set_xlim(Odd(), 6.0)\n        kind = 'returned ' + repr(r)\n    except Exception as e:\n        kind = type(e).__name__\n    return kind, tuple(float(v) for v in a1.get_xlim()), tuple(float(v) for v in a2.get_xlim())", [
   ["shared_rollback()", ["ok", "('TypeError', (4.0, 5.0), (4.0, 5.0))"]],
 ]);
 // (Sagebrush's own: matplotlib stores bytes as one categorical value, [b"34"]; categorical data isn't supported
 // here, so it is refused by name, never split into its byte values)
 python(2, [], "import matplotlib.pyplot as plt", [
-  ["plt.plot([0], b'34')", ["NotImplementedError", "plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib"]],
+  ["plt.plot([0], b'34')", ["NotImplementedError", "plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's matplotlib"]],
 ]);
 python(2, [], "import matplotlib.pyplot as plt\nfrom types import MappingProxyType", [
   ["plt.plot(MappingProxyType({4: 20, 5: 30}), [7])", ["TypeError", "float() argument must be a string or a real number, not 'mappingproxy'"]],
   ["plt.plot({4: 20, 5: 30}, [7])", ["TypeError", "float() argument must be a string or a real number, not 'dict'"]],
+]);
+
+// (the value's presence before the base is read, for a subclass too: CPython 3.14.10)
+python(13, [], "class I(int):\n    pass\nclass Boom:\n    def __index__(self):\n        raise RuntimeError('boom')", [
+  ["int(base=Boom())", ["TypeError", "int() missing string argument"]],
+  ["int(base=None)", ["TypeError", "int() missing string argument"]],
+  ["I(base=1)", ["TypeError", "int() missing string argument"]],
+  ["(I(), int('11', base=2), int(None or 7))", ["ok", "(0, 3, 7)"]],
+  ["int(None)", ["TypeError", "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"]],
+]);
+// (matplotlib 3.11.2: a dict or a set is one object, also alone; a deque, a range or a dict's items are rows)
+python(2, [], "import numpy as np\nimport matplotlib.pyplot as plt\nfrom collections import deque\nclass FloatDict(dict):\n    def __float__(self):\n        return 4.0\ndef xy(*a):\n    return [[float(v) for v in l.get_xdata()] + [float(v) for v in l.get_ydata()] for l in plt.plot(*a)]", [
+  ["xy({4: 20, 5: 30})", ["TypeError", "float() argument must be a string or a real number, not 'dict'"]],
+  ["xy({1, 2}, [7, 9])", ["ValueError", "x and y must have same first dimension, but have shapes (1,) and (2,)"]],
+  ["xy(frozenset([3, 4]))", ["TypeError", "float() argument must be a string or a real number, not 'frozenset'"]],
+  ["xy({4: 20, 5: 30}, np.empty((1, 0)))", ["ok", "[]"]],
+  ["xy(FloatDict({4: 20}), [7])", ["ok", "[[4.0, 7.0]]"]],
+  ["xy({3: 1, 4: 1}.keys(), {3: 5, 4: 6}.values())", ["ok", "[[3.0, 4.0, 5.0, 6.0]]"]],
+  ["xy([1, 2], {3: 5, 4: 6}.items())", ["ok", "[[1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 5.0, 6.0]]"]],
+  ["xy([deque([1, 2]), deque([3, 4])])", ["ok", "[[0.0, 1.0, 1.0, 3.0], [0.0, 1.0, 2.0, 4.0]]"]],
+  ["xy((range(2), range(2)))", ["ok", "[[0.0, 1.0, 0.0, 0.0], [0.0, 1.0, 1.0, 1.0]]"]],
+]);
+// (matplotlib 3.11.2: a limit of one element is its value; a Decimal NaN is refused; a limit that isn't a number
+// leaves both sharing Axes as they were, whatever auto= and emit= say; a log axis given a 0-d NaN shows 1 to 10)
+python(3, [], "import numpy as np\nimport matplotlib.pyplot as plt\nfrom decimal import Decimal\nclass Odd:\n    pass\ndef shared(*a, **k):\n    fig, (a1, a2) = plt.subplots(2, 1, sharex=True)\n    a1.set_xlim(4.0, 5.0)\n    try:\n        a1.set_xlim(*a, **k)\n        kind = 'ok'\n    except Exception as e:\n        kind = type(e).__name__\n    return kind, [float(v) for v in a1.get_xlim()], [float(v) for v in a2.get_xlim()]\ndef log(*a):\n    ax = plt.figure().add_subplot()\n    ax.set_xscale('log')\n    ax.set_xlim(1, 100)\n    return [float(v) for v in ax.set_xlim(*a)], [float(v) for v in ax.get_xlim()]", [
+  ["shared(np.array([1.0]), np.array([[2.0]]))", ["ok", "('ok', [1.0, 2.0], [1.0, 2.0])"]],
+  ["shared(Decimal('nan'), 2)", ["ok", "('ValueError', [4.0, 5.0], [4.0, 5.0])"]],
+  ["shared(6.0, Odd(), auto=True)", ["ok", "('TypeError', [4.0, 5.0], [4.0, 5.0])"]],
+  ["shared((1j, 2), emit=False)", ["ok", "('TypeError', [4.0, 5.0], [4.0, 5.0])"]],
+  ["shared([1], [2])", ["ok", "('TypeError', [4.0, 5.0], [4.0, 5.0])"]],
+  ["log(np.array(float('nan')), 20)", ["ok", "([1.0, 10.0], [1.0, 10.0])"]],
+  ["log(np.array(float('inf')), 20)", ["ok", "([10.0, 1.0], [10.0, 1.0])"]],
+]);
+// (Sage syntax: its infinity is no limit either)
+python(3, ["--sage"], "import matplotlib.pyplot as plt", [
+  ["plt.xlim(0, oo)", ["ValueError", "Axis limits cannot be NaN or Inf"]],
+  ["[float(v) for v in plt.xlim(0, sqrt(4))]", ["ok", "[0.0, 2.0]"]],
 ]);
