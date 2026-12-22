@@ -3,6 +3,7 @@
 // people, review words and customers' code names out, the author's "## For users" section, the answer parser and the
 // retry-then-fallback order, with a model stubbed (no network, no model run).
 //   node scripts/test-change-notes.mjs
+import { existsSync, readFileSync } from "node:fs";
 import { TAGS, LIMITS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt, newestMerged, sentences, plain, privateNames } from "./change-notes/notes.mjs";
 
 let checks = 0;
@@ -81,6 +82,9 @@ for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx
   let m = ""; try { privateNames("A\n" + l); } catch (e) { m = e.message; }
   ok(/line 2 isn't one name/.test(m) && !/Zyx/.test(m), `a private list's line that isn't one name is an error, its text not said: ${JSON.stringify(l)}: ${m}`);
 }
+
+ok(privateNames("# Zyx, and others: a comment\n  #\nWyx\n#Q\n").join("|") === "Wyx|#Q", "a private list's comment lines are no names; a # that starts a name is the name's");
+for (const t of ["Used at Acme of Placeholders, Some Town.", "Used at Acme of Placeholders Some Town."]) ok(gate({ ...good, summary: t }, ["Acme of Placeholders Some Town"]).length === 1, "a name listed without its comma is found with it: " + t);
 
 ok(["The blueorbit data set.", "Tableau, borb."].every((t) => gate({ ...good, summary: t }, ["Blue Orb", "Q L"]).length === 0), "a short private name inside a longer word: not refused");
 
@@ -275,6 +279,30 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// the notes file (public, and stored as it is at the next deploy): every line checked and gated; the private names are
+// prepare.mjs's to check, since they aren't in the repository
+{
+  const file = new URL("./change-notes/notes.jsonl", import.meta.url), check = (text) => {
+    const bad = [];
+    let last = 0;
+    if (!text.endsWith("\n")) bad.push("no line end at its end");
+    for (const [i, l] of text.replace(/\n$/, "").split("\n").entries()) {
+      let o = null;
+      try { o = JSON.parse(l); } catch {}
+      if (Object.keys(o ?? {}).sort().join() !== "audience,headline,number,summary,tags" || !Number.isSafeInteger(o.number)) { bad.push(`line ${i + 1}: not a note's five fields`); continue; }
+      if (o.number <= last) bad.push(`line ${i + 1}: not in order, or twice`);
+      last = o.number;
+      const { number, ...note } = o, p = [...validate(note), ...gate(note)];
+      if (p.length) bad.push(`line ${i + 1} (#${number}): ${p.join("; ")}`);
+    }
+    return bad;
+  };
+  const L = (number, more = {}) => JSON.stringify({ number, ...good, ...more }) + "\n";
+  ok(check(L(1) + L(2)).length === 0, "a notes file's good lines pass: " + check(L(1) + L(2)));
+  for (const [t, what] of [[L(2) + L(1), "out of order"], [L(1) + L(1), "twice"], [L(1, { source: "model" }), "another field"], [L(1, { summary: "Reviewed by Codex." }), "gated"], [L(1, { summary: "" }), "empty"], ["", "no line"], [L(1).trim(), "cut short"]]) ok(check(t).length > 0, "a notes file's bad line is refused: " + what);
+  if (existsSync(file)) { const bad = check(readFileSync(file, "utf8")); ok(bad.length === 0, "scripts/change-notes/notes.jsonl: " + bad.slice(0, 20).join(" | ")); }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);

@@ -57,13 +57,14 @@ function github({ records, states = {}, total = null, status = "ahead" }) {
       const size = 2, k = Number(m[3]);
       return { status, commits: only.slice((k - 1) * size, k * size), total_commits: total ?? only.length };
     },
-    list: async (p) => { asked.push(p); return { items: [...records].reverse(), complete: true }; },
+    list: async (p) => { asked.push(p); return p.includes("/issues?") ? { items: gh.labelled.map((number) => ({ number })), complete: gh.whole } : { items: [...records].reverse(), complete: true }; },
+    labelled: [], whole: true,
   };
   return gh;
 }
 const quiet = () => {};
 // (as the workflow hands them over: prepared, written, read back)
-const prepared = (text, hidden = []) => notesOf(JSON.stringify({ format: "sagebrush-notes-1", notes: readNotes(text, new Set(hidden)).notes }));
+const prepared = (text) => readNotes(text).notes.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const note = (pr, more = {}) => ({ pr, headline: `Change ${pr} for plots`, summary: "It draws faster.", tags: ["plotting"], audience: "user", source: "model", usage: { input_tokens: 5 }, merge_sha: "secret-ish", refused: ["x"], ...more });
 const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("\n") + "\n";
 
@@ -71,8 +72,9 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   const t = database();
   const records = [rec(1, 900, 100, 1), rec(2, 901, 102, 2), rec(3, 902, 103, 3), { ...rec(4, 903, 103, 3), payload: { run_id: "903", core: sha(103), reason: "stopped" } }, rec(5, 904, 105, 4), { ...rec(6, 905, 105, 9), creator: { login: "someone" } }];
   const gh = github({ records, states: { 1: "inactive", 2: "inactive", 3: "failure" } });
-  const r = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, notes: prepared(lines(note(11), note(12), note(13), note(14, { summary: "Reviewed by Codex." }), "not json", { pr: 15, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), [13]) });
-  ok(r.deploys === 3 && r.notes === 3 && r.removed === 0, "the past filled in, deploys GitHub has since made inactive too; the failed deploy, the stop and another's record left out; a labelled, a gated and a broken note refused: " + JSON.stringify(r));
+  gh.labelled = [13];
+  const r = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text: prepared(lines(note(11), note(12), note(13), note(14, { summary: "Reviewed by Codex." }), "not json", { pr: 15, headline: "Update", summary: "", tags: ["internal"], audience: "internal", source: "fallback" })) });
+  ok(r.deploys === 3 && r.notes === 2 && r.removed === 0, "the past filled in, deploys GitHub has since made inactive too; the failed deploy, the stop and another's record left out; a labelled, a gated and a broken note refused, a fallback left out: " + JSON.stringify(r));
   const res = await handleDeploys(new Request("https://x/deploys.json"), t.db);
   const file = await res.json(), d = parseDeploys(file);
   ok(res.status === 200 && file.deploys.length === 3 && d.length === 3 && d.map((x) => x.n).join() === "4,2,1", "/deploys.json is in the page's own format, newest first: " + JSON.stringify(d?.map((x) => x.n)));
@@ -89,9 +91,14 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   await handleDeploys(new Request("https://x/deploys.json"), t.db, Date.now() + 61_000);
   ok(t.reads() > reads, "a minute later it is");
   const before = gh.asked.length;
-  const again = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, notes: prepared(lines(note(12, { headline: "Plots, faster" }))) });
-  ok(again.deploys === 0 && again.removed === 2 && t.raw.prepare("SELECT headline FROM change_notes").all().map((x) => x.headline).join() === "Plots, faster" && !gh.asked.slice(before).some((p) => p.includes("compare")), "run again: no deploy twice, a changed note changed, those gone from the file removed");
-  for (const [text, what] of [["", "an empty file"], ['{"format":"sagebrush-notes-1","notes":[]}', "a file without notes"], [JSON.stringify({ format: "sagebrush-notes-1", notes: [{ ...note(1), number: 1 }] }), "a field more than the five"]]) await throws(async () => notesOf(text), /stay as they are/, `${what} is refused`);
+  const again = await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text: prepared(lines(note(12, { headline: "Plots, faster" }))) });
+  ok(again.deploys === 0 && again.removed === 1 && t.raw.prepare("SELECT headline FROM change_notes").all().map((x) => x.headline).join() === "Plots, faster" && !gh.asked.slice(before).some((p) => p.includes("compare")), "run again: no deploy twice, a changed note changed, those gone from the file removed");
+  const N = { number: 1, headline: "A note", summary: "It works.", tags: ["python"], audience: "user" }, L = JSON.stringify(N), run = (text) => sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet, text });
+  ok(notesOf(`${L}\n${JSON.stringify({ ...N, number: 2 })}\n`).length === 2, "a notes file is read whole");
+  for (const [text, what] of [["", "an empty file"], ["\n", "a file without notes"], [`${L}\n${JSON.stringify({ ...N, number: 2, usage: 1 })}`, "a field more than the five"], [`${L}\n${L}`, "a number twice"], [`${L}\n{"number":2`, "a line cut short"], [`[${L}]`, "a list"], [JSON.stringify({ ...N, audience: "all" }), "another audience"], [`${L}\nnull`, "a null"]]) await throws(() => run(text), /stay as they are/, `${what} is refused`);
+  gh.whole = false;
+  await throws(() => run(L), /stay as they are/, "the labelled pull requests not read to their end: no note is written");
+  gh.whole = true;
   ok(t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "and the notes are still there");
 }
 {

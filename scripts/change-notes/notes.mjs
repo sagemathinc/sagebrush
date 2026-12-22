@@ -83,13 +83,15 @@ const outsideMath = (text) => text.replace(/\\\([^\n]*?\\\)/g, "$$").replace(/\$
 
 /** The names in a private list's text, one a line: a list's bullet, number or check box, quotes or emphasis around a name
  * and the punctuation after it aren't part of it.  A line that still holds a bracket, a quote, a comma or the like isn't
- * one name: an error (which gives its number, not its text), since it would match nothing and say nothing. */
+ * one name: an error (which gives its number, not its text), since it would match nothing and say nothing.  A name with a
+ * comma in it is listed without: it is matched with one too.  A line that starts with "# " is a comment. */
 export function privateNames(text) {
   const names = [];
   for (const [i, line] of text.split(/\r\n|\r|\n/).entries()) {
+    if (/^\ufeff?\s*#(?:\s|$)/.test(line)) continue;
     const name = plain(line).replace(/^(?:[-*+\u2022>] ?|\d{1,4}[.)] |\[[ x]?\] ?|["'`(\[*_])+/i, "").replace(/(?<![\s"'`)\],;.:*_])[\s"'`)\],;.:*_]+$/, "").trim();
     if (!/[\p{L}\p{N}]/u.test(name)) continue;
-    if (/["`()[\]{}<>,;*|=]|: |(?:^| )(?:#|\/\/|-) /.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone`);
+    if (/["`()[\]{}<>,;*|=]|: |(?:^| )(?:#|\/\/|-) /.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone (a name with a comma in it: leave the comma out)`);
     names.push(name);
   }
   return names;
