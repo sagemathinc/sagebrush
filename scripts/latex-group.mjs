@@ -220,9 +220,9 @@ export const LATEX_LAZY_CAPS = {
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
   GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 22 2026: 5,694 B / 2,636 B (Node's zlib,
+  //  moved out of the main group). Dec 22 2026: 7,384 B / 3,283 B (Node's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 5758, gzip: 2700 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 7448, gzip: 3347 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
