@@ -17,9 +17,11 @@ object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and th
 | `[float("nan")] == [float("nan")]` | `False` | `True` |
 | `len({float("nan"), float("nan")})` | `2` | `1` |
 | `hash(float("nan"))` | the object's identity hash | `0` |
+| `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
 
 Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
-workload needs it).  Pinned by `test/python-deviations.test.ts`.
+workload needs it); the dict-key row added December 10, 2026 (audit B1430), with a backlog item for the runtime
+value model.  Pinned by `test/python-deviations.test.ts`.
 
 ## A lone surrogate is never joined into a pair
 
@@ -34,6 +36,7 @@ other half) are CPython's.
 | `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
 | `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
 | `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+| `re.sub('.', '\\g<0>\udc00', '\ud800')` (a group and a literal in one replacement) | a str of two code points | `NotImplementedError` |
 
 Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
 
@@ -81,3 +84,214 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 | `int('1' * 4301)` | `ValueError` | the int |
 
 Pinned by `test/python-deviations.test.ts`.
+
+## A dict changed in place while it is iterated
+
+Changing a dict while iterating over it, without changing its size (one key deleted and another added), is
+implementation-defined: the language reference says it "may raise RuntimeError or fail to iterate over all entries".
+CPython's result follows its index table (a compaction can skip a key); Sagebrush's follows insertion order and may
+raise `RuntimeError("dictionary keys changed during iteration")` instead.  Either way the iteration ends, never
+yields a key twice and raises nothing but `RuntimeError`; a change of size raises CPython's `RuntimeError`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `d = dict.fromkeys(range(5)); it = iter(d); next(it); del d[0]; d[5] = 0; list(it)` | `[2, 3, 4, 5]` | `RuntimeError` |
+| `d = {0: 0}; i = reversed(d.items()); d.popitem(); d[1] = 1; list(i)` | `[(1, 1)]` | `[]` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts` and
+`test/dict_audit_cases.py`.
+
+## Attribute names that look like integers come first in an instance dict
+
+An instance's attributes are a JavaScript object's properties, and JavaScript lists integer-like property names
+(`'0'`, `'2'`) first, in ascending order, before the others in insertion order.  Such names can only be made through
+`vars()`, `setattr()` or `__dict__`, and only their order differs; an order record would cost every attribute
+store.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `v = vars(c); v['2'] = 2; v['1'] = 1; v['b'] = 3; list(v)` | `['2', '1', 'b']` | `['1', '2', 'b']` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.
+
+## Assigning `__dict__` shares the dict or refuses
+
+`o.__dict__ = d` makes `d` the instance's attribute dict, as CPython's: afterwards `o.__dict__ is d`, and a change on
+either side shows on the other.  An instance's attributes are a JavaScript object's properties, though, which take str
+keys only and belong to one object.  So a `d` that cannot be shared that way is refused with `NotImplementedError`,
+saying why, and the instance is left as it was: a dict subclass, a dict with a key that is not a plain str, another object's attribute dict, or a dict that has been iterated (an iterator
+over it would not follow the attributes).  A key naming the runtime's own field of the instance's layout (as `'n'`
+on a `bytes` subclass) is refused with setattr's `AttributeError`.  After sharing, storing a non-str key into `d` is a `TypeError`.  A copy is
+never made silently.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class D(dict): pass; o.__dict__ = D(x=1)` | accepted | `NotImplementedError` (a dict subclass) |
+| `o.__dict__ = {1: 2}` | accepted | `NotImplementedError` (a key that is not a str) |
+| `d = {}; o.__dict__ = d; d[1] = 'one'` | accepted | `TypeError` |
+
+Ruling: December 11, 2026 (audit B1430 P1 #6: "follow CPython ... if the runtime really can't alias, refuse with a
+clear error and a documented difference; a silent copy is the one thing that's not OK").  Pinned by
+`test/python-deviations.test.ts` and `test/dict_audit_cases.py`.
+
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
+
+## Time is POSIX time, also under a leap-second zone
+
+`time` and `datetime` count POSIX seconds, which have no leap seconds, as the Python documentation assumes.  When a
+process starts with `TZ` naming a leap-second-aware zone (a `right/` zone, such as `TZ=right/UTC`), glibc's
+`gmtime` and `localtime` count the leap seconds in that zone's data, so CPython's own conversions there are shifted by
+the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
+
+| Input, with `TZ=right/UTC` | CPython | Sagebrush |
+|---|---|---|
+| `datetime.fromtimestamp(1730615400.25, timezone.utc)` | `2024-11-03 06:29:33.250000+00:00` | `2024-11-03 06:30:00.250000+00:00` |
+| `datetime.fromtimestamp(1730613600, ZoneInfo('America/New_York'))` | `01:59:33-04:00`, fold 0 | `01:00:00-05:00`, fold 1 |
+
+Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
+`test/python-deviations.test.ts`.
+
+## A str subclass's `re` template with its own `__getitem__` is refused
+
+CPython's template parser reads a replacement template with a backslash by indexing it, one item at a time and lazily,
+so a str subclass's own `__getitem__` decides what the template says; and it caches compiled templates by equality, so
+an equal plain str compiled first decides it instead.  Sagebrush doesn't emulate either: such a template is refused
+with `NotImplementedError` rather than read from its str value, which would be a silently different result; one
+whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
+class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
+descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
+the value.
+
+| Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
+|---|---|---|
+| `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
+| `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+
+Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
+Pinned by `test/python-deviations.test.ts`.
+
+## A memoryview never pins a bytearray's size
+
+CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
+freed, and refuses to re-size the buffer meanwhile (`BufferError`).  Sagebrush has no reference counting, so a view
+that is merely dropped is never freed; counting it would lock the bytearray for good after a temporary
+`bytes(memoryview(b)[...])`.  Not even a `with memoryview(b) as m:` block counts: a generator suspended inside one and
+then dropped is closed by CPython's reference counting, which Sagebrush can't do deterministically, so its block would
+never end.  A re-size while a view exists is accepted.  The view then reads the bytearray's current contents
+while all of its items still lie in it; once the bytearray has shrunk below the view's last item, every use of the
+view (its length, an item, a slice, an assignment, `tobytes()`) raises `BufferError`, so nothing past the end is read
+or written.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `b = bytearray(b'ab'); v = memoryview(b); del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
+| `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+
+Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+## A file not yet closed shows what it holds before its file is opened for reading
+
+CPython's reference counting closes a file object as soon as its last reference goes, so
+`json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
+counts, so it cannot tell a dropped file from one still held.
+
+Before a file is opened for reading (`"r"` or `"rb"`, without `+`), each unclosed writer that would write it (not an
+appender) writes what it holds there, as its `flush()` would, and stays unwritten. Its own `flush()` or `close()`, or
+the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
+sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
+file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
+only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
+which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
+writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
+
+For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
+write back:
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
+| `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
+| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+
+Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
+showing the written bytes cannot lose data). On December 13, after review rounds on #13680, the change was narrowed to
+this. A model of a writer's lifetime (writing early before a write, following renames, CPython's buffer timeline) kept
+producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
+differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
+are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
+
+## Text-file positions are characters
+
+CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
+`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
+
+These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
+CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
+same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
+written before it.
+
+`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
+`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
+CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
+
+This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
+`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
+positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+
+## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
+
+When `plt.hist(..., density=True)` makes an infinite density (an `overflow` or `divide by zero` in NumPy's
+`count / width / total`) and draws it as bars (the default `histtype='bar'`), Matplotlib 3.11.1 transforms the bar's
+infinite extent with `np.dot` (its `transforms.py`, line 2496), and NumPy adds its own `RuntimeWarning: invalid value
+encountered in dot` after np.histogram's warnings.  Sagebrush's drawing doesn't go through NumPy, so it gives only
+np.histogram's warnings.  Drawn as steps (`histtype='step'`), Matplotlib gives no such warning, and Sagebrush's warnings
+are Matplotlib's exactly.
+
+| Input | Matplotlib 3.11.1 (NumPy 2.5.1) | Sagebrush |
+|---|---|---|
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` twice | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')` | `overflow encountered in divide` | `overflow encountered in divide` |
+
+Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
+Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
+row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
+
+## autoscale(False) keeps the view the data give, not the view last resolved
+
+Matplotlib computes an autoscaled view lazily: adding data only marks the view stale, and the view is resolved when
+something reads it (`get_xlim()`, a draw, `axis()`).  `autoscale(False)` then freezes
+the view as it was last resolved, so data added since the last read is not in it, and an Axes nothing has read keeps
+the initial 0 to 1.  Sagebrush freezes the view the axis's data give at the moment of the call.  The common pattern,
+plot, read the limits, `autoscale(False)`, add more data, is Matplotlib's (`test/mpl-autoscale-off.test.ts`: both
+axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
+
+| Input (`a = plt.subplots()[1]`, unless shared) | Matplotlib 3.11.1 | Sagebrush |
+|---|---|---|
+| `_, (a, b) = plt.subplots(2, sharex=True); b.plot([0, 5], [0, 5]); b.get_xlim(); a.set_xlim(1, 2, emit=False); b.plot([1, 10], [1, 5]); b.autoscale(False, axis='x'); b.get_xlim()` | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
+| `a.plot([0, 5], [0, 5]); a.autoscale(False); a.plot([1, 10], [1, 20]); a.get_xlim(), a.get_ylim()` (no read before) | `(0, 1), (0, 1)` | `(-0.25, 5.25), (-0.25, 5.25)` |
+| the same with `a.autoscale(False, axis='x')` | `(0, 1), (-1, 21)` | `(-0.25, 5.25), (-1, 21)` |
+| `a.set_xlim(2, 4, auto=True); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(2, 4)` | `(0.55, 10.45)` |
+| the same with `a.set_xticks([-2, 2])` first | `(-2, 2)` | `(0.55, 10.45)` |
+| `a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=True); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.25, 5.25)` | `(0, 10)` |
+| `a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.5, 1.5)` | `(-0.5, 10.525)` |
+| `_, (a, b) = plt.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x')`: both x limits | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
+| `a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(1, 0)` | `(11.220185, 0.891251)` |
+
+Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
+resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
+`test/python-deviations.test.ts`.

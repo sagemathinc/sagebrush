@@ -13,6 +13,18 @@
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+/**
+ * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
+ * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
+ * pinned in this browser's own verified chain. Only the pages that open a machine get them: the notebook page (its
+ * kernel and Files) and the fleet pages (/agents/*, the terminal). RunPod's HTTPS proxy, and Cloudflare quick tunnels
+ * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
+ */
+export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
+  return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
+}
+
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return [
     "default-src 'self'",
@@ -32,6 +44,16 @@ export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'"
     "manifest-src 'self'",
     `frame-ancestors ${frameAncestors}`,
   ].join("; ");
+}
+
+// The desktop app's pages (app/src-tauri/tauri.conf.json "csp": Tauri sends it with each of the app's pages, adding
+// the page's inline scripts' hashes, app/src-tauri/src/lib.rs serve_page): the site's page policy, and Tauri's IPC,
+// which a page of the app reaches by a request to ipc://localhost (macOS, Linux) or http://ipc.localhost (Windows):
+// connect-src ipc: and that origin (http: already admits it; named, so it holds were http: ever narrowed).
+// web/test-app-frontend.mjs checks the conf holds exactly this.
+export function appPolicy(): string {
+  // (the notebook page's policy, as "/" has it: the machines' ways in too, since the app's notebook opens them alike)
+  return machinePagePolicy().replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ipc: http://ipc.localhost`);
 }
 
 // A space in 3D (/space/, web/space): the page's policy, narrowed. It reads and shows this site's files (the viewer,
@@ -58,6 +80,31 @@ export function ghPolicy(policy: string): string {
     const [name, ...sources] = d.split(/\s+/);
     return name === "connect-src" ? [name, ...sources.filter((s) => s !== "https:" && s !== "http:"), ...GITHUB_CONNECT].join(" ") : d;
   }).join("; ");
+}
+
+// The examples gallery's static pages (/examples/, web/build-examples.ts): data, never code. A page is HTML, its
+// pictures data: URLs, and KaTeX's stylesheet and fonts from this site; no script-src, so default-src 'none' refuses
+// every script (its JSON-LD is a data block, never run), and the early-alpha notice is static markup. Sandboxed by
+// the policy itself: an opaque origin, opened by itself or framed, so the site's storage and cookies are never its;
+// no popups or forms. Its one allow- token, allow-downloads, is the page's Download (ZIP) link, which Chrome
+// otherwise refuses ("Download is disallowed"); no other example route has one.
+// 'self' is still the site in a sandboxed page (Chrome loads KaTeX by it there: web/examples/test-examples-preview.mjs);
+// a source with a path needs a host, which would tie the policy to one (web/dist is served from others). KaTeX's
+// fonts are fetched with CORS from origin null: web/_headers gives /katex/* Access-Control-Allow-Origin.
+const EXAMPLES_DATA = ["default-src 'none'", "img-src data:", "style-src 'unsafe-inline' 'self'", "font-src data: 'self'"];
+export function examplesPolicy(): string {
+  return ["sandbox allow-downloads", ...EXAMPLES_DATA, "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'"].join("; ");
+}
+// The gallery's other files (its catalog, an example's files.json and ZIP), where no rule of a page reaches them:
+// never a document, so nothing at all.
+export function examplesFilePolicy(): string {
+  return "sandbox; default-src 'none'";
+}
+// A LaTeX document's page (/examples/latex/<slug>/): the same, but not sandboxed, as it frames its rendered document
+// (preview.html, in an <iframe sandbox=""> and sandboxed by examplesPolicy too), which allows only a frame of the site
+// (frame-ancestors 'self': an opaque-origin parent is refused). Still no script-src: nothing runs at the site's origin.
+export function examplesDocumentPolicy(): string {
+  return [...EXAMPLES_DATA, "frame-src 'self'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'"].join("; ");
 }
 
 // The X-Frame-Options a policy's frame-ancestors means, for browsers without
@@ -91,6 +138,28 @@ export function shellWorkerPolicy(): string {
 // in WebKit, which refuses a blob: one there, a data:) inherits this policy.  It may run compiled Python (eval) and WebAssembly;
 // it has no network at all (the page fetches what it needs and hands it over),
 // no frames, no forms.
+// The fallback runtimes' page (web/fallback/index.html; prototype, Dec 11 2026): standard CPython (Pyodide) and GNU R
+// (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
+// directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
+// connects only to those directories and webR's binary package repository, and loads Octave's side modules from blob URLs.
+export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
+export const WEBR_PACKAGE_REPO = "https://repo.r-wasm.org/";
+export function fallbackPolicy(scriptHashes: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
+    ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
+    ["connect-src blob:", ...FALLBACK_SOURCES, WEBR_PACKAGE_REPO].join(" "),
+    "img-src blob: data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    // (the opaque origin by the policy itself, not only by the frame's attribute: opened by itself, or framed without
+    //  the attribute, it still never runs at the site's origin)
+    "sandbox allow-scripts",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
 export function runnerPolicy(scriptHashes: string[] = []): string {
   return [
     "default-src 'none'",

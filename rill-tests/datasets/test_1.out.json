@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "dataset_global_shadow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"local\"\nlocal \n   42 \n"
+  },
+  {
+   "id": "dataset_binding_locked",
+   "status": 1,
+   "stderr": "Error: cannot change value of locked binding for 'mtcars'\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/datasets/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

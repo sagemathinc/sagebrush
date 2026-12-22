@@ -22,6 +22,12 @@ __all__ = ["Session"]
 
 
 def _format_exception(e, tb):
+    return _format_exception_value(e, tb)[0]
+
+
+def _format_exception_value(e, tb):
+    """(the traceback's text, the error's str()): str() is called once, by traceback's own guard (one that raises,
+    SystemExit too, reads "<exception str() failed>"), so a run's error is said without running its __str__ again."""
     import traceback
 
     # only the frames of the user's code, as a notebook shows them
@@ -30,8 +36,10 @@ def _format_exception(e, tb):
     if frames:
         lines.append("Traceback (most recent call last):\n")
         lines += traceback.format_list(frames)
-    lines += traceback.format_exception_only(type(e), e)
-    return "".join(lines).rstrip()
+    te = traceback.TracebackException(type(e), e, None, compact=True)  # (format_exception_only's own)
+    lines += te.format_exception_only()
+    value = getattr(te, "_str", None)
+    return "".join(lines).rstrip(), value if isinstance(value, str) else ""
 
 
 def _error_info(e, tb):
@@ -120,7 +128,7 @@ class _Hold:
 _HOLD = _Hold()
 _CTRL = []  # (the worker's console control routine, kept alive as long as it is installed)
 _RETRIES = 64  # (the exit cleanup's attempts when interrupted, before it gives up and reports)
-_RETIRED = []  # (and after: a break already on the control thread when it was removed may still run it, grader)
+_RETIRED = []  # (and after: a break already on the control thread when it was removed may still run it, the test review)
 
 
 def _ignore_sigint():
@@ -251,15 +259,15 @@ def _break_as_sigint(nt=None, boundary=None, at_exit=None, report=None, drain_s=
             # (first, SIGINT ignored: a conversion still in flight may deliver its SIGINT during the drain, and the
             # worker's handler would otherwise raise KeyboardInterrupt out of this cleanup; at exit nothing restores
             # it.  Off the main thread signal.signal can't be called, and the KeyboardInterrupt catch below does it)
-            # (each KeyboardInterrupt below is a real SIGINT or SIGBREAK delivered before (0) took effect, astra2,
-            # grader: the cleanup starts again from (0); every step is idempotent, so a retry finishes it)
+            # (each KeyboardInterrupt below is a real SIGINT or SIGBREAK delivered before (0) took effect, the correctness review,
+            # the test review: the cleanup starts again from (0); every step is idempotent, so a retry finishes it)
             for _ in range(_RETRIES):
                 try:
                     _ignore_sigint()
                     return _retire()
                 except KeyboardInterrupt:
                     continue
-            # (exhausted, astra2: the routine is left as it is, recorded in _CTRL and so alive, possibly not even
+            # (exhausted, the correctness review: the routine is left as it is, recorded in _CTRL and so alive, possibly not even
             # closing; the exhaustion is reported, and the process's exit proceeds; nothing is raised out of here)
             try:
                 report("the console routine's exit cleanup was interrupted %d times and gave up: the routine is left installed (and kept alive)" % _RETRIES)
@@ -281,7 +289,7 @@ def _break_as_sigint(nt=None, boundary=None, at_exit=None, report=None, drain_s=
                     return False
                 state.unregistered = True  # (so a retry after an interruption here never removes it twice)
             # (retired before it leaves _CTRL, each step idempotent, so an interruption between them, and the retry,
-            # never leave it in neither list: never freed, the thunk outlives any call already under way, grader)
+            # never leave it in neither list: never freed, the thunk outlives any call already under way, the test review)
             if r not in _RETIRED:
                 _RETIRED.append(r)
             if r in _CTRL:
@@ -332,11 +340,19 @@ class _Capture:
     changes under the sender's lock (and, in the main thread, within a
     Ctrl-C hold).  The reply keeps the first REPLY_HEAD and last REPLY_TAIL
     characters (both streams, as printed), with exact per-stream counts in
-    characters and UTF-8 bytes."""
+    characters and UTF-8 bytes.  A write may carry a tag (a run's error,
+    {"exception": {ename, evalue}, "mark": n}, or its value, {"result": True,
+    "mark": n}): it is sent in messages of its own, each with the tag, so the
+    page keeps it as Jupyter's error or execute_result; a tag's "rest", when
+    given, is what the chunks after its first say instead (an error's evalue
+    in its first chunk only).  Tagged text is cut where the same text untagged
+    would be (WIRE_MAX without the tag), so its chunks, and what a gateway
+    retains of them, are the same as before tags; the tag rides on top of each
+    line (one ename and evalue on the first, a few bytes on the rest)."""
 
     def __init__(self, sender, rid=None):
         self.sender, self.rid = sender, rid  # (rid: the request's id, echoed in every chunk)
-        self.buf, self.pending = [], 0   # [[stream, [text, ...]]] not yet sent; their bytes
+        self.buf, self.pending = [], 0   # [[stream, [text, ...], tag]] not yet sent; their bytes
         self.head = ""
         self.tail, self.tail_n = [], 0
         self.chars = {"stdout": 0, "stderr": 0}
@@ -350,7 +366,7 @@ class _Capture:
     def stream(self, name):
         return _Stream(self, name)
 
-    def write(self, text, stream="stdout"):
+    def write(self, text, stream="stdout", tag=None):
         if not isinstance(text, str):
             raise TypeError("write() argument must be str, not %s" % type(text).__name__)
         if not text:
@@ -374,20 +390,25 @@ class _Capture:
                 if self.tail_n > 2 * REPLY_TAIL:
                     t = "".join(self.tail)[-REPLY_TAIL:]
                     self.tail, self.tail_n = [t], len(t)
-            if self.buf and self.buf[-1][0] == stream:
+            if self.buf and self.buf[-1][0] == stream and self.buf[-1][2] is tag:
                 self.buf[-1][1].append(text)
             else:
-                self.buf.append([stream, [text]])
+                self.buf.append([stream, [text], tag])
             self.pending += n
             if self.pending >= WIRE_MAX:
                 self._flush()
         return len(text)
 
-    def _piece(self, stream, text):
-        """The longest prefix of text whose message fits WIRE_MAX bytes."""
+    def _message(self, stream, text, tag):
+        if not tag:
+            return {"out": text, "stream": stream, "id": self.rid}
+        return {"out": text, "stream": stream, "id": self.rid, **{k: v for k, v in tag.items() if k != "rest"}}
+
+    def _piece(self, stream, text, tag=None):
+        """The longest prefix of text whose message fits WIRE_MAX bytes (with tag, when sizing one with it)."""
         k = min(len(text), WIRE_MAX)
         while True:
-            size = len(self.sender.dumps({"out": text[:k], "stream": stream, "id": self.rid})) + 1  # (ASCII: escaped)
+            size = len(self.sender.dumps(self._message(stream, text[:k], tag))) + 1  # (ASCII: escaped)
             if size <= WIRE_MAX or k == 1:
                 return k
             k = max(1, min(k - 1, k * (WIRE_MAX - 64) // size))
@@ -400,20 +421,23 @@ class _Capture:
     def _flush(self):
         while self.buf:
             seg = self.buf[0]
-            stream, text = seg[0], "".join(seg[1])
+            stream, text, tag = seg[0], "".join(seg[1]), seg[2]
             seg[1] = [text]
-            k = self._piece(stream, text)
+            k = self._piece(stream, text)  # (cut as untagged: the same chunks as without the tag)
             piece = text[:k]
 
-            def committed(seg=seg, text=text, k=k, piece=piece):
-                # (the chunk leaves the buffer only now that its line is written)
+            def committed(seg=seg, text=text, k=k, piece=piece, tag=tag):
+                # (the chunk leaves the buffer only now that its line is written; a tagged segment's later chunks
+                # say its tag's "rest")
                 if k == len(text):
                     self.buf.pop(0)
                 else:
                     seg[1] = [text[k:]]
+                    if tag and "rest" in tag:
+                        seg[2] = tag["rest"]
                 self.pending -= len(piece.encode("utf-8", "surrogatepass"))
 
-            self.sender.send({"out": piece, "stream": stream, "id": self.rid}, committed)
+            self.sender.send(self._message(stream, piece, tag), committed)
 
     def text(self):
         tail = "".join(self.tail)[-REPLY_TAIL:]
@@ -588,7 +612,7 @@ def _worker():
         # (the run's end, in one step under the output lock: what is left of
         # its output drained, its capture sealed, its counts taken, and the
         # reply written, once.  A thread that still holds the run's stream
-        # writes into the sealed capture: dropped, astra PR120-SEM-8)
+        # writes into the sealed capture: dropped, the correctness review PR120-SEM-8)
         done, reply = [], None
         while not done:
             try:

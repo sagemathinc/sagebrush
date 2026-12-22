@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "initial_execution_base": "8c6b15a7e11c6d759fa05a983414da89c9ca3f81",
+  "base": "ab8bc93742b6d5e12176e0ab3d5f8b48a2812e2c",
+  "base_tree": "612941a06bbae51ba23f28f0472696dec46fe447",
+  "reference": {
+    "python": "3.14.10",
+    "numpy": "2.5.1",
+    "matplotlib": "3.11.1",
+    "backend": "Agg"
+  },
+  "coordinator_pin_ruling": "d0f7c539",
+  "source_match": "Fresh all-five Wasm build on initial base, then every engine input/binary verified unchanged for final base; fresh TypeScript/CLI for final base; physical source/config blobs verified against Git.",
+  "official_repeated_recordings": 2,
+  "ordinary_harness_checks": 35,
+  "target_accounting": {
+    "rows": 32,
+    "exact": 0,
+    "capability_gap": 32,
+    "wrong_artist_geometry_observations": 0,
+    "tolerance": 0
+  },
+  "product_acceptance": "Blocked pending implementation; no exact structured target arrow/table positive exists on this base.",
+  "normal_harness_control_runs": 24,
+  "negative_control_runs": 20,
+  "four_mode_saved_recording_checks": 56,
+  "four_mode_live_reference_pin_checks": 16,
+  "reference_control_is_target_agreement": false,
+  "no_reference_implementation_source_read": true
+}

@@ -1,6 +1,7 @@
 """Sagebrush's opt-in budgets for sklearn's allocations whose size is a count the caller controls beyond the size of
 the input. sklearn.matrix_cells: a confusion matrix's n_labels x n_labels cells, StratifiedKFold's n_splits x n_classes
-allocation and the Dummy estimators' n_samples x n_classes (or n_outputs) predictions. sklearn.resample_samples: the
+allocation, the Dummy estimators' n_samples x n_classes (or n_outputs) predictions, and the dense preprocessing
+expansions. sklearn.resample_samples: the
 samples resample draws past the input's own. Each is read with sagebrush.limit, unlimited by default (a grading context
 or a policy sets a finite value), and checked before the allocation: a count over it is refused with MemoryError, and
 nothing is allocated."""

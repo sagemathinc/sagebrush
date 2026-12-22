@@ -167,6 +167,27 @@ test("a double tap (two Ctrl-C 50 ms apart) is one press: one KeyboardInterrupt,
   assert.equal(r.ended?.code, 0, r.out);
 });
 
+test("a deliberate second Ctrl-C, 200 ms after the first was seen, raises again in the except handler, as CPython's", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    { send: "import time\r" },
+    { until: />>> $/ },
+    // (the try statement in one line, through exec)
+    { send: "exec(\"try:\\n time.sleep(3)\\nexcept KeyboardInterrupt:\\n print('in the handler'); time.sleep(1.5); print('slept through')\")\r" },
+    { wait: 700 },
+    { press: true },
+    { wait: 200 },
+    { press: true },
+    { until: /KeyboardInterrupt\n>>> $/ },
+    { send: "exit()\r" },
+  ]);
+  // (lines of output of their own: the echoed input has the words too)
+  assert.match(r.out, /^in the handler$/m, r.out);
+  assert.doesNotMatch(r.out, /^slept through$/m, r.out);
+  assert.match(r.out, /During handling of the above exception[\s\S]*print\('in the handler'\); time\.sleep\(1\.5\)[\s\S]*\nKeyboardInterrupt\n/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
 test("the terminal leaves raw mode however the prompt's front ends, an uncaught exception included", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
   // (a preload throws on this process's main thread once the front has put the terminal in raw mode, and reports at
   // the exit, after the front's own handlers, whether the terminal was put back; stty then reads the terminal itself)
@@ -325,4 +346,18 @@ test("SAGEBRUSH_NO_WORKER keeps the prompt on the main thread, as before", { ski
   ], { SAGEBRUSH_NO_WORKER: "1" });
   assert.match(r.out, /\n42\n/, r.out);
   assert.equal(r.ended?.code, 3, r.out);
+});
+
+test("MATLAB's prompt: Tab inside a character vector is a tab in it, as MATLAB's Command Window inserts it (audit B1297)", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt(["--matlab"], [
+    { until: />> $/, ms: 30000 },
+    { send: "disp(length('x \t" },
+    { wait: 500 },
+    { send: "'))\r" },
+    { until: /\n {5}3\n>> $/ },
+    { send: "exit\r" },
+  ]);
+  // (the length counts the tab: 3, not 2)
+  assert.match(r.out, /\n {5}3\n/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
 });

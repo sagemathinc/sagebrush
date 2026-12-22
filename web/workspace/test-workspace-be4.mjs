@@ -1,6 +1,6 @@
 // ci: web-runner order=340 runner=bun chrome
-// astra's controlled-store probes on be486fe2 (CORR-BE4-1/2), from
-// /scratch/sagebrush-reviews/evidence/durability-detect-be4-astra/ with its cases in astra-be4-cases.js:
+// the correctness review's controlled-store probes on be486fe2 (CORR-BE4-1/2), from
+// a review evidence folder with its cases in astra-be4-cases.js:
 //   CHROME=google-chrome bun web/workspace/test-workspace-be4.mjs
 // The workspace (web/workspace/: design/workspace-files.md §2, §8.2) in
 // headless Chromium, with real IndexedDB, localStorage, Web Locks and
@@ -52,9 +52,9 @@ if (!opened.success) {
   console.error(opened.logs.join("\n"));
   process.exit(1);
 }
-// (the notebooks' store on its own, as an editor loads it: astra's probe that it refuses to save while quarantined)
+// (the notebooks' store on its own, as an editor loads it: the correctness review's probe that it refuses to save while quarantined)
 await Bun.build({ entrypoints: [join(here, "../notebook/stores.js")], outdir: site, naming: "stores.js", target: "browser", format: "esm" });
-// (the board page's own wsSave, as this head has it, for astra's probe that it keeps nothing while quarantined)
+// (the board page's own wsSave, as this head has it, for the correctness review's probe that it keeps nothing while quarantined)
 {
   const page = readFileSync(join(here, "../board/page.ts"), "utf8"), at = page.indexOf("function wsSave(");
   let end = page.indexOf("{", at);

@@ -3,7 +3,10 @@
 # ufunc operand and on either side of an ndarray operator.  Every printed
 # line is one t() case (a repr's newlines escaped), and each case builds its
 # own objects.
+import sys
 import numpy as np
+
+sys.tracebacklimit = 0
 
 
 def t(label, f):
@@ -247,6 +250,46 @@ tw("stored data, legacy, asarray shares", lambda: isolation(StoreLegacy, np.asar
 tw("own TypeError, no retry", lambda: np.array(OwnCopyError()))
 
 
+def copied(f, dtype, flag):
+    a = np.array([1, 2], dtype=dtype)
+    b = f(a[::-1], copy=flag)
+    b[0] = 9
+    return a.tolist(), b.tolist()
+
+
+for flag in (True, np.bool_(True), 1):
+    for dtype in (int, str, object):
+        for f in (np.array, np.asarray):
+            t("copy " + f.__name__, lambda: copied(f, dtype, flag))
+
+
+def copy_layout(a, **kw):
+    b = np.asarray(a, copy=True, **kw)
+    layout = b.strides, b.flags.owndata, b.ravel(order="K").tolist()
+    b[...] = 9
+    return layout, a.tolist()
+
+
+for dtype in (int, str, object):
+    a = np.array([[0, 1, 2], [3, 4, 5]], dtype=dtype).T
+    t("asarray transpose", lambda: copy_layout(a))
+    t("asarray transpose C", lambda: copy_layout(a, order="C"))
+a = np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)[:, ::-1]
+t("asarray K cast", lambda: copy_layout(a, dtype=float, order="K"))
+t("asarray A cast", lambda: copy_layout(a, dtype=float, order="A"))
+t("asarray A", lambda: copy_layout(a, order="A"))
+t("asarray F", lambda: copy_layout(a, order="F"))
+t("asarray broadcast", lambda: copy_layout(np.broadcast_to(np.arange(3), (2, 3))))
+
+cycle = []
+cycle.append(cycle)
+t("recursive string array", lambda: np.asarray(cycle, dtype=str))
+t("recursive after protocol", lambda: np.asarray([A(), cycle]))
+t("recursive search", lambda: np.searchsorted(cycle, 1))
+cycle.append(cycle)
+t("recursive pair after protocol", lambda: np.asarray([A(), cycle]))
+
+
 # copy=False with a method without copy=: refused before the method runs again
 class Count:
     """__array__ without copy= that counts its calls"""
@@ -282,3 +325,59 @@ tw("legacy copy False, the method not run again", lambda: counted(False))
 tw("legacy default copy, the method run once", lambda: counted(True))
 tw("legacy copy False, a raising body", lambda: np.array(RaiseBody(), copy=False))
 tw("legacy copy False, a body returning a list", lambda: np.array(ListBody(), copy=False))
+
+
+# an object array from the method: kept, with dtype=object too (the method given the object dtype), its shape the
+# method's (sympy's Matrix gives a 2-D object array; it was a 0-d array of the object itself)
+class ObjBody:
+    def __array__(self, dtype=None, copy=None):
+        print("called with", dtype)
+        a = np.empty((2, 1), dtype=object)
+        a[0, 0] = "x"
+        a[1, 0] = 1
+        return a
+
+
+for f in [lambda: np.array(ObjBody()), lambda: np.array(ObjBody(), dtype=object), lambda: np.asarray(ObjBody(), dtype=object)]:
+    r = f()
+    print(r.shape, r.dtype, r.tolist())
+# an explicit object dtype looks __array__ up once; with another dtype, an object array the method returns is
+# refused as before (Codex review of bdd8a0f9)
+class _CountedLookup:
+    n = 0
+
+    @property
+    def __array__(self):
+        type(self).n += 1
+        k = type(self).n
+        return lambda dtype=None, copy=None: np.array([k])
+
+
+print("object dtype lookups", np.array(_CountedLookup(), dtype=object).tolist(), _CountedLookup.n)
+
+
+class _ObjReturn:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1], dtype=object)
+
+
+for kw in ({"dtype": int, "copy": False},):
+    try:
+        print("object return cast", np.array(_ObjReturn(), **kw).tolist())
+    except ValueError as e:
+        print("object return cast ValueError")
+
+
+# a list or tuple subclass with the protocol, an explicit object dtype: __array__ looked up once
+for _base in (list, tuple):
+    class _SeqOnce(_base):
+        n = 0
+
+        @property
+        def __array__(self):
+            type(self).n += 1
+            if type(self).n > 1:
+                raise AttributeError("__array__ looked up twice")
+            return lambda dtype=None, copy=None: np.array([1])
+
+    print("sequence subclass lookups", _base.__name__, np.array(_SeqOnce([1]), dtype=object).tolist(), _SeqOnce.n)

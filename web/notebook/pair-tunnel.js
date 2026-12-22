@@ -44,7 +44,7 @@ const NULL_BODY = new Set([204, 205, 304]);
 // The oldest runner this page pairs with, the one place it is set: 0.9.0, the release that first ships `sagebrush
 // remote`.  A source checkout reports "dev" and always pairs.
 export const RUNNER_MIN = "0.9.0";
-// (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (astra's VERSION-2): numbers, then
+// (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (the correctness review's VERSION-2): numbers, then
 // optionally a pre-release (aN, bN, rcN), a post-release (.postN), a dev release (.devN) and a local part (+x.y))
 const NEED_RE = /^\d{1,6}(\.\d{1,6}){0,3}$/; // (a minimum: a release's numbers, nothing else)
 const VERSION_RE = /^(?:dev|(\d{1,6}(?:\.\d{1,6}){0,3})((?:a|b|rc)\d{1,6})?(\.post\d{1,6})?(\.dev\d{1,6})?(\+[A-Za-z0-9]{1,16}(?:\.[A-Za-z0-9]{1,16}){0,3})?)$/;
@@ -55,7 +55,7 @@ const VERSION_RE = /^(?:dev|(\d{1,6}(?:\.\d{1,6}){0,3})((?:a|b|rc)\d{1,6})?(\.po
  * version (0.9.0.post1, 0.9.0+x) is not.
  */
 export function versionAtLeast(v, need) {
-  // (a malformed minimum never passes, not even for "dev" (daybreak3's VERSION-3); then the whole version, before
+  // (a malformed minimum never passes, not even for "dev" (the hardening review's VERSION-3); then the whole version, before
   // any ordering)
   if (typeof need !== "string" || !NEED_RE.test(need)) return false;
   if (v === "dev") return true;
@@ -100,7 +100,7 @@ export class PairError extends Error {
     this.name = "PairError";
     this.kind = kind; // "refused" | "protocol" | "closed" | "timeout" | "unreachable" | "port" | "old" | "config"
     // (whether the hello, and with it the code, may have reached the runner: only a failure before it was handed to
-    // the socket is false, and only then may the same code be tried again (astra's RETRY-2))
+    // the socket is false, and only then may the same code be tried again (the correctness review's RETRY-2))
     this.sent = sent;
   }
 }
@@ -305,7 +305,7 @@ export class Tunnel {
         return e.resolve(res);
       }
       // (a status that can't have a body, a header name or value fetch refuses: the socket closes, the request with
-      // every other in flight ambiguous, astra's PROTO-1; never a request left unsettled)
+      // every other in flight ambiguous, the correctness review's PROTO-1; never a request left unsettled)
       let res;
       try {
         res = new Response(body ?? null, { status, headers });
@@ -351,7 +351,7 @@ export function pairTunnel({ port, code, session, remember = false, jwk, jkt, We
   if ((typeof code === "string") === (typeof session === "string")) return Promise.reject(new PairError("a pairing needs its code (or a remembered session)", { sent: false }));
   const params = { protocol: 1, purpose: "kernel", jwk: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, jkt };
   // (null is the one "no minimum configured"; any other value is a configured minimum, checked, never skipped
-  // (daybreak3's and astra's VERSION-4))
+  // (the hardening review's and the correctness review's VERSION-4))
   if (min === undefined) min = RUNNER_MIN;
   if (min !== null) params.needs = min; // (so a runner too old for this page says so on its own side too)
   if (typeof code === "string") {

@@ -10,7 +10,7 @@ Each program runs under CPython with the real SciPy and NumPy and under
 sagebrush.  Both must exit with status 0, and their stdout must be identical, except lines
 from check() (scipy-tests/_check.py): those carry numbers and a tolerance,
 for results that agree with SciPy's within a tolerance rather than to the
-last bit (odeint is not LSODA).  Everything else, quad's values and error
+last bit.  Everything else, quad's values and error
 estimates and solve_ivp's steps, is compared exactly.
 """
 import difflib, json, os, subprocess, sys, concurrent.futures as cf
@@ -27,6 +27,8 @@ if "--results" in argv:
     del argv[i:i + 2]
 if "--dir" in argv:
     i = argv.index("--dir")
+    if i + 1 == len(argv) or argv[i + 1].startswith("-"):
+        sys.exit("--dir needs a directory")
     HERE = os.path.abspath(argv[i + 1])
     del argv[i:i + 2]
 args = [a for a in argv if not a.startswith("-")]
@@ -36,13 +38,23 @@ files = sorted(f for f in programs if not args or any(a == f if a in programs el
 workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 
 
-def run(cmd):
-    p = subprocess.run(cmd, cwd=HERE, capture_output=True, timeout=300)
+# The reference NumPy runs on its X86_V3 (AVX2) loops on every machine NumPy dispatches to X86_V3, as in CI: its AVX-512 loops sum in
+# another order (last-bit differences, signed zeros) and drop elements in power/arctan2 reductions (numpy#33528).
+ORACLE_ENV = dict(os.environ)
+ORACLE_ENV.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")
+# OpenBLAS picks its kernels by CPU too (SkylakeX/Zen kernels on AVX-512 hosts), and its dot/gemv/gemm sum in another order
+# there: float64 products near 1e16 differ in the last digit between an AVX2 and an AVX-512 runner. Haswell's kernels, as in
+# the conformance harnesses, give every x86-64 host the AVX2 runners' results.
+ORACLE_ENV.setdefault("OPENBLAS_CORETYPE", "Haswell")
+
+
+def run(cmd, env=None):
+    p = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, timeout=300)
     return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
 
 def one(f):
-    return f, run([sys.executable, f]), run(["node", CLI, f])
+    return f, run([sys.executable, f], ORACLE_ENV), run(["node", CLI, f])
 
 
 def close(ref, got):

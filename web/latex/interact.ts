@@ -8,7 +8,7 @@
 import { DATA_SVG, STALE_TITLE, utf8len } from "./engine/sagetex.mjs";
 
 // ---- an item's @interacts, as the Run's session printed them (run-core's driver), checked before the results file
-// holds them, as a result is (this chunk's, so Run's own carries only the driver: daybreak2's SIZE design, Beamer plan PR
+// holds them, as a result is (this chunk's, so Run's own carries only the driver: the hardening review's SIZE design, Beamer plan PR
 // 3): at most INTERACT_LIMITS.n an item, each with its controls (only the fields drawn, by kind), what its function
 // printed at the defaults (bounded) and what it showed (a plot only as an SVG, as \sageplot's; text bounded)
 export const INTERACT_LIMITS = { n: 8, controls: 20, shows: 4, text: 4000, options: 50, label: 200, svg: 2 * 2 ** 20 };   // (svg: Run's RUN_LIMITS.svg)
@@ -108,7 +108,7 @@ export function interactsHtml(list: unknown, stale: boolean | string = false): s
  * `s`'s session made (`ids`, live()); how many it drew. */
 export function draw(root: ParentNode, s: InteractSession | null = null, ids: RunIds = new Set()): number {
   // (a new Run's ids: all drawn again, at their defaults, and its values and output from them, not from a copy made
-  //  live first (Present's, before the preview's redraw: daybreak3's #961 race). A Run after the interpreter started
+  //  live first (Present's, before the preview's redraw: the hardening review's #961 race). A Run after the interpreter started
   //  again gives its ids again, so the same output leaves the preview's HTML, and its widgets, as they were)
   if (ids.size && ids !== drawnFor) { drawnFor = ids; states.clear(); root.querySelectorAll<HTMLElement>(".sageinteract-at").forEach((at) => delete at.dataset.drawn); }
   let n = 0;
@@ -130,7 +130,7 @@ export function draw(root: ParentNode, s: InteractSession | null = null, ids: Ru
 // (the kernel's targetSink: output addressed to it). Every copy of it on the page (the preview's, Present's) shows the
 // same values and output, kept here, so a widget drawn again (a redraw, Present's copy) is put back as it was. One whose
 // session is gone (a reload: its results from the file) stays as drawn, saying to run the code first.
-// What is live belongs to one Run (astra, #937): its ids (a new Set each Run, run-core's interactIds, with the kernel's
+// What is live belongs to one Run (the correctness review, #937): its ids (a new Set each Run, run-core's interactIds, with the kernel's
 // generation then), in the document it was of (the page gives no ids for another, and marks them `over` when it leaves
 // the document). A new Run, another document or the interpreter started again (a new generation: its interacts are
 // gone) ends it: its values and output dropped, a
@@ -144,7 +144,17 @@ export interface InteractKernel { generation: number; on?(e: string, f: () => vo
 export interface InteractSession { kernel: InteractKernel | null; serial: (fn: () => Promise<void>) => Promise<unknown> }
 export type RunIds = Set<number> & { gen?: number; over?: number };
 const NOT_LIVE = "Run the code (Shift+Enter) to use these controls";
-type State = { values: Record<string, unknown>; outs: string | null; busy: boolean; dirty: boolean; fresh: boolean };
+type State = { values: Record<string, unknown>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; fresh: boolean };
+/** The most of a live interact's output kept, in UTF-16 units: whole pieces, the oldest dropped first. */
+export const OUTS_MAX = 8 * INTERACT_LIMITS.svg;
+/** `parts` with `h` after them, within OUTS_MAX: whole pieces only, each a <pre> of escaped text or a picture, so a
+ * bound never cuts one, an entity or a tag (R0 A2: the output was one string sliced from its end). */
+export function keepOuts(parts: readonly string[], h: string): string[] {
+  const out = [...parts, h];
+  let n = out.reduce((a, x) => a + x.length, 0);
+  while (n > OUTS_MAX && out.length > 1) n -= out.shift()!.length;
+  return n > OUTS_MAX ? [] : out;
+}
 const states = new Map<number, State>();
 // (the elements given listeners, so a later live() over the same element doesn't wire it twice)
 const wired = new WeakSet<HTMLElement>();
@@ -210,7 +220,7 @@ function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
     k.interact(iid, st.values, {
       start() {}, out() {}, display() {}, interact() {}, clear() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
       done, skipped: done,
-      stopped(m: string) { if (ours(k, iid, st)) { st.outs = pre(String(m ?? "").trim().slice(0, 400)); showOuts(iid); } done(); },
+      stopped(m: string) { if (ours(k, iid, st)) { st.parts = [pre(String(m ?? "").trim().slice(0, 400))]; st.outs = st.parts[0]; showOuts(iid); } done(); },
     });
   }));
 }
@@ -218,12 +228,15 @@ function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
 function sinkFor(iid: number) {
   const st = cur?.iid === iid && hooked && ours(hooked, iid, cur.st) ? cur.st : null;
   if (!st) return null;
-  const add = (h: string) => { if (st.fresh) { st.outs = ""; st.fresh = false; } st.outs = ((st.outs ?? "") + h).slice(-8 * INTERACT_LIMITS.svg); showOuts(iid); };
+  // (each piece whole: its text bounded before it is escaped, the pieces kept bounded as pieces, keepOuts)
+  // (an empty piece, a display with nothing the page shows, still ends the last update's output as master did, but is
+  //  never kept: thousands of them would make the pieces' list, and each join of it, grow for nothing)
+  const add = (h: string) => { if (st.fresh) { st.parts = []; st.outs = ""; st.fresh = false; if (!h) showOuts(iid); } if (!h) return; st.parts = keepOuts(st.parts, h); st.outs = st.parts.join(""); showOuts(iid); };
   return {
     start() {}, interact() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
     out(t: string) { add(pre(String(t).slice(0, INTERACT_LIMITS.text))); },
     display(b: unknown) { add(bundleHtml(b)); },
-    clear() { st.outs = ""; st.fresh = false; showOuts(iid); },
+    clear() { st.parts = []; st.outs = ""; st.fresh = false; showOuts(iid); },
   };
 }
 /** Makes live, under `root`, every drawn interact whose id the Run `ids` of `s`'s session made, in its interpreter;
@@ -237,9 +250,9 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
   for (const w of Array.from(root.querySelectorAll<HTMLElement>(".sageinteract[data-iid]"))) {
     const iid = +(w.dataset.iid ?? 0);
     // (a Run's ids live only once draw() has drawn for them: a copy made live before (Present's, while the Run's results
-    //  are still to be drawn: daybreak3's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
+    //  are still to be drawn: the hardening review's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
     if (!s || !k || ids.over || ids.gen !== k.generation || ids !== drawnFor || !ids.has(iid) || w.classList.contains("sagestale")) { if (w.dataset.live) dead(w); else if (!w.title) w.title = NOT_LIVE; continue; }
-    if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, busy: false, dirty: false, fresh: false });
+    if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
     const st = states.get(iid)!;
     if (!wired.has(w)) {
       wired.add(w); w.dataset.live = "1"; w.removeAttribute("title");

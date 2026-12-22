@@ -11,6 +11,7 @@
 import type { Entry, Op, Workspace } from "../api";
 import type { BoardDoc } from "../../board/doc";
 import { Images } from "../../board/images";
+import { boardPictureFiles } from "../board-pictures";
 import { BlobSink, counts, cutShort, ExportStopped, ExportWorker, OpfsSink, PickerSink, resetCounts, SLICE, Spool, ZipWriter, type Sink } from "./zip";
 import { unsafeMember, unsafeNamesWhy } from "./names";
 import { jsonLen, numLen as jsonNumLen, utf8Len } from "./bytes";
@@ -18,7 +19,7 @@ import { captureFolder, captureLine, CAPTURED, DATE, IDENT, KIND, KINDS, manifes
 import { boardBytes, boardSlices, Counter, notebookBytes, notebookSlices, sizes, type BoardKit, type Pace } from "./stream";
 // (the serializers: Download's own functions, from the module Download calls (file-bytes.ts), built into this chunk
 // rather than handed over by the page, so that a page carries them only if it uses them itself before any click
-// (E1 r2a, @sagebrush's eager-size ruling); the same source, so the export's bytes are Download's by construction)
+// (E1 r2a, the coordinator's eager-size ruling); the same source, so the export's bytes are Download's by construction)
 import { boardFileText, boardTextParts, cleanDocSteps, ipynbObject, notebookFileText } from "../file-bytes";
 import { embedAttachments, imageFolder } from "../image-store";
 const SER: BoardKit = { cleanDocSteps, boardTextParts };
@@ -95,19 +96,19 @@ type TestHooks = {
   appendDelayRe?: string;
   /** (E1 code R3) the worker crashes at its nth append (never answering it) */
   crashAfter?: number;
-  /** (astra's E1-R2-A2) the stale sweep pauses this long between listing and removing; the probe's write or flush
+  /** (the correctness review's E1-R2-A2) the stale sweep pauses this long between listing and removing; the probe's write or flush
    * fails; a scratch file's open (truncate) fails */
   sweepPauseMs?: number;
   failProbe?: "write" | "flush";
   failOpen?: "spool" | "sink" | "rows" | "rows-late";
-  /** the instrument's own check (grader's C8): a busy loop of this many ms on the main thread after the first member */
+  /** the instrument's own check (the test review's C8): a busy loop of this many ms on the main thread after the first member */
   busyMs?: number;
   /** stream.ts's slice and piece sizes, small, so that cuts land everywhere (the byte-equality tests) */
   streamSizes?: [number, number];
   /** (tests only, never with timing checks) each document's Download bytes, through the page's own notebookFileText
    * and boardFileText, hashed into stats.refs by path: the streamed member's sha256 must equal it */
   reference?: boolean;
-  /** the stalls' profile (E1 r2, @sagebrush's (c)): each wait of the writing loop, its start (0) and end (1) */
+  /** the stalls' profile (E1 r2, the coordinator's (c)): each wait of the writing loop, its start (0) and end (1) */
   probe?(what: "page" | "capture" | "member" | "spool", edge: 0 | 1): void;
 };
 /** What a test page reads after an export (E1 r2a; r2c R3: the slices, Blob retention, the rows spool's framing). */
@@ -145,7 +146,7 @@ async function timed<R>(what: "page" | "capture" | "member" | "spool", p: () => 
 }
 /** The stream's sizes for this run: a test's, else the real ones. */
 const sizesNow = () => { const s = T().streamSizes ?? [256 * 1024, 64 * 1024]; sizes(s[0], s[1]); };
-/** The caps in effect: the real table unless a test page set its own (grader's N-3: a page without the hooks has the
+/** The caps in effect: the real table unless a test page set its own (the test review's N-3: a page without the hooks has the
  * real ones). */
 export const capsInEffect = () => ({ ...CAPS, ...(T().caps ?? {}) });
 const T = (): TestHooks => ((globalThis as any).__SB_EXPORT_TEST__ as TestHooks | undefined) ?? {};
@@ -196,8 +197,8 @@ export type Plan = {
   bytes: number;
   /** the bundle's upper bound */
   bound: number;
-  /** the spools' bounds: the central records', the manifest entries' (each entry once: astra's accounting note), and
-   * the capture log's (astra's E1-R2-A1) */
+  /** the spools' bounds: the central records', the manifest entries' (each entry once: the correctness review's accounting note), and
+   * the capture log's (the correctness review's E1-R2-A1) */
   cdSpool: number;
   manSpool: number;
   capSpool: number;
@@ -269,7 +270,7 @@ export function manifestEntry(e: Entry, captured: number, got?: { rev: number; s
   return JSON.stringify(o);
 }
 
-/** A captured entry's member, as slices (E1 r2d §6; daybreak2's E1-D2-1): a notebook's and a board's file written as
+/** A captured entry's member, as slices (E1 r2d §6; the hardening review's E1-D2-1): a notebook's and a board's file written as
  * they stream (stream.ts), never as one string or buffer; a data file's bytes as they are (one buffer, read whole by
  * its capture; the pump slices it).  `images`: the board's pictures, let go by the caller. */
 function memberOf(e: Entry, content: any, pace: Pace, images: Images): AsyncIterable<Uint8Array> | Iterable<Uint8Array> {
@@ -303,7 +304,7 @@ const stoppable = <T,>(read: Promise<T>, signal: AbortSignal) => new Promise<T>(
 });
 
 /** The read that captures one entry (E1 r2c §2 rule 2): its identity, kind and path as enumerated, or stopped.  The
- * lock is waited for under the export's Cancel (astra's E1-A4). */
+ * lock is waited for under the export's Cancel (the correctness review's E1-A4). */
 async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; at: number }> {
   let r;
   try {
@@ -371,13 +372,13 @@ async function arrived(w: Workspace, e: Entry, here: { ids?: Promise<Set<string>
   return !!(await here.ids)?.has(e.ref);
 }
 
-/** The no-OPFS refusal (E1 r2a heap plan r2c P-8; @sagebrush's condition: the cause in plain words): without the
+/** The no-OPFS refusal (E1 r2a heap plan r2c P-8; the coordinator's condition: the cause in plain words): without the
  * browser's file storage every spool, the rows spool included, is held in memory, up to CAPS.spoolBlob. */
 export const NO_OPFS_WHY = "This workspace is too large to export in this browser without its file storage. Use a browser with file storage (Chrome, Edge) or the desktop app.";
 
 /**
  * Preflight, and the entries read once (r2c §1): one record per shown, available entry into `rows`, which the caller
- * owns (created, and removed on every exit, by openExport: astra's obligations), opened here.  `opfs`: false when the
+ * owns (created, and removed on every exit, by openExport: the correctness review's obligations), opened here.  `opfs`: false when the
  * spools are Blob parts, which then count, the records included, toward CAPS.spoolBlob.
  */
 export async function preflight(w: Workspace, signal: AbortSignal, progress: (p: Progress) => void, rows: Spool, opfs: boolean, meta: Spool): Promise<Plan> {
@@ -395,9 +396,9 @@ export async function preflight(w: Workspace, signal: AbortSignal, progress: (p:
   if (T().failRowsAfter && rows.wk) await rows.wk.ask("failAfter", { n: T().failRowsAfter, re: "-rows$" });
   let lastPre = 0;
   const here: { ids?: Promise<Set<string> | null> } = {};
-  // (every member's name first, from the entries' metadata alone, files' and folders' (EXPORT-ZIPNAME-1, astra): one
+  // (every member's name first, from the entries' metadata alone, files' and folders' (EXPORT-ZIPNAME-1, the correctness review): one
   // unsafe name refuses the export before any body is read, the last entry's too; a few kept to say, the rest counted.
-  // The entries checked are the entries measured (daybreak3's TOCTOU-1): this one enumeration writes each to `meta`, a
+  // The entries checked are the entries measured (the hardening review's TOCTOU-1): this one enumeration writes each to `meta`, a
   // spool as bounded as the others, and the pass below reads that spool, never the live workspace again)
   {
     const bad: string[] = [];
@@ -437,7 +438,7 @@ export async function preflight(w: Workspace, signal: AbortSignal, progress: (p:
       let size: number;
       if (e.kind === "file") {
         // (its bytes there, checked by key without reading them: an unflagged file without them is refused here, not
-        // found halfway through writing (astra's E1-A2))
+        // found halfway through writing (the correctness review's E1-A2))
         if (!(await w.present(e.path))) { plan.unavailable.push({ path: e.path, kind: e.kind, why: "missing" }); continue; }
         size = e.size ?? 0;
       } else {
@@ -448,7 +449,7 @@ export async function preflight(w: Workspace, signal: AbortSignal, progress: (p:
           if (err instanceof Missing) { plan.unavailable.push({ path: e.path, kind: e.kind, why: e.remote ? ((await arrived(w, e, here)) ? "unopened" : "remote") : "missing" }); continue; }
           throw err;
         }
-        const images = new Images();
+        const images = new Images(boardPictureFiles(w, c.entry.ref));
         try { size = await measure(c.entry, c.content, pace, images, capOf(e.kind), capWhy(e.path, e.kind)); } finally { images.dispose(); }
       }
       if (size > capOf(e.kind)) throw new ExportStopped(capWhy(e.path, e.kind));
@@ -505,7 +506,7 @@ async function* metaEntries(meta: Spool): AsyncGenerator<Entry> {
 /** The manifest's head and tail around its entries, at their widest. */
 const MANIFEST_ENDS = 512;
 
-/** What the export captured, exactly (astra's E1-R2-A1): per member, its path, kind and identity, as one JSON line in
+/** What the export captured, exactly (the correctness review's E1-R2-A1): per member, its path, kind and identity, as one JSON line in
  * a spool of its own (OPFS or Blob parts, as the others), so the record is exact and the heap stays flat however
  * many entries there are.  The tree check reads back only the lines of the paths it needs. */
 export class CaptureLog {
@@ -544,7 +545,7 @@ export class CaptureLog {
 const captureLineLen = (e: Entry) => jsonLen(e.path) + jsonLen(e.kind) + (e.ident === undefined ? 4 : jsonLen(e.ident)) + 5;
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
-/** Ops after S0, against the allow-list (E1 r2c §2 rule 1; astra's E1-A1 and E1-R2-A1): a content `write` that kept,
+/** Ops after S0, against the allow-list (E1 r2c §2 rule 1; the correctness review's E1-A1 and E1-R2-A1): a content `write` that kept,
  * exactly as the export captured them, its entry's identity and kind, its folder (by the folder's identity, itself
  * captured as a folder) and its name, and didn't put it in Trash; a dropVersions; an emptyTrash.  Anything else stops
  * the export, naming its path; server-applied ops alike.  Two passes: the ops (any other kind stops at once; the writes
@@ -604,12 +605,12 @@ export async function chooseSink(plan: Plan, wk: ExportWorker | null, id: string
 }
 
 /** The worker (the hashes', always), and whether OPFS gives it a usable scratch file (§6): earlier exports' leftover
- * scratch removed first, but never a running or handing-off export's (its lock, held, keeps its files: astra's E1-A3). */
+ * scratch removed first, but never a running or handing-off export's (its lock, held, keeps its files: the correctness review's E1-A3). */
 export async function startWorker(url: string, id: string): Promise<{ worker: ExportWorker; opfs: boolean }> {
   const worker = new ExportWorker(new Worker(T().workerUrl ?? url, { type: "module" }));
   if (T().noOpfs) return { worker, opfs: false };
   try { await worker.ask("removeStale", { lockPrefix: LOCK_PREFIX, pauseMs: T().sweepPauseMs ?? 0 }); await worker.ask("probe", { name: `${id}-probe`, fail: T().failProbe }); return { worker, opfs: true }; } catch {
-    // (astra's E1 code R3: a live worker that can't use OPFS falls back to Blobs; a worker that failed (it didn't load,
+    // (the correctness review's E1 code R3: a live worker that can't use OPFS falls back to Blobs; a worker that failed (it didn't load,
     // or it threw) can't hash either: the export stops, in words, before anything is read)
     if (worker.failed) { worker.terminate(); throw new ExportStopped(`The export couldn't start its worker (${worker.failed}). Reload the page and try again.`, true); }
     return { worker, opfs: false };
@@ -620,7 +621,7 @@ export const LOCK_PREFIX = "sagebrush-export:";
 
 /**
  * The bundle written and handed over.  `picked`: the picker's writable, opened on the Save… click: owned from here, so
- * any failure, the earliest included, aborts it (astra's E1-A3).  `after(p)`: what must outlive this call (the OPFS
+ * any failure, the earliest included, aborts it (the correctness review's E1-A3).  `after(p)`: what must outlive this call (the OPFS
  * scratch's delayed removal), for the caller to keep the worker and the export's lock until it settles.
  */
 export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWorker; opfs: boolean; id: string; picked: any | null; signal: AbortSignal; progress: (p: Progress) => void; site: string; app: string; after(p: Promise<void>): void; rows: Spool }): Promise<Result> {
@@ -647,7 +648,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
     zip = new ZipWriter(sink, cd, { signal: opts.signal, crc: opts.worker, progress: (n) => { written += n; }, slicePause: T().slicePause });
     // (progress: the files and folders written and the archive's bytes so far, its index included; at most every 100
     // ms from the loop, and every 100 ms from a timer too, so the line is rewritten at least every 250 ms whatever
-    // the work waits on (E1 r2d §6, @sagebrush's ruling of Oct 31); never an object and a string per entry)
+    // the work waits on (E1 r2d §6, the coordinator's ruling of Oct 31); never an object and a string per entry)
     let lastTick = 0;
     const tick = (p: Progress["phase"], now = false) => {
       const t = performance.now();
@@ -698,7 +699,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
           // (the member's cap, or what is left of the total if that is less: both checked on the bytes as they go)
           const left = cap("total") - total, docCap = capOf(e.kind);
           const max = Math.min(docCap, left), why = left < docCap ? `the export passed ${cap("total") / 2 ** 30} GiB while it was written (files grew meanwhile)` : capWhy(e.path, e.kind);
-          const images = new Images();
+          const images = new Images(boardPictureFiles(w, c.entry.ref));
           let m;
           await T().onMember?.(e.path);
           try {
@@ -710,7 +711,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
           const got = { rev: c.rev, size: m.usize, sha256: m.sha256! }, f = first;
           await timed("spool", () => manifestLine(man, c.entry, c.at, got, f));
           if (T().reference && (e.kind === "notebook" || e.kind === "board")) {
-            const ref = e.kind === "notebook" ? notebookFileText(c.content) : await boardFileText(c.content as BoardDoc, new Images());
+            const ref = e.kind === "notebook" ? notebookFileText(c.content) : await boardFileText(c.content as BoardDoc, new Images(boardPictureFiles(w, c.entry.ref)));
             const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(ref)));
             const st = T().stats;
             if (st) (st.refs ??= {})[e.path] = Array.from(h, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -721,7 +722,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
         done++;
         tick("writing");
         { const h = T().between; if (h) await h(zip.members); }
-        // (grader's C8: a known long task, which the long-task observer must see)
+        // (the test review's C8: a known long task, which the long-task observer must see)
         const busy = T().busyMs;
         if (busy && done === 1) { const t = performance.now(); while (performance.now() - t < busy) {} }
         at = end;
@@ -745,7 +746,7 @@ export async function write(w: Workspace, plan: Plan, opts: { worker: ExportWork
     stopIf(opts.signal);
     const name = `sagebrush-${localDate()}.zip`;
     // (from here the archive is the person's: committed, a Cancel no longer undoes it, and a failure after this is
-    // reported as such, never as "nothing was saved" (astra's E1-A6))
+    // reported as such, never as "nothing was saved" (the correctness review's E1-A6))
     const closed = await sink.close(name);
     committed = true;
     opts.after(closed?.later ?? Promise.resolve());

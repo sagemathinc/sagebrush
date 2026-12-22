@@ -8,7 +8,7 @@ import { contentBox, fit, HEADER, MARGIN, pageList, paginate, PAPER, plan, STAGE
 import type { Paper, Section } from "./outline";
 
 /** A cell of the live notebook (web/notebook/notebook.js cells()). */
-export interface LiveCell { id: string; type: string; el: HTMLElement; ta: HTMLTextAreaElement; hl: HTMLElement; out: HTMLElement; md: HTMLElement }
+export interface LiveCell { id: string; position?: number | null; ms?: number | null; type: string; el: HTMLElement; ta: HTMLTextAreaElement; hl: HTMLElement; out: HTMLElement; md: HTMLElement }
 
 // (light colors whatever the theme: the page's own print palette, index.html; fonts and sizes of its own, so the
 // notebook's print rules, which shrink its text, change nothing measured here)

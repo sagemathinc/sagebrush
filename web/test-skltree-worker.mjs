@@ -1,5 +1,5 @@
 // ci: web-runner order=126 chrome
-// The decision-tree kernel in the browser's worker (src/runtime/skltree.ts; the design note sklearn-trees r3), in
+// The decision-tree kernel in the browser's worker (src/runtime/skltree.ts; the decision-tree design note r3), in
 // headless Chromium against the built worker (web/worker.ts): importing sagebrush.skltree makes no instance; the
 // first dataset fetches wasm/sagebrush-skltree.wasm by its URL and SHA-256 (__SAGEBRUSH_SKLTREE_URL__ and
 // _SHA256__), checks the copy there and gives the same answers as the built CLI in Node: the dataset's state, a

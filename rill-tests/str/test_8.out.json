@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "substring-vectorised",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abc\" \"bcd\" \"cde\"\n[1] \"bcdef\"\n[1] \"abc\" \"bc\"  \"c\"  \n"
+  },
+  {
+   "id": "substring-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    b \n\"bc\"  \"e\" \n[1] NA\n"
+  },
+  {
+   "id": "trimws-which",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n[1] \"x\"   \"y  \"\n[1] \"  x\" \"y\"  \n"
+  },
+  {
+   "id": "trimws-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a \n\"q\" \n[1] NA\n[1] \"tab\"\n"
+  },
+  {
+   "id": "startswith-endswith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE    NA\n[1]  TRUE FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "startswith-non-character",
+   "status": 1,
+   "stderr": "Error in startsWith(1, \"a\") : non-character object(s)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "substring-recycles-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" \"y\"  \"\"   \"\"  \n[1] \"\"\ncharacter(0)\n"
+  },
+  {
+   "id": "endswith-na-suffix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE   NA\nlogical(0)\n"
+  },
+  {
+   "id": "month-abb",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"Jan\" \"Feb\" \"Mar\" \"Apr\" \"May\" \"Jun\" \"Jul\" \"Aug\" \"Sep\" \"Oct\" \"Nov\" \"Dec\"\n[1] \"Feb\" \"Sep\"\n"
+  }
+ ],
+ "file": "rill-tests/str/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

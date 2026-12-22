@@ -64,6 +64,7 @@ export class EngineRecovery {
  * waits for). */
 export const engineFiles = (sage: boolean, names: string[]) => [
   "sagebrush-worker.js", "sagebrush-engine.wasm", "sagebrush-notebook.js", "sagebrush-analyze.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js",
+  ...(names.includes("sagebrush-plotly.js") ? ["sagebrush-plotly.js"] : []),
   ...names.filter((n) => /^lib\/[\w.-]+\.src\.[0-9a-f]{16}\.json$/.test(n) || (sage && /^lib\/(core|sci|sage)\.pre\.[0-9a-f]{16}\.json$/.test(n))).sort(),
 ];
 
@@ -196,11 +197,16 @@ export async function chooseEngine(ref: EngineRef, use: "pinned" | "latest" | un
  * notebook's outputs. */
 export function fileEngine(load: () => Promise<{ bytes: Bytes; names: string[] }>, o: { sage: boolean; math?: string | null; unavailable?: (recoverable: boolean) => void }): EngineParts {
   const urls = new Map<string, string>(), raw = new Map<string, ArrayBuffer>();
+  const pending = new Map<string, Promise<string>>();
+  let lazyBytes: Bytes | null = null, lazyNames: string[] = [];
   const type = (n: string) => (n.endsWith(".js") ? "text/javascript" : n.endsWith(".wasm") ? "application/wasm" : "application/json");
   return {
     async module() {
       const { bytes, names: all } = await load();
-      const names = engineFiles(o.sage, all);
+      // Include Python exports carry the lazy entry, but ordinary execution
+      // still reads it only when a Plotly output asks for its renderer.
+      lazyBytes = bytes; lazyNames = all;
+      const names = engineFiles(o.sage, all).filter((n) => n !== "sagebrush-plotly.js");
       // Decide recovery only after every part has settled: a fast missing
       // part must not offer substitution while another part's hash is still
       // being checked. Any non-availability failure takes precedence.
@@ -220,6 +226,18 @@ export function fileEngine(load: () => Promise<{ bytes: Bytes; names: string[] }
     // (the same bytes for each worker: Stop restarts it)
     worker: (mod) => new mod.RunnerWorker(null, { files: Object.fromEntries([...raw].filter(([n]) => /^(sagebrush-(worker\.js|engine\.wasm)|lib\/.*)$/.test(n))) }),
     analyzer: () => new Worker(urls.get("sagebrush-analyze.js")!),
-    assets: () => ({ assetUrl: (name: string) => urls.get(name) }),
+    assets: () => ({
+      assetUrl: (name: string) => urls.get(name),
+      loadAsset: async (name: string) => {
+        if (urls.has(name)) return urls.get(name)!;
+        if (name !== "sagebrush-plotly.js" || !lazyBytes || !lazyNames.includes(name)) throw new Error(`${name}: not in this engine`);
+        if (!pending.has(name)) pending.set(name, lazyBytes(name).then((value) => {
+          const url = URL.createObjectURL(new Blob([value], { type: type(name) }));
+          urls.set(name, url);
+          return url;
+        }).catch((error) => { pending.delete(name); throw error; }));
+        return pending.get(name)!;
+      },
+    }),
   };
 }

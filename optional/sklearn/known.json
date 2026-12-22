@@ -37,6 +37,11 @@
       "reason": "a name scikit-learn doesn't have either: AttributeError, as scikit-learn; the case shows the two kinds stay apart"
     },
     {
+      "case": "missing.fetch",
+      "printed": "!! NotImplementedError: sklearn.datasets.fetch_openml is not in Sagebrush's sklearn 0.x subset; it downloads its data from the internet. Load the data from a file instead (numpy.loadtxt or pandas.read_csv), or use a bundled dataset: load_iris, load_wine, load_breast_cancer, load_digits",
+      "reason": "scikit-learn's fetch_* download a dataset over the network; outside the subset, its NotImplementedError says so and names what loads data here (a file, or the bundled load_* datasets)"
+    },
+    {
       "case": "missing.experimental",
       "printed": "!! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset",
       "reason": "sklearn.experimental imports, as scikit-learn's does, but the estimators its modules enable (halving searches, the iterative imputer) are outside the subset: each enabling module's name raises NotImplementedError rather than enabling one"
@@ -75,6 +80,91 @@
       "case": "cm.int-weights-running-sum-past-2**53",
       "printed": "!! NotImplementedError: int64 values beyond 2**53 are not supported yet",
       "reason": "as cm.int-weights-past-2**53: the cell's count, 2**53 - 1, fits, but its running sum passes 2**53 on the way, so Sagebrush refuses where scikit-learn gives [[9007199254740991]]"
+    },
+    {
+      "case": "onehot.sparse-output",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(sparse_output=True) (a SciPy sparse matrix) is not in Sagebrush's sklearn 0.x subset: set sparse_output=False",
+      "reason": "scikit-learn's default output is a SciPy sparse matrix, and SciPy's sparse matrices are not in Sagebrush; with sparse_output=False the dense output is scikit-learn's"
+    },
+    {
+      "case": "onehot.infrequent",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(min_frequency=..., max_categories=...) (infrequent categories) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "grouping infrequent categories (min_frequency, max_categories) is not in the subset; fit refuses rather than encode every category"
+    },
+    {
+      "case": "onehot.inverse-transform",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder.inverse_transform is not in Sagebrush's sklearn 0.x subset",
+      "reason": "OneHotEncoder's inverse_transform is not in the subset yet"
+    },
+    {
+      "case": "onehot.structured-dtype",
+      "printed": "!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type",
+      "reason": "a shaped or structured output dtype is not in the subset: Sagebrush's np.dtype has no subarray or structured dtypes, so it refuses the dtype itself (and transform refuses any such dtype before its budget, as it would hide elements or bytes in each cell); scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "onehot.string-dtype",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
+      "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "copy-false.frame-alias",
+      "printed": "[-1.0, 1.0]",
+      "reason": "pandas 3.1 gives scikit-learn a view of a DataFrame's one block, so a copy=False transform's output is that view and a later write to it changes the frame (scikit-learn gives [7.0, 1.0]). Sagebrush's pandas exports a copy of its columns: the scalers write their in-place result back into the frame, which gives scikit-learn's frame after each transform, but the array returned is not shared with the frame. The write-back follows the dtypes only, not pandas' blocks: a frame whose float columns pandas holds in separate blocks (one added later by df['b'] = ...) is left unchanged by scikit-learn and changed here, and a frame sharing pandas' block with another (df[['a', 'b']] of a frame) changes that other frame too in scikit-learn, not here"
+    },
+    {
+      "case": "duplicate-columns.module",
+      "printed": "'sklearn.utils.validation'",
+      "reason": "scikit-learn reads a DataFrame through narwhals, whose DuplicateError (a ValueError) refuses repeated column labels; Sagebrush has no narwhals, so the same class name and message come from a class defined in sklearn.utils.validation"
+    },
+    {
+      "case": "transform_output.pandas",
+      "printed": "!! NotImplementedError: sklearn's pandas output (set_output(transform='pandas') or transform_output='pandas') is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as scaler.set_output-pandas: the global transform_output='pandas' is refused when a transformer with get_feature_names_out transforms, rather than give a NumPy array where scikit-learn gives a DataFrame"
+    },
+    {
+      "case": "tree.nan-in-X",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset",
+      "reason": "scikit-learn grows the tree with NaN as missing values (each split also tries sending them left, then right); the port covers finite X only so far, so NaN in X at fit is refused (inf is still the ValueError scikit-learn raises, and NaN at predict follows each node's missing_go_to_left as scikit-learn's)"
+    },
+    {
+      "case": "tree.splitter-random",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with splitter='random' is not in Sagebrush's sklearn 0.x subset",
+      "reason": "the random splitter (random thresholds, ExtraTree's) is not ported yet; only splitter='best' is"
+    },
+    {
+      "case": "tree.monotonic_cst",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with monotonic_cst is not in Sagebrush's sklearn 0.x subset",
+      "reason": "monotonicity constraints (bounded node values, constrained splits) are not ported yet"
+    },
+    {
+      "case": "tree.ccp_alpha",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with cost-complexity pruning (ccp_alpha > 0) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "minimal cost-complexity pruning (scikit-learn's _build_pruned_tree_ccp) is not ported yet; ccp_alpha=0, the default, grows the unpruned tree as scikit-learn does"
+    },
+    {
+      "case": "tree.decision_path",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.decision_path (a sparse matrix) is not in Sagebrush's sklearn 0.x subset",
+      "reason": "decision_path returns a SciPy sparse matrix, which Sagebrush's sklearn 0.x subset doesn't have"
+    },
+    {
+      "case": "tree.cost_complexity_pruning_path",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.cost_complexity_pruning_path is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as tree.ccp_alpha: the pruning path is not ported yet"
+    },
+    {
+      "case": "tree.absolute_error-signed-weights",
+      "printed": "!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn",
+      "reason": "where the running total of signed weights leaves no weighted median among a node's values, scikit-learn's search reads sorted_y past them; that is defined only where an earlier, larger node wrote the slot, otherwise it is np.empty's memory or past the array (undefined behaviour). The port marks those positions and refuses only when one is consumed: a node value or root impurity, or a candidate split of nonzero weight (a negative side is skipped by min_weight_leaf, a zero one gives a NaN proxy whatever was read). Fits with a positive root weight do not consume one, barring rounding that puts a side's weight and its running total on opposite sides of 0"
+    },
+    {
+      "case": "tree.check_input-false-nan",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as tree.nan-in-X, with check_input=False too: scikit-learn skips its input checks there but still grows the tree with NaN as missing values; the port refuses NaN in X at fit either way until missing values are ported"
+    },
+    {
+      "case": "tree.classifier",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset",
+      "reason": "only DecisionTreeRegressor of sklearn.tree is ported so far; the classifier and the ExtraTree classes raise NotImplementedError naming themselves"
     }
   ],
   "tolerances": [

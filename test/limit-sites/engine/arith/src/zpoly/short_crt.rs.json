@@ -1,0 +1,22 @@
+{
+ "engine/arith/src/zpoly/short_crt.rs ::  :: use super::{max_bits, trim, ZPoly}; #0": {
+  "class": "none",
+  "owner": "zpoly",
+  "reason": "Coefficient height for base conversion or a test of its arithmetic bounds."
+ },
+ "engine/arith/src/zpoly/short_crt.rs :: digits :: let width = max_bits(f).div_ceil(58).max(1) as usize; #0": {
+  "class": "none",
+  "owner": "zpoly",
+  "reason": "Coefficient height for base conversion or a test of its arithmetic bounds."
+ },
+ "engine/arith/src/zpoly/short_crt.rs :: matches_general_crt :: let bound = max_bits(&a) + max_bits(rhs) + log2_ceil(la.min(rhs.len())) + 1; #0": {
+  "class": "none",
+  "owner": "zpoly",
+  "reason": "Coefficient height for base conversion or a test of its arithmetic bounds."
+ },
+ "engine/arith/src/zpoly/short_crt.rs :: prime_boundary :: assert_eq!(prime_count(u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "zpoly",
+  "reason": "Coefficient height for base conversion or a test of its arithmetic bounds."
+ }
+}

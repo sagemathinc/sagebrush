@@ -18,11 +18,14 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 - **`py/sklearn/model_selection/_sk_split.py`:** from `sklearn/model_selection/_split.py`: the splitters, `_validate_shuffle_split`, `check_cv`, `train_test_split` and the splitters' repr (`_pprint`, `_build_repr`).
 - **`py/sklearn/utils/_sk_extmath.py`:** `_approximate_mode`, `_incremental_mean_and_var` and `_safe_accumulator_op`, from `sklearn/utils/extmath.py`.
 - **`py/sklearn/pipeline.py`:** from `sklearn/pipeline.py`: Pipeline, make_pipeline and their helpers, and `_BaseComposition` from `sklearn/utils/metaestimators.py`.
-- **`py/sklearn/preprocessing/_sk_data.py`:** StandardScaler, `_handle_zeros_in_scale` and `_is_constant_feature`, from `sklearn/preprocessing/_data.py`.
+- **`py/sklearn/preprocessing/_sk_data.py`:** StandardScaler, MinMaxScaler, `_handle_zeros_in_scale` and `_is_constant_feature`, from `sklearn/preprocessing/_data.py`.
+- **`py/sklearn/preprocessing/_sk_encoders.py`:** OneHotEncoder, from `sklearn/preprocessing/_encoders.py`, and category handling from `sklearn/utils/_encode.py`.
+- **`py/sklearn/preprocessing/_sk_polynomial.py`:** PolynomialFeatures, from `sklearn/preprocessing/_polynomial.py`.
 - **`py/sklearn/dummy.py`:** from `sklearn/dummy.py`.
 - **`py/sklearn/utils/_sk_available_if.py`:** from `sklearn/utils/_available_if.py`.
 - **`py/sklearn/utils/_sk_stats.py`:** `_weighted_percentile`, from `sklearn/utils/stats.py`.
 - **`py/sklearn/utils/multiclass.py`:** from `sklearn/utils/multiclass.py`.
+- **`py/sklearn/tree/`:** DecisionTreeRegressor, from `sklearn/tree/`: `_sk_classes.py` from `_classes.py` (BaseDecisionTree and DecisionTreeRegressor); `_sk_tree.py` from `_tree.pyx` (Tree, DepthFirstTreeBuilder and BestFirstTreeBuilder); `_sk_splitter.py` from `_splitter.pyx` (BestSplitter, node_split_best), `_partitioner.pyx` (DensePartitioner), `_utils.pyx` (rand_int), `sklearn/utils/_random.pxd` (our_rand_r) and `sklearn/utils/_sorting.pyx` (simultaneous_sort); `_sk_criterion.py` from `_criterion.pyx` (MSE, MAE and Poisson) and `_utils.pyx` (WeightedFenwickTree).
 - **`py/sklearn/datasets/__init__.py`:** the loaders, from `sklearn/datasets/_base.py`.
 - **The bundled datasets' data and descriptions** (`sklearn/datasets/data/`, `sklearn/datasets/descr/`) are a package of their own, `optional/sklearn-datasets` (its NOTICE.md), which the loaders import when called.
 

@@ -134,7 +134,9 @@ def _type_name(t):
 
 def _sk_isinstance(val, t):
     if t is RealNotInt:
-        return isinstance(val, numbers.Real) and not isinstance(val, numbers.Integral)
+        # (scikit-learn's RealNotInt is an ABC with float registered: Python's floats and numpy.float64, not
+        # numpy.float32; Sagebrush's numpy.float32 subclasses float, so the other NumPy scalars are left out by name)
+        return isinstance(val, float) and (not isinstance(val, np.generic) or isinstance(val, np.float64))
     return isinstance(val, t)
 
 

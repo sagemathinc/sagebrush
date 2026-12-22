@@ -1,0 +1,1009 @@
+{
+ "cases": [
+  {
+   "id": "inline-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "shorthand-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "print-simple",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x) \nx + 1\n"
+  },
+  {
+   "id": "print-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x, y = 4L, ...) \nx + y\n"
+  },
+  {
+   "id": "print-block",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x = 2) \n{\n    y <- 3\n    x + y\n}\n"
+  },
+  {
+   "id": "closure-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"closure\"\n"
+  },
+  {
+   "id": "higher-order-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 25\n"
+  },
+  {
+   "id": "closure-select",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "closure-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "missing-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "missing-body",
+   "status": 1,
+   "stderr": "Error in f() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-nested-body",
+   "status": 1,
+   "stderr": "Error in outer() : argument \"x\" is missing, with no default\nCalls: outer -> inner\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-argument-lazy",
+   "status": 1,
+   "stderr": "Error in f(1, bad = { : unused argument (bad = {\n    cat(\"never\")\n    2\n})\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-arguments",
+   "status": 1,
+   "stderr": "Error in f(1, a = 2, 3) : unused arguments (a = 2, 3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "exact-before-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "partial-ambiguous",
+   "status": 1,
+   "stderr": "Error in f(al = 1) : argument 1 matches multiple formal arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "partial-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(al = 4) : partial argument match of 'al' to 'alpha'\n",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "exact-duplicate",
+   "status": 1,
+   "stderr": "Error in f(alpha = 1, alpha = 2) : \n  formal argument \"alpha\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "partial-duplicate",
+   "status": 1,
+   "stderr": "Error in f(al = 1, alp = 2) : \n  formal argument \"alpha\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "after-dots-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[[2]]$en\n[1] 4\n\n\n[[3]]\n[1] 6\n\n"
+  },
+  {
+   "id": "after-dots-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "positional-with-named-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 6 9\n"
+  },
+  {
+   "id": "explicit-empty-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 6\n[1] 3 8\n"
+  },
+  {
+   "id": "missing-default-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] 0 5 0\n"
+  },
+  {
+   "id": "missing-after-assignment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "missing-local-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "missing-at-top",
+   "status": 1,
+   "stderr": "Error: 'missing(x)' did not find an argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-bad-expression",
+   "status": 1,
+   "stderr": "Error in missing(x + 1) : invalid use of 'missing'\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "missing-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "missing-forwarded-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 7\n"
+  },
+  {
+   "id": "missing-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1] FALSE FALSE  TRUE\n[1] FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "arguments-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "arguments-memoized",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n[1] 6\n"
+  },
+  {
+   "id": "arguments-force-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b\na\n[1] 3\n"
+  },
+  {
+   "id": "default-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "default-in-callee",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 100\n"
+  },
+  {
+   "id": "default-looks-forward",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "default-cycle",
+   "status": 1,
+   "stderr": "Error in f() : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lexical-not-dynamic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "lexical-delayed-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "lexical-counter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "lexical-shared-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "assignment-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 2\n"
+  },
+  {
+   "id": "assignment-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 9\n"
+  },
+  {
+   "id": "assignment-creates-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13\n"
+  },
+  {
+   "id": "assignment-local-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9 2\n[1] 1 2\n"
+  },
+  {
+   "id": "loop-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 20\n"
+  },
+  {
+   "id": "dots-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$red\n[1] 2\n\n[[2]]\n[1] 3\n\n$blue\n[1] 4\n\n"
+  },
+  {
+   "id": "dots-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 1\n\n[[3]]\n[1] 2\n\n"
+  },
+  {
+   "id": "dots-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "dots-lexical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 2\n\n$b\n[1] 4\n\n"
+  },
+  {
+   "id": "dots-forward",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "dots-memoized",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n[[1]]\n[1] 3\n\n"
+  },
+  {
+   "id": "dots-missing-position",
+   "status": 1,
+   "stderr": "Error in f(1) : the ... list contains fewer than 2 elements\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-outside",
+   "status": 1,
+   "stderr": "Error: ..1 used in an incorrect context, no ... to look in\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-function",
+   "status": 1,
+   "stderr": "Error in ..1(6) : could not find function \"..1\"\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "return-early",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 10\n"
+  },
+  {
+   "id": "return-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "return-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "invisible-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "return-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "return-promise-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "factorial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 5040\n"
+  },
+  {
+   "id": "fibonacci",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 55\n"
+  },
+  {
+   "id": "recall-anonymous",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120\n"
+  },
+  {
+   "id": "recall-with-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "recursion-guard",
+   "status": 1,
+   "stderr": "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "on-exit-normal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "body\nexit\n[1] 2\n"
+  },
+  {
+   "id": "on-exit-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\n"
+  },
+  {
+   "id": "on-exit-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "before\nfirst\nsecond\n[1] 7\n"
+  },
+  {
+   "id": "on-exit-remove",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "on-exit-replace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "last\n[1] 8\n"
+  },
+  {
+   "id": "on-exit-explicit-null-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "first\n[1] 8\n"
+  },
+  {
+   "id": "on-exit-lazy-env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "on-exit-error",
+   "status": 1,
+   "stderr": "Error in f() : object 'unknownLocal' not found\nExecution halted\n",
+   "stdout": "cleanup\n"
+  },
+  {
+   "id": "lapply-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 2 4\n\n$b\n[1]  6  8 10\n\n"
+  },
+  {
+   "id": "lapply-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "lapply-forward",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 10\n\n[[2]]\n[1] 20\n\n[[3]]\n[1] 30\n\n"
+  },
+  {
+   "id": "lapply-unused-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n"
+  },
+  {
+   "id": "lapply-shared-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n[[1]]\n[1] 11\n\n[[2]]\n[1] 12\n\n[[3]]\n[1] 13\n\n"
+  },
+  {
+   "id": "sapply-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  4  9 16 25\n"
+  },
+  {
+   "id": "sapply-character-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a bb \n 1  2 \n"
+  },
+  {
+   "id": "sapply-no-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "sapply-unsimplified",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n"
+  },
+  {
+   "id": "sapply-varying-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[[3]]\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "sapply-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\nlow     1    2    3\nhigh    2    3    4\n"
+  },
+  {
+   "id": "sapply-compound-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a.z b.z \n  1   2 \n"
+  },
+  {
+   "id": "vapply-promotion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "vapply-fixed-shape",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a  b\npos  1  2\nneg -1 -2\n"
+  },
+  {
+   "id": "vapply-wrong-type",
+   "status": 1,
+   "stderr": "Error in vapply(1:2, function(x) x + 1, integer(1)) : \n  values must be type 'integer',\n but FUN(X[[1]]) result is type 'double'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "vapply-wrong-length",
+   "status": 1,
+   "stderr": "Error in vapply(1:2, function(x) 1:3, integer(1)) : \n  values must be length 1,\n but FUN(X[[1]]) result is length 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-recycling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 4 6\n"
+  },
+  {
+   "id": "mapply-fixed-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 9\n"
+  },
+  {
+   "id": "mapply-recycle-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn mapply(function(x, y) x + y, 1:3, 1:2) :\n  longer argument not a multiple of length of shorter\n",
+   "stdout": "[1] 2 4 4\n"
+  },
+  {
+   "id": "mapply-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "map-keeps-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 4\n\n[[2]]\n[1] 6\n\n"
+  },
+  {
+   "id": "map-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] \"a 1\"\n\n$b\n[1] \"b 2\"\n\n$<NA>\n[1] \"a 3\"\n\n$<NA>\n[1] \"b 4\"\n\n"
+  },
+  {
+   "id": "do-call-closure",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "do-call-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "do-call-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a:b\"\n"
+  },
+  {
+   "id": "do-call-quote-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "do-call-quote-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n"
+  },
+  {
+   "id": "do-call-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-invalid-list",
+   "status": 1,
+   "stderr": "Error in do.call(function(x) x, 1:2) : second argument must be a list\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -8\n"
+  },
+  {
+   "id": "reduce-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "reduce-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 11 13 16\n"
+  },
+  {
+   "id": "reduce-right-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16 15 13 10\n"
+  },
+  {
+   "id": "reduce-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 9\n"
+  },
+  {
+   "id": "filter-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a c \n1 3 \n"
+  },
+  {
+   "id": "filter-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n"
+  },
+  {
+   "id": "apply-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3  7 11\n"
+  },
+  {
+   "id": "apply-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  90 120\n"
+  },
+  {
+   "id": "apply-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": " x  y  z \n 3  7 11 \n"
+  },
+  {
+   "id": "apply-matrix-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2] [,3]\ntotal    3    7   11\nmin      1    3    5\n"
+  },
+  {
+   "id": "apply-both-margins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    4\n[2,]    9   16\n[3,]   25   36\n"
+  },
+  {
+   "id": "apply-zero-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n"
+  },
+  {
+   "id": "ifelse-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  4 NA  4\n"
+  },
+  {
+   "id": "ifelse-names-and-recycling",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b  c  d \n 1  0 NA  2 \n"
+  },
+  {
+   "id": "dots-parenthesized-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "on-exit-return-replaces-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "on-exit-error-continues",
+   "status": 1,
+   "stderr": "Error in f() : exit\nExecution halted\n",
+   "stdout": "second\n"
+  },
+  {
+   "id": "on-exit-handler-replaces-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "first\nthird\n[1] \"second\"\n"
+  },
+  {
+   "id": "on-exit-invalid-after",
+   "status": 1,
+   "stderr": "Error in on.exit(cat(\"B\"), after = NA) : invalid 'lifo' argument\nCalls: f\nExecution halted\n",
+   "stdout": "A"
+  },
+  {
+   "id": "sapply-preserves-existing-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \n1 2 \n"
+  },
+  {
+   "id": "vapply-no-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "fh-043-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  9 12\n[1] 1.5 3.5 5.5\n[1]  9 12\n[1] 1.5 3.5 5.5\n"
+  },
+  {
+   "id": "fh-054-if-else",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"big\"\n"
+  },
+  {
+   "id": "fh-055-ifelse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"  \"yes\" \"yes\"\n"
+  },
+  {
+   "id": "fh-056-for",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 4\n[1] 9\n"
+  },
+  {
+   "id": "fh-057-for-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "fh-058-while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 32\n"
+  },
+  {
+   "id": "fh-059-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16\n[1] 1 4 9\n"
+  },
+  {
+   "id": "fh-060-function-defaults",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Hello Ann\"\n[1] \"Hi Bob\"\n"
+  },
+  {
+   "id": "fh-061-function-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"negative\"\n[1] \"non-negative\"\n"
+  },
+  {
+   "id": "fh-062-sapply-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 20 30 40\n[[1]]\n[1] 1.5\n\n[[2]]\n[1] 2.5\n\n"
+  },
+  {
+   "id": "fh-063-vapply-map",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[[1]]\n[1] 4\n\n[[2]]\n[1] 6\n\n"
+  },
+  {
+   "id": "fh-064-switch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"apple\"\n[1] \"other\"\n"
+  },
+  {
+   "id": "fh-065-seq-along",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 x \n2 y \n3 z \n"
+  },
+  {
+   "id": "fh-066-repeat-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "fh-067-stop-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"boom\"\n"
+  },
+  {
+   "id": "fh-092-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "fh-093-mapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 1 1\n\n[[2]]\n[1] 2 2\n\n[[3]]\n[1] 3\n\n"
+  },
+  {
+   "id": "docs-function-anonymous",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  4  8 14 22 32 44 58\n"
+  },
+  {
+   "id": "docs-function-norm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         [,1]\n[1,] 5.477226\n"
+  },
+  {
+   "id": "docs-recall-fibonacci",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 55\n"
+  },
+  {
+   "id": "recall-empty-actuals",
+   "status": 1,
+   "stderr": "Error in f({ : argument \"x\" is missing, with no default\nCalls: f -> Recall -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "docs-do-call-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i 0+2i 0+3i\n"
+  },
+  {
+   "id": "docs-sapply-fivenum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4]\n[1,]  1.0  1.0    1  1.0\n[2,]  1.5  1.5    2  2.0\n[3,]  2.0  2.5    3  3.5\n[4,]  2.5  3.5    4  5.0\n[5,]  3.0  4.0    5  6.0\n"
+  },
+  {
+   "id": "docs-sapply-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n\n, , 2\n\n     [,1] [,2]\n[1,]    2    2\n[2,]    2    2\n\n"
+  },
+  {
+   "id": "do-call-explicit-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "closure-list-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$f\nfunction (x) \nx + 1\n\n$x\n[1] 3\n\n"
+  },
+  {
+   "id": "print-nested-control",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x) \n{\n    if (x) {\n        1\n    }\n    else {\n        2\n    }\n    x\n}\n"
+  },
+  {
+   "id": "promise-preserves-first-visibility",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "invisible-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "dots-list-explicitly-empty",
+   "status": 1,
+   "stderr": "Error in f({ : argument is missing, with no default\nExecution halted\n",
+   "stdout": "before\n"
+  },
+  {
+   "id": "list-direct-explicitly-empty",
+   "status": 1,
+   "stderr": "Error in list({ : argument 2 is empty\nExecution halted\n",
+   "stdout": "before\n"
+  },
+  {
+   "id": "superassign-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n[1]  1 23\n"
+  },
+  {
+   "id": "recursion-through-apply",
+   "status": 1,
+   "stderr": "Error: evaluation nested too deeply: infinite recursion / options(expressions=)?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "trycatch-finally-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "done\n[1] 1\n"
+  },
+  {
+   "id": "fh-043-apply-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  9 12\n[1] 1.5 3.5 5.5\n"
+  },
+  {
+   "id": "do-call-env-callee-and-arg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 40  9 16\n"
+  },
+  {
+   "id": "do-call-null-arguments",
+   "status": 1,
+   "stderr": "Error in do.call(function() 1, NULL) : second argument must be a list\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-scalar-uses-margin-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n3 7 \n"
+  },
+  {
+   "id": "break-through-caller-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "exit\n[1] 2\n"
+  },
+  {
+   "id": "dots-explicitly-empty-index",
+   "status": 1,
+   "stderr": "Error in f(, 2) : argument \"..1\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/closures/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

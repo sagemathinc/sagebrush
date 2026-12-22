@@ -1432,6 +1432,82 @@
     ]
   },
   {
+    "name": "sklearn.preprocessing.MinMaxScaler",
+    "kind": "class",
+    "signature": "(feature_range=(0, 1), *, copy=True, clip=False)",
+    "summary": "Scales each feature to a given range using its training minimum and maximum.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import MinMaxScaler\nMinMaxScaler().fit_transform([[1.0, -1.0], [3.0, 1.0], [2.0, 0.0]])",
+        "expected": "array([[0. , 0. ],\n       [1. , 1. ],\n       [0.5, 0.5]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "set_output(transform='pandas') raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.OneHotEncoder",
+    "kind": "class",
+    "signature": "(*, categories='auto', drop=None, sparse_output=True, dtype=<class 'numpy.float64'>, handle_unknown='error', min_frequency=None, max_categories=None, feature_name_combiner='concat')",
+    "summary": "Encodes categorical features as one indicator column per category.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import OneHotEncoder\nOneHotEncoder(sparse_output=False).fit_transform([['a'], ['b'], ['a']])",
+        "expected": "array([[1., 0.],\n       [0., 1.],\n       [1., 0.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Only dense output: transform with sparse_output=True (the default) raises NotImplementedError; pass sparse_output=False.",
+      "Infrequent categories (min_frequency, max_categories) and inverse_transform raise NotImplementedError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x output columns than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.PolynomialFeatures",
+    "kind": "class",
+    "signature": "(degree=2, *, interaction_only=False, include_bias=True, order='C')",
+    "summary": "Generates polynomial and interaction features up to a degree (or within a degree range).",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import PolynomialFeatures\nPolynomialFeatures(2).fit_transform([[2.0, 3.0]])",
+        "expected": "array([[1., 2., 3., 4., 6., 9.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x output columns (the full expansion, before a degree range drops low degrees), or more powers_ cells, than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
     "name": "sklearn.dummy.DummyClassifier",
     "kind": "class",
     "signature": "(*, strategy='prior', random_state=None, constant=None)",

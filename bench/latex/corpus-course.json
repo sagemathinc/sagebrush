@@ -1,0 +1,201 @@
+{
+ "_": "Course documents written for this benchmark (bench/latex/course/*.tex, this repository's license, MIT / Apache-2.0). course-corpus.mjs writes each as a pinned archive; score with scoreboard.mjs --corpus corpus-course.json.",
+ "docs": [
+  {
+   "id": "K01",
+   "name": "exam-midterm",
+   "dir": "exam-midterm",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/exam-midterm.tex",
+    "sha256": "51906c6a2a9fec03c92fff61fca286265e3af379a215bf11d83ce1bee36114f5"
+   },
+   "engine": "pdf",
+   "cls": "exam",
+   "tags": [
+    "exam",
+    "solutions",
+    "gradetable"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K02",
+   "name": "exam-quiz-choices",
+   "dir": "exam-quiz-choices",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/exam-quiz-choices.tex",
+    "sha256": "80b91ce32b7010b6b12ac00e4b9d9f38dfc5db6a2592e5bcc58f69608b86a5df"
+   },
+   "engine": "pdf",
+   "cls": "exam",
+   "tags": [
+    "exam",
+    "choices",
+    "fillin",
+    "pointtable"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K03",
+   "name": "exam-final-subparts",
+   "dir": "exam-final-subparts",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/exam-final-subparts.tex",
+    "sha256": "97258b493e69541fd30358cc97b7c4d95f0012336f106a7620b5b056ab6949ce"
+   },
+   "engine": "pdf",
+   "cls": "exam",
+   "tags": [
+    "exam",
+    "subparts",
+    "combinedgradetable"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K04",
+   "name": "hw-amsthm-enumitem",
+   "dir": "hw-amsthm-enumitem",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/hw-amsthm-enumitem.tex",
+    "sha256": "48ac0429cdddc37a1c7b5760774a69327496ec106a8804d18e19e45d686d9134"
+   },
+   "engine": "pdf",
+   "cls": "article",
+   "tags": [
+    "homework",
+    "amsthm",
+    "enumitem",
+    "fancyhdr"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K05",
+   "name": "hw-answer-boxes",
+   "dir": "hw-answer-boxes",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/hw-answer-boxes.tex",
+    "sha256": "4c66b85e1b4fb31a85cc0ecc47090ed0a3c8610bbb0797863333a51150ac9be4"
+   },
+   "engine": "pdf",
+   "cls": "article",
+   "tags": [
+    "homework",
+    "tcolorbox",
+    "enumitem"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K06",
+   "name": "pset-template",
+   "dir": "pset-template",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/pset-template.tex",
+    "sha256": "25cbdfbf5ada07496be708c2ea207b36380938b0974b0ffdfc887052723c63f0"
+   },
+   "engine": "pdf",
+   "cls": "article",
+   "tags": [
+    "homework",
+    "framed",
+    "enumitem",
+    "custom-env"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K07",
+   "name": "beamer-lecture-overlays",
+   "dir": "beamer-lecture-overlays",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/beamer-lecture-overlays.tex",
+    "sha256": "46fe565f45d5b6a0372e267e647f40427b7db010efd4ef01d355376b7ea93303"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "overlays",
+    "columns",
+    "blocks"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K08",
+   "name": "beamer-handout-blocks",
+   "dir": "beamer-handout-blocks",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/beamer-handout-blocks.tex",
+    "sha256": "34f393b1a88c63a6a129163f5822bab4b2672804c793ae0695ea798657eec359"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "handout",
+    "blocks",
+    "fragile"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K09",
+   "name": "beamer-metropolis",
+   "dir": "beamer-metropolis",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/beamer-metropolis.tex",
+    "sha256": "7ba1ded955fd543e0ced14263bbdf53688f052782de08d44109f3fe189b75c2d"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "metropolis",
+    "booktabs"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  },
+  {
+   "id": "K10",
+   "name": "syllabus",
+   "dir": "syllabus",
+   "field": "course",
+   "main": "main.tex",
+   "archive": {
+    "url": "bench/latex/course/syllabus.tex",
+    "sha256": "7c8a0b7d1fae0a8b583904456eefaf31299e3f351af6ddf0d99603298c3fe770"
+   },
+   "engine": "pdf",
+   "cls": "article",
+   "tags": [
+    "syllabus",
+    "tabularx",
+    "booktabs",
+    "titlesec"
+   ],
+   "license": "MIT / Apache-2.0 (this repository's)"
+  }
+ ]
+}

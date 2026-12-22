@@ -1,5 +1,5 @@
 // The real-time and full-size runs that anchor test-content.mjs's substitutions (amendment 3's delivery delta,
-// daybreak3 4318d4b9): on a VM, not in CI.  Synthetic data only.  One mode per invocation:
+// the hardening review 4318d4b9): on a VM, not in CI.  Synthetic data only.  One mode per invocation:
 //   node web/cloud/lti/vm-content-runs.mjs mix <seconds> [kind]       a sustained mix, 8 clients, real time; kind: success (all
 //                                                               uploads, the default), failing (every call refused and
 //                                                               tombstoned), uncertain (every call uncertain, resolved)
@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { requestedGaps, timerAccounting, verifyBarrier, verifyBound, verifyMix, verifyRecovery } from "./vm-content-verify.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 
@@ -36,19 +36,33 @@ const ok = (cond, what) => {
 };
 
 const TOOL = "https://lti.vmtest";
-const LTI_KEY = "lti-vm-key";
 const TOOL_KEY = JSON.stringify({ ...generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" }), kid: "tool1" });
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
+// (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the raw
+// bytes -> env.ADMIN.bundle(meta, bytes), handed over only when they are meta.size of them, as Sagebrush's page must)
+const CALLER = `export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), m = u.pathname.slice("/rpc/".length);
+    if (m === "bundle") {
+      const meta = JSON.parse(u.searchParams.get("meta"));
+      return Response.json(await env.ADMIN.bundle(meta, req.body && req.headers.get("content-length") === String(meta?.size) ? req.body : null));
+    }
+    const { args } = await req.json();
+    return Response.json(await env.ADMIN[m](...args));
+  },
+};`;
 const mf = new Miniflare(convertV4MiniflareOptions({
   resourcePersistencePath: join(runDir, `mf-${mode}`),
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
-    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key", COCALC_ORIGIN: "https://cocalc.vmtest" },
+    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key" },
     d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"],
     outboundService: () => new Response("not found", { status: 404 }),
     ratelimits: { LTI_PREAUTH: { namespace_id: "2201", simple: { limit: 1000000, period: 60 } } },
-  }],
+  },
+  // Sagebrush's admin page's place: a service binding to the tool's LtiAdmin entrypoint (no /lti/admin/* route answers)
+  { name: "caller", modules: true, script: CALLER, compatibilityDate: "2026-10-01", routes: ["admin-rpc.internal/*"], serviceBindings: { ADMIN: { name: "lti", entrypoint: "LtiAdmin" } } }],
 }));
 function splitSql(sql) {
   const out = [];
@@ -81,11 +95,17 @@ const cgate = async (m, ...args) => j(await tool("/__test/cgate", { method: "POS
 const seam = (op) => cgate("testSeam", op);
 const q = (sql, ...p) => content.prepare(sql).bind(...p).first();
 const sha256hex = (b) => createHash("sha256").update(b).digest("hex");
+// the admin operations: LtiAdmin's methods over the caller's binding, answered as a Response (status, JSON body)
+const rpcAnswer = async (r) => {
+  if (r.status !== 200) throw new Error(`admin rpc ${r.status} ${await r.text()}`);
+  const { status, body } = await r.json();
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+};
+const rpc = async (method, args) => rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ args }) }));
 async function putBundle(owner, body) {
-  const t = Date.now(), buf = Buffer.from(body);
+  const buf = Buffer.from(body);
   const meta = JSON.stringify({ actor_ref: "a", owner_ref: owner, request_id: randomUUID().replace(/-/g, ""), sha256: sha256hex(buf), size: buf.length });
-  const sig = createHmac("sha256", LTI_KEY).update(`PUT\n/lti/admin/bundle\n${t}\n${meta}`).digest("hex");
-  return tool("/lti/admin/bundle", { method: "PUT", headers: { "x-lti-time": String(t), "x-lti-signature": sig, "x-lti-meta": meta }, body: buf });
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/bundle?meta=${encodeURIComponent(meta)}`, { method: "PUT", body: buf }));
 }
 const issR = async (kind, owner) => {
   for (let i = 0; ; i++) {
@@ -114,9 +134,20 @@ const within = (s, b) => Object.entries(b).every(([k, v]) => s[k] <= v) && s.pag
 const report = { mode, arg, started: new Date().toISOString(), host: process.env.HOSTNAME ?? null };
 
 await seam({ checkpoints: mode === "barrier" ? "auto" : "manual" });
-const probe = await cgate("probe");
-report.probe = probe;
-ok(probe.ok, `the probe: ${JSON.stringify(probe)}`);
+// (in this repository's tests only, CONTENT_RUN_PROBE_PIN pins issue's rate (R) through the gate's probe seam instead
+//  of measuring it: a measured probe depends on the host's load, and these runs aren't about rates. A real VM run
+//  leaves it unset and measures the chain, as before)
+const PIN = process.env.CONTENT_RUN_PROBE_PIN;
+let probe;
+if (PIN !== undefined) {
+  probe = { ok: true, R: Number(PIN) };
+  await seam({ probe, bucket: "reset" });
+  report.probe = { ...probe, pinned: true };
+} else {
+  probe = await cgate("probe");
+  report.probe = probe;
+}
+ok(probe.ok, `the probe: ${JSON.stringify(report.probe)}`);
 
 if (mode === "mix") {
   // success: every op an upload (3 calls' weight); failing: an assignment write on a bundle nobody holds (refused by
@@ -132,12 +163,8 @@ if (mode === "mix") {
     sha = sha256hex(Buffer.from(body));
     await seam({ seam: { op: "fail_before_send", count: 100_000_000, calls_only: true } });
   }
-  const assignment = (owner, bundle_sha) => {
-    const t = Date.now();
-    const b = JSON.stringify({ request_id: randomUUID().replace(/-/g, ""), owner_ref: owner, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha });
-    const sig = createHmac("sha256", LTI_KEY).update(`POST\n/lti/admin/assignment\n${t}\n${b}`).digest("hex");
-    return tool("/lti/admin/assignment", { method: "POST", headers: { "content-type": "application/json", "x-lti-time": String(t), "x-lti-signature": sig }, body: b });
-  };
+  const assignment = (owner, bundle_sha) =>
+    rpc("assignment", [{ request_id: randomUUID().replace(/-/g, ""), owner_ref: owner, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha }]);
   const codes = {}, rts = [];
   let n = 0;
   // (the workload loop itself, measured immediately around it on the monotonic clock: setup never counts, VERIFY-4)
@@ -216,7 +243,7 @@ if (mode === "barrier") {
 }
 
 if (mode === "bound") {
-  // the #18 timing rulings' predeclared ×1 run (astra3 0ca0422a, daybreak3 71188d1b): the checkpoint's call and its
+  // the #18 timing rulings' predeclared ×1 run (the correctness review 0ca0422a, the hardening review 71188d1b): the checkpoint's call and its
   // tombstone each held 35 s, past the 30 s deadline (×10's 3,500 ms, unscaled), due now; raw bounds; then the unresolved
   // chain clears within 2 × (1 s + 30 s) + 5 s = 67 s, refused meanwhile only as resolving, and the next write commits
   await seam({ seam: { op: "delay", ms: 35_000, count: 2 }, ckpt_next: Date.now() });
@@ -240,7 +267,7 @@ if (mode === "bound") {
 }
 
 if (mode === "recovery") {
-  // The full-size recovery (the run-3 rulings: daybreak3 c2f77025, astra3 e7a4fe94). Fail closed throughout: the first
+  // The full-size recovery (the run-3 rulings: the hardening review c2f77025, the correctness review e7a4fe94). Fail closed throughout: the first
   // failed prerequisite stops the run, recorded with its phase and raw result; the report is always written and the exit
   // is non-zero. The restore is emulated by the cut itself: the checkpoint, then at once the pause (no probe runs while
   // paused, and the orphans go to R2 only, through /__test/r2-fill, never the gate), proved by raw read-only checks

@@ -53,6 +53,7 @@ fn odd_series(z: &Ball, wp: u64, alternating: bool) -> Ball {
     let goal = t.mul_2exp(-(wp as i64));
     let mut k: u64 = 0;
     loop {
+        sagebrush_interrupt::check();
         k += 1;
         tb = tb.mul(t2);
         let bound = if alternating { tb.div_u64(2 * k + 1) } else { tb.div_u64(2 * k + 1).mul_2exp(1) };
@@ -126,6 +127,7 @@ pub fn euler_gamma(prec: u64) -> Ball {
         let mut u = logn.neg();
         let mut v = Ball::one();
         for k in 1..=kmax {
+            sagebrush_interrupt::check();
             t = t.mul_i64(n2, wp2).div_i64((k * k) as i64, wp2);
             h = h.add(&Ball::from_rational(&BigInt::one(), &BigInt::from(k), wp2), wp2);
             u = u.add(&t.mul(&h.sub(&logn, wp2), wp2), wp2);
@@ -198,6 +200,7 @@ fn exp_point(m: &BigInt, e: i64, wp: u64) -> Option<Ball> {
     let goal = Mag::pow2(-(wp2 as i64));
     let mut k: u64 = 0;
     loop {
+        sagebrush_interrupt::check();
         k += 1;
         term = term.mul(&t, wp2).div_i64(k as i64, wp2);
         sum = sum.add(&term, wp2);
@@ -209,6 +212,7 @@ fn exp_point(m: &BigInt, e: i64, wp: u64) -> Option<Ball> {
         }
     }
     for _ in 0..s {
+        sagebrush_interrupt::check();
         sum = sum.sqr(wp2);
     }
     Some(sum.mul_2exp(n))
@@ -270,6 +274,7 @@ fn log_point(m: &BigInt, e: i64, wp: u64) -> Ball {
     let wp2 = wp + extra + 2 * s + 30 + kb;
     let mut yy = y;
     for _ in 0..s {
+        sagebrush_interrupt::check();
         yy = yy.sqrt(wp2).expect("sqrt of y > 0");
     }
     let one = Ball::one();
@@ -298,6 +303,7 @@ fn sincos_series(r: &Ball, wp: u64) -> Option<(Ball, Ball)> {
     let goal = tt.max(Mag::pow2(-64)).mul_2exp(-(wp as i64));
     let mut j: u64 = 1;
     loop {
+        sagebrush_interrupt::check();
         j += 1;
         term = term.mul(r, wp).div_i64(j as i64, wp);
         tb = tb.mul(tt).div_u64(j);
@@ -364,8 +370,16 @@ fn atan_reduced(z: &Ball, wp: u64) -> Ball {
     let s = isqrt_u64(wp) / 2 + 1;
     let wp2 = wp + s + 16;
     let one = Ball::one();
+    // (a z of at most 2^-wp2: atan z = z (1 - z^2/3 + ...), so |atan z - z|
+    // <= |z|^3/3 <= |z| 2^-2wp2; z^2 could underflow the exponent range,
+    // which made the square root below None and panicked, at 2^-(2^40))
+    let zb = z.upper_abs();
+    if zb <= Mag::pow2(-(wp2 as i64)) {
+        return z.add_error(zb.mul_2exp(-2 * wp2 as i64));
+    }
     let mut z = z.clone();
     for _ in 0..s {
+        sagebrush_interrupt::check();
         let d = one.add(&one.add(&z.sqr(wp2), wp2).sqrt(wp2).expect("1 + z^2 > 0"), wp2);
         z = z.div(&d, wp2).expect("d >= 2");
     }
@@ -381,9 +395,16 @@ fn atan_point(m: &BigInt, e: i64, wp: u64) -> Ball {
     let gt1 = crate::ball::cmp_dyadic(&m.abs(), e, &BigInt::one(), 0) == Ordering::Greater;
     if gt1 {
         // atan x = sign(x) pi/2 - atan(1/x)
-        let inv = x.recip(wp2).expect("x != 0");
         let hp = pi(wp2).mul_2exp(-1);
         let hp = if m.is_negative() { hp.neg() } else { hp };
+        // (|x| >= 2^(e + bits(m) - 1), so |atan(1/x)| <= |1/x| <= 2^-that: at
+        // most 2^-wp2, pi/2 within it.  Near the range's end 1/x at wp2 bits
+        // left the exponent range, and its atan panicked, at 2^(2^40 - 2))
+        let top = e.saturating_add(m.bits() as i64 - 1);
+        if top >= wp2 as i64 {
+            return hp.add_error(Mag::pow2(-top));
+        }
+        let inv = x.recip(wp2).expect("x != 0");
         return hp.sub(&atan_reduced(&inv, wp2), wp2);
     }
     atan_reduced(&x, wp2)

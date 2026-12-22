@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_datetime.py :: _range :: raise _err(\"Maximum variable size allowed on the device is exceeded.\", \"MATLAB:pmaxsize\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing beyond MATLAB"
+ }
+}

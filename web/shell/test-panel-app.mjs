@@ -98,7 +98,7 @@ try {
     };
     const r = await runCmd("echo ok");
     check(r?.out === "ok\n" && r.status === "done", `${as}: echo ok prints ok: ${JSON.stringify(r)}`);
-    // The policy at work in the shell worker itself, from inside it (R-380-3, astra's S2): a fetch of this origin's own
+    // The policy at work in the shell worker itself, from inside it (R-380-3, the correctness review's S2): a fetch of this origin's own
     // page and one of another origin (localhost, the same server, readable from anywhere: app/serve-app.py), a module imported
     // from that other origin, and a worker of its own, each refused, and each refusal the policy's (a
     // securitypolicyviolation event names its directive; the shell's own sandbox would refuse without one).  No
@@ -132,7 +132,7 @@ try {
     // as the app serves it.  Information, not native evidence (the apps' self-tests and their logs are that).
     const tc = await evaluate(`import("./sagebrush-selftest.js").then((m) => m.terminalChecks((c, a) => window.__TAURI__.core.invoke(c, a)))`);
     // (Chromium: the engine fixed as chromium, the three requests' events matched one to one and nothing else
-    // (astra's NC-R1-A1), and the differential, the grader's cross-check)
+    // (the correctness review's NC-R1-A1), and the differential, the test review's cross-check)
     check(Array.isArray(tc) && tc.length === 3 && tc.every(([, ok]) => ok) && /routes=tauri-internals-invoke:unavailable,tauri-core-invoke:ok,/.test(tc[1][2]) &&
       /^engine=chromium mode=all-events violations=3 events=ipc-scheme:1,ipc-localhost:1,own-origin:1 unmatched=0 differential=own-origin:refused,control:fetched-ok /.test(tc[2][2]),
       `${as}: the self-test's three Terminal checks pass, the page's route the stub's core.invoke: ${JSON.stringify(tc?.[1]).slice(0, 300)} ${JSON.stringify(tc?.[2]).slice(0, 600)}`);

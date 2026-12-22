@@ -44,7 +44,7 @@ Optional packages are **reviewed first-party code**. `scripts/optional-packages.
 - the public names of the packages in its `optional_requires`, under the same rules as `requires`. These are packages it imports only on some calls, as scikit-learn imports pandas only for a DataFrame. They aren't in the set's `requires`, so importing the package doesn't fetch them: they are fetched when first imported, and where the set doesn't hold them, that import raises ImportError.
 
 **Banned whatever their arguments:**
-- reflection and dynamic import (`importlib`, `__import__`, `builtins`, `eval`/`exec`/`compile`, `getattr`/`setattr`/`hasattr`/`vars`/`dir`, `__dict__`, `sys.modules`), and aliases of them;
+- reflection and dynamic import (`importlib` but its read-only `importlib.resources` and `importlib.metadata`, imported `as` a name or from; `import importlib.resources` alone binds `importlib`; `files(anchor)` imports the module its anchor names, so the anchor is a module, `__name__`, `__package__` or a literal name, checked as an import of it; `__import__`, `builtins`, `eval`/`exec`/`compile`, `getattr`/`setattr`/`hasattr`/`vars`/`dir`, `__dict__`, `sys.modules`), and aliases of them;
 - private core names;
 - changing core modules or types.
 
@@ -63,4 +63,6 @@ node scripts/optional-packages.mjs test --pkgset DIR/pkgset/<id>.json [NAME...]
 node build/cli/pyjs.cjs --pkgset DIR/pkgset/<id>.json -c "import hello; print(hello.greet())"
 ```
 
-The tier is `.github/workflows/optional.yml`. A core change that adds to the public surface records it with `node scripts/core-api-surface.mjs --update`, which raises the level, and sets `CORE_API_LEVEL` in `src/pkgset.ts` to match.
+The tier is `.github/workflows/optional.yml`. A core change that adds to the public surface doesn't record it: after it merges, master's `core-api-stamp` job records the additions at the next level (`node scripts/core-api-surface.mjs --stamp`, which also sets `CORE_API_LEVEL` in `src/pkgset.ts`) and sends that through the merge queue. A pull request edits `core-api-surface.json` and `CORE_API_LEVEL` only as exactly a stamp (CI's `--pr-check`, and `--verify-stamp`, which recomputes the stamp on CI's own build). A removal or an incompatible change is still a reviewed `core-api-changes.json` entry in the pull request that makes it.
+
+An optional package that uses a newly added core name needs that name recorded first: the package lint reads `core_req` from `core-api-surface.json`, and fails on a name it doesn't record. So it takes three merges in this order: the core addition, then its stamp (master's core-api-stamp job opens it), then the package.
