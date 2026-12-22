@@ -587,7 +587,8 @@ def _layout_make(node, value, where, name):
     plotly's ValueError for name of where"""
     if value is None:
         return {}
-    if "=" in node and isinstance(value, (str, int, float)):
+    if "=" in node and isinstance(value, (str, int, float)) and (
+            isinstance(value, str) or not _v._numpy_scalar(value) or _v._numpy_scalar(value, "float64")):
         value = {node["="]: value}  # (plotly's TitleValidator: a string or a number is the title's text)
     if isinstance(value, _LayoutView) and value._node is node:
         return copy.deepcopy(value._props())
@@ -758,7 +759,8 @@ class Figure:
     def __init__(self, data, axis_titles, title=None, legend_title=None):
         self.data = tuple(data)
         self._axis_titles = list(axis_titles)
-        self._title = title
+        # (plotly express's title_text: a number is its string; an empty title, or a 0, none)
+        self._title = _LAYOUT["title"]["text"].validate_coerce(title) if title else None
         self._legend_title = legend_title
         self._lay = None  # (the layout once update_layout has changed it: plotly express's, then each update made)
         self._views = {}  # (fig.layout's views by path, as plotly keeps one object per compound)
@@ -1508,6 +1510,10 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             values = v.tolist() if hasattr(v, "tolist") else v
             originals.append((values, dtype or _list_dtype(values)))
             cols.append(_values(values))
+    for field, name in zip(fields, names):
+        # (plotly express joins each label into the hover text: a TypeError for one that isn't a string)
+        if not isinstance(name, str):
+            raise TypeError("line_3d(labels=...): the label of %r must be a str, not %s" % (field, type(name).__name__))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):
         if len(cols[k]) != n:
