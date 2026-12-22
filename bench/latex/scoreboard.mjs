@@ -35,6 +35,12 @@ const DOCS = want ? CORPUS.filter((d) => want.includes(d.id)) : CORPUS;
 const CACHE = arg("cache", join(here, "corpus-cache", "arxiv"));
 const OUT = arg("out", join(here, "results", new Date().toISOString().slice(0, 10) + "-scoreboard"));
 const JOBS = Number(arg("jobs", String(Math.max(1, Math.floor(cpus().length * 0.75)))));
+// (the scorer's changes of 2026-12-22, each its own switch so a table can show what each one moved: --old-headings counts
+//  only <h1>-<h4> and \chapter-\subsubsection, as before; --no-talk-dedupe scores a talk's repeated lines once per page)
+const OLD_HEADINGS = process.argv.includes("--old-headings"), TALK_DEDUPE = !process.argv.includes("--no-talk-dedupe");
+// (--rescore DIR: score DIR's saved run again (its docs' PDF text and preview HTML, the archives from the cache), no TeX
+//  and no CLI run; TeX's and the CLI's own results, and check's problems, are DIR's)
+const RESCORE = arg("rescore", null);
 const CLI = process.env.CLI ?? join(root, "build", "cli", "pyjs.cjs");
 const TEX_S = Number(process.env.SCOREBOARD_TEX_S ?? 300), CLI_S = Number(process.env.SCOREBOARD_CLI_S ?? 120);
 const BAR = { text: 0.85, struct: 0.9, visual: 0.8 };
@@ -94,7 +100,7 @@ function sourceCounts(dir, main) {
   return {
     // (every sectioning level, \paragraph and \subparagraph too: the preview draws those run in, as the AMS classes do
     //  every level below \section, and counts them below (since 2026-12-22; before, \chapter to \subsubsection only)
-    headings: count(t, /\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(\[[^\]]*\])?\s*\{/g),
+    headings: count(t, OLD_HEADINGS ? /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g : /\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(\[[^\]]*\])?\s*\{/g),
     displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray|displaymath|flalign|alignat)\*?\}/g) + count(t, /(^|[^\\])\\\[/g) + Math.floor(count(t, /\$\$/g) / 2),
     captions: count(t, /\\caption\s*(\[[^\]]*\])?\s*\{/g),
     items: count(t, /\\item\b/g),
@@ -178,7 +184,7 @@ function previewCounts(html) {
     // (the contents' own heading isn't a section: the toc block is left out)
     //  (a heading is an <h1>-<h6> or a run-in heading's span, render.mjs's sec- ids: amsart's \subsection and every
     //  \paragraph are run in)
-    headings: count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-6]\b(?![^>]*class="(bibhead|titleblock)")/g) + count(html, /<span class="runin" id="sec-/g),
+    headings: OLD_HEADINGS ? count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g) : count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-6]\b(?![^>]*class="(bibhead|titleblock)")/g) + count(html, /<span class="runin" id="sec-/g),
     displays: count(html, /class="dmath\b/g),
     captions: count(html, /class="caption\b/g),
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
@@ -189,6 +195,47 @@ function previewCounts(html) {
     graphics: count(html, /<img\b/g) + count(html, /class="imgph\b/g),
     placeholders: count(html, /class="imgph\b/g),
   };
+}
+
+// ---- a talk's repeated lines (the coordinator's ruling, 2026-12-22): a theme's headline and footline (title, author,
+// date, section navigation, "3 / 20") are on every slide of the PDF. In a document with frames, a line on at least half
+// its pages (the PDF's) or frames (the preview's) counts once, on each side, so a footline drawn on every frame isn't
+// scored against us and one not drawn at all still costs once. Lines match with whitespace collapsed and every run of
+// digits the same (page and frame numbers). Papers' running heads are scored as they are.
+const lineKey = (l) => l.replace(/\s+/g, " ").trim().replace(/\d+/g, "#");
+export function dedupeRepeated(parts) {
+  const n = parts.length, seen = new Set(), c = new Map();
+  if (n < 2) return parts.flat().join("\n");
+  for (const p of parts) for (const k of new Set(p.map(lineKey).filter(Boolean))) c.set(k, (c.get(k) ?? 0) + 1);
+  const rep = new Set([...c].filter(([, v]) => v * 2 >= n).map(([k]) => k)), out = [];
+  for (const p of parts) for (const l of p) { const k = lineKey(l); if (rep.has(k)) { if (seen.has(k)) continue; seen.add(k); } out.push(l); }
+  return out.join("\n");
+}
+// (the PDF's pages, pdftotext's form feeds; the preview's frames, each <section data-frame>, its blocks as lines)
+const pdfPages = (t) => t.split("\f").filter((p) => p.trim()).map((p) => p.split("\n"));
+const BLOCK = /<(\/?)(div|p|li|h[1-6]|br|tr|section|header|footer|table|ul|ol|figure|figcaption)\b/gi;
+const frameParts = (html) => html.split(/(?=<section [^>]*data-frame=")/).filter((f) => f.startsWith("<section")).map((f) => scoreText(f.replace(BLOCK, "\n<$1$2")).split("\n"));
+const textOf = (d, html, pdfText) => {
+  const talk = TALK_DEDUPE && (d.cls === "beamer" || /<section [^>]*data-frame="/.test(html));
+  return talk ? [dedupeRepeated(pdfPages(pdfText)), dedupeRepeated(frameParts(html))] : [pdfText, scoreText(html)];
+};
+
+// ---- a document's scores, from TeX's PDF text and image count, the preview's HTML and the source (r.renders and r.tex set)
+function scoreDoc(r, d, fresh, html, pdfText, pdfImages) {
+  if (!(r.renders && r.tex?.pdf)) { r.pass = false; return r; }
+  const [refText, ourText] = textOf(d, html, pdfText);
+  const c = compare(tokens(refText), tokens(ourText));
+  r.math = mathScore(html);
+  r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
+  const s = sourceCounts(fresh, d.main), p = previewCounts(html);
+  r.counts = { source: s, preview: p, pdf_images: pdfImages };
+  const structParts = { headings: ratio(s.headings, p.headings), displays: ratio(s.displays, p.displays), captions: ratio(s.captions, p.captions), items: ratio(s.items, p.items) };
+  if (d.cls === "beamer") structParts.frames = ratio(s.frames, p.frames);
+  const visualParts = { tikz: ratio(s.tikz, p.tikz), graphics: ratio(Math.max(pdfImages ? Math.min(pdfImages, s.graphics || pdfImages) : 0, s.graphics), p.graphics) };
+  r.struct = { score: mean(Object.values(structParts)), parts: structParts };
+  r.visual = { score: mean(Object.values(visualParts)), parts: visualParts };
+  r.pass = r.text.dice >= BAR.text && r.struct.score >= BAR.struct && r.visual.score >= BAR.visual;
+  return r;
 }
 
 async function one(d) {
@@ -237,19 +284,7 @@ async function one(d) {
     writeFileSync(join(OUT, "docs", d.id + ".check.json"), chk.out);
     // ---- the scores
     r.renders = ren.rc === 0 && !ren.timeout && html.length > 0;
-    if (r.renders && r.tex.pdf) {
-      const c = compare(tokens(pdfText), tokens(scoreText(html)));
-      r.math = mathScore(html);
-      r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
-      const s = sourceCounts(fresh, d.main), p = previewCounts(html);
-      r.counts = { source: s, preview: p, pdf_images: pdfImages };
-      const structParts = { headings: ratio(s.headings, p.headings), displays: ratio(s.displays, p.displays), captions: ratio(s.captions, p.captions), items: ratio(s.items, p.items) };
-      if (d.cls === "beamer") structParts.frames = ratio(s.frames, p.frames);
-      const visualParts = { tikz: ratio(s.tikz, p.tikz), graphics: ratio(Math.max(pdfImages ? Math.min(pdfImages, s.graphics || pdfImages) : 0, s.graphics), p.graphics) };
-      r.struct = { score: mean(Object.values(structParts)), parts: structParts };
-      r.visual = { score: mean(Object.values(visualParts)), parts: visualParts };
-      r.pass = r.text.dice >= BAR.text && r.struct.score >= BAR.struct && r.visual.score >= BAR.visual;
-    } else r.pass = false;
+    scoreDoc(r, d, fresh, html, pdfText, pdfImages);
     writeFileSync(join(OUT, "docs", d.id + ".html"), html);
     return r;
   } catch (e) {
@@ -365,6 +400,16 @@ if (process.argv.includes("--self-test")) {
   ok(pc.headings === 1, "the contents heading isn't a section", pc);
   const rh = previewCounts('<h2 id="sec-1">One</h2><p><span class="runin" id="sec-2">1.1. Two.</span> text</p><p><span class="runin" id="sec-3">Three</span></p><h5 id="sec-4">Four</h5><span class="runin">x</span>');
   ok(rh.headings === 4, "run-in headings (amsart's \\subsection, \\paragraph) count, an <h5> too; a run-in span without a section id doesn't", rh);
+  // (a talk's repeated lines: once on each side, page and frame numbers alike)
+  const dd = dedupeRepeated([["Intro", "Ann Example · 1 / 3"], ["Middle", "Ann Example · 2 / 3", "Rare"], ["End", "Ann Example · 3 / 3"]]);
+  ok(dd === "Intro\nAnn Example · 1 / 3\nMiddle\nRare\nEnd", "a line on at least half the pages counts once, its page number aside; a rarer line stays", dd);
+  ok(dedupeRepeated([["x", "x"]]) === "x\nx" && dedupeRepeated([["a", "f"], ["b"], ["c"], ["d", "f"], ["e"]]) === "a\nf\nb\nc\nd\nf\ne", "one page, or a line on under half the pages: as it is", 0);
+  const fh = '<section class="frame" data-frame="1"><h2>One</h2><div class="foot">Ann · 1</div></section><section class="frame" data-frame="2"><p>Two</p><div class="foot">Ann · 2</div></section>';
+  const fp = frameParts(fh).map((f) => f.map((l) => l.trim()).filter(Boolean));
+  ok(JSON.stringify(fp) === JSON.stringify([["One", "Ann · 1"], ["Two", "Ann · 2"]]), "the preview's frames, each block a line", fp);
+  ok(JSON.stringify(textOf({ cls: "beamer" }, fh, "One\nAnn · 1\n\fTwo\nAnn · 2\n").map((t) => t.split("\n").map((l) => l.trim()).filter(Boolean))) === JSON.stringify([["One", "Ann · 1", "Two"], ["One", "Ann · 1", "Two"]]), "a talk: the footline once on each side", textOf({ cls: "beamer" }, fh, "One\nAnn · 1\n\fTwo\nAnn · 2\n"));
+  ok(textOf({ cls: "article" }, "<p>Head</p><p>x</p>", "Head\nx\n\fHead\ny\n")[0] === "Head\nx\n\fHead\ny\n", "a paper's running heads are scored as they are", 0);
+  ok(JSON.stringify([...tokens("中文 abc")]) === JSON.stringify([["中", 1], ["文", 1], ["abc", 1]]), "CJK is a token per character (fidelity.mjs tokens())", [...tokens("中文 abc")]);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
   ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
   ok(med([0, 0, 1, 1]) === 0.5 && med([1, 2, 3]) === 2 && med([]) === null, "the median of an even group is its middle pair's mean", [med([0, 0, 1, 1]), med([1, 2, 3])]);
@@ -376,7 +421,26 @@ if (process.argv.includes("--self-test")) {
 mkdirSync(join(OUT, "docs"), { recursive: true });
 const results = []; let next = 0;
 const t0 = Date.now();
-await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () => {
+if (RESCORE) {
+  // (each saved document scored again: TeX's PDF text and the preview's HTML as saved, the source from the cached
+  //  archive, verified against its pin as in a run)
+  const saved = JSON.parse(readFileSync(join(RESCORE, "scoreboard.json"), "utf8")).results;
+  for (const old of saved) {
+    const d = DOCS.find((x) => x.id === old.id); if (!d) continue;
+    const r = Object.fromEntries(Object.entries(old).filter(([k]) => ["id", "name", "field", "cls", "tags", "tex", "preview", "problems", "checkFailed", "renders", "error"].includes(k)));
+    if (r.error || !r.renders || !r.tex?.pdf) { results.push({ ...r, pass: false }); continue; }
+    const src = join(CACHE, d.dir ?? d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
+    const arch = [src + ".eprint", src + ".tar.gz", src + ".tgz"].find((f) => existsSync(f));
+    if (!arch || createHash("sha256").update(readFileSync(arch)).digest("hex") !== d.archive.sha256) { results.push({ ...r, error: "rescore: the pinned archive isn't in the cache", pass: false }); continue; }
+    const tmp = mkdtempSync(join(tmpdir(), "sb-rescore-"));
+    try {
+      const fresh = join(tmp, "src"), why = unpackArchive(arch, fresh);
+      if (why) { results.push({ ...r, error: why, pass: false }); continue; }
+      const html = readFileSync(join(RESCORE, "docs", d.id + ".html"), "utf8"), pdfText = readFileSync(join(RESCORE, "docs", d.id + ".pdf.txt"), "utf8");
+      results.push(scoreDoc(r, d, fresh, html, pdfText, old.counts?.pdf_images ?? 0));
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+} else await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () => {
   while (next < DOCS.length) {
     const d = DOCS[next++];
     const r = await one(d);
