@@ -318,7 +318,7 @@ def lseries_values(E, s, k=0, prec=53, check=False):
     where the check leaves both signs open, taken from root_number() and
     verified by the check.  The check runs on the curve's first evaluation
     (and whenever check=True); later evaluations reuse its root number."""
-    from sagebrush import ap as _apm
+    from _sagebrush_lib import ap as _apm
     ld = E._ldata()
     # (the check runs on a curve's first evaluation; later ones reuse its
     # root number and skip the second splitting point)
