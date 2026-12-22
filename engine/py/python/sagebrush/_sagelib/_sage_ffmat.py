@@ -505,6 +505,15 @@ def _strict_base(B):
     return isinstance(B, _sage_nf.NumberField_absolute)
 
 
+def _residue(o):
+    """Whether o is an element of GF(q) or Z/n (_mod_ring): one has no map to
+    a ring of characteristic 0."""
+    if isinstance(o, (int, float, complex, _F)):
+        return False
+    par = getattr(o, "parent", None)
+    return callable(par) and not isinstance(o, type) and _mod_ring(par())
+
+
 def _admit(B, o):
     """o as an element of B when Sage coerces it into B, else None.  Over
     the strict bases (_strict_base) that is an integer, a rational in
@@ -522,6 +531,9 @@ def _admit(B, o):
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
+            return None
+        if k is not None and _residue(o):
+            # (B(o) lifts it: GF(7)(3)*vector(RR, [1, 2]) was (3.0, 6.0))
             return None
         try:
             return B(o)
@@ -1814,6 +1826,12 @@ def _ff_index(k, n):
     return k
 
 
+def _inexact_parent_of(F):
+    """Whether F is one of the inexact fields RR, CC, RDF, CDF, RealField(p), ComplexField(p)."""
+    is_exact = getattr(F, "is_exact", None)
+    return is_exact is not None and not is_exact()
+
+
 class FFMatrix:
     """A dense matrix over a finite field.
 
@@ -3021,6 +3039,9 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
+        if type(o) is int and o == 0 and _inexact_parent_of(self._base):
+            # (an exact 0 over RR, CC, RDF: QQ's error, as Sage, not infinities)
+            raise ZeroDivisionError("rational division by zero")
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")

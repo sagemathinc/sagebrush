@@ -1481,12 +1481,47 @@ class Series:
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
-        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o):
             return None
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):
             return None
+
+    def _unrelated(self, o):
+        """Whether o has no canonical map into this ring, though the ring may
+        convert it: a sequence or a matrix (the ring reads a list as
+        coefficients), a symbolic expression, or a polynomial in other
+        variables than the series' and its base's (the ring renames them).
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[[]]; t * vector(ZZ, [2, 3])
+            (2*t, 3*t)
+            sage: t == QQ['u'].gen(), t == [0, 1], t == ZZ['t'].gen()
+            (False, False, True)
+        """
+        B = self._R._base
+        if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("Matrix", "FFVector") or getattr(o, "_is_ffmatrix", False):
+            return True
+        if type(o).__name__ == "FractionFieldElement" and o.parent() != B:
+            # (a fraction in the series variable expands; one in another
+            # variable has no map: R(o) composes, renaming the variable)
+            P = o.parent()
+            k = P.base_ring()
+            return _names(P.ring()) != (self._R._name,) or (
+                k is not _sa().ZZ and k.characteristic() != B.characteristic())
+        if hasattr(o, "_s") and type(o).__name__ == "Expression":
+            return B is not _sa().SR
+        if not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
+            return False
+        P = o.parent()
+        if _names(P) != (self._R._name,):
+            return True
+        # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
+        # to GF(5)[[t]], while ZZ[t] maps to both)
+        k = P.base_ring()
+        return k is not _sa().ZZ and k.characteristic() != B.characteristic()
 
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that
@@ -1549,6 +1584,21 @@ class Series:
             return B.change_ring(I)
         if _poly_base(B) and not isinstance(o, Series):
             return self._poly_target(o, op)
+        if not isinstance(o, Series):
+            if self._unrelated(o) and B is not _sa().ZZ:
+                return B
+            # an integer mod n moves ZZ to ZZ/n, and a polynomial over a
+            # finite field in the series variable ZZ to that field (Sage)
+            if B is _sa().ZZ:
+                k = None
+                if type(o).__name__ == "IntegerMod_int":
+                    k = o.parent()
+                elif _poly_elt(o) and _names(o.parent()) == (self._R._name,):
+                    k = o.parent().base_ring()
+                if k is not None and (k is _sa().QQ or k.characteristic() != 0):
+                    return k
+                if self._unrelated(o):
+                    return B
         F = _frac(B)
         if F is B:
             return B
@@ -1810,6 +1860,8 @@ class Series:
     def __truediv__(self, o):
         self._check_var(o, "/")
         B = self._R._base
+        if isinstance(o, str):
+            return NotImplemented
         if type(o) is not int and not (isinstance(o, Series) and o._R is self._R):
             # the common parent first: over GF(7) for a series over ZZ by one over GF(7)
             T = self._known_base(o, "/")
@@ -2158,6 +2210,8 @@ class Series:
             sage: S.<T> = Qp(3, 5)[[]]; g = S([Qp(3, 5)(1, 2), 3], 4)
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
+            sage: ZZ[['t']].gen() == GF(5)['t'].gen()
+            True
         """
         if o is None or isinstance(o, str):
             return False

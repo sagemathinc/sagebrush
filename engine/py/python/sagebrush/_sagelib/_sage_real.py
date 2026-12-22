@@ -1604,8 +1604,10 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
-def _simplest_real(x):
-    """Search at the field's precision, even outside the double range."""
+def _simplest_real(x, plain=False):
+    """Search at the field's precision, even outside the double range.
+    plain=True reads x + 0 for a decimal literal x as the field's number,
+    as Sage does for the integer 0 one types, instead of refusing it."""
     v = x if isinstance(x, RealNumberMP) else x._as_mp()
     if v._special:
         raise ValueError("cannot convert NaN or infinity to rational number")
@@ -1622,7 +1624,8 @@ def _simplest_real(x):
     if need > allowance:
         import _memguard
         raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
-    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd,
+                                  None if plain and getattr(x, "_lit_ambiguous", None) is not None else _lit_of(x))
 
 
 class RealNumberMP:
@@ -2671,6 +2674,10 @@ class RealNumberMP:
         R = self._R
         if base is not None and (self._m < 0 or self._special == "-inf"):
             return _negative_real_log(self, base)
+        if base is not None and self._special != "nan":
+            v = _log_base_edge(self, base)
+            if v is not None:
+                return v
         if self._special == "-inf":
             # (log(-infinity) is +infinity + pi*I, as Sage's, not NaN; to a base, pi/log(base) as the angle)
             H = RealField_(R._prec)
@@ -5546,6 +5553,33 @@ def _symbolic_log_base(base):
     if v is None or (d is not None and (d() if callable(d) else d) != 1):
         raise TypeError("unable to convert %r to a real number" % (str(base),))
     return v
+
+
+def _log_base_edge(x, base):
+    """log(x)/log(base) for x >= 0 when x or the base is 0, 1, an infinity or
+    (the base) negative, by the arithmetic of the two logarithms, as Sage:
+    log_1(1) = 0/0 is NaN, log_1(2) is +infinity, log_0(1/2) is 0, and to a
+    negative base the quotient is complex.  None for the other pairs.
+
+    EXAMPLES::
+
+        sage: R = RealField(100); R(1).log(1), R(2).log(1), R(0).log(1/2), R(1/2).log(-1)
+        (NaN, +infinity, +infinity, 0.22063560015265159339645643212*I)
+    """
+    R = x._R
+    H = RealField_(R._prec + 20)
+    try:
+        b = H(_rr_big_mp(base) or base)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(b, RealNumberMP) or b._special == "nan":
+        return None
+    if b._special == "-inf" or (not b._special and b._m < 0):
+        C = ComplexField(R._prec)
+        return C(x.log()) / C(b).log()
+    if not (x._special or x._m == 0 or x == 1 or b._special or b._m == 0 or b == 1):
+        return None
+    return R(x.log()) / R(b.log())
 
 
 def _negative_real_log(x, base=None):

@@ -12,19 +12,109 @@ from fractions import Fraction as _Fraction
 
 # ------------------------------------------------------------------ ellipsis
 
-def _is_real(v):
-    return isinstance(v, float)
+def _common_values(vals):
+    """vals (numbers, ring elements) in their common parent, as Sage puts the
+    endpoints and the step of a range in one ring first: [0..1, step=1/2] is
+    in QQ, [0..RDF(1)] in RDF.  Unchanged where sagebrush has no common
+    parent for them."""
+    if all(type(v) is int for v in vals):
+        return vals
+    from sage_all import parent
+    try:
+        parents = [parent(v) for v in vals]
+        # (one parent already, the usual case; a RealNumber of a literal's
+        # parent is RR, so a literal keeps its digits there)
+        if all(p is parents[0] or p == parents[0] for p in parents[1:]):
+            return vals
+        zero = parents[0](0)
+        for p in parents[1:]:
+            zero = zero + p(0)
+        P = parent(zero)
+        return [v if p is P or p == P else P(v) for v, p in zip(vals, parents)]
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+        return vals
 
 
-def _segment(start, end, step):
-    # start, start + step, ... up to end, inclusive when it is hit
+def _is_inexact(v):
+    # (a float, RR, RDF, RealField(p), CC, CDF, ComplexField(p))
+    return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "_WideComplex")
+
+
+def _check_finite(v):
+    # an infinite or NaN endpoint or step: Sage's errors (a loop to +infinity never ends)
+    if type(v) is int:
+        return
+    if type(v).__name__ == "Expression":
+        if repr(v) in ("+Infinity", "-Infinity", "Infinity"):
+            raise OverflowError("cannot convert float infinity to integer")
+    elif _is_inexact(v):
+        for t in ((v.real, v.imag) if type(v) is complex else (v.real(), v.imag()) if hasattr(v, "imag") and callable(v.imag) else (v,)):
+            if t != t:
+                raise ValueError("Calling ceil() on infinity or NaN")
+            if t - t != 0:
+                raise OverflowError("cannot convert float infinity to integer")
+
+
+def _inexact_steps(start, end, step):
+    """(end - start)/step as an exact rational."""
+    q = (end - start) / step
+    if isinstance(q, complex) or type(q).__name__ in ("ComplexNumberMP", "_WideComplex"):
+        re, im = (q.real, q.imag) if type(q) is complex else (q.real(), q.imag())
+        if im != 0:
+            raise ValueError("no steps of %s lead from %s to %s" % (step, start, end))
+        q = re
+    _check_finite(q)
+    return _Fraction(q.exact_rational() if hasattr(q, "exact_rational") else float(q))
+
+
+def _steps(start, end, step, include_endpoint, tolerance=1e-5):
+    """start, start + step, ... up to end, with end itself only for
+    include_endpoint, and only if it is hit.  In an inexact ring it is hit
+    when (end - start)/step is within the tolerance of an integer, and is
+    then the last value itself, as Sage documents for srange: 0.1 + 0.1 + 0.1
+    is not 0.3, and [0..0.3, step=0.1] has 4 elements."""
     if step == 0:
-        raise ValueError("step must not be zero")
-    out, x = [], start
-    while (x <= end) if step > 0 else (x >= end):
-        out.append(x)
+        raise ValueError("step argument must not be zero")
+    for v in (start, end, step):
+        _check_finite(v)
+    x = start
+    if _is_inexact(start) and _is_inexact(end) and _is_inexact(step):
+        q = _inexact_steps(start, end, step)
+        n = round(q)
+        hit = abs(q - n) <= tolerance
+        for _ in range(n if hit else _m.ceil(q)):
+            yield x
+            x = x + step
+        if hit and n >= 0 and include_endpoint:
+            yield end
+        return
+    try:
+        up = bool(step > 0)
+        start < end
+    except TypeError:
+        # (a ring with no order, t, t + 1, ..., t + 3 in QQ[t]: the number of
+        # steps has to be an integer)
+        from sage_all import ZZ
+        try:
+            q = (end - start) / step
+        except TypeError:
+            raise TypeError("a range from %r to %r by steps of %r is not defined" % (start, end, step)) from None
+        try:
+            c = q.numerator().constant_coefficient() / q.denominator().constant_coefficient() if hasattr(q, "numerator") else q
+            n = int(ZZ(c))
+            if q != n:
+                raise ValueError
+        except (TypeError, ValueError, AttributeError, ZeroDivisionError):
+            raise ValueError("no whole number of steps of %s leads from %s to %s" % (step, start, end)) from None
+        for _ in range(n + (1 if include_endpoint else 0)):
+            yield x
+            x = x + step
+        return
+    while (x < end) if up else (x > end):
+        yield x
         x = x + step
-    return out
+    if include_endpoint and x == end:
+        yield x
 
 
 def _ellipsis(args, step, infinite):
@@ -38,14 +128,12 @@ def _ellipsis(args, step, infinite):
     nothing.
     Returns (values, (start, step) of an infinite tail, or None)."""
     args = list(args)
-    vals = [a for a in args if a is not Ellipsis]
-    if any(_is_real(a) for a in vals) or _is_real(step):
-        args = [a if a is Ellipsis else RealNumber(a) for a in args]
-        if step is not None:
-            step = RealNumber(step)
+    vals = _common_values([a for a in args if a is not Ellipsis] + [1 if step is None else step])
+    cur = vals.pop()
+    vals = iter(vals)
+    args = [a if a is Ellipsis else next(vals) for a in args]
     n = len(args)
     out = []
-    cur = 1 if step is None else step
     hit = False
     first = True  # no Ellipsis processed yet (constant state: no rescan of the prefix)
     i = 0
@@ -72,9 +160,11 @@ def _ellipsis(args, step, infinite):
                 raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
             if shared and hit:
                 start = start + cur
+            if cur == 0:
+                raise ValueError("step argument must not be zero")
             return out, (start, cur)
         end = args[i + 1]
-        seg = _segment(start, end, cur)
+        seg = list(_steps(start, end, cur, True))
         if shared and hit and seg:
             seg = seg[1:]
         out.extend(seg)
@@ -90,6 +180,18 @@ def ellipsis_range(*args, step=None):
 
         sage: [1..5], [1, 3..11], [10, 8..0]
         ([1, 2, 3, 4, 5], [1, 3, 5, 7, 9, 11], [10, 8, 6, 4, 2, 0])
+
+    The values are in the common parent of the endpoints and the step, and
+    an inexact endpoint is hit up to a tolerance, as for srange::
+
+        sage: [0..0.3, step=0.1], [parent(t) for t in [0..1, step=1/2]]
+        ([0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000], [Rational Field, Rational Field, Rational Field])
+        sage: [1..2, [1..3]]
+        [1, 2, [1, 2, 3]]
+        sage: [0..oo]
+        Traceback (most recent call last):
+        ...
+        OverflowError: cannot convert float infinity to integer
     """
     return _ellipsis(args, step, False)[0]
 
@@ -102,9 +204,9 @@ def ellipsis_iter(*args, step=None):
         sage: list((1..4))
         [1, 2, 3, 4]
     """
-    out, tail = _ellipsis(args, step, True)
-
     def gen():
+        # (checked when the iteration starts, as Sage's)
+        out, tail = _ellipsis(args, step, True)
         yield from out
         if tail is not None:
             x, st = tail
@@ -597,6 +699,14 @@ class RealNumber(float):
                 return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
+        if base is not None and isinstance(base, (int, _Fraction, float)) and float.__float__(self) >= 0 \
+                and (float.__float__(self) in (0.0, _INF) or base <= 0 or base == 1 or base == _INF):
+            # (log_1(1) is NaN, log_1(2) +infinity: _sage_real._log_base_edge)
+            r = _rr_mp()(self).log(base)
+            if type(r).__name__ == "RealNumberMP":
+                return _rr_from_mp(r)
+            import _sage_matrix
+            return _sage_matrix.ComplexNumber(complex(r))
         if base is None and float.__float__(self) == 0:
             # (log(+-0) is -infinity, as MPFR's)
             return RealNumber(-_INF)
@@ -824,7 +934,8 @@ class RealNumber(float):
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
         if not x > 0:
             raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        return _rr_fn(self, _m.lgamma, "log_gamma")
+        import _special
+        return _rr_fn(self, _special.lgamma_pos, "log_gamma")
 
     def nth_root(self, n):
         """The real n-th root.

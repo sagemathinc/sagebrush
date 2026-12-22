@@ -295,6 +295,18 @@ def loggamma(z):
     return _elementwise(_modulus_within("loggamma", _loggamma1, 0), z)
 
 
+def lgamma_pos(x):
+    """log Gamma(x) for a double x > 0: the math library's, but the series
+    about 2 (DLMF 5.7.3) near the zeros at 1 and 2, where the library's is
+    accurate only absolutely: log Gamma(1 - 2^-51) is 2.5633e-16 and it has
+    -5.55e-17.  x - 1 and x - 2 are exact there (Sterbenz's lemma)."""
+    if 0.75 <= x <= 1.5:
+        return _loggamma_near_2(x - 1).real - _math.log1p(x - 1)
+    if 1.5 < x <= 2.5:
+        return _loggamma_near_2(x - 2).real
+    return _math.lgamma(x)
+
+
 def _loggamma1(z):
     if _bad(z):
         if _isnan(z):
@@ -308,7 +320,7 @@ def _loggamma1(z):
         return _loggamma_c(z)
     if z > 0:
         try:
-            return _math.lgamma(z)
+            return lgamma_pos(z)
         except OverflowError:
             # (log Gamma(x) beyond the doubles, x near 2^1024 / 709: inf, as Gamma's is)
             return _math.inf

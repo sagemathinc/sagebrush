@@ -473,8 +473,11 @@ def powermod(n, k, m):
 
         sage: ZZ(2).powermod(10, 1000), ZZ(3).powermod(100, 7)
         (24, 4)
+        sage: ZZ(2).powermod(3, -5)
+        3
     """
-    return pow(n, k, m)
+    # (in 0, ..., |m| - 1, as Sage: Python's pow takes the sign of m)
+    return pow(n, k, abs(m))
 
 
 def mod(n, m):

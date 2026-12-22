@@ -143,23 +143,35 @@ def _containing_block(code, i):
 
 
 def _ellipsis(code):
-    ix = code.find("..")
+    """[a..b] -> (ellipsis_range(a,Ellipsis,b)), (a..b) -> (ellipsis_iter(...)),
+    each `..` in the innermost ( or [ around it; a range inside another one
+    is rewritten first, on its own."""
+    ix, starts = code.find(".."), set()
     while ix != -1:
         if code[ix + 2:ix + 3] == "." or (ix > 0 and code[ix - 1] == "."):
             ix = code.find("..", ix + 3)
             continue
         b = _containing_block(code, ix)
-        if not b:
-            ix = code.find("..", ix + 2)
-            continue
-        s, e = b
-        args = code[s + 1:e - 1].replace("..", ",Ellipsis,")
+        if b:
+            starts.add(b[0])
+        ix = code.find("..", ix + 2)
+    # (the rightmost first: it holds no other one; its text, once made, is a
+    # placeholder in the ones around it, which change only their own text)
+    made = []
+    for s in sorted(starts, reverse=True):
+        e, depth = s + 1, 0
+        while depth or code[e] not in ")]}":
+            depth += (code[e] in "([{") - (code[e] in ")]}")
+            e += 1
+        e += 1
+        args = re.sub(r"(?<!\.)\.\.(?!\.)", ",Ellipsis,", code[s + 1:e - 1])
         args = re.sub(r",\s*,", ",", args)
         args = re.sub(r",\s*$", "", args)
         args = re.sub(r";\s*", ", step=", args, count=1)
-        kind = "range" if code[s] == "[" else "iter"
-        code = "%s(ellipsis_%s(%s))%s" % (code[:s], kind, args, code[e:])
-        ix = code.find("..")
+        made.append("(ellipsis_%s(%s))" % ("range" if code[s] == "[" else "iter", args))
+        code = "%s\1%d\1%s" % (code[:s], len(made) - 1, code[e:])
+    for k in range(len(made) - 1, -1, -1):
+        code = code.replace("\1%d\1" % k, made[k], 1)
     return code
 
 

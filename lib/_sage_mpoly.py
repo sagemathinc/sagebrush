@@ -11,6 +11,7 @@ GF(q).  Over QQ and ZZ the arithmetic (+, -, *, ^, ==) is done by the Rust
 engine (engine/mpoly): such a polynomial may hold only the engine's bytes,
 and its dict is made when something asks for it."""
 
+import sys as _sys
 from fractions import Fraction as _F
 import math
 
@@ -1657,6 +1658,11 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(o, ff.Polynomial_ff) and R._base in (_sa().ZZ, _sa().QQ):
+            # (R(o) lifts the coefficients; GF(5)[t] has no canonical map to
+            # QQ[t, u], and ZZ[t, u] maps to GF(5)[t, u], not back)
+            return None
         try:
             return R(o)
         except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):

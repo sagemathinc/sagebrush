@@ -26,6 +26,12 @@ from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 
 
+def _container(b):
+    """Whether b is a sequence, a vector or a matrix, not a scalar."""
+    return (isinstance(b, (list, tuple, dict, str)) or getattr(b, "_is_ffmatrix", False)
+            or type(b).__name__ in ("FFVector", "Matrix", "SeriesVector"))
+
+
 def _inexact_polynomial(x):
     """Whether x is a polynomial over RR, CC, ... (_sage_rpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_rpoly")
@@ -610,6 +616,9 @@ class Polynomial_nf:
         # converts a rational one: mixed arithmetic is coercion, as Sage)
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+            return None
+        # (nor does a vector or a matrix, which K(b) reads as coordinates)
+        if _container(b):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
