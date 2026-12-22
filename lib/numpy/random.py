@@ -71,6 +71,39 @@ def _bsize(size, *params):
     return size
 
 
+def _wide_bound(x):
+    """A 64-bit dtype's bound for the kernel, which truncates and checks it: a
+    number array as it is, any other array's elements through int()."""
+    if isinstance(x, int) or x.dtype.kind in "biuf":
+        return x
+    out = _np.empty(x.shape, object)
+    out[...] = _np.asarray([_c_integer_of_item(v) for v in x.flat], object).reshape(x.shape)
+    return out
+
+
+_NEXT_LARGER = {"bool": _np.uint8, "int8": _np.int16, "uint8": _np.uint16, "int16": _np.int32,
+                "uint16": _np.uint32, "int32": _np.int64, "uint32": _np.uint64}
+
+
+def _narrow_bounds(low, high, dt, endpoint):
+    """Array bounds of a dtype below 64 bits, as NumPy's _rand_*_broadcast has them: compared before they are
+    truncated (so 255.5 is within uint8's inclusive range, and a NaN passes), then cast to the next larger type."""
+    bits = 1 if dt.kind == "b" else dt.itemsize * 8
+    span = 2**bits
+    lower = -(span // 2) if dt.kind == "i" else 0
+    if not _np.can_cast(low.dtype, dt) and _np.any(_np.less(low, lower)):
+        raise ValueError("low is out of bounds for %s" % dt.name)
+    if not _np.can_cast(high.dtype, dt) and _np.any(
+            (_np.greater_equal if endpoint else _np.greater)(high, lower + span)):
+        raise ValueError("high is out of bounds for %s" % dt.name)
+    if _np.any((_np.greater if endpoint else _np.greater_equal)(low, high)):
+        if any(low.flat):
+            raise ValueError("low > high" if endpoint else "low >= high")
+        raise ValueError("high < 0" if endpoint else "high <= 0")
+    wider = _NEXT_LARGER[dt.name]
+    return low.astype(wider), high.astype(wider)
+
+
 def _integers(g, low, high, size, dtype, lemire, endpoint):
     dt = _np.dtype(dtype)
     if dt.kind not in "biu":
@@ -85,15 +118,13 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
     low, high = (int(x) if isinstance(x, (int, _np.integer)) else _np.asarray(x) for x in (low, high))
     shapes = [a.shape for a in (low, high) if isinstance(a, _np.ndarray)]
     if any(shapes):
+        if dt.itemsize < 8:
+            low, high = _narrow_bounds(_np.asarray(low), _np.asarray(high), dt, endpoint)
+        else:
+            low, high = _wide_bound(low), _wide_bound(high)
         if shape is None:
             shape = list(_np.broadcast_shapes(*shapes))
-        def bound(x):
-            if isinstance(x, int):
-                return x
-            if x.dtype.kind not in "biuf":
-                raise TypeError("integer bounds must be real numeric arrays")
-            return _np.broadcast_to(x, tuple(shape))
-        low, high = bound(low), bound(high)
+        low, high = (x if isinstance(x, int) else _np.broadcast_to(x, tuple(shape)) for x in (low, high))
     else:
         low, high = (int(x.item()) if isinstance(x, _np.ndarray) else x for x in (low, high))
     r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))

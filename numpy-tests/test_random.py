@@ -61,3 +61,40 @@ for dt, bits in ((np.bool_, 1), (np.int8, 8), (np.uint8, 8), (np.int16, 16), (np
         words.bytes(4 * ((k + per_word - 1) // per_word))
         state = g.bit_generator.state
         print(a.tolist(), state == words.bit_generator.state, state)
+
+# Array bounds in NumPy's conversions: a dtype below 64 bits compares them before truncating, so a NaN passes and a
+# fractional inclusive bound may lie above the maximum; a 64-bit one takes each through int(). Object arrays too.
+import warnings
+def bounds(dt, low, high, endpoint=False):
+    for legacy in range(1 if endpoint else 2):
+        g = np.random.RandomState(42) if legacy else np.random.default_rng(42)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            try:
+                r = g.randint(low, high, dtype=dt) if legacy else g.integers(low, high, dtype=dt, endpoint=endpoint)
+                r = [str(r.dtype), r.tolist()]
+            except (ValueError, OverflowError, TypeError) as e:
+                r = [type(e).__name__, str(e)]
+        print(r, [str(x.message) for x in w], g.random_sample() if legacy else g.bit_generator.state)
+nan, inf = np.nan, np.inf
+for dt in (np.bool_, np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32, np.int64, np.uint64):
+    bounds(dt, 0, [nan])
+    bounds(dt, [nan, 0, nan], [1, 1, nan])
+    bounds(dt, [nan], [1, nan], True)
+    bounds(dt, 0, [inf])
+    bounds(dt, [inf], 1)
+    top = 1 if dt is np.bool_ else 2**(8 * dt().itemsize - (np.dtype(dt).kind == "i")) - 1
+    bounds(dt, 0, np.array([top + 1, 1], object), True)
+    bounds(dt, [0, 0], np.array([0.5, 1.5]), True)
+    bounds(dt, np.array([0, 0.5], object), np.array([1.5, 1], object))
+    if top < 2**32:
+        bounds(dt, 0, np.array([top, 1], object), True)
+        bounds(dt, 0, [top + 0.9, 0.9], True)
+        bounds(dt, 0, np.array([top + 0.9], object), True)
+        bounds(dt, 0, [top + 1.5])
+bounds(np.uint8, np.array([3], object), np.array([2], object))
+bounds(np.uint8, np.array([0], object), np.array([0], object))
+bounds(np.int64, [1.9], [1.2], True)
+bounds(np.int64, [0.9], [0.2])
+bounds(np.uint64, [3], [-1])
+bounds(np.uint8, [0, -1], [300, 5])

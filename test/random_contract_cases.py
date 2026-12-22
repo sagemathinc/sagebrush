@@ -74,6 +74,22 @@ s = np.random.RandomState(0)
 out = [[str(f(-2**63, 2**63)), str(f(2**64, dtype=np.uint64)), str(f(2**60 + 1, 2**60 + 99))]
        for f in (r.integers, s.randint)]
 """),
+    ("int-nan-bound", """
+out = [np.random.default_rng(42).integers(0, [np.nan], dtype=np.uint8).tolist(), np.random.RandomState(42).randint([np.nan], 5, dtype=np.int32).tolist(),
+       np.random.default_rng(42).integers([np.nan], [np.nan], dtype=np.uint32).tolist()]
+"""),
+    ("int-nan-bound-64", "out = g().integers(0, [np.nan])"),
+    ("int-inf-bound-64", "out = g().integers(0, [np.inf])"),
+    ("int-inf-bound", "out = g().integers(0, [np.inf], dtype=np.uint8)"),
+    ("int-fraction-endpoint", "out = g().integers([-0.5, 0], [127.9, 1.5], (3, 2), dtype=np.int8, endpoint=True).tolist()"),
+    ("int-fraction-endpoint-high", "out = g().integers(0, [128.0], dtype=np.int8, endpoint=True)"),
+    ("int-fraction-low", "out = g().integers([-0.5], 5, dtype=np.uint8)"),
+    ("int-object-bounds", """
+r = g()
+out = [r.integers(np.array([0, 3], object), np.array([5.5, 9], object), dtype=np.int16).tolist(),
+       r.integers(0, np.array([7, '9'], object)).tolist(), r.random()]
+"""),
+    ("int-object-none", "out = g().integers(0, np.array([None], object))"),
     ("int-dtypes", """
 out = []
 for dt, lo, hi in ((np.bool_, 0, 1), (np.int8, -128, 32), (np.uint8, 0, 128),

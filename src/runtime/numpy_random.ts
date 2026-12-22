@@ -727,18 +727,19 @@ newBuiltinModule("_nprandom", (m) => {
       : lemire ? lemire64(g, rng) : masked64(g, rng));
     const upper = lower + span - 1n + adjust;
     let allZero = true, invalid = false;
-    const check = (lo: number | bigint, hi: number | bigint) => {
-      if (lo < lower) raise(T.ValueError, `low is out of bounds for ${name}`);
-      if (hi > upper) raise(T.ValueError, `high is out of bounds for ${name}`);
+    const outside = (bound: string) => raise(T.ValueError, `${bound} is out of bounds for ${name}`);
+    const checkPair = (lo: number | bigint, hi: number | bigint) => {
       if (lo) allZero = false;
       if (endpoint ? lo > hi : lo >= hi) invalid = true;
     };
     const checkOrder = () => {
       if (invalid) raise(T.ValueError, allZero ? (endpoint ? "high < 0" : "high <= 0") : (endpoint ? "low > high" : "low >= high"));
     };
-    if (!(low instanceof NDArray || high instanceof NDArray)) {
+    if (typeof low !== "object" && typeof high !== "object") {
       const lo = BigInt(low), hi = BigInt(high), rng = hi - adjust - lo;
-      check(lo, hi);
+      if (lo < lower) outside("low");
+      if (hi > upper) outside("high");
+      checkPair(lo, hi);
       checkOrder();
       if (size === null) return O.normBig(exact(lo, rng));
       if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
@@ -748,30 +749,51 @@ newBuiltinModule("_nprandom", (m) => {
       return fill(size, name, () => admitWide(exact(lo, rng), dt));
     }
 
-    // Validate the entire broadcast before consuming any of the stream. NumPy checks
-    // array bounds before truncation for the smaller dtypes, after it for 64 bits.
+    // Validate the entire broadcast before consuming any of the stream. The smaller
+    // dtypes' array bounds come checked and cast to the next larger type (random.py's
+    // _narrow_bounds); a 64-bit one's are truncated and checked here, every low first.
     const out = empty(shape(size)!, dt);
-    const strides = (a: any) => a instanceof NDArray ? a.strides : out.shape.map(() => 0);
-    const at = (a: any, i: number) => {
-      if (!(a instanceof NDArray)) return a;
+    const strides = (a: any) => typeof a === "object" ? a.strides : out.shape.map(() => 0);
+    const at = (a: any, i: number): number | bigint => {
+      if (typeof a !== "object") return a;
       const v = a.data[i];
-      if (!Number.isFinite(v)) raise(T.ValueError, "cannot convert non-finite bound to integer");
-      return bits === 64 ? Math.trunc(v) : v;
+      if (typeof v === "bigint") return v;
+      if (Number.isFinite(v)) return Math.trunc(v);
+      return Number.isNaN(v) ? raise(T.ValueError, "cannot convert float NaN to integer")
+        : raise(T.OverflowError, "cannot convert float infinity to integer");
     };
-    const each = (f: (lo: number | bigint, hi: number | bigint, k: number) => void) =>
+    // C's arithmetic, wrapped to the dtype's width, as a NaN bound's cast and a fractional interval that truncates
+    // to an empty one need
+    const width = dt.itemsize * 8, open = Number(adjust);
+    const wrap = (v: bigint) => Number(BigInt.asUintN(width, v));
+    const each = (f: (i: number, j: number, k: number) => void) =>
       loop2(out.shape, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
         if ((k & 1023) === 0) O.pollInterrupt();
-        f(at(low, i), at(high, j), k);
+        f(i, j, k);
       });
-    each(check);
-    checkOrder();
-    each((lo, hi, k) => {
-      if (bits === 64) out.data[k] = admitWide(exact(BigInt(lo), BigInt(hi) - adjust - BigInt(lo)), dt);
-      else {
-        const start = Math.trunc(Number(lo)), rng = Math.trunc(Number(hi)) - Number(adjust) - start;
-        // A positive fractional interval can truncate to an empty one, wrapping the range.
-        out.data[k] = rng < 0 ? (bits === 1 ? draw(1) : start + draw(2 ** bits - 1)) : start + draw(rng);
-      }
+    if (bits === 64) {
+      each((i) => {
+        const lo = at(low, i);
+        if (lo < lower || lo > upper - adjust) outside("low");
+      });
+      each((i, j) => {
+        if (at(high, j) > upper) outside("high");
+      });
+      each((i, j) => checkPair(at(low, i), at(high, j)));
+      checkOrder();
+      each((i, j, k) => {
+        const lo = BigInt(at(low, i));
+        out.data[k] = admitWide(exact(lo, BigInt(at(high, j)) - adjust - lo), dt);
+      });
+      return out;
+    }
+    // (a bool's range is a byte, as NumPy's, and any but 0 draws one bit)
+    each((i, j, k) => {
+      const lo = low.data[i], hi = high.data[j], d = hi - open - lo;
+      const safe = Number.isSafeInteger(lo) && Number.isSafeInteger(hi);
+      const rng = safe && d >= 0 && d < 2 ** width ? d : wrap(BigInt(hi) - adjust - BigInt(lo));
+      if (bits === 1 && rng) out.data[k] = draw(1);
+      else out.data[k] = (safe ? lo : wrap(BigInt(lo))) + draw(rng);
     });
     return out;
   });
