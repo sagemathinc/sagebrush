@@ -751,7 +751,7 @@ def _exact64(f, A, B, r):
     change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more has
     already been rounded to a half or a whole (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
     below one). An exact fraction for each, half away from zero; the others keep r"""
-    if r.dtype.kind == "c":
+    if r.dtype.kind == "c" or (r.size == 1 and abs(r.item()) < 2.0 ** 51):
         return r
     A, B = np.broadcast_arrays(A, B)
     with np.errstate(invalid="ignore"):
@@ -12273,6 +12273,9 @@ def _bit_class(fname, xs, assumed):
 
 def _bitop(name, f):
     def g(nargout, a, b, assumedtype=None):
+        if type(a) is float and type(b) is float and assumedtype is None and \
+                0 <= a < 2.0 ** 53 and 0 <= b < 2.0 ** 53 and a.is_integer() and b.is_integer():
+            return float(f(int(a), int(b)))
         if class_(a) == "logical" and class_(b) == "logical":
             return _finish(_broadcast(f, _farr(a).astype(np.int64), _farr(b).astype(np.int64)), "logical")
         _arith_class(a, b, name)
@@ -14026,6 +14029,9 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
 def bitshift_(nargout, a, k, assumedtype=None):
     """bitshift(A, k, assumedtype): A's bits moved k places left, or -k right; the bits past either end are dropped,
     and a signed class keeps its sign bit moving right, as MATLAB's bitshift page says"""
+    if type(a) is float and type(k) is float and assumedtype is None and \
+            0 <= a < 2.0 ** 53 and -64 <= k <= 64 and a.is_integer() and k.is_integer():
+        return float(int(a) >> int(-k) if k < 0 else int(a) << int(k) & 2 ** 64 - 1)
     cls, dbl = _bit_class("bitshift", (a,), assumedtype)
     nb, signed = _BIT_TYPES[cls]
     K = _farr(k)
