@@ -19,6 +19,21 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberFieldElement._real :: raise NotImplementedError(\"%s of an irrational element of %r is not available in sagebrush yet\" % (what, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "floor, ceil, round and sign are computed for rational elements only."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.complex_embedding :: raise NotImplementedError(\"only the first embedding of a rational or cyclotomic element is available in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The other embeddings are not implemented."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.conjugate :: raise NotImplementedError(\"complex conjugation in %r is not available in sagebrush\" % K) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Complex conjugation is implemented in cyclotomic and embedded quadratic fields."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
   "owner": "number fields",
