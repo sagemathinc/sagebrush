@@ -6,8 +6,8 @@
 //     conversation may have another model by then, or its model other choices.
 //   - A conversation with a turn under way on one model and another chosen for the next: both must have it.
 import { realpathSync } from "node:fs";
-import { relative, sep } from "node:path";
-import { pathFor } from "../agents/openmodel/tools.ts";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { absOf, pathFor } from "../agents/openmodel/tools.ts";
 import type { WatchKind } from "./watches.ts";
 
 export type WatchReach = {
@@ -73,7 +73,13 @@ export function watchReach(o: WatchReachOptions): WatchReach {
       if (!r || !r.strict) return given;
       const real = pathFor(given, r.cwd, true, r.hostDir);
       if (!inWork(o.work, real)) throw new Error("path is a file in this host's folders");
-      return `/${relative(o.work, real)}`;
+      // (kept by the name it's asked for, not the file it is now: a link (current.log) pointed at another file since is
+      //  followed there. Each read asks again what the name is then, and whether this model may read that: why, opened.
+      //  A name that isn't in the agents' folder, or that this folder reads another way, is kept as the file itself)
+      const abs = absOf(given, r.cwd), under = relative(r.cwd, abs), root = realpathSync(r.cwd);
+      const name = under.startsWith("..") || isAbsolute(under) ? abs : resolve(root, under);
+      const kept = (p: string) => `/${relative(o.work, p)}`;
+      return inWork(o.work, name) && o.hostPath(kept(name)) === real ? kept(name) : kept(real);
     },
     files(chat) {
       const r = each(chat);

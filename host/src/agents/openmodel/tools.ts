@@ -46,16 +46,21 @@ function realOf(abs: string): string {
 }
 const inside = (root: string, p: string) => { const rel = relative(root, p); return rel === "" || !(rel.startsWith("..") || isAbsolute(rel)); };
 
+/** A path as the model gave it, as an absolute one: no link followed, nothing refused yet (pathFor does). */
+export function absOf(raw: unknown, cwd: string): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > 4096 || raw.includes("\0")) throw new Error("path: a file's path");
+  let p = raw.trim();
+  if (p === "~" || p.startsWith("~/")) p = join(homedir(), p.slice(1));
+  return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+}
+
 /** A path as the model gave it, resolved: "~/x" in the user's home, a relative one in the working folder. The host's
  *  own folder (its keys, devices and conversations) is refused to these file tools in every mode (run, on a shared
  *  host, is not bound by this: see the top of this file). In strict mode: only inside the working
  *  folder (its real path: a link out of it is refused), and nothing in it whose name starts with "." (a .bashrc,
  *  .git/hooks, .ssh: what other programs run or trust). */
 export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: string): string {
-  if (typeof raw !== "string" || !raw.trim() || raw.length > 4096 || raw.includes("\0")) throw new Error("path: a file's path");
-  let p = raw.trim();
-  if (p === "~" || p.startsWith("~/")) p = join(homedir(), p.slice(1));
-  const abs = isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+  const abs = absOf(raw, cwd);
   const real = realOf(abs);
   if (hostDir && (inside(resolve(hostDir), abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
   if (!strict) return abs;
