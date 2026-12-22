@@ -500,6 +500,27 @@ mod tests {
         }
     }
 
+    /// The roots of x^2 - 2 a x + c with a^2 < c are a complex pair with
+    /// |root|^2 = c exactly, so root_bits() = b must have c < 4^b, and
+    /// 4^(b - 1) <= c unless b = 1: the smallest bound that is a power of 2.
+    #[test]
+    fn root_bits_bounds_the_modulus() {
+        // the case found in review: 7 +- 7i, |root|^2 = 98, so 2^4, not 2^3
+        let mut cases = vec![(7i64, 98i64), (0, 1), (0, 16), (3, 16), (1000, 1000001), (724, 1048575), (724, 1048576), (724, 1048577)];
+        for a in -12..=12i64 {
+            for d in [1, 2, 3, 7, 40, a * a + 1, 3 * a * a + 1] {
+                cases.push((a, a * a + d));
+            }
+        }
+        for (a, c) in cases {
+            let f: Vec<BigInt> = [c, -2 * a, 1].iter().map(|&x| BigInt::from(x)).collect();
+            let (o, _) = maximal_order(&f).unwrap();
+            let b = Embeddings::new(&o).unwrap().root_bits();
+            assert!(b >= 1 && c < 1i64 << (2 * b), "x^2 - 2*{}*x + {}: |root|^2 = {} is not below 4^{}", a, c, c, b);
+            assert!(b == 1 || 1i64 << (2 * (b - 1)) <= c, "x^2 - 2*{}*x + {}: 2^{} is not the smallest bound", a, c, b);
+        }
+    }
+
     #[test]
     fn nearly_coincident_real_roots() {
         // x^3 - 27 c4 x - 54 c6 for the elliptic curve 9709b3: roots near

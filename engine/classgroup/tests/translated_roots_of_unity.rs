@@ -40,3 +40,25 @@ fn roots_of_unity_of_translated_fields() {
         }
     }
 }
+
+/// Generators scaled by 2^1024: the order's denominator is past the doubles,
+/// so dividing by it as a double made every embedding NaN.
+#[test]
+fn roots_of_unity_of_scaled_fields() {
+    for (f, w, r1, r2) in [
+        (&[-5i64, 0, 1][..], 2u32, 2usize, 0usize),
+        (&[-2, 0, 1][..], 2, 2, 0),
+        (&[1, 0, 1][..], 4, 0, 1),
+        (&[3, 0, 1][..], 6, 0, 1),
+        (&[-2, 0, 0, 1][..], 2, 1, 1),
+        (&[1, 0, 0, 0, 1][..], 8, 0, 2),
+    ] {
+        // s^n f(x / s)
+        let n = f.len() - 1;
+        for s in [0usize, 500, 1024, 3000] {
+            let g: Vec<BigInt> = f.iter().enumerate().map(|(i, &c)| BigInt::from(c) << (s * (n - i))).collect();
+            let d = nf_data(&g).unwrap();
+            assert_eq!((d.w, d.w_proven, d.r1, d.r2), (w, true, r1, r2), "{:?} scaled by 2^{}", f, s);
+        }
+    }
+}
