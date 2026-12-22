@@ -232,6 +232,9 @@ await row("#16225 run error lines come from the error's own locations, never fro
     [raised("  Cell In[9], line 1\n    1 +\n       ^\nSyntaxError: invalid syntax\n", "invalid syntax"), [3], "python", "\n  \n1 +"],
     [raised('Traceback (most recent call last):\n  File "<cell>", line 2, in <module>\n  File "/x.py", line 7, in f\nValueError\n', ""), [4, 7], "sage", "\n\nx = 1\nf()"],
     [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\nValueError\n', ""), [3], "cpython", "\n\nf()"],
+    // (page-order scoping's line above the blank ones in the source sent: counted in the cell as typed)
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\nValueError: 5\n', "5"), [5], "python",
+      "if 'x' in (lambda: 0).__globals__ or 'x' in (lambda: 0).__builtins__: x\u02b92 = (lambda: x)()  # page-order scoping\n\n\nif 0:\n    x\u02b92 = 2\nraise ValueError(x\u02b92)", "\n\nif 0:\n    x = 2\nraise ValueError(x)"],
     // (Codex: prose on stderr, in a location's words)
     [stderr("Error in data.csv (line 99)\n"), []],
     [stderr("Cell B7, line 99 contains a typo\n"), []],
@@ -245,8 +248,8 @@ await row("#16225 run error lines come from the error's own locations, never fro
     [stderr("\n>> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)\n"), [3], "magma"],
     [stderr("User error: bad syntax: x (line 99)\n"), [], "magma"],
   ];
-  for (const [el, , mode = "python", source = ""] of cases) {
-    cell.out = { querySelectorAll: () => [el] }; t.input.run(cell, true, { mode, source });
+  for (const [el, , mode = "python", source = "", typed = source] of cases) {
+    cell.out = { querySelectorAll: () => [el] }; t.input.run(cell, true, { mode, source, typed });
   }
   t.input.flush();
   assert.deepEqual(t.events(), cases.map(([, want]) => [0, "run", "c0", want]));

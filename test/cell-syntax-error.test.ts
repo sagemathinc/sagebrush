@@ -72,11 +72,16 @@ test("notebook: a cell's leading blank lines aren't counted in its errors' lines
   }
   // (a function's first line and an assigned magic's line are the same text's)
   assert.equal((await run("\n\ndef f():\n    return 1\nprint(f.__code__.co_firstlineno)")).text, "1\n");
-  assert.match((await run("\n\nv = %time 6 * 7\nprint(v)")).text, /^42$/m);
+  // (its code in the cell's own tree, so it sees a function's names: only when its line is the one marked)
+  assert.match((await run("\n\ndef g():\n    z = 6\n    v = %time z * 7\n    return v\nprint(g())")).text, /^42$/m);
   // (page-order scoping's initialization line keeps its place, before the statement after it)
   const init = "if 'x' in (lambda: 0).__globals__ or 'x' in (lambda: 0).__builtins__: x\u02b92 = (lambda: x)()  # page-order scoping";
   await run("x = 5");
   assert.equal((await run(`\n\nprint('a')\nx = 6\n${init}\nprint(x\u02b92)`, { scoped: { "x\u02b92": "x" } })).text, "a\n6\n");
+  // (and inside a line, after a docstring a form feed comes before, which ends a line for IPython: by its column there)
+  await run("y = 7");
+  const split = await run(`\n\n\f"doc"; # page-order scoping: the line goes on after the next\n${init.replaceAll("x", "y")}\nprint(y\u02b92)`, { scoped: { "y\u02b92": "y" } });
+  assert.equal(split.text, "7\n");
   // (the Console's input is as given; Magma and MATLAB count their own cells' lines)
   assert.match((await run("\n\nx = (1 2)", { repl: true })).text, /line 3\n/);
   assert.match((await run("\n\nx := ;", { magma: true })).text, /\(line 3\)/);

@@ -64,7 +64,7 @@
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
-import { leadingLines } from "./leading-lines";
+import { dropLeadingLines, leadingLines } from "./leading-lines";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
@@ -771,11 +771,14 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // from the same text)
         const cellSrc = m.repl ? code : ipythonCleanup(code);
         const dropped = m.repl ? 0 : leadingLines(code);
+        // (and of the first line kept, what was dropped with them: a form feed ends a line for IPython, not here)
+        const cut = m.repl ? "" : code.slice(0, code.length - dropLeadingLines(code).length);
+        const cutBytes = new TextEncoder().encode(cut.slice(cut.lastIndexOf("\n") + 1)).length;
         const initialize = (t: any) => {
           // (each before the first statement after the lines that came before
           // it, or, in a line split for it, from its column on)
-          for (const [n, w, at, col] of [...inits].reverse()) {
-            const before = Math.max(0, at - dropped);
+          for (const [n, w, at, column] of [...inits].reverse()) {
+            const before = Math.max(0, at - dropped), col = column !== undefined && at === dropped + 1 ? column - cutBytes : column;
             let i = t.body.findIndex((st: any) => (col === undefined ? st.lineno > before : st.lineno > before || (st.lineno === before && st.col_offset >= col)));
             if (i < 0) i = t.body.length;
             const ln = t.body[i]?.lineno ?? before + 1, pos = { lineno: ln, col_offset: 0, end_lineno: ln, end_col_offset: 0 };

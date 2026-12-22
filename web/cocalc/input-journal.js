@@ -19,7 +19,8 @@ const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart 
 // - A raised error's own output (a <pre> marked sbKind "error", web/notebook/notebook.js appendText): its message
 //   (sbError.evalue) taken out, then traceback frames and IPython cell headers (indented as IPython prints them).
 //   A Python or Sage cell's own lines count from its first line that isn't blank, as IPython's do: its leading blank
-//   lines are added, so the line is the editor's (#15968).
+//   lines are added, so the line is the editor's (#15968): counted in `typed`, the cell as the person wrote it, since
+//   page-order scoping can put a line of its own above them in the source sent.
 // - A MATLAB or Magma run's own error shapes, raised or on stderr, only in a run of that language: prose on stderr in
 //   another language's cell never counts (#18305). The run's language and source are the ones it was sent with, so an
 //   edit or a language switch while it runs changes nothing.
@@ -33,7 +34,7 @@ const FRAMES = /^\s*File "([^"\n]+)", line (\d+)\b|^\s*Cell In\[\d*\], line (\d+
 const MATLAB = /\n\nError in [^\n]*? \(line (\d+)\)(?=\n|$)/g;
 const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n([^\n]*)\n *\^$/gm;
 const MAGMA = /^>> [^\n]*\n *\^\nUser error: bad syntax: [^\n]* \(line (\d+)\)$/gm;
-export function errorLines(el, { mode = null, source = "" } = {}) {
+export function errorLines(el, { mode = null, source = "", typed = source } = {}) {
   let text = String(el.textContent ?? "");
   const found = [];
   if (el.sbKind === "error") {
@@ -42,7 +43,7 @@ export function errorLines(el, { mode = null, source = "" } = {}) {
       const at = text.lastIndexOf(message);
       if (at >= 0) text = text.slice(0, at) + text.slice(at + message.length);
     }
-    const above = mode === "python" || mode === "sage" ? leadingLines(String(source)) : 0;
+    const above = mode === "python" || mode === "sage" ? leadingLines(String(typed)) : 0;
     for (const m of text.matchAll(FRAMES)) found.push(Number(m[2] ?? m[3]) + (m[1] === undefined || m[1] === "<cell>" ? above : 0));
   }
   if (mode === "matlab") {
@@ -191,7 +192,7 @@ export class InputJournal {
     const lines = new Set();
     if (failed) for (const el of cell.out.querySelectorAll("pre.txt")) {
       if (el.sbKind !== "error" && !el.querySelector(".e")) continue;
-      for (const n of errorLines(el, { mode: sent?.mode ?? null, source: sent?.source ?? "" })) lines.add(n);
+      for (const n of errorLines(el, { mode: sent?.mode ?? null, source: sent?.source ?? "", typed: sent?.typed ?? sent?.source ?? "" })) lines.add(n);
     }
     this.add(null, "run", cell.id, [...lines]);
   }
