@@ -9,8 +9,6 @@ Nested lists can be as deep as the evaluator nests calls (options(expressions)),
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
-import math
-
 from . import mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
@@ -114,80 +112,21 @@ def double_bracket(sess, call, args):
         if len(i.data) > 1:
             raise NotSupported("[[ with several subscripts")
         return double_bracket_df(x, i, call, exact)
-    if x.attrs and "class" in x.attrs and (i is NULL or isinstance(i, RVector) and not i.data):
-        # (a Date's or factor's method has its own header)
-        raise NotSupported("[[ with this subscript")
-    if i is NULL or isinstance(i, RVector) and not i.data:
-        raise RError("attempt to select less than one element in get1index", call)
-    if not isinstance(i, RVector):
-        raise NotSupported("[[ with this subscript")
-    if len(i.data) > 1:
-        # (an error on an atomic vector whatever they are, R 4.5.3; on a list, R's recursive indexing: refused)
-        if is_list or x.attrs and "class" in x.attrs:
-            raise NotSupported("[[ with several subscripts")
-        raise RError("attempt to select more than one element in vectorIndex", call)
     if is_list:
-        _only_names(x, "[[", simple_list=True)
-    elif x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
-        # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
-        # plain, R 4.5.3)
-        cls = x.attrs.get("class")
-        if not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
-            raise NotSupported("[[ on a vector with attributes other than names")
-    elif x.attrs and "dim" in x.attrs and i.type == "character" and len(x.attrs["dim"].data) == 1:
-        # (an array of one extent is read by its dimnames in R)
-        raise NotSupported("[[ by name on an array")
-    n = len(x.data)
-    e = i.data[0]
-    if i.type == "logical" and e is None:
-        # (a bare NA: NULL from a list, an error from an atomic vector, R 4.5.3)
-        if is_list:
-            return NULL
-        raise RError("subscript out of bounds", call)
-    if i.type == "logical":
-        # (TRUE is position 1 and FALSE position 0, as an integer: R 4.5.3)
-        i = RVector("integer", [int(e)])
+        plain = not x.attrs or set(x.attrs) == {"names"}
+    else:
+        plain = not x.attrs or set(x.attrs) <= {"names", "dim", "dimnames"} and len(x.attrs) == ("names" in x.attrs)
+    if plain and type(i) is RVector and len(i.data) == 1 and i.data[0] is not None:
         e = i.data[0]
-    if i.type in ("integer", "double"):
-        if e is None or (i.type == "double" and e != e):
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        if e == math.inf:
-            # (past the end, R 4.5.3: NULL from a list, unlike x[[length(x) + 1]])
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        k = 0 if e == -math.inf else int(e)  # (toward zero: 1.9 is 1)
-        if k < 0 or e == -math.inf:
-            # (a negative subscript leaves the other of two elements, R 4.5.3; anything else is an error)
-            if n == 2 and -2 <= k < 0:
-                return _element(x, 2 + k)
-            if i.type == "double":
-                raise RError("invalid negative subscript in get1index <real>", call)
-            raise RError("attempt to select %s than one element in integerOneIndex" % ("more" if n > 1 else "less"), call)
-        if k == 0:
-            where = "integerOneIndex" if i.type == "integer" else "get1index <real>"
-            raise RError("attempt to select less than one element in %s" % where, call)
-        if k > n:
-            raise RError("subscript out of bounds", call)
-        return _element(x, k - 1)
-    if i.type == "character":
-        if e is None:
-            # (NA names nothing, not even an NA name, R 4.5.3)
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        names = names_of(x)
-        pos = _match_name(names.data if names is not None else [], e, exact)
-        if pos is None:
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        return _element(x, pos)
-    if i.type == "complex":
-        raise RError("invalid subscript type 'complex'", call)
-    raise NotSupported("[[ with a %s subscript" % i.type)
+        if i.type in ("integer", "double"):
+            if 1 <= e <= len(x.data):
+                return _element(x, int(e) - 1)
+        elif i.type == "character" and x.attrs:
+            pos = _match_name(x.attrs["names"].data, e, exact)
+            if pos is not None:
+                return _element(x, pos)
+    from .rare import element
+    return element(x, i, call, exact)
 
 
 def _call_part(x, i, call):

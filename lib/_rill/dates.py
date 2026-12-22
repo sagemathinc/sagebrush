@@ -12,7 +12,7 @@ import re
 
 from . import fmt, mem, seqrep, strings, vecops
 from .eval import NotSupported, RError, Shortened, plain_error
-from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
+from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym, written_args
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -832,101 +832,185 @@ def range_(sess, call, args):
 
 
 
+_SEQ_UNITS = ("days", "weeks", "months", "quarters", "years")
+
+
+def _seq_by_string(sess, by, call, error):
+    """seq.Date's by as a string: a unit, or a count, one space and a unit; the unit may be any beginning only it has
+    ("mon", "w").  Returns the count and the unit's name (R 4.5.3)."""
+    from .rare import first_number
+    s = by.data[0]
+    parts = None if s is None else s.split(" ")
+    if parts and len(parts) > 1 and not parts[-1]:
+        parts.pop()
+    if parts is not None and (not s or len(parts) > 2):
+        raise error("invalid 'by' string")
+    unit = None if parts is None or not parts[-1] else [u for u in _SEQ_UNITS if u.startswith(parts[-1])]
+    if not unit:
+        raise error("invalid string for 'by'")
+    unit = unit[0][:-1]
+    if len(parts) == 1:
+        return 1, unit
+    where = Lang(sym("seq.Date"), written_args(call))
+    if unit not in ("day", "week"):
+        # (by months or years R's warning and error name a call inside its own code)
+        where, error = None, plain_error
+    count = first_number(sess, RVector("character", [parts[0]]), where)
+    if count is not None and abs(count) >= 2147483648:
+        sess.warn("NAs introduced by coercion to integer range", where)
+        count = None
+    if count is None:
+        raise error("'by' is NA")
+    # (a fractional count is truncated: "1.5 days" steps by 1 and "2.7 weeks" by 14, R 4.5.3)
+    count = math.trunc(count)
+    if unit == "week" and abs(count * 7) > 2147483647:
+        # (weeks are days times 7 in integers: R 4.5.3, by = "306783379 weeks" overflows to NA)
+        from .parse import parse
+        sess.warn("NAs produced by integer overflow", parse("by * as.integer(by2[1L])")[0])
+        raise error("'by' is NA")
+    return count, unit
+
+
 def seq(sess, call, args):
-    a, b, by = (_arg(args, name) for name in ("from", "to", "by"))
-    length = _arg(args, "length.out")
-    if any(name not in ("from", "to", "by", "length.out") for name, _ in args):
-        raise NotSupported("seq.Date() with additional arguments")
+    """seq.Date (R 4.5.3): by's length is checked, then how many of from, to and a length are given, by's value, the
+    length and the ends."""
+    from . import seqs
 
     def error(message):
         return _method(call, "seq.Date", message, "seq", "seq.Date")
 
-    for x, name in ((a, "from"), (b, "to")):
-        if x is not None:
-            if not _is_date(x) or len(x.data) != 1:
-                raise error("'%s' must be a \"Date\" object of length 1" % name)
-            if x.data[0] is None or not math.isfinite(x.data[0]):
-                raise NotSupported("seq.Date() with a non-finite endpoint")
+    a, b, by = (_arg(args, name) for name in ("from", "to", "by"))
+    length, along = _arg(args, "length.out"), _arg(args, "along.with")
     n = None
-    if length is not None and length is not NULL:
-        # (one finite, non-negative length.out: R 4.5.3)
-        if not isinstance(length, RVector) or length.type not in seqrep.ORDER or length.attrs and "class" in length.attrs:
+    if along is not None:
+        n = seqrep._len_of(along)
+        if n is None:
+            raise NotSupported("seq(along.with =) of this kind of value")
+    elif length is not None and length is not NULL:
+        if not isinstance(length, RVector) or length.type not in seqs.ORDER or length.attrs and "class" in length.attrs:
             raise NotSupported("seq.Date(length.out =) of this kind of value")
         if len(length.data) != 1:
             raise error("'length.out' must be of length 1")
-        e = length.data[0]
-        if e is None or not math.isfinite(e) or e < 0:
-            raise plain_error("'length.out' must be a %s number"
-                              % ("finite" if e is None or not math.isfinite(e) else "non-negative"))
-        n = int(math.ceil(e))
-    if by is NULL:
-        raise error("'by' must be of length 1")
-    if by is not None and not isinstance(by, RVector):
-        raise NotSupported("seq.Date(by =) of this kind of value")
-    ends = int(a is not None) + int(b is not None)
-    if by is None and ends == 1 and n is None:
+        n = length.data[0]
+        n = math.nan if n is None else n
+    ends = [(v, what) for v, what in ((a, "from"), (b, "to")) if v is not None]
+    if by is None and len(ends) == 1 and n is None:
         raise error("without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified")
-    if by is not None and ends + int(n is not None) != 2:
-        raise error("given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified")
-    months = None
-    if isinstance(by, RVector) and by.type == "character":
-        s = strings._string1(by, "seq.Date(by =)", call)
-        m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|quarters?|years?)", s)
-        if m is None:
-            raise error("invalid string for 'by'")
-        unit = m[2].rstrip("s")
-        count = float(m[1]) if m[1] else 1.0
-        if not math.isfinite(count) or abs(math.trunc(count)) > 2147483647:
-            # (a count past the integer range is NA, with R's coercion warning: R 4.5.3, by = "3000000000 days" is
-            # "'by' is NA" in seq.Date; months and years fail inside seq.POSIXt, not fitted)
-            if unit in ("month", "quarter", "year"):
-                raise NotSupported("seq.Date() with a calendar step past the integer range")
-            sess.warn("NAs introduced by coercion to integer range", Lang(sym("seq.Date"), call.args))
-            raise error("'by' is NA")
-        # (a fractional count is truncated: "1.5 days" steps by 1 and "2.7 weeks" by 14, R 4.5.3)
-        step = float(math.trunc(count))
-        if unit == "week" and abs(step * 7) > 2147483647:
-            # (weeks are days times 7 in integers: R 4.5.3, by = "306783379 weeks" overflows to NA)
-            from .parse import parse
-            sess.warn("NAs produced by integer overflow", parse("by * as.integer(by2[1L])")[0])
-            raise error("'by' is NA")
-        if not math.isfinite(step):
-            raise NotSupported("seq.Date() with a non-finite step")
-        if unit in ("month", "quarter", "year"):
-            # (a quarter is 3 months, R 4.5.3: from 2020-01-31 by "quarter" is 2020-05-01 next, as by "3 months")
-            months = int(step) * {"month": 1, "quarter": 3, "year": 12}[unit]
+    months = unit = None
+    if by is not None:
+        size = seqrep._len_of(by)
+        if size is None:
+            raise NotSupported("seq.Date(by =) of this kind of value")
+        if size != 1:
+            raise error("'by' must be of length 1")
+        if len(ends) + (n is not None) != 2:
+            raise error("given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified")
+        if isinstance(by, RVector) and by.type == "character" and not (by.attrs and "class" in by.attrs):
+            count, unit = _seq_by_string(sess, by, call, error)
+            if unit in ("day", "week"):
+                by = RVector("integer", [count * (7 if unit == "week" else 1)])
+            else:
+                # (a quarter is 3 months, R 4.5.3: from 2020-01-31 by "quarter" is 2020-05-01 next, as by "3 months")
+                months = count * {"month": 1, "quarter": 3, "year": 12}[unit]
         else:
-            by = dbl([step * (7 if unit == "week" else 1)])
+            timed = has_class(by, "difftime")
+            if not isinstance(by, RVector) or by.type not in ("integer", "double") or not timed and by.attrs and \
+                    "class" in by.attrs:
+                raise error("invalid mode for 'by'")
+            if timed and list(by.attrs["units"].data) != ["days"]:
+                raise NotSupported("seq.Date(by =) of a difftime not in days")
+            if by.data[0] is None or by.data[0] != by.data[0]:
+                raise error("'by' is NA")
+            by = RVector(by.type, list(by.data))
+    for v, what in ends:
+        # (a number is its day: R 4.5.3, seq(as.Date(1), 5) is five dates)
+        if v is not NULL and not (_is_date(v) or isinstance(v, RVector) and not (v.attrs and "class" in v.attrs)
+                                  and (v.type in ("integer", "double") or v.type == "logical" and v.data == [None])):
+            raise NotSupported("seq.Date() with a %s of this kind" % what)
+        if v is NULL or len(v.data) != 1:
+            if n is not None:
+                raise NotSupported("seq.Date(length.out =) with a %s of other than one date" % what)
+            raise plain_error("'%s' must be of length 1" % what)
+        if months is not None and not _is_date(v):
+            raise NotSupported("seq.Date() in months to a number")
+    if n is not None:
+        # (the length is checked before the ends' values, and none needs no checks)
+        if not math.isfinite(n):
+            raise plain_error("'length.out' must be a finite number")
+        n = math.ceil(n)
+        if n < 0:
+            raise plain_error("'length.out' must be a non-negative number")
+        if n == 0:
+            if months is not None:
+                raise plain_error("zero-length component [[%d]] in non-empty \"POSIXlt\" structure"
+                                  % (6 if unit == "year" else 5))
+            return _date(RVector("integer", []))
+    for v, what in ends:
+        if v.data[0] is None or not math.isfinite(v.data[0]):
+            if by is None and v.data[0] is not None and v.data[0] == v.data[0]:
+                raise NotSupported("seq.Date() with an infinite end and no by")
+            # (with neither by nor from, R 4.5.3 names from, which it works out from to)
+            raise plain_error("'%s' must be a finite number" % ("from" if by is None and a is None else what))
     if months is not None:
         return _calendar_seq(a, b, months, n, unit)
-    if n == 0:
-        return _date(dbl([]))
     if by is None:
-        # seq.Date's implicit step uses whole endpoints truncated toward zero.
-        a = dbl([float(int(a.data[0]))]) if a is not None else None
-        b = dbl([float(int(b.data[0]))]) if b is not None else None
-    if by is None and ends == 1:
-        by = dbl([1.])
-    if by is not None and n is None:
-        try:
-            return _unnamed_seq(seqrep._seq_by, a, b, by, call)
-        except RError as exc:
-            where = Lang(sym("seq.int"), [("from", Lang(sym("unclass"), [(None, sym("from"))])),
-                                          ("to", Lang(sym("unclass"), [(None, sym("to"))])), ("by", sym("by"))])
-            err = RError(exc.message, where)
-            err.frames = ["seq", "seq.Date"]
-            raise err
-    if n is None:
-        by = dbl([1. if b.data[0] >= a.data[0] else -1.])
-        return _unnamed_seq(seqrep._seq_by, a, b, by, call)
-    return _unnamed_seq(seqrep._seq_length, a, b, by, length, n, call)
-
-
-def _unnamed_seq(f, a, b, by, *more):
-    """The Dates f steps through; unlike seq.default's, a single one has no name (R 4.5.3)."""
-    out = f(bare(a), bare(b), by, *more)
-    out.attrs = None
+        # (whole days, truncated toward zero, as integers)
+        a, b = (None if v is None else RVector("integer", [int(v.data[0])]) for v in (a, b))
+        if any(v is not None and abs(v.data[0]) > 2147483647 for v in (a, b)):
+            raise NotSupported("seq.Date() with an end past the integer range")
+        if n is None:
+            a, b = a.data[0], b.data[0]
+            with mem.reserve(abs(b - a) + 1, "integer"):
+                return _date(RVector("integer", list(range(a, b + 1) if b >= a else range(a, b - 1, -1))))
+        out = seqs._seq_length(a, b, None, None, n, call)
+        return _date(out)
+    s = by.data[0]
+    if n is not None:
+        if math.isinf(s):
+            raise plain_error("'by' must be a finite number")
+        end = a if a is not None else b
+        x = end.data[0]
+        far = x + (n - 1) * s if b is None else x - (n - 1) * s
+        out = seqs._seq_length(None if a is None else bare(a), None if b is None else bare(b), by, None, n, call)
+        out.attrs = None
+        # (integers when every one is a whole number that fits: R 4.5.3)
+        if _is_whole(x) and _is_whole(s) and abs(s) <= 2147483647 and abs(far) <= 2147483647:
+            out = _stored_whole(out)
+        elif _is_whole(x) and _is_whole(s) and far == -2147483648:
+            raise NotSupported("seq.Date() past the integer range")
+        return _date(out)
+    x, y = a.data[0], b.data[0]
+    try:
+        out = seqs._seq_by(_named_day(a), _named_day(b), by, call)
+    except RError as exc:
+        where = Lang(sym("seq.int"), [("from", Lang(sym("unclass"), [(None, sym("from"))])),
+                                      ("to", Lang(sym("unclass"), [(None, sym("to"))])), ("by", sym("by"))])
+        err = RError(exc.message, where)
+        err.frames = ["seq", "seq.Date"]
+        raise err
+    if x != y and not (abs(y - x) < seqrep.TINY_SPAN * max(abs(x), abs(y)) and abs(s) != 1):
+        # (only an end returned as it is keeps its name: seq(d, d, by = "day"), R 4.5.3)
+        out.attrs = None
+        if abs(s) == 1 and _is_whole(x) and max(abs(x), abs(y)) <= 2147483647:
+            out = _stored_whole(out)
     return _date(out)
+
+
+def _is_whole(x):
+    return x == int(x)
+
+
+def _stored_whole(v):
+    if v.type == "integer":
+        return v
+    with mem.reserve(len(v.data), "integer"):
+        return RVector("integer", [int(e) for e in v.data])
+
+
+def _named_day(v):
+    """A Date's day with its name."""
+    nm = seqrep._names(v)
+    return RVector(v.type, v.data, {"names": nm} if nm is not None else None)
 
 
 def _calendar_seq(a, b, months, n, unit="month"):
@@ -956,30 +1040,41 @@ def _calendar_seq(a, b, months, n, unit="month"):
         year, month = divmod(start + i * months, 12)
         return _days(year, month + 1, d.day, overflow=True)
 
-    if n == 0:
-        return _date(dbl([]))
+    nm = seqrep._names(anchor)
+
+    def named(xs, keep):
+        # (from's or to's name is the first date's, and the others' NA; by years only one date keeps it: R 4.5.3)
+        out = dbl(xs)
+        if nm is not None and keep:
+            out.attrs = {"names": chr_(([nm.data[0]] + [None] * len(xs))[:len(xs)])}
+        return _date(out)
+
     if n is None:
         # (a fractional to is its day, floored, as R 4.5.3 reads it: from 2020-02-29 to as.Date(17956.25) by "-1 year"
         # keeps 2019-03-01 (17956), and to as.Date(-830.5) keeps -831)
         stop = float(math.floor(b.data[0]))
-        if months == 0 or (stop - a.data[0]) * months < 0:
-            raise NotSupported("seq.Date() with a zero or wrong-sign calendar step")
         end, end_y = _parts(stop)
+        gap = end_y - y if unit == "year" else 12 * end_y + end.month - 1 - start
+        if gap and not months:
+            raise plain_error("invalid '(to - from)/by'")
+        if gap * months < 0:
+            raise plain_error("wrong sign in 'by' argument")
         # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
         # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
         if unit == "year":
             # (by years R counts from the years alone, then drops the dates past to: R 4.5.3, from 2020-02-29 to
             # 2014-03-01 by "-3 years" is 2020-02-29, 2017-03-01 and 2014-03-01, though by "-36 months" stops at
             # 2017; from 2020-02-29 to 2019-03-01 by "-1 year" has two dates, by "-12 months" one)
-            n = max(0, (end_y - y) // (months // 12) + 1)
+            n = gap // (months // 12) + 1 if gap else 1
         else:
-            n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
+            n = gap // months + 1 if gap else 1
         check(n)
         with mem.reserve(n, "double"):
-            return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
+            return named([float(d) for d in (at(i) for i in range(n)) if (d <= stop if months > 0 else d >= stop)],
+                         unit != "year" or n == 1)
     with mem.reserve(n, "double"):
         indices = range(n) if a is not None else range(1 - n, 1)
-        return _date(dbl([float(at(i)) for i in indices]))
+        return named([float(at(i)) for i in indices], unit != "year")
 
 
 def clock(sess, call, args):

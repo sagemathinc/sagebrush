@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -346,73 +346,14 @@ def dollar(sess, call, args):
 
 # ---------------------------------------------------------------- constructors
 
-def real_part(sess, z, call=None):
-    """A complex number as a double: None for NA or NaN in either part, the imaginary part dropped with R's warning
-    (R 4.5.3: rep(1, 2+1i) warns, rep(1, complex(real = 2, imaginary = NaN)) is an NA count)."""
-    if z is None or z != z:
-        return None
-    if z.imag != 0:
-        sess.warn("imaginary parts discarded in coercion", call)
-    return z.real
-
-
-def framed(e, call):
-    """An error in a builtin R writes as a closure, its own frame on R's "Calls:" line: f -> integer (R 4.5.3)."""
-    name = getattr(call.fn, "name", None)
-    if name is not None:
-        e.frames = (name,)
-    return e
-
-
-def first_number(sess, v, call=None):
-    """v's first element as R reads a count: a double, or None for NA, NaN, no element, or anything that isn't an
-    atomic vector (a list too, R 4.5.3: rep(1:2, each = list(2)) is 1 2).  A string is read as as.numeric() reads
-    it; the coercion warnings are under call."""
-    if not isinstance(v, RVector) or not v.data:
-        return None
-    e = v.data[0]
-    if v.type == "character":
-        e = _parse_number(e)
-        if e is False:
-            sess.warn("NAs introduced by coercion", call)
-            return None
-    elif v.type == "complex":
-        e = real_part(sess, e, call)
-    return None if e is None or e != e else e
-
-
-# (R's longest vector, 2^52 elements, R 4.5.3)
-LONGEST = 2 ** 52
-
-
 def _length_arg(sess, v, call):
-    """A constructor's length: one number (a string is read as one), at least 0, with R 4.5.3's errors: integer("x")
-    is "vector size cannot be NA/NaN" after the coercion warning, integer(NA) "invalid 'length' argument"."""
-    if isinstance(v, RVector) and len(v.data) == 1 and v.type in ("integer", "double", "character"):
-        if v.type == "integer" and v.data[0] is None:
-            raise framed(RError("vector size cannot be NA", call), call)
-        e = first_number(sess, v, call)
-        if e is None:
-            raise framed(RError("vector size cannot be NA/NaN", call), call)
-        if math.isinf(e):
-            raise framed(RError("vector size cannot be infinite", call), call)
-        if e > LONGEST:
-            raise framed(RError("vector size specified is too large", call), call)
-        if e > -1:
-            return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
-    raise framed(RError("invalid 'length' argument", call), call)
-
-
-def _complex_length(sess, v, call):
-    """complex()'s length.out: the first element as an integer (R 4.5.3: complex(c(2, 9)) has 2 elements,
-    complex(TRUE) 1), NA past the integer range, with R's warning; "invalid length" for NA, none or a negative."""
-    e = first_number(sess, v, call)
-    if e is not None and not -2147483648 < e < 2147483648:
-        sess.warn("NAs introduced by coercion to integer range", call)
-        e = None
-    if e is None or e <= -1:
-        raise framed(RError("invalid length", call), call)
-    return int(e)
+    """A constructor's length: one number, at least 0, a fraction truncated; any other is R's error (rare.py)."""
+    if type(v) is RVector and len(v.data) == 1 and (v.type == "integer" or v.type == "double"):
+        e = v.data[0]
+        if e is not None and -1 < e <= 4503599627370496:
+            return int(e)
+    from .rare import length_arg
+    return length_arg(sess, v, call)
 
 
 ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0.0), "character": ""}
@@ -425,38 +366,6 @@ def _constructor(rtype):
         with mem.reserve(n, rtype):
             return RVector(rtype, [ZERO[rtype]] * n)
     return make
-
-
-def complex_(sess, call, args):
-    out_len = _arg(args, "length.out", None)
-    n0 = 0 if out_len is None else _complex_length(sess, out_len, call)
-    polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
-    pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
-    given = [_arg(args, formal, None) for formal, _ in pairs]
-    for v in given:
-        if v is not None and (not isinstance(v, RVector) or v.type in ("character", "complex")):
-            raise NotSupported("complex() with character or complex parts")
-    n = max([n0] + [len(v.data) for v in given if v is not None])
-    # (the result and both parts as doubles: the whole peak, before either part is converted: §8.5)
-    with mem.reserve(n, "complex", (n, "double"), (n, "double")):
-        parts = [[default] if v is None or not v.data else _doubles(v) for v, (_, default) in zip(given, pairs)]
-        out = []
-        for k in range(n):
-            a, b = parts[0][k % len(parts[0])], parts[1][k % len(parts[1])]
-            if (a is None and b is None) or (polar and (a is None or b is None)):
-                out.append(None)
-            elif a is None or b is None:
-                # (one part missing is kept: R 4.5.3, Im(complex(real = NA, imaginary = 1)) is 1)
-                out.append(cplx_of(a, b))
-            elif polar:
-                out.append(complex(a * math.cos(b), a * math.sin(b)))
-            else:
-                out.append(complex(a, b))
-        return RVector("complex", out)
-
-
-def _doubles(v):
-    return [None if e is None else float(e) for e in v.data]
 
 
 # ---------------------------------------------------------------- coercions

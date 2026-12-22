@@ -467,6 +467,9 @@ def double_bracket_df(df, i, call, exact=True):
     name, NaN or Inf (R 4.5.3)."""
     if not (isinstance(i, RVector) and len(i.data) == 1 and i.data[0] is not None):
         raise NotSupported("[[ on a data frame with this subscript")
+    if i.attrs and "dim" in i.attrs:
+        # (a matrix picks one cell, or a row's or column's name, in R)
+        raise NotSupported("[[ on a data frame with a matrix subscript")
     names = df.attrs["names"].data
     e = i.data[0]
     if i.type == "character":

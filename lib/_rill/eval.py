@@ -1688,45 +1688,31 @@ def stop(sess, call, args):
     for yet."""
     from . import mem
     from .strings import CHAR_BYTES, _as_chars
-    show_call, parts = True, []
-    for name, v in args:
-        if name == "call.":
-            show_call = _stop_flag(v)
-        elif name == "domain":
-            if not (v is NULL or isinstance(v, RVector) and len(v) == 1 and not v.attrs
-                    and (v.type == "character" or v.type == "logical" and v.data[0] is None)):
-                raise NotSupported("stop(domain =) of this kind of value")
-        elif isinstance(v, RVector):
-            parts.append(v)
-        elif v is not NULL:
-            raise NotSupported("stop with arguments other than atomic vectors")
-    with mem.reserve(sum(len(v) for v in parts), "character", extra_bytes=sum(mem.text_extra(v) for v in parts)):
-        text = ["NA" if s is None else s for v in parts for s in _as_chars(v, "stop()")]
-        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(s) for s in text)):
-            where = sess.stop_call() if show_call else INSIDE_R
-            if (isinstance(call, _AliasCall) and isinstance(where, Lang) and isinstance(where.fn, Sym)
-                    and where.fn.name in ("sapply", "Map")):
-                # (stop as their FUN: R names the call they make, not their own)
-                where = INSIDE_R
-            if where is INSIDE_R:
-                raise plain_error("".join(text))
-            err = RError("".join(text), where)
-            if isinstance(call, _AliasCall):
-                # (stop through another name is on the "Calls:" line, stop itself never: s <- stop; f -> s, R 4.5.3)
-                err.frames = ("stop",)
-            raise err
+    if all(name is None and type(v) is RVector and v.type == "character" and not v.attrs and len(v.data) == 1
+           and v.data[0] is not None for name, v in args):
+        # (plain strings, the usual call)
+        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(v.data[0]) for _, v in args)):
+            raise _stop_error(sess, call, "".join([v.data[0] for _, v in args]), True)
+    from .rare import stop_error
+    raise stop_error(sess, call, args)
 
 
-def _stop_flag(v):
-    """stop's call.: its first element as a logical, TRUE for an NA, no element or a string that isn't one (R 4.5.3)."""
-    if isinstance(v, (Sym, Lang)):
-        raise NotSupported("stop(call. =) of a name or call")
-    if not isinstance(v, RVector) or not v.data or v.data[0] is None:
-        return True
-    e = v.data[0]
-    if v.type == "character":
-        return e not in ("FALSE", "F", "false", "False")
-    return bool(e != 0)
+def _stop_error(sess, call, text, show_call):
+    if len(text) > 2047 and len(text.encode("utf-8", "surrogatepass")) > 8190:
+        # (R 4.5.3 keeps a message's first 8190 bytes, whole characters)
+        text = text.encode("utf-8", "surrogatepass")[:8190].decode("utf-8", "ignore")
+    where = sess.stop_call() if show_call else INSIDE_R
+    if (isinstance(call, _AliasCall) and isinstance(where, Lang) and isinstance(where.fn, Sym)
+            and where.fn.name in ("sapply", "Map")):
+        # (stop as their FUN: R names the call they make, not their own)
+        where = INSIDE_R
+    if where is INSIDE_R:
+        return plain_error(text)
+    err = RError(text, where)
+    if isinstance(call, _AliasCall):
+        # (stop through another name is on the "Calls:" line, stop itself never: s <- stop; f -> s, R 4.5.3)
+        err.frames = ("stop",)
+    return err
 
 
 def _dot_index(name):
@@ -1866,7 +1852,7 @@ def _argument_order(name, sig, plan, count):
     if plan is not None:
         if name in LAZY_DOTS:
             order = [j for j in order if plan[j] is not None]
-        if name in FORMAL_ORDER:
+        if name in FORMAL_ORDER and count > 1:
             fs = sig.formals
             # warning checks a lone argument for a condition before forcing its
             # flags. With several arguments it forces the flags before the dots.

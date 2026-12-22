@@ -17,7 +17,7 @@ from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered,
 from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -1684,6 +1684,8 @@ def _lazy(module, name):
             from .tables import ENTRIES
         elif module == "merge":
             from .merge import ENTRIES
+        elif module == "rare":
+            from .rare import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "coefmat":
@@ -1743,6 +1745,7 @@ def _lazy(module, name):
 
 
 warning_ = _lazy("warnings", "warning")
+complex_ = _lazy("rare", "complex")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
 apply_ = _lazy("apply", "apply")
