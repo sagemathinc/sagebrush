@@ -315,11 +315,37 @@ def _lfun_point(s, prec):
     """s as a pair (re, im) of dyadic Fractions.  Exact for an integer, a
     dyadic rational, a float or complex, and an element of a real or complex
     field of any precision; any other number (1/3, sqrt(2), pi*I) is rounded
-    to 2 prec + 64 significant bits in each part.  A decimal literal is read
-    as in RealField(prec): its double for prec <= 53, else its digits."""
+    to 2 prec + 64 significant bits in each part.  NumPy's scalars are read
+    exactly.  A decimal literal is read by its digits (0.3 is 3/10, rounded
+    as 1/3 is), except that for prec <= 53 one that is a double is that
+    double.  ValueError for an s that is not finite."""
     from fractions import Fraction
     from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _lit_of
     C = ComplexField(2 * prec + 64)
+    try:
+        return _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of)
+    except OverflowError:
+        raise ValueError("s must be finite, not %s" % (s,)) from None
+
+
+def _numpy_fraction(x):
+    """A real NumPy scalar as a Fraction of Python ints, exactly."""
+    from fractions import Fraction
+    if x.dtype.kind in "iub":
+        return Fraction(int(x))
+    if hasattr(x, "as_integer_ratio"):  # (longdouble: more than a double's bits)
+        a, b = x.as_integer_ratio()
+        return Fraction(int(a), int(b))
+    return Fraction(float(x))
+
+
+def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of):
+    kind = getattr(getattr(s, "dtype", None), "kind", None)
+    if kind is not None and getattr(s, "shape", None) == ():
+        if kind == "c":
+            return _numpy_fraction(s.real), _numpy_fraction(s.imag)
+        if kind in "iubf":
+            return _numpy_fraction(s), Fraction(0)
 
     def part(x):
         if isinstance(x, float) and (prec <= 53 or _lit_of(x) is None):
@@ -352,23 +378,30 @@ def lseries_number(E, s, k=0, prec=53):
     else in RealField(prec) or ComplexField(prec), rounded from the
     enclosure's exact endpoints.  The evaluator's error is relative to
     max(1, |value|): a value found to be small and nonzero is evaluated again
-    with that many more bits, so its error is relative to the value.  Where
-    the enclosure contains 0, its midpoint (below about 2^-prec) is returned."""
+    with that many more bits, so its error is relative to the value
+    (NotImplementedError when that takes more than the evaluator's 4096
+    bits).  Where the enclosure contains 0, its midpoint (below about 2^-prec)
+    is returned; L(E, 1) is exactly 0 when the root number is -1."""
     from sage_all import RR, CC, RealField, ComplexField
     s = _lfun_point(s, prec)
-    v = lseries_values(E, s, k, prec)["derivs"][k]
+    r = lseries_values(E, s, k, prec)
+    if k == 0 and s == (1, 0) and r["eps"] == -1:
+        # (the functional equation: L(E, 1) = -L(E, 1))
+        return RR(0) if prec <= 53 else RealField(prec)(0)
+    v = r["derivs"][k]
     # (a lower bound for |value|)
     low = max(0, v[0], -v[1], v[2], -v[3])
     if 0 < low < 1:
         need = prec + int(1 / low).bit_length()
-        # (4096 bits: the evaluator's limit.  A few bits are within its slack)
-        if max(v[1] - v[0], v[3] - v[2]) * 2 ** prec > 2 * low and need <= 4096:
+        if max(v[1] - v[0], v[3] - v[2]) * 2 ** prec > 2 * low:
+            if need > 4096:
+                raise NotImplementedError("L(E, s) is about 2^%d here: %d correct bits of it need more than the "
+                                          "evaluator's 4096 bits" % (prec - need, prec))
             v = lseries_values(E, s, k, need)["derivs"][k]
-    if prec <= 53:
-        return RR(v[4].real) if s[1] == 0 else CC(v[4].real, v[4].imag)
-    R = RealField(prec)
+    # (from the exact endpoints: a double would underflow for a tiny value)
+    R, K = (RR, CC) if prec <= 53 else (RealField(prec), ComplexField(prec))
     re = R((v[0] + v[1]) / 2)
-    return re if s[1] == 0 else ComplexField(prec)(re, R((v[2] + v[3]) / 2))
+    return re if s[1] == 0 else K(re, R((v[2] + v[3]) / 2))
 
 
 def lseries_values(E, s, k=0, prec=53, check=True):

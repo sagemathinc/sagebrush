@@ -60,11 +60,14 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     when the check fails (wrong conductor or coefficients)."""
     from ._engine import call
     from fractions import Fraction
-    if isinstance(s, (int, float, Fraction)):
+    if isinstance(s, complex):
+        s = (s.real, s.imag)
+    elif isinstance(s, (int, float, Fraction)):
         s = (s, 0)
     elif not isinstance(s, tuple):
-        s = complex(s)
-        s = (s.real, s.imag)
+        # (never through complex(), which would round it)
+        raise TypeError("s must be an int, float, complex or dyadic Fraction, or a pair of real ones, not %s"
+                        % type(s).__name__)
 
     def exact(x):
         # (x exactly, as [m, e] with x = m 2^e: a JSON number's decoding may

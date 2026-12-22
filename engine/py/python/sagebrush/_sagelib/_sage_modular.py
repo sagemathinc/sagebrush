@@ -4784,7 +4784,7 @@ class _LSeries:
 
     def __call__(self, s):
         """L(E, s) at any complex s: a real number for real s, else a complex
-        one.  Away from s = 1 by Dokchitser's method on balls
+        one.  By Dokchitser's method on balls
         (engine/ap/src/lfun.rs): the value is enclosed, and the functional
         equation is checked at two splitting points, once for the same
         coefficients and precision.  s is read as dokchitser() reads it; the
@@ -4809,10 +4809,6 @@ class _LSeries:
             True
         """
         import _sage_ec as _ec
-        from sage_all import RR
-        if s == 1:
-            ld = self._E._ldata()
-            return RR(_ec.L1(ld, _ec.root_number(ld)))
         return _ec.lseries_number(self._E, s)
 
     def dokchitser(self, prec=53):
@@ -4829,13 +4825,14 @@ class _LSeries:
         is a power of 2, a float or complex, or an element of a real or
         complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
         first rounded to 2 prec + 64 significant bits in each part, and the
-        value is L at that rounded s.  A decimal literal is read as by
-        RealField(prec): above 53 bits, 0.3 is 3/10, while RR(3/10) is its
-        double.
+        value is L at that rounded s.  A decimal literal is read by its
+        digits (above 53 bits, 0.3 is 3/10), except that at 53 bits one that
+        is a double is that double; RR(3/10) is always its double.
 
         The error is about 2^-prec relative to |L(E, s)| (a complex value's
         smaller part can have fewer correct digits); where the value cannot
-        be told from 0 at prec bits, it is about 2^-prec absolutely.
+        be told from 0 at prec bits, it is about 2^-prec absolutely.  A tiny
+        value that would need more than 4096 bits is a NotImplementedError.
 
         EXAMPLES::
 

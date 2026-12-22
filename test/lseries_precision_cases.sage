@@ -40,6 +40,21 @@ near(L(-1 + I/2^70), "-2.3346339559277746389631416164613991361085946204004e-44",
 assert _ec._lfun_point(2 + 1/2^600, 128) == (2 + Fraction(1, 2^600), 0)
 assert _ec._lfun_point(CC(1/2, 3), 128) == _ec._lfun_point(CDF(1/2, 3), 128) == _ec._lfun_point(complex(0.5, 3), 128) == (Fraction(1, 2), 3)
 
+# NumPy's scalars, exactly (complex64's imaginary part included)
+import numpy as np
+for a, b in ((np.complex64(1 + 0.5j), (1, Fraction(1, 2))), (np.complex128(1 + 0.5j), (1, Fraction(1, 2))), (np.int64(2), (2, 0)),
+             (np.float32(0.1), (Fraction(float(np.float32(0.1))), 0)), (np.float64(0.1), (Fraction(float(0.1)), 0))):
+    p = _ec._lfun_point(a, 128)
+    assert p == b and type(p[0].numerator) is int, (a, p)
+
+# a value far below a double's range, and one that would need more than 4096 bits
+t = E.lseries()(1/2^1100)
+u = E.lseries().dokchitser(prec=64)(1/2^1100)
+assert t != 0 and abs(RealField(64)(t) / u - 1) < 2^-50, (t, u)
+# (L(E, 1) = 0 for root number -1, exactly; and at 1 the ball route)
+assert EllipticCurve([0, 0, 1, -1, 0]).lseries()(1) == 0
+assert abs(E.lseries()(1) - 0.253841860855910684) < 1e-15
+
 # s rounded, beyond the precision
 near(L(1/3), "0.065492793371915073324443110218497626318466539856874")
 near(L(-1 + 1/(3*2^70)), "-3.2999716798766902785253969857720828004286403519447e-23")
@@ -63,7 +78,9 @@ with mpmath.workprec(200):
 
 # refused, not rounded off
 for f, e in ((lambda: E.lseries().dokchitser(prec=5000), NotImplementedError), (lambda: E.lseries().dokchitser(prec=0), ValueError),
-             (lambda: L(RR("nan")), ValueError), (lambda: ap.lfun(E._ldata().an, 11, Fraction(1, 3)), ValueError)):
+             (lambda: L(RR("nan")), ValueError), (lambda: ap.lfun(E._ldata().an, 11, Fraction(1, 3)), ValueError),
+             (lambda: L(float("inf")), ValueError), (lambda: L(RR("inf")), ValueError),
+             (lambda: ap.lfun(E._ldata().an, 11, RealField(100)(2)), TypeError)):
     try:
         f()
     except e:
@@ -109,4 +126,35 @@ class Wrong:
 F.minimal_model = lambda: Wrong()
 refused(lambda: F.lseries().dokchitser(prec=256)(2))
 assert len(F._ldata().an) > n0
+
+# at s = 1 too: a small change in one a_n, and a wrong conductor
+F = EllipticCurve(A)
+F.lseries()(1)
+F._ldata().an[10] += 1
+refused(lambda: F.lseries()(1))
+F = EllipticCurve(A)
+F.lseries()(1)
+F._ldata().N = 12
+refused(lambda: F.lseries()(1))
+
+# more than 4096 bits needed: refused (a stand-in evaluator with the value 2^-200)
+real, calls = _ec.lseries_values, []
+
+
+def stand_in(E, s, k=0, prec=53, check=True):
+    calls.append(prec)
+    x, r = Fraction(1, 2^200), Fraction(1, 2^(prec + 2))
+    return {"eps": 1, "derivs": [(x - r, x + r, 0, 0, 0j)], "check": None}
+
+
+_ec.lseries_values = stand_in
+try:
+    assert abs(_ec.lseries_number(E, 2, 0, 3000) * 2^200 - 1) < 2^-2999 and calls == [3000, 3201], calls
+    try:
+        _ec.lseries_number(E, 2, 0, 4000)
+        raise AssertionError("4000 bits of 2^-200 were not refused")
+    except NotImplementedError:
+        pass
+finally:
+    _ec.lseries_values = real
 print("ok")
