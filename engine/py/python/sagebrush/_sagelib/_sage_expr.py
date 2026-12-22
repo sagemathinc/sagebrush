@@ -4463,9 +4463,15 @@ class assuming:
         if self._replace:
             del _ASSUMPTIONS[:]
         assume(*self._args)
+        self._added = [a for a in _ASSUMPTIONS if not any(a is b for b in self._saved)]
 
     def __exit__(self, *exc):
-        _ASSUMPTIONS[:] = self._saved
+        if self._replace:
+            _ASSUMPTIONS[:] = self._saved
+        else:
+            # Only this block's own assumptions end with it: one made
+            # inside stays, and one forgotten inside stays forgotten.
+            _ASSUMPTIONS[:] = [a for a in _ASSUMPTIONS if not any(a is b for b in self._added)]
         return False
 
 
