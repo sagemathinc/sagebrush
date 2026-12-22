@@ -1312,4 +1312,47 @@ mod tests {
         // unchecked, a wrong root number is not noticed (the caller's promise)
         assert!(l_values_checked(&c389, 389, Some(-1), &s, 0, 53, Check::Skip).is_ok());
     }
+
+    #[test]
+    fn the_tail_bound_covers_the_actual_tail() {
+        // part_sum to M1 and to M2 >> M1 differ by the terms M1 < n <= M2:
+        // tail_bound(M1) must be at least that (a bound returning about 0
+        // fails here, while every overlap test would still pass)
+        let wp = 128;
+        let c389 = anlist([0, 1, 1, -2, 0], 3000, &[(389, 1)]);
+        let a_ = Ball::from_i64(389).sqrt(wp).unwrap().div(&pi(wp).mul_2exp(1), wp).unwrap();
+        let la = a_.log(wp).unwrap();
+        for s in [cb(1.0, 0.0), cb(0.5, 3.0), cb(2.0, 0.0)] {
+            for t in [Ball::one(), Ball::exact(BigInt::from(9), -3)] {
+                let b = t.div(&a_, wp).unwrap();
+                let (m1, m2) = (20usize, 1500usize);
+                let short = part_sum(&c389, m1, &s, &la, &b, 1, wp).unwrap();
+                let long = part_sum(&c389, m2, &s, &la, &b, 1, wp).unwrap();
+                let diff = long[0].sub(&short[0], wp);
+                let tail = tail_bound(&s.re, &t, &a_, m1 as u64, 64).expect("the bound's conditions hold at M1");
+                let d = diff.upper_abs();
+                assert!(d > Mag::pow2(-60), "the test needs a visible tail: {}", diff);
+                assert!(tail >= d, "s {} t {}: tail bound {:?} below the actual tail {}", s, t, tail, diff);
+            }
+        }
+    }
+
+    #[test]
+    fn a_check_is_not_reused_at_a_higher_precision_with_the_same_m() {
+        // two adjacent precisions whose evaluations use the same a_n: the
+        // check at the lower one does not cover the higher one
+        let c11 = anlist([0, -1, 1, -10, -20], 3000, &[(11, 1)]);
+        let s = cb(0.5, 2.0);
+        let m_at = |prec: u64| {
+            let wp = prec + 16;
+            terms_needed(11, 0.5, 1.0, wp).max(terms_needed(11, 0.5, 1.125, wp))
+        };
+        let p = (40..200).find(|&p| m_at(p) == m_at(p + 1)).expect("two precisions with the same M");
+        let first = l_values_checked(&c11, 11, None, &s, 0, p, Check::Once).unwrap();
+        assert!(!first.check.is_zero());
+        let same = l_values_checked(&c11, 11, None, &s, 0, p, Check::Once).unwrap();
+        assert!(same.check.is_zero(), "reused at the same precision");
+        let higher = l_values_checked(&c11, 11, None, &s, 0, p + 1, Check::Once).unwrap();
+        assert!(!higher.check.is_zero(), "the check ran at {} bits and must not cover {}", p, p + 1);
+    }
 }

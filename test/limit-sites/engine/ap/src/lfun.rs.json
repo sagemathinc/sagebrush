@@ -1,0 +1,72 @@
+{
+ "engine/ap/src/lfun.rs :: l_jet :: Unsupported, #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: Some(_) => return Err(LfunError::Unsupported), #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?; #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let (p2, q2) = lambda_parts(an, n, s0, 0, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?; #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?; #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp).ok_or(LfunError::Unsupported)?, wp); #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let g = gamma_jet(s0, len, wp).ok_or(LfunError::Unsupported)?; #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: l_values_checked :: let la = a_.log(wp).ok_or(LfunError::Unsupported)?; #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: lambda_parts :: let width = if arith <= FBall::MAX_WP { 0 } else if arith <= FBall3::MAX_WP { 1 } else { 2 }; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: lambda_parts_direct :: let wp = wp + (xmax * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64 + 32; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: lambda_parts_direct :: let xmax = m as f64 * tf.max(1.0 / tf) / af; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: stirling_jet :: if k > kmax { #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
+ },
+ "engine/ap/src/lfun.rs :: stirling_jet :: let bern = bernoulli(2 * kmax); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: stirling_jet :: let kmax = wp as usize / 2 + 64; #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ }
+}
