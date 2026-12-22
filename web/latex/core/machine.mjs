@@ -989,6 +989,8 @@ export class Machine {
     for (const c of ["secnumdepth", "tocdepth"]) this.regSet(this.counterReg(c), 3, true);
     { const k = "cl:section"; this.setS(k, meaning("data", { data: ["subsection"] }), true); this.setS("cl:subsection", meaning("data", { data: ["subsubsection"] }), true); }
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
+    // (the kernel's names for { and }, \let to them)
+    this.setS("m:bgroup", meaning("char", { tok: mkChar(CAT.BGROUP, 123) }), true); this.setS("m:egroup", meaning("char", { tok: mkChar(CAT.EGROUP, 125) }), true);
     this.setS("cat:64", CAT.OTHER, true);
     this.A = this.A; // primitives installed
   }
@@ -1003,7 +1005,9 @@ export class Machine {
     if (star) ch = mkChar(CAT.OTHER, 42); else ch = this.nextRaw();
     const a = this.readArgRaw(); const b = this.readArgRaw();
     const t = this.skipSpacesRaw();
-    if (t !== null && t === ch) { if (!star) this.back(t); this.pushList(a); }
+    // (\ifx's test: \bgroup is the { that follows)
+    const ch1 = (x) => { const m = x !== null && isCs(x) ? this.mean(x) : null; return m?.type === "char" ? m.tok : x; };
+    if (t !== null && ch1(t) === ch1(ch)) { if (!star) this.back(t); this.pushList(a); }
     else { if (t !== null) this.back(t); this.pushList(b); }
   }
   letTo(cs, t, global) {

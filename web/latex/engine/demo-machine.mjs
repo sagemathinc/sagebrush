@@ -157,7 +157,22 @@ export class Machine extends CoreMachine {
     if (this.groups[this.groups.length - 1]?.kind !== "cell") return false;
     return isCs(t) ? CELL_ENDS.has(this.intern.name(t)) : catOf(t) === CAT.ALIGN;
   }
-  emit(t) { if (this.cellTok(t)) { this.endGroup("cell"); this.beginGroup("cell"); } this.emitTok(t); }
+  emit(t) {
+    if (this.cellTok(t)) { this.endGroup("cell"); this.beginGroup("cell"); }
+    const math = isCs(t) ? (this.mathToks ??= ["(", "[", ")", "]", "par"].map((n) => this.csTok(n))).indexOf(t) : catOf(t) === CAT.MATH ? 5 : -1;
+    if (math >= 0) this.mathTok(math);
+    this.emitTok(t);
+    if (math === 5) this.mathPos = this.ev.length;
+  }
+  // (a formula is a group: from $, $$, \( or \[ to its end. A second $ right after the first makes it a display, right after
+  //  a display's end it is that end's; a paragraph's end ends an unclosed one)
+  mathTok(k) {
+    const top = this.groups[this.groups.length - 1], open = top?.kind === "math", next = k === 5 && this.mathPos === this.ev.length ? this.mathDbl : null;
+    this.mathDbl = null;
+    if (open && next === "open") top.display = true;
+    else if (open && k > 1) { if (k === 5 && top.display) this.mathDbl = "close"; this.endGroup("math"); }
+    else if (!open && k !== 2 && k !== 3 && k !== 4 && next !== "close") { this.beginGroup("math"); if (k === 5) this.mathDbl = "open"; }
+  }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
@@ -266,7 +281,8 @@ export class Machine extends CoreMachine {
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
-  endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  // (one not closed ends with the group around it)
+  endGroup(kind) { if (kind !== "math") while (this.groups[this.groups.length - 1]?.kind === "math") super.endGroup("math"); if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
@@ -561,6 +577,7 @@ export class Machine extends CoreMachine {
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
       //  environment, whose end code closes the table itself)
+      if (env !== "document" && this.getS("m:end" + env) === undefined) while (this.groups[this.groups.length - 1]?.kind === "math") this.endGroup("math");
       { const gs = this.groups, n = gs.length; if (gs[n - 1]?.kind === "cell" && env !== "document" && (gs[n - 2]?.env === env || this.getS("m:end" + env) === undefined)) this.endGroup("cell"); }
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
