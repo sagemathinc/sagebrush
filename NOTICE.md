@@ -272,7 +272,9 @@ NumPy's code so that their output and random streams match NumPy's
 exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
-Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0). The Philox generator is Copyright 2010-2012,
+D. E. Shaw Research, all rights reserved, under the three conditions and the disclaimer below, with D. E. Shaw
+Research in place of the NumPy Developers.
 
 `src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
 float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational

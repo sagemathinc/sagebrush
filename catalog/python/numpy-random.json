@@ -324,5 +324,23 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.Philox",
+    "kind": "class",
+    "signature": "(seed=None, counter=None, key=None)",
+    "summary": "The counter-based bit generator Philox 4x64, of 10 rounds.",
+    "examples": [
+      {
+        "code": "np.random.Philox(0).random_raw()",
+        "expected": "259491006799949737\n"
+      }
+    ],
+    "differs": [
+      "state, jumped and advance are refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]

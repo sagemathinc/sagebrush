@@ -1,9 +1,9 @@
 // The bit generators and distributions behind numpy.random, reproducing
-// NumPy's streams: MT19937 and PCG64, seeded through NumPy's
+// NumPy's streams: MT19937, PCG64 and Philox, seeded through NumPy's
 // SeedSequence (MT19937 also by RandomState's legacy seeding), the
 // distributions of Generator, and the legacy algorithms of RandomState
 // (np.random.seed / rand / randn / randint ...).
-// Algorithms follow numpy/random/src (mt19937, pcg64, distributions,
+// Algorithms follow numpy/random/src (mt19937, pcg64, philox, distributions,
 // legacy-distributions) and numpy/random/bit_generator.pyx.
 
 import * as Obj from "./object";
@@ -148,6 +148,38 @@ class PCG64 {
   }
 }
 
+// Philox 4x64, 10 rounds (Salmon, Moraes, Dror and Shaw, "Parallel random numbers: as easy as 1, 2, 3", 2011), with
+// NumPy's buffer of four outputs: the 256-bit counter is stepped before each block
+class Philox {
+  buffer: bigint[] = [0n, 0n, 0n, 0n];
+  pos = 4;
+  hasU32 = 0;
+  u32 = 0;
+  constructor(readonly key: readonly bigint[], public counter: bigint) {}
+  save(): () => void {
+    const { buffer, pos, hasU32, u32, counter } = this;
+    return () => void Object.assign(this, { buffer, pos, hasU32, u32, counter });
+  }
+  next64(): bigint {
+    if (this.pos === 4) {
+      this.counter = BigInt.asUintN(256, this.counter + 1n);
+      let [a, b, c, d] = [0n, 64n, 128n, 192n].map((i) => (this.counter >> i) & M64);
+      let [k0, k1] = this.key;
+      for (let r = 0; r < 10; r++) {
+        const p = a * 0xd2e7470ee14c6c93n, q = c * 0xca5a826395121157n;
+        [a, b, c, d] = [(q >> 64n) ^ b ^ k0, q & M64, (p >> 64n) ^ d ^ k1, p & M64];
+        k0 = (k0 + 0x9e3779b97f4a7c15n) & M64;
+        k1 = (k1 + 0xbb67ae8584caa73bn) & M64;
+      }
+      this.buffer = [a, b, c, d];
+      this.pos = 0;
+    }
+    return this.buffer[this.pos++];
+  }
+  next32 = PCG64.prototype.next32;
+  nextDouble = PCG64.prototype.nextDouble;
+}
+
 // numpy.random.SeedSequence's pool, mixed from its entropy words
 function seedPool(entropy: number[], poolSize: number): number[] {
   const INIT_A = 0x43b0d7e5, MULT_A = 0x931e8875;
@@ -187,7 +219,7 @@ function seedState(pool: number[], nWords: number): number[] {
   return out;
 }
 
-type Gen = MT19937 | PCG64;
+type Gen = MT19937 | PCG64 | Philox;
 
 /** A RandomState's view of its bit generator: the spare Gaussian is the RandomState's own, as in NumPy's aug_bitgen_t. */
 class Legacy {
@@ -753,6 +785,7 @@ newBuiltinModule("_nprandom", (m) => {
     g.setSeed((pair(w, 0) << 64n) | pair(w, 2), (pair(w, 4) << 64n) | pair(w, 6));
     return g;
   });
+  fn("philox", (key: any, counter: any) => new Philox([BigInt(key) & M64, BigInt(key) >> 64n], BigInt(counter)));
   fn("legacy", (g: Gen) => new Legacy(g));
   fn("gauss_state", (a: Legacy) => [a.hasGauss ? 1 : 0, O.mkfloat(a.gauss)]);
   fn("set_gauss", (a: Legacy, hasGauss: any, gauss: any) => {
@@ -776,6 +809,11 @@ newBuiltinModule("_nprandom", (m) => {
   fn("pcg_state", (g: PCG64) => [O.normBig(g.state), O.normBig(g.inc), g.hasU32, g.u32]);
   fn("pcg_set_state", (g: PCG64, state: any, inc: any, hasU32: number, u32: number) => {
     [g.state, g.inc, g.hasU32, g.u32] = [BigInt(state), BigInt(inc), hasU32, u32];
+    return null;
+  });
+  fn("philox_state", (g: Philox) => [O.normBig(g.counter), g.buffer.map((b) => O.normBig(b)), g.pos, g.hasU32, g.u32]);
+  fn("philox_set_state", (g: Philox, counter: any, buffer: any[], pos: any, hasU32: any, u32: any) => {
+    [g.counter, g.buffer, g.pos, g.hasU32, g.u32] = [BigInt(counter), buffer.map(BigInt), Number(pos), Number(hasU32), Number(u32)];
     return null;
   });
   // z's elements replaced by loc + scale * z, or by scale * z where loc is null (loc and scale numbers or arrays

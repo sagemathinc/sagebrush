@@ -21,7 +21,7 @@ __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample",
            "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
            "gamma", "standard_gamma",
            "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state",
-           "bytes", "BitGenerator", "SeedSequence", "PCG64", "MT19937", "get_bit_generator",
+           "bytes", "BitGenerator", "SeedSequence", "PCG64", "MT19937", "Philox", "get_bit_generator",
            "set_bit_generator"]
 
 
@@ -1061,6 +1061,61 @@ def _size_dims(size):
 def _safe_cast(dt, to):
     # (no string or bytes dtype casts safely to a number)
     return dt.kind not in "SU" and _np.can_cast(dt, to)
+
+
+def _wide_words(x, name, n):
+    # (a key or counter of Philox: an integer below 2**(64 n), or n words)
+    if _np.shape(x) == ():
+        x = int(x)
+        if x < 0 or x >= 2**(64 * n):
+            raise ValueError(f"{name} must be positive and less than 2**{64 * n}.")
+        return x
+    if len(x) != n:
+        raise ValueError(f"{name} must have {n} elements when using array form")
+    return sum(_operator.index(w) % 2**64 << 64 * i for i, w in enumerate(x))
+
+
+class Philox(BitGenerator):
+    """The counter-based generator Philox 4x64 of 10 rounds."""
+
+    def __init__(self, seed=None, counter=None, key=None):
+        if seed is not None and key is not None:
+            raise ValueError("seed and key cannot be both used")
+        self._start = (0 if counter is None else counter, key)
+        BitGenerator.__init__(self, seed)
+        del self._start
+
+    @staticmethod
+    def _blank():
+        return _r.philox(0, 0)
+
+    def _seeded(self):
+        counter, key = self._start
+        if key is None:
+            words = _r.seed_state(self._seed_seq._pool, 4)
+            key = sum(w << 32 * i for i, w in enumerate(words))
+        else:
+            key = _wide_words(key, "key", 2)
+            self._seed_seq = None
+        self._key = key
+        return _r.philox(key, _wide_words(counter, "counter", 4))
+
+    def _raw_state(self):
+        return [self._key] + _r.philox_state(self._g)
+
+    def _set_raw_state(self, state):
+        self._key = state[0]
+        self._g = _r.philox(state[0], 0)
+        _r.philox_set_state(self._g, *state[1:])
+
+    @property
+    def state(self):
+        raise NotImplementedError("Philox.state: its uint64 arrays hold values past 2**53, which are not supported yet")
+
+    @state.setter
+    def state(self, value):
+        self._state_dict(value)
+        raise NotImplementedError("Philox.state: its uint64 arrays hold values past 2**53, which are not supported yet")
 
 
 def _shuffle_axis(axis, ndim):

@@ -204,3 +204,11 @@ for seed in range(4):
     print(g.standard_exponential(3, method="inv").tolist(), g.standard_exponential(3, np.float32, method="inv").tolist())
     words = np.random.default_rng(seed).bytes(12)
     print(np.random.default_rng(seed).random(3, np.float32).tolist() == [(int.from_bytes(words[i:i + 4], "little") >> 8) / 2**24 for i in (0, 4, 8)])
+
+# Philox: its words, the known answer of Random123's philox4x64_10 test vectors (key and counter all ones, then the
+# digits of pi), and a stream across blocks
+print(np.random.Philox(0).random_raw(), [np.random.Philox(key=2**128 - 1, counter=2**256 - 2).random_raw()])
+p = np.random.Philox(key=0x452821e638d01377 | 0xbe5466cf34e90c6c << 64, counter=(0x243f6a8885a308d3 | 0x13198a2e03707344 << 64 | 0xa4093822299f31d0 << 128 | 0x082efa98ec4e6c89 << 192) - 1)
+print([hex(p.random_raw()) for _ in range(6)])
+g = np.random.Generator(np.random.Philox(3))
+print(g.random(5).tolist(), g.standard_normal(300)[-3:].tolist(), g.integers(9, size=7).tolist(), g.random())
