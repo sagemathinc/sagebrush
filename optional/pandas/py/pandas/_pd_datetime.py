@@ -464,7 +464,11 @@ _FMT = {"%Y": r"(?P<Y>\d\d\d\d)", "%m": r"(?P<m>1[0-2]|0[1-9]|[1-9])", "%d": r"(
         "%f": r"(?P<f>[0-9]{1,9})", "%j": r"(?P<j>36[0-6]|3[0-5]\d|[1-2]\d\d|0[1-9]\d|00[1-9]|[1-9]\d|0[1-9]|[1-9])", "%%": "%"}
 
 
-def _parse_format(s, fmt):
+# (the pattern of the last format used, by the format)
+_COMPILED = {}
+
+
+def _format_pattern(fmt):
     # (a format of %Y %m %d %H %M %S %y %f and literal text: the directives the corpus uses)
     pat = []
     i = 0
@@ -483,11 +487,17 @@ def _parse_format(s, fmt):
         else:
             pat.append(re.escape(fmt[i]))
             i += 1
+    _COMPILED.clear()
+    rx = _COMPILED[fmt] = re.compile("".join(pat), re.IGNORECASE)
+    return rx
+
+
+def _parse_format(s, fmt):
+    rx = _COMPILED.get(fmt) or _format_pattern(fmt)
     # (the string as it is, not stripped, letters in either case, as strptime matches)
     t = s
     if t in _NAT_TEXT:
         return NaT
-    rx = re.compile("".join(pat), re.IGNORECASE)
     m = rx.fullmatch(t)
     if not m:
         pm = rx.match(t)
@@ -514,10 +524,13 @@ def _checked_fmt(t, y, mo, d, h, mi, sec, us):
     # seconds 60 and 61 run on into the next minute)
     if not 1685 <= y <= 2255:
         raise _subset("a time outside the years 1685 to 2255")
-    last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
-    if d > last:
-        raise ValueError("day %d must be in range 1..%d for month %d in year %d" % (d, last, mo, y))
-    return datetime(y, mo, d, h, mi, min(sec, 59), us) + timedelta(seconds=max(0, sec - 59))
+    if d > 28:
+        last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
+        if d > last:
+            raise ValueError("day %d must be in range 1..%d for month %d in year %d" % (d, last, mo, y))
+    if sec < 60:
+        return datetime(y, mo, d, h, mi, sec, us)
+    return datetime(y, mo, d, h, mi, 59, us) + timedelta(seconds=sec - 59)
 
 
 _UNITS = {"D": 86400 * 10 ** 6, "s": 10 ** 6, "ms": 10 ** 3, "us": 1}
