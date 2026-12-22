@@ -29,6 +29,11 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
+ "lib/_sage_ff.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
   "owner": "finite fields + configuration",
@@ -184,5 +189,15 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _sqrt_mod_all :: if count > _SQRT_ALL_MAX: #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff.py :: _sqrt_mod_all :: raise NotImplementedError(\"listing the %d square roots of %s modulo %d is not supported yet (at most %d)\" % (count, a, n, _SQRT_ALL_MAX)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True) lists every square root; a list of more than 2^22 roots (a modulus with a large square factor) is refused as unsupported; is_square() and sqrt() never list roots"
  }
 }
