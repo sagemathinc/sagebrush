@@ -325,7 +325,7 @@ def lseries_values(E, s, k=0, prec=53, check=False):
     eps = getattr(ld, "lfun_eps", None)
     for _ in range(4):
         try:
-            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=eps is None or check)
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
         except ArithmeticError as e:
             if eps is None and "RootNumberUndecided" in str(e):
                 eps = root_number(ld)

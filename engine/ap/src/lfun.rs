@@ -931,14 +931,27 @@ fn fingerprint(an: &[i64], n: u64, m: usize) -> u64 {
 /// (RootNumberUndecided if both keep passing).  The working precision
 /// rises until the target is met (three rungs).
 ///
-/// check false (with eps given): only t = 1 is evaluated, for a curve whose
-/// conductor, coefficients and root number an earlier call has checked.
+/// l_values_checked's Check::Skip (with eps given): only t = 1 is
+/// evaluated, the caller vouching for the data; Check::Always repeats the
+/// check even for data that passed it.
 pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64) -> Result<LValues, LfunError> {
-    l_values_checked(an, n, eps, s0, k, prec, true)
+    l_values_checked(an, n, eps, s0, k, prec, Check::Once)
 }
 
-pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64, check: bool) -> Result<LValues, LfunError> {
-    let check = check || eps.is_none();
+/// When Dokchitser's check runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Check {
+    /// Not at all (with the root number given): the caller vouches for the data.
+    Skip,
+    /// Once per data in this thread (the default).
+    Once,
+    /// On every evaluation.
+    Always,
+}
+
+pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64, check: Check) -> Result<LValues, LfunError> {
+    let always = check == Check::Always;
+    let check = check != Check::Skip || eps.is_none();
     let prec = prec.clamp(16, 4096);
     let t1 = Ball::one();
     let t2 = Ball::exact(BigInt::from(9), -3);
@@ -956,7 +969,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         let m1 = terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize;
         let fp = fingerprint(an, n, m1.min(an.len() - 1));
         let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == fp).and_then(|x| x.1));
-        let check = check && !(known.is_some() && (eps.is_none() || eps == known));
+        let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
         let (p2, q2, full) = if check {
             let (p2, q2) = lambda_parts(an, n, s0, 0, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
@@ -1247,18 +1260,21 @@ mod tests {
         let s = cb(0.75, 3.0);
         // right data passes, at 53 and at 128 bits; the second evaluation at
         // the same precision reuses the check (its gap is reported as 0)
-        let first = l_values_checked(&c389, 389, Some(1), &s, 1, 53, true).unwrap();
+        let first = l_values_checked(&c389, 389, Some(1), &s, 1, 53, Check::Once).unwrap();
         assert!(!first.check.is_zero());
-        let again = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, true).unwrap();
+        let again = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Once).unwrap();
         assert_eq!(again.eps, 1);
-        assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 128, true).is_ok());
+        assert!(again.check.is_zero());
+        let forced = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Always).unwrap();
+        assert!(!forced.check.is_zero());
+        assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 128, Check::Once).is_ok());
         // a wrong root number, a wrong conductor, and a wrong coefficient fail it
-        assert_eq!(l_values_checked(&c389, 389, Some(-1), &s, 1, 128, true).err(), Some(LfunError::CheckFailed));
-        assert_eq!(l_values_checked(&c389, 391, Some(1), &s, 0, 128, true).err(), Some(LfunError::CheckFailed));
+        assert_eq!(l_values_checked(&c389, 389, Some(-1), &s, 1, 128, Check::Once).err(), Some(LfunError::CheckFailed));
+        assert_eq!(l_values_checked(&c389, 391, Some(1), &s, 0, 128, Check::Once).err(), Some(LfunError::CheckFailed));
         let mut bad = c389.clone();
         bad[2] += 1;
-        assert!(matches!(l_values_checked(&bad, 389, None, &s, 0, 128, true), Err(LfunError::CheckFailed)));
+        assert!(matches!(l_values_checked(&bad, 389, None, &s, 0, 128, Check::Once), Err(LfunError::CheckFailed)));
         // unchecked, a wrong root number is not noticed (the caller's promise)
-        assert!(l_values_checked(&c389, 389, Some(-1), &s, 0, 53, false).is_ok());
+        assert!(l_values_checked(&c389, 389, Some(-1), &s, 0, 53, Check::Skip).is_ok());
     }
 }

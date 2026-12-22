@@ -2526,9 +2526,14 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 let (um, ue) = b.upper();
                 json!({ "lo": [lm.to_string(), le], "hi": [um.to_string(), ue], "mid": b.to_f64_approx() })
             };
-            // check false (with eps): skip the second splitting point, for a
-            // curve an earlier call checked
-            let check = v.get("check").and_then(Value::as_bool).unwrap_or(true);
+            // check: true (once per data, the default), false (with eps: the
+            // caller vouches for the data) or "always"
+            let check = match v.get("check") {
+                None | Some(Value::Null) | Some(Value::Bool(true)) => sagebrush_ap::lfun::Check::Once,
+                Some(Value::Bool(false)) => sagebrush_ap::lfun::Check::Skip,
+                Some(Value::String(x)) if x == "always" => sagebrush_ap::lfun::Check::Always,
+                _ => return Err("check: true, false or \"always\"".into()),
+            };
             Ok(match sagebrush_ap::lfun::l_values_checked(&an, n, eps, &s, k, prec, check) {
                 Ok(r) => json!({
                     "eps": r.eps,

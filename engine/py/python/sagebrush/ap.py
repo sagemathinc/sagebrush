@@ -51,14 +51,15 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     check} with exact Fraction endpoints, value a complex double near the
     enclosure (for display), and check an upper bound for Dokchitser's
     two-point difference; {"need": M} if more a_n are needed.  eps is the
-    root number: given, or decided by the check.  check=False (with eps)
-    skips the second splitting point, for a curve an earlier call checked.  Raises ArithmeticError
+    root number: given, or decided by the check.  The check runs once per
+    data in the engine (check=True); check=False (with eps) skips it, the
+    caller vouching for the data; check="always" repeats it.  Raises ArithmeticError
     when the check fails (wrong conductor or coefficients)."""
     from ._engine import call
     from fractions import Fraction
     s = complex(s)
     r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=s.real, im=s.imag, k=int(k),
-             prec=int(prec), eps=None if eps is None else int(eps), check=bool(check))
+             prec=int(prec), eps=None if eps is None else int(eps), check=check if check == "always" else bool(check))
     if "need" in r:
         return r
     if "error" in r:
