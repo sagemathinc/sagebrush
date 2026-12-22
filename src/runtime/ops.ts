@@ -200,6 +200,19 @@ function npIntCompare(a: any, b: any, ta: any, tb: any, op: string): any {
   }
   return r ? f64True : f64False;
 }
+// Whether two dict keys (or set elements) in one hash slot are the same key. The slot's hash is a rounded number, and
+// NumPy compares a large integer with a float as doubles: the two may compare equal while their full hashes differ,
+// which CPython compares first. Those of an integer and a float (or a complex) are the same only for equal values.
+function keyEq(a: any, b: any): boolean {
+  if (!eqBool(a, b)) return false;
+  if (Array.isArray(a) || npInts.size === 0) return true;
+  const an = a !== null && typeof a === "object" && npInts.has(typeOf(a)), bn = b !== null && typeof b === "object" && npInts.has(typeOf(b));
+  if (an === bn) return true;
+  const n = unbox(an ? a : b);
+  if (typeof n !== "bigint" && !(typeof n === "number" && !Number.isSafeInteger(n))) return true;
+  const f = unbox(an ? b : a), x = f instanceof FloatBox ? f.v : typeof f === "number" ? f : typeOf(f) === T.complex ? f.re : undefined;
+  return x === undefined || BigInt(n) === BigInt(x);
+}
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
   return [fv(a), fv(b)];
@@ -1431,7 +1444,8 @@ export function richCompare(a: any, b: any, op: string): any {
   const ta = typeOf(a), tb = typeOf(b);
   const ni = npIntCompare(a, b, ta, tb, op);
   if (ni !== undefined) return ni;
-  if (ta === T.bytearray && (op === "__eq__" || op === "__ne__")) {
+  // (a bytearray, or a subclass's instance that keeps its comparison)
+  if ((op === "__eq__" || op === "__ne__") && a instanceof PyBytes && (ta === T.bytearray || (ta.$mro.includes(T.bytearray) && lookupType(ta, op) === lookupType(T.bytearray, op)))) {
     const m = arrayBytes(b);
     if (m !== undefined && m !== null) {
       let same = m.length === a.n;
@@ -2005,7 +2019,7 @@ export const objectNe = markPy(function __ne__(self: any, other: any) {
 
 hooks.hash = hashAny;
 hooks.special = special;
-hooks.eq = eqBool;
+hooks.eq = keyEq;
 
 // ------------------------------------------------------------------ iteration
 //

@@ -440,8 +440,10 @@ class float64(float, floating):
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             # (as NumPy: a sequence gives an array, a 0-d array a scalar, of the subclass asked for)
-            r = asarray(v, float64)[()]
-            return r if cls is float64 or isinstance(r, ndarray) else float.__new__(cls, r)
+            r = asarray(v, float64)
+            if r.ndim:
+                return r
+            return r[()] if cls is float64 else float.__new__(cls, r[()])
         return float.__new__(cls, v)
 
     def __repr__(self):
@@ -570,8 +572,10 @@ class float32(float, floating):
 
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
-            r = asarray(v, float32)[()]
-            return r if cls is float32 or isinstance(r, ndarray) else float.__new__(cls, r)
+            r = asarray(v, float32)
+            if r.ndim:
+                return r
+            return r[()] if cls is float32 else float.__new__(cls, r[()])
         if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
             # (a NaN keeps its bits, as NumPy's: through an array, which holds them; float's own comparison, not one
             # a subclass defines, and a subclass of float32 made as before)
@@ -10523,6 +10527,12 @@ def _scalar_via_0d(name, npos, kws):
         if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
             raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
                 type(self).__name__, name, "these arguments" if len(args) > npos else ", ".join(k + "=" for k in kwargs if k not in kws)))
+        # (a 0-d integer array as the axis is its integer, as NumPy's __index__ reads it)
+        if name != "round":
+            if args and type(args[0]) is ndarray and args[0].ndim == 0 and args[0].dtype.kind in "iu":
+                args = (args[0].item(),) + args[1:]
+            if type(kwargs.get("axis")) is ndarray and kwargs["axis"].ndim == 0 and kwargs["axis"].dtype.kind in "iu":
+                kwargs["axis"] = kwargs["axis"].item()
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         # (the messages name no argument's type: its __name__ could run user code)
         for i, v in enumerate(args):
