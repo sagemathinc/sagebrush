@@ -1,4 +1,19 @@
 {
+ "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Characteristic polynomials over a relative field must split over its base for this factorization method."
+ },
+ "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #1": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Characteristic polynomials over a relative field must split over its base for this factorization method."
+ },
+ "lib/_sage_nf_relative.py :: NumberField_relative.degree :: raise NotImplementedError(\"For a relative number field you must use relative_degree or absolute_degree as appropriate\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A relative field has two degrees. Sage requires choosing relative_degree or absolute_degree."
+ },
  "lib/_sage_nf_relative.py :: _FieldMap.is_surjective :: raise NotImplementedError(\"surjectivity queries for relative maps\") #0": {
   "class": "coverage",
   "owner": "number fields",

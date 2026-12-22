@@ -6291,6 +6291,21 @@ def _gen_word(R, word, pos=None):
     raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
 
 
+def _gen_sequence(R, name, pos):
+    """R<[t]> binds t to the generators in index order, named t[1], t[2], ..."""
+    if isinstance(R, (_MVectorSpace, _MFFVecSpace, _MSubspace)):
+        return Basis(R)  # includes admission of all the entries of a full basis
+    if _is_perm_group(R):
+        n = _ngens(R)
+        if n > _COLLECT_MAX:
+            raise _collect_refusal()
+        return MSeq([_gen(R, i, pos) for i in range(1, n + 1)], R)
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _sp.PolynomialRing_, _MPolyVariable, _MFunRat)):
+        _assign_gen_names(R, [name + "[1]"], pos)
+        return MSeq([_gen(R, 1, pos)], R)
+    raise MagmaError("a generator sequence for this structure is not supported yet", "'AssignNames'", True, pos)
+
+
 def _gen_name(R, k, pos):
     """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
     a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
@@ -12789,6 +12804,18 @@ def _declared(s):
     return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace))) else None
 
 
+def Explode(s):
+    """The entries of a dense sequence as separate return values."""
+    if not isinstance(s, (MSeq, MRange)):
+        raise MagmaError("Explode of this object is not supported yet", "'Explode'")
+    n = s.size() if isinstance(s, MRange) else len(s)
+    if n > _COLLECT_MAX:
+        raise _collect_refusal()
+    if not n or isinstance(s, MSeq) and any(x is _UNDEF for x in s):
+        raise MagmaError("Explode of an empty or incomplete sequence is not supported yet", "'Explode'")
+    return _multi(s)
+
+
 def Eltseq(x):
     if isinstance(x, (_sp.Polynomial, _MCoeffPoly)):
         return Coefficients(x)
@@ -15773,7 +15800,7 @@ for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Rever
 # Intrinsics that take any values, whatever they hold, and those that only
 # move a collection's elements: the guard looks at their own arguments, not
 # inside them (an Append in a loop doesn't walk the sequence each time).
-_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse".split())
+_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse Explode".split())
 
 
 # the named parameters of an intrinsic over finite fields whose call the

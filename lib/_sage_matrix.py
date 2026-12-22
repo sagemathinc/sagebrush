@@ -3110,7 +3110,7 @@ class Matrix:
                 name = "%s%d" % (var, len(out))
                 K = _sage_nf.NumberField(PolynomialRing(sa.QQ, "x")([_F(c, g[-1]) for c in g]), name)
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
-                vecs = [Vector(K([x for x in c] or [0]) for c in v) for v in kb]
+                vecs = [Vector(K(list(c) + [0] * (len(g) - 1 - len(c))) for c in v) for v in kb]
                 lam = K.gen()
                 sp = _EigenSpace(repr(K), n, vecs)
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))

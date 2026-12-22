@@ -1509,7 +1509,7 @@ export function createNotebook(root, opts = {}) {
         if (!started) begin();
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
-        input?.run(cell, failed || info?.error);
+        input?.run(cell, failed || info?.error, { mode: runMode, source: code });
         ms = Math.max(0, ms - waited);
         settle(cell);
         // The interpreter ran the submitted code even if its output is no longer eligible.
@@ -1601,7 +1601,7 @@ export function createNotebook(root, opts = {}) {
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");
-        if (ran != null) input?.run(cell, failed);
+        if (ran != null) input?.run(cell, failed, { mode: runMode, source: code });
         cell.stoppedAfter = ran;
         cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
