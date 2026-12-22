@@ -128,6 +128,48 @@ try {
     const after = await P.ev(`fd.makeDeviceKey(${JSON.stringify(F)}).then((b) => [...b])`);
     ok(after.length === 32 && JSON.stringify(after) !== JSON.stringify(before), "R-1: afterwards the install makes a new key (a new device), never the old one");
   }
+  // ---- the unfinished-fleet reset (#6804): resetUnfinished, every listed fleet's pin read in the ONE transaction that
+  // deletes them all; any past genesis or forked refuses the whole reset, nothing deleted
+  {
+    const P = await page();
+    const G = "g".repeat(25) + "a", G1 = "g".repeat(25) + "e", G2 = "g".repeat(25) + "i", G3 = "g".repeat(25) + "m";
+    const setup = async (f, seq, fork) => {
+      await P.ev(`fd.makeDeviceKey(${JSON.stringify(f)}).then(() => true)`);
+      await P.ev(`fd.advancePin(${JSON.stringify(f)}, { seq: ${seq}, hash: ${JSON.stringify(H("A"))} }).then(() => true)`);
+      if (fork) await err(P, `fd.advancePin(${JSON.stringify(f)}, { seq: ${seq}, hash: ${JSON.stringify(H("B"))} })`);
+    };
+    const state = (f) => P.ev(`Promise.all([fd.deviceKey(${JSON.stringify(f)}), fd.pin(${JSON.stringify(f)})]).then(([k, p]) => ({ key: !!k, seq: p ? p.seq : null }))`);
+    await setup(G, 0, false); await setup(G1, 1, false); await setup(G2, 0, true);
+    await P.ev(`fd.resetUnfinished([${JSON.stringify(G)}]).then(() => true)`);
+    const g = await state(G);
+    ok(!g.key && g.seq === null, "R-2/#6804: an unfinished reset of a fleet still at genesis deletes its key and pin", g);
+    const past = String(await err(P, `fd.resetUnfinished([${JSON.stringify(G1)}])`)), g1 = await state(G1);
+    ok(/moved on/.test(past) && g1.key && g1.seq === 1, "R-2/#6804: a pin past genesis refuses it: the key and pin kept", { past, g1 });
+    const forked = String(await err(P, `fd.resetUnfinished([${JSON.stringify(G2)}])`)), g2 = await state(G2);
+    ok(/moved on/.test(forked) && g2.key, "R-2/#6804: a forked pin refuses it too: nothing deleted", { forked, g2 });
+    // (all or none: two fleets, one moved on: neither is deleted, never a partial reset (the Codex review, #1))
+    await setup(G, 0, false); await setup(G3, 0, false);
+    await P.ev(`fd.advancePin(${JSON.stringify(G3)}, { seq: 1, hash: ${JSON.stringify(H("C"))} }).then(() => true)`);
+    const both = String(await err(P, `fd.resetUnfinished([${JSON.stringify(G)}, ${JSON.stringify(G3)}])`));
+    const a1 = await state(G), a3 = await state(G3);
+    ok(/moved on/.test(both) && a1.key && a1.seq === 0 && a3.key && a3.seq === 1, "R-2/#6804: two fleets, one moved on: the whole reset is refused, BOTH kept (no partial reset)", { both, a1, a3 });
+    // (a pin advance racing the reset, both queued at once; IndexedDB runs them in the order they were made, so each
+    //  order has one exact outcome (the Codex review, #2): the check and the delete in separate transactions would let
+    //  the advance run between them, and the reset-first case would then lose the new pin too)
+    const race = (first) => P.ev(`(async () => {
+      const F = ${JSON.stringify(G)};
+      await fd.resetDevice(F); await fd.makeDeviceKey(F); await fd.advancePin(F, { seq: 0, hash: ${JSON.stringify(H("A"))} });
+      const reset = () => fd.resetUnfinished([F]), move = () => fd.advancePin(F, { seq: 1, hash: ${JSON.stringify(H("D"))} });
+      const [x, y] = ${JSON.stringify(first)} === "reset" ? await Promise.allSettled([reset(), move()]).then(([r, m]) => [r, m]) : await Promise.allSettled([move(), reset()]).then(([m, r]) => [r, m]);
+      const k = await fd.deviceKey(F), p = await fd.pin(F);
+      return { reset: x.status, move: y.status, key: !!k, seq: p ? p.seq : null };
+    })()`);
+    const rf = await race("reset"), mf = await race("move");
+    ok(rf.reset === "fulfilled" && rf.move === "fulfilled" && !rf.key && rf.seq === 1, "R-2/#6804: reset queued first: it runs at genesis (key deleted), then the advance writes its pin (seq 1, kept)", rf);
+    ok(mf.move === "fulfilled" && mf.reset === "rejected" && mf.key && mf.seq === 1, "R-2/#6804: the advance queued first: the reset sees seq 1 and refuses; the key and pin kept", mf);
+    await P.ev(`Promise.all(${JSON.stringify([G, G1, G2, G3])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+
   // ---- the module's surface: storage only, nothing that signs or gives out a private key
   {
     // ---- deviceSigner: signatures by WebCrypto over the stored key, never the key; refused without a key, when forked, after a reset
@@ -526,7 +568,7 @@ try {
   {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "BIND_LIFE_MS,FLEET_ID,HOST_GRANT_LIFE_MS,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,bindBrowserKey,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,grantHostEngine,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "BIND_LIFE_MS,FLEET_ID,HOST_GRANT_LIFE_MS,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,bindBrowserKey,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,grantHostEngine,makeDeviceKey,pin,resetDevice,resetUnfinished", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

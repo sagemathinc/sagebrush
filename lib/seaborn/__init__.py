@@ -450,6 +450,12 @@ def _labels(ax, xlabel=None, ylabel=None):
 
 def _vector(data, x, name="x"):
     """The values to plot: data itself (a sequence or an array), or data's column x."""
+    a = _values(data, x)
+    return a[np.isfinite(a)]
+
+
+def _values(data, x):
+    """_vector's values before its missing ones are left out."""
     if x is None:
         v = data
     elif data is None:
@@ -460,8 +466,57 @@ def _vector(data, x, name="x"):
         v = data[x]
     else:
         v = x
-    a = np.asarray(v, dtype=float).ravel()
-    return a[np.isfinite(a)]
+    return np.asarray(v, dtype=float).ravel()
+
+
+def _weighted(data, x, weights):
+    """histplot's x values and weights, as seaborn pairs them in a frame: weights a column of data by its key or a
+    vector; two Series by their labels (a label one lacks missing), else by position, of the same length."""
+    if x is None:
+        raise ValueError("The following variable cannot be assigned with wide-form data: `weights`")
+    xo = data[x] if data is not None and (isinstance(x, str) or _is_key(data, x)) else x
+    if isinstance(weights, str) or (data is not None and _is_key(data, weights)):
+        if data is None:
+            raise ValueError("Could not interpret value `%s` for `weights`. Value is a string, but `data` was not "
+                             "passed." % weights)
+        if not _is_key(data, weights):
+            raise ValueError("Could not interpret value `%s` for `weights`. An entry with this name does not appear in "
+                             "`data`." % weights)
+        wo = data[weights]
+    else:
+        wo = weights
+    if np.ndim(wo) > 1:
+        raise ValueError("Per-column arrays must each be 1-dimensional")
+    wa = np.asarray(wo)
+    if wa.dtype.kind == "O":
+        # (a list holding None: missing, as in pandas' float column)
+        wa = np.asarray([np.nan if e is None else e for e in wa.tolist()])
+    if wa.dtype.kind in "USO":
+        raise TypeError("unsupported operand type(s) for +: 'int' and 'str'")
+    v = np.asarray(xo, dtype=float).ravel()
+    if _is_series(xo) and _is_series(wo) and list(xo.index) != list(wo.index):
+        xl, wl = list(xo.index), list(wo.index)
+        if len(_builtins.set(xl)) < len(xl) or len(_builtins.set(wl)) < len(wl):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        at = {k: i for i, k in enumerate(wl)}
+        if all(k in at for k in xl):
+            # (every label found: pandas' reindex keeps the weights' dtype, int64 exact)
+            return v, wa[np.array([at[k] for k in xl], dtype=int)]
+        wv = wa.tolist()
+        return v, np.array([float(wv[at[k]]) if k in at else np.nan for k in xl])
+    if v.size != wa.size:
+        raise ValueError("All arrays must be of the same length")
+    return v, wa
+
+
+def _is_key(data, k):
+    # (k names an entry of data: a frame's column or a dict's key)
+    if not (isinstance(data, dict) or _is_frame(data)):
+        return False
+    try:
+        return k in (data.columns if _is_frame(data) else data)
+    except TypeError:  # (an unhashable value, a vector rather than a key)
+        return False
 
 
 def _label(data, x):
@@ -520,24 +575,40 @@ def _edges(x, bins, binwidth, binrange, discrete):
     return np.asarray(bins, dtype=float)
 
 
-def _hist(x, edges, stat):
-    counts = np.histogram(x, bins=edges)[0].astype(float)
+def _hist(x, edges, stat, weights=None, cumulative=False, uniform=False, wnorm=1.0):
+    # (seaborn hands NumPy a number of bins and their range for bins given as a number or a rule, else the edges)
+    if uniform:
+        counts = np.histogram(x, bins=edges.size - 1, range=(float(edges[0]), float(edges[-1])), weights=weights)[0]
+    else:
+        counts = np.histogram(x, bins=edges, weights=weights)[0]
+    counts = counts.astype(float)
     widths = np.diff(edges)
     # (seaborn normalizes by the values the bins count: those outside a binrange or explicit bins are left out; none
-    # counted, NaN)
+    # counted, or weights cancelling, NaN or infinite as NumPy divides)
     n = counts.sum()
     if stat == "count":
         h = counts
     elif stat == "frequency":
         h = counts / widths
     elif stat in ("probability", "proportion"):
-        h = counts / n if n else np.full(counts.size, np.nan)
+        h = counts / n
     elif stat == "percent":
-        h = counts / n * 100 if n else np.full(counts.size, np.nan)
+        h = counts / n * 100
     elif stat == "density":
-        h = counts / n / widths if n else np.full(counts.size, np.nan)
+        h = counts / widths / n  # (NumPy's density=True, in its order)
     else:
         raise ValueError("stat must be one of count, frequency, probability, proportion, percent, density")
+    if cumulative:
+        # (seaborn's running total after the normalization: of the bars' areas for density and frequency; a NaN bar
+        # stays NaN and is skipped, as pandas' cumsum)
+        a = h * widths if stat in ("density", "frequency") else h
+        gap = np.isnan(a)
+        h = np.cumsum(np.where(gap, 0.0, a))
+        h[gap] = np.nan
+    if stat != "count":
+        # (common_norm: seaborn scales each group by its share of the weights, here the total over itself: NaN
+        # when the weights cancel or are infinite)
+        h = h * wnorm
     return h, widths
 
 
@@ -595,17 +666,44 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
              element="bars", fill=True, shrink=1, kde=False, kde_kws=None, line_kws=None, thresh=0, pthresh=None,
              pmax=None, cbar=False, cbar_ax=None, cbar_kws=None, palette=None, hue_order=None, hue_norm=None,
              color=None, log_scale=None, legend=True, ax=None, **kwargs):
-    for name, value in (("y", y), ("hue", hue), ("weights", weights), ("log_scale", log_scale)):
+    for name, value in (("y", y), ("hue", hue), ("log_scale", log_scale)):
         if value is not None:
             raise _unsupported("histplot(%s=...)" % name)
-    if cumulative or element != "bars" or not fill or multiple != "layer":
-        raise _unsupported("histplot's cumulative, element, fill and multiple options")
-    v = _vector(data, x)
+    if element != "bars" or not fill or multiple != "layer":
+        raise _unsupported("histplot's element, fill and multiple options")
+    if kde and (weights is not None or cumulative):
+        raise _unsupported("histplot(kde=True) with weights or cumulative")
+    wnorm = 1.0
+    if weights is None:
+        v, wv = _vector(data, x), None
+        empty = np.size(_values(data, x)) == 0
+    else:
+        v, wv = _weighted(data, x, weights)
+        empty = v.size == 0
+        # (seaborn leaves out the rows missing x or a weight)
+        keep = np.isfinite(v) & (~np.isnan(wv) if wv.dtype.kind in "fc" else True)
+        v, wv = v[keep], wv[keep]
+        if common_norm:
+            # (pandas' sum: exact for int64 weights, in the weights' own dtype for floats, float32 rounding)
+            t = float(_builtins.sum(wv.tolist()) if wv.dtype.kind in "iu" else wv.sum())
+            wnorm = 1.0 if t != 0 and _math.isfinite(t) else np.nan
     if ax is None:
         ax = plt.gca()
     color = _DEEP[0] if color is None else color
+    if empty:
+        # (no values: seaborn draws no bars)
+        _labels(ax, _label(data, x), {"count": "Count", "frequency": "Frequency", "probability": "Probability",
+                                      "proportion": "Proportion", "percent": "Percent", "density": "Density"}[stat])
+        return ax
+    if wv is not None and isinstance(bins, str) and bins == "auto" and binwidth is None and not discrete:
+        import warnings
+        warnings.warn("`bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to "
+                      "adjust.", UserWarning, stacklevel=2)
+        bins = 10
+    # (seaborn decides by bins alone: a binwidth or discrete bins with bins a rule go to NumPy as a count and range)
+    uniform = isinstance(bins, str) or np.ndim(bins) == 0
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
-    h, widths = _hist(v, edges, stat)
+    h, widths = _hist(v, edges, stat, wv, bool(cumulative), uniform, wnorm)
     left = edges[:-1] + (1 - shrink) / 2 * widths
     bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", kwargs.pop("ec", "white"))}
     lw = kwargs.pop("linewidth", kwargs.pop("lw", None))

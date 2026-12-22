@@ -2,7 +2,6 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
-import { MIRROR_COPY, present, reasonText, type InertBlock, type InertPart, type Section } from "./mirror";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
 const cls = (v: unknown, xs: readonly string[]) => (typeof v === "string" && xs.includes(v) ? v : "other");
@@ -21,13 +20,22 @@ export interface TurnHooks {
 export function steerTag(e: UserEntry): string {
   if (e.receipt === "delivered") return "Delivered to the running turn";
   if (e.receipt === "rejected") return e.receipt_reason === "busy" ? "Not delivered: the agent had too many messages waiting" : "Not delivered: the agent dropped it when the turn ended";
-  if (e.receipt === "queued") return e.receipt_reason === "codex" ? "Queued, runs next: this agent takes it after the turn" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
+  // (why the agent queued it, in words of no vendor's: "no_steer", an agent that can't take guidance mid-turn (and
+  //  "codex", what agents before it said); "not_steerable", a turn that refuses it (a review or a compaction), it runs
+  //  next; "ended", the turn ended first)
+  if (e.receipt === "queued") return e.receipt_reason === "no_steer" || e.receipt_reason === "codex" ? "Queued until this turn ends: this agent can't take guidance mid-turn" : e.receipt_reason === "not_steerable" ? "Queued until this turn ends: this turn can't take guidance" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
   if (e.settled && (!e.receipt || e.receipt === "steering")) return "Sent during the turn";
-  return "Steering: Claude reads it at its next step";
+  return "Steering: the agent reads it at its next step";
 }
 
 export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
   const div = document.createElement("div");
+  if (e.marker) {
+    div.className = "marker";
+    div.setAttribute("role", "separator");
+    div.textContent = e.text;
+    return div;
+  }
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
@@ -67,6 +75,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
             : `<div class="att-state">${a.state === "approved" ? "Allowed" : a.state === "denied" ? "Denied" : "No answer"}</div>`) +
           `</div>`,
       );
+    } else if (p.kind === "steer") {
+      // (the person's steer, where it went into the turn)
+      const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
@@ -81,15 +93,18 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome
         ? `<div class="status working"><span class="spinner"></span>Working…</div>`
         : turn.usage
-          ? `<div class="status done">${((turn.finished ?? 0) - turn.started) / 1000 > 0 ? (((turn.finished ?? 0) - turn.started) / 1000).toFixed(1) + " s · " : ""}${count(turn.usage.output_tokens) ?? 0} tokens</div>`
+          ? turnMeta(turn)
           : "";
-  const tag = turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
+  const inTab = / in browser$/.test(turn.agent ?? "");
+  const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const name = inTab ? turn.agent!.replace(/ in browser$/, "") : turn.agent ?? "Claude";
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;
   const effort = typeof turn.info?.effort === "string" && /^[a-z0-9]{1,16}$/.test(turn.info.effort) ? turn.info.effort : undefined;
   const info = [model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
-  div.innerHTML = `<div class="who"><span class="avatar">✳</span>${esc(turn.agent ?? "Claude")} ${tag}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${/^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : ""}">✳</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
       const card = b.closest<HTMLElement>("[data-attention]")!;
@@ -172,64 +187,19 @@ export function diffHtml(before: string, after: string): string {
   for (const l of a.slice(a.length - s)) rows.push(`<div class="dl"> ${esc(l)}</div>`);
   return `<div class="diff">${rows.join("")}</div>`;
 }
-
-// ---- a conversation read back from the account's mirror (M2): inert, text only
-
-const el = (tag: string, className: string, text?: string) => {
-  const e = document.createElement(tag);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
-const ARTIFACT_WORD: Record<string, string> = { markdown: "Document", code: "Code", diff: "Changes", notebook: "Notebook", board: "Board" };
-
-function inertPart(p: InertPart): HTMLElement {
-  if (p.k === "text") {
-    const d = el("div", "msg mirror-text", p.text);
-    if (p.truncated) d.append(el("div", "tag", "(cut at 256 KiB)"));
-    return d;
-  }
-  if (p.k === "tool") {
-    const meta = [p.status === "running" ? "" : p.status, count(p.duration_ms) !== undefined ? `${(count(p.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
-    return el("div", "mirror-tool", `${p.tool}${p.summary ? " " + p.summary : ""}${meta ? " · " + meta : ""}`);
-  }
-  if (p.k === "approval") return el("div", "mirror-approval", `⚠ ${p.title ?? p.kind}: ${p.state === "approved" ? "Allowed" : p.state === "denied" ? "Denied" : "No answer"}`);
-  if (p.k === "artifact") return el("div", "mirror-artifact", `${p.title ?? ARTIFACT_WORD[p.kind] ?? "Artifact"} · ${ARTIFACT_WORD[p.kind] ?? "Artifact"}`);
-  return el("div", "turn-error", errorLine(p.code, p.code));
-}
-
-function inertBlock(b: InertBlock, agent: string): HTMLElement {
-  let node: HTMLElement;
-  if (b.k === "gap") node = el("div", "mirror-gap", MIRROR_COPY.gap);
-  else if (b.k === "user") {
-    node = el("div", "user sent mirror");
-    node.append(el("div", "bubble mirror-text", b.text));
-  } else {
-    node = el("div", "turn mirror");
-    const who = el("div", "who");
-    who.append(el("span", "avatar", "✳"), document.createTextNode(agent));
-    node.append(who, ...b.parts.map(inertPart));
-    if (b.outcome === "interrupted") node.append(el("div", "status", "Interrupted"));
-    else if (b.outcome === "error") node.append(el("div", "status", "Ended with an error"));
-  }
-  if (b.unconfirmed) node.classList.add("unconfirmed");
-  return node;
-}
-
-/** One stream read back from the mirror, as its own labeled section: its blocks, its gaps, what isn't confirmed. Drawn
- *  from text only; it has no buttons, nothing to answer, open or send. */
-export function mirrorSectionNode(sec: Section, agent = "Agent"): HTMLElement {
-  const box = el("section", "mirror-section");
-  const otherRun = sec.stale_reason === "other_run" && sec.stale_from === 1;
-  box.append(el("div", "mirror-label", otherRun ? MIRROR_COPY.otherRun : MIRROR_COPY.section));
-  let said = otherRun;
-  for (const b of present(sec)) {
-    if (b.unconfirmed && !said) {
-      const why = reasonText(sec.stale_reason);
-      box.append(el("div", "mirror-unconfirmed", why ? `${MIRROR_COPY.unconfirmed}: ${why}` : MIRROR_COPY.unconfirmed));
-      said = true;
-    }
-    box.append(inertBlock(b, agent));
-  }
-  return box;
+// (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
+//  tokens by kind: new input, read from the cache, written to the cache, output)
+function turnMeta(turn: Turn): string {
+  // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
+  const raw = turn.usage!;
+  const u = { input_tokens: num(raw.input_tokens), output_tokens: num(raw.output_tokens), ...(raw.cache_read_tokens !== undefined ? { cache_read_tokens: num(raw.cache_read_tokens) } : {}), ...(raw.cache_write_tokens !== undefined ? { cache_write_tokens: num(raw.cache_write_tokens) } : {}) };
+  const secs = ((turn.finished ?? 0) - turn.started) / 1000;
+  const fmt = (n: number) => num(n).toLocaleString();
+  const total = u.input_tokens + u.output_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);
+  const when = new Date(turn.started);
+  const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
+  const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
+  const time = secs > 0 ? `<details class="meta"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  return `<div class="status done">${time}<details class="meta"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details></div>`;
 }

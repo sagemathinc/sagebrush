@@ -150,6 +150,12 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly injectedBy?: MapView<string, string>;
+  readonly lateReads?: SetView<string>;
+  readonly opaque?: boolean;
+  readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
+  readonly opaqueKind?: "session" | "dispatch" | "unknown";
+  readonly rLiteral?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -165,6 +171,12 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.injectedBy ? { injectedBy: new MapView<string, string>(a.injectedBy) } : {}),
+    ...(a.lateReads ? { lateReads: new SetView(a.lateReads) } : {}),
+    ...(a.opaque ? { opaque: true } : {}),
+    ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
+    ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
+    ...(a.rLiteral ? { rLiteral: true } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -196,6 +208,9 @@ export class NotebookGraph {
   // (each is replaced, never written, and only in build(): the views have no mutators, their lists are frozen)
   private parentsOf = new Map<string, SetView<string>>();
   private childrenOf = new Map<string, SetView<string>>();
+  // (an opaque cell's invalidation edges: the cells below it it makes rerun or stale, not ones that depend on it)
+  private invalidatesOf = new Map<string, SetView<string>>();
+  private invalidatedByOf = new Map<string, SetView<string>>();
   private errorsOf = new MapView<string, CellError[]>();
   private definersOf = new MapView<string, string[]>();
   private updaters = new MapView<string, string[]>();
@@ -310,11 +325,23 @@ export class NotebookGraph {
       if (l) l.push(v);
       else m.set(k, [v]);
     };
+    // (ours: a cell reading a var or function a cell above it defines calls that one: the names its call would bind
+    // are no definitions, and its reads of them after the call are reads, #7564)
+    const ownFns = new Map<string, number>();
+    if (!this.strict) ids.forEach((id, i) => {
+      for (const f of ["var", "function"]) if (!ownFns.has(f) && this.nodes.get(id)!.analysis?.defs.has(f) && !this.nodes.get(id)!.analysis!.injects?.has(f)) ownFns.set(f, i);
+    });
+    const pageOf = new Map(ids.map((id, i) => [id, i]));
     for (const [id, node] of this.nodes) {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      const unbound = (n: string) => {
+        const f = a.injects?.has(n) ? a.injectedBy?.get(n) : undefined;
+        return f !== undefined && a.refs.has(f) && ownFns.has(f) && ownFns.get(f)! < pageOf.get(id)!;
+      };
+      for (const n of a.defs) if (!unbound(n)) push(definers, n, id);
+      for (const n of a.lateReads ?? []) if (unbound(n)) push(readers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
@@ -332,7 +359,7 @@ export class NotebookGraph {
     // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
     const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
     const page = new Map(ids.map((id, i) => [id, i]));
-    const nearest = new Set<string>();
+    const nearest = new Set<string>(), softReads: { r: string; best?: string; bestSoft: boolean; hard: string[]; ds: string[] }[] = [];
     if (!this.strict) for (const [name, ds] of definers) {
       if (!ds.some((d) => soft(d, name))) continue;
       const hard = ds.filter((d) => !soft(d, name));
@@ -346,7 +373,9 @@ export class NotebookGraph {
           let best: string | undefined;
           for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
           const hard = ds.filter((d) => !soft(d, name) && d !== r);
-          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+          // (a var() cell's edge that would close a cycle is left out (#5466), below: it yields to the ordinary one;
+          // none, and none above: run in page order, the reader takes what is there before them)
+          softReads.push({ r, best, bestSoft: best !== undefined && soft(best, name), hard, ds });
         }
         continue;
       }
@@ -372,6 +401,138 @@ export class NotebookGraph {
       for (const [name, us] of updatersOf) {
         for (let i = 0; i + 1 < us.length; i++) edge(us[i], us[i + 1]);
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
+      }
+    }
+    // (a reader of a soft name: from the nearest definer above, a var() cell's only if the reader doesn't already
+    // reach it, else from the ordinary one; none: from those below, each only if the reader doesn't reach it)
+    for (const { r, best, bestSoft, hard, ds } of softReads) {
+      if (best !== undefined && (!bestSoft || !reaches(childrenOf, r, best))) edge(best, r);
+      else if (hard.length) for (const d of hard) edge(d, r);
+      else for (const d of ds) if (d !== r && !reaches(childrenOf, r, d)) edge(d, r);
+    }
+    // R cells (ours; src/r-names.ts), failing safe: a named cell is skipped on a rerun only when that is provably safe.
+    // Which R cells count as opaque, beyond those the analysis says are:
+    //   - an "unknown" cell anywhere (eval, source, load, <<- in a function ...) may read or change any name, in place,
+    //     above it too: every R cell on the page (#12615's rule);
+    //   - below a tainted cell, every R cell that calls anything: a tainted cell is one the analysis says is opaque (a
+    //     function value anywhere in it makes it so: `function`, `\(`), and it may have installed code (a function, a
+    //     method, an R6 class, a trace, an attached or shadowing binding ...) that a later cell reaches without naming it,
+    //     through an operator, indexing, `$`, a base function, or autoprint's print().  Only a cell that calls nothing
+    //     (each statement binds a name to a literal, `x <- 5`) stays precise below one;
+    //   - read-modify-write: a cell reading a name it also binds (x <- x + a, for loops), or a name bound again below it,
+    //     needs that name's previous binding: the cell that made it (the nearest definer above) counts as opaque, so it
+    //     reruns whenever anything above it changes, before the reader;
+    //   - a named cell changing in place (x$a <- v) a name not known to hold a plain value (one a named cell made from
+    //     plain values: an environment from an opaque cell, or an alias of one, changes elsewhere too) counts as opaque.
+    // (A named cell's uses: what it reads, binds and removes.)
+    const an = (id: string) => this.nodes.get(id)!.analysis;
+    const opaqueSet = new Set(ids.filter((id) => an(id)?.opaque));
+    const rCells = ids.filter((id) => an(id)?.opaque || an(id)?.ordered);
+    const usesOf = new Map<string, Set<string>>();
+    const defsOf = new Map<string, Set<string>>();
+    if (rCells.some((id) => an(id)!.opaqueKind === "unknown")) for (const id of rCells) opaqueSet.add(id);
+    else if (rCells.length) {
+      let tainted = false;
+      for (const id of rCells) {
+        if (tainted && !an(id)!.rLiteral) opaqueSet.add(id);
+        if (an(id)!.opaque) tainted = true;
+      }
+      const at = new Map(rCells.map((id, k) => [id, k] as const));
+      // (each name's binders (defs or removals), in page order, among the R cells)
+      const binders = new Map<string, number[]>();
+      rCells.forEach((id, k) => {
+        const o = an(id)!.ordered;
+        if (!o) return;
+        for (const n of new Set([...o.defs, ...o.deleted])) (binders.get(n) ?? binders.set(n, []).get(n)!).push(k);
+      });
+      for (let changed = true; changed;) {
+        changed = false;
+        const mark = (id: string) => { if (!opaqueSet.has(id)) { opaqueSet.add(id); changed = true; } };
+        // read-modify-write
+        for (const id of rCells) {
+          const o = an(id)!.ordered;
+          if (!o) continue;
+          const u = at.get(id)!;
+          // (an opaque cell may change in place any name it mentions, x %<>% f, set(dt, ...): as if it rebound it)
+          const rebinds = (n: string) => o.defs.has(n) || (!!an(id)!.opaque && an(id)!.opaqueKind !== "session");
+          for (const n of o.refs) {
+            const b = binders.get(n);
+            if (!b) continue;
+            if (!rebinds(n) && !b.some((k) => k > u)) continue;
+            let prev = -1;
+            for (const k of b) if (k < u) prev = k;
+            if (prev >= 0) mark(rCells[prev]);
+          }
+        }
+        // changes in place to a name not known to hold a plain value
+        const plain = new Set<string>();
+        // (plain: made by a cell the analysis reads in full, from plain values; one counted opaque only to rerun with a
+        // later update still makes plain values)
+        for (const id of rCells) {
+          const o = an(id)!.ordered;
+          if (an(id)!.opaque || !o) { for (const n of o?.defs ?? []) plain.delete(n); continue; }
+          if (!opaqueSet.has(id) && [...o.mutates].some((m) => binders.has(m) && !plain.has(m))) { mark(id); for (const n of o.defs) plain.delete(n); continue; }
+          const fromPlain = [...o.refs].every((m) => !binders.has(m) || plain.has(m));
+          for (const n of o.deleted) plain.delete(n);
+          for (const n of o.defs) if (fromPlain) plain.add(n); else plain.delete(n);
+        }
+      }
+      for (const id of rCells) {
+        if (opaqueSet.has(id)) continue;
+        const o = an(id)!.ordered!;
+        usesOf.set(id, new Set([...o.refs, ...o.defs, ...o.deleted]));
+        defsOf.set(id, new Set(o.defs));
+      }
+    }
+    // Opaque cells: what an opaque cell defines and reads can't be known, so when it runs every cell below it on the page
+    // reruns, or goes stale; nothing below it keeps a result from before it ran.  These are invalidation edges, kept
+    // apart from the dependency edges: they count for what reruns (closure), but a cell below is not waiting on the
+    // opaque one, so they are not its parents for ordering, for its stale ancestors run first, or for being blocked by
+    // a failure above it.  So they close no cycle.  Each opaque cell's go to the cells below it down to the next opaque
+    // one, which goes on below: O(n) edges, and a cell between two gets none of its own.
+    const invalidates = new Map<string, Set<string>>();
+    const opaque = ids.filter((id) => opaqueSet.has(id));
+    for (let k = 0; k < opaque.length; k++) {
+      const end = k + 1 < opaque.length ? page.get(opaque[k + 1])! : ids.length - 1;
+      const below = new Set<string>();
+      for (let j = page.get(opaque[k])! + 1; j <= end; j++) below.add(ids[j]);
+      invalidates.set(opaque[k], below);
+    }
+    // Named R cells: R binds names in one environment, in the order cells run, so a cell that defines (or removes) a
+    // name invalidates the cells below that use it, down to and including the next that defines or removes it (which,
+    // rerun, invalidates those below it in turn), and the next opaque cell below (which reads, and may bind, anything).
+    // Edges per name between its definers: about as many as its uses.
+    const ordered = ids.filter((id) => !opaqueSet.has(id) && this.nodes.get(id)!.analysis?.ordered);
+    if (ordered.length) {
+      const users = new Map<string, number[]>();
+      for (const id of ordered) {
+        const at = page.get(id)!;
+        for (const name of usesOf.get(id)!) {
+          const l = users.get(name) ?? [];
+          if (l[l.length - 1] !== at) l.push(at);
+          users.set(name, l);
+        }
+      }
+      // (the next opaque cell below each position)
+      const nextOpaque = new Array<number>(ids.length + 1).fill(-1);
+      for (let j = ids.length - 1; j >= 0; j--) nextOpaque[j] = j + 1 < ids.length && opaqueSet.has(ids[j + 1]) ? j + 1 : nextOpaque[j + 1];
+      for (const id of ordered) {
+        const o = this.nodes.get(id)!.analysis!.ordered!;
+        const at = page.get(id)!;
+        const stop = nextOpaque[at] < 0 ? ids.length : nextOpaque[at];
+        const below = invalidates.get(id) ?? new Set<string>();
+        for (const name of new Set([...defsOf.get(id)!, ...o.deleted])) {
+          const l = users.get(name)!;
+          let lo = 0, hi = l.length;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (l[m] <= at) lo = m + 1; else hi = m; }
+          for (let k = lo; k < l.length && l[k] < stop; k++) {
+            below.add(ids[l[k]]);
+            const u = this.nodes.get(ids[l[k]])!.analysis!.ordered!;
+            if (defsOf.get(ids[l[k]])!.has(name) || u.deleted.has(name)) break;
+          }
+        }
+        if (stop < ids.length) below.add(ids[stop]);
+        if (below.size) invalidates.set(id, below);
       }
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
@@ -415,6 +576,10 @@ export class NotebookGraph {
     // published: read-only views, the lists frozen
     this.parentsOf = new Map(ids.map((id) => [id, new SetView(parentsOf.get(id)!)]));
     this.childrenOf = new Map(ids.map((id) => [id, new SetView(childrenOf.get(id)!)]));
+    this.invalidatesOf = new Map([...invalidates].map(([id, b]) => [id, new SetView(b)]));
+    const by = new Map<string, Set<string>>();
+    for (const [o, below] of invalidates) for (const d of below) { if (!by.has(d)) by.set(d, new Set()); by.get(d)!.add(o); }
+    this.invalidatedByOf = new Map([...by].map(([id, b]) => [id, new SetView(b)]));
     this.errorsOf = new MapView<string, CellError[]>([...errorsOf].map(([id, es]) => [id, Object.freeze(es.map(frozenError)) as CellError[]] as const));
     this.definersOf = listsView(definers);
     this.updaters = listsView(updatersOf);
@@ -512,14 +677,18 @@ export class NotebookGraph {
     return out;
   }
 
-  /** The given cells and their descendants (or ancestors). */
-  closure(ids: Iterable<string>, { children = true, inclusive = true } = {}): Set<string> {
+  /**
+   * The given cells and their descendants (or ancestors).  Descendants follow an opaque cell's invalidation edges too,
+   * unless `invalidation` is false (what a failure blocks: only the cells that depend on it); ancestors never do.
+   */
+  closure(ids: Iterable<string>, { children = true, inclusive = true, invalidation = true } = {}): Set<string> {
     const start = [...ids];
     const seen = new Set(start), out = new Set(inclusive ? start : []);
     const queue = [...start];
     while (queue.length) {
       const id = queue.shift()!;
-      for (const r of children ? this.children(id) : this.parents(id)) {
+      const next = children ? (invalidation ? [...this.children(id), ...this.invalidates(id)] : this.children(id)) : this.parents(id);
+      for (const r of next) {
         if (seen.has(r)) continue;
         seen.add(r);
         out.add(r);
@@ -527,6 +696,16 @@ export class NotebookGraph {
       }
     }
     return out;
+  }
+
+  /** the cells an opaque cell makes rerun or stale directly (read-only; none for another cell) */
+  invalidates(id: string): SetView<string> {
+    return this.invalidatesOf.get(id) ?? NONE;
+  }
+
+  /** the opaque cells that make this cell rerun or stale directly (the reverse of `invalidates`) */
+  invalidatedBy(id: string): SetView<string> {
+    return this.invalidatedByOf.get(id) ?? NONE;
   }
 
   /**

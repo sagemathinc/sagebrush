@@ -1,8 +1,8 @@
 # The sync server: backup and sync on Cloudflare
 
-*Status: design, for review by astra (correctness), daybreak2 (limits) and William. Nothing here is built yet. When it is built, it stays behind a flag that is off in production (§11). No private user data is stored in production until William says so.*
+*Status: design, for review by the correctness review, the limits review and William. Nothing here is built yet. When it is built, it stays behind a flag that is off in production (§11). No private user data is stored in production until William says so.*
 
-**Changes for the client** (newest first; for @sagebrush-board's `sync-client.ts`):
+**Changes for the client** (newest first; for the board agent's `sync-client.ts`):
 
 | Date | Commit | What changed for the client |
 |---|---|---|
@@ -17,7 +17,7 @@
 | Oct 19 | cdbf420d (rebased: 5c247c5b) | `Op` gains `ref`, `fid`, `base`, and `sha256` and `size` for a data file's create or write. The device's versions stay local. `forget` and `dropVersions` are accepted from a person's session only. (§3) |
 | Oct 19 | d817bede (rebased: cf06bf48) | First draft. |
 
-This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in design/agent-endpoint.md. The client is @sagebrush-board's, written against the protocol in §5, which we agree on together.
+This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in design/agent-endpoint.md. The client is the board agent's, written against the protocol in §5, which we agree on together.
 
 **What it reuses from sharing** (design/sharing.md, web/share/server.ts):
 - the sign-in and session: CoCalc OAuth with PKCE, and a `__Host-` cookie stored only as its SHA-256;
@@ -147,10 +147,10 @@ grants(...), access_log(...)                         (design/agent-endpoint.md)
 ```
 
 **The operation log is the index's history** (§7.2).
-- The client's log (`Op` in web/workspace/api.ts on the `workspace-index` branch: `{seq, t, device, by, op, path, to, kind}`) is uploaded as it is, plus the contents' identity, which @sagebrush-board adds to `Op` with the sync client:
+- The client's log (`Op` in web/workspace/api.ts on the `workspace-index` branch: `{seq, t, device, by, op, path, to, kind}`) is uploaded as it is, plus the contents' identity, which the board agent adds to `Op` with the sync client:
   - `ref`: a document's own id (a notebook's UUID, or a board's 12 hex), or a data file's key;
   - for a data file, also its `fid` (16 hex), its `sha256` and `size`, and for a `write` its `base`, the `sha256` it replaced. `base` is how the reducer tells two devices' changes to one file apart: §7.2's `name (conflict, <device>).ext`;
-  - `parent` (optional, 16 lowercase hex, Oct 20): the fid of the folder the op puts something in, on `create`, `mkdir`, `adopt`, `write`, `restore`, and on `rename` and `duplicate` the destination's. It is refused on `remove`, `forget` and `dropVersions`. The server checks only its form, then stores and echoes it. What it means is the reducer's: an absent `parent`, or one naming a folder the index doesn't have, means "go by the path", so a create after another device renamed the folder lands in that folder, not in a rebuilt old path (astra's review of the reducer). An object made before the field gains the column when it next starts.
+  - `parent` (optional, 16 lowercase hex, Oct 20): the fid of the folder the op puts something in, on `create`, `mkdir`, `adopt`, `write`, `restore`, and on `rename` and `duplicate` the destination's. It is refused on `remove`, `forget` and `dropVersions`. The server checks only its form, then stores and echoes it. What it means is the reducer's: an absent `parent`, or one naming a folder the index doesn't have, means "go by the path", so a create after another device renamed the folder lands in that folder, not in a rebuilt old path (the correctness review's review of the reducer). An object made before the field gains the column when it next starts.
 - **Ids are the client's own, and everything is keyed by (account, id).** A document object's name includes its owner (§1), and every table is per account. So a collision across accounts is impossible, and one within an account (48 random bits for a board) is negligible. The server checks each id's form: a UUID, 12 hex or 16 hex.
 - **The op names:**
   - `create`, `mkdir`, `write`, `rename`, `remove`, `restore`;
@@ -164,7 +164,7 @@ grants(...), access_log(...)                         (design/agent-endpoint.md)
 - The server keeps `entries`, the result, because it needs paths: for quota, for an agent's scope (design/agent-endpoint.md), and to answer `list` while every device is closed. **Superseded by end-to-end encryption** (§10): index ops are sealed, the server keeps no `entries`, and an agent's requests are answered by an online device of the person's.
 - **Checked when applied:** the path (`normPath`'s rules, with the same tests as the client), the kind, the size, and that a referenced blob is held (`refs` + 1 in the same transaction) or a document is the account's. An op that fails a check is refused with its code, and is never in the log. The ops after it still apply, each as the reducer would apply it if the refused op had never been sent (a rename of a path that isn't there changes nothing). The client then takes the server's log as the truth, and rebuilds its index from it.
 
-**Data files' versions (§2.5): the device's own versions stay on the device** in phase 1 (@sagebrush-board): they aren't uploaded. **The server keeps versions of its own:**
+**Data files' versions (§2.5): the device's own versions stay on the device** in phase 1 (the board agent): they aren't uploaded. **The server keeps versions of its own:**
 - An overwrite the server sees (a `write` that replaces a data file's `sha256`) keeps the old blob as a version, in the same transaction.
 - Without this, the old blob would lose its last reference and be deleted. An agent's overwrite through the endpoint would then lose bytes, which §8.3 rules out. **Under end-to-end encryption** (§10), the server can't see an overwrite, so the device that writes, one answering for an agent included, sends the retention op itself.
 - Overwrites made between two syncs on one device have their versions only on that device.
@@ -318,7 +318,7 @@ Snapshots bound the replay for a new device (§7.2).
 
 ## 5. The protocol
 
-Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case where a socket can't be used. The client is @sagebrush-board's.
+Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case where a socket can't be used. The client is the board agent's.
 - Every field is listed here, and nothing else is accepted. An unknown field is a 400, because a field the server ignores today could change meaning tomorrow.
 - **Every collection has a hard bound** on items and encoded bytes, with a cursor and `more` (LIMIT-D817-4), as listed in §8.
 
@@ -535,14 +535,14 @@ William's decision (Oct 19): read-only, then deleted after a retention period, w
   - the account becomes `readonly`, and every write is refused with `readonly`;
   - it records, once: `readonly_since`, the time CoCalc says the plan changed (the notice's `issued`, never later than now); the time sync learned of it; and **the deadline, fixed then** (CORR-445-1):
     $$\text{purge\_after} = \max(\text{readonly\_since} + \text{retention\_days},\ \text{received} + 14\ \text{days})$$
-    CoCalc's time is authoritative, but a late notice never deletes without warning: there are always 14 days for the two emails (@sagebrush's rule, Oct 19). Later limits, a longer or omitted `retention_days` included, never move it;
+    CoCalc's time is authoritative, but a late notice never deletes without warning: there are always 14 days for the two emails (the coordinator's rule, Oct 19). Later limits, a longer or omitted `retention_days` included, never move it;
   - its sockets are told, with the deadline.
 - **Renewed before the deadline** (`sync.enabled: true` again, judged against the stored deadline, not one recomputed from the new plan): the clock is cleared, and the account is `active` again. A renewal at or after the deadline doesn't stop the deletion.
 - **At `readonly_since + retention_days`,** plus a delay of 0 to an hour fixed per account by its hash (never before the deadline), the account object's alarm, armed for that time, runs the same purge as "Delete my synced data", with the same steps, fences and D1 record.
   - The delay spreads a mass lapse, so accounts aren't all purged at once. `purge_after`, the deadline the person and CoCalc are told, is unchanged, and "deleted after 90 days" stays true.
   - The boundary counts as past: at the purge time exactly, the purge starts.
 - **Every purge step is bounded** (LIMIT-445-1): at most 200 expired reservations, 500 holdings and 1,000 pins a step, as well as the existing 50 documents, 500 outbox keys and 1,000 listed R2 keys.
-  - A step that stops at a full page runs again after 250 ms at the least, so one account's purge makes at most 4 steps a second: 800 reservations, 2,000 holdings or 4,000 pins a second (daybreak2, @sagebrush's pace).
+  - A step that stops at a full page runs again after 250 ms at the least, so one account's purge makes at most 4 steps a second: 800 reservations, 2,000 holdings or 4,000 pins a second (the hardening review, the coordinator's pace).
   - Otherwise the alarm waits its usual 30 s.
 - **Late and repeated notices:** limits apply only if newer than those held (`issued`). So a repeated notice never resets the clock (`readonly_since` is set once), and a late one never ends it.
 - **What the person sees:** `/api/share/me` has `sync_retention: {state, readonly_since, purge_after}`, and the Sync panel says it (the help line in web/drafts/faq-sync.md). The FAQ entry is drafted there too, unpublished until sync opens beyond its test accounts.
@@ -601,7 +601,7 @@ Turning sync on, and both kinds of deletion, are each decided in one transaction
 
 **The interleavings checked**, each with a test where one can be staged (web/sync/test-sync.mjs, "the lifecycle"):
 - two enables at once (both get the same generation; the second confirm is a no-op);
-- an enable during a deletion (refused by the object, with no generation made in it or in D1: astra's 02C trace);
+- an enable during a deletion (refused by the object, with no generation made in it or in D1: the correctness review's 02C trace);
 - a registration held before D1, then a deletion of it, then the registration resumes (refused as retired; the row it made is marked purged);
 - a registration held before D1, CoCalc's purge, then the registration resumed during the purge (refused, `deleting`) and again after it (D1 stays purged);
 - a registration of an older generation resumed after newer ones (D1's row doesn't move back; refused);
@@ -610,10 +610,10 @@ Turning sync on, and both kinds of deletion, are each decided in one transaction
 - a purge whose D1 record fails, then sync turned on again (the record, written later from the alarm, touches only its own row), or nothing more happening (the alarm stays armed through failed retries, and the record is written later);
 - two purges' records pending at once, the second for a generation that never reached D1 (both kept, each written for its own row);
 - CoCalc's purge of an account with no storage, with a stray row left active (marked purged, under CoCalc's request id);
-- an enable and an upload arriving after CoCalc's purge of an account that never synced, and a late enable or confirm after CoCalc's purge of one with storage (all refused, astra's probe of CORR-B92-1);
+- an enable and an upload arriving after CoCalc's purge of an account that never synced, and a late enable or confirm after CoCalc's purge of one with storage (all refused, the correctness review's probe of CORR-B92-1);
 - six cycles while D1's records fail (the tombstone stays at two rows); retries backing off with jitter up to the cap, one D1 call each, then recovering (LIMIT-B92-1/2).
 
-Staged with D1 answers held at the Worker (test gates, after astra's staging):
+Staged with D1 answers held at the Worker (test gates, after the correctness review's staging):
 - a deletion's `deleting` write held until after the purge finished (guarded: not over `purged`);
 - a `none` answer's write held until a new generation is registered (bounded by `≤ retired`);
 - a held registration refused as retired whose marking of its row lands after a newer generation is registered (that write names the generation and requires `active`).
@@ -648,7 +648,7 @@ By reasoning only:
 
 ## 8. Limits, sizes and rates
 
-For daybreak2's review. Each is enforced by the server, and each has a test. The numbers are first values: they are counted in tests, and changed where a test shows they are wrong.
+For the hardening review's review. Each is enforced by the server, and each has a test. The numbers are first values: they are counted in tests, and changed where a test shows they are wrong.
 
 | What | Limit | Over it |
 |---|---|---|
@@ -739,8 +739,9 @@ For daybreak2's review. Each is enforced by the server, and each has a test. The
 - **The bindings are the flag.** The Durable Object classes and `SYNC_*` bindings appear only in the dev site's configuration (`dev.sagebrush.space`, its own D1 database and R2 bucket, as sharing's do now).
   - The production configuration has no sync bindings, so `/api/sync/` answers 404 "sync is not enabled here", as sharing's routes do without theirs.
   - The classes are compiled into the site's Worker either way. Without a binding, nothing can reach them.
-- **On dev, only allowlisted accounts may sync,** because dev.sagebrush.space is public and anyone can sign in there (@sagebrush, Oct 19).
+- **On dev, only allowlisted accounts may sync,** because dev.sagebrush.space is public and anyone can sign in there (the coordinator, Oct 19).
   - The list is config, not code: `SYNC_ACCOUNTS`, a text binding of comma-separated account ids. Unset means nobody.
+  - On hosted DEV (`SHARE_DEV=1`), an account in `SYNC_ACCOUNTS` gets the fixed DEV sync plan: sync's limit is 1 GiB, and sync counts the account's sharing usage against it (§6.1). Sharing keeps its own limit (the free plan plus any grants), so the two limits can differ. Even for a new account, status and enable make no external plan request (`web/cloud/design/sync-server.md` §6).
   - Every sync and agent route checks it after authenticating, with 403 "sync isn't enabled for this account".
   - So does every object, on each request. A test account removed from the list is refused at once, its sockets included, at their next message.
 - **Turning it on in production** is a change to `web/site/cloudflare.config.ts`, and only William makes it (§7.4: no production storage of private user data until he says so).
@@ -757,7 +758,7 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - a forged owner in a URL reaches nothing.
 - **Idempotence and membership (§4.2):**
   - an ops message and a batch, each sent twice, and again after a lost acknowledgement, apply once;
-  - astra's trace: 300_C accepted; a patch whose parent is 200_C, never sent, is refused with `order`; then 200_C itself is refused as a gap, never acknowledged as a duplicate;
+  - The correctness review's trace: 300_C accepted; a patch whose parent is 200_C, never sent, is refused with `order`; then 200_C itself is refused as a gap, never acknowledged as a duplicate;
   - a `cseq` gap, decreasing ids, a reused `cseq` with another id, and another writer naming a client are each refused, and change nothing;
   - a mixed resend stores only the new patches, sliced from the body, and the old keep their `seq` and author;
   - an `Env` whose sizes don't add up to the body is refused; a receiver refuses a payload holding `time` or `parents`;
@@ -770,14 +771,14 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - clear, disconnect at once, and open from a fresh device: the document's value is the root;
   - the old history can't be pulled or sent back;
   - a stale `expect_head` is refused;
-  - astra's disjoint edits: shared `{x0, y0}`; A edits `x1` and clears; B, offline, edited only `y1`; B's rebase gives `{x1, y1}`. With a clash on one record, B's value becomes a conflict copy, and the root is unchanged.
+  - The correctness review's disjoint edits: shared `{x0, y0}`; A edits `x1` and clears; B, offline, edited only `y1`; B's rebase gives `{x1, y1}`. With a clash on one record, B's value becomes a conflict copy, and the root is unchanged.
 - **Pins across epochs (§4.3):** a grant's client pins `H` at `cseq` 1, the history is cleared, and the same client pins `H` at `cseq` 1 in the new epoch. The old pin's release, delayed until after that, leaves the new pin and the holding in place.
 - **Sessions:**
   - sign-out, forget-device and the purge close the sockets they should;
   - an expired session's socket can't write;
   - a revoke whose call failed is caught by the 10-minute check;
-  - a ticket can't be used for another document, account or session, after it expires, twice, or after its session is revoked (astra's replay trace);
-  - astra's race: an upgrade paused after `redeem`, the revoke completed, and then the attach resumed: the attach is refused. A fence that lands after an attach closes the socket;
+  - a ticket can't be used for another document, account or session, after it expires, twice, or after its session is revoked (the correctness review's replay trace);
+  - The correctness review's race: an upgrade paused after `redeem`, the revoke completed, and then the attach resumed: the attach is refused. A fence that lands after an attach closes the socket;
   - socket leases: a lost close report frees its slot within 15 minutes. The counts are the live leases after an object is evicted.
 - **Before authentication:** a fresh, made-up account hash on every request, and tokens with a bad tag, create no object and no row, and are cut off by the IP limit.
 - **Reading:** the debit happens at issue; a grant's URL works once and a replay is refused; parallel and overlapping range requests on a grant's URL get at most one success; a device's URL works for its 5 minutes.
@@ -811,7 +812,7 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
   - the order of the plan notice;
   - the outbox.
 
-**The client's tests are @sagebrush-board's.** Two are shared:
+**The client's tests are the board agent's.** Two are shared:
 - `sync-reduce`'s, run on both sides;
 - a protocol conformance suite that runs the client's encoder against this server in Miniflare.
 
@@ -831,16 +832,16 @@ Those about grants and agents are answered in full in design/agent-endpoint.md �
 
 **For William:**
 - Should sync's storage count separately from sharing's, or share one number? The code reads `sync.storage_bytes` (separate), so either answer is a change to CoCalc's limits, not to this server.
-- *Answered* (@sagebrush, Oct 19): try it on dev.sagebrush.space, restricted to `SYNC_ACCOUNTS` (§11).
+- *Answered* (the coordinator, Oct 19): try it on dev.sagebrush.space, restricted to `SYNC_ACCOUNTS` (§11).
 
-**Agreed with @sagebrush-board (Oct 19):**
-- @sagebrush-board owns `sync-reduce.ts`, its JSON test vectors (loaded by both sides) and `web/workspace/sync-client.ts`, with fixtures this server replays in Miniflare.
+**Agreed with the board agent (Oct 19):**
+- The board agent owns `sync-reduce.ts`, its JSON test vectors (loaded by both sides) and `web/workspace/sync-client.ts`, with fixtures this server replays in Miniflare.
 - `ref`, `fid` and `base` are added to `Op`.
 - Journal patches (`meta.journal`) are ordinary patches.
 - A board's snapshot is its JSON; a notebook's is its document without outputs.
 - The device's versions stay local (§3).
 
-**Still open with @sagebrush-board:**
+**Still open with the board agent:**
 - the `Env` fields (§5.2);
 - `meta.blob` for large patches;
 - who sends snapshots, and when;

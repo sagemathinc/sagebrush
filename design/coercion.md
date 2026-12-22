@@ -512,6 +512,9 @@ b4988e10 replays it with zero drift). Each step commits its allow file as `desig
   results.
   - The grid script reruns from B12's evidence directory against each PR's build.
   - Known differences are listed with their issue numbers.
+    - Hash follows `==` (#9175, #9682): a complex number with no imaginary part hashes as its real part, as `RealNumberMP` and
+      `Rational` use Python's numeric hash. So `{ComplexField(54)(1/2)} == {QQ(1/2)}` is True. Sage's sets separate
+      these equal values from different parents only because their hashes differ.
 - **Properties:**
   - coercion is transitive on the grid's parents, outside the exception table's patterns (§12.5): if R coerces from S
     and S from T, then R from T, and the composite

@@ -26,7 +26,7 @@ const H = Array.from({ length: 8 }, (_, i) => createHash("sha256").update(`l3-ct
 const D3D_BLOCK = { ...BASE_BLOCK, fragment: { raw: 2653, gzip: 1398 }, band: [281, 458] };
 const D3F_BLOCK = { ...BASE_BLOCK, fragment: { raw: 2621, gzip: 1367 }, band: [277, 454] };
 const SHARED = ["web/workspace/preview.ts", '"This table is empty."'];
-const DEVONLY = ["web/latex/boot.ts", "\"The LaTeX editor isn't enabled here.\""];
+const DEVONLY = ["web/latex/boot.ts", '"Open in LaTeX editor"'];
 const FLAG = ["web/workspace/preview.ts", "(globalThis as any).__sbTexP?.(e, actions);"];
 const inLiteral = ([file, lit], add) => [file, lit, lit.slice(0, -1) + add + lit.slice(-1)];
 const extraArg = ([file, call], add) => [file, call, call.replace("(e, actions);", `(e, actions, "${add}");`)];

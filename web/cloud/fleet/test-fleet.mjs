@@ -687,6 +687,16 @@ await reset();
   await mf2.dispose();
 }
 
+// ---- U: a Worker missing its lease secrets: the lease route's 503 names them, by name only
+{
+  const un = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD } }] }));
+  const udb = await un.getD1Database("FLEET_DB");
+  for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0019_fleet_host_liveness.sql"), "utf8"))) await udb.prepare(stmt).run();
+  const r = await dispatch(un, SITE + "/api/fleet/v1/host/lease", { method: "POST", body: "x", headers: { "cf-connecting-ip": "198.51.100.7" } });
+  ok(r.status === 503 && r.headers.get("fleet-unconfigured") === "LEASE_KEY_ID,LEASE_KEY_SEED" && (await r.text()) === "", "U-1: no LEASE_KEY_ID or LEASE_KEY_SEED: the lease route's 503 names both, nothing else, with an empty body", r.headers.get("fleet-unconfigured"));
+  await un.dispose();
+}
+
 await mf.dispose();
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);

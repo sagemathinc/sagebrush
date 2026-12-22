@@ -16,6 +16,10 @@ What it maps (Jupyter's iopub, for the run's own request only):
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
                                                child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
+    clear_output                            -> {id, clear: true}   (with wait, held until just before the run's
+                                               next output, not an update_display_data; none comes after it:
+                                               the outputs stay, as Jupyter's; inside an ipywidgets Output
+                                               widget's capture, none: the widget's, not the cell's)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -126,6 +130,7 @@ class JupyterKernel:
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
         self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
+        self.outputs = set()  # (the comm ids of the kernel's ipywidgets Output widgets, whichever run made them)
         self.start()
 
     def start(self):
@@ -185,6 +190,8 @@ class JupyterKernel:
         """The kernel's exit status once it has exited, else None, without reaping it (os.waitid's WNOWAIT): until
         close() reaps it, its pid, and so its group's id, can't be another process's, so the group signals below
         never reach an unrelated job of this account (#3813)."""
+        if self.proc is None:  # (none: a close() cut short after its reap, or a start that failed; the next run starts one)
+            return -1
         if not hasattr(os, "waitid"):  # (macOS's CPython has none: poll(), which reaps, as before #3813)
             return self.proc.poll()
         try:
@@ -195,6 +202,21 @@ class JupyterKernel:
             return None
         # (a signal's death as Popen.returncode says it: -N, never the plain N an exit(N) gives)
         return -r.si_status if r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) else r.si_status
+
+    def _reaped(self):
+        """Whether the kernel has been reaped (its group's id free to be reused): Popen's returncode is set, or, when a
+        signal's exit cut Popen.wait() short after its waitpid, the pid is no longer this process's child.  Where
+        there's no os.waitid (macOS), False: _exited()'s poll() reaps there, and close() signals the group after it,
+        as before #3813."""
+        if not hasattr(os, "waitid"):
+            return False
+        if self.proc.returncode is not None:
+            return True
+        try:
+            os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return True
+        return False
 
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
@@ -280,6 +302,11 @@ class JupyterKernel:
         self.send({"id": rid, "start": True})
         t0 = time.perf_counter()
         try:
+            if self.proc is None:
+                # (no kernel: the last start, after it exited, failed (#4291): started again now, or said again)
+                self.start()
+                self.send({"out": "(a new Jupyter kernel was started: earlier variables are gone)\n", "stream": "stderr",
+                           "id": rid})
             was = self._exited()
             if was is not None:
                 # (it exited since the last run: a cell's os._exit, a crash; a new one, said, and this run goes on)
@@ -315,6 +342,8 @@ class JupyterKernel:
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
         error, ename = False, None
+        wait = False  # (a clear_output(wait=True) not yet sent: it goes just before the run's next output)
+        widgets = set()  # (the ipywidgets Output widgets capturing this run's output now: their comm ids)
         while True:
             st = self._exited()
             if st is not None:
@@ -323,15 +352,44 @@ class JupyterKernel:
                 m = self.kc.get_iopub_msg(timeout=0.5)
             except Exception:  # (queue.Empty: nothing yet)
                 continue
+            t, c = m.get("msg_type"), m.get("content", {})
+            if t == "comm_open":
+                # (an Output widget, by its model's name: only its msg_id is a capture, never another widget's)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if isinstance(d.get("state"), dict) else {}
+                if state.get("_model_name") == "OutputModel":
+                    self.outputs.add(c.get("comm_id"))
+            elif t == "comm_close":
+                self.outputs.discard(c.get("comm_id"))
             if m.get("parent_header", {}).get("msg_id") != mid:
                 continue
-            t, c = m.get("msg_type"), m.get("content", {})
             if t == "status" and c.get("execution_state") == "idle":
                 break
             if t == "error":
                 error, ename = True, c.get("ename") or "Exception"
+            if t == "comm_msg":
+                # (an Output widget's `with out:` sets its msg_id to the run's own while it captures, "" after: a
+                #  clear then is the widget's, never the cell's; what it captures is still shown in the cell)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if d.get("method") == "update" and isinstance(d.get("state"), dict) else {}
+                if "msg_id" in state and c.get("comm_id") in self.outputs:
+                    (widgets.add if state["msg_id"] == mid else widgets.discard)(c.get("comm_id"))
+                continue
             if rid is None:
                 continue
+            if t == "clear_output":
+                if widgets:
+                    continue
+                if c.get("wait"):
+                    wait = True
+                else:
+                    wait = False
+                    self.send({"id": rid, "clear": True})
+                continue
+            # (an update of an earlier display is no new output: a deferred clear waits on, as Jupyter's)
+            if wait and not widgets and t in ("stream", "display_data", "execute_result", "error"):
+                wait = False
+                self.send({"id": rid, "clear": True})
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
@@ -390,7 +448,7 @@ class JupyterKernel:
                 self.kc.stop_channels()
             except Exception:
                 pass
-        if self.pgid is not None:
+        if self.pgid is not None and not self._reaped():
             # (the kernel's whole group, everything it started too: SIGTERM, up to 1 s for the kernel to go, then
             # SIGKILL to the group always, even once the kernel itself has exited, so a process that ignores SIGTERM
             # ends too; all inside the gateway's 2 s before its own SIGKILL of this child)
@@ -410,6 +468,10 @@ class JupyterKernel:
                 self.proc.wait(1)
             except subprocess.TimeoutExpired:
                 pass
+        if self.proc is not None and (self.proc.returncode is not None or self._reaped()):
+            # (reaped: from now on its group's id may be another process's, so a close() again (a SIGTERM's exit
+            # that cut this one short, then main()'s) signals no group (#3955))
+            self.proc = self.pgid = None
         if self.log is not None:
             self.log.close()
         if self.dir is not None:

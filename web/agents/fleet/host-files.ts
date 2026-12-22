@@ -108,12 +108,15 @@ const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 2 ** 20).toFixed(1)} MB`);
 const validName = (n: string) => !!n && n !== "." && n !== ".." && !n.includes("/") && !n.includes("\0") && n.length <= 255;
 
-export type HostFilesView = { el: HTMLElement; destroy(): void; /** Unsaved edits open: the page asks before leaving. */ dirty(): boolean };
+export type HostFilesView = { el: HTMLElement; destroy(): void; /** Unsaved edits open: the page asks before leaving. */ dirty(): boolean; /** The machine's name changed (verified after the pane opened): the heading redrawn. */ retitle(): void };
 
 /** The host's files in `root` (its children replaced). getFiles opens the host's `files` stream (the page's: it builds
  * the channel); it is called at the first verb and again after a stream ended, and destroy closes the one open. */
-export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFiles>): HostFilesView {
+/** `machine`: the machine's name, read each time the heading is drawn ("Files on <name>"), so the pane says whose files
+ * it shows (William Dec 9); none, "this host". */
+export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFiles>, machine?: () => string): HostFilesView {
   style();
+  const title = () => (machine?.() ? `Files on ${machine()}` : T.title);
   let stream: Promise<HostFiles> | null = null, lim: HostFiles["limits"] = undefined;
   // (the bounds in force: the host's advertised ones, each only if a positive whole number, else the defaults)
   const bound = (k: "readMax" | "writeMax" | "stageMax") => { const v = lim?.[k]; return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : HOST_FILES[k]; };
@@ -164,7 +167,7 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     hid.onclick = () => { showHidden = !showHidden; void showFolder(folder); };
     const nf = el("button", "", T.newFile);
     nf.onclick = () => void newFile();
-    head.append(el("b", "", T.title), el("span", "hf-path", folder), up, hid, nf);
+    head.append(el("b", "hf-title", title()), el("span", "hf-path", folder), up, hid, nf);
     const err = el("div", "hf-err"); err.hidden = true; err.setAttribute("role", "alert");
     const list = el("div", "hf-list");
     list.setAttribute("role", "list");
@@ -404,6 +407,7 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
   return {
     el: box,
     dirty: () => dirtyNow,
+    retitle() { const t = box.querySelector(".hf-title"); if (t) t.textContent = title(); },
     destroy() {
       gen++; removeEventListener("beforeunload", onLeave); box.remove();
       const s = stream; stream = null;

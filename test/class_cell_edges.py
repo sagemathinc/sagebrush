@@ -1,4 +1,4 @@
-# Review fixtures for python-class-cell (astra's CORR-644-1..4 probes and
+# Review fixtures for python-class-cell (the correctness review's CORR-644-1..4 probes and
 # metaclass controls, and the super().attr forms), against CPython 3.14
 # (test/class-cell.test.ts runs this with python3 and with sagebrush).
 
@@ -261,7 +261,7 @@ t("outside0 attr", outside0)
 
 
 # super() in functions with no positional parameter still gives the class its
-# cell (astra's delta probe on 45c7eae)
+# cell (the correctness review's delta probe on 45c7eae)
 run('no_positional_cell', '''
 seen=[]
 class M(type):

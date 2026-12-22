@@ -1,6 +1,7 @@
 # strftime as glibc 2.39 writes it in the C locale, compared with CPython 3.14
-# under TZ=UTC by test/stdlib-time-datetime.test.ts: every flag (and two
-# combinations), width and E/O modifier with every letter and a few other
+# under TZ=UTC by test/stdlib-time-datetime.test.ts: every flag (and three
+# combinations), + (which glibc 2.39 does not know: the directive copied as
+# written), width and E/O modifier with every letter and a few other
 # characters, over dates at the calendar's edges (years 0, 1, -1, -5000,
 # 10000, ISO-week boundaries), each line printed with ascii().
 import time, zlib
@@ -10,7 +11,7 @@ dates = [(2020,1,2,3,4,5,3,2,0), (1999,12,31,23,59,59,4,365,0), (2021,1,3,12,0,0
 letters = [chr(c) for c in range(ord('a'), ord('z')+1)] + [chr(c) for c in range(ord('A'), ord('Z')+1)] + ["%", "+", ":", "1", "é"]
 for d in dates:
     lines = []
-    for flag in ["", "_", "-", "0", "^", "#", "^#", "-0"]:
+    for flag in ["", "_", "-", "0", "^", "#", "^#", "-0", "+", "0+"]:
         for width in ["", "1", "4", "12"]:
             for mod in ["", "E", "O"]:
                 for c in letters:

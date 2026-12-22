@@ -1,0 +1,361 @@
+== a notebook cell's last expression
+['Import', 'Assign', 'Assign', 'Expr'] Expr
+4 0 4 20
+math.sqrt(x) + y[-1]
+import math
+x = 1 + 2
+y = [i * x for i in range(3)]
+math.sqrt(x) + y[-1]
+== dump
+Module(body=[FunctionDef(name='f', args=arguments(posonlyargs=[arg(arg='a')], args=[arg(arg='b')], vararg=arg(arg='c'), kwonlyargs=[arg(arg='d')], kw_defaults=[None], kwarg=arg(arg='e'), defaults=[Constant(value=2)]), body=[Expr(value=Constant(value='doc')), Return(value=BinOp(left=Name(id='a', ctx=Load()), op=Add(), right=Name(id='b', ctx=Load())))])])
+Module(
+  body=[
+    FunctionDef(
+      name='f',
+      args=arguments(
+        posonlyargs=[
+          arg(arg='a')],
+        args=[
+          arg(arg='b')],
+        vararg=arg(arg='c'),
+        kwonlyargs=[
+          arg(arg='d')],
+        kw_defaults=[
+          None],
+        kwarg=arg(arg='e'),
+        defaults=[
+          Constant(value=2)]),
+      body=[
+        Expr(
+          value=Constant(value='doc')),
+        Return(
+          value=BinOp(
+            left=Name(id='a', ctx=Load()),
+            op=Add(),
+            right=Name(id='b', ctx=Load())))])])
+Module(
+	body=[
+		FunctionDef(
+			name='f',
+			args=arguments(
+				posonlyargs=[
+					arg(
+						arg='a',
+						lineno=1,
+						col_offset=6,
+						end_lineno=1,
+						end_col_offset=7)],
+				args=[
+					arg(
+						arg='b',
+						lineno=1,
+						col_offset=12,
+						end_lineno=1,
+						end_col_offset=13)],
+				vararg=arg(
+					arg='c',
+					lineno=1,
+					col_offset=18,
+					end_lineno=1,
+					end_col_offset=19),
+				kwonlyargs=[
+					arg(
+						arg='d',
+						lineno=1,
+						col_offset=21,
+						end_lineno=1,
+						end_col_offset=22)],
+				kw_defaults=[
+					None],
+				kwarg=arg(
+					arg='e',
+					lineno=1,
+					col_offset=26,
+					end_lineno=1,
+					end_col_offset=27),
+				defaults=[
+					Constant(
+						value=2,
+						lineno=1,
+						col_offset=14,
+						end_lineno=1,
+						end_col_offset=15)]),
+			body=[
+				Expr(
+					value=Constant(
+						value='doc',
+						lineno=2,
+						col_offset=4,
+						end_lineno=2,
+						end_col_offset=9),
+					lineno=2,
+					col_offset=4,
+					end_lineno=2,
+					end_col_offset=9),
+				Return(
+					value=BinOp(
+						left=Name(
+							id='a',
+							ctx=Load(),
+							lineno=3,
+							col_offset=11,
+							end_lineno=3,
+							end_col_offset=12),
+						op=Add(),
+						right=Name(
+							id='b',
+							ctx=Load(),
+							lineno=3,
+							col_offset=15,
+							end_lineno=3,
+							end_col_offset=16),
+						lineno=3,
+						col_offset=11,
+						end_lineno=3,
+						end_col_offset=16),
+					lineno=3,
+					col_offset=4,
+					end_lineno=3,
+					end_col_offset=16)],
+			lineno=1,
+			col_offset=0,
+			end_lineno=3,
+			end_col_offset=16)])
+Module([FunctionDef('f', arguments([arg('a')], [arg('b')], arg('c'), [arg('d')], [None], arg('e'), [Constant(2)]), [Expr(Constant('doc')), Return(BinOp(Name('a', Load()), Add(), Name('b', Load())))])])
+Module(body=[FunctionDef(name='f', args=arguments(posonlyargs=[arg(arg='a')], args=[arg(arg='b')], vararg=arg(arg='c'), kwonlyargs=[arg(arg='d')], kw_defaults=[None], kwarg=arg(arg='e'), defaults=[Constant(value=2)]), body=[Expr(value=Constant(value='doc')), Return(value=BinOp(left=Name(id='a', ctx=Load()), op=Add(), right=Name(id='b', ctx=Load())))], decorator_list=[], type_params=[])], type_ignores=[])
+Expression(body=Name(id='x', ctx=Load()))
+Expression(IfExp(Name('a', Load(), lineno=1, col_offset=5, end_lineno=1, end_col_offset=6), Constant(1, lineno=1, col_offset=0, end_lineno=1, end_col_offset=1), Name('b', Load(), lineno=1, col_offset=12, end_lineno=1, end_col_offset=13), lineno=1, col_offset=0, end_lineno=1, end_col_offset=13))
+dump of a non-node !! TypeError expected AST, got 'list'
+== positions
+Assign 1 0 3 4 'a = (\n  1,\n  2)' 'a = (\n  1,\n  2)'
+Expr 4 0 4 34 "print(  'é', b'x', f'{a!r:>{w}}')" "print(  'é', b'x', f'{a!r:>{w}}')"
+Name 1 0 1 1 'a' 'a'
+Tuple 1 4 3 4 '(\n  1,\n  2)' '    (\n  1,\n  2)'
+Call 4 0 4 34 "print(  'é', b'x', f'{a!r:>{w}}')" "print(  'é', b'x', f'{a!r:>{w}}')"
+Constant 2 2 2 3 '1' '1'
+Constant 3 2 3 3 '2' '2'
+Name 4 0 4 5 'print' 'print'
+Constant 4 8 4 12 "'é'" "'é'"
+Constant 4 14 4 18 "b'x'" "b'x'"
+JoinedStr 4 20 4 33 "f'{a!r:>{w}}'" "f'{a!r:>{w}}'"
+FormattedValue 4 22 4 32 '{a!r:>{w}}' '{a!r:>{w}}'
+Name 4 23 4 24 'a' 'a'
+JoinedStr 4 26 4 31 ':>{w}' ':>{w}'
+Constant 4 27 4 28 '>' '>'
+FormattedValue 4 28 4 31 '{w}' '{w}'
+Name 4 29 4 30 'w' 'w'
+== walk, iter_fields, iter_child_nodes
+['BinOp', 'Call', 'Call', 'Constant', 'Constant', 'Continue', 'Expr', 'For', 'If', 'Load', 'Load', 'Load', 'Load', 'Mod', 'Module', 'Name', 'Name', 'Name', 'Name', 'Name', 'Store']
+[('target', 'Name'), ('iter', 'Call'), ('body', 'list'), ('orelse', 'list'), ('type_comment', 'NoneType')]
+['Name', 'Call', 'If']
+[('x', 'Store'), ('y', 'Load'), ('f', 'Load'), ('z', 'Load'), ('x', 'Load'), ('q', 'Del')]
+x = 2 + 4
+if x:
+    print('s', 6)
+    marker
+Module(body=[Assign(targets=[Name(id='x', ctx=Store(), lineno=1, col_offset=0, end_lineno=1, end_col_offset=1)], value=BinOp(left=Constant(value=2, lineno=1, col_offset=4, end_lineno=1, end_col_offset=5), op=Add(), right=Constant(value=4, lineno=1, col_offset=8, end_lineno=1, end_col_offset=9), lineno=1, col_offset=4, end_lineno=1, end_col_offset=9), lineno=1, col_offset=0, end_lineno=1, end_col_offset=9), If(test=Name(id='x', ctx=Load(), lineno=2, col_offset=3, end_lineno=2, end_col_offset=4), body=[Expr(value=Call(func=Name(id='print', ctx=Load(), lineno=4, col_offset=4, end_lineno=4, end_col_offset=9), args=[Constant(value='s', lineno=4, col_offset=10, end_lineno=4, end_col_offset=13), Constant(value=6, lineno=4, col_offset=15, end_lineno=4, end_col_offset=16)], lineno=4, col_offset=4, end_lineno=4, end_col_offset=17), lineno=4, col_offset=4, end_lineno=4, end_col_offset=17), Expr(value=Name(id='marker', ctx=Load(), lineno=2, col_offset=0, end_lineno=4, end_col_offset=17), lineno=2, col_offset=0, end_lineno=4, end_col_offset=17)], lineno=2, col_offset=0, end_lineno=4, end_col_offset=17)])
+[(11, 11), (12, 12), (11, 11), (12, 12)]
+== docstrings
+'Module.\n\nIndented.' 'Module.\n\n    Indented.\n    '
+["'C doc'", "'g'", 'None']
+docstring of an expr !! TypeError 'Name' can't have docstrings
+== compare
+True False False
+== match on nodes
+add of a
+call f 1
+('id', 'ctx') ('left', 'op', 'right') ('value', 'kind')
+== unparse round trips
+'x = 1'
+  stable: True True
+'a, *b = c'
+  stable: True True
+"x: int = 5\ny: 'list[int]'\n(z): int = 1"
+  stable: True True
+'del a[1:2, ::3], b.c'
+  stable: True True
+'f(*a, **k, x=1)\nf((a for a in b))'
+  stable: True True
+'lambda x, /, y=1, *a, z, **k: (x, y)'
+  stable: True True
+'[x async for x in y if x if not x]'
+  stable: True True
+'{k: v for k, v in d.items()}\n{a for a in b}'
+  stable: True True
+'yield\nyield from x\nawait x'
+  stable: True True
+'x if y else z\nnot a and b or c'
+  stable: True True
+'a < b <= c is not d in e not in f'
+  stable: True True
+'-x ** (-y)\n(-x) ** y\nx ** y ** z\n(x ** y) ** z'
+  stable: True True
+'(a := 1)\nif (n := len(a)) > 10:\n    pass'
+  stable: True True
+"f'{x!r:>{width}} y={y!r} {{}} {z:%Y}'\nf'a\\n{b}'"
+  stable: True True
+"t'{x} and {y!s:>3}'"
+  stable: True True
+"b'\\x00y'\n'éx'\n1e309\n1e309j\n-1e309\n16\n1000"
+  stable: True True
+'@d\n@e.f(1)\nclass C(B, metaclass=M):\n    x = 1\n\n    def m(self) -> int:\n        return 1'
+  stable: True True
+'async def f():\n    async with a as b, c:\n        async for x in y:\n            pass'
+  stable: True True
+'try:\n    pass\nexcept* (A, B) as e:\n    raise X from e\nelse:\n    pass\nfinally:\n    pass'
+  stable: True True
+'try:\n    pass\nexcept (A, B):\n    pass'
+  stable: True True
+'with open(a) as f, open(b) as g:\n    pass'
+  stable: True True
+"match p:\n    case [1, *rest] | [2, 3]:\n        pass\n    case {'k': v, **kw}:\n        pass\n    case Point(x=0, y=_) if x:\n        pass\n    case str() as s:\n        pass\n    case None | True | -1 | 1 + 2j:\n        pass"
+  stable: True True
+'def f[T: int, *Ts, **P](x: T) -> T:\n    ...\ntype A[T = int] = list[T]\n\nclass C[T]:\n    pass'
+  stable: True True
+'global a, b\nnonlocal c'
+  stable: True True
+'while x:\n    break\nelse:\n    continue'
+  stable: True True
+"assert x, 'msg'\nimport a.b as c\nfrom . import d\nfrom ..e import f as g, h"
+  stable: True True
+'x[1:2]\nx[1:2, 3]\nx[()]\nx[a, b]\nx[*a,]'
+  stable: True True
+"print(*args, sep='')\n(a, b)\n()\n(1,)\n[*a, *b]\n{**a, 'b': 1}"
+  stable: True True
+'"""tri\nple"""\n\'\\n\'\n"\'"'
+  stable: True True
+'if a:\n    pass\nelif b:\n    pass\nelse:\n    pass'
+  stable: True True
+'x = y = z\nx += 1\nx @= m\nx //= 2'
+  stable: True True
+== eval mode and literal_eval
+eval -> Expression(body=Subscript(value=List(elts=[Constant(value=1), Constant(value=2)], ctx=Load()), slice=Constant(value=0), ctx=Load()))
+eval of a statement !! SyntaxError 'invalid syntax' <unknown> 1 3 'x = 1' 1 4
+{'a': (1, -2.5, (3+4j)), 'b': {1, 2}, 'c': [None, True, b'x']}
+== syntax errors
+'x = (1,' !! SyntaxError "'(' was never closed" <unknown> 1 5 'x = (1,\n' 1 0
+'def f(:\n  pass' !! SyntaxError 'invalid syntax' <unknown> 1 7 'def f(:\n' 1 8
+'x = [1, 2 3]' !! SyntaxError 'invalid syntax. Perhaps you forgot a comma?' <unknown> 1 9 'x = [1, 2 3]\n' 1 12
+'  x = 1' !! IndentationError 'unexpected indent' <unknown> 1 2 '  x = 1\n' 1 -1
+'if x:\npass' !! IndentationError "expected an indented block after 'if' statement on line 1" <unknown> 2 1 'pass\n' 2 5
+'f(**k, *a)' !! SyntaxError 'iterable argument unpacking follows keyword argument unpacking' <unknown> 1 6 'f(**k, *a)\n' 1 10
+"x = 'abc" !! SyntaxError 'unterminated string literal (detected at line 1)' <unknown> 1 5 "x = 'abc" 1 5
+'a b' !! SyntaxError 'invalid syntax' <unknown> 1 3 'a b\n' 1 4
+'return\n' -> Module(body=[Return()])
+"print 'x'" !! SyntaxError "Missing parentheses in call to 'print'. Did you mean print(...)?" <unknown> 1 1 "print 'x'\n" 1 10
+'\tif x:\n        pass\n\t  y' !! IndentationError 'unexpected indent' <unknown> 1 1 '\tif x:\n' 1 -1
+filename !! SyntaxError "'(' was never closed" cell.py 1 5 'x = (\n' 1 0
+filename bytes !! SyntaxError "'(' was never closed" cell.py 1 5 'x = (\n' 1 0
+filename path !! SyntaxError "'(' was never closed" p/c.py 1 5 'x = (\n' 1 0
+== sources: bytes, encodings, NUL, BOM
+bytes -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+bytearray -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+memoryview -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+bytes BOM -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
+latin-1 cookie -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
+cookie on line 2 -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
+cookie after code !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details" <unknown> 3 6 "y = '�'" 3 6
+non-UTF-8 !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details" <unknown> 2 6 "y = '�'" 2 6
+unknown encoding !! SyntaxError 'unknown encoding: nope' <unknown> 0 -1 None None None
+BOM and latin-1 !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: latin-1' 1 17
+BOM and LATIN_1 !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: LATIN_1' 1 17
+BOM and iso-latin-1-x !! SyntaxError 'encoding problem: iso-8859-1 with BOM' <unknown> 1 0 '# coding: iso-latin-1-x' 1 23
+BOM and utf8 !! SyntaxError 'encoding problem: utf8 with BOM' <unknown> 1 0 '# coding: utf8' 1 14
+BOM and UTF-8 -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+BOM and utf-8-sig -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
+BOM and cp1252 !! SyntaxError 'encoding problem: cp1252 with BOM' <unknown> 1 0 '# coding: cp1252' 1 16
+BOM and Latin1 !! SyntaxError 'encoding problem: Latin1 with BOM' <unknown> 1 0 '# coding: Latin1' 1 16
+BOM and nope !! SyntaxError 'encoding problem: nope with BOM' <unknown> 1 0 '# coding: nope' 1 14
+no final newline !! SyntaxError 'invalid syntax' <unknown> 1 8 'x = 1 +\n' 1 9
+str BOM !! SyntaxError 'invalid non-printable character U+FEFF' <unknown> 1 1 '\ufeffx = 1' 1 1
+str NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
+bytes NUL !! SyntaxError 'source code string cannot contain null bytes' None None None None None None
+surrogate !! UnicodeEncodeError 'utf-8' codec can't encode character '\udc80' in position 5: surrogates not allowed
+CRLF -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1)), Assign(targets=[Name(id='y', ctx=Store())], value=Constant(value=2))])
+== arguments
+int source !! TypeError compile() arg 1 must be a string, bytes or AST object
+bad mode !! ValueError compile() mode must be 'exec', 'eval', 'single' or 'func_type'
+AST source -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+AST of another mode !! TypeError expected Expression node, got Module
+expression for eval -> Expression(body=Name(id='x', ctx=Load()))
+filename int !! TypeError expected str, bytes or os.PathLike object, not int
+feature_version (3, 14) -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+feature_version 14 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+feature_version (2, 7) !! ValueError Unsupported major version: 2
+optimize 0 -> Module(body=[Expr(value=BinOp(left=Constant(value=1), op=Add(), right=Constant(value=2)))])
+== parse of an AST: a new, validated tree
+False False False False True
+x = [1, 2]
+print(x)
+False
+True
+tree: missing lineno !! TypeError required field "lineno" missing from stmt
+tree: child missing lineno !! TypeError required field "lineno" missing from expr
+tree: fixed -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+tree: Store where Load !! ValueError expression must have Load context but has Store instead
+tree: Load where Store !! ValueError expression must have Store context but has Load instead
+tree: Load where Del !! ValueError expression must have Del context but has Load instead
+tree: assign to a call !! ValueError expression which can't be assigned to in Store context
+tree: starred in a store tuple -> Module(body=[Assign(targets=[Tuple(elts=[Starred(value=Name(id='x', ctx=Store()), ctx=Store())], ctx=Store())], value=Name(id='y', ctx=Load()))])
+tree: field missing !! TypeError required field "value" missing from Expr
+tree: field None !! ValueError field 'value' is required for Expr
+tree: not a node !! TypeError required field "lineno" missing from expr
+tree: stmt for expr !! TypeError expected some sort of expr, but got Pass()
+tree: ctx None !! TypeError expected some sort of expr_context, but got None
+tree: operator 5 !! TypeError expected some sort of operator, but got 5
+tree: lineno None !! ValueError invalid integer value: None
+tree: lineno '1' !! ValueError invalid integer value: '1'
+tree: lineno True -> Module(body=[Pass()])
+tree: end_lineno only -> Module(body=[Pass()])
+tree: body None !! TypeError Module field "body" must be a list, not a NoneType
+tree: body a tuple !! TypeError Module field "body" must be a list, not a tuple
+tree: bare Module -> Module()
+tree: Name id None !! ValueError field 'id' is required for Name
+tree: Name id 5 !! TypeError AST identifier must be of type str
+tree: Name 'None' !! ValueError identifier field can't represent 'None' constant
+tree: def named True !! ValueError identifier field can't represent 'True' constant
+tree: import False !! ValueError identifier field can't represent 'False' constant
+tree: Constant list !! TypeError got an invalid type in Constant: list
+tree: Constant tuple with a list !! TypeError got an invalid type in Constant: list
+tree: Constant tuple -> Module(body=[Expr(value=Constant(value=(1, (2.5, None), frozenset({b'y'}))))])
+tree: empty Assign !! ValueError empty targets on Assign
+tree: empty If !! ValueError empty body on If
+tree: empty def !! ValueError empty body on FunctionDef
+tree: def args None -> Module(body=[FunctionDef(name='f', args=arguments(), body=[Pass()])])
+tree: With no items !! ValueError empty items on With
+tree: Try alone !! ValueError Try has neither except handlers nor finalbody
+tree: Try orelse alone !! ValueError Try has orelse but no except handlers
+tree: BoolOp of one !! ValueError BoolOp with less than 2 values
+tree: Dict keys and values !! ValueError Dict doesn't have the same number of keys as values
+tree: Dict None key -> Module(body=[Expr(value=Dict(keys=[None], values=[Name(id='d', ctx=Load())]))])
+tree: Compare without comparators !! ValueError Compare with no comparators
+tree: Compare ops and comparators !! ValueError Compare has a different number of comparators and operands
+tree: ListComp without generators !! ValueError comprehension with no generators
+tree: Raise cause alone !! ValueError Raise with cause but no exception
+tree: too many defaults !! ValueError more positional defaults than args on arguments
+tree: kw_defaults length !! ValueError length of kwonlyargs is not the same as kw_defaults on arguments
+tree: AnnAssign simple attribute !! TypeError AnnAssign with simple non-Name target
+tree: ImportFrom -1 !! ValueError Negative ImportFrom level
+tree: ImportFrom level None -> Module(body=[ImportFrom(module='a', names=[alias(name='b')], level=0)])
+tree: Import nothing !! ValueError empty names on Import
+tree: Match no cases !! ValueError empty cases on Match
+tree: None statement !! ValueError None disallowed in statement list
+tree: None element !! ValueError None disallowed in expression list
+tree: arg named 5 !! TypeError AST identifier must be of type str
+tree: subclass node -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+tree: Expression for exec !! TypeError expected Module node, got Expression
+tree: Module for eval !! TypeError expected Expression node, got Module
+== shared context and operator instances
+True 1
+True True True False False
+True True
+True
+== match arguments and a program's own node classes
+() () ('id', 'ctx')
+C(label=[]) C(children=[], label=[])
+== library files: dump and unparse digests
+queue.py f50284e4f9201d61 54b03b99557c1ee4 True
+contextlib.py 86a8ccfc7dfda8e3 63c7fc597d519cd5 True
+_ast_unparse.py 540d7568be85b9d6 0bc8ee7923b90855 True
+difflib.py f01607163884ba4b 4d38ca2f2b72c363 True
+fractions.py 14e887467b5d7559 bfb59bf8e20d4380 True

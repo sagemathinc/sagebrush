@@ -117,7 +117,7 @@ function validate(root) {
 /**
  * CI's selection (EXAMPLES_IDS, from ci-paths), or why it isn't one. The jobs run only for a selection that isn't
  * empty, so an empty or missing one is a wiring fault (an output the changes job didn't export reads as ''), and
- * a census of it would pass with nothing run (grader B2)
+ * a census of it would pass with nothing run (the test review B2)
  */
 function selectedIds() {
   const raw = process.env.EXAMPLES_IDS ?? "";

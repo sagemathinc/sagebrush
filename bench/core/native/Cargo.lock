@@ -163,6 +163,7 @@ dependencies = [
  "dashu-int",
  "num-integer",
  "num-traits",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
  "sagebrush-par",
@@ -176,6 +177,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "sagebrush-bigint",
+ "sagebrush-interrupt",
 ]
 
 [[package]]
@@ -201,6 +203,7 @@ dependencies = [
  "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-poly",
 ]
 

@@ -117,13 +117,13 @@ async function nbformatWrites() {
   const c2 = (await ag.read(e.path)).content;
   check(J(c2.cells.map((x) => [x.type ?? "code", x.code])) === J([["code", "1 + 1"], ["markdown", "*mine*"]]) && c2.cells[1].id === "s1",
     "an nbformat write too: its cells made Sagebrush's, a Sagebrush cell beside them kept as it is");
-  // (a write naming no mode, as nbformat's doesn't, keeps the notebook's: stored, and the entry's (daybreak3, #928))
+  // (a write naming no mode, as nbformat's doesn't, keeps the notebook's: stored, and the entry's (the hardening review, #928))
   check(c2.mode === "sage" && (await ag.stat(e.path)).mode === "sage", "…and the notebook keeps its mode (sage), stored and listed: " + J([c2.mode, (await ag.stat(e.path)).mode]));
   const r2 = await ag.read(e.path);
   await ag.write(e.path, { cells: [{ id: "p1", code: "2" }], mode: "python" }, { base: r2.rev });
   check((await ag.read(e.path)).content.mode === "python", "a write that names its mode: that mode (Sagebrush's own, as before)");
   // (a heading level not 1 to 6: refused as invalid (a WorkspaceError, not a raw error), nothing made or written
-  // (astra's NBF928-1); 7 as well as 1e9, whose repeat would throw by itself)
+  // (the correctness review's NBF928-1); 7 as well as 1e9, whose repeat would throw by itself)
   for (const level of [7, 1e9]) {
     const badHead = { cells: [{ cell_type: "heading", source: "T", level }] };
     const r3 = await ag.read(e.path);
@@ -412,7 +412,7 @@ async function recovery() {
   const all = await paths(w);
   check(all.join() === "/Recovered,/Recovered/orphan.txt", "the retry makes one entry, reusing the bytes: " + all.join());
   check(dec((await w.read("/Recovered/orphan.txt")).content) === "only copy" && (await rawKeys(w.ws, "trash")).length === 0, "…readable, and out of Trash");
-  // a stop after the entry but before the Trash copy is dropped (as astra injected): the retry only finishes (CORR-094-1)
+  // a stop after the entry but before the Trash copy is dropped (as the correctness review injected): the retry only finishes (CORR-094-1)
   await rawPut(w.ws, "trash", enc("second"), "/Trash/after-entry.txt");
   const adopt2 = w.adopt.bind(w);
   w.adopt = async (folder, base, ext, fields, also = {}) => { await adopt2(folder, base, ext, fields, { ...also, dropTrash: [], dropMeta: [] }); throw new Error("injected stop after the entry"); };
@@ -746,8 +746,8 @@ async function versionActions() {
     check(unbounded.length === 0, "dropping a file's versions reads no other file's: " + JSON.stringify(unbounded));
     const before = (await w.versionsUsage()).count;
     const freed = await w.dropVersions("/");
-    // (a page of at most 130 a transaction, by a key range from the last id: astra's CORR-E5C-3)
-    // (from the versions store itself, by id, never waiting for the backfill: @sagebrush's round 5)
+    // (a page of at most 130 a transaction, by a key range from the last id: the correctness review's CORR-E5C-3)
+    // (from the versions store itself, by id, never waiting for the backfill: the coordinator's round 5)
     check(unbounded.length === 0 && pages.length > 1 && pages.every((n) => n === 130), "all of them: a page of at most 130 records at a time, by a key range of ids (" + pages.length + " pages)");
     check(before >= many && freed >= many && (await w.versionsUsage()).count === 0 && (await w.versionsUsage()).bytes === 0, "…all gone, the total 0 (" + before + ", " + freed + ")");
   } finally { un1(); un2(); }
@@ -1236,7 +1236,7 @@ async function migrateUndersized() {
   t.legacyBytes = async (e) => { readsT++; return lt(e); };
   const afterT = await t.locked(async () => t.migrateOne(await t.stat("/huge/t.bin"), 10));
   check(!afterT.migrated && afterT.unmoved && afterT.size === 100 && readsT === 0, "a value whose index says it is over the bound: marked, never read (" + readsT + " reads)");
-  // every change to it refused before any read of the old store, and nothing written (daybreak2)
+  // every change to it refused before any read of the old store, and nothing written (the hardening review)
   const get = IDBObjectStore.prototype.get, oldGets = [];
   IDBObjectStore.prototype.get = function (k) { if (this.name === "files" || this.name === "trash") oldGets.push(this.name + ":" + k); return get.apply(this, arguments); };
   const ops0 = (await t.ops()).length, e0 = JSON.stringify(await t.stat("/huge/t.bin"));
@@ -1303,7 +1303,7 @@ async function staleChanged() {
   const w = await v1([["/s/a.txt", "BEFORE"]]);
   w.beforeStaleDelete = async () => { await rawPut(w.main, "files", enc("NEW OLD TAB EDIT"), "/s/a.txt"); };
   // (holding a reservation of LEGACY_MAX × COPIES, as every caller of migrateOne does: the older tab's bytes are
-  // read, and kept, inside it (daybreak2's LIMIT-6B7-1))
+  // read, and kept, inside it (the hardening review's LIMIT-6B7-1))
   const held = await W.reserve(W.LEGACY_MAX * W.COPIES);
   try { await w.locked(async () => w.migrateOne(await w.stat("/s/a.txt"), undefined, held)); } finally { held(); }
   w.beforeStaleDelete = null;
@@ -1408,7 +1408,7 @@ async function folderIdsMigrated() {
   await W.startMigrator(w);
   const ids = await Promise.all(["/old", "/old/sub", "/old2"].map(async (p) => (await w.stat(p)).fid));
   check(ids.every((x) => /^[0-9a-f]{16}$/.test(x ?? "")) && new Set(ids).size === 3 && (await W.migrationState(w)).done, "the migrator gives every folder an id, each its own");
-  // a folder without an id renamed behind the cursor during the candidate clean pass (astra's
+  // a folder without an id renamed behind the cursor during the candidate clean pass (the correctness review's
   // CORR-CAP-46A-1 with a folder): that pass doesn't count; the folder gets its id; then done
   const v = await fresh();
   for (const i of [1, 2, 3, 4, 5, 6]) await v.create(`/c${i}.txt`, { content: "c" });
@@ -1430,7 +1430,7 @@ async function folderIdsMigrated() {
 
 async function upgradeFromV2() {
   // a workspace whose migration already finished (or paused, or stopped mid-pass) under version 2
-  // (astra's CORR-D01-1): the upgrade to 3 starts it again, so its old entries get their identities
+  // (the correctness review's CORR-D01-1): the upgrade to 3 starts it again, so its old entries get their identities
   for (const state of [{ done: true }, { paused: "storage full" }, { pass: { start: 0, at: "/zzz", work: false } }]) {
     n++;
     localStorage.clear();
@@ -1509,7 +1509,7 @@ async function lookalikes() {
   check(await fails(w.mkdir("/résumé"), "exists"), "…a folder too");
   await w.create("/other.txt", { content: "o" });
   check(await fails(w.rename("/other.txt", decomposed), "exists"), "…and a rename to one");
-  // every name, ASCII included, in both directions (astra's CORR-9A3-1): U+212A KELVIN SIGN is "K" in NFC
+  // every name, ASCII included, in both directions (the correctness review's CORR-9A3-1): U+212A KELVIN SIGN is "K" in NFC
   await w.create("/K.txt", { content: "k" });
   check(await fails(w.create("/K.txt", { content: "x" }), "exists") && await fails(w.mkdir("/K.txt"), "exists") && await fails(w.rename("/other.txt", "/K.txt"), "exists"), "a name normalizing to an ASCII one there (U+212A next to K): refused, by create, mkdir and rename");
   await w.create("/Km.txt", { content: "k" }).catch(() => {});
@@ -1541,7 +1541,7 @@ async function lookalikes() {
 }
 
 async function lookalikesAtScale() {
-  // the largest workspace (daybreak2's LIMIT-CAP1B-1): 100,000 entries, 10,000 of them in one folder; a
+  // the largest workspace (the hardening review's LIMIT-CAP1B-1): 100,000 entries, 10,000 of them in one folder; a
   // lookalike check is one bounded lookup, and the Storage list a cursor: their longest task is measured
   const w = await fresh();
   const PATHS = [];
@@ -1727,7 +1727,7 @@ async function durabilityTwoTabs() {
 }
 
 async function durabilityTabs() {
-  // astra's probe: two first opens at once install one identity
+  // the correctness review's probe: two first opens at once install one identity
   {
     const o = await named();
     const [a, b] = await Promise.all([openAs(o), openAs(o)]);
@@ -1736,7 +1736,7 @@ async function durabilityTabs() {
     a.close();
     b.close();
   }
-  // astra's probe: a tab opened before another tab found a loss: its changes refused too, by meta (its channel
+  // the correctness review's probe: a tab opened before another tab found a loss: its changes refused too, by meta (its channel
   // closed) and by the broadcast
   for (const viaChannel of [false, true]) {
     const o = await named();
@@ -1757,7 +1757,7 @@ async function durabilityTabs() {
 }
 
 async function durabilityPurge() {
-  // astra's probe: a reset to a new workspace doesn't come back through migrate (the old store's notebooks, localStorage's boards)
+  // the correctness review's probe: a reset to a new workspace doesn't come back through migrate (the old store's notebooks, localStorage's boards)
   for (const killed of [false, true]) {
     const o = await named();
     const w = await openAs(o);
@@ -1778,7 +1778,7 @@ async function durabilityPurge() {
 }
 
 async function durabilityPurgePending() {
-  // astra's CORR-2A4-3: migrate brings nothing in while a purge is pending, even with its pages under way
+  // the correctness review's CORR-2A4-3: migrate brings nothing in while a purge is pending, even with its pages under way
   const o = await named();
   let w = await openAs(o);
   await new Promise((ok, no) => { const tx = w.main.transaction("notebooks", "readwrite"); for (let i = 0; i < 600; i++) tx.objectStore("notebooks").put({ id: "old-" + String(i).padStart(4, "0"), name: "n" + i, cells: [], rev: 1, updated: 1 }); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -1803,7 +1803,7 @@ async function durabilityPurgePending() {
 const realLength = (s) => Object.getOwnPropertyDescriptor(Storage.prototype, "length").get.call(s);
 
 async function durabilityPurgeLocalSparse() {
-  // daybreak2's LIMIT-28F-1: 500 keys to purge among 20,000 others: listed once per run, never a scan per step
+  // the hardening review's LIMIT-28F-1: 500 keys to purge among 20,000 others: listed once per run, never a scan per step
   const o = await named();
   let w = await openAs(o);
   const others = [];
@@ -1817,7 +1817,7 @@ async function durabilityPurgeLocalSparse() {
   await w.reset("new").catch(() => {});
   W.RESET_HOOK.beforePurge = undefined;
   w.close();
-  // (the work counted, not timed: daybreak2's r2 contract for LIMIT-28F-1. A scan is a run of localStorage.key(0),
+  // (the work counted, not timed: the hardening review's r2 contract for LIMIT-28F-1. A scan is a run of localStorage.key(0),
   // key(1), ... and must read exactly the length there was when it began; the purge makes exactly two, its first
   // listing before any removal and its terminal verification after the last page, with no key() call between pages
   // and at most LOCAL_PAGE removals a page. The counters are on Storage.prototype, counting only this localStorage
@@ -1829,7 +1829,7 @@ async function durabilityPurgeLocalSparse() {
   const L0 = localStorage.length;
   let last = performance.now(), openMs = 0;
   // (installed inside the try, so a failure part way through still puts everything back; the put-back is checked at
-  // the end of finally, so it is checked whatever happened: daybreak2's #261 review)
+  // the end of finally, so it is checked whatever happened: the hardening review's #261 review)
   try {
     W.RESET_HOOK.afterPage = (store, n) => { if (store === "localStorage") { const t = performance.now(); steps.push({ n, removed: pageRemovals, keyCalls: 0, ms: Math.round(t - last) }); pageRemovals = 0; last = t; } };
     proto.key = function (i) {
@@ -1871,7 +1871,7 @@ async function durabilityPurgeLocalSparse() {
 }
 
 async function durabilityResetManySmall() {
-  // daybreak2's LIMIT-0EE-2: many small versions (200,000) go RESET_PAGE a page, their sizes read from the
+  // the hardening review's LIMIT-0EE-2: many small versions (200,000) go RESET_PAGE a page, their sizes read from the
   // versions' own records, the whole reset timed; large ones (4 MiB) at most RESET_PAGE_BYTES a page
   {
     const o = await named();
@@ -1913,7 +1913,7 @@ async function durabilityResetManySmall() {
 }
 
 async function durabilityPurgeLocal() {
-  // daybreak2's LIMIT-0EE-1: localStorage's boards and pending copies purged LOCAL_PAGE keys a step; an open
+  // the hardening review's LIMIT-0EE-1: localStorage's boards and pending copies purged LOCAL_PAGE keys a step; an open
   // resuming the purge stays within its budget however many there are
   const o = await named();
   let w = await openAs(o);
@@ -1939,7 +1939,7 @@ async function durabilityPurgeLocal() {
 }
 
 async function durabilityResetBounds() {
-  // daybreak2's L2: a reset to a new workspace empties its stores a page at a time, never one transaction over all
+  // the hardening review's L2: a reset to a new workspace empties its stores a page at a time, never one transaction over all
   // of it; killed part way, the next open finishes it
   for (const killed of [false, true]) {
     const o = await named();
@@ -1970,7 +1970,7 @@ async function durabilityResetBounds() {
     check(pages.every(([st, n]) => n <= (bytes.has(st) ? W.RESET_BYTES_PAGE : W.RESET_PAGE)) && (killed || pages.filter(([st]) => st === "entries").length === Math.ceil(N / W.RESET_PAGE)), `…a page of at most ${W.RESET_PAGE} records per transaction, ${W.RESET_BYTES_PAGE} of files' bytes (${pages.length} pages)`);
     v.close();
   }
-  // daybreak2's LIMIT-99B-2: many keys in meta, deleted in pages by a bounded cursor (never all read again each page)
+  // the hardening review's LIMIT-99B-2: many keys in meta, deleted in pages by a bounded cursor (never all read again each page)
   {
     const o = await named();
     const w = await openAs(o);
@@ -1983,7 +1983,7 @@ async function durabilityResetBounds() {
     check(left.length === 0 && pages.length === 6 && pages.every((n) => n <= W.RESET_PAGE), `3,000 keys in meta: deleted, ${W.RESET_PAGE} a page (${JSON.stringify(pages)})`);
     w.close();
   }
-  // daybreak2's LIMIT-99B-1: files' bytes deleted RESET_BYTES_PAGE records a page, each page's time measured with large values
+  // the hardening review's LIMIT-99B-1: files' bytes deleted RESET_BYTES_PAGE records a page, each page's time measured with large values
   {
     const o = await named();
     const w = await openAs(o);
@@ -1996,7 +1996,7 @@ async function durabilityResetBounds() {
     check(pages.length === 2 && pages.every(([n, ms]) => n <= W.RESET_BYTES_PAGE && ms < 500), `256 MiB of files' bytes: ${W.RESET_BYTES_PAGE} records a page, each page under 0.5 s (${JSON.stringify(pages)})`);
     w.close();
   }
-  // daybreak2's L1: after a reset out of a quarantine, the OPFS witness is flushed when the page is hidden too
+  // the hardening review's L1: after a reset out of a quarantine, the OPFS witness is flushed when the page is hidden too
   const o = await named();
   let w = await openAs(o);
   await w.create("/a.txt", { content: "a" });
@@ -2010,7 +2010,7 @@ async function durabilityResetBounds() {
 }
 
 async function durabilityNotices() {
-  // the notebooks' own saves, gated by the page while quarantined (astra's probe: the notebook editor saved through it)
+  // the notebooks' own saves, gated by the page while quarantined (the correctness review's probe: the notebook editor saved through it)
   const o = await named();
   let w = await openAs(o);
   await w.create("/a.txt", { content: "a" });
@@ -2045,7 +2045,7 @@ async function durabilityNotices() {
   check(box({ state: "ok" }).t === "", "nothing to say: nothing shown");
 }
 
-// astra's eight Chromium probes on 2a4e53a8 (evidence/durability-detect-2a4-astra/probes.patch), kept as regression tests
+// the correctness review's eight Chromium probes on 2a4e53a8 (a review evidence folder), kept as regression tests
 async function durabilityAstraProbes() {
   const report=(name,v)=>{
     const wanted={
@@ -2125,7 +2125,7 @@ async function durabilityAstraProbes() {
   }
 }
 
-// astra's six Chromium probes on 99b71e36 (evidence/durability-detect-99b-astra/probes.patch), kept as regression tests
+// the correctness review's six Chromium probes on 99b71e36 (a review evidence folder), kept as regression tests
 async function durabilityAstraProbes99(){
  const out=(ok,name,v)=>check(ok,name+': '+JSON.stringify(v));
  // Fresh at indexedDB.open is not fresh after a different opener initializes it.
@@ -2174,13 +2174,17 @@ async function durabilityAstraProbes99(){
   const o=await named();let a=await openAs(o);await a.create('/a.txt',{content:'A'});await a.flushOpfs();a.close();
   const witness=localW(o.name);W.writeLocal(W.placeOf(o.name),{...witness,seq:witness.seq+10});a=await openAs(o);
   W.RESET_HOOK.afterPage=(st)=>{if(st==='entries')throw Error('killed reset')};await a.reset('new').catch(()=>{});W.RESET_HOOK.afterPage=undefined;a.close();
-  a=await openAs(o);const save=await new W.IdbStore(a.main,'new-nb').save({id:'new-nb',name:'New',cells:[]});out(!!save?.saved,'resumed-reset-flag',{state:a.durability,flag:localStorage.getItem('sagebrush-quarantined:'+a.main.name),save});a.close();
+  // (the resumed reset runs on open for at most RESET_HOOK.openBudgetMs, then on in the background: awaited to its end
+  // before the save, never timed, so a slow runner can't catch it still 'resetting')
+  // (its open budget 0 here: the reset always goes on in the background, so the check holds on any runner's speed)
+  W.RESET_HOOK.openBudgetMs=0;try{a=await openAs(o)}finally{W.RESET_HOOK.openBudgetMs=undefined}
+  await a.settled();const save=await new W.IdbStore(a.main,'new-nb').save({id:'new-nb',name:'New',cells:[]});out(!!save?.saved,'resumed-reset-flag',{state:a.durability,flag:localStorage.getItem('sagebrush-quarantined:'+a.main.name),save});a.close();
  }
 }
 
-// astra's eight Chromium probes on 0eefec71 (evidence/durability-detect-0ee-astra/probes.patch), kept as
+// the correctness review's eight Chromium probes on 0eefec71 (a review evidence folder), kept as
 // regression tests; the board probe runs the wsSave of THIS head, extracted from board/page.ts by
-// test-workspace.mjs (WS_SAVE), where astra pasted 0eefec71's, and a refusal it throws is recorded rather than
+// test-workspace.mjs (WS_SAVE), where the correctness review pasted 0eefec71's, and a refusal it throws is recorded rather than
 // thrown out of the probe
 async function durabilityAstraProbes0ee(){
  const out=(ok,name,v)=>check(ok,name+': '+JSON.stringify(v));
@@ -2340,7 +2344,7 @@ async function durabilityReset() {
     check(v.durability.state === "confirmed", `the database gone under a prepared reset (${kind}): a loss, confirmed: ` + JSON.stringify(v.durability));
     v.close();
   }
-  // astra's probe: a refused reset (its cleanup failing too), then the database lost: confirmed, never the refused reset finished
+  // the correctness review's probe: a refused reset (its cleanup failing too), then the database lost: confirmed, never the refused reset finished
   {
     const { o, w } = await setup();
     H.afterFirstWitness = () => { throw new Error("OPFS refused (test)"); };
@@ -2354,7 +2358,7 @@ async function durabilityReset() {
     check(v.durability.state === "confirmed" && v.quarantined, "a refused reset, then the database lost: confirmed and quarantined, not the reset finished: " + JSON.stringify(v.durability));
     v.close();
   }
-  // astra's probe: a stale tab's reset resets nothing (it would have erased the newer workspace's files)
+  // the correctness review's probe: a stale tab's reset resets nothing (it would have erased the newer workspace's files)
   {
     const { o, w } = await setup();
     const stale = await openAs(o);
@@ -2365,7 +2369,7 @@ async function durabilityReset() {
     w.close();
     stale.close();
   }
-  // astra's probe: witnesses noted down earlier this session don't let a reset skip its preparation
+  // the correctness review's probe: witnesses noted down earlier this session don't let a reset skip its preparation
   {
     const { o, w } = await setup();
     w.witnessDown = { local: "earlier (test)", opfs: "earlier (test)" };
@@ -2388,7 +2392,7 @@ async function durabilityReset() {
   }
 }
 
-// astra's CORR-28F-1, and @sagebrush's cases for it: one reset at a time; a reset to a new workspace already
+// the correctness review's CORR-28F-1, and the coordinator's cases for it: one reset at a time; a reset to a new workspace already
 // admitted (here or in another tab) is joined, carried on to its own target, never another's; anything else
 // meanwhile refused as busy
 async function durabilityAdmission() {
@@ -2516,7 +2520,7 @@ async function durabilityOwnership() {
   }
 }
 
-// astra's probes on 28f6511b, verbatim (only the name)
+// the correctness review's probes on 28f6511b, verbatim (only the name)
 async function durabilityAstraProbes28f(){
  const out=(ok,name,v)=>check(ok,name+': '+JSON.stringify(v));W.setSaveGate(null);
  // Failed fence is deleted: a NEW editor now binds null and is allowed to write.
@@ -2551,7 +2555,7 @@ async function durabilityAstraProbes28f(){
  }
 }
 
-// astra's probes on 56c60932, verbatim
+// the correctness review's probes on 56c60932, verbatim
 async function deniedBundle(){
  const S=await import('./stores.js'),o=await named(),a=await openAs(o),e=await a.create('/n.ipynb');await a.flushOpfs();a.channel?.close();a.channel=null;
  const witness=localW(o.name);await W.writeOpfs(W.placeOf(o.name),{...witness,seq:witness.seq+10});
@@ -2595,7 +2599,7 @@ async function deniedMeta(){
 
 // after a rollback of the workspace's database behind the editors' fences: "keep" goes past the latest fence, and
 // the editors write again (CORR-56C-1); a board history the workspace doesn't own is written whatever the storage
-// denies; and what confirming each write with the workspace's meta costs a save (for daybreak2)
+// denies; and what confirming each write with the workspace's meta costs a save (for the hardening review)
 async function durabilityAuthority() {
   {
     const o = await named(); let a = await openAs(o); const e = await a.create("/n.ipynb"), old = { ...a.identity }, oldStep = await rawGet(a.ws, "meta", "fenceStep");
@@ -2637,9 +2641,11 @@ async function durabilityAuthority() {
       const id = await rawGet(a.ws, "meta", "identity");
       await rawPut(a.ws, "meta", { ...id, workspace: "b".repeat(16) }, "identity");
       const save = await tryIt(st, doc, "OTHER IDENTITY");
-      const hdb = await S.openHistoryDb(), h = new S.IdbPatchStore(hdb, "auth-" + e.ref); await h.loadInitial(); h.append({ time: "h-time", id: "h" }); await new Promise((r) => setTimeout(r, 80));
+      const hdb = await S.openHistoryDb(), h = new S.IdbPatchStore(hdb, "auth-" + e.ref); await h.loadInitial();
+      const queued = h.append({ time: "h-time", id: "h" }), outcome = await h.appended("h-time");
       const rows = (await rawKeys(hdb, "history")).filter((k) => k[0] === "auth-" + e.ref);
       check(!save?.saved && rows.length === 0, "the workspace's meta naming another identity than the fence: a save and a history append refused: " + JSON.stringify({ save, rows }));
+      check(queued === true && typeof outcome?.refused === "string" && !outcome.kept, "…the append, queued, is told refused by its outcome (appended): " + JSON.stringify({ queued, outcome }));
       await rawPut(a.ws, "meta", id, "identity"); hdb.close(); a.close();
     }
     {
@@ -2681,7 +2687,7 @@ async function durabilityAuthority() {
   }
   // a save reaches this tab's other stores of the notebook (a paired agent's write, to the notebook the page shows):
   // never the store that saved; one subscriber that throws is said and changes nothing; the next gets the record once
-  // (#919, daybreak3's E1)
+  // (#919, the hardening review's E1)
   {
     const o = await named(), a = await openAs(o), e = await a.create("/same-tab.ipynb");
     // Use the workspace's store module for this same-tab check. The editor's
@@ -2703,11 +2709,41 @@ async function durabilityAuthority() {
   }
 }
 
-// astra's probes on 51106cb6, verbatim (historyOrder, purgeMarks; metaFenceRace adapted below)
+// the correctness review's probes on 51106cb6, verbatim (historyOrder, purgeMarks; metaFenceRace adapted below)
 async function historyOrder(mode){
  const S=await import('./stores.js'),o=await named(),a=await openAs(o),e=await a.create('/n.ipynb'),db=await S.openHistoryDb(),h=new S.IdbPatchStore(db,e.ref);await h.loadInitial();
  h.append({time:'one',id:'one'});h.append({time:'two',id:'two'});await h[mode]();await h.appending;
  const rows=(await rawKeys(db,'history')).filter(k=>k[0]===e.ref);check(rows.length===0,'history-order-'+mode+': '+JSON.stringify({rows}));a.close();db.close();
+}
+// a classic (not the journal's) history append's outcome (appended): kept once written, refused when the fence or the
+// workspace's word refuses it after it was queued, refused at once when the append returned false; and heldFor: an append
+// made by a caller holding the workspace's lock, with another tab's exclusive request (Empty Trash) waiting behind it,
+// written without asking for the lock again (which would wait behind that request: a deadlock)
+async function historyOutcomes(){
+ const S=await import('./stores.js'),o=await named(),a=await openAs(o),e=await a.create('/o.ipynb'),db=await S.openHistoryDb(),h=new S.IdbPatchStore(db,e.ref);await h.loadInitial();
+ const kept=h.append({time:'k1',id:'k1'})&&await h.appended('k1'),rows=(await rawKeys(db,'history')).filter(k=>k[0]===e.ref);
+ check(kept?.kept===true&&rows.length===1,'history-outcome: an append written is {kept: true}, its row there: '+JSON.stringify({kept,rows}));
+ check((await h.appended('k1')).refused!==undefined&&(await h.appended('never')).refused!==undefined,'history-outcome: an outcome already had, or of no append, is refused (asked once, right after the append)');
+ S.setSaveGate(()=>'quarantined (test)');let early;try{early=h.append({time:'k2',id:'k2'})}finally{S.setSaveGate(null)}
+ check(early===false&&(await h.appended('k2')).refused!==undefined,'history-outcome: an append refused at once (false) is refused');
+ const tx=IDBDatabase.prototype.transaction;let gone;
+ IDBDatabase.prototype.transaction=function(names,...rest){if(this.name===o.name&&names==='meta')throw new Error('denied (test)');return tx.call(this,names,...rest)};
+ try{h.append({time:'k3',id:'k3'});gone=await h.appended('k3')}finally{IDBDatabase.prototype.transaction=tx}
+ check(typeof gone?.refused==='string'&&!(await rawKeys(db,'history')).some(k=>k[0]===e.ref&&k[1]==='k3'),'history-outcome: the workspace\'s word unreadable at the write: refused, nothing written: '+JSON.stringify(gone));
+ const LOCK='sagebrush-workspace',race=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r('timeout'),ms))]);
+ let held,plain;
+ await navigator.locks.request(LOCK,{mode:'shared'},async()=>{
+  const ex=navigator.locks.request(LOCK,{mode:'exclusive'},()=>{});
+  await new Promise(r=>setTimeout(r,20));
+  held=await race(S.heldFor([h],async()=>{h.append({time:'k4',id:'k4'});return h.appended('k4')}),3000);
+  h.append({time:'k5',id:'k5'});plain=await race(h.appended('k5'),300);
+  void ex;
+ });
+ check(held?.kept===true,'heldFor: an append inside the caller\'s hold of the workspace lock, an exclusive request waiting, is written: '+JSON.stringify(held));
+ check(plain==='timeout','…and without heldFor the same append waits for the lock (behind the exclusive request) until the hold ends');
+ await h.appending;
+ check((await rawKeys(db,'history')).some(k=>k[0]===e.ref&&k[1]==='k5'),'…and is written once the hold has ended');
+ a.close();db.close();
 }
 async function purgeMarks(){
  const o=await named(),a=await openAs(o),key=Storage.prototype.key;Storage.prototype.key=function(){throw Error('enumeration denied')};try{await a.reset('new')}finally{Storage.prototype.key=key}
@@ -2716,7 +2752,7 @@ async function purgeMarks(){
  check(prefixes.every(k=>localStorage.getItem(k)==='current')&&!localStorage.getItem('sagebrush-board:local:111111111111'),'purge-current-marks-preserved');a.close();
 }
 
-// astra's metaFenceRace (51106cb6) under the lock: the same barrier (the write's meta read held) and the same
+// the correctness review's metaFenceRace (51106cb6) under the lock: the same barrier (the write's meta read held) and the same
 // failing fence puts, for all four verbs, the puts failing and not; one change of schedule: B's open now waits
 // on the lock the write holds, so the barrier is let go once B is waiting, not after B is done (as written, the
 // probe would wait on itself).  B decides the quarantine only after the write's transaction has ended, and the
@@ -2768,13 +2804,13 @@ async function durabilityLockOrder() {
     try {
       const t0 = performance.now(), save = await Promise.race([st.save({ ...doc, baseRev: doc.rev, name: "HELD" }).then((v) => ({ v }), (err) => ({ err: String(err?.message ?? err) })), new Promise((r) => setTimeout(() => r({ hung: true }), 5000))]), waited = performance.now() - t0;
       const clear = await h.clear().then(() => "done", (err) => String(err?.message ?? err));
-      // (q1 changed after it was asked for: kept as it was asked, charged as such: daybreak2's LIMIT-9D7-2)
+      // (q1 changed after it was asked for: kept as it was asked, charged as such: the hardening review's LIMIT-9D7-2)
       const e1 = { time: "q1", id: "q1" };
       const taken = [h.append(e1), ...[2, 3, 4, 5].map((i) => h.append({ time: "q" + i, id: "q" + i }))];
       e1.id = "CHANGED AFTER ASKED"; e1.pad = "x".repeat(10_000);
       const queued = S.historyBacklog().entries, charged = S.historyBacklog().bytes, each = 2 * JSON.stringify({ time: "q1", id: "q1" }).length + S.ENTRY_OVERHEAD;
       // (a clear and a drop asked for behind those appends, which wait for the lock: refused within LOCK_WAIT
-      // all the same, and never deleting later: daybreak2's LIMIT-9D7-1, astra's CORR-9D7-2)
+      // all the same, and never deleting later: the hardening review's LIMIT-9D7-1, the correctness review's CORR-9D7-2)
       const t1 = performance.now();
       const [clear2, drop2] = await Promise.all([h.clear(), h.drop()].map((p) => Promise.race([p.then(() => "done", (err) => String(err?.message ?? err)), new Promise((r) => setTimeout(() => r("still waiting"), 3000))])));
       const late = performance.now() - t1;
@@ -2795,7 +2831,7 @@ async function durabilityLockOrder() {
       check(!!later?.saved && (await rawGet(a.main, "notebooks", e.ref)).name === "HELD", "…and the same change, saved again once the lock is free: kept: " + JSON.stringify(later));
     } finally { release?.(); off(); S.LOCK_WAIT.ms = 10_000; S.HISTORY_BACKLOG.entries = 1000; a.close(); db.close(); }
   }
-  // an append held while it waits as its JSON text alone (daybreak2's LIMIT-5B7-1): data that isn't plain JSON
+  // an append held while it waits as its JSON text alone (the hardening review's LIMIT-5B7-1): data that isn't plain JSON
   // (a buffer, a typed array, a Map, a Set, a Date) refused, however small its JSON; a graph whose JSON is small
   // for its heap (100,000 empty objects) charged as its text, which is all that is held; kept as it was asked for
   {
@@ -2808,7 +2844,7 @@ async function durabilityLockOrder() {
         .map(([what, v]) => [what, h.append({ time: "x-" + what, id: "x", data: v })]);
       // (cycles, an object's and an array's, and a DAG whose 40 levels each name the next twice, 2^40 paths in its
       // text: refused at once, nothing written or queued; a child shared, acyclic, taken and kept exactly:
-      // daybreak2's LIMIT-7865-1, astra's CORR-786-1)
+      // the hardening review's LIMIT-7865-1, the correctness review's CORR-786-1)
       const cyc = {}; cyc.self = cyc;
       const acyc = []; acyc.push(acyc);
       let dag = {}; for (let i = 0; i < 40; i++) dag = { l: dag, r: dag };
@@ -2829,9 +2865,9 @@ async function durabilityLockOrder() {
       check(took && charged === 2 * text + S.ENTRY_OVERHEAD && kept?.id === "wide" && kept.wide.length === 100_000, "a wide graph of empty objects (and a property undefined, as patchflow's envelopes have): charged twice its text and ENTRY_OVERHEAD, the text being all that is held, and kept as it was asked: " + JSON.stringify({ took, charged, text, kept: kept && { id: kept.id, n: kept.wide.length } }));
     } finally { release?.(); a.close(); db.close(); }
   }
-  // hooks never run (astra's CORR-C05-2): an own toJSON (not enumerable), one inherited through a plain-looking
+  // hooks never run (the correctness review's CORR-C05-2): an own toJSON (not enumerable), one inherited through a plain-looking
   // object's prototype, a getter, a getter changing between reads, a toJSON put on Object.prototype: each refused,
-  // no hook run; and the 8 MiB bound exact and unconditional (daybreak2's LIMIT-C05-1, astra's CORR-C05-1): an
+  // no hook run; and the 8 MiB bound exact and unconditional (the hardening review's LIMIT-C05-1, the correctness review's CORR-C05-1): an
   // entry alone just within it taken, just past it refused, said as too large for TimeTravel, its document saved
   {
     const S = await import("./stores.js"), o = await named(), a = await openAs(o), e = await a.create("/hooks.ipynb");
@@ -2857,14 +2893,14 @@ async function durabilityLockOrder() {
     const prx = (await rawGet(db, "history", [e.ref, "prx"]))?.env;
     check(tookProxy && gets === 0 && prx?.id === "prx", "a Proxy: what is written is the copy of what was measured, its get trap never run: " + JSON.stringify({ tookProxy, gets, prx }));
     check(took.every((t) => t === false) && polluted === false && ran === 0 && rows.filter((r) => r !== "prx").length === 0 && S.historyBacklog().entries === 0, "hooks: an own toJSON (not enumerable), an inherited one, a getter, a changing getter, a toJSON on Object.prototype: each refused, no hook run, nothing kept: " + JSON.stringify({ took, polluted, ran, rows }));
-    // (one bounded walk (daybreak2's LIMIT-896-1): an envelope past the cap is refused as soon as its text passes
+    // (one bounded walk (the hardening review's LIMIT-896-1): an envelope past the cap is refused as soon as its text passes
     // it, said as too large, never walked further to choose the words: a wide one (its text past the cap a third
     // of the way in) and one of ten million elements (past it by its length alone)
     said.length = 0;
     const wideOver = Array.from({ length: 2_000_000 }, () => ""), longOver = new Array(10_000_000).fill(0);
     const tw = performance.now(), tookWide = h.append({ time: "wideO", id: "w", t: wideOver }), tookLong = h.append({ time: "longO", id: "l", t: longOver }), msOver = performance.now() - tw;
     check(tookWide === false && tookLong === false && msOver < 1000 && said.length === 2 && said.every((m) => /too large to keep in TimeTravel/.test(m)), "an envelope past the cap, wide or long: refused as soon as it passes, said as too large: " + JSON.stringify({ tookWide, tookLong, ms: Math.round(msOver), said: said.length }));
-    // (an array Proxy whose get trap throws (astra's on 89685b0c): read through descriptors alone, its length
+    // (an array Proxy whose get trap throws (the correctness review's on 89685b0c): read through descriptors alone, its length
     // from its own "length" descriptor: copied inertly, its get trap never run, append never throwing)
     let pgets = 0, threw = null, tookPrx2;
     const parr = new Proxy([1], { get: () => { pgets++; throw new Error("get trap"); } });
@@ -2922,7 +2958,7 @@ async function durabilityLockOrder() {
   }
 }
 
-// (P0 #1, the grader's G-AD-1: the Files list's words, gating here: another device's entry whose content isn't in this
+// (P0 #1, the test review's G-AD-1: the Files list's words, gating here: another device's entry whose content isn't in this
 // browser reads "on another device", never "missing"; one whose content is here reads as usual; this device's own entry
 // placed at another name by the server's index reads "(renamed)" while it stays there)
 async function rowWords() {
@@ -2961,7 +2997,7 @@ async function rowWords() {
   check(W.isElsewhere({ ...nb, remote: true }, here) && !W.isElsewhere({ ...nb, ref: "nb-here", remote: true }, here) && !W.isElsewhere(nb, here), "isElsewhere: another device's whose content isn't here, only");
 }
 
-// (@sagebrush's ruling on the delete-on repro's (2): the Files sidebar's sync line, once sync was used here, is never blank
+// (the coordinator's ruling on the delete-on repro's (2): the Files sidebar's sync line, once sync was used here, is never blank
 // after an off: "Turn off sync here" says "Sync off", "Delete my synced data" says "Sync off: your synced data was
 // deleted"; a device that never turned sync on says nothing.  The owner's view as the sidebar reads it (no session: no
 // client starts))
@@ -2989,7 +3025,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), purgeMarks, durabilityLockOrder]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }
