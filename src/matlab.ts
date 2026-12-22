@@ -1579,7 +1579,9 @@ class Emitter {
       this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
       this.emit(`return ${this.retExpr(f)}`);
     });
-    this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"})`);
+    // (with an arguments block: the positional arguments declared, nargin(fun)'s count)
+    const npos = f.args.length ? `, ${f.params.filter((p) => !f.args.some((a) => a.field && a.name === p)).length}` : "";
+    this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"}${npos})`);
   }
 
   /** an arguments block's defaults, conversions and validations, in order */
@@ -2019,11 +2021,13 @@ class Emitter {
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
     const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
+    // (narginchk and nargoutchk check the function they are in: given its counts, _m.counted)
+    const counts = (f: string) => scope.fn && (name === "narginchk" || name === "nargoutchk") ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
-      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
+      return counts(`_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`);
     }
-    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`;
+    if (scope.fn) return found ?? counts(`_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`);
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
     return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;

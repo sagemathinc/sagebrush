@@ -380,7 +380,7 @@ def _parse_base(name, t, radix):
     return v
 
 
-def _from_base(name, args, radix):
+def _from_base(name, args, radix, parse=_parse_base):
     if len(args) != 1:
         raise _err("Not enough input arguments." if not args else "Too many input arguments.")
     v = args[0]
@@ -406,10 +406,15 @@ def _from_base(name, args, radix):
         shape = (1, 1) if t is Str else v.shape
     else:
         raise _err("%s: the text must be a character array, cell array of character vectors or string array, not %s." % (name, _m.class_(v)))
-    vals = [_parse_base(name, s, radix) for s in texts]
+    vals = [parse(name, s, radix) for s in texts]
     if any(abs(x) >= 2 ** 53 for x in vals):
         _m.warning_("%s: a value of at least flintmax (2^53) might not be represented exactly as a double." % name)
-    return _m._box(np.array([float(x) for x in vals], dtype=float).reshape(_m._stored(shape)))
+    def flt(x):
+        try:
+            return float(x)
+        except OverflowError:
+            return _math.inf  # (more than a double holds)
+    return _m._box(np.array([flt(x) for x in vals], dtype=float).reshape(_m._stored(shape)))
 
 
 @_bi("bin2dec")

@@ -197,19 +197,6 @@
     ]
   },
   {
-    "name": "fscanf",
-    "kind": "function",
-    "signature": "A = fscanf(fileID, formatSpec)",
-    "summary": "Reads formatted numbers from a text file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "load for a numeric file; fgetl with str2double(strsplit(line)) for others.",
-    "tags": [
-      "files"
-    ]
-  },
-  {
     "name": "gpuArray",
     "kind": "function",
     "signature": "G = gpuArray(X)",
@@ -326,19 +313,6 @@
     "alternative": "isnan for numeric arrays; cellfun(@isempty, C) for cell arrays of text.",
     "tags": [
       "data cleaning"
-    ]
-  },
-  {
-    "name": "issorted",
-    "kind": "function",
-    "signature": "tf = issorted(A)",
-    "summary": "Whether an array's elements are in sorted order.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "all(diff(x) >= 0) for a numeric vector, or isequal(x, sort(x)).",
-    "tags": [
-      "sorting"
     ]
   },
   {
@@ -487,20 +461,6 @@
     ]
   },
   {
-    "name": "strtok",
-    "kind": "function",
-    "signature": "[token, remain] = strtok(str, delimiters)",
-    "summary": "Splits text at the first delimiter into a token and the rest.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "strsplit, or regexp(str, '^\\s*(\\S+)(.*)$', 'tokens', 'once'); for one delimiter, k = strfind(str, d) and indexing.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
     "name": "sym",
     "kind": "function",
     "signature": "x = sym('x')",
@@ -564,19 +524,6 @@
     "tags": [
       "files",
       "text"
-    ]
-  },
-  {
-    "name": "typecast",
-    "kind": "function",
-    "signature": "Y = typecast(X, type)",
-    "summary": "Reinterprets the bytes of numeric data as another type.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No byte reinterpretation in Sagebrush.",
-    "tags": [
-      "data types"
     ]
   },
   {

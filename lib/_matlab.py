@@ -2317,11 +2317,32 @@ class Builtin:
         return "<built-in %s>" % self.name
 
 
-class Function:
-    """A function defined in MATLAB code: f(nargout, *args)."""
-    __slots__ = ("f", "name", "nin", "nout", "varargin", "varargout")
+# (the calling function's (inputs, outputs) while narginchk or nargoutchk runs: counted)
+_call_counts = [None]
 
-    def __init__(self, f, name, nin, nout, varargin, varargout):
+
+def counted(f, args, nargout):
+    """narginchk and nargoutchk named in a function (src/matlab.ts): the built-in, given that function's own counts at
+    its call, so that no other call has to record them"""
+    if type(f) is not Builtin:
+        return f
+
+    def g(n, *a):
+        _call_counts[0] = (len(args), nargout)
+        try:
+            return f.call(n, a)
+        finally:
+            _call_counts[0] = None
+    return Builtin(g, f.name, (0, None))
+
+
+class Function:
+    """A function defined in MATLAB code: f(nargout, *args); npos, with an arguments block, how many positional
+    arguments it declares (nin counts the name-value structure too)."""
+    __slots__ = ("f", "name", "nin", "nout", "varargin", "varargout", "npos")
+
+    def __init__(self, f, name, nin, nout, varargin, varargout, npos=None):
+        self.npos = npos
         self.f = f
         self.name = name
         self.nin = nin
@@ -13471,7 +13492,7 @@ def _set_items(v, rows):
 
 
 def _is_nan_key(k):
-    return k != k if type(k) is float else (type(k) is tuple and any(x != x for x in k))
+    return any(x != x for x in k) if type(k) is tuple else k != k
 
 
 def _sort_keys(keys):
@@ -13483,6 +13504,8 @@ def _sort_keys(keys):
             a = _math.atan2(z.imag, z.real)
             return _math.pi if a == -_math.pi else a
         return sorted(keys, key=lambda z: (abs(z), phase(z)))
+    if None in keys:
+        raise _err("Set functions of string arrays with missing elements are not supported in Sagebrush yet.")
     return sorted(keys)
 
 
@@ -13542,6 +13565,8 @@ def _setfn(nargout, op, a, b, opts):
     ka, A = _set_items(a, rows)
     kb, B = _set_items(b, rows) if b is not None else (ka, [])
     kind = ka if ka in ("cell", "string") else (kb if kb in ("cell", "string") else ka)
+    if op == "setxor" and kb == "string":
+        kind = kb
     def char_rows(v):
         # (a char array with a cell array: each of its rows, trailing blanks removed)
         return [r.rstrip(" ") for r in v.rows()] if type(v) is Char and v.a.size else [_text(v)]
@@ -13564,7 +13589,11 @@ def _setfn(nargout, op, a, b, opts):
     pick_b = last_b if legacy else first_b
     nans_a = [i for i, k in enumerate(A) if _is_nan_key(k)]
     nans_b = [i for i, k in enumerate(B) if _is_nan_key(k)]
-    if op == "union":
+    if op == "setxor":
+        from _matlab_arrays import symmetric_difference
+        outs = symmetric_difference(A, B, pick_a, pick_b, rows, stable)
+        row = _set_isrow(a) and _set_isrow(b)
+    elif op == "union":
         keys = [k for k in dict.fromkeys(A + B) if not _is_nan_key(k)]
         if stable:
             order = keys
@@ -13646,7 +13675,18 @@ def _setfn(nargout, op, a, b, opts):
         row = False
     ncols = _dims(a)[1] if rows else None
     like = a if kind == ka else b
+    if op == "setxor" and kind in ("num", "rows"):
+        # (one class, or a double with another: the other's, but double with logical, as setxor's page says)
+        ca, cb = class_(a), class_(b)
+        if ca != cb and "double" not in (ca, cb):
+            raise _err("setxor: the inputs must be of the same class, or one of them double, not %s and %s." % (ca, cb))
+        if ca != cb and (cb == "double") == ("logical" in (ca, cb)):
+            like = b
+        if any(type(k) is complex for k in outs[0]):
+            like = np.zeros(1, dtype=np.complex64 if class_(like) == "single" else np.complex128)
     C = _set_result(outs[0], kind, like, row, ncols)
+    if op == "setxor" and kind == "rows" and class_(like) == "logical":
+        C = _box(_arr(C).astype(bool))
     if nargout <= 1:
         return C
     if legacy:
@@ -14788,6 +14828,9 @@ class _ByteFile:
                 break
         return "".join(chars)
 
+    def tell(self):
+        return self.raw.tell()
+
     def seek(self, pos, whence=0):
         p = self.raw.seek(pos, whence)
         self.eof = False
@@ -15359,5 +15402,9 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
            "optimset", "quad", "quadgk"))
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
+_lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
+_lazy_family("_matlab_text", ("strtok", "base2dec"))
+_lazy_family("_matlab_fileio", ("fscanf", "ftell"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)
