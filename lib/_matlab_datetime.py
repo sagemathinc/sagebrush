@@ -336,8 +336,11 @@ _TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS"
 
 
 def _from_text(t, v):
-    """text compared with datetime t, read in t's format exactly: a datetime; text that isn't a date in that format
-    raises (never a guessed true or false)"""
+    """text compared with datetime t: a datetime. All of v's texts are read in one format, t's own or the first of the
+    default formats that reads every one exactly; text that no format reads raises (never a guessed true or false)"""
+    if type(v) is Char and _m._dims(v)[0] > 1:
+        raise _err("Text compared with a datetime must be a character vector, a string array or a cell array of character "
+                   "vectors.")
     if type(v) is Cell:
         texts = [_m._text(x) for x in v.a]
         shape = v.shape
@@ -347,21 +350,22 @@ def _from_text(t, v):
     else:
         texts = [_m._text(v)]
         shape = (1, 1)
-    vals = []
     fmt = t.format_()
-    for x in texts:
-        ms = _parse(fmt, x) if x is not None else None
-        if ms is None and x is not None:
-            # (text not in the value's own format, a format read exactly: MATLAB also reads the default text
-            # formats, ISO 'yyyy-MM-dd' among them ('2014-05-10' in a comparison), each exactly too)
-            for f in _TEXT_DEFAULTS:
-                ms = _parse(f, x)
-                if ms is not None:
+    vals = [_parse(fmt, x) if x is not None else None for x in texts]
+    if None in vals and None not in texts:
+        # (not all in the value's own format, a format read exactly: MATLAB also reads the default text formats, ISO
+        # 'yyyy-MM-dd' among them ('2014-05-10' in a comparison). An own format with the day before the month in the
+        # ISO layout would make that a guess, so there the ISO formats don't stand in for it)
+        swapped = "yyyy-dd-MM" in fmt.replace("uuuu", "yyyy")
+        for f in _TEXT_DEFAULTS:
+            if not (swapped and f.startswith("yyyy")):
+                got = [_parse(f, x) for x in texts]
+                if None not in got:
+                    vals = got
                     break
-        if ms is None:
-            raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (x, fmt),
-                       "MATLAB:datetime:ParseErr")
-        vals.append(ms)
+    if None in vals:
+        raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (texts[vals.index(None)], fmt),
+                   "MATLAB:datetime:ParseErr")
     return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
 
 
@@ -669,7 +673,8 @@ class CalDuration(_m.ValueObj):
             _check_cal_format(fmt)
         f = fmt or self.format_()
         # (a zero shows the unit the array's other values use, as the display does: 0mo among months alone)
-        return [_cal_text(r, f, self._zero()) for r in self.a.tolist()]
+        zero = self._zero()
+        return [_cal_text(r, f, zero) for r in self.a.tolist()]
 
     def _zero(self):
         a = self.a
@@ -1938,6 +1943,11 @@ def split_(nargout, t, units=None, *rest):
             q = np.trunc(d / size)
             out[k] = q
             d = d - q * size
+    for left, asked, what in ((mo, {0, 1}, "months"), (d, {3}, "days")):
+        if asked & set(ks) and np.any((left != 0) & ~bad):
+            # (the page doesn't say what becomes of the rest: 15 months as 'years' alone)
+            raise _err("split: the calendar durations have %s left over that the units asked for don't hold; Sagebrush does "
+                       "not drop them. Ask for '%s' too." % (what, what))
     res = []
     for k in ks:
         if k == 5:

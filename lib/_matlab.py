@@ -11949,11 +11949,21 @@ def isprop_b(x, name):
 
 @_bs("isequal")
 def isequal_(a, b, *more):
+    if more:
+        # (a datetime or duration among several inputs reads the others' text, whatever the order)
+        for v in (a, b) + more:
+            if isinstance(v, ValueObj):
+                return all(_isequal2(v, x, False) for x in (a, b) + more if x is not v)
     return all(_isequal2(a, x, False) for x in (b,) + more)
 
 
 @_bs("isequaln")
 def isequaln_(a, b, *more):
+    if more:
+        # (a datetime or duration among several inputs reads the others' text, whatever the order)
+        for v in (a, b) + more:
+            if isinstance(v, ValueObj):
+                return all(_isequal2(v, x, True) for x in (a, b) + more if x is not v)
     return all(_isequal2(a, x, True) for x in (b,) + more)
 
 # ---- errors
