@@ -184,7 +184,7 @@ try:
     S.hurwitz_zeta(2.0, 1 + 1j)
 except NotImplementedError as e:
     print("NotImplementedError", isinstance(e, ValueError), str(e))
-# (special values and nonfinite arguments, daybreak's HARD-A15-5 and CORR-A15-1)
+# (special values and nonfinite arguments, the hardening review's HARD-A15-5 and CORR-A15-1)
 inf, nan = float("inf"), float("nan")
 print(repr(S.zeta(0.0)), repr(S.zeta(-0.0)), repr(S.zeta(0j)), repr(S.zeta(-2.0)), repr(S.zeta(inf)), repr(S.faddeeva(0.0)), repr(S.erfi(-0.0)))
 print(" ".join(kind(f, a) for f, a in [(S.loggamma, -inf), (S.gamma, -inf), (S.zeta, -inf), (S.psi, -inf), (S.loggamma, inf),
@@ -204,7 +204,7 @@ print(repr(S.polylog(2, 50.0)), repr(S.polylog(2, complex(50, -0.0))), repr(S.di
 print(S.ellipe(1.0), S.ellipj(0.0, 0.5), S.legendre_all(1, 0.0), S.legendre_all(1, 0.0, "sch"), S.legendre_all(1, 0.0, "norm"))
 print(repr(S.assoc_legendre_p(3, -2, 0.4)), repr(S.assoc_legendre_p(2, 3, 0.4)), repr(S.legendre_p(5, 0.3)))
 # (negative orders beyond P_n^k's range: mpmath's P_200^-138(0.3) = -5.5622967120952512e-314, subnormal, and
-# P_150^-100(0.3) = 5.6958944681799030e-216; ellipj after an exact reduction of a large u, daybreak's CORR-027-1)
+# P_150^-100(0.3) = 5.6958944681799030e-216; ellipj after an exact reduction of a large u, the hardening review's CORR-027-1)
 v = S.assoc_legendre_p(150, -100, 0.3)
 print(repr(S.assoc_legendre_p(200, -138, 0.3)), abs(v - 5.6958944681799030e-216) < 1e-14 * 5.7e-216)
 print(" ".join("%.12f" % t for t in S.ellipj(314159265358979328.0, 0.9999999990686774)))
@@ -217,10 +217,10 @@ print(repr(S._ldexp(-0.0, 1027)), repr(S._ldexp(2.0 ** 60, -1100)), kind(lambda:
 print(repr(S.gammainc(0.0, 2.0)), repr(S.gammaincc(0.0, 2.0)), repr(S.gammainc(2.0, 0.0)), repr(S.gammaincc(2.0, float("inf"))),
       repr(S.gammainc_scaled(2.0, 0.0)), repr(S.gammainc_scaled(2.0, 0.0, True)), repr(S.gammainc(nan, 1.0)))
 print(" ".join(kind(f, *a) for f, a in [(S.gammainc, (-1.0, 2.0)), (S.gammaincc, (1.0, -2.0)), (S.gammainc, (complex(1, 1), 1.0)), (S.gammainc, (inf, 1.0))]))
-# (the scaled forms where the prefactor under- or overflows, and the least subnormal x: daybreak's HARD-05E-1, CORR-05E-2)
+# (the scaled forms where the prefactor under- or overflows, and the least subnormal x: the hardening review's HARD-05E-1, CORR-05E-2)
 print("%.12g %.12g" % (S.gammainc_scaled(1.0, 1000.0, True), S.gammainc_scaled(2.0, 1000.0, True)), repr(S.gammainc_scaled(0.0, 1000.0)),
       repr(S.gammainc(1.0, 5e-324)), repr(S.gammainc_scaled(1.0, 5e-324)), repr(S.gammaincc(1.0, 5e-324)), repr(S.gammainc(1.0, 1e-320)))
-# (near the largest doubles, daybreak's CORR-9BD-1: at x = a both scaled forms are sqrt(pi a / 2) + 1/3, Temme's
+# (near the largest doubles, the hardening review's CORR-9BD-1: at x = a both scaled forms are sqrt(pi a / 2) + 1/3, Temme's
 # leading terms; at lambda = 0.9 the series' sum is 1/(1 - lambda) and for x - a >> sqrt(a) a F is a/(x - a), each to
 # about 1e-300; the larger forms overflow; the continued fraction's coefficients n (n - a) overflow, refused)
 import math
@@ -253,7 +253,7 @@ print([abs(S.zeta(z) - r) <= 3e-15 * abs(r) for z, r in zref], repr(S.zeta(1e-16
 # 1.1e-16 + 18.56i and erfi(i) = 1.1e-19 + 0.84i)
 print(repr(S.erf(2j)), repr(S.erfi(1j)), repr(S.erfc(2j)), repr(S.erf(complex(-0.0, 2))), repr(S.erf(complex(1.5, -0.0))),
       repr(S.erfi(complex(0.7, 0.0))), repr(S.erfc(complex(0.5, 0.0))))
-# (astra's CORR-957-2, the complex reciprocal: psi'(1e308 + 1e308i) = 1/w to within 1e-308, 5e-309 - 5e-309i, not 0j; and
+# (the correctness review's CORR-957-2, the complex reciprocal: psi'(1e308 + 1e308i) = 1/w to within 1e-308, 5e-309 - 5e-309i, not 0j; and
 # the value-comparing sweep's: Gamma of a tiny negative x is -inf, not -0.0; erf next to 1e308 (1 + 1e-309i) and the
 # erfc whose phase there is beyond the doubles; E1 and erfcx near 1e308, subnormal, against mpmath's values)
 print(repr(S.polygamma(1, complex(1e308, 1e308))), repr(S.gamma(-5e-324)), repr(S.gamma(-1e-310)), repr(S.erf(complex(1e308, 1e308))),
@@ -261,14 +261,14 @@ print(repr(S.polygamma(1, complex(1e308, 1e308))), repr(S.gamma(-5e-324)), repr(
 sub = [(S.exp_integral_e1(1e308j), complex(-4.5339649050164911158e-309, 8.9130893768703339812e-309)),
        (S.erfcx(complex(1e308, 1e308)), complex(2.8209479177387814038e-309, -2.8209479177387814038e-309))]
 print([abs(v - r) < 1e-321 for v, r in sub])
-# (astra's CORR-7E4-1 and 7E4-2, in the CLI: the reflection's overflowing terms (inf <= inf accepted nan + inf i), E1 of
+# (the correctness review's CORR-7E4-1 and 7E4-2, in the CLI: the reflection's overflowing terms (inf <= inf accepted nan + inf i), E1 of
 # a growing argument beyond the doubles (0j, as Sagebrush's cmath.log is inf there), and next to a zero of the dominant
 # terms, where the recurrence was off by 54 times the value: each refused)
 print(" | ".join(kind(S.polygamma, n, z).split(" at ")[0] for n, z in [(2, complex(-1, 1e-150)), (100, complex(-1, 0.01)),
       (100, complex(-1e20, 0.01)), (100, complex(-0.5, 0.046793214736766446)), (100, complex(-0.5, 1.0000000000000002))]))
 print(" | ".join(kind(S.exp_integral_e1, z).split(" at ")[0] for z in [complex(-1.7e308, 1.7e308), complex(-1.7e308, -1.7e308)]),
       repr(S.exp_integral_e1(complex(1.7e308, 1.7e308))))
-# (astra's review of 31f1ea2: E1 where e^-z overflows but e^-z/z does not, against mpmath at 400 digits; each was
+# (the correctness review of 31f1ea2: E1 where e^-z overflows but e^-z/z does not, against mpmath at 400 digits; each was
 # refused as overflowing)
 e1ref = [(complex(-716, 1), complex(-6.8253476368320043e307, 1.0597220277097455e308)),
          (complex(-1400, 1e300), complex(8.4132785550751173e307, 5.9188051048798075e307))]
@@ -283,8 +283,8 @@ print(" ".join(repr(S.bessely(nu, x)) for nu, x in [(0.0, 0.0), (1.0, 0.0), (-1.
       (-0.7, 0.0), (1.0, inf), (1.0, -inf), (nan, 1.0), (1000.0, 1.0), (-1000.5, 1.0), (171.0, 2.0), (0.5, -2.0), (10.5, -1e-300)]),
       repr(S.besselj(-0.3, 0.0)), repr(S.besselj(-1.3, 0.0)), repr(S.besselj(-5.5, -1e-300)))
 print(" ".join(kind(S.bessely, *a).split(" (")[0] for a in [(1.0, 1 + 2j), (inf, 1.0), (-46.384401075334324, 45.581111665644976), (6e5, 5.9e5)]))
-# (daybreak's and astra's CORR-F00-1: above the cut, next to half-integer orders, a part a small cos(nu pi) brings back
-# into the doubles while the other part overflows; against mpmath at 100 digits.  astra's CORR-F00-2: the zero limit's
+# (the hardening review's and the correctness review's CORR-F00-1: above the cut, next to half-integer orders, a part a small cos(nu pi) brings back
+# into the doubles while the other part overflows; against mpmath at 100 digits.  The correctness review's CORR-F00-2: the zero limit's
 # sign where Gamma(1 + nu) underflows.  CORR-F00-3: orders next to 1/2 at tiny x, which floor(nu + 0.5) rounded to 1/2)
 cut = [(S.bessely(171.50000000000003, -1.8), -1.9058365700442773596e302, -inf), (S.bessely(170.49999999999997, -1.8), -1.0060416367911410904e300, inf),
        (S.bessely(-170.49999999999997, -1.5), -2.8391236801351695835e300, inf), (S.besselj(-170.49999999999997, -1.8), 1.0060416367911410904e300, -inf),
@@ -292,11 +292,11 @@ cut = [(S.bessely(171.50000000000003, -1.8), -1.9058365700442773596e302, -inf), 
 print([abs(v.real - r) <= 1e-15 * abs(r) and v.imag == i for v, r, i in cut], [S.besselj(n, 0.0) for n in (-1000.5, -1001.5, -1002.5, -400.25, -401.25)],
       [abs(S.bessely(nu, x) / r - 1) <= 3e-15 for nu, x, r in [(0.49999999999999994, 1e-300, -7.9788456080283480667e149),
                                                                  (0.49999999999999994, 5e-324, -3.5896138570489026e161)]])
-# (the least subnormal x, daybreak's CORR-088-3: J_(1/2) ~ sqrt(2x/pi), J_1 and J_2 round to 0; huge finite orders,
+# (the least subnormal x, the hardening review's CORR-088-3: J_(1/2) ~ sqrt(2x/pi), J_1 and J_2 round to 0; huge finite orders,
 # API-088-4: J below the doubles is 0, and the turning point at 1e308 is refused, never an OverflowError)
 print("%.14g" % S.besselj(0.5, 5e-324), repr(S.besselj(1.0, 5e-324)), repr(S.besselj(2.0, 5e-324)), repr(S.besselj(1e308, 1.0)),
       repr(S.besselj(500.0, 1.0)), kind(S.besselj, 1e308, 1e308).split(" (")[0], kind(S.besselj, 8e307, 8e307).split(" (")[0])
-# (astra's notes on 826f1de: exponentials beyond the doubles times small factors, which are doubles; each part of
+# (the correctness review's notes on 826f1de: exponentials beyond the doubles times small factors, which are doubles; each part of
 # e^(710 + 0.785i) a double though its modulus is not; real zeta below s = -260, where math.exp raised OverflowError;
 # against mpmath at 400 digits)
 big = [(S.erfc(complex(0.1, 26.646012834943992)), complex(3.871464092850159e306, -2.7234841033085135e306), 1e-15),
@@ -310,7 +310,7 @@ part = lambda v: (complex(v).real, complex(v).imag)
 print([max(abs(a - b) for a, b in zip(part(v), part(r))) <= tol * max(map(abs, part(r))) for v, r, tol in big],
       repr(S.zeta(-261.5)), repr(S.zeta(-300.5)),
       kind(S.zeta, complex(-280, 3)).split(" at ")[0], kind(S.erfc, complex(0.1, 26.8)).split(" at ")[0])
-# (astra's CORR-BDA-1: next to the diagonal at 1.1e10, y^2 - x^2 rounds to 49152 with a correction of -7220.9; the
+# (the correctness review's CORR-BDA-1: next to the diagonal at 1.1e10, y^2 - x^2 rounds to 49152 with a correction of -7220.9; the
 # correction exponentiated alone underflowed and the five functions gave 0, 1 or tiny values, all beyond the doubles,
 # refused; and the helpers' contract: e^-1000 1.7e308 = 8.629130125834076e-127, e^710 0 = 0)
 z = complex(10991984838.86061, 10991984838.860611)
@@ -318,12 +318,12 @@ print(" | ".join(kind(f, a).split(" at ")[0] for f, a in [(S.erfc, z), (S.erf, z
                                                           (S.erfcx, -1j * z.conjugate())]))
 print(abs(S._exp_mul(-1000.0, 1.7e308) / 8.62913012583407619e-127 - 1) < 1e-14, abs(S._cexp_mul(complex(-1000.0, 0), 1.7e308).real / 8.62913012583407619e-127 - 1) < 1e-14,
       repr(S._exp_mul(710.0, 0.0)), repr(S._cexp_mul(complex(710.0, 1), 0.0)))
-# (astra's note on f938c7d: each part of the multiplier scaled by its own exponent, so a small part beside a huge one
+# (the correctness review's note on f938c7d: each part of the multiplier scaled by its own exponent, so a small part beside a huge one
 # survives; and both parts of each product, cos and sin, by their own)
 v = S._cexp_mul(complex(-1000.0, 0.5), complex(1e-300, 1.7e308))
 r = complex(-4.137025358263756e-127, 7.572774122714864e-127)   # (mpmath at 400 digits)
 print(repr(S._cexp_mul(0j, complex(1e308, 1e-100))), abs(v - r) <= 1e-15 * abs(r))
-# (astra's CORR-816-1: each output part's two terms summed before 2^E, so neither overflows alone: e^(1 + 0.14i)
+# (the correctness review's CORR-816-1: each output part's two terms summed before 2^E, so neither overflows alone: e^(1 + 0.14i)
 # (6.7e307 + 9.5e306i) is 1.7797e308 + 5.11e307i, and E1(-716.529 +- i), both parts doubles, against mpmath at 400 digits)
 big = [(S._cexp_mul(complex(1, 0.1398015493183669), complex(6.745286136385928e307, 9.491933528128834e306)), complex(1.7797162035136925e+308, 5.110004002505212e+307), 1e-15),
        (S.exp_integral_e1(complex(-716.529, 1)), complex(-1.157563064776513e+308, 1.797267963212778e+308), 2e-14),
