@@ -756,6 +756,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
     ok(second !== first && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
     await ask();
+    await sleep(500);
     await press("Stop");
     for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
     await sleep(200);
@@ -763,6 +764,86 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(JSON.stringify(sent) === JSON.stringify([first]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     A.hold = false;
+  });
+  await run("A14-stop-double", async (B, plain) => {
+    // (a phone, where the row of buttons takes one line or two: the question never opens under the finger that tapped
+    //  Stop, and a double tap there stops nothing)
+    const steerable = fakeAgent({ features: ["chat.steer"] });
+    try {
+      for (const [who, A] of [["an agent that can't be steered", plain], ["one that can", steerable]]) {
+        const P = await B.tab({ retry: true });
+        const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+        await pair(P, A, site, "3600000", true);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        A.hold = true;
+        await P.ev(`document.querySelector('#new').click()`);
+        await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+        await P.ev(`document.querySelector('[data-try]').click()`);
+        await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+        // (the clicks the taps make, so a tap that made none doesn't pass for one that did nothing)
+        await P.ev(`(window.__clicks = [], addEventListener('click', (e) => __clicks.push(e.target.closest('.stop-confirm') ? 'question' : e.target.id), true), true)`);
+        const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+        const center = (sel) => P.ev(`(() => { const r = ${sel}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        const tap = async (at) => { await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+        const red = `[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Stop')`;
+        for (const queued of [0, 1]) {
+          if (queued) {
+            await P.draft("and then this");
+            await P.key("Enter", { modifiers: 1 });
+            await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+          }
+          for (const [w, h] of [[390, 844], [360, 740], [320, 568]]) {
+            await size(w, h);
+            await sleep(200);
+            const n0 = stops(), at = await center(`document.querySelector('#stop')`);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            const open = await P.until(`!!document.querySelector('.stop-confirm')`, 3000).then(() => true, () => false);
+            const box = open && (await P.ev(`(() => { const b = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }; const s = b(document.querySelector('#stop')), y = b(${red}), q = b(document.querySelector('.stop-confirm')); const meet = (a, c) => a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b; return { apart: !meet(s, y) && !meet(s, q), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth && q.b <= innerHeight, stop: s, red: y }; })()`));
+            const what = `A14-stop-double: ${w}x${h}, ${who}, ${queued} queued`;
+            ok(open && box.apart && box.inside, `${what}: the question opens clear of the Stop that opened it, in the window`, box);
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+            await sleep(500);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            await sleep(60);
+            await tap(at);
+            await sleep(500);
+            const clicks = await P.ev(`__clicks`);
+            ok(stops() === n0 && clicks.length === 2, `${what}: a double tap on Stop stops nothing`, { stops: stops() - n0, clicks });
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+          }
+        }
+        // (its Stop, pressed as soon as it is there: nothing yet; a moment later, by a tap: one stop. Its Enter key held
+        //  down says nothing either)
+        const n1 = stops();
+        await P.ev(`(document.querySelector('#stop').click(), ${red}.click(), true)`);
+        await sleep(500);
+        const early = stops() - n1;
+        await P.ev(`${red}?.focus()`);
+        await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", autoRepeat: true });
+        await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        await sleep(200);
+        const held = stops() - n1, still = await P.ev(`!!${red}`);
+        ok(early === 0 && held === 0 && still, `A14-stop-double: ${who}: the question's Stop takes no press as it opens, nor a key held down`, { early, held, still });
+        if (still) await tap(await center(red));
+        await sleep(500);
+        ok(stops() - n1 === 1, `A14-stop-double: ${who}: a tap on it a moment later stops the turn, once`, { stops: stops() - n1 });
+        // (an artifact shown over the whole page while the question is open: the question is under it)
+        await P.ev(`document.querySelector('#stop').click()`);
+        await P.until(`!!document.querySelector('.stop-confirm')`, 3000);
+        const q = await center(`document.querySelector('.stop-confirm')`), m = A.messages().at(-1);
+        const turn_id = await P.ev(`(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).threads.find((t) => t.id === ${JSON.stringify(m.conversation)}); return t.entries.filter((e) => e.kind === "turn").at(-1).turn_id; } catch {} } })()`);
+        A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation: m.conversation, turn_id, event: { type: "artifact", id: "a1", kind: "markdown", title: "Notes", body: "# Notes" } } }));
+        await P.until(`document.body.classList.contains('has-artifact')`, 5000);
+        await sleep(200);
+        const over = await P.ev(`(() => { const e = document.elementFromPoint(${q.x}, ${q.y}); return e?.closest('#artifacts') ? "pane" : e?.closest('.stop-confirm') ? "question" : e?.tagName; })()`);
+        ok(over === "pane", `A14-stop-double: ${who}: an artifact that covers the page covers the question too`, over);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+        A.hold = false;
+        A.stop();
+      }
+    } finally { try { steerable.stop(); } catch {} }
   });
   await run("A14-3e-two", async (B, A) => {
     // (two remembered agents in this browser: the second tab says which one it connected; the first only that it let go)

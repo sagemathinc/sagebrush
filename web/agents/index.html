@@ -277,9 +277,10 @@
   #send-menu button.cur { background: var(--side); }
   #send-menu button:hover { background: var(--side); }
   #send-menu .hint { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
-  /* (Stop's question on a touch screen, composer.ts: over the composer's row as the menu above is, so it stays with it
-     when the window turns or narrows; it wraps rather than leave the composer) */
-  .stop-confirm { position: absolute; right: 8px; bottom: 52px; z-index: 31; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
+  /* (Stop's question on a touch screen, composer.ts: just above the composer, so it stays with it when the
+     window turns or narrows, and never covers the Stop that opened it, however many lines the row of buttons takes; it
+     wraps rather than leave the composer. Under the pane and the chat list where those cover the page) */
+  .stop-confirm { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 14; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
   .stop-confirm button { min-height: 36px; }
   .stop-confirm button.danger { color: #fff; background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }

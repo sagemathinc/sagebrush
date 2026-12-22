@@ -70,6 +70,8 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   return editor;
 }
 
+/** How long after the question opens its Stop takes no press (ms): a double tap on Stop is still one stray tap. */
+export const STOP_CONFIRM_MS = 400;
 export const STOP_CONFIRM_TEXT = { ask: "Stop this turn?", stop: "Stop", keep: "Keep going" } as const;
 const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
@@ -99,8 +101,11 @@ function confirmStop(stop: () => void) {
   // (first, and taken: the Escape that closes the question doesn't also stop the turn)
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
   const keep = button(STOP_CONFIRM_TEXT.keep, close);
-  const yes = button(STOP_CONFIRM_TEXT.stop, () => { close(); if (turnNow() === turn && !anchor.hidden) stop(); });
+  const opened = performance.now();
+  const yes = button(STOP_CONFIRM_TEXT.stop, () => { if (performance.now() - opened < STOP_CONFIRM_MS) return; close(); if (turnNow() === turn && !anchor.hidden) stop(); });
   yes.className = "danger";
+  // (a key held down since before the question, or since its last button, answers nothing)
+  box.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); });
   box.append(q, keep, yes);
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", esc, true);
