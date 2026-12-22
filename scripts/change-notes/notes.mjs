@@ -19,10 +19,10 @@ const BANNED = [
   // (a decorator of Python or Sage and a matrix product A@B aren't handles)
   [/(?<![\w)\]])@(?!(?:interact|property|staticmethod|classmethod|cached_method|cached_function|lru_cache|cache|cached_property|lazy_attribute|dataclass|parallel|jit|njit|vectorize|wraps|contextmanager|abstractmethod|overload)(?![\w-]))[a-z0-9][\w-]*/i, "an @handle"],
   [/(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i, "an e-mail address"],
-  [/\bsagebrush-(?:[a-z]+-)?(?:tests|sec|cx|astra|daybreak|gpu|math|sage|python|rlead|queue|board|land|cli|latex|fleet|space|macapp|agents-ui|numeric-lead|copy|cocalc)\d*\b/i, "an agent's name"],
-  [/\b(?:tests|sec|cx|astra|daybreak|grader)\d+\b/i, "an agent's name"],
+  [/\bsagebrush-[a-z][\w-]*/i, "an agent's name"],
+  [/\b(?:tests|sec|cx|astra|daybreak|grade[rs]?)\d+\b/i, "an agent's name"],
   [/\b(?:gpu|math)\d+\b/, "an agent's name"],
-  [/\b(?:codex|rlead|numeric-lead)\b/i, "a reviewer's name"],
+  [/\b(?:codex|rlead|[a-z]+-lead)\b/i, "a reviewer's name"],
   [/\bround (?:[12]|one|two)\b|\bfinal round\b/i, "review rounds"],
   [/\bcarr(?:y|ies|ied)\b(?=\s+(?:from|at|check|over from|for the (?:review|head)))|\bcarry[- ]check\b/i, "a review carry"],
   [/\b(?:size|sec|security|tests|correctness|review|merge|coordinator)\s+lanes?\b|\blanes?\s+(?:check|verdict|review|passed|cleared)\b/i, "a review lane"],
