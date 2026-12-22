@@ -5321,11 +5321,18 @@ def corrcoef(x, y=None, rowvar=True):
 # ------------------------------------------------------------------ shapes
 
 def shape(a):
-    return asarray(a).shape
+    # (NumPy asks an array-like, a scipy.sparse array say, for its own shape, ndim and transpose)
+    try:
+        return a.shape
+    except AttributeError:
+        return asarray(a).shape
 
 
 def ndim(a):
-    return asarray(a).ndim
+    try:
+        return a.ndim
+    except AttributeError:
+        return asarray(a).ndim
 
 
 def size(a, axis=None):
@@ -5423,6 +5430,8 @@ def ravel(a, order="C"):
 
 
 def transpose(a, axes=None):
+    if _type(a) is not ndarray and _own(a) and hasattr(a, "transpose"):
+        return a.transpose(axes)
     return _np.transpose(asarray(a), axes)
 
 
