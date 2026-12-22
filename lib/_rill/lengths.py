@@ -1,4 +1,4 @@
-"""lengths(x, use.names = TRUE) (R-80 family #10), as R 4.5.3 gives it (rill-tests/vec/test_11.R, R as a black
+"""lengths(x, use.names = TRUE) (R-80 family #10), as R 4.5.3 gives it (rill-tests/vec/test_12.R, R as a black
 box): each element's length, as length() gives it (a data frame's is its columns, NULL's 0), an integer vector;
 an atomic vector's elements are each of length 1.  The result keeps x's names and an array's dimnames (unless
 use.names is FALSE), and an array's dim.  NULL is integer(0).  Refused: an x of a class with its own lengths() or

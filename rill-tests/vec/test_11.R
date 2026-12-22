@@ -1,42 +1,55 @@
-# Rill corpus: lengths() (R-80 family #10). Each case runs in a fresh R session; its recorded output is
-# test_11.out.json (run.py --regen).
-#-- lengths-1
-lengths(list(1:3, "a", NULL, list(1, 2)))
-lengths(list(a = 1:2, b = letters))
-lengths(list(a = 1:2, b = 3), use.names = FALSE)
-lengths(list(a = 1, 2))
-lengths(list())
-lengths(NULL)
-typeof(lengths(list(1)))
-#-- lengths-2
-lengths(1:4)
-lengths(c(x = 1, y = 2))
-lengths(letters[1:3])
-lengths(matrix(1:4, 2))
-lengths(data.frame(a = 1:3, b = 4:6))
-lengths(list(data.frame(a = 1:2, b = 1:2), factor(1:3)))
-#-- lengths-3
-lengths(list(c("a", "b", "c"), c("d", "e")))
-x <- list(a = 1:5, b = c("u", "v"), c = list(1, 2, 3))
-lengths(x)
-sum(lengths(x))
-#-- lengths-4
-lengths(list(1:2), use.names = NA)
-#-- lengths-5
-lengths(mean)
-#-- lengths-6
-m <- matrix(1, dimnames = list("r", "c"))
-lengths(m)
-lengths(m, use.names = FALSE)
-rownames(lengths(m, use.names = FALSE))
-#-- lengths-7
-x <- list(1)
-lengths(use.names = {x <- list(1:3); FALSE}, x = x)
-lengths.factor <- 1
-lengths(factor(1:2))
-length.factor <- NULL
-lengths(list(factor(1:2)))
-#-- lengths-8
-lengths.default <- function(x, ...) 42L
-lengths(1:2)
-lengths(list(a = 1:2, b = 3))
+# Rill corpus: seq, seq_len, sort and order where they used to return a value R doesn't (#2887).
+# Each case runs in a fresh R session; its recorded output is test_10.out.json (run.py --regen).
+#-- seq-by-tiny-span
+seq(1, 1 + 2^-50, by = 1); seq(1, 1 - 2^-50, by = -1); seq(1, 1 + 2^-50, by = Inf); seq(1, 2, by = Inf)
+seq(1, 1 + 2^-50, by = -1)
+#-- seq-by-tiny-span-zero
+seq(1, 1 + 2^-50, by = 0)
+#-- seq-by-tiny-span-quotient-first
+seq(1e-20, 1e-20 + 1e-35, by = -1e308); seq(1, 1 + 2^-50, by = -Inf)
+seq(1, 1 + 2^-50, by = 2^-81)
+#-- seq-by-tiny-span-quotient-infinite
+seq(1e300, 1e300 + 1e285, by = 1e-300)
+#-- seq-by-na
+seq(1, 2, by = NA)
+#-- seq-length-out-null
+seq(length.out = NULL, along.with = NULL); seq(along.with = 1:2, length.out = NULL)
+seq(1, 5, length.out = NULL)
+#-- seq-length-out-zero-checks-ends
+seq(1, by = NA, length.out = 0); seq(1, 2, length.out = 0)
+seq(NA, 1, length.out = 0)
+#-- seq-length-out-zero-other-ends
+seq("1", "2", length.out = 0); seq(from = 1i, length.out = 0)
+#-- seq-length-out-zero-to
+seq(to = NA, length.out = 0)
+#-- seq-len-strings
+seq_len("0x2"); seq_len(" 2"); seq_len("1e1")
+seq_len("1_0")
+#-- seq-len-strings-first-element
+seq_len(c(2, 3))
+seq_len(c("1_0", "2"))
+#-- seq-len-string-suffix
+seq_len("2L")
+#-- sort-decreasing-checked
+sort(NULL, decreasing = NA); sort(NULL)
+sort(NULL, decreasing = 1)
+#-- sort-decreasing-before-method
+sort(NULL, decreasing = 1, method = "shell")
+#-- sort-decreasing-length
+sort(1:2, decreasing = c(TRUE, FALSE))
+#-- order-radix-complex
+order(1:2, c(1i, 2i), method = "radix")
+order(1i, method = "radix")
+#-- order-radix-classed-complex
+order(I(c(2i, 1i)), method = "radix"); order(I(c(2i, NA, 1i)), method = "radix", decreasing = TRUE)
+#-- order-radix-lengths-first
+order(1i, 1:2, method = "radix")
+#-- order-radix-null-first
+order(1i, NULL, method = "radix")
+#-- order-radix-function-key
+order(rank, method = "radix")
+#-- order-non-vector-keys
+f <- function(e) tryCatch(e, error = conditionMessage)
+f(order(sum)); f(order(1:2, sum)); f(order(quote(x))); f(order(environment())); f(order(rank, method = "shell"))
+#-- order-radix-list
+order(list(1), method = "radix")

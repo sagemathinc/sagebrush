@@ -47,24 +47,25 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"outer", "%o%", "array", "matrix", "runif", "rnorm", "lengths"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
-# (array(, 2) is array(NA, 2): R 4.5.3)
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array"} | _T_F_DISTRIBUTIONS | HELP_FORMS
+# (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign",
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
+               "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -145,18 +146,41 @@ class _InEnvironment:
         self.returns = returns
 
 
-class _ErrorCondition:
-    __slots__ = ("message",)
+class _Catching:
+    """expr evaluated with an R error in it caught (a builtin's own handler, no R function: try()): the evaluator
+    returns a Caught for the error instead of raising it (Callback.catching)."""
+    __slots__ = ("expr",)
 
-    def __init__(self, message):
+    def __init__(self, expr):
+        self.expr = expr
+
+
+class Caught:
+    """The error a _Catching expression raised (its message and call), as its value."""
+    __slots__ = ("message", "call")
+
+    def __init__(self, message, call):
         self.message = message
+        self.call = call
+
+
+_CATCH = object()
+
+
+class _ErrorCondition:
+    """An R error as tryCatch()'s handler gets it: its message and its call (None when it has none)."""
+    __slots__ = ("message", "call")
+
+    def __init__(self, message, call=None):
+        self.message = message
+        self.call = call
 
 
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
     a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
-    function's name by default)."""
+    function's name by default, an empty tuple for hidden frames)."""
     __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
 
     def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
@@ -183,6 +207,11 @@ class Callback:
                 raise NotSupported("evaluating in an environment whose parents end at base or the empty environment")
             f = f.parent
         return _InEnvironment(expr, env.frame, returns)
+
+    @staticmethod
+    def catching(expr):
+        """expr evaluated with an R error in it caught: its value, or a Caught (try())."""
+        return _Catching(expr)
 
 
 class LazyArg:
@@ -265,6 +294,8 @@ class Session:
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+        self.suppress_warnings = 0
+        self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
         self.write_err = write_err
@@ -289,17 +320,20 @@ class Session:
         if not SYNTAX_CALLS.isdisjoint(names):
             self.shadowed.update(SYNTAX_CALLS.intersection(names))
 
-    def warn(self, message, call=None):
-        if call is None and self.scopes:
+    def warn(self, message, call=None, *, caller=None):
+        """caller is warning()'s call. flag, or None for a builtin's own diagnostic."""
+        if self.suppress_warnings:
+            return
+        if caller is not False and call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
-        if call is None:
-            call = self._context_call()
-        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
-        # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
+        if caller is not False and call is None:
+            call = self._context_call(explicit=caller)
+        # R 4.5.3 drops a split character in warning(). Builtin diagnostics
+        # (e.g. sprintf) fill its remaining bytes with the start of the suffix.
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
             kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
-            cut = 1000 - len(kept.encode("utf-8"))
+            cut = 1000 - len(kept.encode("utf-8")) if caller is None else 0
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
 
@@ -452,6 +486,10 @@ class Session:
                                 self.frame, expr = e.env, e.expr
                         elif isinstance(e, _Literal):
                             val, self.visible, mode = e.value, True, "return"
+                        elif isinstance(e, _Catching):
+                            konts.append(("catching",))
+                            self.depth += 1
+                            expr = e.expr
                         elif isinstance(e, _InEnvironment):
                             konts.append(("environment", self.frame, self.scopes, self.data_columns,
                                           e.frame if e.returns else UNFORCED))
@@ -515,6 +553,8 @@ class Session:
                         continue
                     elif kind == "catch_error":
                         pass
+                    elif kind == "catching":
+                        self.depth -= 1
                     elif kind == "if":
                         _, e = k
                         index = 1 if _condition(val, e) else 2
@@ -639,6 +679,9 @@ class Session:
                         k = konts[i]
                         if k[0] == "catch_error":
                             stop, handler = i, k[1]
+                            break
+                        if k[0] == "catching":
+                            stop, handler = i + 1, _CATCH
                             break
                     mode, expr, val = self._transfer(err, stop, handler, konts)
         finally:
@@ -942,8 +985,10 @@ class Session:
                 return self._loop_step(handler, konts)
             self.visible = False
             return "return", None, NULL
+        if handler is _CATCH:
+            return "return", None, Caught(signal.message, signal.call)
         if handler is not None:
-            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
+            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message, signal.call))]), None
         raise signal
 
     def _discard(self, konts, stop):
@@ -975,8 +1020,13 @@ class Session:
                     frames.append("Recall")
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
-                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
+                names = k[1].frame_names
+                if names == () and getattr(k[1].frame_call.fn, "name", None) == "withCallingHandlers":
+                    # suppressWarnings hides the handler and everything below it on the Calls line.
+                    break
+                if names is None:
+                    names = (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)
+                frames.extend(_aliased(k[1].frame_call, names))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1037,21 +1087,20 @@ class Session:
         """The call stop() names: as R's sys.call(-1), the innermost function running, a promise's forcing included,
         so g <- function(x) x; g(stop("boom")) is "Error in g(stop(\"boom\"))", not the frame the promise is
         evaluated in (R 4.5.3, #16776)."""
-        c = self._callback_call()
-        if c is not None:
-            return c
         c = self._context_call()
+        if c is None:
+            c = self._callback_call()
         if c is not None:
             return c
         return self.frame.call if self.frame is not None else None
 
-    def _context_call(self):
+    def _context_call(self, explicit=False):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
         innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
         that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
         call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
         do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
-        if self._bodies and self._bodies[-1] == len(self.stacks):
+        if not explicit and self._bodies and self._bodies[-1] == len(self.stacks):
             # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
             return None
         for konts in reversed(self.stacks):
@@ -1060,12 +1109,27 @@ class Session:
                     # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
                     # for a callback has a function value, not an expression, and isn't named)
                     c = k[1].call
+                    if explicit and not isinstance(c.fn, (Sym, Lang)):
+                        # warning() in lapply's FUN names FUN(X[[i]], ...).
+                        if isinstance(c, ShownCall) and c.shown is not None:
+                            return c.shown
+                        raise NotSupported("warning() inside a callback without a recorded call")
                     return c if isinstance(c.fn, (Sym, Lang)) else None
                 if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
                     # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
                     # another name, the call as written, g(as.integer("a")))
+                    if k[1].fn.name == "warning":
+                        _, _, _, _, i, plan, order = k
+                        if plan[order[i - 1]] is None and plan.count(None) > 1:
+                            from .messages import TEXT_CALL
+                            return TEXT_CALL
                     return getattr(k[1], "written", k[1])
+                # Both explicit and coercion warnings name the handler. A
+                # stop() still names the enclosing call of try itself.
+                if explicit is not False and k[0] in ("catching", "catch_error"):
+                    from .tries import HANDLER_CALL
+                    return HANDLER_CALL
                 if k[0] == "callback":
                     # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                     # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
@@ -1227,7 +1291,7 @@ class Session:
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
             if self.frame is None:
-                raise RError("no function to return from, jumping to top level")
+                raise RError("no function to return from, jumping to top level", self._callback_call())
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
@@ -1307,13 +1371,21 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "transform") and self.frame is not None:
+        if name in ("with", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
-            e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
+            # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
+            # and the expanded call keeps the call as written, which an error raised while its arguments run names:
+            # f <- function(...) mean(...); f(stop("x")) is "Error in mean(...) : x", never the expanded promises,
+            # R 4.5.3)
+            if isinstance(e, _AliasCall):
+                e = _AliasCall(name, args, e.alias, e.shown)
+            elif name == "warning":
+                e = _AliasCall(name, args, name, written)
+            else:
+                e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else written)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1419,7 +1491,7 @@ class Session:
                     uncalled = True
         if self._eval_level > 1:
             raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
-        error_call = closure or (call if sequence and not uncalled else None)
+        error_call = closure or (call if sequence and not uncalled else self._callback_call())
         raise RError("no loop for break/next, jumping to top level", error_call)
 
     def _r_closure(self, fn):
@@ -1714,7 +1786,10 @@ def _alias_frames(e, err):
 
 
 def _method_call(e, method):
-    return Lang(sym(method), e.args)
+    """the method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
+    f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...))"""
+    shown = e.shown if isinstance(e, ShownCall) and e.shown is not None else e
+    return Lang(sym(method), shown.args)
 
 
 def _as_method(e, err):
@@ -1737,7 +1812,15 @@ def _argument_order(name, sig, plan, count):
             order = [j for j in order if plan[j] is not None]
         if name in FORMAL_ORDER:
             fs = sig.formals
-            order.sort(key=lambda j: fs.index(plan[j]))
+            # warning checks a lone argument for a condition before forcing its
+            # flags. With several arguments it forces the flags before the dots.
+            if name == "warning" and plan.count(None) > 1:
+                fs = (*fs[1:], "...")
+            order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name == "setNames":
+            # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
+            # names the second draw with the first)
+            order.sort(key=lambda j: plan[j] != "nm")
         if name == "list2env":
             # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is
             # NULL, then x: the evaluator forces envir, and the builtin the others, #16133, #16642)

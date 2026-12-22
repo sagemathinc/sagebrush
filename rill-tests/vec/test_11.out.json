@@ -1,52 +1,136 @@
 {
  "cases": [
   {
-   "id": "lengths-1",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] 3 1 0 2\n a  b \n 2 26 \n[1] 2 1\na   \n1 1 \ninteger(0)\ninteger(0)\n[1] \"integer\"\n"
-  },
-  {
-   "id": "lengths-2",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] 1 1 1 1\nx y \n1 1 \n[1] 1 1 1\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\na b \n3 3 \n[1] 2 3\n"
-  },
-  {
-   "id": "lengths-3",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] 3 2\na b c \n5 2 3 \n[1] 10\n"
-  },
-  {
-   "id": "lengths-4",
+   "id": "seq-by-tiny-span",
    "status": 1,
-   "stderr": "Error in lengths(list(1:2), use.names = NA) : invalid 'use.names' value\nExecution halted\n",
+   "stderr": "Error in seq.default(1, 1 + 2^-50, by = -1) : wrong sign in 'by' argument\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] NaN\n"
+  },
+  {
+   "id": "seq-by-tiny-span-zero",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 1 + 2^-50, by = 0) : invalid '(to - from)/by'\nCalls: seq -> seq.default\nExecution halted\n",
    "stdout": ""
   },
   {
-   "id": "lengths-5",
+   "id": "seq-by-tiny-span-quotient-first",
    "status": 1,
-   "stderr": "Error in lengths(mean) : 'x' must be a list or atomic vector\nExecution halted\n",
+   "stderr": "Error in seq.default(1, 1 + 2^-50, by = 2^-81) : \n  'by' argument is much too small\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "[1] 1e-20\n[1] 1\n"
+  },
+  {
+   "id": "seq-by-tiny-span-quotient-infinite",
+   "status": 1,
+   "stderr": "Error in seq.default(1e+300, 1e+300 + 1e+285, by = 1e-300) : \n  invalid '(to - from)/by'\nCalls: seq -> seq.default\nExecution halted\n",
    "stdout": ""
   },
   {
-   "id": "lengths-6",
-   "status": 0,
-   "stderr": "",
-   "stdout": "  c\nr 1\n     [,1]\n[1,]    1\nNULL\n"
+   "id": "seq-by-na",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 2, by = NA) : invalid '(to - from)/by'\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
   },
   {
-   "id": "lengths-7",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] 1\n[1] 1 1\n[1] 2\n"
+   "id": "seq-length-out-null",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 5, length.out = NULL) : \n  'length.out' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "integer(0)\n[1] 1 2\n"
   },
   {
-   "id": "lengths-8",
+   "id": "seq-length-out-zero-checks-ends",
+   "status": 1,
+   "stderr": "Error in seq.default(NA, 1, length.out = 0) : \n  'from' must be a finite number\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": "integer(0)\ninteger(0)\n"
+  },
+  {
+   "id": "seq-length-out-zero-other-ends",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 1\na b \n2 1 \n"
+   "stdout": "integer(0)\ninteger(0)\n"
+  },
+  {
+   "id": "seq-length-out-zero-to",
+   "status": 1,
+   "stderr": "Error in seq.default(to = NA, length.out = 0) : \n  'to' must be a finite number\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-len-strings",
+   "status": 1,
+   "stderr": "Error in seq_len(\"1_0\") : \n  argument must be coercible to non-negative integer\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": "[1] 1 2\n[1] 1 2\n [1]  1  2  3  4  5  6  7  8  9 10\n"
+  },
+  {
+   "id": "seq-len-strings-first-element",
+   "status": 1,
+   "stderr": "Warning message:\nIn seq_len(c(2, 3)) : first element used of 'length.out' argument\nError in seq_len(c(\"1_0\", \"2\")) : \n  argument must be coercible to non-negative integer\nIn addition: Warning messages:\n1: In seq_len(c(\"1_0\", \"2\")) : first element used of 'length.out' argument\n2: NAs introduced by coercion \nExecution halted\n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "seq-len-string-suffix",
+   "status": 1,
+   "stderr": "Error in seq_len(\"2L\") : \n  argument must be coercible to non-negative integer\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sort-decreasing-checked",
+   "status": 1,
+   "stderr": "Error in sort(NULL, decreasing = 1) : \n  'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?\nExecution halted\n",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "sort-decreasing-before-method",
+   "status": 1,
+   "stderr": "Error in sort(NULL, decreasing = 1, method = \"shell\") : \n  'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sort-decreasing-length",
+   "status": 1,
+   "stderr": "Error in sort(1:2, decreasing = c(TRUE, FALSE)) : \n  'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-complex",
+   "status": 1,
+   "stderr": "Error in order(0+1i, method = \"radix\") : \n  First arg is type 'complex', not yet supported\nExecution halted\n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "order-radix-classed-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 1 3 2\n"
+  },
+  {
+   "id": "order-radix-lengths-first",
+   "status": 1,
+   "stderr": "Error in order(0+1i, 1:2, method = \"radix\") : argument lengths differ\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-null-first",
+   "status": 1,
+   "stderr": "Error in order(0+1i, NULL, method = \"radix\") : argument 2 is not a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-radix-function-key",
+   "status": 1,
+   "stderr": "Error in order(rank, method = \"radix\") : argument 1 is not a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-non-vector-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument 1 is not a vector\"\n[1] \"argument 2 is not a vector\"\n[1] \"argument 1 is not a vector\"\n[1] \"argument 1 is not a vector\"\n[1] \"argument 1 is not a vector\"\n"
+  },
+  {
+   "id": "order-radix-list",
+   "status": 1,
+   "stderr": "Error in order(list(1), method = \"radix\") : \n  First arg is type 'list', not yet supported\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_11.R",
