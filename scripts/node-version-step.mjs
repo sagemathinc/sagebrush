@@ -3,7 +3,8 @@
 // else (a commit from before it has none) the fallback, which is .node-version's own content, so the two can't
 // drift.  Inline in the workflow, which comes from the current ref, so it never depends on the old tree.  setup-node
 // then takes node-version: ${{ steps.node.outputs.node }}.  scripts/test-ci-runners.mjs and
-// scripts/check-release-toolchain.mjs check every such step against this text.
+// scripts/check-release-toolchain.mjs check every such step against this text; web/cloud/deploy/check-workflow.mjs
+// keeps its own copy for cloud-prod.yml's deploy job.
 export const NODE_STEP_ID = "node";
 export const NODE_STEP_OUTPUT = "${{ steps.node.outputs.node }}";
 export const NODE_STEP_NAME = "the Node version, this checkout's .node-version, else (a commit from before it) the fallback";

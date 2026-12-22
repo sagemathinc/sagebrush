@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.21.0"
+          node-version-file: .node-version
       - name: the cf CLI, from web/site's lockfile, without install scripts
         run: cd web/cloud/site && npm ci --ignore-scripts
       - name: PROD's D1 migrations, exactly the files named (bookmark, pending list, apply, pending list [])

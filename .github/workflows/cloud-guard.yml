@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.21.0"
+          node-version-file: .node-version
       - name: no other workflow names a deploy environment or secret
         run: node web/cloud/deploy/check-workflow.mjs --guard
       - name: the cloud workflows' rules, and every script their secrets reach owned
