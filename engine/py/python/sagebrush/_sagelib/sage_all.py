@@ -5373,7 +5373,8 @@ class _ContinuedFraction(_CFOrder, tuple):
         return self.convergent(n).denominator()
 
     def value(self):
-        return self._value if self._value is not None else self.convergent(len(self) - 1)
+        # (a rational, an integer's too, as Sage)
+        return QQ(self._value if self._value is not None else self.convergent(len(self) - 1))
 
 
 class _ContinuedFractionReal(_CFOrder):

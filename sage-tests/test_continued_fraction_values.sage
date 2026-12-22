@@ -32,3 +32,4 @@ show("RDF / AA", lambda: parent(RDF(1)/AA(2).sqrt()))
 for v in (1.2345678901234567890123, -1.2345678901234567890123, 1e-20, 1e-21, 1e-23, 1.7e-17, 1e22, 0.333333333333333333333):
     c = continued_fraction(v)
     print(v, c.value(), parent(v)(c.value()) == v)
+print([(c.value(), c.value().parent() is QQ) for c in map(continued_fraction, (3, 3.0, 1e22, 7/2, [3], [1, 2], AA(3)))])

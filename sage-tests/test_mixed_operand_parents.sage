@@ -66,3 +66,10 @@ for c in (2, 1/7, GF(5)(2), GF(7)(2), GF(3)(2), GF(25, 'd')(2), Zmod(6)(2), Zmod
             print(n, type(c).__name__ if type(c) is float else c.parent(), "=>", op())
         except TypeError:
             print(n, type(c).__name__ if type(c) is float else c.parent(), "=> TypeError")
+for f in (1/ZZ['x'].gen(), 1/QQ['x'].gen()):
+    for c in (Zmod(6)(1), Zmod(6)['x'].gen()):
+        for n, op in (("f*c", lambda: f*c), ("c+f", lambda: c + f), ("f/c", lambda: f/c), ("f==c", lambda: f == c)):
+            try:
+                print(n, c.parent(), "=>", op())
+            except TypeError:
+                print(n, c.parent(), "=> TypeError")
