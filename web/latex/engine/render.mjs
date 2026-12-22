@@ -217,7 +217,7 @@ export function buildTree(events, items = []) {
       // (PythonTeX: a stale result read back begins (on) or ends; what is drawn in between is faded, R3-4)
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
-      case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, star: !!e.star }); break;
+      case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), star: !!e.star }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
@@ -531,7 +531,7 @@ const noHt = (h) => (h.includes('<span id="h') ? h.replace(HT_SPAN, "") : h);
 const SEC_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 5 };
 const NOOP = new Set(["sb@zpt", "relax", "protect", "makeatletter", "makeatother", "sloppy", "fussy", "nobreak", "allowbreak", "frenchspacing", "nonfrenchspacing",
   "ignorespaces", "leavevmode", "null", "vfill", "vfil", "nopagebreak", "nolinebreak", "indent",
-  "makeindex", "makeglossary", "maketitle@", "frontmatter", "mainmatter", "backmatter", "normalsize", "selectfont", "onecolumn", "twocolumn",
+  "makeindex", "makeglossary", "maketitle@", "frontmatter", "mainmatter", "backmatter", "normalsize", "selectfont",
   "flushbottom", "raggedbottom", "strut", "unskip", "hss", "hfilneg", "break", "filbreak", "goodbreak", "noindent@", "centerline@", "displaystyle", "textstyle", "boldmath", "unboldmath",
   "thicklines@", "listoffigures", "listoftables", "FloatBarrier", "vss", "smallskipamount", "ifhmode", "fi", "else",
   ]);
@@ -590,7 +590,7 @@ class Renderer {
   constructor(opts) {
     this.opts = opts || {};
     this.images = this.opts.images || {}; this.imageRefs = new Set(); this.inputMisses = [];
-    this.cls = "article"; this.book = false; this.clsOpt = ""; this.nat = null;
+    this.cls = "article"; this.book = false; this.clsOpt = ""; this.twocol = undefined; this.col = 1; this.nat = null;
     // (frames: a beamer document's frames, in order {n, title, at}; problems: what the preview can't show or found wrong,
     //  each {kind, name, at} with at the source offset of the nearest node before it, or -1: `sagebrush latex check`)
     this.frameList = []; this.problems = []; this.lastPos = -1; this.lastFile = null; this.ov = null;
@@ -1655,7 +1655,7 @@ class Renderer {
     if ((r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") && this.nat?.numbers) return this.natCite(r, plain);
     if (r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
-      return "[" + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
+      return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
@@ -1686,7 +1686,7 @@ class Renderer {
   }
   // (natbib's numbers, as TeX Live's natbib sets them: [3, 1] in the order given; with sort, in order; with compress, a
   //  run of three or more as a range, [1–3] (two stay [1, 2]); a missing key as "?"; \citet as each entry's author then
-  //  its number, "Ann [1]"; a note last, inside the brackets)
+  //  its number, "Ann [1]"; a note last, inside the brackets; a prenote in every one of \citet's brackets, as natbib)
   // (a \cite of a key with no entry: "?", as LaTeX prints it, when the document has a bibliography (its key kept as the
   //  mark's title); with none (BibTeX not run, no .bib read), the key, which is all there is to show)
   citeMiss(k, plain) {
@@ -1696,10 +1696,10 @@ class Renderer {
   }
   natCite(r, plain) {
     const link = (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>");
-    const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+    const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain);
     const keys = r.key.split(",").map((k) => k.trim()).filter(Boolean);
     const miss = (k) => this.citeMiss(k, plain);
-    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
+    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
     const found = keys.map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     const out = [];
@@ -1710,8 +1710,10 @@ class Renderer {
       if (this.nat.compress) while (j + 1 < found.length && found[j + 1].b && found[j + 1].b.num === found[j].b.num + 1) j++;
       if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(link(b));
     }
-    return "[" + out.join(", ") + note + "]";
+    return "[" + pre + out.join(", ") + note + "]";
   }
+  // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
+  preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
   // (a label's \nameref text: its title with the references in it resolved, as text (no link inside the link): the final
   //  pass replaces each placeholder once, so one \nameref brings in is resolved here (the hardening review, #682); null if the title
   //  names itself, directly or through others (TeX: "??"))
@@ -2058,8 +2060,27 @@ const CMDS = {
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
   qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html(this.qed.symbol, ctx.st); } return i; },
-  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
-  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
+  // (in two columns (the class's twocolumn option, or \twocolumn), \newpage ends the column: the first column's, the
+  //  paragraph only; the second's, the page. \clearpage, \onecolumn and \twocolumn end the page, the next starting in
+  //  its first column)
+  newpage: function (nodes, i, ctx, flow) {
+    if (flow.inline) return i;
+    const two = this.twocol ?? /(^|,)\s*twocolumn\s*(,|$)/.test(this.clsOpt || "");
+    if (two && (this.col ?? 1) === 1) { this.col = 2; flow.par(); } else { this.col = 1; flow.pageBreak(); }
+    return i;
+  },
+  onecolumn: function (nodes, i, ctx, flow) { if (!flow.inline) { flow.pageBreak(); this.twocol = false; this.col = 1; } return i; },
+  // (\twocolumn[text]: the text drawn across the page at its top, before the columns, as a two-column paper's
+  //  \twocolumn[\maketitle] gives its title and authors)
+  //  ... in a group of its own (its \centering, \Large, \bfseries end with it) and a paragraph of its own, as TeX
+  //  typesets the argument)
+  twocolumn: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i);
+    if (!flow.inline) { flow.pageBreak(); this.twocol = true; this.col = 1; }
+    if (o) { const t0 = this.target; this.walk(o, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); if (!flow.inline) flow.par(); }
+    return j;
+  },
+  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { flow.pageBreak(); this.col = 1; } return i; },
   cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   pagebreak: function (nodes, i, ctx, flow) {
     const [a, j] = this.opt(nodes, i);

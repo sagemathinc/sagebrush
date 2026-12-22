@@ -30,6 +30,7 @@ import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } fr
 import { classify } from "../web/latex/engine/classify.mjs";
 import * as TEX_NAMES from "../web/latex/tex-names";
 import { applyStep } from "../web/latex/overlay";
+import { pageSlices, measurePage } from "../web/latex/pages";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
@@ -715,9 +716,11 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       ? `[...document.querySelectorAll("section.slide")].map((s) => { const r = s.getBoundingClientRect(), b = s.querySelector(".slide-body");
           const over = b ? Math.max(0, Math.ceil(b.scrollHeight - b.clientHeight), Math.ceil(b.scrollWidth - b.clientWidth)) : 0;
           return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, over }; })`
-      : `(() => { const r = document.querySelector(".page").getBoundingClientRect(), H = Math.round(r.width * 1.294), out = [];
-          for (let y = 0; y < r.height && out.length < ${PAGES_MAX}; y += H) out.push({ x: r.left + scrollX, y: r.top + scrollY + y, w: r.width, h: Math.min(H, r.height - y), over: 0 });
-          return out; })()`);
+      // (a document's pages: cut at each page break in its flow, then by the page height, and nothing drawn no page, as
+      //  latex_build counts them, web/latex/pages.ts, its source sent to the page)
+      : `(() => { const pg = document.querySelector(".page"), r = pg.getBoundingClientRect(), H = Math.round(r.width * 1.294);
+          const m = (${measurePage.toString()})(pg);
+          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
     //  Letter paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;

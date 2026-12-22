@@ -348,6 +348,10 @@ IN THE SOFTWARE.
 
 ### SciPy (BSD 3-Clause)
 
+`lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
+`_constants.py` for its generated tables, lookups and conversions, and
+its public namespaces and examples follow SciPy's `scipy.constants`.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
