@@ -185,6 +185,13 @@ def _cotpi_c(z):
     if y < 0 or (y == 0 and _signbit(y)):
         return _cotpi_c(complex(x, -y)).conjugate()
     r = _reduce(x)
+    if 0 < y <= 1:
+        # (DLMF 4.21.40, part by part: near the real axis the imaginary part, about -pi y / sin^2(pi x), keeps its
+        # digits, where the quotient below rounds it to an eps of the real part)
+        s, c, sh = _sinpi(r), _cospi(r), _math.sinh(_PI * y)
+        d = s * s + sh * sh
+        if d > 0:
+            return complex(s * c / d, -sh * _math.cosh(_PI * y) / d)
     return -1j * _one_minus_q(r, y, plus=True) / _one_minus_q(r, y)
 
 
@@ -1676,7 +1683,7 @@ _W_H = 0.5
 def _faddeeva_upper(z):
     """w(z) = e^(-z^2) erfc(-i z) for Im z >= 0"""
     x, y = z.real, z.imag
-    if y >= 6 or abs(x) >= 1e4:
+    if y >= 6 or abs(x) >= 1e4 or (y >= 3 and abs(x) < _W_AXIS):
         # (Laplace's continued fraction, DLMF 7.9.3: w(z) = (i/sqrt(pi)) /
         # (z - (1/2)/(z - 1/(z - (3/2)/(z - ...)))), forty levels)
         f = z
@@ -1701,6 +1708,8 @@ def _faddeeva_upper(z):
     # contribute below 1e-18)
     if z == 0:
         return 1 + 0j
+    if abs(x) < _W_AXIS:
+        return _faddeeva_near_axis(x, y)
     h = _W_H
     k = _math.floor(x / h)
     d = x / h - k - 0.5
@@ -1713,6 +1722,37 @@ def _faddeeva_upper(z):
         # (on the real axis Re w(x) = e^(-x^2) exactly, DLMF 7.2.3)
         w = complex(_math.exp(-x * x), w.imag)
     return w
+
+
+_W_AXIS = 0.02
+
+
+def _faddeeva_near_axis(x, y):
+    """w(x + iy) for |x| < _W_AXIS and 0 <= y < 3 by Taylor's series about iy, where w is real: the even powers of
+    x make the real part and the odd ones the imaginary part, so the small part (Im w ~ x) keeps its digits, which
+    the trapezoidal sum rounds to an eps of the large one.  With w = sum c_n (ix)^n, DLMF 7.10.3's recurrence
+    gives n c_n = 2 (c_(n-2) - y c_(n-1)), from c_0 = erfcx(y) and c_1 = 2/sqrt(pi) - 2 y erfcx(y)"""
+    if y == 0:
+        a = 1.0
+    else:
+        h, T = _W_H, 0.0
+        # (the trapezoidal sum at x = 0, whose nodes pair up as +-t: 2 y / (t^2 + y^2))
+        for j in range(13):
+            t = (j + 0.5) * h
+            T += _math.exp(-t * t) * (2 * y / (t * t + y * y))
+        a = h / _PI * T + 2 * _math.exp(y * y - 2 * _PI * y / h) / (1 + _math.exp(-2 * _PI * y / h))
+    b = 2 / _math.sqrt(_PI) - 2 * y * a
+    re, im, p, x2 = a, b * x, x, x * x
+    for n in range(2, 20, 2):
+        a = 2 * (a - y * b) / n
+        b = 2 * (b - y * a) / (n + 1)
+        p *= -x2
+        if x != 0:
+            re += a * (p / x)
+        im += b * p
+        if abs(p) < 1e-20 * abs(x):
+            break
+    return complex(re, im)
 
 
 def _faddeeva(z):
@@ -1794,6 +1834,14 @@ def _erfc_right(z, name):
 def _erf_c(z, name="erf"):
     if _cabs(z) < 0.5:
         return _erf_taylor(z)
+    x, y = z.real, z.imag
+    if abs(x) < 5e-3 and abs(x * y) < 2.5e-3 and abs(y) < 26:
+        # (near the imaginary axis, Taylor's series in x about iy, as Faddeeva.cc's taylor_erfi (S. G. Johnson, MIT
+        # license; SciPy's), whose real part is about 2 x e^(y^2) / sqrt(pi) however small x is)
+        x2, y2 = x * x, y * y
+        e, c = _math.exp(y2), 2 / _math.sqrt(_PI)
+        return complex(e * x * c * (1 - x2 * (1 / 3 + 2 / 3 * y2) + x2 * x2 * (0.1 + y2 * (0.4 + 2 / 15 * y2))),
+                       _erfi1(y) - e * x2 * y * c * (1 - x2 * (0.5 + y2 / 3)))
     if z.real >= 0:
         v = _erfc_right(z, name)
         return complex(1.0, -0.0) if v is None else 1 - v

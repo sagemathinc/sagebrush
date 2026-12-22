@@ -379,6 +379,13 @@ def _zeta1(x):
     return float(_S.zeta(x))
 
 
+def _zeta1_c(z):
+    # (left of 0 on the real axis the real function: 0 at the trivial zeros -2, -4, ..., and no imaginary part)
+    if z.imag == 0 and z.real < 0:
+        return complex(_zeta1(z.real), 0.0)
+    return complex(_S.zeta(z))
+
+
 def _hurwitz(x, q):
     # (Cephes's domain: x > 1; a negative q only for integer x, by the sum
     # of the terms (q + k)^-x up to a positive q)
@@ -412,7 +419,7 @@ def _hurwitz(x, q):
 
 
 _zeta_1 = _ufunc("zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
-                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)))
+                 _guard("zeta", _zeta1_c, pole=lambda z: complex(_INF, 0)))
 def _hurwitz_work(x, q):
     # (the head sum's terms, exactly as _hurwitz takes them; 0 where it
     # returns without the loop.  A non-finite x or q never reaches the loop:
@@ -2227,7 +2234,7 @@ def _cmul_plain(x, w):
 
 
 xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(1 + y)))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _clog1p(y)))
 
 
 def _expit(x):
