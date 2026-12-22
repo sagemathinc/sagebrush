@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+// Which curve the 3D view's demo agent takes a request to be about (web/space/src/demo-agent.ts), with a stand-in for
+// the space's tools: a label typed with spaces must not be answered with the current curve, or with the first of its class
+// (#15084).
+const source = pathToFileURL(join(__dirname, "..", "..", "web", "space", "src", "demo-agent.ts")).href;
+// (a real import(): compiled to commonjs, a written one would become require)
+const load = new Function("url", "return import(url)") as (url: string) => Promise<any>;
+
+async function ask(...requests: string[]) {
+  const { startDemoAgent } = await load(source);
+  const ran: string[] = [];
+  const tools = {
+    addObject: () => "plot1", updateObject() {}, focus() {},
+    async run(code: string) {
+      ran.push(/EllipticCurve\('(.*?)'\)/.exec(code)![1]);
+      return { out: JSON.stringify({ a: ["0", "0", "1", "-1", "0"], N: 37, rank: 1 }), displays: [{}], error: false };
+    },
+  };
+  const agent = startDemoAgent(() => tools);
+  for (const r of requests) await agent.send(r);
+  return { ran, last: agent.messages.at(-1).text as string };
+}
+
+test("a label typed with spaces is that curve, never the current one", async () => {
+  for (const [text, curve] of [
+    ["plot 11 a 1", "11a1"], ["plot 11 a1", "11a1"], ["plot 11a 1", "11a1"], ["plot 11a 2.", "11a2"],
+    ["Please plot  37\ta  1, thanks", "37a1"], ["plot 11\u00a0a\u00a01", "11a1"], ["plot 11 a 1 in 3 dimensions", "11a1"],
+    ["draw 11 a 3 with 5 ticks", "11a3"], ["plot 11a 3 please", "11a3"], ["plot 11a 3 in 3 d", "11a3"], ["plot (11a 3)", "11a3"],
+    ["plot 11 a 1 and 37a", "11a1"], ["plot 11 a 1, not 389a", "11a1"], ["plot 11 a 1 a 2nd time", "11a1"],
+  ]) assert.deepEqual((await ask(text)).ran, [curve], text);
+});
+
+test("a number and a lone letter are refused by name, and the curve stays", async () => {
+  for (const [text, named] of [["plot 11 a", "11 a"], ["plot 11 a please", "11 a"], ["plot 11 a 1.5", "11 a"], ["plot 11 A 1", "11A1"], ["plot 11.a 1", "11.a"]]) {
+    const { ran, last } = await ask(text);
+    assert.deepEqual(ran, [], text);
+    assert.ok(last.includes(`can't resolve ${named}`) && last.includes("Cremona"), `${text}: ${last}`);
+  }
+  assert.deepEqual((await ask("plot 37a", "plot 11 a", "plot that curve")).ran, ["37a", "37a"]);
+});
+
+test("requests that name a curve as before, or none, are read as before", async () => {
+  for (const [text, curve] of [
+    ["plot 11a", "11a"], ["plot 37b2", "37b2"], ["draw the curve 11a, 2 colors", "11a"], ["plot 11a 2 times", "11a"], ["plot 11a in 3 d", "11a"],
+    ["Please draw a plot of the elliptic curve 389a", "389a"], ["plot that curve", "389a"], ["draw it in 3 d", "389a"], ["show 5 points", "389a"],
+    ["draw the curve in 3D", "389a"], ["plot it 2 times", "389a"],
+    ["plot 11a 5 points", "11a"], ["draw 11a 5 rational points", "11a"], ["plot 11a, 5 points", "11a"], ["plot 11a and 37a 1", "11a"],
+    ["draw it 5 a second time", "389a"], ["show the curve 2 x bigger", "389a"], ["draw a 5 x 5 plot", "389a"], ["show the curve in 4 d", "389a"],
+    ["plot it modulo 11 a second time", "389a"], ["reduce it mod 5 a second time", "389a"], ["plot it at the primes up to 50 a bit larger", "389a"],
+  ]) {
+    const { ran } = await ask(text);
+    assert.ok(ran.length > 0 && ran.every((c) => c === curve), `${text}: ${ran}`);
+  }
+});

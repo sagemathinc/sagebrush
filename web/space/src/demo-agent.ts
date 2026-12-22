@@ -10,7 +10,20 @@ import type { AgentSession } from "./session.ts";
 const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
 // Recognize label-like tokens before checking their syntax. A dotted label
 // must never fall back to the current curve. 3D and 4-space describe the view.
-const label = (text: string) => /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i.exec(text)?.[0];
+// A label may be typed with spaces: "11 a 1" and "11a 1" are 11a1 ("11a 3 times" and "11a 5 points" are counts, not
+// labels). "11 a" alone is returned as typed, and send refuses it by name; conductors start at 11, so "5 a" is no label,
+// nor is a number after "mod" or "up to", nor "5 x 5" or "3 d".
+const LABEL = /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i;
+const NUMBER = /^\s+(\d+)(?![\w-]|\.\d|\s+(?:(?:more|rational|integral)\s+)?(?!thanks)[a-z]{3,}s\b)/i;
+const SPACED = /(?<![\w.^-]|\b(?:mod|modulo|to)\s+)(?![2-4]\s+d\b)(\d+)\s+([a-wyz])(?:\s*(\d+)(?![\w-]|\.\d)|(?<=\d\d\s+[a-z])\b)/i;
+function label(text: string): string | undefined {
+  const whole = LABEL.exec(text), spaced = SPACED.exec(text);
+  if (whole && !(spaced?.[3] && spaced.index < whole.index)) {
+    const number = /^\d+[a-z]+$/i.test(whole[0]) && NUMBER.exec(text.slice(whole.index + whole[0].length));
+    return whole[0] + (number ? number[1] : "");
+  }
+  return spaced?.[3] ? spaced[1] + spaced[2] + spaced[3] : spaced?.[0];
+}
 const lastJson = (out: string) => { for (const l of String(out).trim().split("\n").reverse()) { try { if (l.startsWith("{")) return JSON.parse(l); } catch {} } return null; };
 // (the Weierstrass equation from its a-invariants, as TeX)
 function equation(a: string[]) {

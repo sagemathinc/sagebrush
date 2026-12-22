@@ -232,7 +232,7 @@ const request = async text => {
   ok(await until(ready, 40000), text, await ev(last));
 };
 // Sage 10.10 resolves 11.a1 as 11a2. The demo accepts Cremona labels only.
-for (const label of ["11.a1", "1001a", "11z1"]) {
+for (const label of ["11.a1", "1001a", "11z1", "11 a"]) {
   const count = await ev(`${nodes}.length`);
   await request("plot " + label);
   ok(await ev(`${nodes}.length === ${count} && ${last}.includes("${label}") && ${last}.includes("Cremona")`), "refuse " + label + " by name");
