@@ -455,6 +455,13 @@ DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
 
 
+class RunEnd(RVector):
+    """An end of an integer run that a vector's dput writes as from:to (1:2, 100000:100001): deparsed as its
+    digits alone. Made only by the code that writes a value into an error's call (sumfactor), never by the
+    parser, whose 1L stays 1L."""
+    __slots__ = ()
+
+
 class VectorCall(Lang):
     """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
     break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
@@ -543,6 +550,11 @@ def _expand(e, scipen=None, closure_block=False):
                 return [_operand(a, scipen=scipen), f, _operand(b, scipen=scipen)]
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a, scipen=scipen), " %s " % f, BREAK, _operand(b, scipen=scipen)]
+            if f == ":" and isinstance(a, RunEnd) and isinstance(b, RunEnd):
+                # (a vector's integer run as dput writes it in an error's call, its ends without L: R 4.5.3,
+                # 100000:100001. Only RunEnd, which the parser never makes: 1L:3L written by a user keeps its L,
+                # names(data.frame(1L:3L)) is "X1L.3L"; #16668)
+                return ["%d" % a.data[0], f, "%d" % b.data[0]]
             if f in BINARY_TIGHT:
                 return [_operand(a, True, scipen), f, _operand(b, True, scipen)]
         if n == 1 and args[0][0] is None and f in UNARY:
