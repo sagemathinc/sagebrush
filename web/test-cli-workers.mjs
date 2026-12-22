@@ -94,19 +94,32 @@ async function listening(port, ms = 5000) {
   }
   return false;
 }
-// a stand-in for `sagebrush notebook` (node FILE PORT MODE): it says its URL as the real one does, takes the token,
+// a stand-in for `sagebrush notebook` (node FILE MODE KEEP): it says its URL as the real one does, takes the token,
 // and its session's events are, by MODE, `spam` (the stdout "5\n" again and again, never done) or `long` (one
-// complete event longer than KEEP characters)
-const FAKE_NOTEBOOK = `const [port, mode, keep] = process.argv.slice(2);
-require("http").createServer((q, s) => {
+// complete event longer than KEEP characters), or a good result followed by a failed or unfinished send
+// Let the server take its port when it listens: a parallel run can take a port chosen before spawn.
+const FAKE_NOTEBOOK = `const [mode, keep] = process.argv.slice(2);
+let finish;
+const server = require("http").createServer((q, s) => {
   if (q.url.startsWith("/?token=")) return s.writeHead(302, { "Set-Cookie": "sagebrush_token=t; Path=/", Location: "/" }).end();
+  if (q.url.endsWith("/send") && finish) {
+    finish();
+    return void setTimeout(() => {
+      if (mode === "503") s.writeHead(503).end();
+      else s.writeHead(200).write("o"); // headers and part of the body, never the end
+    }, 100);
+  }
   if (!q.url.endsWith("/events")) return s.writeHead(200).end("ok");
   s.writeHead(200, { "Content-Type": "text/event-stream" });
   const event = (text) => "data: " + JSON.stringify({ id: 1, stream: "stdout", text }) + "\\n\\n";
+  if (mode === "503" || mode === "unfinished") {
+    finish = () => s.write(event("5\\n") + "data: " + JSON.stringify({ id: 1, done: true }) + "\\n\\n");
+    return s.flushHeaders();
+  }
   if (mode === "long") return void s.write(event("y".repeat(2 * Number(keep))));
   const t = setInterval(() => s.write(event("5\\n").repeat(100)), 1);
   q.on("close", () => clearInterval(t));
-}).listen(Number(port), "127.0.0.1", () => console.log("http://127.0.0.1:" + port + "/?token=" + "ab".repeat(24)));
+}).listen(0, "127.0.0.1", () => console.log("http://127.0.0.1:" + server.address().port + "/?token=" + "ab".repeat(24)));
 `;
 
 // GET /events creates the session. Finishing the request locally says nothing
@@ -118,6 +131,8 @@ async function sendCell(events, base, cookie, cell) {
   const [stream] = await opened;
   if (stream.statusCode !== 200) throw new Error(`events: HTTP ${stream.statusCode}`);
   const sent = await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify(cell) });
+  // (to its end: fetch() resolves on the headers alone, and the page's next request waits behind this response)
+  await sent.arrayBuffer();
   if (!sent.ok) throw new Error(`send: HTTP ${sent.status}`);
 }
 
@@ -144,13 +159,16 @@ function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
       if (!m || started) return;
       started = true;
       const [, at, token] = m;
+      stats.port = Number(at);
       try {
         // the token for the cookie, as the browser trades it
         const first = await fetch(`http://127.0.0.1:${at}/?token=${token}`, { redirect: "manual" });
         const cookie = (first.headers.get("set-cookie") ?? "").split(";")[0];
         const base = `http://127.0.0.1:${at}/nb/t.ipynb/api/session/s1`;
         // the events, read line by line: only a line not yet ended is kept, and it is bounded
-        let line = "", output = null;
+        // (success needs both, in either order: the cell done with its output, and the send answered to its end)
+        let line = "", output = null, ran = false, answered = false;
+        const both = () => { if (ran && answered) done(true); };
         const events = r.request(`${base}/events`, { headers: { cookie } }, (res) => {
           res.setEncoding("utf8");
           res.on("data", (d) => {
@@ -170,12 +188,20 @@ function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
                 stats.events = Math.max(stats.events ?? 0, output.length, line.length);
                 if (!"5\n".startsWith(output)) return done(`the cell's output was ${JSON.stringify(output.slice(0, 40))}${output.length > 40 ? "…" : ""}, not "5\\n"`);
               }
-              if (msg.done) done(msg.error ? `the cell failed: ${JSON.stringify(msg).slice(0, 300)}` : output === "5\n" ? true : `the cell's output was ${JSON.stringify(output)}, not "5\\n"`);
+              if (msg.done) {
+                if (msg.error) return done(`the cell failed: ${JSON.stringify(msg).slice(0, 300)}`);
+                if (output !== "5\n") return done(`the cell's output was ${JSON.stringify(output)}, not "5\\n"`);
+                ran = true;
+                stats.ran = true;
+                both();
+              }
             }
           });
         });
         events.on("error", (e) => done(`the events: ${e.message}`));
         await sendCell(events, base, cookie, { id: 1, code: "2+3", sage: true });
+        answered = true;
+        both();
       } catch (e) {
         done(String(e?.message ?? e));
       }
@@ -292,27 +318,29 @@ const ready = (r, workerData) => new Promise((resolve) => {
   check(await portFree(port), "...its port is free again");
   check(!!dir && !existsSync(dir), "...and the directory is removed");
 }
-for (const [mode, what, expect] of [
+for (const [mode, what, expect, deadline = 30_000] of [
   ["spam", "a session whose stdout goes on and on, never done", /not "5\\n"/],
   ["long", "a session whose event is longer than KEEP", /an event longer than/],
+  ["503", "a cell done before send answers 503", /^send: HTTP 503$/],
+  ["unfinished", "a cell done before send leaves its response open", /^no result in 2 s/, 2000],
 ]) {
-  // the events of a session gone wrong: decided at once, with no more than the expected output kept
-  const port = await freePort();
+  // bad events or a bad send, with no more than the expected output kept
   let child = null, stats = {}, ms = 0;
   const { value } = await scoped(async (r) => {
     const dir = r.dir("sb-workers-self-");
     const fake = join(dir, "fake-notebook.cjs");
     writeFileSync(fake, FAKE_NOTEBOOK);
     const real = r.spawn;
-    r.spawn = (cmd, args, opts) => (child = real(process.execPath, [fake, String(port), mode, String(KEEP)], opts));
+    r.spawn = (cmd, args, opts) => (child = real(process.execPath, [fake, mode, String(KEEP)], opts));
     const t0 = Date.now();
-    const out = await notebookRuns(r, "unused", [], port, dir, 30_000, stats);
+    const out = await notebookRuns(r, "unused", [], 0, dir, deadline, stats);
     ms = Date.now() - t0;
     return out;
   });
-  check(typeof value === "string" && expect.test(value) && ms < 10_000, `the harness: ${what} fails at once (${ms} ms)`, String(value).slice(0, 200));
+  if (mode === "503" || mode === "unfinished") check(stats.ran, "...the cell finished with the expected output before the send failed");
+  check(typeof value === "string" && expect.test(value) && ms < 10_000, `the harness: ${what} fails (${ms} ms)`, String(value).slice(0, 200));
   check((stats.events ?? 0) <= KEEP, `...and what is kept of its events is bounded (${stats.events ?? 0} characters)`);
-  check(!!child && exited(child) && (await portFree(port)), "...and the stand-in is stopped, its port free");
+  check(!!child && exited(child) && stats.port > 0 && (await portFree(stats.port)), "...and the stand-in is stopped, its port free");
 }
 {
   // a throw, with a process and a directory live: both ended all the same
