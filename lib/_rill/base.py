@@ -2032,7 +2032,7 @@ FORMALS = {
                        "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
                        "args.legend", DOTS, required=("height",)),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
-                       "log", "pars", "ann", "horizontal", "add", "at", "data", required=("x",)),
+                       "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "ppoints": Closure("n", "a", required=("n",)),
     "qqnorm": Closure("y", "ylim", "main", "xlab", "ylab", "plot.it", "datax", DOTS, required=("y",)),
     "qqline": Closure("y", "datax", "distribution", "probs", "qtype", DOTS, required=("y",)),

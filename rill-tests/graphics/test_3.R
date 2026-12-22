@@ -217,3 +217,26 @@ print(boxplot(1:5, at = 3, add = TRUE, yaxs = "i", pars = list(ylim = c(0, 10)),
 #-- hist-open-ends-equidist
 print(hist(1:3, breaks = c(-Inf, 2, Inf), plot = FALSE)$equidist)
 print(hist(1:3, breaks = c(0, 2, Inf), plot = FALSE)$equidist)
+#-- hist-named-breaks
+x <- c(1, 2, 4, 7, 9, 10, 15)
+h <- hist(x, breaks = quantile(x), plot = FALSE)
+print(h$breaks); print(h$mids); print(names(h$density)); print(names(h$counts))
+print(hist(1:4, breaks = c(a = 0L, b = 2L, c = 4L), plot = FALSE)$mids)
+#-- hist-unused-arguments
+h <- hist(1:3, plot = FALSE, main = "t", border = "red", col = "red", ylim = c(0, 1), xlab = "q")
+h <- hist(1:3, plot = FALSE, freq = TRUE)
+#-- barplot-space-recycled-warning
+print(barplot(1:3, space = c(0.1, 0.5)))
+#-- barplot-stacked-space-recycled-warning
+print(barplot(matrix(1:6, 2), space = c(0.1, 0.5)))
+#-- barplot-one-name-per-bar
+print(barplot(matrix(1:4, 2), beside = TRUE, names.arg = c("a", "b", "c", "d")))
+#-- barplot-on-off-as-numbers
+print(barplot(matrix(1:4, 2), beside = 1, horiz = 0))
+#-- boxplot-infinite-outlier-warning
+boxplot(c(1, 2, 3, 4, Inf))
+print(par("usr"))
+#-- boxplot-infinite-outliers-by-group
+boxplot(list(c(1, 2, 3, 4, Inf, -Inf), c(1:4, Inf)))
+#-- boxplot-formula-by-name
+print(boxplot(formula = mpg ~ cyl, data = mtcars)$n)

@@ -383,6 +383,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] NA\n[1] FALSE\n"
+  },
+  {
+   "id": "hist-named-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  3.0  7.0  9.5 15.0 \n  25%   50%   75%  100% \n 2.00  5.00  8.25 12.25 \nNULL\nNULL\nb c \n1 3 \n"
+  },
+  {
+   "id": "hist-unused-arguments",
+   "status": 0,
+   "stderr": "Warning message:\nIn hist.default(1:3, plot = FALSE, main = \"t\", border = \"red\", col = \"red\",  :\n  arguments ‘col’, ‘border’, ‘main’, ‘ylim’, ‘xlab’ are not made use of\nWarning message:\nIn hist.default(1:3, plot = FALSE, freq = TRUE) :\n  argument ‘freq’ is not made use of\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-space-recycled-warning",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In space + width :\n  longer object length is not a multiple of shorter object length\n2: In space + width :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "     [,1]\n[1,]  0.6\n[2,]  2.1\n[3,]  3.2\n"
+  },
+  {
+   "id": "barplot-stacked-space-recycled-warning",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In space + width :\n  longer object length is not a multiple of shorter object length\n2: In space + width :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1] 0.6 2.1 3.2\n"
+  },
+  {
+   "id": "barplot-one-name-per-bar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.5  4.5\n[2,]  2.5  5.5\n"
+  },
+  {
+   "id": "barplot-on-off-as-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.5  4.5\n[2,]  2.5  5.5\n"
+  },
+  {
+   "id": "boxplot-infinite-outlier-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 1 is not drawn\n",
+   "stdout": "[1] 0.46 1.54 0.88 4.12\n"
+  },
+  {
+   "id": "boxplot-infinite-outliers-by-group",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outliers (Inf, -Inf) in boxplot 1 are not drawn\n2: In bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 2 is not drawn\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11  7 14\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",
