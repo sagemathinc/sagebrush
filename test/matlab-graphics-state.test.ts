@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 // Figures, axes, legends, layouts and their properties as the MathWorks pages describe them: findings of issues #2949,
-// #2893 and #15822.
+// #2893, #15822 and #15813.
 function program(text: string, args: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "matlab-graphics-"));
   try {
@@ -106,7 +106,7 @@ test("subplot and tiled layouts: overlaps, options, positions, the next empty ti
     "a = subplot(2, 1, 1); p = a.Position; b = subplot(1, 2, 2) :: norm(p - [.13 .5838 .775 .3412]) < 1e-3 && norm(b.Position - [.5703 .11 .3347 .815]) < 1e-3",
     "a = axes; a.InnerPosition = [.1 .1 .5 .5] :: isequal(a.Position, [.1 .1 .5 .5])",
     "a = axes; a.Units = 'pixels' :: norm(a.Position - [73.8 47.2 434 342.3]) < 1e-9",
-    "a = axes('Position', [57 43 280 210], 'Units', 'pixels'); a.Units = 'normalized' :: norm(a.Position - [.1 .1 .5 .5]) < 1e-12",
+    "a = axes('Units', 'pixels', 'Position', [57 43 280 210]); a.Units = 'normalized' :: norm(a.Position - [.1 .1 .5 .5]) < 1e-12",
     "tiledlayout(1, 2); a = nexttile(1); b = nexttile :: ~isequal(a, b) && isequal(nexttile(1), a)",
     "tiledlayout(2, 2); a = nexttile([1 2]); b = nexttile; c = nexttile(1) :: isequal(a, c) && norm(b.Position - [.13 .11 .3347 .3412]) < 1e-3",
     "tiledlayout('flow'); for k = 1:5, nexttile; end :: numel(findobj(fig, 'Type', 'axes')) == 5",
@@ -156,6 +156,8 @@ test("get, set, defaults, limits, aspect modes, isgraphics, quiver, stairs", () 
     "plot(0:10); axis padded :: norm(axis - [.3 11.7 -.7 10.7]) < 1e-12",
     "plot(0:10); axis([0 5 0 5]); axis('auto x') :: isequal(axis, [0 12 0 5])",
     "imagesc(ones(3)); pbaspect([3 1 1]); axis image; a = gca :: strcmp(a.PlotBoxAspectRatioMode, 'auto')",
+    "plot(1:3); axis equal; axis auto; a = gca :: strcmp(a.DataAspectRatioMode, 'manual') && strcmp(a.XLimMode, 'auto')",
+    "imagesc([20 10], [8 5], rand(4, 11)); a = axis; imagesc(3, 7, rand(4, 11)) :: isequal([a axis], [9.5 20.5 4.5 8.5 2.5 13.5 6.5 10.5])",
     "imagesc(ones(3)); axis equal; a = gca; m = a.PlotBoxAspectRatioMode; axis normal :: strcmp(m, 'manual') && strcmp(a.PlotBoxAspectRatioMode, 'auto')",
     "a = axes :: isgraphics(fig, 'figure') && ~isgraphics(fig, 'axes') && isequal(isgraphics([a fig], 'axes'), [true false])",
     "f = figure(9) :: isequal(ishandle([9 999]), [true false])",

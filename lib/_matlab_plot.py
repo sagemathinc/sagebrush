@@ -3837,6 +3837,7 @@ def get_(nargout, args):
     names = args[1]
     if type(names) is _m.Cell:
         ns = [_m._text(e) for e in names.a]
+        # (a row for each object, a column for each property, stored by columns)
         items = [o.mget(n) for n in ns for o in objs]
         return _m.Cell(items, (len(objs), len(ns)))
     n = _m._text(names)
@@ -4031,9 +4032,8 @@ def axes_(nargout, args):
     f = f or gcf()
     ax = Axes(f)
     f.current_axes = ax
-    # (Units first: the position is in them)
-    pairs = [(_m._text(args[i]), args[i + 1]) for i in range(0, len(args) - 1, 2)]
-    for name, v in sorted(pairs, key=lambda p: p[0].lower() != "units"):
+    # (in the order given: a position after Units is in them)
+    for name, v in [(_m._text(args[i]), args[i + 1]) for i in range(0, len(args) - 1, 2)]:
         if name.lower() == "outerposition":
             ax.manual_pos = _vec(v)
         ax.mset(name, v)
