@@ -56,6 +56,62 @@ function folderQueue(files, path) {
 // (a save of this store's under way, about to be sent, or queued behind one: #16381)
 export const saving = (s) => !!(s?.pending || s?.inflight || s?.queuedDoc != null);
 
+export const historyUnsaved = () => Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
+
+// What the notebooks left in a session still have to put in the project, for its sign-out, which holds only the open
+// notebook's store. Kept by session: a notebook's store is dropped when it is left, and the session is what sign-out
+// ends. running: the recorders retiring now (each at most its two limits), with their ends. left: by folder, the
+// versions a retirement ended without saving, as data with no recorder, and the store only weakly, until they are saved.
+const sessions = new WeakMap();
+function retiring(recorder) {
+  const { session, env, queue } = recorder;
+  if (!sessions.has(session)) sessions.set(session, { running: new Map(), left: new Map() });
+  const kept = sessions.get(session);
+  let ended;
+  kept.env = env;
+  kept.running.set(recorder, new Promise((resolve) => { ended = resolve; }));
+  return () => {
+    kept.running.delete(recorder);
+    const envs = new Map(kept.left.get(queue)?.envs);
+    for (const e of recorder.fresh()) envs.set(e.time, e);
+    const { files, path, store } = recorder;
+    kept.left.set(queue, { files, path, env, envs, store: store && new WeakRef(store) });
+    unsavedIn(kept);
+    ended();
+  };
+}
+// (a version another recorder of the folder saved since, the same file opened again, say, is no longer left)
+function unsavedIn({ running, left }) {
+  for (const [queue, { envs }] of left) {
+    for (const id of [...envs.keys()]) if (queue.ids.has(id)) envs.delete(id);
+    if (!envs.size) left.delete(queue);
+  }
+  return left.size > 0 || [...running.keys()].some((r) => r.fresh().length > 0);
+}
+/** Sign-out's wait for the notebooks left earlier in this session, beside `open`, the open notebook's own seal (or
+ *  null), and no longer than that may take. What an earlier retirement left is tried once more, as the open history is
+ *  on each sign-out. `strict` rejects HISTORY_UNSAVED if any version still isn't in the project; else it only waits. */
+export async function sealRetired(session, { strict = false, open = null } = {}) {
+  const kept = sessions.get(session);
+  if (!kept || (!unsavedIn(kept) && !kept.running.size)) return open;
+  const { env, running, left } = kept;
+  for (const [queue, { envs, store, ...o }] of [...left]) {
+    left.delete(queue);
+    const patches = [...envs.values()], s = store?.deref();
+    // (its store still decides, a save under way or a deleted file, unless it's closed or gone)
+    new HistoryRecorder({ ...o, session, store: s && !s.closed ? s : null, history: { patches: () => patches, on: () => () => {} } }).retire();
+  }
+  let timer;
+  const limit = new Promise((resolve) => {
+    timer = env.setTimeout(resolve, strict ? (env.historyReadyMs ?? 3000) + (env.historySealMs ?? 10_000) : env.historyDiscardMs ?? 3000);
+  });
+  // (a notebook left during the wait is waited for too)
+  const ended = async () => { while (running.size) await Promise.all(running.values()); };
+  try { await Promise.all([open, Promise.race([ended(), limit])]); }
+  finally { env.clearTimeout(timer); }
+  if (strict && unsavedIn(kept)) throw historyUnsaved();
+}
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -130,7 +186,15 @@ export class HistoryRecorder {
   // land before the final seal, without keeping a stuck store alive forever.
   async retire() {
     if (this.closed) return;
-    if (!this.writable()) return this.close();
+    if (!this.writable()) {
+      // (nothing can be saved now, the sign-in lapsed, say: what isn't is left for sign-out, the last edit's version,
+      //  made right after this, included)
+      const end = retiring(this);
+      this.finalPatches = [...this.history.patches()];
+      this.close();
+      try { await null; this.takeFlushed(); } finally { end(); }
+      return;
+    }
     this.input?.flush();
     this.input?.close();
     this.off?.(); this.off = null;
@@ -146,12 +210,12 @@ export class HistoryRecorder {
     const saveDeadline = new Promise((resolve) => { waitTimer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
     const prior = this.queue.done;
     this.queue.done = new Promise((resolve) => { finish = resolve; });
+    const end = retiring(this);
     try {
       await null;
       // (that flush also made the last edit's version, after the copy above: it's this retirement's too. What the
       //  history gets later isn't, #18293)
-      const made = this.history.patches();
-      if (made.length > this.finalPatches.length) this.finalPatches = [...made];
+      this.takeFlushed();
       if (saving(s)) await this.waitForSave(saveDeadline);
       this.env.clearTimeout(waitTimer);
       if (this.writable() && !saving(s)) {
@@ -163,7 +227,11 @@ export class HistoryRecorder {
         finish(sealing);
         await Promise.race([sealing, deadline]);
       }
-    } finally { finish(prior); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); }
+    } finally { finish(prior); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); end(); }
+  }
+  takeFlushed() {
+    const made = this.history.patches();
+    if (made.length > this.finalPatches.length) this.finalPatches = [...made];
   }
 
   // Recheck priority after asynchronous compression and before any project write.

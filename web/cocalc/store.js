@@ -16,7 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
+import { accountOf, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -155,9 +155,7 @@ export class CocalcProjectStore {
   }
   async sealHistory({ strict = false } = {}) {
     if (!this.historyReady) return;
-    const unsaved = () => {
-      if (strict) throw Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
-    };
+    const unsaved = () => { if (strict) throw historyUnsaved(); };
     if (this.session.lapsed || this.session.caps?.write === false) {
       if (this.recorder?.hasUnsealed()) unsaved();
       return;

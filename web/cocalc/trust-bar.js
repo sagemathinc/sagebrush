@@ -23,6 +23,7 @@
 // the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
 import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
+import { sealRetired } from "./history-recorder.js";
 
 /** Whether this page is the per-project CoCalc entry. */
 export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
@@ -256,8 +257,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  "discarded" discarded every stored draft)
     let ended = false, stage = "start";
     try {
-      // Save any history still in memory before the confirmed discard.
-      if (store?.historyReady && !session.lapsed && session.caps?.write !== false) await store.sealHistory();
+      // Save any history still in memory before the confirmed discard, that of notebooks left earlier included.
+      if (!session.lapsed && session.caps?.write !== false) await sealRetired(session, { open: store?.historyReady ? store.sealHistory() : null });
       // A timed-out seal may still be preparing a write, or history may open during cleanup.
       if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
@@ -363,9 +364,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the editor's own unsaved edits first, an autosave still to run included: flushed, and if they can't be saved
       //  (read-only here, say), sign-out is refused with the way out offered, before anything else is decided)
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
+      if (store) await step(store.push());
+      // (the open notebook's history and, within the same limits, that of notebooks left earlier in this session)
+      await step(sealRetired(session, { strict: true, open: store?.historyReady ? store.sealHistory({ strict: true }) : null }));
       if (store) {
-        await step(store.push());
-        if (store.historyReady) await step(store.sealHistory({ strict: true }));
         stage = "clear";
         await step(store.clearOrigin());
       } else {
@@ -393,6 +395,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the notebook's store closed with the session: a read still out is discarded, never shown, no check scheduled)
       try { store?.close?.(); } catch {}
     } catch (e) {
+      // (signed out by another tab while the history was waited for: that sign-out stands, as signedOutElsewhere says it)
+      if (outElsewhere && e?.code === "HISTORY_UNSAVED") return;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {
