@@ -39,3 +39,16 @@ print(os.path.exists('45454'))
 from pathlib import Path
 p.save(Path('x.SVG')); p.save('v1.2/x.svg')
 print(os.path.exists('x.SVG'), os.path.exists('v1.2/x.svg'))
+
+# A path-like name is its path, for the format and the page's size.
+import re
+class P:
+    def __init__(self, name): self.name = name
+    def __fspath__(self): return self.name
+def page(name):
+    box = re.search(rb'/MediaBox ?\[([^\]]*)\]', open(name, 'rb').read()).group(1)
+    return [round(float(v), 3) for v in box.split()]
+t = polygon([(0, 0), (1, 0), (0, 1)])
+t.save(P('special.pdf'), axes=False, fig_tight=False); print(page('special.pdf'))
+t.save(Path('b.PDF'), axes=False, fig_tight=False); print(page('b.PDF'))
+graphics_array([t, t]).save(P('c.pdf'), figsize=[8, 3], fig_tight=False); print(page('c.pdf'))

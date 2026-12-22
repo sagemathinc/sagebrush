@@ -23,3 +23,6 @@ ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png'
 ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
 False
 True True
+[0.0, 0.0, 460.8, 345.6]
+[0.0, 0.0, 460.8, 345.6]
+[0.0, 0.0, 576.0, 216.0]

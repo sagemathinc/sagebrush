@@ -63,6 +63,26 @@ _SYMBOL.update({"∞": "\xa5", "≤": "\xa3", "≥": "\xb3", "≠": "\xb9", "√
                 "∑": "\xe5", "∫": "\xf2", "→": "\xae", "≈": "\xbb"})
 
 
+# What a reader copies or finds for the Symbol font's characters: \epsilon
+# for the element sign that draws it, and each phi for its own shape.
+_TO_UNICODE = ("""/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<00> <FF>
+endcodespacerange
+%d beginbfchar
+%s
+endbfchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+""" % (len(_SYMBOL) + 1, "\n".join("<%02X> <%04X>" % (ord(code), ord(c)) for c, code in [("ϵ", "\xce"), *_SYMBOL.items()]))).encode()
+
 # The two fonts' glyph widths in thousandths of an em, from Adobe's published
 # metrics (Helvetica's other characters here are 556 wide, Symbol's 549).
 _WIDTH = {"F": {}, "S": {}}
@@ -90,8 +110,8 @@ def _show(s, size):
     for c in s.replace("\u200b", "").replace("−", "-"):
         if c == "ϵ":
             # TeX's \epsilon, which Symbol lacks (its e is \varepsilon): the
-            # element sign made as narrow as a letter, read back as U+03F5.
-            out.append("%s/Span << /ActualText <FEFF03F5> >> BDC /S %s Tf 65 Tz (\xce) Tj 100 Tz EMC " % (
+            # element sign made as narrow as a letter (see _TO_UNICODE).
+            out.append("%s/S %s Tf 65 Tz (\xce) Tj 100 Tz " % (
                 ") Tj " if font else "", _num(size)))
             font = None
             width += 0.65 * 713
@@ -119,23 +139,22 @@ def _text(e, size):
     x, y = float(e.get("x")), float(e.get("y"))
     y += {"central": 0.35, "middle": 0.35, "hanging": 0.8}.get(e.get("dominant-baseline"), 0) * size
     out = []
-    rise = width = 0
+    rise = width = top = 0
     bars = []
 
-    def put(text, em, over):
-        nonlocal width
+    def put(text, em):
+        nonlocal width, top
         ops, w = _show(text, em)
         out.append(ops)
-        if over:  # \overline and \bar: a line above the letters
-            bars.append((width, y - rise - 0.79 * em, w, 0.05 * em))
         width += w
+        top = max(top, rise + 0.72 * em)
 
-    def span(node, em, over=False):
-        nonlocal rise
-        over = over or node.get("text-decoration") == "overline"
+    def span(node, em):
+        nonlocal rise, top
+        start, above, top = width, top, 0
         # _graphics uses relative tspan sizes and shifts for scripts.
         if node.text:
-            put(node.text, em, over)
+            put(node.text, em)
         for child in node:
             fs = child.get("font-size")
             scale = float(fs[:-1]) / 100 if fs else 1
@@ -143,9 +162,15 @@ def _text(e, size):
             if dy:
                 rise -= dy
                 out.append("%s Ts" % _num(rise))
-            span(child, em * scale, over)
+            span(child, em * scale)
             if child.tail:
-                put(child.tail, em, over)
+                put(child.tail, em)
+        if node.get("text-decoration") == "overline" and width > start:
+            # \overline and \bar: one line over all of it, above its tallest
+            # part, a line over that included
+            top += 0.1 * em
+            bars.append((start, y - top, width - start, 0.05 * em))
+        top = max(top, above)
 
     span(e, size)
     x -= {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width
@@ -245,7 +270,8 @@ def figure_pdf(svg, transparent=False):
          "/Resources << /Font << /F 5 0 R /S 6 0 R >> /ExtGState << %s >> >> >>" % (_nums(w, h), states)).encode(),
         ("<< /Length %d >>\nstream\n" % len(content)).encode() + content + b"endstream",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Symbol /ToUnicode 7 0 R >>",
+        ("<< /Length %d >>\nstream\n" % len(_TO_UNICODE)).encode() + _TO_UNICODE + b"endstream",
     ]
     data = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     entries = ["0000000000 65535 f \n"]

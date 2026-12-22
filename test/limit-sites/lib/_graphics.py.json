@@ -22,7 +22,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
- "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
+ "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt_width(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
   "class": "none",
   "owner": "matplotlib",
   "reason": "the line cap style (butt or round) of a drawn line, not a cap"

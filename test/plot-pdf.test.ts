@@ -99,10 +99,25 @@ test("a PDF's points and polygons keep their alpha", () => {
   const [none, half, full, circle] = drawings("point((0, 0), alpha=0)", "point([(0, 0), (1, 1)], alpha=0.5)",
     "point((0, 0), alpha=1)", "polygon([(0, 0), (1, 0), (0, 1)], alpha=0.25)");
   assert.match(none, /\/A0 << \/ca 0 \/CA 0 >>/);
-  assert.match(half, /\/A0 << \/ca 0\.50\d+ \/CA 0\.50\d+ >>/);
+  assert.match(half, /\/A0 << \/ca 0\.5 \/CA 0\.5 >>/);
   assert.equal(half.match(/\/A0 gs/g)?.length, 2); // each point on its own
   assert.doesNotMatch(full, / gs\n/);
   assert.match(circle, /\/ca 0\.25/);
+  // as given, not rounded to a byte or two decimals: many faint shapes add up
+  const [faint, polygon] = drawings("point([(0, 0)]*3, alpha=0.001)", "polygon([(0, 0), (1, 0), (0, 1)], alpha=0.004)");
+  assert.match(faint, /\/ca 0\.001 \/CA 0\.001 /);
+  assert.equal(faint.match(/\/A0 gs/g)?.length, 3);
+  assert.match(polygon, /\/ca 0\.004 /);
+});
+
+test("a PDF's outlines of polygons and circles keep their alpha", () => {
+  const T = "[(0, 0), (1, 0), (0, 1)]";
+  const [none, half, ring, solid] = drawings(`polygon(${T}, edgecolor='red', thickness=8, alpha=0)`, `polygon(${T}, fill=False, alpha=0.5)`,
+    "circle((0, 0), 1, alpha=0.5)", `polygon(${T}, edgecolor='red')`);
+  assert.match(none, /\/A0 << \/ca 0 \/CA 0 >>/);
+  assert.match(half, /\/CA 0\.5 /);
+  assert.match(ring, /\/CA 0\.5 /);
+  assert.doesNotMatch(solid, / gs\n/);
 });
 
 test("a PDF draws #rgb colors as #rrggbb", () => {
@@ -117,6 +132,10 @@ test("a PDF has no line for thickness 0", () => {
   const [zero, one] = drawings("line([(0, 0), (1, 1)], thickness=0)", "line([(0, 0), (1, 1)], thickness=1)");
   assert.doesNotMatch(zero, /\nS\n/);
   assert.match(one, /\nS\n/);
+  // a thin line is one: 0.001 points, in units of 1/100 inch
+  const [thin] = drawings("line([(0, 0), (1, 1)], thickness=0.001)");
+  assert.ok(Math.abs(Number(/\n([\d.]+) w\n/.exec(thin)![1]) * 0.72 - 0.001) < 2e-4);
+  assert.match(thin, /\nS\n/);
 });
 
 test("a PDF's aligned labels use the fonts' widths", () => {
@@ -130,15 +149,41 @@ test("a PDF's aligned labels use the fonts' widths", () => {
     assert.ok(Math.abs(left - got - want * em) < 0.02, `${left} - ${got}, not ${want} em`);
 });
 
-test("a PDF tells x from its bar, and the two epsilons and phis apart", () => {
+test("a PDF tells x from its bar, and the two epsilons and phis apart", async () => {
   const [x, bar, over, eps, vareps, phi, varphi] = drawings(...["x", "\\bar{x}", "\\overline{x}", "\\epsilon", "\\varepsilon",
     "\\phi", "\\varphi"].map(s => `text(r"$${s}$", (0, 0))`));
   const line = /ET\n[\d.]+ [\d.]+ [\d.]+ [\d.]+ re f\n/;
   assert.doesNotMatch(x, line);
   assert.match(bar, line);
   assert.equal(bar, over);
-  assert.match(eps, /<FEFF03F5> >> BDC \/S [\d.]+ Tf 65 Tz \(\xce\) Tj 100 Tz EMC/);
+  assert.match(eps, /\/S [\d.]+ Tf 65 Tz \(\xce\) Tj 100 Tz/);
   assert.match(vareps, /\/S [\d.]+ Tf \(e\) Tj/);
   assert.match(phi, /\/S [\d.]+ Tf \(f\) Tj/); // the barred one
   assert.match(varphi, /\/S [\d.]+ Tf \(j\) Tj/);
+  // and a reader copies the letter that was written
+  for (const [pdf, letter] of [[eps, "ϵ"], [vareps, "ε"], [phi, "ϕ"], [varphi, "φ"]]) {
+    const task = getDocument({ data: new Uint8Array(Buffer.from(pdf, "latin1")), stopAtErrors: true, verbosity: 0 });
+    try {
+      const page = await (await task.promise).getPage(1);
+      assert.equal((await page.getTextContent()).items.map((item: any) => item.str).join(""), letter);
+    } finally {
+      await task.destroy();
+    }
+  }
+});
+
+test("a PDF's overline is one line over the whole expression", () => {
+  const bars = (pdf: string) => [...pdf.matchAll(/\n([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f(?=\n)/g)].map(m => m.slice(1).map(Number))
+    .filter(([x, y]) => x || y); // (the page's white background)
+  const [sum, two, twice, script, plain] = drawings(...["\\overline{x+y}", "\\bar{x}+\\bar{y}", "\\overline{\\overline{x}}", "\\overline{x^2}", "\\bar{x}"]
+    .map(s => `text(r"$${s}$", (0, 0), fontsize=36)`)).map(bars);
+  const em = 50;
+  assert.equal(sum.length, 1);
+  assert.equal(two.length, 2);
+  assert.ok(sum[0][2] > two[0][2] + two[1][2] + 0.5 * em); // over the + too
+  assert.equal(twice.length, 2);
+  assert.ok(Math.abs(twice[0][1] - twice[1][1]) >= 0.08 * em);
+  assert.equal(twice[0][2], twice[1][2]);
+  assert.equal(script.length, 1);
+  assert.ok(script[0][1] < plain[0][1] - 0.1 * em); // above the exponent
 });
