@@ -56,10 +56,9 @@ part of this packet. Public CI and independent final review remain required.
 
 ## Current disposition
 
-40 rows match the complete reference observations. Eight capability gaps
-remain for unsupported method arguments. One behavior gap remains for
-scalar versus zero-dimensional ndarray boxing. Each mismatch retains its
-reference result in golden.json and its current observation in KNOWN.json.
+All 49 rows match the complete reference observations, so KNOWN.json has no
+entries. A new mismatch would retain its reference result in golden.json and
+its current observation in KNOWN.json.
 
 The normal harness requires every KNOWN to remain different from reference and
 identical to its pinned current observation. Missing exemption, changed

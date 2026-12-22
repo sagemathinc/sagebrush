@@ -15,15 +15,17 @@ test("NumPy scalars' ndarray methods are NumPy's", () => {
 });
 
 // (the TESTS review of #4210: the refusals pinned, each by its exact error. NumPy
-// answers all of these (initial=, where=, out=, positional out, a complex
-// dtype, keepdims=1, np.bool_'s round in float16, a value or
-// handler call under errstate 'call'); Sagebrush refuses by name instead of
-// answering differently. Under over='call' a silent inf would be wrong:
-// NumPy calls the handler, or raises NameError with none registered)
+// answers all of these (positional out, a complex dtype, keepdims=1, np.bool_'s
+// round in float16, a value or handler call under errstate
+// 'call'); Sagebrush refuses by name instead of answering differently. Under
+// over='call' a silent inf would be wrong: NumPy calls the handler, or raises
+// NameError with none registered. initial=, where= and out= by keyword are
+// answered as the 0-d array's, NumPy 2.5.1's values and errors, #14843)
 const REFUSALS = `
 import numpy as np
 z = np.zeros(())
 rows = [
+    ("sum initial", lambda: np.int64(5).sum(initial=1)),
     ("sum where", lambda: np.int64(5).sum(where=False)),
     ("sum out", lambda: np.float64(5).sum(out=z)),
     ("sum positional out", lambda: np.int64(5).sum(None, None, z)),
@@ -66,24 +68,25 @@ for mode in ["raise", "call"]:
 const NIE = (s: string) => "NotImplementedError: numpy: " + s;
 const UNDER = (s: string) => NIE(s + " under np.errstate(...='raise') or 'call' is not supported yet");
 const ABSENT = (t: string, m: string) => `AttributeError: '${t}' object has no attribute '${m}': numpy.${t}.${m} is not in Sagebrush yet (to find what is: sagebrush --search ${m} --mode python, or the search box)`;
-test("NumPy scalars' methods refuse unsupported arguments and error modes by name", () => {
+test("NumPy scalars' methods answer initial=, where=, out= as NumPy's and refuse the rest by name", () => {
   const want = [
-    ["sum where", NIE("int64.sum() with where= is not supported yet")],
-    ["sum out", NIE("float64.sum() with out= is not supported yet")],
+    ["sum initial", "np.int64(6)"],
+    ["sum where", "np.int64(0)"],
+    ["sum out", "np.float64(5.0)"],
     ["sum positional out", NIE("int64.sum() with these arguments is not supported yet")],
-    ["prod initial", NIE("int64.prod() with initial= is not supported yet")],
-    ["max initial", NIE("int64.max() with initial= is not supported yet")],
-    ["max where initial", NIE("int64.max() with where=, initial= is not supported yet")],
-    ["min out", NIE("int64.min() with out= is not supported yet")],
-    ["mean where", NIE("float64.mean() with where= is not supported yet")],
-    ["mean out", NIE("float64.mean() with out= is not supported yet")],
-    ["std where", NIE("float64.std() with where= is not supported yet")],
-    ["var out", NIE("float64.var() with out= is not supported yet")],
-    ["round out", NIE("float64.round() with out= is not supported yet")],
+    ["prod initial", "np.int64(10)"],
+    ["max initial", "np.int64(7)"],
+    ["max where initial", "np.int64(5)"],
+    ["min out", "np.float64(5.0)"],
+    ["mean where", "np.float64(5.0)"],
+    ["mean out", "np.float64(5.0)"],
+    ["std where", "np.float64(0.0)"],
+    ["var out", "np.float64(0.0)"],
+    ["round out", "np.float64(2.0)"],
     ["round positional out", NIE("float64.round() with these arguments is not supported yet")],
-    ["all where", NIE("bool.all() with where= is not supported yet")],
-    ["any out", NIE("bool.any() with out= is not supported yet")],
-    ["argmax out", NIE("int64.argmax() with out= is not supported yet")],
+    ["all where", "np.True_"],
+    ["any out", "np.float64(1.0)"],
+    ["argmax out", "TypeError: Cannot cast scalar from dtype('float64') to dtype('int64') according to the rule 'safe'"],
     ["unknown keyword", NIE("int64.sum() with bogus= is not supported yet")],
     ["keepdims None", NIE("int64.sum(keepdims=) other than True or False is not supported yet")],
     ["keepdims np.bool_", NIE("int64.sum(keepdims=) other than True or False is not supported yet")],

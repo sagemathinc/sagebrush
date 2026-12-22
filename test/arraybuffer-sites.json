@@ -332,6 +332,7 @@
   "lib:lib.es5.d.ts :: Uint16ArrayConstructor.new(source)": {"class":"allocates","reason":"a typed-array constructor given a length, an array or another view: a new backing store (a copy for a view)"},
   "lib:lib.es5.d.ts :: Uint32Array.buffer (read)": {"class":"no-new-store","reason":"the view's own backing store: an existing one","returns":"existing-store-possible"},
   "lib:lib.es5.d.ts :: Uint32Array.set": {"class":"no-new-store","reason":"works on the typed array in place and returns it (or a value from it): the existing store","returns":"no-store"},
+  "lib:lib.es5.d.ts :: Uint32Array.slice": {"class":"allocates","reason":"a typed-array method that returns a new typed array: a new backing store (a copy)"},
   "lib:lib.es5.d.ts :: Uint32Array.subarray": {"class":"view","reason":"a view of the same backing store","returns":"existing-store-possible"},
   "lib:lib.es5.d.ts :: Uint32ArrayConstructor.new(buffer)": {"class":"view","reason":"a typed-array or DataView constructor over an ArrayBuffer: a view of that existing store","returns":"existing-store-possible"},
   "lib:lib.es5.d.ts :: Uint32ArrayConstructor.new(source)": {"class":"allocates","reason":"a typed-array constructor given a length, an array or another view: a new backing store (a copy for a view)"},

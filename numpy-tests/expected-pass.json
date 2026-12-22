@@ -1,4 +1,5 @@
 [
+  "test_0d_views.py",
   "test_argminmax_out_diff.py",
   "test_arith.py",
   "test_array_from_f64_scalars.py",
@@ -106,6 +107,7 @@
   "test_reshape_order_object.py",
   "test_reshape_shape_copy.py",
   "test_review.py",
+  "test_scalar_errstate.py",
   "test_search_examples_fixes.py",
   "test_searchsorted_nan.py",
   "test_shape.py",
