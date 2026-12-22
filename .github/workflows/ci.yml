@@ -2847,6 +2847,8 @@ jobs:
           # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
           python3 -m pip install numpy==2.5.1
           python3 engine/py/test_qq_numpy.py
+          # (histograms and array arguments: the Sage tests that need NumPy)
+          python3 sage-tests/run_cpython.py -v --numpy
           python3 engine/py/test_multiset_counts.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
@@ -2871,9 +2873,6 @@ jobs:
           python3 engine/py/test_mul_bin.py
           python3 test/ff_poly_bin.py
           python3 sage-tests/run_cpython.py -v
-          # (histograms and array arguments: NumPy only for these)
-          python3 -m pip install numpy==2.5.1
-          python3 sage-tests/run_cpython.py -v --numpy
 
   # clippy on sagebrush-py (FU-CI-CLIPPY, plan r4e): no workflow ran clippy, so a deny-level lint in Ctrl-C PR B's test
   # code reached a green PR ci unseen. Default and all features (test-hooks, the crate's only feature), every target,

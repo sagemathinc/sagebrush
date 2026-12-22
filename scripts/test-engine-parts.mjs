@@ -85,6 +85,7 @@ const expectedPython = {
     "python3 engine/py/test_cusp_hecke.py",
     "python3 -m pip install numpy==2.5.1",
     "python3 engine/py/test_qq_numpy.py",
+    "python3 sage-tests/run_cpython.py -v --numpy",
     "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
