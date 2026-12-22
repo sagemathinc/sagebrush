@@ -650,7 +650,9 @@ export class Machine extends CoreMachine {
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
-      const opt = this.readOptRaw(); const names = this.readArgString();
+      const opt = this.readOptRaw(); const raw = this.shortArg(); let names = this.toks2str(raw).trim();
+      // (packages named by a macro, \usepackage{\mypkg}: the names it stands for)
+      if (raw.some(isCs)) { this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); names = this.toks2str(this.readGroupExpanded()).trim(); }
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
@@ -658,14 +660,14 @@ export class Machine extends CoreMachine {
         this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
         this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
       }
-      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
-      //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
-      //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. A name
+      //  that isn't one (a macro left unexpanded) is not said, and of more than 64 only the ones the preview knows.
+      //  A package beside the .tex (a conference's style file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
+      const list = [...new Set(names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@+-]+$/.test(x)))], said = list.filter((n, i) => i < 64 || !needsSaying(n)), where = {}, reads = [], keyOf = {};
       // (xspace's \xspace, the core's \sb@xspace, defined by the package, never over a document's own)
       if (list.includes("xspace") && this.getS("m:xspace") === undefined) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
-      for (const n of list) {
+      for (const n of said) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
         const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
@@ -674,7 +676,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where, opt: opt ? this.toks2str(opt) : "" });
+      this.mark({ k: "pkg", names: said, where, opt: opt ? this.toks2str(opt) : "" });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);

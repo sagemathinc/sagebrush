@@ -385,7 +385,10 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
 // ---- a package's commands beside TeX's own rules (the late review of #19907): each result is pdfLaTeX's, with the same
 //      command given by a package file
 {
+  const say = (x) => function () { this.pushList(this.str2toks(x)); };
   packageCommands({ packages: ["sbarg"], commands: { sbarg: function () { this.readArgShortRaw(); this.pushList(this.str2toks("ARG")); }, sbargb: function () { this.shortArg(); this.pushList(this.str2toks("ARG")); } } });
+  packageCommands({ packages: ["sb+plus"], commands: { sbplus: say("PLUS") } });
+  packageCommands({ packages: ["sbpkga"], commands: { sbtwo: say("A") } });
   const run = (pre, body, cls = "article") => { const r = new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}); return { t: r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), p: r.problems.map((p) => p.kind + ":" + (p.name ?? "")) }; };
   const is = (pre, body, want, what, cls) => { const r = run(pre, body, cls); check(r.t.replace(/ /g, "") === want.replace(/ /g, ""), what, [r.t.slice(0, 120), r.p]); return r; };
   // \relax is no meaning to \providecommand or \newcommand
@@ -403,6 +406,12 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const iff = "\\ifdefined\\sbfoo PKG\\else ABSENT\\fi";
   is("{\\usepackage{sbtestpkg}}", iff, "ABSENT", "a package loaded in a group: its command ends with it");
   is("{\\usepackage{sbtestpkg}}\\usepackage{sbtestpkg}", iff, "ABSENT", "and the package stays loaded: a second \\usepackage is nothing");
+  // the package's name: a macro's, with a +, after many others
+  is("\\def\\mypkg{sbtestpkg}\\usepackage{\\mypkg}", "X\\sbfoo", "XPKG", "\\usepackage{\\mypkg}: the package it names");
+  is("\\def\\mypkg{amsmath,sbtestpkg}\\usepackage{\\mypkg,sbpkga}", "X\\sbfoo\\sbtwo", "XPKGA", "a macro for some of the list");
+  is("\\usepackage{sb+plus}", "X\\sbplus", "XPLUS", "a package's name with a +");
+  is("\\usepackage{" + "amsmath,".repeat(70) + "sbtestpkg}", "X\\sbfoo", "XPKG", "after one package named 70 times");
+  is("\\usepackage{" + Array.from({ length: 70 }, (_, i) => "sbpad" + i).join() + ",sbtestpkg}", "X\\sbfoo", "XPKG", "after 70 other packages");
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
