@@ -1,7 +1,7 @@
 """Lazy helpers for rational elliptic curves and their period lattices."""
 
 from _sage_modular import (EllipticCurve, EllipticCurvePoint, EllipticCurve_rational_field,
-                           _cremona, _exact_int, _is_RR, _legendre, _qfrac)
+                           _cremona, _is_RR, _legendre, _qfrac, _zz_int)
 
 
 def _isogeny_members(label):
@@ -342,8 +342,10 @@ def integral_points(self, mw_base, both_signs):
     return sorted(P for P in pts if both_signs or P <= -P)
 
 
-def division_polynomial(E, m, x, multiplicity):
+def division_polynomial(E, m, x, multiplicity, R=None):
     """Silverman III.2, exercise 3.7. Strip psi_2 from even indices.
+    R is QQ, or ZZ for the curves over ZZ (then a value is in the ring that
+    the coordinates it depends on share, a finite field too).
 
     Evaluate in the requested ring throughout. Memoizing only the needed
     neighbours at each halving avoids constructing degree O(m^2) polynomials
@@ -351,26 +353,27 @@ def division_polynomial(E, m, x, multiplicity):
     """
     from sage_all import QQ, PolynomialRing
     from _sage_ff import FiniteFieldElement, IntegerMod
-    n = _exact_int(m, "m")
+    n = _zz_int(m, "m")
+    R = R or QQ
     if n < -2 or not n or multiplicity not in (0, 1, 2):
         raise ValueError("invalid division polynomial index or multiplicity")
     if x is None:
         if multiplicity == 1:
-            x, y = PolynomialRing(QQ, "x,y").gens()
+            x, y = PolynomialRing(R, "x,y").gens()
         else:
-            x = PolynomialRing(QQ, "x").gen()
+            x = PolynomialRing(R, "x").gen()
     elif multiplicity == 1:
         if isinstance(x, EllipticCurvePoint):
             x = x.xy()
         if not isinstance(x, (tuple, list)) or len(x) != 2:
             raise ValueError("multiplicity one needs a pair of coordinates")
         x, y = x
-    if isinstance(x, (IntegerMod, FiniteFieldElement)):
+    if R is QQ and isinstance(x, (IntegerMod, FiniteFieldElement)):
         if n == 1 or (n == 2 and multiplicity == 0):
             return x.parent()(1)
         raise TypeError("cannot evaluate a rational division polynomial in a finite field")
     if isinstance(x, int):
-        x = QQ(x)
+        x = R(x)
     b2, b4, b6, b8 = E.b_invariants()
     F = ((4*x+b2)*x+2*b4)*x+b6
     one = x**0

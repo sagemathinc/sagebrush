@@ -571,9 +571,52 @@ A.div2 [(1, Univariate Polynomial Ring in x over Integer Ring), (1, Multivariate
 A.div3 [(4, Integer Ring), (-35/8, Rational Field), (-420, Integer Ring), (-1319901, Integer Ring)]
 A.div4 [Integer Ring, (24, Integer Ring), (24, Rational Field)]
 A.div5 ValueError
+A.divp0 (0, Finite Field of size 5)
+A.divy0 (1, Finite Field of size 5)
+A.divp1 (4, Finite Field of size 5)
+A.divy1 (0, Finite Field of size 5)
+A.divp2 (10, Ring of integers modulo 15)
+A.divy2 (11, Ring of integers modulo 15)
+A.divp3 (1, Finite Field of size 5)
+A.divy3 (1, Finite Field of size 5)
+A.divp4 (1, Finite Field of size 5)
+A.divy4 (1, Finite Field of size 5)
+A.divp5 (1, Integer Ring)
+A.divy5 (1, Integer Ring)
+A.divp6 TypeError
+A.divy6 TypeError
+A.divp7 TypeError
+A.divy7 TypeError
+A.divp8 TypeError
+A.divy8 TypeError
+A.divp9 (3, Finite Field of size 5)
+A.divy9 (4, Finite Field of size 5)
+A.divp10 (1724, Integer Ring)
+A.divy10 (1739, Integer Ring)
+A.divp11 (0, Finite Field of size 5)
+A.divy11 (4, Finite Field of size 5)
+A.divp12 (0, Finite Field of size 5)
+A.divy12 (4, Finite Field of size 5)
+A.divp13 (10, Univariate Polynomial Ring in x over Integer Ring)
+A.divy13 (11, Univariate Polynomial Ring in x over Integer Ring)
+A.divp14 (1, Rational Field)
+A.divy14 (2, Rational Field)
+A.divp15 (3.00000000000000, Real Field with 53 bits of precision)
+A.divy15 (4.00000000000000, Real Field with 53 bits of precision)
+A.divp16 (3, Finite Field of size 5)
+A.divy16 (4, Finite Field of size 5)
+A.short [Elliptic Curve defined by y^2 = x^3 - 16*x + 16 over Rational Field, Elliptic Curve defined by y^2 = x^3 - 16*x + 16 over Rational Field, Elliptic Curve defined by y^2 = x^3 - x over Integer Ring, Elliptic Curve defined by y^2 = x^3 - x over Integer Ring, Elliptic Curve defined by y^2 = x^3 + 2565*x + 109782 over Rational Field, Elliptic Curve defined by y^2 = x^3 + 5*x^2 + 40*x + 208 over Rational Field, Elliptic Curve defined by y^2 = x^3 - 5184*x + 139968 over Rational Field, Elliptic Curve defined by y^2 = x^3 + 3*x^2 - x over Integer Ring]
+A.change [Elliptic Curve defined by y^2 = x^3 + 3*x^2 + 2*x over Rational Field, Elliptic Curve defined by y^2 = x^3 - 1/16*x over Rational Field, Elliptic Curve defined by y^2 + 5/3*y = x^3 + 3/2*x^2 - 1/4*x - 59/72 over Rational Field]
+A.change0 ValueError
+A.in4 [False, False, False, False, False, False, True, True]
 A.an [1, 1, 1, 1, 1, 0]
 A.ap [1, 1, 1, 1]
 A.red [Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5]
+A.antext [[1, 1], [1, 1], [1, 1], [1, 1], [-6, -6], [1, 1]]
+A.anlist [[0, 1, -2, -1], [0, 1, -2, -1], [0, 1, -2, -1], [0, 1, -2, -1, 2, 1, 2, -2, 0, -2, -2]]
+A.redtext [Finite Field of size 5, Finite Field of size 13, Finite Field of size 5]
+A.refused [['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused'], ['refused', 'refused']]
+A.refused2 ['refused', 'refused', 'refused', 'refused'] refused refused
 A.aps0 TypeError
 A.reds0 TypeError
 A.aps1 TypeError

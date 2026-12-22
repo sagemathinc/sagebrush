@@ -204,4 +204,10 @@ for k, d in enumerate((3/2, 2.0, QQ(2), 2.5, float(2), '2')):
 h = P1.inequalities()[0]; hq = Polyhedron(vertices=[[1/2], [3]]).inequalities()[0]; hz = Polyhedron(vertices=[[0], [3]]).inequalities()[0]
 for k, v in enumerate((vector(QQ, [1]), vector(ZZ, [1]), vector([1.0]), vector(RDF, [1]), vector(GF(5), [1]), vector(QQ, [1/2]), P1.rays()[0], P1.vertices()[0], Polyhedron(vertices=[[QQ(1)]]).vertices()[0], Polyhedron(rays=[[QQ(1)]]).rays()[0], P2.rays()[0], P2.vertices()[0], Polyhedron(lines=[[1, 0]]).lines()[0], vector([1, 2]))):
     kind('B.eval%d' % k, lambda: [(g.eval(v), parent(g.eval(v))) for g in (h, hq, hz)])
-    kind('B.cont%d' % k, lambda: [g.contains(v) for g in (h, hq, hz)])
+    # (each inequality alone: one of them may refuse v)
+    for n, g in (('h', h), ('hq', hq), ('hz', hz)):
+        kind('B.cont%d.%s' % (k, n), lambda: (g.contains(v), g.interior_contains(v)))
+heq = Polyhedron(eqns=[[-1, 1]], base_ring=ZZ).equations()[0]
+for k, v in enumerate((vector(GF(5), [0]), vector(GF(5), [1]), vector(GF(5), [4]), vector(Zmod(15), [14]), vector(GF(25, 't'), [1]), vector(GF(5), [1, 2]))):
+    for n, g in (('h', h), ('hz', hz), ('eq', heq)):
+        kind('B.res%d.%s' % (k, n), lambda: (g.eval(v), g.contains(v), g.interior_contains(v)))

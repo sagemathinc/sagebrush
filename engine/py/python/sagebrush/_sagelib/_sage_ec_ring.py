@@ -201,6 +201,9 @@ class EllipticCurve_generic_with_category(_FieldCurve):
             # (a point of another curve, equal coordinates or not, is not
             # one of this curve; a vector is no point: as in Sage)
             return False
+        if _is_ring(t):
+            # (E(S) is a group, not a point; Sage raises an error)
+            return False
         try:
             self(t)
             return True
@@ -242,8 +245,8 @@ class EllipticCurve_generic_with_category(_FieldCurve):
 
     # ---- the curve over ZZ through the same equation over QQ
     def division_polynomial(self, m, x=None, two_torsion_multiplicity=2):
-        """The m-th division polynomial, over ZZ, or its value at x, in the
-        ring x is in.
+        """The m-th division polynomial, over ZZ, or its value at x: in the
+        ring x is in, for a pair (x, y) and even m in the ring they share.
 
         EXAMPLES::
 
@@ -251,23 +254,43 @@ class EllipticCurve_generic_with_category(_FieldCurve):
             (3*x^4 - 6*x^2 - 1, Integer Ring)
             sage: E.division_polynomial(2, two_torsion_multiplicity=1).base_ring(), E.division_polynomial(3, GF(5)(2))
             (Integer Ring, 3)
+            sage: E.division_polynomial(2, (GF(5)(2), 5), 1)
+            0
         """
-        E, t = self._only_ZZ("the division polynomial"), two_torsion_multiplicity
+        self._only_ZZ("the division polynomial")
+        from _sage_ec_qq import division_polynomial
         if hasattr(x, "xy"):
             x = x.xy()
-        c = tuple(x) if t == 1 and isinstance(x, (tuple, list)) else (x,)
-        if x is not None and len(c) == (2 if t == 1 else 1):
-            from _sage_ff import FiniteFieldElement, IntegerMod
-            from _sage_poly import Polynomial
-            if any(isinstance(s, (IntegerMod, FiniteFieldElement)) or isinstance(s, Polynomial) and s.base_ring() is self._R for s in c):
-                return self.division_polynomial(m, None, t)(*c)
-        f = E.division_polynomial(m, x, t)
-        if x is None:
-            return f.change_ring(self._R) if t != 1 else _sa().PolynomialRing(self._R, "x,y")(f)
-        return self._R(f) if all(isinstance(s, int) for s in c) else f
+        f = division_polynomial(self, m, x, two_torsion_multiplicity, self._R)
+        return self._R(f) if isinstance(f, int) else f
 
     def two_division_polynomial(self, x=None):
         return self.division_polynomial(2, x)
+
+    def short_weierstrass_model(self, complete_cube=True):
+        """The short Weierstrass model over QQ; the curve itself when it is
+        short already.
+
+        EXAMPLES::
+
+            sage: EllipticCurve(ZZ, [0, 0, 1, -1, 0]).short_weierstrass_model()
+            Elliptic Curve defined by y^2 = x^3 - 16*x + 16 over Rational Field
+            sage: EllipticCurve(ZZ, [-1, 0]).short_weierstrass_model()
+            Elliptic Curve defined by y^2 = x^3 - x over Integer Ring
+        """
+        E = self._only_ZZ("short_weierstrass_model")
+        a1, a2, a3 = self._a[:3]
+        return self if a1 == a3 == 0 and (a2 == 0 or not complete_cube) else E.short_weierstrass_model(complete_cube)
+
+    def change_weierstrass_model(self, *urst):
+        """The curve over QQ under the change of variables u, r, s, t.
+
+        EXAMPLES::
+
+            sage: EllipticCurve(ZZ, [-1, 0]).change_weierstrass_model(1, 1, 0, 0)
+            Elliptic Curve defined by y^2 = x^3 + 3*x^2 + 2*x over Rational Field
+        """
+        return self._only_ZZ("change_weierstrass_model").change_weierstrass_model(*urst)
 
     def is_isomorphic(self, other):
         """Whether two curves over ZZ are isomorphic over the fraction field

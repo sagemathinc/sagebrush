@@ -495,16 +495,19 @@ class _HRep:
         if len(c) != self._P._n:
             raise TypeError("the point or direction has %d coordinates, not %d" % (len(c), self._P._n))
 
+    def _over_residues(self, v):
+        """Whether v has coordinates in a finite field or a residue ring."""
+        from _sage_ff import FiniteFieldElement, IntegerMod
+        return isinstance(v, tuple) and any(isinstance(x, (IntegerMod, FiniteFieldElement)) for x in v)
+
     def _value(self, v):
         """A x + b at a point, A x at a ray or a line: a plain number."""
         if isinstance(v, _VRep):
             c, b = v._v, self._b() if v._kind == "vertex" else 0
         else:
-            from _sage_ff import FiniteFieldElement, IntegerMod
             c = tuple(v)
-            for x in c:
-                if isinstance(x, (IntegerMod, FiniteFieldElement)):
-                    raise TypeError("the coordinates must be real, not in %s" % (x.parent(),))
+            if self._over_residues(c):
+                raise TypeError("the coordinates must be real, not in a finite field or a residue ring")
             c, b = tuple(_q(x) for x in c), self._b()
         self._check_length(c)
         return _dot(self._a(), c) + b
@@ -517,6 +520,11 @@ class _HRep:
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.contains(vector([1, 1])), h.contains(vector([0, 0]))
             (False, True)
         """
+        v = v if isinstance(v, _VRep) else tuple(v)
+        if self._over_residues(v):
+            # (every residue is >= 0, as its lift is)
+            x = self.eval(v)
+            return bool(x == 0) if self._eq else True
         x = self._value(v)
         return bool(x == 0 if self._eq else x >= 0)
 
@@ -528,6 +536,10 @@ class _HRep:
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.interior_contains(vector([0, 0])), h.interior_contains(vector([1, 0]))
             (True, False)
         """
+        v = v if isinstance(v, _VRep) else tuple(v)
+        if self._over_residues(v):
+            x = self.eval(v)
+            return False if self._eq else bool(x != 0)
         x = self._value(v)
         return False if self._eq else bool(x > 0)
 

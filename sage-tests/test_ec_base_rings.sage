@@ -458,11 +458,31 @@ kind('A.div2', lambda: [tp(Z.division_polynomial(m, None, t)) for m in (1, 2, 3,
 kind('A.div3', lambda: [tp(Z.division_polynomial(m, x, t)) for m, x, t in ((2, (1, 2), 1), (4, (1/2, 2), 1), (4, (2, 3), 1), (6, 2, 0))])
 kind('A.div4', lambda: [Z.division_polynomial(2, two_torsion_multiplicity=1).base_ring(), tp(Z.two_division_polynomial(2)), tp(Eq.two_division_polynomial(2))])
 kind('A.div5', lambda: Z.division_polynomial(2, 2, 1))
+# a pair of coordinates: the ring they share for even m, that of x for odd m
+u = GF(5)(2)
+for k, (m, x) in enumerate(((2, (u, 5)), (2, (5, u)), (2, (Mod(1, 15), 5)), (1, (u, GF(5)(0))), (1, (u, QQ(0))), (1, (5, u)), (2, (u, QQ(0))), (2, (QQ(0), u)), (2, (u, GF(7)(1))), (3, (u, 1)), (3, (5, u)), (4, (u, 1)), (4, (2, GF(5)(1))), (2, (polygen(ZZ), 5)), (2, (3, 1/2)), (2, (3, 1.5)), (3, F5(2, 1)))):
+    kind('A.divp%d' % k, lambda: tp(Z.division_polynomial(m, x, 1)))
+    kind('A.divy%d' % k, lambda: tp(Y.division_polynomial(m, x, 1)))
+# Weierstrass models of a curve over ZZ are over QQ (a short one is itself)
+kind('A.short', lambda: [E.short_weierstrass_model(complete_cube=c) for E in (Y, Z, EllipticCurve(ZZ, [1, 1, 1, 2, 3]), EllipticCurve(ZZ, [0, 3, 0, -1, 0])) for c in (True, False)])
+kind('A.change', lambda: [Z.change_weierstrass_model(1, 1, 0, 0), Z.change_weierstrass_model(2, 0, 0, 0), Y.change_weierstrass_model(1, 1/2, 0, 1/3)])
+kind('A.change0', lambda: Z.change_weierstrass_model(0, 1, 0, 0))
+kind('A.in4', lambda: [t in Z for t in ('a', '', None, [], (2, 1), 1, 0, (1, 0))])
 
 # text is an integer as ZZ reads it; analytic_rank's arguments
 kind('A.an', lambda: [E11.an(s) for s in ('5', ' 5', '+5', '0x5', '10/2', '-5')])
 kind('A.ap', lambda: [E11.ap(s) for s in ('5', ' 5', '+5', '0x5')])
 kind('A.red', lambda: [E11.reduction(s).base_ring() for s in ('5', '0x5', 5.0, QQ(5))])
+kind('A.antext', lambda: [[f(s) for f in (E11.an, E11.ap)] for s in ('5 ', '\t5', '05', '0b101', '5 3', b'5')])
+kind('A.anlist', lambda: [E11.anlist(s) for s in ('3', ' 3', '+3', '1_0')])
+kind('A.redtext', lambda: [E11.reduction(s).base_ring() for s in ('_5', '1_3', ' 5')])
+def refused(f):
+    try:
+        return f()
+    except Exception:
+        return 'refused'
+print('A.refused', [[refused(lambda: f(s)) for f in (E11.an, E11.ap)] for s in ('_5', '5_', '5_0', '1_1', '0_5', '5__0', '0x_5', '0o5', '5_0/1', b'_5')])
+print('A.refused2', [refused(lambda: E11.anlist(s)) for s in ('_3', '3_', '0x3', '1 0')], refused(lambda: E11.aplist('_5')), refused(lambda: '_2' * E11(5, 5)))
 for k, s in enumerate(('5.0', '5/1', '10/2', 'abc')):
     kind('A.aps%d' % k, lambda: E11.ap(s))
     kind('A.reds%d' % k, lambda: E11.reduction(s))

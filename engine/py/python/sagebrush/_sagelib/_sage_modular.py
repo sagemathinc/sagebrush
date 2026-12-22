@@ -125,26 +125,47 @@ def _qfrac(t):
 
 def _exact_int(x, what):
     """x as an int, refusing a non-integer instead of truncating it; text
-    is read as ZZ reads it ('5', not '5.0' or '10/2')."""
+    is read as int() reads it ('5', not '5.0', '10/2' or '_5')."""
     if isinstance(x, str):
-        from _sage_ec_ff import _zz_text
-        n = _zz_text(x)
-        if n is None:
-            raise TypeError("unable to convert %r to an integer" % (x,))
-        return n
+        try:
+            return int(x)
+        except ValueError:
+            raise TypeError("unable to convert %r to an integer" % (x,)) from None
     q = _qfrac(x)
     if q.denominator != 1:
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
 
+def _zz_int(x, what):
+    """_exact_int, with text read as ZZ reads it ('_5' and '0x5' too)."""
+    if isinstance(x, (str, bytes)):
+        from _sage_ec_ff import _zz_text
+        n = _zz_text(x)
+        if n is None:
+            raise TypeError("unable to convert %r to an integer" % (x,))
+        return n
+    return _exact_int(x, what)
+
+
+def _pari_text(x):
+    """Text as Sage's ap and an, which go through PARI, take it: up to a
+    NUL, without an underscore or the prefix 0o."""
+    s = (x.decode("latin-1") if isinstance(x, bytes) else x).split("\0")[0]
+    if "_" in s or "o" in s.lower():
+        raise TypeError("unable to convert %r to an integer" % (x,))
+    return s
+
+
 def _exact_index(x, what):
     """_exact_int for an argument that must be an exact integer: 5.0 is
     refused, as in Sage's ap and an."""
     from fractions import Fraction
+    if isinstance(x, (str, bytes)):
+        return _zz_int(_pari_text(x), what)
     n = _exact_int(x, what)
     y = x.pyobject() if hasattr(x, "pyobject") else x
-    if not (isinstance(y, (str, Fraction)) or hasattr(y, "__index__")):
+    if not (isinstance(y, Fraction) or hasattr(y, "__index__")):
         raise TypeError("%s must be an exact integer, not %s" % (what, x))
     return n
 
@@ -3210,7 +3231,7 @@ class EllipticCurve_rational_field:
         """
         import _sage_ec_local as _ec
         from sage_all import GF, is_prime
-        p = _exact_int(p, "p")
+        p = _zz_int(p, "p")
         if not is_prime(p):
             raise AttributeError("p must be prime.")
         for E in (self, self.minimal_model()):
@@ -4480,8 +4501,10 @@ class EllipticCurve_rational_field:
             ...
             TypeError: n must be an integer, not 5/2
         """
-        if isinstance(n, str) and "/" in n:
-            n = _qfrac(n)
+        if isinstance(n, (str, bytes)):
+            n = _pari_text(n)
+            if "/" in n:
+                n = _qfrac(n)
         n = _exact_index(n, "n")
         if n <= 0:
             return 0

@@ -12,6 +12,7 @@ Every line of test_ec_base_rings.out is Sage 10.10's. The following inputs are n
 - `E.aplist(x)` and `E.anlist(x)` refuse a non-integer x such as 5/2 or pi. Sage truncates it.
 - `analytic_rank('rubinstein', leading_coefficient=True)` gives the leading coefficient (Sage: NotImplementedError). Every algorithm name runs Sagebrush's own computation.
 - `analytic_rank` has a further argument, `proof`, by keyword only. Sage has no such argument; its two positional arguments are Sage's.
-- `Z(QQ)`, for Z over ZZ, is the group of points of the curve over QQ, equal to `Z.change_ring(QQ)(0).parent()`, with base ring QQ. In Sage it prints the same, but differs from that group and has base ring ZZ.
+- `E(S)`, for E over ZZ or Zmod(n) and any other ring S (QQ, RR, GF(p), Zmod(m)), is the group of points of the curve over S: equal to `E.change_ring(S)(0).parent()`, with base ring S, and the points of the curve over S are in it. In Sage it prints the same, but differs from that group, has the base ring of E, and its points have the group over the base ring of E as parent.
+- `S in E` is False for a ring S. Sage raises AttributeError or ValueError.
 - Over Zmod(n), n composite, `lift_x`, `is_isomorphic` and `division_polynomial` are refused (NotImplementedError). Sage has them, `is_isomorphic` with a ZeroDivisionError for some curves.
 - A curve with coefficients in a number field, SR, CC, Qp or another ring Sagebrush has no curves over is refused (NotImplementedError), also when another coefficient is a real number (`EllipticCurve([sqrt(2), 1.0])` is over SR in Sage). Coefficients in SR used to be read as rational approximations.

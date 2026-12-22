@@ -227,6 +227,9 @@ class _PointSet_RR:
     def __init__(self, E):
         self._E = E
 
+    def base_ring(self):
+        return self._E.base_ring()
+
     def __repr__(self):
         return "Abelian group of points on %r" % (self._E,)
 

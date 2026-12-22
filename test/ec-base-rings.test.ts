@@ -24,7 +24,8 @@ print(EllipticCurve([-1, 0]).ap(QQ(5)), 3.0*EllipticCurve([-1, 0])(1, 0))
 for c in (sqrt(2), SR(1), CC(1), QuadraticField(-1, 'a')(1)): show(lambda: EllipticCurve([c, 2]))
 for c in (sqrt(2), CC(1), QuadraticField(2, 'a').gen()): show(lambda: EllipticCurve([c, 1.0])); show(lambda: EllipticCurve([1.0, c]))
 Z = EllipticCurve(ZZ, [-1, 0]); C = EllipticCurve(Zmod(15), [1, 1])
-print([0, 0, 0] in Z, [0, 3, 3] in C, [0, 0, 0] in C, Z(QQ) == Z.change_ring(QQ)(0).parent(), Z(QQ).base_ring())
+print([0, 0, 0] in Z, [0, 3, 3] in C, [0, 0, 0] in C, [Z(S) == Z.change_ring(S)(0).parent() for S in (QQ, GF(5), RR, Zmod(15))], [Z(S).base_ring() for S in (ZZ, QQ, GF(5), RR, Zmod(15))], C(GF(5)).base_ring())
+print([S in E for E in (Z, C, EllipticCurve(GF(5), [-1, 0]), EllipticCurve([-1, 0])) for S in (ZZ, QQ, GF(5), Zmod(15), RR, CC, SR, Z)])
 for f in (lambda: C.lift_x(0), lambda: C.is_isomorphic(C), lambda: C.division_polynomial(3)): show(f)
 print(EllipticCurve('11a1').analytic_rank(proof=True))
 `);
@@ -45,7 +46,8 @@ NotImplementedError
 NotImplementedError
 NotImplementedError
 NotImplementedError
-${"NotImplementedError\n".repeat(6)}False False False True Rational Field
+${"NotImplementedError\n".repeat(6)}False False False [True, True, True, True] [Integer Ring, Rational Field, Finite Field of size 5, Real Field with 53 bits of precision, Ring of integers modulo 15] Finite Field of size 5
+[False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False]
 ${"NotImplementedError\n".repeat(3)}0
 `);
 });

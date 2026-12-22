@@ -1526,7 +1526,7 @@ class EllipticCurve_finite_field:
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint_finite_field):
             return t._E == self
-        if _is_other_point(t):
+        if _is_other_point(t) or not isinstance(t, (tuple, list)) and _is_ring(t):
             return False
         try:
             self(t)
