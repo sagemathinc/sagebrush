@@ -1,0 +1,10 @@
+{
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph.py :: _DiGraphGenerators.DeBruijn :: raise NotImplementedError(\"DeBruijn(k, 0) has k loops at one vertex: multigraphs are not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ }
+}

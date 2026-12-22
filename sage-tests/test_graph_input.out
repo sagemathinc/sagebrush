@@ -1,0 +1,409 @@
+[1, 0]
+1
+0
+3
+None
+1
+[]
+False
+{0: (0, 0)}
+True
+False
+[1/2, -1/2, -1/2, 1/2]
+[0, -1, 0, 1]
+1
+0
+1
+[0]
+ValueError
+ValueError
+ValueError
+ValueError
+1
+1
+1
+'7: Graph on 2 vertices'
+ValueError
+ValueError
+2
+[0, 1]
+{0: [0]}
+ValueError
+TypeError
+[2, 1]
+TypeError
+True
+2
+1
+({(0, 0): (0, 0), (0, 1): (1, 0), (1, 0): (0, -1), (1, 1): (1, -1)}, {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)})
+0
+(1, 1)
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 'b')], False, False, False, '')
+([0, 1], [(0, 1, 'b')], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None), (1, 0, None)], False, False, False, '')
+([0, 1], [(0, 1, None), (1, 0, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+([0, 1], [(0, 1, None), (1, 0, None)], False, False, False, '')
+([0, 1], [(0, 1, 'b')], False, False, False, '')
+([0, 1], [(0, 1, ['a', 'b'])], False, False, False, '')
+([0, 1], [], False, False, False, '')
+ValueError
+ValueError
+([0], [(0, 0, None)], True, False, False, '')
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+([0], [(0, 0, None)], True, False, False, '')
+([0, 1], [(0, 1, 2)], False, False, True, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 1)], False, False, True, '')
+([0, 1], [(0, 1, -1)], False, False, True, '')
+([0, 1], [(0, 1, 1/2)], False, False, True, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 2)], False, False, True, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 1/2)], False, False, False, '')
+([0, 1], [(0, 1, -1)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 1.50000000000000)], False, False, True, '')
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([], [], False, False, False, '')
+([0], [(0, 0, 1)], True, False, True, '')
+([0, 1], [(0, 1, 2)], False, False, True, '')
+ValueError
+([0, 1], [(0, 1, 2)], False, False, True, '')
+([0, 1], [(0, 1, -1)], False, False, True, '')
+([0, 1], [(0, 1, 2)], False, False, True, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+ValueError
+([0, 1], [(0, 0, None), (0, 1, None)], True, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+([0, 1], [], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([0, 1], [(0, 1, 'a')], False, False, False, '')
+([0, 1, 2, 3], [(0, 1, None), (2, 3, None)], False, False, False, '')
+ValueError
+([0, 1, 2, 3], [(0, 1, None), (2, 3, None)], False, False, False, '')
+([0, 1], [], False, False, False, '')
+([0, 1, 2], [], False, False, False, '')
+([0, 1, 3, 4], [(0, 1, 2), (3, 4, 5)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (0, 2, None), (1, 2, None)], False, False, False, '')
+ValueError
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+([(0, 1), (2, 3)], [((0, 1), (2, 3), None)], False, False, False, '')
+([], [], False, False, False, '')
+([], [], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1, 2], [(0, 1, None), (0, 2, None), (1, 2, None)], False, False, False, '')
+([0, 1, 2], [(0, 0, None), (0, 1, None), (0, 2, None), (1, 1, None), (1, 2, None), (2, 2, None)], True, False, False, '')
+([0, 1, 2], [(0, 0, None), (0, 1, None), (0, 2, None), (1, 1, None), (1, 2, None), (2, 2, None)], True, False, False, '')
+([0, 1, 2], [(0, 0, None), (0, 1, None), (0, 2, None), (1, 1, None), (1, 2, None), (2, 2, None)], True, False, False, '')
+([0, 1, 2], [(0, 1, None), (0, 2, None), (1, 2, None)], False, False, False, '')
+ValueError
+([0, 1, 2, 3, 4], [(0, 1, None), (0, 4, None), (1, 2, None), (2, 3, None), (3, 4, None)], False, False, False, '')
+ValueError
+ValueError
+TypeError
+ValueError
+ValueError
+([0], [], False, False, False, '')
+ValueError
+ValueError
+([0, 1, 2], [], False, False, False, '')
+TypeError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 2)], False, False, False, '')
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+([0, 1], [(0, 1, None)], False, False, False, '7')
+([], [], True, False, False, '')
+([], [], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [(0, 1, None), (0, 4, None), (0, 5, None), (1, 2, None), (1, 6, None), (2, 3, None), (2, 7, None), (3, 4, None), (3, 8, None), (4, 9, None), (5, 7, None), (5, 8, None), (6, 8, None), (6, 9, None), (7, 9, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+RuntimeError
+([0, 1], [(0, 1, None)], False, False, False, '')
+RuntimeError
+RuntimeError
+RuntimeError
+([], [], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+RuntimeError
+RuntimeError
+([0, 1], [(0, 1, None), (1, 0, None)], False, False, False, '')
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 'b')], False, False, False, '')
+([0, 1, 2], [(0, 1, 'a'), (1, 2, 'b')], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], True, False, True, 'z')
+{0: (0, 0), 1: (1, 1)}
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, 'q')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None), (1, 0, None)], False, False, False, 'z')
+None
+None
+{0: (0, 0)}
+None
+('Looped graph on 0 vertices', 'Looped digraph on 2 vertices')
+((['0', '1'], [('0', '0', '0'), ('0', '1', '1'), ('1', '0', '0'), ('1', '1', '1')], True, False, False, 'De Bruijn digraph (k=2, n=1)'), 'De Bruijn digraph (k=2, n=1): Looped digraph on 2 vertices')
+([0, 1], [(0, 1, None), (1, 0, None)], True, False, True, '')
+([5, 6], [(5, 5, None), (5, 6, None)], True, False, False, '')
+(True, True, True)
+1
+TypeError
+TypeError
+False
+(True, True)
+(False, True)
+(True, False)
+(False, True, False, False, False)
+True
+True
+(True, False, 0)
+TypeError
+[[(1, 2, None), (2, 3, None)], [(0, 1, None)], [(0, 1, None), (1, 2, None)], [], [], [(0, 1, None), (1, 2, None), (2, 3, None)]]
+[(1, 2, None), (2, 3, None)]
+[[(2, 3, None)], [(0, 1, None)], [(0, 1, None), (1, 2, None)], [], []]
+[(2, 3, None), (1, 2, None), (0, 1, None)]
+ValueError
+[(0, 1), (1, 2)]
+[(0, 1, 'a'), (1, 3, 'b')]
+([0, 3], [1, 2])
+ValueError
+[(0, 1, 'a')]
+ValueError
+ValueError
+TypeError
+('x', 0)
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+(+Infinity, [], 0, [0])
+(+Infinity, [], 0, [0])
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+ValueError
+[0, 1]
+([0, 1], 10)
+10
+1
+(1, [0, 1])
+1180591620717411303424
+TypeError
+TypeError
+TypeError
+({0: [0], 1: [0, 1], 2: [0, 1, 2]}, {1: [1], 2: [1, 2]})
+LookupError
+[(1, 0), (2, 1), (3, 3), (4, 6), (5, 8), (6, 10)]
+Wheel graph: Graph on 0 vertices
+ValueError
+[[], [(0, 1)], [(0, 1), (0, 2), (1, 2)]]
+[(0, 0), (1, 0), (2, 1), (3, 3), (4, 4)]
+ValueError
+[(0, 0), (1, 0), (2, 1), (3, 2), (4, 3)]
+Path graph: Graph on 0 vertices
+[(0, 0), (1, 0), (2, 1), (3, 3), (4, 6)]
+Complete graph: Graph on 0 vertices
+[(1, 0), (2, 1), (3, 2), (4, 3), (5, 4)]
+(([], [], False, False, False, 'Grid Graph for []'), ([0], [], False, False, False, 'Grid Graph for [1]'), ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, 'Grid Graph for [3]'), 'Grid Graph for [2, 3]: Graph on 6 vertices')
+ValueError
+ValueError
+ValueError
+(([(0, 0), (0, 1)], [((0, 0), (0, 1), None)], False, False, False, '2D Grid Graph for [1, 2]'), {(0, 0): (0, 0), (0, 1): (1, 0), (1, 0): (0, -1), (1, 1): (1, -1)})
+({(0, 0): (0, 0), (0, 1): (1, 0), (0, 2): (2, 0), (1, 0): (0, -1), (1, 1): (1, -1), (1, 2): (2, -1)}, {0: (0, 0), 1: (1, 0), 2: (2, 0)}, None)
+ValueError
+ValueError
+((['aa', 'ab', 'ba', 'bb'], [('aa', 'aa', 'a'), ('aa', 'ab', 'b'), ('ab', 'ba', 'a'), ('ab', 'bb', 'b'), ('ba', 'aa', 'a'), ('ba', 'ab', 'b'), ('bb', 'ba', 'a'), ('bb', 'bb', 'b')], True, False, False, 'De Bruijn digraph (k=ab, n=2)'), (['a', 'bb'], [('a', 'a', 'a'), ('a', 'bb', 'bb'), ('bb', 'a', 'a'), ('bb', 'bb', 'bb')], True, False, False, "De Bruijn digraph (k=['a', 'bb'], n=1)"))
+(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], [('0', '0', '0'), ('0', '1', '1'), ('0', '10', '10'), ('0', '2', '2'), ('0', '3', '3'), ('0', '4', '4'), ('0', '5', '5'), ('0', '6', '6'), ('0', '7', '7'), ('0', '8', '8'), ('0', '9', '9'), ('1', '0', '0'), ('1', '1', '1'), ('1', '10', '10'), ('1', '2', '2'), ('1', '3', '3'), ('1', '4', '4'), ('1', '5', '5'), ('1', '6', '6'), ('1', '7', '7'), ('1', '8', '8'), ('1', '9', '9'), ('10', '0', '0'), ('10', '1', '1'), ('10', '10', '10'), ('10', '2', '2'), ('10', '3', '3'), ('10', '4', '4'), ('10', '5', '5'), ('10', '6', '6'), ('10', '7', '7'), ('10', '8', '8'), ('10', '9', '9'), ('2', '0', '0'), ('2', '1', '1'), ('2', '10', '10'), ('2', '2', '2'), ('2', '3', '3'), ('2', '4', '4'), ('2', '5', '5'), ('2', '6', '6'), ('2', '7', '7'), ('2', '8', '8'), ('2', '9', '9'), ('3', '0', '0'), ('3', '1', '1'), ('3', '10', '10'), ('3', '2', '2'), ('3', '3', '3'), ('3', '4', '4'), ('3', '5', '5'), ('3', '6', '6'), ('3', '7', '7'), ('3', '8', '8'), ('3', '9', '9'), ('4', '0', '0'), ('4', '1', '1'), ('4', '10', '10'), ('4', '2', '2'), ('4', '3', '3'), ('4', '4', '4'), ('4', '5', '5'), ('4', '6', '6'), ('4', '7', '7'), ('4', '8', '8'), ('4', '9', '9'), ('5', '0', '0'), ('5', '1', '1'), ('5', '10', '10'), ('5', '2', '2'), ('5', '3', '3'), ('5', '4', '4'), ('5', '5', '5'), ('5', '6', '6'), ('5', '7', '7'), ('5', '8', '8'), ('5', '9', '9'), ('6', '0', '0'), ('6', '1', '1'), ('6', '10', '10'), ('6', '2', '2'), ('6', '3', '3'), ('6', '4', '4'), ('6', '5', '5'), ('6', '6', '6'), ('6', '7', '7'), ('6', '8', '8'), ('6', '9', '9'), ('7', '0', '0'), ('7', '1', '1'), ('7', '10', '10'), ('7', '2', '2'), ('7', '3', '3'), ('7', '4', '4'), ('7', '5', '5'), ('7', '6', '6'), ('7', '7', '7'), ('7', '8', '8'), ('7', '9', '9'), ('8', '0', '0'), ('8', '1', '1'), ('8', '10', '10'), ('8', '2', '2'), ('8', '3', '3'), ('8', '4', '4'), ('8', '5', '5'), ('8', '6', '6'), ('8', '7', '7'), ('8', '8', '8'), ('8', '9', '9'), ('9', '0', '0'), ('9', '1', '1'), ('9', '10', '10'), ('9', '2', '2'), ('9', '3', '3'), ('9', '4', '4'), ('9', '5', '5'), ('9', '6', '6'), ('9', '7', '7'), ('9', '8', '8'), ('9', '9', '9')], True, False, False, 'De Bruijn digraph (k=11, n=1)')
+ValueError
+({0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}, {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}, {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)})
+(([0, 1], [], False, False, False, 'Complete bipartite graph of order 0+2'), ([0, 1], [(0, 1, None)], False, False, False, 'Complete bipartite graph of order 1+1'))
+ValueError
+ValueError
+ValueError
+[0, 10]
+(None, '', '')
+(([0, 1], [(0, 1, None)], False, False, True, ''), ([0, 1], [(0, 1, 2)], False, False, True, ''))
+([0 1]
+[1 0], [0 1]
+[1 0])
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+([0, 1], [(0, 1, 1)], False, False, True, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1], [(0, 1, 1), (1, 0, -1)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+([0, 1], [(0, 1, 1/2)], False, False, True, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+ValueError
+ValueError
+([0, 1], [], False, False, False, '')
+([0, 1, 2], [], False, False, False, '')
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+([0, 1, 2], [(0, 1, ['a']), (0, 2, 'b')], False, False, False, '')
+([0, 1, 2], [(0, 1, 'b'), (0, 2, ['a'])], False, False, False, '')
+([0, 1], [(0, 1, {})], False, False, False, '')
+([0, 1], [(0, 1, {})], False, False, False, '')
+([0, 1, 2], [(0, 1, 'b'), (1, 2, 'c')], False, False, False, '')
+ValueError
+ValueError
+([0, 1], [(0, 1, None)], False, False, False, '')
+([], [], False, False, False, '')
+([0, 1], [(0, 1, 'a')], False, False, True, '')
+([0, 1], [], False, False, False, '')
+([0, 1], [], False, False, False, '')
+[False, True, False, False]
+[False, False, False, True]
+[False]
+Orientation of Cycle graph: Digraph on 3 vertices
+Orientation of Cycle graph: Digraph on 3 vertices
+3
+ValueError
+2
+[(0, 1, 5), (2, 1, None)]
+(0, 2)
+ValueError
+[(1, 0, -5), (1, 2, 2)]
+ValueError
+([(0, 0), (0, 1), (1, 0), (1, 1)], [((0, 0), (0, 1), None), ((1, 0), (1, 1), None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+ValueError
+TypeError
+([0, 1, 2], [(0, 1, 2), (1, 2, None)], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+ValueError
+([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False, '')
+(['a', 'b', 'c'], [('a', 'b', None), ('b', 'c', None)], False, False, False, '')
+ValueError
+ValueError
+{0: (0, 0)}
+{0: (0, 0), 1: (1, 1)}
+([0, 1], [(0, 1, None)], False, False, False, '')
+([0, 1, 2], [(1, 2, None)], False, False, False, '')
+([0, 1, 2], [(1, 2, None)], False, False, False, '')
+[1, 1]
+x^2*y
+(y, 1, 1)
+x^2 + x + y
+(1, [2], [1], False)
+(False, True, True)
+([], [])
+TypeError
+TypeError
+(1, True, x)
+x^3 + 2*x^2 + 2*x*y + y^2 + x + y
+ValueError
+(([0], [(0, 0, None)], True, False, False, ''), 'Looped graph on 1 vertex')
+(([0, 1], [], False, False, False, ''), False)
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+TypeError
+TypeError
+ValueError
+(True, True, False, False, False, True, False, False)
+TypeError
+{0: (0, 0), 1: (1, 1)}
+None
+TypeError
+TypeError
+TypeError
+TypeError
+True
+TypeError
+TypeError
+(True, True)
+[True, True, False, True, True, True, True, False, True, False]
+[True, False, False, True, False]
+(7, 'int')
+(3, 'int')
+(1, 'int')
+('7', '7: Graph on 1 vertex')
+([0, 1], [(0, 1, None)], False, False, False, '')
+(1, None, 2)
+([0, 1, 2], [(0, 1, None), (1, 2, 'z')], False, False, False, '')
+([0, 1], [(0, 1, None)], False, False, False, '')
+TypeError
+(False, None, True, False)
+ValueError
+(2, 1, [1, 1])
+ValueError
+[0, 1]
+ValueError
+ValueError
+ValueError
+ValueError
+[[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]]
+[0, 1]
+([0, 1], 1)
+[{0: [0], 1: [0, 1], 2: [0, 1, 2]}, {0: [0], 1: [0, 1], 2: [0, 1, 2]}, {0: [0], 1: [0, 1], 2: [0, 1, 2]}]
+ValueError
+{0: [0], 1: [0, 1]}
+(1, 2)
+(1, 2)
+{0: (0, 0)}
+NotImplementedError
+([10, 11, 12], [(10, 11, None), (10, 12, None), (11, 12, None)], False, False, False, 'Cycle graph')
+NotImplementedError
+(['a', 'b', 'c'], [('a', 'b', None), ('a', 'c', None), ('b', 'c', None)], False, False, False, 'Cycle graph')
+([1, 0, 2], [(0, 1, None), (0, 2, None), (1, 2, None)], False, False, False, 'Cycle graph')
+NotImplementedError
+([7, 1], [(1, 7, None)], False, False, True, '')
+(([0, 1], [(0, 1, 2)], True, False, True, ''), ([0, 1], [(0, 1, 2)], True, False, True, ''), ([0, 1], [(0, 1, 2), (1, 0, 2)], True, False, True, ''))

@@ -1,0 +1,22 @@
+{
+ "lib/_sage_graph_more.py ::  :: refused (NotImplementedError) rather than merged. #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph_more.py :: _parallel :: return NotImplementedError(\"this input has parallel edges between %r and %r: multigraphs are not supported yet \" #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph_more.py :: _weight :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph_more.py :: fill :: raise NotImplementedError(\"Graph(..., format=%r) is not supported yet\" % format) #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph_more.py :: weighted_orientation :: p = MixedIntegerLinearProgram(maximization=False) #0": {
+  "class": "none",
+  "owner": "sage"
+ }
+}
