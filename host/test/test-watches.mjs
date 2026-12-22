@@ -645,4 +645,31 @@ try {
     ok(held?.n === 1 && /delivery failed/.test(held.why) && H.watches.list(id).some((w) => w.state === "armed"), "a conversation whose log couldn't be read at start: its wake is kept (tried again later), its watches go on", { held: H.watches.held(), w: H.watches.list(id).map((w) => [w.state, w.ended]) });
   } finally { H.stop(); }
 }
+// ---- a wake over a restart, and one the conversation's log can't take
+{
+  const { Chats } = await import("../src/chats/chats.ts");
+  const root = join(home, "wakes");
+  mkdirSync(join(root, "work"), { recursive: true });
+  const open = () => new Chats({ dir: join(root, "chats"), claude: { cwd: join(root, "work"), bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: join(root, "work"), bin: () => join(STUBS, "codex"), overrides: [] } });
+  let C = open();
+  const id = C.create("claude", "woken").id;
+  const evs = () => C.get(id).after(0, 1e9), of = (m) => evs().filter((e) => e.method === m), idle = () => until(() => !C.isRunning(id), 15_000);
+  ok(C.wake(id, { id: "wake-1", text: "the build is green" }) === true && await idle() && of("turn.event").some((e) => e.params.event.type === "turn_finished"), "a wake runs a turn of its own to its end");
+  const woke = of("chat.message")[0].params, ran = of("turn.event")[0].params.turn_id;
+  C.stopAll(); C = open();
+  ok(of("chat.receipt").length === 0 && woke.turn_id === ran, "the host restarted: a wake that ran isn't marked dropped (it names its turn)", of("chat.receipt").map((e) => e.params));
+  ok(C.wake(id, { id: "wake-1", text: "the build is green" }) === true && !C.isRunning(id) && of("chat.message").length === 1, "…and given again (its delivery wasn't recorded before the restart), it doesn't run twice");
+  // (a receipt the log couldn't take is owed: the wake waits for it, or it would stand before what came first)
+  C.send(id, { id: "p1", text: "slow work" }); C.send(id, { id: "p2", text: "waits" });
+  const l = C.get(id), append = l.append;
+  l.append = (method, ...rest) => { if (method === "chat.receipt") throw new Error("the disk is full"); return append.call(l, method, ...rest); };
+  C.interrupt(id);
+  await idle();
+  let why = null; try { C.wake(id, { id: "wake-2", text: "a comment" }); } catch (e) { why = e.message; }
+  l.append = append;
+  ok(why && !C.isRunning(id) && !of("chat.message").some((e) => e.params.id === "wake-2"), "a log that can't take the receipt: the wake isn't taken, and nothing of it is in the conversation (its watch keeps it)", why);
+  const order = () => evs().filter((e) => e.params.id === "p2" && e.params.state === "dropped" || e.params.id === "wake-2").map((e) => e.params.id);
+  ok(C.wake(id, { id: "wake-2", text: "a comment" }) === true && await idle() && order().join() === "p2,wake-2", "…tried again once it can be: taken, after the receipt that was owed", order());
+  C.stopAll();
+}
 done();

@@ -344,10 +344,14 @@ export class Chats {
     const seen = this.seenIds(l);
     if (seen.has(m.id)) return true;
     const text = m.text.slice(0, MAX_MESSAGE);
-    this.payOwed(l);
-    l.append("chat.message", { id: m.id, author: "host", text });
+    // (as in send: what's owed goes first, or the wake isn't taken; then its line, synced, names the turn it starts, so
+    //  a restart knows it ran)
+    const owing = this.payOwed(l);
+    if (owing) throw new Error(`the wake wasn't taken: the conversation's log can't be written (${owing.message})`);
+    const turnId = newTurnId();
+    l.append("chat.message", { id: m.id, author: "host", text, turn_id: turnId }, true);
     seen.add(m.id);
-    try { this.queueOrStart(l, chat, { id: m.id, text }); }
+    try { this.queueOrStart(l, chat, { id: m.id, text }, { turnId }); }
     catch (e) { this.notice(chat, `A wake from this host is above, but its turn couldn't start: ${String((e as Error)?.message ?? e).slice(0, 300)}. Send a message to continue.`); }
     return true;
   }
