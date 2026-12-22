@@ -3377,10 +3377,10 @@ class EllipticCurve_rational_field:
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
         - ``algorithm`` -- (default: None) None: the series below in doubles,
-          and the enclosures of 'dokchitser' when the doubles leave the order
-          ambiguous (|L^(r)(E,1)| below 1e-4, where a threshold could take a
-          small value for a zero or the reverse); 'dokchitser': the
-          enclosures always.
+          and the enclosures of 'dokchitser' when the doubles rest on a
+          threshold: for r >= 2 (a lower derivative below 1e-6 was taken for
+          a zero) or |L^(r)(E,1)| below 1e-4; 'dokchitser': the enclosures
+          always.
 
         ALGORITHM: L^(r)(E,1) = 2 r! sum_n a_n/n G_r(2 pi n / sqrt(N)) with
         generalized exponential integrals G_r (Buhler, Gross and Zagier), in
@@ -3426,8 +3426,10 @@ class EllipticCurve_rational_field:
             r, v = _ec.analytic_rank_balls(self)
         else:
             r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
-            if abs(v) < 1e-4:
-                # (the doubles' threshold is ambiguous here: decide on the enclosures)
+            if r >= 2 or abs(v) < 1e-4:
+                # (the doubles took a lower derivative below 1e-6 for a zero, or
+                # stopped at a small one: decide on the enclosures, whose radii
+                # are far below that threshold)
                 r, v = _ec.analytic_rank_balls(self)
         if proof and r >= 2:
             # (the order of vanishing is the rank, a theorem: the rank, when
