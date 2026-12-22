@@ -7,6 +7,11 @@ def _unsupported(what):
     raise NotImplementedError(what + " is not in Sagebrush's scipy yet")
 
 
+def _scalar(x):
+    """A 0-d array's element as a NumPy scalar, as NumPy's arithmetic returns it; anything else unchanged."""
+    return x[()] if isinstance(x, np.ndarray) and x.ndim == 0 else x
+
+
 def _isdtype(dtype, kind):
     if isinstance(kind, tuple):
         return any(_isdtype(dtype, k) for k in kind)

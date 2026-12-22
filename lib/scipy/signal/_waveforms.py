@@ -3,7 +3,7 @@
 import numpy as np
 from numpy import asarray, cos, exp, log, pi, sin, sqrt, zeros
 
-from ._support import xp_promote
+from ._support import _scalar, xp_promote
 
 
 def sawtooth(t, width=1.0):
@@ -52,9 +52,9 @@ def gausspulse(t, fc=1000, bw=0.5, bwr=-6, tpr=-60, retquad=False, retenv=False)
             return sqrt(-log(tref) / a)
         else:
             raise ValueError("If `t` is a string, it must be 'cutoff'")
-    yenv = exp(-a * t * t)
-    yI = yenv * cos(2 * pi * fc * t)
-    yQ = yenv * sin(2 * pi * fc * t)
+    yenv = _scalar(exp(-a * t * t))
+    yI = _scalar(yenv * cos(2 * pi * fc * t))
+    yQ = _scalar(yenv * sin(2 * pi * fc * t))
     if not retquad and (not retenv):
         return yI
     if not retquad and retenv:
@@ -68,7 +68,7 @@ def gausspulse(t, fc=1000, bw=0.5, bwr=-6, tpr=-60, retquad=False, retenv=False)
 def chirp(t, f0, t1, f1, method="linear", phi=0, vertex_zero=True, *, complex=False):
     """Frequency-swept cosine generator."""
     phase = _chirp_phase(t, f0, t1, f1, method, vertex_zero) + np.deg2rad(phi)
-    return np.exp(1j * phase) if complex else np.cos(phase)
+    return _scalar(np.exp(1j * phase) if complex else np.cos(phase))
 
 
 def _chirp_phase(t, f0, t1, f1, method="linear", vertex_zero=True):

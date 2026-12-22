@@ -12,7 +12,7 @@ from scipy import linalg
 
 from ._arraytools import axis_reverse, axis_slice, const_ext, even_ext, odd_ext
 from ._design import _validate_sos, cheby1, firwin, zpk2sos
-from ._support import _atleast, _check_backend, _fast_len, _fft, _isdtype, _unsupported, xp_promote
+from ._support import _atleast, _check_backend, _fast_len, _fft, _isdtype, _scalar, _unsupported, xp_promote
 from .windows import get_window
 
 _modedict = {"valid": 0, "same": 1, "full": 2}
@@ -57,7 +57,7 @@ def correlate(in1, in2, mode="full", method="auto"):
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
         in2_conj = np.conj(in2) if _isdtype(in2.dtype, "complex floating") else in2
-        return in1 * in2_conj
+        return _scalar(in1 * in2_conj)
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     try:
@@ -194,7 +194,7 @@ def fftconvolve(in1, in2, mode="full", axes=None):
     in1 = np.asarray(in1)
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
-        return in1 * in2
+        return _scalar(in1 * in2)
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     elif np.size(in1) == 0 or np.size(in2) == 0:
@@ -258,7 +258,7 @@ def oaconvolve(in1, in2, mode="full", axes=None):
     in1 = np.asarray(in1)
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
-        return in1 * in2
+        return _scalar(in1 * in2)
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     elif in1.size == 0 or in2.size == 0:
@@ -451,7 +451,7 @@ def convolve(in1, in2, mode="full", method="auto"):
     volume = np.asarray(in1)
     kernel = np.asarray(in2)
     if volume.ndim == kernel.ndim == 0:
-        return volume * kernel
+        return _scalar(volume * kernel)
     elif volume.ndim != kernel.ndim:
         raise ValueError("volume and kernel should have the same dimensionality")
     if _inputs_swap_needed(mode, volume.shape, kernel.shape):

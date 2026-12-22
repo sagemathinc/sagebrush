@@ -9,7 +9,7 @@ from numpy import fft as sp_fft
 
 from . import _filter as _signaltools
 from ._filter import detrend
-from ._support import _fft, _unwrap
+from ._support import _fft, _scalar, _unwrap
 from .windows import get_window
 
 PAD_TYPE = ("zeros", "edge", "even", "odd")
@@ -716,7 +716,7 @@ def lombscargle(x, y, freqs, *, precenter=_NoValue, normalize=False, weights=Non
         a = np.squeeze(a)
         b = np.squeeze(b)
         tau = np.squeeze(tau)
-        pgram = (a + 1j * b) * np.exp(1j * tau)
+        pgram = _scalar((a + 1j * b) * np.exp(1j * tau))
     return pgram
 
 
