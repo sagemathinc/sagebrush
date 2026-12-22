@@ -104,15 +104,23 @@ def double_bracket(sess, call, args):
         return _call_part(x, i, call)
     if not isinstance(x, (RVector, RList)):
         raise NotSupported("[[ on this kind of value")
-    if isinstance(i, RList):
+    is_list = isinstance(x, RList)
+    if isinstance(i, RList) and len(i.data) == 1:
         raise RError("invalid subscript type 'list'", call)
-    if not isinstance(i, RVector) or not i.data:
+    # (no subscript, or several, of a plain value: R's errors below; a data frame's and a classed value's name their
+    # method's call)
+    plain = not x.attrs or set(x.attrs) == {"names"}
+    if i is NULL or (isinstance(i, (RVector, RList)) and not i.data):
+        if not plain:
+            raise NotSupported("[[ with this subscript")
+        raise RError("attempt to select less than one element in get1index", call)
+    if not isinstance(i, RVector):
         raise NotSupported("[[ with this subscript")
     if len(i.data) > 1:
-        # (several subscripts: R's recursive indexing on a list, an error on an atomic vector; refused until a case
-        # needs them)
-        raise NotSupported("[[ with several subscripts")
-    is_list = isinstance(x, RList)
+        # (several subscripts index a list recursively, refused until a case needs them)
+        if is_list or not plain:
+            raise NotSupported("[[ with several subscripts")
+        raise RError("attempt to select more than one element in vectorIndex", call)
     from .frames import double_bracket_df, is_df
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
@@ -131,6 +139,10 @@ def double_bracket(sess, call, args):
         if is_list:
             return NULL
         raise RError("subscript out of bounds", call)
+    if i.type == "logical":
+        # (TRUE is position 1 and FALSE 0, as integers, R 4.5.3)
+        e = int(e)
+        i = RVector("integer", [e])
     if i.type in ("integer", "double"):
         if e is None or (i.type == "double" and e != e):
             if is_list:
