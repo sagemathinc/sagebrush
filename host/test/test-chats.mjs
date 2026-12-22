@@ -26,6 +26,9 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
+const STUB_REQUESTS = join(home, "stub-requests.log");
+process.env.STUB_REQUESTS = STUB_REQUESTS;
+const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
@@ -104,7 +107,9 @@ ok(C.get(m.id).meta.model === "claude-opus-5-6" && C.list().find((c) => c.id ===
 for (const [given, want] of [["opus", "claude-opus-5-6"], ["claude-opus-5-5", "claude-opus-5-6"], ["claude-opus-4-8", "claude-opus-5-6"], ["opusplan", "claude-opus-5-6"],
   ["sonnet", "claude-sonnet-5-6"], ["claude-sonnet-5-5", "claude-sonnet-5-6"], ["claude-sonnet-4-5-20250929", "claude-sonnet-5-6"],
   ["haiku", "claude-haiku-5-5"], ["claude-haiku-4-5", "claude-haiku-5-5"], ["fable", "claude-fable-5-2"], ["claude-fable-5-1", "claude-fable-5-2"],
-  ["claude-opus-5-6", "claude-opus-5-6"], ["claude-fable-5-2", "claude-fable-5-2"], ["claude-sonnet-5-6", "claude-sonnet-5-6"], ["claude-haiku-5-5", "claude-haiku-5-5"]]) {
+  ["claude-opus-5-6", "claude-opus-5-6"], ["claude-fable-5-2", "claude-fable-5-2"], ["claude-sonnet-5-6", "claude-sonnet-5-6"], ["claude-haiku-5-5", "claude-haiku-5-5"],
+  ["Sonnet", "claude-sonnet-5-6"], ["claude-3-5-sonnet-20241022", "claude-sonnet-5-6"], ["claude-3-opus-20240229", "claude-opus-5-6"],
+  ["sonnet[1m]", "claude-sonnet-5-6"], ["opus[1m]", "claude-opus-5-6"]]) {
   C.set(m.id, { model: given });
   ok(C.get(m.id).meta.model === want && C.list().find((c) => c.id === m.id)?.model === want, `a Claude conversation's model "${given}": kept and shown as ${want}`, C.get(m.id).meta.model);
 }
@@ -113,6 +118,13 @@ ok(C.get(m.id).meta.model === undefined && C.list().find((c) => c.id === m.id)?.
 {
   let r = null; try { C.set(m.id, { model: "gpt-5.5", title: "not this" }); } catch (x) { r = x; }
   ok(r && /model: one of claude-opus-5-6, claude-fable-5-2, claude-sonnet-5-6, claude-haiku-5-5/.test(r.message) && C.get(m.id).meta.title === "renamed", "a model naming no Claude line, for a Claude conversation: refused, with the choices, and nothing else changed", r?.message);
+  // (only a whole line name, an exact ID of a line, or one of Claude Code's own aliases: never a name that merely has a
+  //  line's name in it)
+  C.set(m.id, { model: "haiku" });
+  for (const bad of ["octopus-v2", "sonneteer", "unfabled", "opus-mini", "claude-opus", "claude-opus-x", "my-sonnet-5-6", "claude-sonnet-5-6-turbo", "haiku[1m]", "sonnet[2m]"]) {
+    let x = null; try { C.set(m.id, { model: bad, title: "changed" }); } catch (y) { x = y; }
+    ok(x && /^model: /.test(x.message) && C.get(m.id).meta.model === "claude-haiku-5-5" && C.get(m.id).meta.title === "renamed", `a Claude conversation's model "${bad}": refused, its model (Haiku) and title kept`, [x?.message, C.get(m.id).meta]);
+  }
 }
 {
   // (a conversation an older host saved with an alias, read as it is: shown and run as its line's current ID)
@@ -123,6 +135,35 @@ ok(C.get(m.id).meta.model === undefined && C.list().find((c) => c.id === m.id)?.
   ok(a[a.indexOf("--model") + 1] === "claude-sonnet-5-6" && C.list().find((c) => c.id === m.id)?.model === "claude-sonnet-5-6", "a saved alias (\"sonnet\", by an older host): shown as claude-sonnet-5-6 and Claude Code started with --model claude-sonnet-5-6", a);
   ok(L.after(0).some((e) => e.params.event?.type === "turn_info" && e.params.event.model === "claude-sonnet-5-6"), "…and Claude Code says it runs that model (turn_info)");
   C.set(m.id, { model: "opus" });
+}
+{
+  // (Claude Code's own /model switches the running process; a model chosen after that is the one the next request runs,
+  //  even one the conversation already showed (its process restarts on the same session))
+  const q = C.create("claude", "model switch"), Q = C.get(q.id);
+  C.send(q.id, { id: "q1", text: "/model sonnet" });
+  ok(await until(() => finishedTurns(Q).length === 1), "(the /model turn ran)");
+  C.send(q.id, { id: "q2", text: "still sonnet" });
+  ok(await until(() => finishedTurns(Q).length === 2), "(the next turn ran)");
+  const q2 = requests().at(-1);
+  ok(q2.text === "still sonnet" && q2.model === "sonnet" && argvs().filter((a) => a.includes(q.session)).length === 1, "Claude Code's own /model, nothing chosen since: the same process, on the model it switched to", q2);
+  C.set(q.id, { model: "claude-opus-5-6" });
+  C.send(q.id, { id: "q3", text: "Reply ok" });
+  ok(await until(() => finishedTurns(Q).length === 3), "(the turn after choosing a model ran)");
+  const q3 = requests().at(-1), a3 = argvs().at(-1);
+  ok(q3.text === "Reply ok" && q3.model === "claude-opus-5-6" && a3[a3.indexOf("--resume") + 1] === q.session && C.list().find((c) => c.id === q.id)?.model === "claude-opus-5-6",
+    "/model sonnet, then claude-opus-5-6 chosen (what it already showed): the next request runs claude-opus-5-6, resuming the same session", [q3, a3]);
+  C.send(q.id, { id: "q4", text: "/model haiku" });
+  ok(await until(() => finishedTurns(Q).length === 4), "(a second /model turn ran)");
+  C.set(q.id, { model: "opus" });
+  C.send(q.id, { id: "q5", text: "Reply ok again" });
+  ok(await until(() => finishedTurns(Q).length === 5), "(the turn after choosing the same model again ran)");
+  const q5 = requests().at(-1);
+  ok(q5.text === "Reply ok again" && q5.model === "claude-opus-5-6", "/model haiku, then the model already saved chosen again: the next request runs claude-opus-5-6", q5);
+  C.set(q.id, { title: "only a title" });
+  C.send(q.id, { id: "q6", text: "a title changed" });
+  ok(await until(() => finishedTurns(Q).length === 6), "(the turn after a title change ran)");
+  ok(argvs().filter((a) => a.includes(q.session)).length === 3, "…a title changed, no model chosen: the same process");
+  C.remove(q.id);
 }
 let e = null; try { C.set(m.id, { model: "bad model!" }); } catch (x) { e = x; }
 ok(e && /model:/.test(e.message), "a model name with odd characters: refused");
@@ -709,6 +750,16 @@ C.stopAll();
   ok(older.result?.conversation?.model === "claude-sonnet-5-6", "chat.set with an older ID: the conversation's model is its line's current one", older);
   const bad = await client.call("chat.set", { conversation: id, model: "gpt-5.5" });
   ok(bad.error?.code === ERR.BAD_PARAMS && /claude-opus-5-6/.test(bad.error.message), "chat.set with a model naming no Claude line, on a Claude conversation: refused (BAD_PARAMS), with the choices", bad);
+  ok((await client.call("chat.set", { conversation: id, model: "haiku", title: "haiku chosen" })).result?.conversation?.model === "claude-haiku-5-5", "(Haiku chosen)");
+  for (const name of ["octopus-v2", "sonneteer", "unfabled"]) {
+    const r = await client.call("chat.set", { conversation: id, model: name, title: "changed" });
+    const now = (await client.call("chat.list", {})).result.chats.find((c) => c.id === id);
+    ok(r.error?.code === ERR.BAD_PARAMS && now?.model === "claude-haiku-5-5" && now.title === "haiku chosen", `chat.set {model: "${name}", title: "changed"} on Haiku: refused (BAD_PARAMS), the model and the title kept`, [r, now]);
+  }
+  for (const [name, want] of [["sonnet[1m]", "claude-sonnet-5-6"], ["opus[1m]", "claude-opus-5-6"]]) {
+    const r = await client.call("chat.set", { conversation: id, model: name });
+    ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
+  }
   ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();

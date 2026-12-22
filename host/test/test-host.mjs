@@ -130,7 +130,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
   const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
   const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
-  ok(/isn't installed|older than 2\.1\.300/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  ok(/isn't installed|older than 2\.1\.354/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
   H2.stop();
   // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
   const sdir = join(home, "r1-fail");

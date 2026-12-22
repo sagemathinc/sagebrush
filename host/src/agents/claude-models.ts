@@ -4,7 +4,8 @@
 //     added Opus 5.6 and Sonnet 5.6).
 //   - Only the newest model of each line is offered; an older one isn't. A conversation's saved model counts as its
 //     line's current one: an alias ("opus"), an older ID (claude-opus-5-5), or a dated one all run, and show, as the
-//     line's ID here. No model, or one naming no line here, is the default: the first, Opus.
+//     line's ID here. No model, or one naming no line here, is the default: the first, Opus. Only a whole name names a
+//     line (claudeLine): chat.set refuses any other.
 export type ClaudeLine = "opus" | "fable" | "sonnet" | "haiku";
 export type ClaudeModel = { id: string; label: string; line: ClaudeLine };
 
@@ -17,11 +18,22 @@ export const CLAUDE_MODELS: readonly ClaudeModel[] = Object.freeze([
 ].map((m) => Object.freeze(m as ClaudeModel)));
 export const DEFAULT_CLAUDE_MODEL = CLAUDE_MODELS[0].id;
 
-/** The line a saved model names (an alias, an ID of any version, "opus[1m]", "opusplan"), or null if none. */
+// (what names a line, whole names only, never a name with a line's name somewhere in it ("sonneteer", "unfabled"): the
+//  line's alias ("opus"), one of Claude Code's own ("opusplan", "opus[1m]", "sonnet[1m]"), or an exact Claude model ID of
+//  the line, of any version, dated or not: claude-opus-5-6, claude-sonnet-4-5-20250929, or the older claude-3-5-sonnet-20241022)
+const LINES = "fable|opus|sonnet|haiku";
+const NAMES_LINE = [
+  new RegExp(`^(${LINES})$`),
+  /^(opus)plan$/,
+  /^(opus|sonnet)\[1m\]$/,
+  new RegExp(`^claude-(${LINES})-\\d{1,2}(?:-\\d{1,2})?(?:-\\d{8})?$`),
+  new RegExp(`^claude-\\d{1,2}(?:-\\d{1,2})?-(${LINES})(?:-\\d{8}|-latest)?$`),
+];
+/** The line a saved model names, or null if none: its alias ("opus"), one of Claude Code's own ("opusplan", "opus[1m]"),
+ *  or an exact ID of the line, any version (claude-opus-5-5, claude-sonnet-4-5-20250929). */
 export function claudeLine(saved: string | undefined): ClaudeLine | null {
   const s = (saved ?? "").toLowerCase();
-  // (Fable before Opus: no ID names both, but the order says which line wins if one ever did)
-  for (const line of ["fable", "opus", "sonnet", "haiku"] as const) if (s.includes(line)) return line;
+  for (const re of NAMES_LINE) { const m = re.exec(s); if (m) return m[1] as ClaudeLine; }
   return null;
 }
 /** The exact ID a Claude conversation runs, and shows, for its saved model (none, or no line: the default). */

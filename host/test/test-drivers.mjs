@@ -82,6 +82,20 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   await within(D.turn("c1", "t3c", "an older haiku", collect().emit).done);
   const run3 = logLines().filter((l) => l.argv)[2]?.argv ?? [];
   ok(run3[run3.indexOf("--model") + 1] === "claude-haiku-5-5", "an older ID (claude-haiku-4-5): Claude Code started with its line's current one, --model claude-haiku-5-5", run3);
+  // (Claude Code's own /model switches the process: a model chosen after it ends that process, even with the model it
+  //  was started with, so the next turn starts one on that model; chosen with no /model since, the process is kept)
+  const procs = () => logLines().filter((l) => l.argv).length;
+  D.modelChosen("c1");
+  await within(D.turn("c1", "t3d", "no switch yet", collect().emit).done);
+  ok(procs() === 3, "a model chosen, no /model sent: the same process", procs());
+  await within(D.turn("c1", "t3e", "/model sonnet", collect().emit).done);
+  await within(D.turn("c1", "t3f", "on sonnet", collect().emit).done);
+  ok(procs() === 3, "Claude Code's own /model, nothing chosen since: the same process", procs());
+  D.modelChosen("c1");
+  await within(D.turn("c1", "t3g", "chosen again", collect().emit).done);
+  const run4 = logLines().filter((l) => l.argv)[3]?.argv ?? [];
+  ok(procs() === 4 && run4[run4.indexOf("--resume") + 1] === sessions.get("c1").id && run4[run4.indexOf("--model") + 1] === "claude-haiku-5-5",
+    "…then a model chosen (the same one it started with): a new process, resuming the same session, with --model claude-haiku-5-5", run4);
   opts = {};
 
   // (steering: a second message into a running turn; the turn ends once, after both)

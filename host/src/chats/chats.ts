@@ -216,12 +216,16 @@ export class Chats {
     const l = this.logs.get(id);
     if (!l) return false;
     // (all or nothing: every choice is checked, then the new meta is written, and only then does it count)
-    for (const k of ["model", "effort"] as const) {
-      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
-    }
     const was = l.meta.agent, swap = !!c.agent && c.agent !== was;
     const claude = (swap ? c.agent : was) === "claude";
-    if (claude && c.model && !claudeLine(c.model)) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
+    // (a Claude conversation's model: a whole name of a line only (claude-models.ts), kept as its exact ID, so one of
+    //  Claude Code's own aliases with brackets ("sonnet[1m]") is taken too: it's never saved, or passed on, as it is)
+    const claudeName = claude && !!c.model && !!claudeLine(c.model);
+    for (const k of ["model", "effort"] as const) {
+      if (k === "model" && claudeName) continue;
+      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+    }
+    if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     for (const k of ["model", "effort"] as const) {
@@ -234,6 +238,9 @@ export class Chats {
     l.saveMeta(next);
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
     if (swap) { try { this.driver(was).drop(id); } catch {} }
+    // (a Claude model chosen: if Claude Code's own /model switched the running process since it started, it ends, so the
+    //  next turn runs the model chosen, even the one it was started with)
+    else if (claude && c.model !== undefined) this.claude.modelChosen(id);
     this.o.onList?.();
     return true;
   }

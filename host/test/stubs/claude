@@ -10,11 +10,13 @@
 //   "crash"     a line on stderr, then it exits 3 with no result
 //   "think …"   a thinking block before the text
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
+//   "/model M"  the process runs on M from then on (as Claude Code's own /model command does), and says so
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
-// --resume needs that transcript to be there.
+// --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
+// {model, text}: the model its request would have been sent with.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -29,7 +31,7 @@ if (argv[0] === "auth" && argv[1] === "status") {
 if (argv[0] === "auth" && argv[1] === "logout") process.exit(0);
 if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ argv, cwd: process.cwd(), env: { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER: process.env.DISABLE_AUTOUPDATER, PATH0: (process.env.PATH ?? "").split(":")[0] }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() }) + "\n");
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const model = opt("--model") ?? "stub-model";
+let model = opt("--model") ?? "stub-model";
 const session = opt("--session-id") ?? opt("--resume");
 let transcript = null;
 if (process.env.CLAUDE_CONFIG_DIR && session) {
@@ -48,6 +50,8 @@ let busy = false;
 async function handle(text) {
   n++;
   const id = `msg${process.pid}-${n}`;
+  if (text.startsWith("/model ")) model = text.slice(7).trim();
+  if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text }) + "\n");
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text.startsWith("slow")) await sleep(1500);
   const rest = text.replace(/^slow\s*/, "");

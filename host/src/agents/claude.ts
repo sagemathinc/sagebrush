@@ -89,6 +89,8 @@ const safely = (f: () => void): string | null => { try { f(); return null; } cat
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
+  /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
+  switched: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -140,6 +142,10 @@ export class ClaudeDriver {
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
   private retire(chat: string, me: Proc) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); }
 
+  /** A model was chosen for the conversation (chat.set): a process that Claude Code's own /model switched ends (now if
+   *  idle, else when its turn ends), so the next turn runs the chosen one, even the one it was started with. Comparing
+   *  the chosen model with the one it was started with alone wouldn't see that switch. */
+  modelChosen(chat: string) { if (this.procs.get(chat)?.switched) this.drop(chat); }
   /** The conversation's process ends (Clear, a switch): now if idle, else when its turn ends. */
   drop(chat: string) {
     const me = this.procs.get(chat);
@@ -205,7 +211,7 @@ export class ClaudeDriver {
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
     const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, live: null };
+    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
@@ -352,6 +358,7 @@ export class ClaudeDriver {
   }
 
   private write(me: Proc, text: string) {
+    if (/^\s*\/model(\s|$)/.test(text)) me.switched = true;
     me.p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n");
     me.p.stdin.flush();
   }

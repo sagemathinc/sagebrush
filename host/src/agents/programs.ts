@@ -21,8 +21,10 @@ export const agentName = (k: AgentKind) => NAMES[k];
 /** What a conversation runs on: one of the programs, or "open" (an open model on Pi's loop, in this process: openmodel/). */
 export type ChatAgent = AgentKind | "open";
 export const CHAT_AGENTS: readonly ChatAgent[] = [...AGENT_KINDS, "open"];
-/** The oldest version on the PATH this host works with; an older one is left alone and the pinned one installed. */
-export const MIN_VERSION: Record<AgentKind, string> = { claude: "2.1.300", codex: "0.170.0" };
+/** The oldest version on the PATH this host works with; an older one is left alone and the pinned one installed. Claude
+ *  Code 2.1.354 is the first that knows the models the host offers (agents/claude-models.ts: Opus 5.6, Sonnet 5.6) and
+ *  asks for their whole output budget (128000 tokens); an older one asks for 32000. */
+export const MIN_VERSION: Record<AgentKind, string> = { claude: "2.1.354", codex: "0.170.0" };
 
 /** A platform's pinned package: its tarball, the tarball's sha512 and exact size in bytes (`size`: what's downloaded, the
  *  most that's ever taken), its program's path in it, and, for information, its size once unpacked. */
