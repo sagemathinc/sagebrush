@@ -16,7 +16,7 @@
 //   `delegate`, always, whatever happened to those.
 // - A proposal's files (ProposalSource): only the proposal commit named and its base, each file's bytes checked against
 //   the blob id tasks.diff gave for that path at that commit (its git blob id, recomputed here).
-import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing } from "../workspace/agent-pair";
 import { BRIEF_FEATURE, DELEGATE_FEATURE, RUN_FEATURE, TaskClient } from "../workspace/tasks-client";
 import { TASK_LIMITS, TASK_RESULTS, blobId, briefResult, contentBytes, taskEntry, taskLog, taskNotice, type DiffFile, type TaskEntry, type TaskEvent, type TaskLogEntry, type TaskResult } from "../workspace/tasks-schema";
 import type { MergedParams } from "./delegate-merge";
@@ -90,15 +90,37 @@ export const DELEGATE_MISSING_TEXT = {
   agent: (name: string) => `Tasks work with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take tasks yet.`,
 } as const;
 
-/** This browser's last choice of Delegate tasks for an agent (its name and client), kept so the Allow dialog of the next
- * pairing with it starts ticked as chosen. A choice only, never a grant: nothing is turned on without the Allow dialog
- * or the switch. Storage that can't be read or written: no choice. */
-const wantedKey = (a: Hello["agent"]) => `sb-delegate-wanted-v1:${a.client.slice(0, 40)}:${a.name.trim().slice(0, 40)}`;
-export function delegateWanted(storage: Pick<Storage, "getItem"> | null, agent: Hello["agent"]): boolean {
-  try { return storage?.getItem(wantedKey(agent)) === "1"; } catch { return false; }
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem"> & Partial<Pick<Storage, "key" | "length">>;
+/** The ids `storage` holds something for under `prefix` (none where it can't be read or listed). */
+function idsUnder(storage: Store | null | undefined, prefix: string): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < (storage?.length ?? 0); i++) {
+      const k = storage!.key?.(i);
+      if (k?.startsWith(prefix)) out.push(k.slice(prefix.length));
+    }
+  } catch { /* (no storage) */ }
+  return out;
 }
-export function chooseDelegate(storage: Pick<Storage, "setItem" | "removeItem"> | null, agent: Hello["agent"], on: boolean) {
-  try { on ? storage?.setItem(wantedKey(agent), "1") : storage?.removeItem(wantedKey(agent)); } catch { /* (no storage: nothing kept) */ }
+
+/** The person's last choice of Delegate tasks for a remembered agent, under its pairing's id: random, made by this page
+ * for a new code's pairing, and the same again only when this page reconnects with that pairing's kept session. Never
+ * the agent's name or client: those are its own claims, and any agent may make them. So a new pairing has no choice yet,
+ * whatever it calls itself, and its box starts unticked. Kept only for a remembered pairing: no other comes back by this
+ * id except through its reload record, which has the switch itself. A choice only, never a grant: nothing is turned on
+ * without the Allow dialog or the switch. Storage that can't be read or written: no choice. */
+const WANTED = "sb-delegate-wanted-v2:";
+export function delegateWanted(storage: Store | null, p: Pick<AgentPairing, "id">): boolean {
+  try { return !!p.id && storage?.getItem(WANTED + p.id) === "1"; } catch { return false; }
+}
+export function chooseDelegate(storage: Store | null, p: Pick<AgentPairing, "id" | "remembers">, on: boolean) {
+  if (!p.id) return;
+  try { on && p.remembers ? storage?.setItem(WANTED + p.id, "1") : storage?.removeItem(WANTED + p.id); } catch { /* (no storage: nothing kept) */ }
+}
+/** The choices kept before by the agent's claimed client and name: deleted, never read. */
+export function dropClaimedChoices(storage: Store | null) {
+  const old = "sb-delegate-wanted-v1:";
+  for (const id of idsUnder(storage, old)) try { storage!.removeItem(old + id); } catch { /* (no storage) */ }
 }
 
 /** What happened to this workspace's tasks since the Pair agent last heard, told to it in front of the person's next
@@ -558,7 +580,7 @@ export class DelegateTasks {
   turnOn(): boolean {
     const p = this.p;
     if (!p || this.state() !== "off" || !p.setDelegate(true)) return false;
-    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, true);
+    if (this.keepAt) chooseDelegate(this.keepAt.storage, p, true);
     return true;
   }
 
@@ -568,7 +590,7 @@ export class DelegateTasks {
     const p = this.p;
     if (!p || this.off) return [];
     this.off = true;
-    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, false);
+    if (this.keepAt) chooseDelegate(this.keepAt.storage, p, false);
     this.changed();
     const failed: string[] = [];
     try {

@@ -6,7 +6,7 @@
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { grantField, titleOf } from "./delegate-ui.ts";
 import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
@@ -19,6 +19,7 @@ const until = async (f, ms = 3000) => { const t = Date.now(); while (Date.now() 
 const why = async (p) => { try { await p; return "resolved"; } catch (e) { return e?.code ?? String(e); } };
 const page = { origin: "http://127.0.0.1:1", path: "/test" };
 const pairWith = (H) => new AgentPairing(H.port, { code: "abcd" }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
+const storageOf = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } });
 const sentTasks = (H) => H.got.filter((m) => typeof m.method === "string" && m.method.startsWith("tasks."));
 
 // ---- the switch, the list, the chips
@@ -519,30 +520,61 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
 
   ok(grantField(fakeLink, () => true, () => {}) === null, "relay: no Delegate field even with delegate.1 and a kept choice");
 
-  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-  const claude = { name: "Claude", client: "claude-code" }, codex = { name: "Codex", client: "codex" };
-  ok(!delegateWanted(store, claude), "no choice yet: not wanted");
-  chooseDelegate(store, claude, true);
-  ok(delegateWanted(store, claude) && !delegateWanted(store, codex), "chosen on for one agent: wanted for it only");
-  chooseDelegate(store, claude, false);
-  ok(!delegateWanted(store, claude) && mem.size === 0, "chosen off: forgotten");
-  const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); } };
-  chooseDelegate(broken, claude, true);
-  ok(!delegateWanted(broken, claude) && !delegateWanted(null, claude), "storage that can't be used, or none: no choice, nothing thrown");
+  // (the choice of Tasks, kept by a remembered pairing's own id, never by what the agent calls itself)
+  const mem = new Map(), store = storageOf(mem);
+  const one = { id: "a".repeat(24), remembers: true }, other = { id: "b".repeat(24), remembers: true };
+  ok(!delegateWanted(store, one), "no choice yet: not wanted");
+  chooseDelegate(store, one, true);
+  ok(delegateWanted(store, one) && !delegateWanted(store, other), "chosen on for one pairing: wanted for it only");
+  chooseDelegate(store, one, false);
+  ok(!delegateWanted(store, one) && mem.size === 0, "chosen off: forgotten");
+  chooseDelegate(store, { id: "c".repeat(24), remembers: false }, true);
+  chooseDelegate(store, { id: "", remembers: true }, true);
+  ok(mem.size === 0 && !delegateWanted(store, { id: "" }), "a pairing that isn't remembered, or has no id: nothing kept");
+  const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); }, get length() { throw new Error("denied"); } };
+  chooseDelegate(broken, one, true);
+  dropClaimedChoices(broken);
+  dropClaimedChoices(null);
+  ok(!delegateWanted(broken, one) && !delegateWanted(null, one), "storage that can't be used, or none: no choice, nothing thrown");
 
-  // (the switch keeps the choice: on, then off)
-  const H9 = delegateHost();
+  // (over real pairings: the box as the Allow dialog gets it, its elements stood in for)
+  const had = globalThis.document;
+  globalThis.document = { createElement: () => ({ append() {} }) };
+  const boxOf = (p) => { const f = grantField(p, (q) => delegateWanted(store, q), (q, on) => chooseDelegate(store, q, on)); return { f, ticked: f.grant().delegate === true }; };
+  const H9 = delegateHost(), H9b = delegateHost();
+  mem.set("sb-delegate-wanted-v1:claude-code:Claude Code", "1");
+  mem.set("unrelated", "kept");
+  const P9 = pairWith(H9);
+  await P9.paired();
+  const first = boxOf(P9);
+  ok(!first.ticked, "an old choice under the agent's claimed client and name: never used");
+  dropClaimedChoices(store);
+  ok([...mem.keys()].join() === "unrelated", "the old choices deleted, nothing else", [...mem.keys()]);
+  const grant9 = { folders: ["/"], write: true, expires: Date.now() + 3600_000 };
+  await P9.allow({ ...grant9, delegate: true }, true);
+  first.f.allowed(true);
+  ok(delegateWanted(store, P9), "allowed with Tasks, remembered: the choice kept for this pairing");
+  const Q9 = pairWith(H9b);
+  await Q9.paired();
+  ok(Q9.hello.agent.name === P9.hello.agent.name && Q9.hello.agent.client === P9.hello.agent.client && !boxOf(Q9).ticked, "another agent with the same name and client, by a new code: unticked");
+  const Q9b = pairWith(H9);
+  await Q9b.paired();
+  ok(!boxOf(Q9b).ticked, "the same program by a new code: nothing shows it is the same one, so unticked");
+  const back = (agent, id = P9.id) => new AgentPairing(H9.port, { session: "SECRET", pairingId: id, agent }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
+  const again = back(P9.hello.agent);
+  await again.paired();
+  ok(boxOf(again).ticked, "the remembered pairing reconnected: its own last choice, on");
+  await again.allow({ ...grant9, delegate: true }, true);
   const D9 = new DelegateTasks({ changed: () => {} });
   D9.keepIn(store, "tasks");
-  const P9 = pairWith(H9);
-  D9.attach(P9);
-  await P9.paired();
-  await P9.allow({ folders: ["/"], write: true, expires: null }, false);
-  ok(D9.turnOn() && delegateWanted(store, P9.hello.agent), "Turn on: the choice kept (on) for this agent");
+  D9.attach(again);
   await D9.turnOff([]);
-  ok(!delegateWanted(store, P9.hello.agent), "Turn off: the choice kept (off)");
-  P9.revoke();
-  H9.stop();
+  ok(!boxOf(again).ticked && !delegateWanted(store, again), "Turn off: its own last choice, off");
+  ok(D9.turnOn() && delegateWanted(store, again), "Turn on: kept again");
+  ok((await why(back({ name: "Somebody else", client: "claude-code" }).paired())) === "identity", "the kept session answered under another name: refused before any dialog");
+  globalThis.document = had;
+  for (const p of [P9, Q9, Q9b, again]) p.revoke();
+  H9.stop(); H9b.stop();
 }
 
 // ---- Task updates for Pair: each once, in front of the person's next message. A first listing sets the baseline.

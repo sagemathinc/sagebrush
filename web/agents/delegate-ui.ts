@@ -14,7 +14,7 @@
 //     the same task; its next round replaces the one shown, in place).
 // Shown only for an agent on this computer whose hello offers delegate.1: nothing changes for any other.
 import type { Thread, Turn } from "../workspace/agent-chat/events";
-import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing } from "../workspace/agent-pair";
 import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateMissing, type DelegateTasks } from "./delegate";
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
@@ -110,15 +110,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 class MissingDoc extends Error {}
 
 /** The Allow dialog's Tasks box (agent-ui.ts grantExtra), on the Agents page only: for an agent on this computer
- * that offers delegate.1, ticked as this browser last chose for that agent, so a new pairing needn't be turned on again
- * each time; the header's switch still turns it on or off at any time. Null: nothing to ask. */
-export function grantField(p: AgentPairing, wanted: (agent: Hello["agent"]) => boolean, chosen: (agent: Hello["agent"], on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null {
+ * that offers delegate.1. Ticked only where the person last chose it for this very pairing, remembered (delegate.ts's
+ * delegateWanted): a new code's pairing always starts unticked, whatever name the agent gives. The header's switch
+ * still turns it on or off at any time. Null: nothing to ask. */
+export function grantField(p: AgentPairing, wanted: (p: AgentPairing) => boolean, chosen: (p: AgentPairing, on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null {
   const hello = p.hello;
   if (p.link || !hello?.features?.includes("delegate.1")) return null;
-  const box = el("input", { type: "checkbox", checked: wanted(hello.agent) });
+  const box = el("input", { type: "checkbox", checked: wanted(p) });
   const label = el("label", {}, box, "Tasks");
   const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work in the background on its own copy of the documents you choose, and propose the changes back to you. This page may then read every task of this agent installation.` });
-  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: (on) => chosen(hello.agent, on) };
+  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: (on) => chosen(p, on) };
 }
 
 /** The task's title is its first line. Count code points as tasks.list does,
