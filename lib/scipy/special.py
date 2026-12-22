@@ -755,6 +755,32 @@ def _amos_gamln(z):
     return x * (t - 1) - _math.log(prod) + 0.5 * (1.83787706640934548 - t) + s
 
 
+def _amos_log(x):
+    # Real part of the complex logarithm on the imaginary axis.
+    return 0.5 * _math.log1p((x - 1) * (x + 1)) if 0.5 <= x < 2 else _math.log(x)
+
+
+def _amos_norm(q):
+    # Match the binary64 complex modulus used to normalize Miller's sum.
+    # Borges's differential correction, as in glibcHypot in libm.ts. The
+    # recurrence starts near underflow, so scale before squaring.
+    a, b = abs(q.real), abs(q.imag)
+    if a < b:
+        a, b = b, a
+    if b <= a * 2.0**-54:
+        return a
+    scale = 2.0**600 if b < 2.0**-459 else 1.0
+    a, b = a * scale, b * scale
+    h = _math.sqrt(a * a + b * b)
+    if h <= 2 * b:
+        d = h - b
+        residual = a * (2 * d - a) + (d - 2 * (a - b)) * d
+    else:
+        d = h - a
+        residual = 2 * d * (a - 2 * b) + ((4 * d - b) * b + d * d)
+    return (h - residual / (2 * h)) / scale
+
+
 def _amos_mlri(n, x):
     # Miller backward recurrence with Neumann normalization for v = n + 1/2,
     # using the forward recurrence to determine the starting order.
@@ -808,9 +834,9 @@ def _amos_mlri(n, x):
         if j == n + 1:
             y = q
     q += total
-    scale = 1.0 / abs(q)
+    scale = 1.0 / _amos_norm(q)
     phase = -_math.pi / 4 - x
-    mag = _math.exp(-0.5 * _math.log(rz) - _amos_gamln(1.5))
+    mag = _math.exp(-0.5 * _amos_log(rz) - _amos_gamln(1.5))
     ck = complex(mag * _math.cos(phase), mag * _math.sin(phase)) * scale
     return y * (ck * (q.conjugate() * scale))
 
@@ -820,9 +846,7 @@ def _amos_jv_half(v, x):
     if x * x * 0.25 <= v + 1:
         # seri, unscaled, one term of the sequence
         z = 0.5 * x
-        # Real part of the complex logarithm near the unit circle.
-        logz = 0.5 * _math.log1p((z - 1) * (z + 1)) if 0.5 <= z < 2 else _math.log(z)
-        logmag = logz * v - _amos_gamln(v + 1)
+        logmag = _amos_log(z) * v - _amos_gamln(v + 1)
         if logmag <= -_AMOS_ALIM:
             return float(_S.besselj(v, x))
         mag = _math.exp(logmag)

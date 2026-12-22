@@ -1839,8 +1839,9 @@ def _qelg(n, epstab, res3la, nres):
         delta3 = e1 - e0
         err3 = abs(delta3)
         tol3 = max(e1abs, abs(e0)) * _EPS
-        if err2 <= tol2 and err3 <= tol3:
-            # e0, e1 and e2 are equal to within machine accuracy: converged
+        # Keep the strict comparisons: an unordered difference propagates
+        # through the error estimate instead of extending the epsilon table.
+        if not (err2 > tol2 or err3 > tol3):
             result = res
             abserr = err2 + err3
             return n, result, max(abserr, 5 * _EPS * abs(result)), nres
@@ -2002,7 +2003,9 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
         errsum = errsum + erro12 - errmax
         area = area + area12 - rlist[maxerr]
         if defab1 != error1 and defab2 != error2:
-            if abs(rlist[maxerr] - area12) <= 1e-5 * abs(area12) and erro12 >= 0.99 * errmax:
+            # Keep QUADPACK's rejection tests in their original direction.
+            # With NaN samples neither strict comparison is true.
+            if not (abs(rlist[maxerr] - area12) > 1e-5 * abs(area12) or erro12 < 0.99 * errmax):
                 if extrap:
                     iroff2 += 1
                 else:
@@ -2067,7 +2070,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
             extrap = True
             nrmax = 2
         skip = False
-        if ierro != 3 and erlarg > ertest:
+        if ierro != 3 and not erlarg <= ertest:
             # the smallest interval has the largest error: before bisecting,
             # decrease the error over the larger intervals (erlarg), and extrapolate
             jupbnd = last
@@ -2089,7 +2092,7 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
             ktmin += 1
             if ktmin > 5 and abserr < 1e-3 * errsum:
                 ier = 5
-            if abseps < abserr:
+            if not abseps >= abserr:
                 ktmin = 0
                 abserr = abseps
                 result = reseps

@@ -6,6 +6,7 @@ see NOTICE.md). Imported by quad only when a weight is requested.
 """
 import math
 import warnings
+from operator import index
 import numpy as np
 from scipy.integrate import (_EPS, _TINY, _HUGE, _qags, _qelg, _qk, _qk15i,
                              _qpsrt, _QUAD_MSGS, IntegrationWarning)
@@ -135,7 +136,12 @@ def _qc25c(f, a, b, c):
         return _qk15w(f, lambda x: 1.0 / (x - c), a, b)
     centre = 0.5 * (b + a)
     low, high = _qcheb(lambda u, w: w * f(centre + u), 0.5 * (b - a))
-    m0 = math.log(abs((1.0 - cc) / (1.0 + cc)))
+    # A distinct pole can round onto an endpoint in normalized coordinates.
+    # Keep the IEEE infinities of dqc25c's log and division in the recurrence.
+    if abs(cc) == 1:
+        m0 = -cc * math.inf
+    else:
+        m0 = math.log(abs((1.0 - cc) / (1.0 + cc)))
     m1 = 2.0 + cc * m0
     r12 = low[0] * m0 + low[1] * m1
     r24 = high[0] * m0 + high[1] * m1
@@ -149,10 +155,19 @@ def _qc25c(f, a, b, c):
     return r24, abs(r24 - r12), None, None, 25
 
 
+def _power(base, exponent):
+    # C pow returns infinity on overflow. The resulting nonfinite moments
+    # still go through the ordinary error estimates and subdivision tests.
+    try:
+        return base ** exponent
+    except OverflowError:
+        return math.inf
+
+
 def _qmomo(alpha, log, right):
     """Modified moments of (1+x)**alpha and its logarithmic variant."""
     a1, a2 = alpha + 1.0, alpha + 2.0
-    factor = 2.0 ** a1
+    factor = _power(2.0, a1)
     r = [factor / a1]
     r.append(r[0] * alpha / a2)
     for k in range(2, 25):
@@ -182,7 +197,7 @@ def _algebraic(f, a, b, alpha, beta, loga, logb):
     right = _qmomo(beta, logb, True)
 
     def weight(x):
-        w = (x - a) ** alpha * (b - x) ** beta
+        w = _power(x - a, alpha) * _power(b - x, beta)
         if loga:
             w *= math.log(x - a)
         if logb:
@@ -205,7 +220,7 @@ def _algebraic(f, a, b, alpha, beta, loga, logb):
 
         def sample(u, w):
             dist = fix + sign * u
-            val = w * f(centre + u) * dist ** power
+            val = w * f(centre + u) * _power(dist, power)
             return val * math.log(dist) if log else val
 
         low, high = _qcheb(sample, half)
@@ -216,7 +231,7 @@ def _algebraic(f, a, b, alpha, beta, loga, logb):
             term = _dot(high, g)
             val = val * dc + term
             err = abs(err * dc) + abs(term - _dot(low, g))
-        scale = half ** (exponent + 1)
+        scale = _power(half, exponent + 1)
         return val * scale, abs(err) * scale, None, None, 25
 
     return qc25s
@@ -342,33 +357,46 @@ def _moments(p):
 def _oscillatory(f, omega, sine, maxp1, wopts):
     # Cache a column per subdivision level. The last column is scratch.
     cache = []
+    table = None
+    count = 0
     if wopts is not None:
-        count, table = wopts
-        table = np.asarray(table, dtype=float)
+        count, table = wopts[0], wopts[1]
+        count = _workspace_int(count)
+        if isinstance(table, np.ndarray) and not np.can_cast(table.dtype, float):
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'"
+                            % table.dtype)
+        table = np.ascontiguousarray(table, dtype=float)
+        if table.ndim < 2:
+            raise ValueError("object of too small depth for desired array")
+        if table.ndim > 2:
+            raise ValueError("object too deep for desired array")
         if table.shape != (25, maxp1):
             raise error("Chebyshev moment array has the wrong size.")
         if count < 0 or count > maxp1:
             raise ValueError("Invalid Chebyshev moment count.")
-        cache = table[:, :count].T.tolist()
 
     def qc25f(a, b, level, reuse):
+        nonlocal count
         centre, half = 0.5 * (a + b), 0.5 * (b - a)
         p = omega * half
         if p <= 2:
             trig = math.sin if sine else math.cos
             return _qk15w(f, lambda x: trig(omega * x), a, b)
-        if level < len(cache) and level < maxp1 - 1:
-            moments = cache[level]
-        elif reuse:
+        if level < count or reuse:
             # dqc25f resets the column index to zero when the two
             # half intervals exhaust the supplied moment workspace.
-            moments = cache[0]
+            column = level if level < count else 0
+            moments = cache[column] if table is None else table[:, column].tolist()
         else:
             moments = _moments(p)
-            if len(cache) == maxp1:
-                cache[-1] = moments
+            if table is not None:
+                table[:, min(count, maxp1 - 1)] = moments
+            elif count < len(cache):
+                cache[count] = moments
             else:
                 cache.append(moments)
+            if count < maxp1 - 1:
+                count += 1
 
         low, high = _qcheb(lambda u, w: w * f(centre + u), half)
         c12 = low[12] * moments[12]
@@ -392,7 +420,16 @@ def _oscillatory(f, omega, sine, maxp1, wopts):
             val, err = c * c24 - s * s24, abs(c * ec) + abs(s * es)
         return val, err, mag * half, _HUGE, 25
 
-    return qc25f, cache
+    def workspace():
+        # Reuse a supplied C-contiguous double array, including unused columns.
+        out = table
+        if out is None:
+            out = np.zeros((25, maxp1))
+            for i, column in enumerate(cache):
+                out[:, i] = column
+        return count, out
+
+    return qc25f, workspace
 
 
 class error(Exception):
@@ -472,8 +509,20 @@ def _qawfe(f, a, omega, sine, epsabs, limit, maxp1, limlst):
     return val, err, neval, ier, i + 1, values, errors, codes
 
 
+def _workspace_int(value):
+    # QUADPACK's wrapper parses these options as signed C ints.
+    value = index(value)
+    if not -2**63 <= value < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if value < -2**31:
+        raise OverflowError("signed integer is less than minimum")
+    if value >= 2**31:
+        raise OverflowError("signed integer is greater than maximum")
+    return value
+
+
 def _real(x):
-    if isinstance(x, (str, bytes)) or not (isinstance(x, (int, float)) or hasattr(x, "__float__")):
+    if not (isinstance(x, (int, float)) or hasattr(x, "__float__") or hasattr(x, "__index__")):
         raise TypeError("must be real number, not %s" % type(x).__name__)
     return float(x)
 
@@ -481,16 +530,19 @@ def _real(x):
 def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst, full_output, flip, extra):
     """Return the adaptive work arrays, or a finished Fourier integral."""
     infinite = a == -math.inf or b == math.inf
+    limit = _workspace_int(limit)
     if weight in ("sin", "cos"):
         sine = weight == "sin"
         omega = _real(wvar)
         if a == -math.inf and b == math.inf:
             raise ValueError("Cannot integrate with this weight from -Inf to +Inf.")
+        maxp1 = _workspace_int(maxp1)
         if maxp1 < 1:
             raise ValueError("Chebyshev moment limit maxp1 must be >=1.")
         if infinite:
             if epsabs <= 0:
                 raise ValueError("Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.")
+            limlst = _workspace_int(limlst)
             if limlst < 3:
                 raise ValueError("Cycle limit limlst must be >=3.")
             if a == -math.inf:
@@ -509,13 +561,10 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
                     return out + (msg, _EXPLAIN.copy())
                 warnings.warn(msg, IntegrationWarning, stacklevel=3)
             return out
-        rule, cache = _oscillatory(f, abs(omega), sine, maxp1, wopts)
+        rule, workspace = _oscillatory(f, abs(omega), sine, maxp1, wopts)
         r = _qags(rule, a, b, epsabs, epsrel, limit, 0, omega=abs(omega), extra=extra)
         if full_output:
-            table = np.zeros((25, maxp1))
-            for i, column in enumerate(cache):
-                table[:, i] = column
-            extra.update(momcom=min(len(cache), maxp1 - 1), chebmo=table)
+            extra["momcom"], extra["chebmo"] = workspace()
         return (-r[0],) + r[1:] if sine and omega < 0 else r
     if weight not in ("cauchy", "alg", "alg-loga", "alg-logb", "alg-log"):
         raise ValueError("%s not a recognized weighting function." % weight)
@@ -526,11 +575,13 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
         if c == a or c == b:
             raise ValueError("Parameter 'wvar' must not equal integration limits 'a' or 'b'.")
         return _qaw(lambda u, v: _qc25c(f, u, v, c), a, b, epsabs, epsrel, limit, c)
-    if not isinstance(wvar, (list, tuple, np.ndarray)):
+    if (isinstance(wvar, (str, bytes, bytearray, dict)) or
+            not hasattr(wvar, "__len__") or not hasattr(wvar, "__getitem__")):
         raise TypeError("argument 4 must be 2-item tuple, not %s" % ("None" if wvar is None else type(wvar).__name__))
-    if len(wvar) != 2:
+    size = len(wvar)
+    if size != 2:
         kind = "tuple" if isinstance(wvar, tuple) else "sequence"
-        raise TypeError("argument 4 must be %s of length 2, not %d" % (kind, len(wvar)))
+        raise TypeError("argument 4 must be %s of length 2, not %d" % (kind, size))
     alpha, beta = _real(wvar[0]), _real(wvar[1])
     if min(alpha, beta) < -1:
         raise ValueError("wvar parameters (alpha, beta) must both be >= -1.")

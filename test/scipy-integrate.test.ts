@@ -668,3 +668,37 @@ ValueError Infinity inputs cannot be used with break points.
 half orders [0.4155384329347903, 0.3660617636318584, 0.017834536686258166]
 `);
 });
+
+// CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. test_quad.py runs
+// the same inputs, including complete warnings, against the live oracle.
+test("quad: moment workspace, half orders, nonfinite samples and weight arguments", () => {
+  assert.equal(py(`
+import sys
+sys.tracebacklimit = 0
+sys.path.insert(0, ${JSON.stringify(join(__dirname, "..", "..", "scipy-tests"))})
+from _quad_checks import run
+run()
+`), String.raw`moments (0.01723208378880283, 0.0) 1 True float64 -0.03598791458313316
+original reuse (0.01723208378880283, 0.0)
+no full_output True
+converted False 0.0 True
+converted False 0.0 True
+half order 0.44867797200534043
+Bessel integral (0.8871608212456349, 1.4255834213929552e-08) float float
+near pole (nan, nan) float float
+IntegrationWarning 'The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.'
+NaN centre (nan, nan) float float
+315 11 ('The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.',)
+NaN throughout (nan, nan) float float
+IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
+overflow (nan, nan) float float
+IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
+range (0.5, 4.163336342344337e-15) float float
+index (0.8414709848078964, 9.342204618877319e-15) float float
+float maxp1 TypeError 'float' object cannot be interpreted as an integer
+empty wopts IndexError tuple index out of range
+float momcom TypeError 'float' object cannot be interpreted as an integer
+flat moments ValueError object of too small depth for desired array
+extra option (-0.05440211108893698, 0.0) float float
+`);
+});
