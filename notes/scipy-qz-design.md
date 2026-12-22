@@ -31,7 +31,7 @@ ratios mean nothing. The iteration cap holds here too.
 
 ## Where we differ from SciPy 1.18.1 on purpose
 
-`design/scipy-deviations.md` is not on this base; these belong there.
+`design/python-deviations.md` has a short entry for these.
 
 | Case | SciPy 1.18.1 | Here | Check |
 | --- | --- | --- | --- |

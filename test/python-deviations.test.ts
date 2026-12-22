@@ -132,3 +132,17 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
+
+test("scipy.linalg.ordqz and qz where SciPy 1.18.1 underflows or its iteration cycles", () => {
+  const code = [
+    "import warnings, numpy as np",
+    "from scipy.linalg import ordqz, qz",
+    "warnings.simplefilter('error')",
+    "print(ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort='lhp')[2].real)",
+    "print(ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort='iuc', output='complex')[3].real.min() == 1e-309)",
+    "a = np.array([[1, 1, 0], [0, 1, 1], [1, 0, 1]])",
+    "s, t, q, z = qz(a, np.eye(3))",
+    "print(abs(q @ s @ z.T - a).max() < 1e-14, abs(q @ t @ z.T - np.eye(3)).max() < 1e-14)",
+  ].join("\n");
+  assert.equal(run(code), "[-3.e-200  1.e-200]\nTrue\nTrue True");
+});

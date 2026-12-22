@@ -308,6 +308,21 @@ matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordere
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
 
+## Generalized Schur forms where LAPACK over- or underflows, stalls or refuses
+
+`scipy.linalg.qz` and `ordqz` follow SciPy 1.18.1, but for pencils where its answer is wrong or missing.
+`notes/scipy-qz-design.md` has the whole list, with the reason and the check for each. The main ones:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort="lhp")[2].real` | `[1e-200, -3e-200]`: `alpha / beta` underflows, so nothing is selected | `[-3e-200, 1e-200]` |
+| `ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort="iuc", output="complex")[3].real.min()` | `0.0`: a finite eigenvalue becomes infinite | `1e-309` |
+| `qz([[1, 1, 0], [0, 1, 1], [1, 0, 1]], np.eye(3))` | warns that the iteration failed | converges |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The factors reproduce the pencil, and `Q` and `Z` are orthogonal, to a small
+multiple of n times the unit roundoff.  Pinned by `test/python-deviations.test.ts` and `test/scipy_qz_properties.py`.
+
 ## NumPy functions that give a wrong value for a numpy.matrix
 
 Some NumPy 2.5.1 functions flatten a matrix with `ravel`, which leaves a matrix of one row, and then compute with it as
