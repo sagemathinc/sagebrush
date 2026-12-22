@@ -750,6 +750,9 @@ class Renderer {
           //  under that name): a mark in the formula's source, so that the formula it is in becomes its placeholder,
           //  math() below, and no other)
           if (!n.user && Object.hasOwn(ENV_PACKAGE, n.env)) { s += "\ue000" + n.env + "\ue001"; break; }
+          // (a TikZ picture inside math, an equation's or a gather*'s: not drawn there yet. A mark in the formula where it
+          //  stands, the rest of the formula drawn, and check's problem, never its paths as red unknown commands)
+          if (!n.user && n.env === "tikzpicture") { this.problem("not-rendered", "tikzpicture inside math"); s += "\\text{[tikzpicture]}"; break; }
           let kids = n.kids;
           if (n.env === "minipage") { let j = -1; for (let q = 0; q < 3; q++) [, j] = this.opt(kids, j); [, j] = this.arg(kids, j); kids = kids.slice(j + 1); }
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
