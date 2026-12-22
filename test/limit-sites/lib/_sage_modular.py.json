@@ -195,6 +195,11 @@
   "owner": "modular forms (Sage mode)",
   "reason": "a TypeError for adding a modular form and a non-form, as Sage; refuses nothing for size"
  },
+ "lib/_sage_modular.py :: ModularForms :: NotImplementedError: modular forms over Finite Field of size 5: only dimensions and bounds #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "documents the refusal of bases over a finite field"
+ },
  "lib/_sage_modular.py :: ModularForms.__init__ :: raise NotImplementedError(\"weight must be at least 1\") #0": {
   "class": "none",
   "owner": "Sage-mode modular forms",
@@ -204,10 +209,15 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
- "lib/_sage_modular.py :: ModularForms.new_subspace :: raise NotImplementedError(\"level-one new subspace\") #0": {
+ "lib/_sage_modular.py :: ModularForms._check_new :: raise NotImplementedError(\"newforms and new subspaces over %r\" % (self._F,)) #0": {
   "class": "coverage",
-  "owner": "modular forms",
-  "reason": "Sage 10.10 refuses the ambient new subspace at level one"
+  "owner": "modular forms (Sage mode)",
+  "reason": "new subspaces over a finite field (Sage 10.10 refuses the same)"
+ },
+ "lib/_sage_modular.py :: ModularForms.new_subspace :: raise NotImplementedError(\"p-new subspaces of spaces with Eisenstein series\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "p-new subspaces of cusp forms only (Sage 10.10 refuses the same)"
  },
  "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
   "class": "none",
@@ -222,6 +232,11 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(\"modular forms over %r: only dimensions and bounds\" % (A._F,)) #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "bases over a finite field need the integral basis reduced; refused, never a wrong basis"
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
@@ -231,11 +246,6 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
- },
- "lib/_sage_modular.py :: _Subspace.new_subspace :: raise NotImplementedError(\"level-one new subspace\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "Sage 10.10 refuses the cuspidal new subspace at level one"
  },
  "lib/_sage_modular.py :: _check_base_ring :: raise NotImplementedError(\"base_ring %r is not supported (the spaces are over %s)\" % (base_ring, _character_ring(chi))) #0": {
   "class": "coverage",
@@ -253,6 +263,16 @@
  "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space not defined or implemented\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "None is no group; the exception is Sage 10.10's"
+ },
+ "lib/_sage_modular.py :: _is_finite_field :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "an object without the ring predicates is not a finite field; catching, not a limit"
  },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",

@@ -827,16 +827,16 @@ class Space:
         ch.give(scratch + sparse)
         return out
 
-    def hecke_matrix(self, n):
+    def hecke_matrix(self, n, live=()):
         """T_n's matrix (rows: the images of the basis), entries Fractions;
         cached, the cache counted against the allowance with the space (the
-        oldest matrices evicted to make room)."""
+        oldest matrices evicted to make room); live: as in work."""
         if not self.basis:
             return []
         if n in self._hecke:
             return self._hecke[n]
         with self.work("The Hecke operator T_%d on modular symbols of level %d and weight %d (dimension %d)"
-                       % (n, self.N, self.k, len(self.basis))) as ch:
+                       % (n, self.N, self.k, len(self.basis)), live=live) as ch:
             if self._farey is not None:
                 start = ch.used
                 held = self._held
@@ -1584,7 +1584,7 @@ def _intersect(B1, B2, n):
 # ---- the Sage-mode surface loaded on first use (lib/_sage_modular.py's
 # Gamma0 and ModularSymbols resolve these names here; Cusp is built here)
 
-from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
+from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _hecke_index, _phi,
                            _positive_level)
 
 class _Cusp:
@@ -2653,9 +2653,7 @@ class _ModularSymbolsSubspace:
             [-24   0]
             [  0 -24]
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         if self._A._gamma1:
             self._gamma0_cusps()
             if self._cusp_dimension() > 1:
@@ -2672,10 +2670,11 @@ class _ModularSymbolsSubspace:
         # (a deferred basis is made first: making it may trim the cache,
         # which must not drop T while T is in use)
         B = self._B
-        T = sp.hecke_matrix(n)
+        live = [sum(ms._row_bytes(r) for r in B)]
+        T = sp.hecke_matrix(n, live)
         # (T stays pinned in the cache while it is used; the basis is live)
         with sp.work("T_%d on a subspace of dimension %d of %r" % (n, len(B), self._A),
-                     pin=(n,), live=[sum(ms._row_bytes(r) for r in B)]):
+                     pin=(n,), live=live):
             M = _qq_matrix(ms._restrict(B, T))
         M.set_immutable()
         return M
@@ -3234,9 +3233,7 @@ class ModularSymbolsMethods:
             ...
             ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         M = _qq_matrix(self._exact().hecke_matrix(n))
         M.set_immutable()
         return M

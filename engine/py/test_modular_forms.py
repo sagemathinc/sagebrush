@@ -110,9 +110,6 @@ def check_indices():
     # Sage gives the new dimension for a prime off the level, where p-new has no meaning
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=3))
     raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=4))
-    # At level one Sage 10.10 refuses the subspace even though Delta exists.
-    for space in (CuspForms(1, 12), ModularForms(1, 12)):
-        raises(NotImplementedError, space.new_subspace)
     assert ModularForms(1, 12).eisenstein_subspace().new_subspace().dimension() == 1
     assert Newforms(1, 12, names="a")[0][2] == -24
 
@@ -401,6 +398,103 @@ def check_old_pickle():
     raises(ValueError, lambda: type(h).__new__(type(h)).__setstate__({"_o": h._o}))
 
 
+def check_live_basis():
+    """A subspace's basis counts while T_4 is built (it was left out, so
+    this passed its allowance by the size of the basis)."""
+    import sys
+    from sagebrush.sage import ModularSymbols
+    want = "x^5 - 3*x^4 - 6*x^3 + 10*x^2 + 5*x - 7"  # (Sage 10.10)
+
+    def poly(limit):
+        S = ModularSymbols(65, 2, 1, use_cache=False).cuspidal_submodule()
+        old = getattr(sys, "_sagebrush_heap_limit", None)
+        sys._sagebrush_heap_limit = limit
+        try:
+            return str(S.hecke_matrix(4).charpoly())
+        finally:
+            if old is None:
+                del sys._sagebrush_heap_limit
+            else:
+                sys._sagebrush_heap_limit = old
+    raises(MemoryError, lambda: poly(4 * 80000))
+    assert poly(4 * 120000) == want
+
+
+def check_deviations():
+    """Where Sage 10.10's answer is wrong or missing and the right one is
+    known: Sage's (as text), and ours."""
+    from sagebrush.sage import DirichletGroup, ModularSymbols, Newforms, QQ, RR
+    f, C, M = Newforms(11, names="a")[0], CuspForms(11), ModularSymbols(11, 2, -1)
+
+    def ours(call):
+        try:
+            return str(call())
+        except Exception as e:
+            return type(e).__name__
+    half5 = QQ(5) / 2
+    z = CuspForms(23).gen(0) - CuspForms(23).gen(0)
+    for sage, call, want in [
+        # A fractional index names no coefficient and no operator; Sage
+        # truncates it here, and refuses it in f[5/2] and T(5/2).
+        ("[-2]", lambda: f.coefficients(QQ(7) / 3), "TypeError"),
+        ("[-2]", lambda: f.coefficients([RR(2.5)]), "TypeError"),
+        ("IndexError", lambda: f.coefficients(QQ(1) / 2), "TypeError"),
+        ("-2", lambda: f.coefficient(half5), "TypeError"),
+        ("[-2]", lambda: C.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(half5), "TypeError"),
+        ("[-2]", lambda: M.hecke_matrix(RR(2.5)), "TypeError"),
+        # 0 is the zero form, on either side (Sage: 0 == z is True).
+        ("False", lambda: z == 0, "True"),
+        ("True", lambda: z != 0, "False"),
+        ("False", lambda: sum([z]) == 0, "True"),
+        ("TypeError", lambda: QQ(0) + z == z, "True"),
+        # At level one there is no lower level: every form is new.
+        ("NotImplementedError", lambda: CuspForms(1, 24).new_subspace().dimension(), "2"),
+        ("NotImplementedError", lambda: ModularForms(1, 12).new_subspace() == ModularForms(1, 12), "True"),
+        ("NotImplementedError", lambda: ModularForms(1, 2).new_subspace().dimension(), "0"),
+        # The new part of a p-new space: every new form is p-new.
+        ("NotImplementedError", lambda: CuspForms(66).new_subspace(2).new_subspace() == CuspForms(66).new_subspace(), "True"),
+        # Equality is symmetric: Sage has True for f == C.0 and False here.
+        ("False", lambda: C.gen(0) == f, "True"),
+        # A cusp form is a modular form: Sage has f in CuspForms(11), and
+        # C.0 in ModularForms(11), but not this.
+        ("False", lambda: f in ModularForms(11), "True"),
+        # Not a prime: Sage has the whole space for p = 66, no lifts being taken from level 1.
+        ("9", lambda: CuspForms(66).new_subspace(66).dimension(), "ValueError"),
+        ("0", lambda: CuspForms(66).new_subspace(1).dimension(), "ValueError"),
+        # A fractional level is a TypeError, as Sage's own Gamma0(23/2).
+        ("NotImplementedError", lambda: ModularSymbols(QQ(23) / 2), "TypeError"),
+    ]:
+        assert ours(call) == want, (sage, want, ours(call))
+    # The default precision depends on the space alone; Sage's becomes 20
+    # after the first line, as its cached basis has grown.
+    S = CuspForms(23)
+    assert S.q_expansion_basis(20)[0].prec() == 20 and S.q_expansion_basis()[0].prec() == 6
+    # hecke_bound is Sage's value, 15 here, but not a bound for the Hecke
+    # algebra: a_1, ..., a_15 have rank 5 on the 6-dimensional M_4(17).
+    from sagebrush.sage import matrix
+    S = ModularForms(17, 4)
+    a = [[x[i] for i in range(1, S.hecke_bound() + 1)] for x in S.q_expansion_basis(18)]
+    assert (S.hecke_bound(), S.dimension(), matrix(QQ, a).rank()) == (15, 6, 5)
+    # Dimensions of new Eisenstein subspaces against a count of the pairs
+    # (a, b) of primitive characters of conductors L, N/L with ab = chi.
+    prim = {L: [c for c in DirichletGroup(L) if c.conductor() == L] if L > 1 else [None] for L in range(1, 28)}
+    for N in range(3, 28):
+        units = [u for u in range(1, N) if __import__("math").gcd(u, N) == 1]
+
+        def table(c):
+            # (chi(u) = e^(2 pi i t), as t mod 1)
+            return [Fraction(0) if c is None else Fraction(c._exponent(u), c.parent()._lam) % 1 for u in units]
+        for chi in DirichletGroup(N):
+            if chi.is_trivial():
+                continue
+            k, want = 3 if chi.is_odd() else 4, table(chi)
+            n = sum(all((x + y) % 1 == z for x, y, z in zip(table(a), table(b), want))
+                    for L in range(1, N + 1) if N % L == 0 for a in prim[L] for b in prim[N // L])
+            assert ModularForms(chi, k).eisenstein_subspace().new_subspace().dimension() == n, (N, chi, n)
+            assert ModularForms(chi, k + 1).eisenstein_subspace().new_subspace().dimension() == 0
+
+
 def main():
     check_basis_slices()
     check_old_pickle()
@@ -414,6 +508,8 @@ def main():
     check_indices()
     check_slices()
     check_coefficient_requests()
+    check_live_basis()
+    check_deviations()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]
