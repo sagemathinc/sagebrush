@@ -11,8 +11,10 @@
 (True, True, False, True)
 (True, True, False, True)
 (True, True, False)
+False NameError
 True True False True
 (True, True, True, True)
+NameError False
 True True False True
 (True, True, True, True)
 (True, True, 2*b, True)

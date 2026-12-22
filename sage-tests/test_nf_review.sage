@@ -33,6 +33,7 @@ if K.__class__.__module__ == '_sage_nf':
     assert {h:1}[g] == 1
 for p in [3,11]:
     F = K.prime_above(p).residue_field()
+    print(probe(lambda: 'a' in F),probe(lambda: 'abar' in F))
     y = F.lift_map()(F.gen())
     print(y.parent()==O, F.has_coerce_map_from(O), F.has_coerce_map_from(K), F(y)==F.gen())
     print(probe(lambda: ((y+1).parent()==O, y in O, y in F, F(y+1)==F.gen()+1)))

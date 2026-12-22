@@ -1131,8 +1131,11 @@ class _ResidueField:
 
     def __contains__(self, x):
         from _sage_ff import IntegerMod, FiniteFieldElement
-        if isinstance(x, str) and x.isidentifier() and x != self._name:
-            raise NameError(x)
+        if isinstance(x, str) and x.isidentifier():
+            # The prime field has no residue generator of its own.
+            name = self._P._K.variable_name() if self.degree() == 1 else self._name
+            if x != name:
+                raise NameError(x)
         if isinstance(x, (_OrderElement, IntegerMod, FiniteFieldElement)):
             return self.has_coerce_map_from(x.parent())
         return isinstance(x, int)
