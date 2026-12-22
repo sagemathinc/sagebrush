@@ -625,14 +625,20 @@ def _int_round(r, cls):
         _, slo, shi = _INTS[_dtclass(r.dtype)]
         # (an integer source holding -2^63 holds it exactly: intmin, or saturation to it)
         return _int64_exact(np.clip(r, max(lo, slo), min(hi, shi)).astype(dt), cls, True)
+    if r.dtype.itemsize != 8:
+        # (a single as a double, exactly: in single, 2^31 - 1 and the other limits are rounded)
+        r = r.astype(np.float64)
     r = np.where(np.isnan(r), 0.0, r)
-    # (a double of magnitude 2^52 or more is already an integer: adding 0.5 there would round
-    # it up, uint64(2^53 - 1) becoming 2^53)
-    r = np.where(np.abs(r) >= 2.0 ** 52, r, np.where(r >= 0, np.floor(r + 0.5), -np.floor(-r + 0.5)))
     # (-2^63 from a double is exact only when it saturates a value strictly below it: a
     # double equal to -2^63 may be a rounded -2^63 + k, intmin('int64') + 1 among them)
     low = r < -(2.0 ** 63)
-    return _int64_exact(np.clip(r, float(lo), float(hi)).astype(dt), cls, low)
+    r = np.clip(r, float(lo), float(hi))
+    # (half away from zero, without adding 0.5: that sum rounds, up to 1 for the double below 0.5 and up to the next
+    # integer from 2^52; the fraction and its double are exact)
+    t = np.trunc(r)
+    r = t + np.trunc(2.0 * (r - t))
+    # (checked before the cast, which 2^63 for int64 and 2^64 for uint64 do not fit)
+    return _int64_exact(r, cls, low).astype(dt)
 
 
 def _int64_exact(a, cls, exact_low=False):
@@ -5824,6 +5830,10 @@ def _convert(x, cls):
         if a.dtype.kind == "f" and np.any(np.isnan(a)):
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
         return _box(a != 0)
+    if a.dtype.kind == "c":
+        # (complex stays complex, a zero imaginary part too, as int8(complex(1, 1e-48)) is 1 + 0i on its page: not
+        # represented, so refused rather than made real)
+        raise _err("Complex %s values are not supported in Sagebrush." % cls)
     return _canon(_int_round(a.astype(np.float64) if a.dtype.kind == "b" else a, cls))
 
 
@@ -7760,7 +7770,7 @@ def _minmax(nargout, args, which):
         anynan = np.any(nan, axis=ax)
         firstnan = np.argmax(nan, axis=ax)
         idx = np.where(anynan, firstnan, idx)
-    else:
+    elif np.any(nan):
         # (a NaN filled with an infinity ties with a real one: the first number then, and the first NaN of all NaNs)
         hit = _take_along(nan, np.expand_dims(idx, ax), ax).reshape(idx.shape)
         idx = np.where(hit, np.argmax(~nan, axis=ax), idx)

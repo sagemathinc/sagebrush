@@ -54,6 +54,19 @@ def find(name):
     return None
 
 
+def find_file(name):
+    """the file named with its extension (f.m, data.txt) in a searched folder, a class folder's Name.m too, or None"""
+    for d in _dirs():
+        for r in ((_os.path.join("@" + name[:-2], name), name) if name.endswith(".m") else (name,)):
+            p = _os.path.join(d, r)
+            try:
+                if _os.path.isfile(p):
+                    return p
+            except (OSError, ValueError):
+                continue
+    return None
+
+
 def is_class(name):
     """whether name is a classdef file's class: the file's first word, past blank lines and comments, is classdef"""
     p = find(name)
@@ -489,6 +502,14 @@ def ws_call(name, ns, args, nargout):
 def which(name, ns, nargout):
     """which name: where the name is found, the caller's variables first; s = which(name) gives it as text
     ('variable' for a variable, '' for a name not found)"""
+    if name.endswith(")") and "(" in name:
+        # (which fun(a, ...): the function called for those inputs. Objects may have their own of the name)
+        name, _, inputs = name[:-1].partition("(")
+        name = name.strip()
+        for a in inputs.split(",") if inputs.strip() else ():
+            x = ns.get("_k_" + a.strip() if a.strip() in _m._PYKW else a.strip())
+            if x is None or not (_m._isnumlike(x) or _m._istext(x) or type(x) in (_m.StrArr, _m.Cell, _m.Struct)):
+                raise _m._err("which %s(%s): only variables that are not objects are supported as inputs in Sagebrush." % (name, inputs))
     key = "_k_" + name if name in _m._PYKW else name
     v = ns.get(key)
     if type(v) is _m.Function:
@@ -496,6 +517,8 @@ def which(name, ns, nargout):
     elif v is not None and not isinstance(v, _m.Undef):
         r = "variable"
         shown = "'%s' is a variable." % name
+    elif "." in name and find_file(name) is not None:
+        r = shown = find_file(name)
     elif find(name) is not None:
         # (a file on the search path comes before the built-in of its name, as the function that runs does)
         r = shown = find(name)

@@ -110,3 +110,54 @@ test("isfield of a string array; svd's output form; computer('arch')", () => {
   ]), "logical\n   1   0\n   0   1\n   1\n   0\n     4     0\n     0     3\n     0     0\n     4     0\n     0     3\n     4\n     3\n     4\n     3\n"
     + "     2     2     2     3     3     3\n     3     3     3     2     2     2\nglnxa64\nGLNXA64\n");
 });
+
+test("histcounts and histogram: probability, pdf and cdf divide by every element, a NaN too", () => {
+  const out = run([
+    "disp(histcounts([1 NaN], 'BinMethod', 'integers', 'Normalization', 'probability'))",
+    "x = [1 NaN 2 2]; e = [0 1.5 3.5];",
+    "disp(histcounts(x, e, 'Normalization', 'probability')), disp(histcounts(x, e, 'Normalization', 'pdf')), disp(histcounts(x, e, 'Normalization', 'cdf'))",
+    "disp(histcounts(x, e)), disp(histcounts(x, e, 'Normalization', 'cumcount'))",
+    "h = histogram(x, e, 'Normalization', 'probability'); disp(h.Values(:)')",
+    "h = histogram(x, e, 'Normalization', 'pdf'); disp(h.Values(:)'), h = histogram(x, e, 'Normalization', 'cdf'); disp(h.Values(:)')",
+  ]);
+  const p = "    0.2500    0.5000\n", d = "    0.1667    0.2500\n", c = "    0.2500    0.7500\n";
+  assert.ok(out.startsWith("    0.5000\n" + p + d + c + "     1     2\n     1     3\n" + p + d + c), out);
+});
+
+test("histcounts: the last of NumBins, BinWidth and BinMethod counts; NumBins is a positive integer; bin has X's size", () => {
+  const lim = "'BinLimits', [0 4]";
+  const refused = "histcounts: the number of bins must be a positive integer.\n";
+  assert.equal(run([
+    `disp(histcounts(1:3, ${lim}, 'NumBins', 2, 'BinWidth', 1)), disp(histcounts(1:3, ${lim}, 'BinWidth', 1, 'NumBins', 2))`,
+    `disp(histcounts(1:3, ${lim}, 'NumBins', 4, 'BinWidth', 1, 'NumBins', 2)), disp(histcounts(1:3, 2, ${lim}, 'BinWidth', 1))`,
+    "disp(histcounts([1 2], 'NumBins', 1, 'BinMethod', 'integers'))",
+    "try, histcounts([1 2], 'BinMethod', 'integers', 'NumBins', 1), catch, disp('refused'), end",
+    "for n = {1.5, 0, NaN, Inf, [1 2]}, try, histcounts(1, 'BinLimits', [0 2], 'NumBins', n{1}), catch e, disp(e.message), end, end",
+    "try, histcounts(1, 1.5, 'BinLimits', [0 2]), catch e, disp(e.message), end",
+    "[~, ~, b] = histcounts(zeros(0, 1), 'BinLimits', [0 1], 'NumBins', 1); disp(size(b))",
+    "[~, ~, b] = histcounts(zeros(2, 0, 3), [0 1]); disp(size(b)), disp(size(discretize(zeros(0, 1), [0 1])))",
+  ]), "     0     1     1     1\n     1     2\n     1     2\n     0     1     1     1\n     1     1\nrefused\n" + refused.repeat(6)
+    + "     0     1\n     2     0     3\n     0     1\n");
+});
+
+test("integer classes from double and single: exact rounding half away from zero, and saturation", () => {
+  assert.equal(run([
+    "h = 0.5 - 2^-54; disp(isequal(int8([h -h 0.5 -0.5 1.5 -1.5 2.5]), int8([0 0 1 -1 2 -2 3])))",
+    "disp(sprintf('%d ', int32(single([8388609 -8388609 2^31 -2^31 0.5 NaN Inf]))))",
+    "disp(sprintf('%d ', uint32(single([2^32 -1 8388611]))))",
+    "x = int32([0 0]); x(2) = single(8388609); disp(sprintf('%d ', x)), disp(sprintf('%d ', [int32(1) single(2^31)]))",
+    "disp(int64([2^52+1 2^53-1 0.5]) == [2^52+1 2^53-1 1])",
+    "try, uint64(2^64), catch, disp('refused'), end",
+    "for c = {'int8', 'uint8', 'int16', 'uint16', 'int32', 'uint32', 'int64', 'uint64'}",
+    "try, disp(isreal(feval(c{1}, complex(1)))), catch e, fprintf('%s\\n', e.message), end, end",
+  ]), "   1\n8388609 -8388609 2147483647 -2147483648 1 0 2147483647 \n4294967295 0 8388611 \n0 8388609 \n1 2147483647 \n   1   1   1\nrefused\n"
+    + ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64"].map((c) => `Complex ${c} values are not supported in Sagebrush.\n`).join(""));
+});
+
+test("which takes a file name with its extension, and a call", () => {
+  assert.equal(run([
+    "p = fullfile(pwd, 'f.m'); x = 1; disp([strcmp(which('f.m'), p) strcmp(which('f(x)'), p) strcmp(which('f()'), p) strcmp(which('f'), p)])",
+    "disp(strcmp(which('C.m'), fullfile(pwd, '@C', 'C.m'))), disp(strcmp(which('d.txt'), fullfile(pwd, 'd.txt')))",
+    "disp(isempty(which('nope.m'))), try, which('f(C)'), catch, disp('refused'), end",
+  ], { "f.m": "function y = f(x)\ny = x;\nend\n", "d.txt": "1\n", "@C/C.m": "classdef C\nend\n" }), "   1   1   1   1\n   1\n   1\n   1\nrefused\n");
+});
