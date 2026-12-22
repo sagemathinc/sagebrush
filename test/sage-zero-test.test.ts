@@ -15,6 +15,11 @@ const answers = (rows: string[]) =>
 
 // Sage 10.10: True for each, from is_zero() and from bool(== 0)
 const ZERO = [
+  "exp(x+I*pi) + exp(x)",
+  "exp(x+I*pi/2) - I*exp(x)",
+  "exp(x*y+I*pi) + exp(x*y)",
+  "exp(x+I*pi/3) - (1/2+I*sqrt(3)/2)*exp(x)",
+  "exp(x+I*pi/4) - (1+I)/sqrt(2)*exp(x)",
   "sin(2*x) - 2*sin(x)*cos(x)",
   "cos(2*x) - cos(x)^2 + sin(x)^2",
   "cos(2*x) - 2*cos(x)^2 + 1",

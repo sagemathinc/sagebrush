@@ -60,6 +60,15 @@ const IDENTITIES: &[&str] = &[
     "sin(x-3*pi/7) - sin(x)*cos(3*pi/7) + cos(x)*sin(3*pi/7)",
     "sin(1000*x) - 2*sin(500*x)*cos(500*x)",
     "sin(2*x)/(sin(x)*cos(x)) - 2",
+    "exp(x+I*pi) + exp(x)",
+    "exp(x+I*pi/2) - I*exp(x)",
+    "exp(x*y+I*pi) + exp(x*y)",
+    "gamma(sqrt(2))*sin(2*x) - 2*gamma(sqrt(2))*sin(x)*cos(x)",
+    "erf(sqrt(2))*sin(2*x) - 2*erf(sqrt(2))*sin(x)*cos(x)",
+    "arctan(1/sqrt(7))*sin(2*x) - 2*arctan(1/sqrt(7))*sin(x)*cos(x)",
+    "f(f(x))*sin(2*x) - 2*f(f(x))*sin(x)*cos(x)",
+    "f(x,y)*sin(2*x) - 2*f(x,y)*sin(x)*cos(x)",
+    "gamma(x)*sin(2*x) - 2*gamma(x)*sin(x)*cos(x)",
 ];
 
 const NOT_ZERO: &[&str] = &[
@@ -135,6 +144,24 @@ fn definedness_is_proved_not_assumed() {
         format!("exp(x)/sqrt({H})"),
         format!("{W}*psi({H})"),
         format!("1 + {W}*{H}^(-1/2)"),
+        // (values the engine holds although there is none)
+        format!("{W}*arctanh(1)"),
+        format!("1 + {W}*arctanh(1)"),
+        format!("{W}*arccoth(1)"),
+        format!("{W}*arcsec(0)"),
+        format!("{W}*arccsc(0)"),
+        format!("{W}*Ei(0)"),
+        format!("{W}*exp_integral_e1(0)"),
+        format!("{W}*elliptic_kc(1)"),
+        format!("{W}*lambert_w(1, 0)"),
+        format!("{W}*zetaderiv(1, 1)"),
+        format!("{W}*hurwitz_zeta(1, x)"),
+        format!("1 + {W}*hurwitz_zeta(1, x)"),
+        format!("{W}*arctan2(x, I*x)"),
+        format!("{W}*sum(1/k, k, 0, y)"),
+        format!("{W}*sum(1/(k-1), k, 0, y)"),
+        format!("{W}*gamma({H})"),
+        format!("{W}*gamma(-1 + {H})"),
     ];
     for s in &undefined {
         assert_eq!(sagebrush_sym::err::catch(|| (is_zero(&parse(s)), zero_test(&parse(s)))), Ok((false, Zero::Unknown)), "{s}");
@@ -147,13 +174,31 @@ fn definedness_is_proved_not_assumed() {
     }
 }
 
+/// Proportional bases under a huge power: c^p is not built.
+#[test]
+fn huge_powers_are_not_built() {
+    for s in [
+        "sin(2*x)^(10^9+1/2) - (sin(x)*cos(x))^(10^9+1/2)",
+        "sin(2*x)^(2*10^6+1/2) - (sin(x)*cos(x))^(2*10^6+1/2)",
+        "sin(2*x)^(y+10^9) - (sin(x)*cos(x))^(y+10^9)",
+        "(10^4000*sinh(2*x)+y)^(2001/2) - (sinh(x)*cosh(x)+y/10^4000/2)^(2001/2)",
+    ] {
+        let t = std::time::Instant::now();
+        let r = sagebrush_sym::err::catch(|| (is_zero(&parse(s)), zero_test(&parse(s))));
+        assert!(matches!(r, Ok((false, Zero::Unknown))), "{s}: {r:?}");
+        eprintln!("{:?} {s}", t.elapsed());
+    }
+}
+
 /// Many kernels not entered, or many atoms: one work count for the whole test, so no part starts afresh for each of them.
 #[test]
 fn many_kernels_are_answered() {
     let p: Vec<String> = (1..=6).map(|i| format!("(1 + cosh(t{i}))")).collect();
     let roots: Vec<String> = (1..=12).map(|j| format!("sqrt({} + {j})", p.join("*"))).collect();
     let sines: Vec<String> = (1..=1000).map(|i| format!("sin({i}*x)")).collect();
-    for s in [roots.join(" + "), sines.join(" + ")] {
+    let tanhs: Vec<String> = (1..=14).map(|i| format!("tanh(x{i})")).collect();
+    let factors: Vec<String> = (1..=10).map(|i| format!("(1 + sin(x{i}))")).collect();
+    for s in [roots.join(" + "), sines.join(" + "), tanhs.join(" + "), factors.join("*") + " - y"] {
         let e = parse(&s);
         let t = std::time::Instant::now();
         let f = sagebrush_sym::simplify::simplify_full(&e);

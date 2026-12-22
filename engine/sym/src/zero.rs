@@ -39,7 +39,7 @@ pub enum Zero {
 const MAX_WORK: u64 = 200_000;
 
 /// The largest power of a sum of exponentials entered: (z + 1/z)^n takes at
-/// least 2 n (n + 1) products, past MAX_WORK from here on.
+/// least 2 n (n + 1) products, past MAX_WORK for any larger n.
 const MAX_POWER: u64 = 315;
 
 /// What is left of MAX_WORK.
@@ -82,7 +82,7 @@ pub fn zero_test(e: &Expr) -> Zero {
 
 /// Whether e is proved identically zero.
 pub fn is_zero(e: &Expr) -> bool {
-    e.is_zero() || crate::simplify::simplify_full(e).is_zero() || has_trig(e) && exact(e) && by_normal_form(e) == Zero::Proved
+    e.is_zero() || crate::simplify::simplify_full(e).is_zero() || has_kernel(e) && exact(e) && by_normal_form(e) == Zero::Proved
 }
 
 fn by_normal_form(e: &Expr) -> Zero {
@@ -229,9 +229,11 @@ fn merge_kernels(e: &Expr, w: &Work) -> Expr {
             }
             // v = c*u with c > 0: v^p = c^p u^p on every branch, as the
             // engine itself takes 2 out of sqrt(2*u)
-            (Kind::Pow(u, p), Kind::Pow(v, q)) if p == q => positive_ratio(v, u, w).map(|c| {
+            (Kind::Pow(u, p), Kind::Pow(v, q)) if p == q => positive_ratio(v, u, w).and_then(|c| {
+                // (c^p takes out the integer part of p: paid by its bits)
+                w.spend((c.numer().bits() + c.denom().bits()).checked_mul(largest(p)?)?)?;
                 // (2^(-1/2), not sqrt(1/2), which stays apart from sqrt(2))
-                mul(vec![pow(&big(c.numer().clone()), p), pow(&big(c.denom().clone()), &neg(p)), a.clone()])
+                Some(mul(vec![pow(&big(c.numer().clone()), p), pow(&big(c.denom().clone()), &neg(p)), a.clone()]))
             }),
             _ => None,
         });
@@ -243,6 +245,14 @@ fn merge_kernels(e: &Expr, w: &Work) -> Expr {
         return e.clone();
     }
     crate::err::soft(|| subs(e, &rules))
+}
+
+/// A bound for the numbers in p, or None when it is large.
+fn largest(p: &Expr) -> Option<u64> {
+    match &p.kind {
+        Kind::Num(Num::Exact(a, b)) => a.abs().ceil().to_integer().max(b.abs().ceil().to_integer()).to_u64(),
+        _ => p.children().iter().try_fold(1, |m: u64, c| Some(m.max(largest(c)?))),
+    }
 }
 
 fn has_trig(e: &Expr) -> bool {
@@ -370,11 +380,17 @@ impl Form {
                 // u^p is defined where u is not 0, and so is log(u)
                 Kind::Pow(u, p) => nonzero(u) && normal_form(p, w).is_some(),
                 Kind::Fun(Fun::Log, a) => nonzero(&a[0]),
-                // entire functions: defined where the argument is
-                Kind::Fun(Fun::Sin | Fun::Cos | Fun::Sinh | Fun::Cosh, a) => normal_form(&a[0], w).is_some(),
-                // any other function may be singular at some values: a number
-                // was tried when it was built, a varying argument moves on
-                Kind::Fun(f, a) => !binds(f) && a.iter().all(|u| u.is_num() || varies(u, w)),
+                Kind::Fun(f, a) => match (f, a.as_slice()) {
+                    _ if finite(f) => normal_form(&a[0], w).is_some(),
+                    // an unknown function is defined where its argument is;
+                    // with more arguments the name may stand for an operator
+                    // with a variable of its own, such as a held sum
+                    (Fun::User(_) | Fun::Deriv(..), [u]) => normal_form(u, w).is_some(),
+                    (Fun::User(_) | Fun::Deriv(..), a) => a.iter().enumerate().all(|(i, u)| u.as_sym().is_some() && !a[..i].contains(u)),
+                    _ if free_symbols(k).is_empty() => finite_constant(k),
+                    (f, [u]) => isolated(f) && varies(u, w),
+                    _ => false,
+                },
                 _ => false,
             };
             if !ok {
@@ -427,9 +443,34 @@ impl Form {
     }
 }
 
-/// Functions with a variable of their own, or whose value may not exist.
-fn binds(f: &Fun) -> bool {
-    matches!(f, Fun::Integral | Fun::Limit)
+/// Functions of one argument with a value at every complex number.
+fn finite(f: &Fun) -> bool {
+    use Fun::*;
+    matches!(f, Sin | Cos | Sinh | Cosh | Erf | Erfc | Erfi | Abs | Conjugate | RealPart | ImagPart)
+}
+
+/// Functions of one argument with a value but for isolated points, their
+/// poles and branch points: defined where a varying argument moves on.
+fn isolated(f: &Fun) -> bool {
+    use Fun::*;
+    matches!(
+        f,
+        Asin | Acos | Atan | Acot | Asec | Acsc | Asinh | Acosh | Atanh | Acoth | Asech | Acsch | Arg | Gamma | Factorial | LogGamma | Psi | Zeta | ExpIntegralE1 | Ei | Dilog | LambertW | EllipticKc | EllipticEc
+    )
+}
+
+/// Whether a function of constants is proved to have a value: enclosed, or
+/// of the gamma family at a positive number. (arctanh(1), Ei(0) and the like
+/// are kept as they are, not refused, so being there proves nothing.)
+fn finite_constant(k: &Expr) -> bool {
+    if depth(k) > MAX_DEPTH {
+        return false;
+    }
+    let bounds = |e: &Expr| if crate::domain::real_const(e) { crate::interval::encl(e).filter(|i| i.0.is_finite() && i.1.is_finite()) } else { None };
+    match &k.kind {
+        Kind::Fun(Fun::Gamma | Fun::Factorial | Fun::LogGamma | Fun::Psi, a) if a.len() == 1 => bounds(&a[0]).is_some_and(|i| i.0 > 0.0),
+        _ => bounds(k).is_some(),
+    }
 }
 
 fn terms(e: &Expr) -> Vec<Expr> {

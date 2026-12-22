@@ -9,11 +9,6 @@
   "owner": "symbolic zero test",
   "reason": "The work of one whole test, a count and not a time; past it the zero test answers unknown (is_zero() is False, as Sage's is for what it can't prove), never an error."
  },
- "engine/sym/src/zero.rs :: binds :: matches!(f, Fun::Integral | Fun::Limit) #0": {
-  "class": "none",
-  "owner": "symbolic zero test",
-  "reason": "Not a limit on size: the symbolic function limit(f, x, a)."
- },
  "engine/sym/src/zero.rs :: collect :: if has_kernel(b) && x.as_int()?.abs() > BigInt::from(MAX_POWER) { #0": {
   "class": "none",
   "owner": "symbolic zero test",
@@ -33,6 +28,11 @@
   "class": "none",
   "owner": "symbolic zero test",
   "reason": "A constant nested deeper is not enclosed numerically (the enclosure's cost doubles with each level); the test may answer unknown, never an error."
+ },
+ "engine/sym/src/zero.rs :: finite_constant :: if depth(k) > MAX_DEPTH { #0": {
+  "class": "none",
+  "owner": "symbolic zero test",
+  "reason": "A constant nested deeper is not enclosed; the test may answer unknown, never an error."
  },
  "engine/sym/src/zero.rs :: kernel :: const MAX_KERNELS: usize = 12; #0": {
   "class": "none",
