@@ -429,7 +429,9 @@ class Graphics(_InlineFigure):
         (figsize inches at dpi pixels per inch: 640 x 480 by default; Sage
         crops its PNG to the drawing, so its sizes are a little smaller).
         A .pdf uses the full figure size at 72 points per inch.
-        transparent=True leaves a PNG or PDF background transparent.
+        transparent=True leaves a PNG or PDF background transparent. A name
+        without an extension is refused, and that file left as it is (Sage
+        writes the plot to NAME.sobj).
 
         EXAMPLES::
 
@@ -441,6 +443,10 @@ class Graphics(_InlineFigure):
             Traceback (most recent call last):
             ...
             ValueError: allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+            sage: G.save('report')  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: saving a picture as 'report.sobj' (Sage's .sobj files) is not available in Sagebrush: give the file name an extension, such as .svg
         """
         dpi = options.pop("dpi", self._options.get("dpi"))
         transparent = options.pop("transparent", self._options.get("transparent", False))

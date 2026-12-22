@@ -4283,15 +4283,30 @@ def save_svg(svg, filename):
         f.write(svg)
 
 
+def save_name(filename):
+    """The path a picture is saved to and its lower-case extension, as Sage
+    reads them (os.path.splitext: '.pdf' and 'a.b/x' have none). Sage writes
+    a name without one as NAME.sobj; no such file here, and nothing is
+    written to NAME itself, which may be another file."""
+    import os
+    name = os.fspath(filename)
+    if isinstance(name, bytes):
+        return name, None  # (Sage takes no extension given as bytes)
+    ext = os.path.splitext(name)[1].lower()
+    if not ext:
+        raise NotImplementedError("saving a picture as %r (Sage's .sobj files) is not available in Sagebrush: "
+                                  "give the file name an extension, such as .svg" % (name + ".sobj"))
+    return name, ext[1:]
+
+
 def save_figure(svg, filename, dpi=None, transparent=False):
     """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
     Unknown extensions raise ValueError."""
-    if filename is None:
-        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
-    name = filename if hasattr(filename, "write") else str(filename)
-    ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
-    if ext == "svg":
+    if hasattr(filename, "write"):
         return save_svg(svg, filename)
+    name, ext = save_name(filename)
+    if ext == "svg":
+        return save_svg(svg, name)
     if ext == "pdf":
         from _pdf import figure_pdf
         data = figure_pdf(svg, transparent)

@@ -269,5 +269,10 @@
   "class": "none",
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: save_name :: raise NotImplementedError(\"saving a picture as %r (Sage's .sobj files) is not available in Sagebrush: \" #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage saves a plot to NAME.sobj when the name has no extension; Sagebrush writes no .sobj files."
  }
 }
