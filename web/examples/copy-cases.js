@@ -79,7 +79,7 @@ export async function run() {
   const esc = await C.copyExample(ws, "notebook/escape-title", { catalog });
   check(/^\/Examples\/[^/]+$/.test(esc.root) && !esc.root.split("/").includes("..") && esc.made.every((e) => e.path.startsWith(esc.root)), "a title with slashes and dots: one folder under /Examples, everything inside it: " + esc.root);
 
-  // ---- A1-ZIP-1 (astra): a member claiming 1 byte that inflates to 8 MiB is refused after at most one chunk past 1 byte
+  // ---- A1-ZIP-1 (the correctness review): a member claiming 1 byte that inflates to 8 MiB is refused after at most one chunk past 1 byte
   {
     const raw = new Uint8Array(8 * 1024 * 1024);
     const def = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
@@ -161,7 +161,7 @@ export async function run() {
     check(err?.code === "stopped" && /data\/more was moved or replaced/.test(err.message), "a nested folder replaced: stopped: " + err?.message);
     check(JSON.stringify(await paths("/Examples/Deep (2)/data/more")) === "[]", "nothing written into the nested replacement");
   }
-  // (grader's C21: someone else's folder appears in the new root before the copy makes its own: never adopted)
+  // (the test review's C21: someone else's folder appears in the new root before the copy makes its own: never adopted)
   {
     let err = null, root = null;
     const w = new Proxy(ws, { get(t, k) {

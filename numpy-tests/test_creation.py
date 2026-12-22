@@ -129,3 +129,10 @@ show_range(1j, np.complex64(0j), float)
 show_range(np.float32(-1.5), np.complex64(2+2j), np.uint8)
 show_range(np.array(1j), np.complex64(2+2j), float)
 show_range(np.complex64(1j), np.complex64(2+2j), float, "default")
+
+
+# Complex steps sample along a new axis even when endpoints broadcast.
+show_spacing(lambda: np.r_[[[1j], [3j]]:(1j, 5j):3j])
+show_spacing(lambda: np.c_[range(2):[1j, 2j]:3j].strides)
+show_spacing(lambda: np.r_[[1j, 2j]::3j])
+show_spacing(lambda: np.r_[range(0)::3j])

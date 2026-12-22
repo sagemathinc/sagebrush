@@ -177,7 +177,10 @@ export const LATEX_LAZY_CAPS = {
   //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9306 },
+  // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
+  // Dec 20, the local .sty bound fallback's checks merged with master (23,071 / 9,412 measured, + 64 each)
+  // Dec 21, #19470 (pages.ts's measurePage and pageSlices) merged with master after #19573 (25,331 / 10,247 measured, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 25395, gzip: 10311 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -191,7 +194,10 @@ export const LATEX_LAZY_CAPS = {
   //  on each; lazy: no growth for other documents)
   //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
   //  measured, + 64; lazy: a document without slides never pays for it)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
+  //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
+  // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
+  //  measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14572, gzip: 6102 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)

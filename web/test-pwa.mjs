@@ -163,7 +163,7 @@ const putPage = (init) => ev(`(async () => {
 const pageDropped = () => ev(`(async () => { const name = (await caches.keys()).find((k) => k.startsWith("sagebrush-")); const c = await caches.open(name); return !(await c.keys()).some((r) => new URL(r.url).pathname === "/"); })()`);
 async function openTab(path) {
   // (opened blank, its HTTP cache off, then sent to the page: so nothing but
-  // the service worker can answer; sagebrush-daybreak's suggestion)
+  // the service worker can answer; the hardening review's suggestion)
   const t = await (await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
   const tws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => (tws.onopen = r));
@@ -230,7 +230,7 @@ for (const [what, init] of [["without its security headers", { headers: { "Conte
 }
 ok(await putPage({ headers: { "Content-Type": "text/html" } }), "(the page's kept copy: its bytes, without its security headers)");
 let seen = await openTab("/");
-// (plan-b8-offline §14 S1, astra's ruling: the right bytes under the page's key are kept and served with the build's
+// (plan-b8-offline §14 S1, the correctness review's ruling: the right bytes under the page's key are kept and served with the build's
 // status and headers only; a kept copy's own headers are never served)
 ok(!(seen.loaded && !seen.isolated), "offline, the page is never served without its headers (cross-origin isolation, policy): " + JSON.stringify(seen));
 ok(await putPage({ status: 302, headers: { Location: "/redirect-proof" } }), "(the page's kept copy: its bytes, as a redirect)");

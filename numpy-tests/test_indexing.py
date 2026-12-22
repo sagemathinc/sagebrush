@@ -113,3 +113,20 @@ for rows in ([bytearray([0, 1]), bytearray([2, 3])],
 mask = [Mask(True), Mask(False), Mask(True)]
 show_index(lambda: a[mask, range(1)])
 show_index(lambda: put((mask, range(1)), 99))
+
+
+# Assignment checks the converted mask and the result shape before
+# bounding the range. A zero-width ellipsis still separates indices.
+show_index(lambda: put(Mask(a % 2 == 0), [[1, 2, 3, 4, 5, 6]]))
+show_index(lambda: put((Mask(1), 0), [2]))
+show_index(lambda: put(range(4, 6), [1, 2, 3]))
+show_index(lambda: put((range(4, 6), [False]), 1))
+
+
+def put_separated():
+    b = cube.copy()
+    b[:, range(2), ..., range(2)] = [[1, 2, 3], [4, 5, 6]]
+    return b
+
+
+show_index(put_separated)

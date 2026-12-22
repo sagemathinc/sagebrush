@@ -1,6 +1,6 @@
 # Symbolic variable names as Sage 10.10 takes them (SR.var and var: a name must be a Python identifier, not a
 # keyword; no name is Sage's ValueError), and hashing with a function whose name is not ASCII and holds a brace
-# (the grader's r776b H7: a name's length is read in UTF-8 bytes; the hash of equal expressions agrees).
+# (the test review's r776b H7: a name's length is read in UTF-8 bytes; the hash of equal expressions agrees).
 def show(label, f):
     try:
         print(label, "->", f())

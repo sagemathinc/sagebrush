@@ -98,7 +98,7 @@ const INTROSPECT = String.raw`
 import sys, json, types
 mods = json.loads(MODS)
 # (a registry package's submodules: recorded only when its sagebrush.json declares them, python.modules, or when
-# they are already recorded, so that nothing recorded is removed; @sagebrush's ruling, Nov 9: an internal module the
+# they are already recorded, so that nothing recorded is removed; the coordinator's ruling, Nov 9: an internal module the
 # introspection reaches is not a contract)
 pkg_roots, keep = json.loads(PKG_MODS), set(json.loads(KEEP))
 def undeclared(sub):

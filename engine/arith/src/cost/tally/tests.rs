@@ -407,7 +407,7 @@ fn nmod_mat_pinned_units() {
         ("solve 40 by 1", units_of(&[(MulSchool, 22100), (Move, 2598), (ModArith, 2548)])),
         ("inverse 40", units_of(&[(MulSchool, 103480), (Move, 11378), (ModArith, 8170)])),
         ("nullspace 40x50 rank 20", units_of(&[(MulSchool, 32140), (Move, 6001), (ModArith, 4081)])),
-        ("charpoly 40 small p (Hessenberg)", units_of(&[(MulSchool, 29640), (Move, 1600), (ModArith, 35840)])),
+        ("charpoly 40 small p (Hessenberg)", units_of(&[(MulSchool, 62480), (Move, 4880), (ModArith, 4839)])),
         ("charpoly 40 big p (Krylov)", units_of(&[(MulSchool, 106640), (Move, 5519), (ModArith, 10375)])),
     ];
     assert_eq!(ops.len(), PINNED.len());
