@@ -138,8 +138,8 @@ const sig = () => new AbortController().signal;
   ok(!r2.isError && B.now("/Agents/c 1/old.txt") === "mine again" && B.by.at(-1).op === "write" && B.by.at(-1).author?.actor === "agent:test", "the version it was given, replaced by what it saved (with who it's by)", r2.text);
 }
 {
-  const r = await runPython(folder("/Agents/c 1"), 'write("/elsewhere.txt", "x")\nwrite("nb.ipynb", "{}")\nwrite("/tmp/scratch", "x")', sig());
-  ok(B.now("/elsewhere.txt") === null && B.now("/Agents/c 1/nb.ipynb") === null && /not kept, outside your working folder: \/elsewhere\.txt/.test(r.text) && /nb\.ipynb \(a notebook is made with write/.test(r.text) && !/\/tmp\/scratch/.test(r.text), "nothing kept outside its working folder (said), a notebook never saved from bytes, /tmp quietly not", r.text);
+  const r = await runPython(folder("/Agents/c 1"), 'write("/elsewhere.txt", "x")\nwrite("nb.ipynb", "{}")\nwrite("/tmp/aside", "x")', sig());
+  ok(B.now("/elsewhere.txt") === null && B.now("/Agents/c 1/nb.ipynb") === null && /not kept, outside your working folder: \/elsewhere\.txt/.test(r.text) && /nb\.ipynb \(a notebook is made with write/.test(r.text) && !/\/tmp\/aside/.test(r.text), "nothing kept outside its working folder (said), a notebook never saved from bytes, /tmp quietly not", r.text);
   const e = await runPython(folder("/Agents/c 1"), 'fail NameError: name \'prime_count\' is not defined', sig());
   ok(e.isError && /NameError/.test(e.text) && /Try search\("prime_count"\)/.test(e.text), "an error: said, with search as the next step", e.text);
   const f = await runPython(folder("/Agents/c 1"), 'show()', sig());
