@@ -740,7 +740,7 @@ class MPolynomialRing_(_ParentMethods):
             Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
         """
         if not self.is_integral_domain():
-            raise TypeError("self must be an integral domain")
+            raise TypeError("self must be an integral domain.")
         return _FractionField(self)
 
     # ---- conversion
@@ -1669,7 +1669,11 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
-        if isinstance(o, str):
+        if isinstance(o, (str, list, tuple, dict)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ in ("FFVector", "Matrix"):
+            # (a vector is no constant: a number field read it as coordinates)
+            return None
+        if hasattr(o, "_op") and R.characteristic() != 0:
+            # (no symbolic expression in characteristic p, as Sage)
             return None
         if isinstance(o, _F):
             if o.denominator != 1 and _ring_kind(R._base) in ("ZZ", "mod", "ff"):
@@ -1870,6 +1874,10 @@ class MPolynomial:
             return p[0] / p[1] if p is not None else NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
+        if not o2.is_constant():
+            # (a polynomial in one variable, or a symbolic expression, read
+            # into this ring: only its constant term was divided by)
+            return R.fraction_field()(self, o2)
         dom = R._dom
         c = o2._d[(0,) * R._n]
         if R._base is _sa().ZZ:

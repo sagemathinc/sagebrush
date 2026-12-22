@@ -24,7 +24,7 @@ x^2*y^2 + 2*x*y + 1 | s - 2*t | u + v
 4*y/(-2*x) y^2/x^2 x/y
 ZeroDivisionError: 
 ZeroDivisionError: fraction field element division by zero
-TypeError: self must be an integral domain
+TypeError: self must be an integral domain.
 TypeError: y is neither an integer nor a rational
 # division
 x^2*y + z by x*y + 1 => x | -x + z | x | -x + z | True
@@ -546,3 +546,27 @@ x - 1/2 | -x + 1/2 | -x - y | x - 5/2*y | x*y - 1 | -x*y^2 + 3
 x - 0.500000000000000 | -x + 0.500000000000000 | -x - y | x + (-2.50000000000000)*y | x*y - 1.00000000000000 | -x*y^2 + 3.00000000000000
 x - 0.5 | -x + 0.5 | -x - y | x + (-2.5)*y | x*y - 1.0 | -x*y^2 + 3.0
 x - 1/2 | -x + 1/2 | -x - y | x + (-5/2)*y | x*y - 1 | -x*y^2 + 3
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError

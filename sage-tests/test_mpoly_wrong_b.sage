@@ -217,3 +217,15 @@ print("# signs")
 for T in (RR, RDF, AA, CC, CDF, QQbar):
     R.<x,y> = T[]
     print(x - 1/2, "|", 1/2 - x, "|", -x - y, "|", x - 5/2*y, "|", x*y - 1, "|", -x*y^2 + 3)
+
+# Division by a polynomial in one variable keeps its denominator, and a vector is no scalar
+for B in [ZZ, QQ, GF(5), QuadraticField(2, 'a')]:
+    P.<x,y> = B[]
+    t = B['x'].gen()
+    for q, n, d in [((x^2*y - y)/(t + 1), x*y - y, P(1)), ((x + y)/t, x + y, x), ((x^2*y + x)/(t^2 + 2*t), x*y + 1, x + 2)]:
+        print(q*d == n)
+    for f in [lambda: x*vector([1, 2]), lambda: x + vector([1, 2]), lambda: GF(9, 'c')['x,y'].gen(0) + SR('x')]:
+        try:
+            print(f())
+        except TypeError:
+            print('TypeError')
