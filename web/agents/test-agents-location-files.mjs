@@ -17,6 +17,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
+const STORE = "sagebrush-agents-preview-v1"; // (the classic UI's chats)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
@@ -200,6 +201,9 @@ try {
   await until(`document.querySelector('#artifacts textarea.lf-edit')?.value === ${JSON.stringify(typed)}`, 10000);
   ok("LF-kept-restored", (await ev(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`)) && (await ev(`window.__testLoc.files.get("/notes.md").t`)) === "# Notes\n\nthere now", "the place back: the person's text put back and asked again, theirs untouched");
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
+  // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
+  //  build's next UI, which shared them, opened it)
+  ok("LF-classic-record", (await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); localStorage.setItem(${JSON.stringify(STORE)}, JSON.stringify({ threads: s.threads, current: s.current })); return s.threads.find((t) => t.id === s.current)?.artifacts.at(-1)?.location; })()`)) === "machine:test", "(the chat, with another place's file as its last tab, put in the classic UI's own record)");
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
