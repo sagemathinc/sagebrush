@@ -1,5 +1,5 @@
 # Rill corpus: lengths() (R-80 family #10). Each case runs in a fresh R session; its recorded output is
-# test_12.out.json (run.py --regen).
+# test_21.out.json (run.py --regen).
 #-- lengths-1
 lengths(list(1:3, "a", NULL, list(1, 2)))
 lengths(list(a = 1:2, b = letters))

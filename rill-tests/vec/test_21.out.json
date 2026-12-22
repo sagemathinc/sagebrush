@@ -49,7 +49,7 @@
    "stdout": "[1] 1 1\na b \n2 1 \n"
   }
  ],
- "file": "rill-tests/vec/test_12.R",
+ "file": "rill-tests/vec/test_21.R",
  "format": "rill-out",
  "v": 1
 }
