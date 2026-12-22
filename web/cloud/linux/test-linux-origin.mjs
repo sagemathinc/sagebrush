@@ -247,11 +247,20 @@ ok(!/console\.log|textContent = [^;]*token\b|window\.opener|postMessage|addEvent
 }
 
 // ---- the assets: the allow list, the bucket's keys, Range
-ok(Object.keys(ASSETS).length === 11 && Object.entries(ASSETS).every(([p, a]) => /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/i.test(p) && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0), "11 listed assets (the agent layer the 11th), each a plain path with a size and a sha256");
-ok(Object.keys(ASSETS).filter((p) => p.startsWith("unkernel-")).every((p) => p.startsWith("unkernel-0.2.0-261123-8f039c5/")) && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/unkernel.wasm"), "the SDK's own relative imports (./_chunks/core.mjs, ./unkernel.wasm) are listed beside it, one pinned version");
-ok(["LICENSE", "LICENSE-MIT"].every((f) => Object.hasOwn(ASSETS, `unkernel-0.2.0-261123-8f039c5/${f}`)) && Object.hasOwn(ASSETS, "xterm-6.0.0/LICENSE"), "the licenses go with them (the kernel's GPL-2.0, the SDK's and xterm's MIT)");
+ok(Object.keys(ASSETS).length === 28 && Object.entries(ASSETS).every(([p, a]) => /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/i.test(p) && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0), "28 listed assets (11 for /linux/, 17 for /linux/frame), each a plain path with a size and a sha256");
+ok(Object.keys(ASSETS).filter((p) => p.startsWith("unkernel-")).every((p) => p.startsWith("unkernel-0.2.0-261123-8f039c5/") || p.startsWith("unkernel-0.3.0-261211-8c60aa6/")) && ["0.2.0-261123-8f039c5", "0.3.0-261211-8c60aa6"].every((v) => Object.hasOwn(ASSETS, `unkernel-${v}/_chunks/core.mjs`) && Object.hasOwn(ASSETS, `unkernel-${v}/unkernel.wasm`)), "each SDK's own relative imports (./_chunks/core.mjs, ./unkernel.wasm) are listed beside it: two pinned versions, /linux/'s and the frame's");
+ok(["0.2.0-261123-8f039c5", "0.3.0-261211-8c60aa6"].every((v) => ["LICENSE", "LICENSE-MIT"].every((f) => Object.hasOwn(ASSETS, `unkernel-${v}/${f}`))) && Object.hasOwn(ASSETS, "xterm-6.0.0/LICENSE") && Object.hasOwn(ASSETS, "xterm-addon-web-links-0.12.0/LICENSE"), "the licenses go with them (the kernel's GPL-2.0, the SDK's, xterm's and its addon's MIT)");
+{
+  // (the frame's SDK: every file its web build can name beside it (./_chunks/*.mjs, the wasm, the GPU files), and its
+  //  Debian image as its distros.json names it)
+  const U3 = "unkernel-0.3.0-261211-8c60aa6/";
+  ok(["web.mjs", "_chunks/core.mjs", "_chunks/client.mjs", "_chunks/vk-host.mjs", "_chunks/vk-shader.mjs", "unkernel.wasm", "kwvk-naga.wasm", "virgl.mjs", "virgl.wasm", "distros.json"].every((f) => Object.hasOwn(ASSETS, U3 + f)), "the frame's SDK, 0.3.0-261211-8c60aa6: web.mjs and every file it names beside it");
+  ok(ASSETS["debian-13.7-f690ed220a14dcec.erofs"]?.size === 77791232 && ASSETS["debian-13.7-f690ed220a14dcec.erofs"].sha256 === "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78", "its Debian image (abi 7): the size and sha256 its distros.json gives");
+  ok(keyOf("agents/claude-2.1.354-linux-arm64.gz") === "agents--claude-2.1.354-linux-arm64.gz" && ASSETS["agents/claude-2.1.354-linux-arm64.gz"].type === "application/gzip", "the agents' keys in the bucket: agents--<file>");
+}
 ok(keyOf("unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") === "unkernel-0.2.0-261123-8f039c5--_chunks--core.mjs", "the bucket's key: the path, \"/\" as \"--\"");
-ok(!Object.keys(ASSETS).some((p) => /virgl|alpine|node\.mjs|cli\.mjs|\.tgz$/.test(p)), "no GPU renderer (virgl), Alpine image, Node or CLI entry, nor the package itself is served");
+ok(!Object.keys(ASSETS).some((p) => /alpine|node\.mjs|cli\.mjs|unkernel[^/]*\.tgz$/.test(p)), "no Alpine image, Node or CLI entry, nor the unkernel package itself is served");
+ok(!Object.keys(ASSETS).some((p) => p.startsWith("unkernel-0.2.0") && /virgl|kwvk|vk-/.test(p)), "/linux/'s SDK has no GPU files listed");
 {
   const client = readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8");
   ok(/gpu: false,/.test(client) && /gl: false,/.test(client), "the kernel gets no virtio-gpu device and no GL renderer (the page loads no virgl code)");
