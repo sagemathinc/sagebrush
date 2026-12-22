@@ -300,7 +300,14 @@ def blocks(S):
     K = 5 if max(int(np.max(rows)), int(np.max(cols))) < 1000 else 11
     vals = S.pr
     body = []
-    if vals.dtype.kind == "b":
+    # (under format longG and the others but short and long, each value by itself, as a column of them shows it)
+    M = vals.reshape((-1, 1))
+    alt = _m._alt_blocks(M, M, class_(S), nz == 1, nz, 1) if vals.dtype.kind in "fc" else None
+    if alt is not None:
+        shown = [x for b in alt for x in b.split("\n")]
+        w = max(len(x) for x in shown)
+        texts = [x.strip() for x in shown]
+    elif vals.dtype.kind == "b":
         texts, w = ["1"] * nz, 4
     elif vals.dtype.kind == "c":
         f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1, vals.dtype == np.complex64)

@@ -9666,10 +9666,24 @@ def disp_(nargout, x):
     return NOVAL
 
 
+_NAMED = [None, None]
+
+
+def named_input(name, v):
+    """the value of the variable name as display's argument (src/matlab.ts), its name kept for display_b"""
+    _NAMED[0], _NAMED[1] = name, v
+    return v
+
+
 @_bi("display")
 def display_b(nargout, x):
-    display("ans", x)
-    return NOVAL
+    """display(x): a variable with its name, as a statement without a semicolon shows it; another value alone"""
+    name, v = _NAMED
+    _NAMED[0] = _NAMED[1] = None
+    if name is not None and v is x:
+        display(name, x)
+        return NOVAL
+    return disp_(0, x)
 
 
 _ESC = {"n": "\n", "t": "\t", "\\": "\\", "a": "\a", "r": "\r", "f": "\f", "v": "\v", "b": "\b", "'": "'", '"': '"'}
@@ -12051,7 +12065,8 @@ def format_(nargout, *args):
         _format["num"] = "short"
         _format["spacing"] = "loose"
         return NOVAL
-    words = [_text(a).lower() for a in args]
+    # ("long g" in one text too)
+    words = [w for a in args for w in _text(a).lower().split()]
     k = 0
     while k < len(words):
         s = words[k]
@@ -12069,7 +12084,7 @@ def format_(nargout, *args):
         elif s in ("shorteng", "longeng"):
             raise _err("format %s is not supported in Sagebrush." % ("shortEng" if s == "shorteng" else "longEng"))
         else:
-            raise _err("Invalid format option '%s'." % _text(args[k]))
+            raise _err("Invalid format option '%s'." % s)
         k += 1
     return NOVAL
 
@@ -13586,13 +13601,51 @@ def rng_n(nargout, *args):
     return prev if prev is not None else NOVAL
 
 
+class FormatOptions(ValueObj):
+    """what fmt = format returns: the numeric format and the line spacing it had then (format's page)"""
+    __slots__ = ("num", "spacing", "a", "shape")
+    mclass = "matlab.display.DisplayFormatOptions"
+
+    def __init__(self, num, spacing):
+        self.num, self.spacing, self.a, self.shape = num, spacing, np.zeros(1), (1, 1)
+
+    def copy(self):
+        return FormatOptions(self.num, self.spacing)
+
+    def _like(self, items, shape):
+        if tuple(shape) != (1, 1):
+            raise _err("Arrays of DisplayFormatOptions objects are not supported in Sagebrush.")
+        return self.copy()
+
+    def convert(self, v):
+        raise _err("Arrays of DisplayFormatOptions objects are not supported in Sagebrush.")
+
+    def elem_text(self):
+        return "1×1 %s" % self.mclass
+
+    def blocks(self):
+        return ["  DisplayFormatOptions with properties:"], ["    NumericFormat: \"%s\"\n      LineSpacing: \"%s\"" % (self.num, self.spacing)], True
+
+    def getprop(self, name):
+        if name == "NumericFormat":
+            return Str(self.num)
+        if name == "LineSpacing":
+            return Str(self.spacing)
+        raise _err("Unrecognized method, property, or field '%s' for class '%s'." % (name, self.mclass), "MATLAB:noSuchMethodOrField")
+
+    def setprop(self, name, v):
+        if name == "NumericFormat" and _istext(v) and _text(v).lower() in _FORMAT_NAMES:
+            return FormatOptions(_FORMAT_NAMES[_text(v).lower()], self.spacing)
+        if name == "LineSpacing" and _istext(v) and _text(v).lower() in ("loose", "compact"):
+            return FormatOptions(self.num, _text(v).lower())
+        raise _err("Invalid value for the property '%s' of a DisplayFormatOptions object." % name)
+
+
 @_bi("format")
 def format_n(nargout, *args):
-    prev = _struct1({"NumericFormat": Char(_format["num"]), "LineSpacing": Char(_format["spacing"])}) if nargout >= 1 else None
-    if args and type(args[0]) is Struct:
-        d = args[0].a[0]
-        _format["num"] = _text(d.get("NumericFormat", Char("short")))
-        _format["spacing"] = _text(d.get("LineSpacing", Char("loose")))
+    prev = FormatOptions(_format["num"], _format["spacing"]) if nargout >= 1 else None
+    if args and type(args[0]) is FormatOptions:
+        _format["num"], _format["spacing"] = args[0].num, args[0].spacing
     elif args or nargout == 0:
         format_(0, *args)
     return prev if prev is not None else NOVAL

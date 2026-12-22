@@ -2255,6 +2255,11 @@ class Emitter {
       // (an end in them, x(min(end, 5)), reads the call's frame: its code is the lookup itself)
       if (!this.isFn(f.name, scope)) {
         e.frame.code = base;
+        const arg = e.args[0];
+        if (f.name === "display" && e.args.length === 1 && arg.k === "id" && scope.vars.has(arg.name)) {
+          // (display(x) shows the variable's name, which a function's argument does not carry)
+          return `_m.paren_r([_m.named_input(${JSON.stringify(arg.name)}, ${this.expr(arg, scope)})], ${base}, ${nargout})`;
+        }
         return `_m.paren_r(${this.argList(e.args, scope)}, ${base}, ${nargout})`;
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
