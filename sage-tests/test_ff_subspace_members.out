@@ -1,0 +1,65 @@
+Finite Field of size 2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field of size 2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field of size 2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field of size 2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field of size 5
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field of size 5 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field of size 5 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field of size 5 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field in a of size 2^2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field in a of size 2^2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field in a of size 2^2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field in a of size 2^2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field in b of size 3^2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field in b of size 3^2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field in b of size 3^2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field in b of size 3^2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+True True
