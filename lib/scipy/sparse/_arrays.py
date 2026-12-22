@@ -62,6 +62,15 @@ def _pairs(rows, cols):
     return list(zip(rows, cols))
 
 
+_dtypes = ("The only supported types are: bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, "
+           "longlong, ulonglong, float32, float64, longdouble, complex64, complex128, clongdouble.")
+
+
+def _supported(dtype):
+    if dtype.kind not in "biufc" or dtype.name == "float16":
+        raise ValueError("scipy.sparse does not support dtype %s. %s" % (dtype, _dtypes))
+
+
 def _idx(shape, large=False):
     return np.int64 if large or max(shape) > 2147483647 else np.int32
 
@@ -79,9 +88,9 @@ def _workspace(what, need):
 
 def _new(fmt, matrix, shape, dtype, entries, index=None, canonical=False, raw=False):
     cls = globals().get(fmt + ("_matrix" if matrix else "_array"))
+    if fmt == "bsr":
+        _unsupported("general BSR construction")
     if cls is None:
-        if fmt == "bsr":
-            _unsupported("general BSR construction")
         raise ValueError("Format %s is unknown." % fmt)
     obj = object.__new__(cls)
     obj._setup(shape, dtype, index)
@@ -92,6 +101,11 @@ def _new(fmt, matrix, shape, dtype, entries, index=None, canonical=False, raw=Fa
 class matrix:
     """2-D result of a legacy sparse matrix reduction or dense conversion."""
     def __init__(self, a):
+        if a.ndim > 2:
+            shape = tuple(n for n in a.shape if n > 1)
+            if len(shape) > 2:
+                raise ValueError("shape too large to be a matrix.")
+            a = a.reshape((1,) * (2 - len(shape)) + shape)
         self.A = a
 
     def __array__(self, dtype=None, copy=None):
@@ -114,10 +128,142 @@ class matrix:
     def T(self):
         return matrix(self.A.T)
 
+    def astype(self, dtype, copy=True):
+        return matrix(self.A.astype(dtype, copy=copy))
+
     def __getattr__(self, name):
         if name in ("tolist", "shape", "dtype", "ndim", "size", "item"):
             return getattr(self.A, name)
         raise AttributeError(f"'matrix' object has no attribute '{name}'")
+
+
+def _scalarlike(x):
+    """SciPy's isscalarlike: a scalar or an array without dimensions."""
+    return np.isscalar(x) or isinstance(x, np.ndarray) and x.ndim == 0
+
+
+def _operand(x):
+    """An operand as an array, a scalar or a sparse array. NotImplemented leaves an unknown object to its own method."""
+    if isinstance(x, matrix):
+        return x.A
+    if isinstance(x, np.ndarray) and not x.ndim:
+        return x[()]
+    if issparse(x) or isinstance(x, np.ndarray) or np.isscalar(x):
+        return x
+    a = np.asanyarray(x)
+    if a.ndim == 0 and a.dtype.kind == "O" or hasattr(x, "shape"):
+        return NotImplemented
+    return a
+
+
+_comparisons = {operator.eq: ("==", operator.ne), operator.ne: ("!=", operator.eq),
+                operator.lt: ("<", operator.ge), operator.ge: (">=", operator.lt),
+                operator.gt: (">", operator.le), operator.le: ("<=", operator.gt)}
+
+
+def _less(x, y):
+    # Complex numbers compare by their real parts, then by their imaginary parts.
+    if not (np.iscomplexobj(x) or np.iscomplexobj(y)):
+        return x < y
+    return np.where(x.real == y.real, x.imag < y.imag, x.real < y.real)
+
+
+def _less_equal(x, y):
+    if not (np.iscomplexobj(x) or np.iscomplexobj(y)):
+        return x <= y
+    return np.where(x.real == y.real, x.imag <= y.imag, x.real < y.real)
+
+
+def _ordering(op):
+    return {operator.lt: _less, operator.le: _less_equal, operator.gt: lambda x, y: _less(y, x),
+            operator.ge: lambda x, y: _less_equal(y, x)}.get(op, op)
+
+
+def _quotient(x, y):
+    # A complex division by zero is nan in both parts, as in SciPy's kernel.
+    z = np.divide(x, y)
+    if z.dtype.kind == "c":
+        z[y == 0] = complex(np.nan, np.nan)
+    return z
+
+
+def _larger(x, y):
+    return np.where(_less(x, y), y, x)
+
+
+def _smaller(x, y):
+    return np.where(_less(y, x), y, x)
+
+
+def _width(dtype):
+    return np.dtype(dtype).itemsize
+
+
+def _group(major, minor, width, visited):
+    """Number the distinct (major, minor) pairs, sorted. Return the order in which to emit them, the number of each
+    input pair, and the pairs. The order is sorted, or for visited = 1 that of the first visit in each major, and
+    for visited = -1 the reverse of that.
+    """
+    if len(major) and (int(major.max()) + 1) * width >= 2**63:
+        # Number the minor indices, whose range can exceed what a joint key holds.
+        labels, minor = np.unique(minor, return_inverse=True)
+        order, where, major, minor = _group(major, minor, len(labels), visited)
+        return order, where, major, labels[minor]
+    width = max(1, width)
+    keys = major.astype(np.int64) * width + minor
+    distinct, first, where = np.unique(keys, return_index=True, return_inverse=True)
+    major = distinct // width
+    order = np.lexsort((visited * first, major)) if visited else np.arange(len(distinct))
+    return order, where.reshape(-1), major, distinct - major * width
+
+
+def _pack(like, shape, data, indices, indptr, index):
+    """A compressed array of like's class from its three arrays."""
+    result = object.__new__(type(like))
+    result._setup(shape, data.dtype, index)
+    result.data = data
+    result.indices, result.indptr = indices.astype(result._index), indptr.astype(result._index)
+    if like.format == "bsr":
+        result.blocksize = data.shape[1:]
+    return result
+
+
+def _coordinates(is_matrix, shape, data, row, col, index):
+    result = object.__new__(coo_matrix if is_matrix else coo_array)
+    result._setup(shape, data.dtype, index)
+    result.data, result._canonical = data, False
+    result.row, result.col = row.astype(result._index), col.astype(result._index)
+    return result
+
+
+def _diagonal(a, is_matrix):
+    """The square CSR array with a row or column on its diagonal, including the zeros."""
+    data = a.toarray().ravel()
+    n = len(data)
+    like = object.__new__(csr_matrix if is_matrix else csr_array)
+    return _pack(like, (n, n), data, np.arange(n), np.arange(n + 1), a._index)
+
+
+def _to_blocks(a, blocksize):
+    """a in BSR format with the given block size."""
+    if a.format == "bsr" and a.blocksize == blocksize:
+        return a
+    r, c = blocksize
+    m, n = a.shape
+    if m % r or n % c:
+        raise ValueError("invalid blocksize %s" % (blocksize,))
+    rows, cols, data = a.tocsr()._triples()
+    rows, cols = rows.astype(np.int64), cols.astype(np.int64)
+    # Blocks of a row come in the order of their first entry.
+    order, where, major, minor = _group(rows // r, cols // c, n // c, 1)
+    rank = np.empty(len(order), dtype=np.int64)
+    rank[order] = np.arange(len(order))
+    blocks = np.zeros((len(major), r, c), dtype=a.dtype)
+    np.add.at(blocks, (rank[where], rows % r, cols % c), data)
+    indptr = np.zeros(m // r + 1, dtype=np.int64)
+    indptr[1:] = np.cumsum(np.bincount(major, minlength=m // r))
+    like = object.__new__(bsr_matrix if a._matrix else bsr_array)
+    return _pack(like, a.shape, blocks, minor[order], indptr, a._index)
 
 
 class _Sparse:
@@ -143,10 +289,7 @@ class _Sparse:
         if not half:
             self._dtype = np.dtype(dtype if dtype is not None else float)
         if half or self.dtype.kind not in "biufc" or self.dtype.name == "float16":
-            raise ValueError("scipy.sparse does not support dtype %s. The only supported types are: "
-                             "bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, "
-                             "longlong, ulonglong, float32, float64, longdouble, complex64, "
-                             "complex128, clongdouble." % ("float16" if half else self.dtype))
+            raise ValueError("scipy.sparse does not support dtype %s. %s" % ("float16" if half else self.dtype, _dtypes))
         self._index = _idx(shape, index is not None and np.dtype(index).itemsize > 4 and not self._matrix)
         self.maxprint = 50
 
@@ -171,6 +314,8 @@ class _Sparse:
                 if self.format != arg1.format:
                     entries = _ordered(entries, self.format == "csc")
                 self._store(entries, raw=True)
+            elif self.format == "dok":
+                self._dict = dict(arg1.asformat("dok", copy=True).astype(self.dtype)._dict)
             else:
                 self._store(list(arg1._entries()), arg1._canonical_coo())
             if shape is not None and self.format in ("csr", "csc"):
@@ -328,6 +473,10 @@ class _Sparse:
             for i, j, v in entries:
                 self.data[pos[j - i], j] = v
 
+    def _cell(self, v):
+        # A quotient kept in an integer LIL or DOK container truncates on conversion; inf and nan raise.
+        return int(v) if self.dtype.kind in "iu" and isinstance(v, (float, np.floating)) else v
+
     def _entries(self):
         if self.format == "coo":
             for i, j, v in zip(self.row, self.col, self.data):
@@ -339,11 +488,11 @@ class _Sparse:
                     yield (j, i, self.data[t]) if self.format == "csc" else (i, j, self.data[t])
         elif self.format == "dok":
             for (i, j), v in self._dict.items():
-                yield int(i), int(j), v
+                yield int(i), int(j), self._cell(v)
         elif self.format == "lil":
             for i, row in enumerate(self.rows):
                 for j, v in zip(row, self.data[i]):
-                    yield i, j, self.dtype.type(v)
+                    yield i, j, self.dtype.type(self._cell(v))
         elif self.format == "dia":
             entries = []
             for k, row in zip(self.offsets, self.data):
@@ -392,7 +541,7 @@ class _Sparse:
         return repr(self) + "\n  Coords\tValues\n" + "\n".join(lines)
 
     def __bool__(self):
-        if any(n != 1 for n in self.shape):
+        if self.shape != (1, 1):
             raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().")
         return self.nnz != 0
 
@@ -437,6 +586,10 @@ class _Sparse:
             return cls(self, copy=copy)
         if self.format == "coo" and format in ("dia", "dok"):
             self.sum_duplicates()
+        if self.format in ("csr", "csc", "bsr") and format == "dok":
+            a = self.tocoo(copy=True)
+            a.sum_duplicates()
+            return a.asformat("dok")
         return _new(format, self._matrix, self.shape, self.dtype, self._entries(),
                     self._index, self._canonical_coo())
 
@@ -467,25 +620,48 @@ class _Sparse:
         return _new(self.format, self._matrix, self.shape, self.dtype, self._entries(), self._index, raw=True)
 
     def astype(self, dtype, casting="unsafe", copy=True):
-        if self.dtype == np.dtype(dtype):
+        if isinstance(dtype, str) and dtype in ("float16", "f2", "e"):
+            if self.format == "dia":
+                raise ValueError("Output dtype not compatible with inputs.")
+            raise ValueError("scipy.sparse does not support dtype float16. " + _dtypes)
+        dtype = np.dtype(dtype)
+        if self.dtype == dtype:
             return self.copy() if copy else self
-        if self.format in ("coo", "csr", "csc", "dia"):
+        if self.format not in ("dok", "coo", "csr", "csc", "dia", "bsr"):
+            _supported(dtype)
+        if self.format == "dia" and dtype.kind not in "biufc":
+            raise ValueError("unsupported data types in input")
+        if self.format != "dok" and not np.can_cast(self.dtype, dtype, casting=casting):
+            raise TypeError("Cannot cast array data from %r to %r according to the rule '%s'"
+                            % (self.dtype, dtype, casting))
+        _supported(dtype)
+        if self.format in ("coo", "csr", "csc", "dia", "bsr"):
             result = self.copy()
-            result.data = self.data.astype(dtype, casting=casting)
-            if self.format != "dia":
-                result.sum_duplicates()
-            return result
-        return _new(self.format, self._matrix, self.shape, dtype, self._entries(), self._index)
+            result.data = self.data.astype(dtype)
+            return result._dedupe()
+        rows, cols, data = self._triples()
+        return _new(self.format, self._matrix, self.shape, dtype,
+                    zip(rows.tolist(), cols.tolist(), data.astype(dtype)), self._index)
 
     @property
     def T(self):
         return self.transpose()
 
     def transpose(self, axes=None, copy=False):
-        if self.ndim == 1:
-            return self.copy() if copy else self
+        if axes is not None and self.format == "coo" and not self._matrix:
+            if not hasattr(axes, "__len__") or len(axes) != self.ndim:
+                raise ValueError("axes don't match matrix dimensions")
+            if len(set(axes)) != self.ndim:
+                raise ValueError("repeated axis in transpose")
+            if tuple(k % self.ndim for k in axes) != (1, 0):
+                return self.copy() if copy else self._with_data(self.data)
+            axes = None
+        if self.ndim == 1 and (axes is None or self.format == "dok"):
+            return self.copy() if copy or self.format == "dok" else self
         if axes is not None and tuple(axes) != (1, 0):
             raise ValueError("Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.")
+        if self.ndim == 1:
+            return self.copy() if copy else self
         fmt = {"csr": "csc", "csc": "csr"}.get(self.format, self.format)
         if fmt in ("csr", "csc", "coo"):
             other = self.copy() if copy else self
@@ -957,10 +1133,9 @@ class _Sparse:
         return (self.astype(dtype) * (1.0 / n)).sum(axis=axis, dtype=dtype, out=out)
 
     def _scale(self, factor):
-        if self.format in ("coo", "csr", "csc", "dia"):
-            result = self.copy()
-            result.data = self.data * factor
-            return result
+        factor = _operand(factor)
+        if self.format in ("coo", "csr", "csc", "dia", "bsr"):
+            return self._with_data(self.data * factor)
         dtype = (np.zeros(1, dtype=self.dtype) * factor).dtype
         if self.format == "lil":
             if factor == 0:
@@ -969,50 +1144,119 @@ class _Sparse:
             for i, row in enumerate(result.data):
                 result.data[i] = [v * factor for v in row]
             return result
-        return _new(self.format, self._matrix, self.shape, dtype,
-                    ((i, j, v * factor) for i, j, v in self._entries()), self._index)
+        result = type(self)(self.shape, dtype=dtype)
+        result._dict = {k: v * factor for k, v in self._dict.items()}
+        return result
+
+    def _with_data(self, data):
+        # The same stored coordinates with other values.
+        result = self.copy()
+        result.data = data
+        return result
 
     def _unary(self, op):
         if self.format not in ("csr", "csc", "coo", "dia", "bsr"):
             return self.tocsr()._unary(op)
-        result = self.copy()
-        result.data = op(self.data)
-        return result
+        return self._with_data(op(self.data))
+
+    def _dedupe(self):
+        if isinstance(self, _Numeric):
+            self.sum_duplicates()
+        return self
 
     def __neg__(self):
         if self.dtype.kind == "b":
-            raise NotImplementedError("negating a boolean sparse array is not supported")
-        result = self._unary(operator.neg)
-        return result.asformat("dok") if self.format == "dok" else result
+            raise NotImplementedError("Negating a sparse boolean matrix is not supported." if self.format == "dok"
+                                      else "negating a boolean sparse array is not supported")
+        if self.format == "dok":
+            result = type(self)(self.shape, dtype=self.dtype)
+            result._dict = {k: -v for k, v in self._dict.items()}
+            return result
+        return self._unary(operator.neg)
 
     def __abs__(self):
-        if isinstance(self, _Numeric):
-            self.sum_duplicates()
-        return self._unary(abs)
+        return self._dedupe()._unary(abs)
+
+    def __round__(self, ndigits=0):
+        if self.dtype.kind == "b":
+            raise ValueError("scipy.sparse does not support dtype float16. " + _dtypes)
+        if self.dtype.kind == "c":
+            return self._dedupe()._unary(lambda data: (np.around(data.real, decimals=ndigits)
+                                                      + 1j * np.around(data.imag, decimals=ndigits)).astype(data.dtype))
+        return self._dedupe()._unary(lambda data: np.around(data, decimals=ndigits))
+
+    def conjugate(self, copy=True):
+        if self.dtype.kind == "c":
+            return self._unary(np.conjugate)
+        return self.copy() if copy else self
+
+    def conj(self, copy=True):
+        return self.conjugate(copy=copy)
+
+    @property
+    def real(self):
+        return self._unary(lambda data: data.real)
+
+    @property
+    def imag(self):
+        return self._unary(lambda data: data.imag)
+
+    def nonzero(self):
+        a = self if self.format == "csr" else self.tocsr() if self.format == "csc" else self.tocoo()
+        rows, cols, data = a._triples()
+        mask = data != 0
+        return (rows[mask], cols[mask]) if self.ndim == 2 else (cols[mask],)
+
+    def trace(self, offset=0):
+        return self.diagonal(k=offset).sum()
+
+    def _divide(self, other):
+        other = _operand(other)
+        if other is NotImplemented:
+            return other
+        if _scalarlike(other):
+            if self.format in ("lil", "dok"):
+                # These formats promote with the scalar, but retain the actual
+                # quotients in their Python containers until conversion.
+                dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
+                if self.format == "dok":
+                    result = type(self)(self.shape, dtype=dtype)
+                    result._dict = {k: v / other for k, v in self._dict.items()}
+                else:
+                    result = self.copy()
+                    result._dtype = dtype
+                    for i, row in enumerate(self.data):
+                        result.data[i] = [v / other for v in row]
+                return result
+            if self.dtype.kind == "c":
+                return self._scale(1 / other)
+            return self.astype(float, copy=False)._scale(1 / other)
+        if not issparse(other):
+            return self.multiply(np.divide(1, other))
+        a = self.tocsr()
+        if a.dtype.kind != "c":
+            a = a.astype(float, copy=False)
+        if a.shape != other.shape:
+            raise ValueError("inconsistent shapes %s and %s" % (a.shape, other.shape))
+        # The quotient of two implicit zeros is nan, so the result is dense. SciPy keeps a real dividend's dtype
+        # and so drops the imaginary part of a complex quotient. Here the result is complex, as with dense arrays.
+        with np.errstate(all="ignore"):
+            quotient = a._binopt(other, _quotient).tocoo()
+        out = np.full(self.shape, np.nan, dtype=quotient.dtype)
+        out[other.nonzero()] = 0
+        out[quotient.coords] = quotient.data
+        return matrix(out) if self._matrix else out
 
     def __truediv__(self, other):
-        if not np.isscalar(other):
-            _unsupported("sparse division by a non-scalar")
-        if self.format in ("lil", "dok"):
-            # These formats promote with the scalar, but retain the actual
-            # quotients in their Python containers until conversion.
-            dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
-            if self.format == "dok":
-                result = type(self)(self.shape, dtype=dtype)
-                result._dict = {k: v / other for k, v in self._dict.items()}
-            else:
-                result = self.copy()
-                result._dtype = dtype
-                for i, row in enumerate(self.data):
-                    result.data[i] = [v / other for v in row]
-            return result
-        if self.dtype.kind == "c":
-            return self._scale(1 / other)
-        return self.astype(float, copy=False)._scale(1 / other)
+        return self._divide(other)
+
+    def __rtruediv__(self, other):
+        return NotImplemented
 
     def _inplace(self, other, divide):
-        if not np.isscalar(other):
+        if not _scalarlike(other):
             return NotImplemented
+        other = _operand(other)
         if self.format == "lil":
             self[:, :] = self / other if divide else self * other
         elif self.format == "dok":
@@ -1028,13 +1272,38 @@ class _Sparse:
     def __itruediv__(self, other):
         return self._inplace(other, True)
 
+    def power(self, n, dtype=None):
+        """Raise every stored element to the nonzero scalar power n."""
+        if self.format in ("lil", "dok"):
+            return self.tocsr().power(n, dtype=dtype)
+        if not _scalarlike(n):
+            raise NotImplementedError("input is not scalar")
+        n = _operand(n)
+        if not n:
+            raise NotImplementedError("zero power is not supported as it would densify the matrix.\n"
+                                      "Use `np.ones(A.shape, dtype=A.dtype)` for this case.")
+        data = self._dedupe().data
+        if dtype is not None:
+            data = data.astype(dtype, copy=False)
+        if data.dtype.kind == "b" and type(n) is int and n == 2:
+            # NumPy dispatches ** 2 to square, whose first loop is int8.
+            data = data.astype(np.int8)
+        return self._with_data(data ** n)
+
     def __pow__(self, exponent):
         if self._matrix:
             if self.shape[0] != self.shape[1]:
                 raise TypeError("sparse matrix is not square")
-            if not isinstance(exponent, (int, np.integer)):
-                if isinstance(exponent, (float, np.floating)) and exponent.is_integer():
-                    raise ValueError("Inexact indices into sparse matrices are not allowed")
+            if isinstance(exponent, np.bool_) or not isinstance(exponent, (int, np.integer)):
+                if np.ndim(exponent) == 0:
+                    try:
+                        loose = bool(int(exponent) == exponent)
+                    except (TypeError, ValueError):
+                        loose = False
+                    if loose and isinstance(exponent, np.ndarray) and exponent.dtype.kind in "iu":
+                        return self ** int(exponent)
+                    if loose:
+                        raise ValueError("Inexact indices into sparse matrices are not allowed")
                 raise ValueError("exponent must be an integer")
             if exponent < 0:
                 raise ValueError("exponent must be >= 0")
@@ -1045,46 +1314,163 @@ class _Sparse:
                 return self.copy()
             half = self ** (int(exponent) // 2)
             return self @ half @ half if exponent % 2 else half @ half
-        if not np.isscalar(exponent):
-            _unsupported("sparse non-scalar power")
-        if exponent == 0:
-            raise NotImplementedError("zero power is not supported as it would densify the matrix.\n"
-                                      "Use `np.ones(A.shape, dtype=A.dtype)` for this case.")
-        if isinstance(self, _Numeric):
-            self.sum_duplicates()
-        if self.dtype.kind == "b" and type(exponent) is int and exponent == 2:
-            # NumPy dispatches ** 2 to square, whose first loop is int8.
-            return self._unary(lambda data: data.astype(np.int8) ** 2)
-        return self._unary(lambda data: data ** exponent)
+        return self.power(exponent)
+
+    def _triples(self):
+        """Row, column and value arrays in storage order. A vector is row zero."""
+        if self.format == "coo":
+            return self.row, self.col, self.data
+        if self.format in ("csr", "csc"):
+            major = np.repeat(np.arange(self._major()), np.diff(self.indptr)).astype(self._index)
+            return (self.indices, major, self.data) if self.format == "csc" else (major, self.indices, self.data)
+        entries = list(self._entries())
+        return (np.array([e[0] for e in entries], dtype=self._index),
+                np.array([e[1] for e in entries], dtype=self._index),
+                np.array([e[2] for e in entries], dtype=self.dtype))
+
+    def _like(self, other):
+        """other in this compressed format (and this block size)."""
+        if self.format == "bsr":
+            return _to_blocks(other, self.blocksize)
+        return other.asformat(self.format)
+
+    def _binopt(self, other, op):
+        """Combine two compressed arrays of one shape elementwise, dropping zeros as SciPy's csr_binop does.
+        The rows stay sorted if both operands are canonical. Otherwise each lists its columns in the reverse
+        order of the first visit.
+        """
+        b = self._like(other)
+        canonical = self.has_canonical_format and b.has_canonical_format
+        dtype = np.result_type(self.dtype, b.dtype)
+        shape = self.data.shape[1:]
+        sizes = self.shape if self.format != "bsr" else tuple(n // k for n, k in zip(self.shape, self.blocksize))
+        width = sizes[0] if self.format == "csc" else sizes[-1]
+        major = np.concatenate([np.repeat(np.arange(len(x.indptr) - 1), np.diff(x.indptr)) for x in (self, b)])
+        minor = np.concatenate([self.indices, b.indices]).astype(np.int64)
+        order, where, major, minor = _group(major, minor, width, 0 if canonical else -1)
+        values = []
+        for x, part in ((self, where[:len(self.indices)]), (b, where[len(self.indices):])):
+            v = np.zeros((len(major),) + shape, dtype=dtype)
+            np.add.at(v, part, x.data.astype(dtype))
+            values.append(v[order])
+        data = op(*values)
+        keep = (data != 0).reshape((len(data), -1)).any(axis=1) if shape else data != 0
+        indptr = np.zeros(len(self.indptr), dtype=np.int64)
+        indptr[1:] = np.cumsum(np.bincount(major[order][keep], minlength=len(self.indptr) - 1))
+        return _pack(self, self.shape, data[keep], minor[order][keep], indptr, max(self._index, b._index, key=_width))
+
+    def _scalar_binopt(self, other, op):
+        result = self._dedupe()._with_data(op(self.data, other))
+        result.eliminate_zeros()
+        return result
 
     def _multiply_dense(self, other):
         # Only visit the sparse support, even for infinite multipliers.
-        a = self if self.format in ("csr", "csc") else self.tocsr()
-        if other.size == 1 and other.ndim <= self.ndim:
-            return a._scale(other.ravel()[0])
-        if other.size != 1 and all(n == 1 for n in self.shape):
-            return self.toarray() * other
-        shape = np.broadcast_shapes(self.shape, other.shape)
-        if len(shape) > 2:
-            _unsupported("dense multiplication beyond two dimensions")
-        m, n = (1, shape[0]) if len(shape) == 1 else shape
-        rows, cols = (1, self.shape[0]) if self.ndim == 1 else self.shape
-        copies = (m if rows == 1 else 1) * (n if cols == 1 else 1)
-        _workspace("Sparse product entries", 128 * copies * a.nnz)
-        dense = np.broadcast_to(other, (m, n))
-        entries = ((x, y, v * dense[x, y]) for i, j, v in a._entries()
-                   for x in (range(m) if rows == 1 else (i,))
-                   for y in (range(n) if cols == 1 else (j,)))
-        return _new("coo", self._matrix, shape, np.result_type(a.dtype, other.dtype), entries, a._index)
+        a = self if self.format in ("csr", "csc", "bsr") else self.tocsr()
+        if other.ndim > 2:
+            return np.multiply(a.toarray(), other)
+        if other.size == 1:
+            return a._scale(other.ravel()[0]).reshape(np.broadcast_shapes(self.shape, other.shape))
+        if self.shape in ((1,), (1, 1)):
+            return np.multiply(a.data.sum(), other).reshape(np.broadcast_shapes(self.shape, other.shape))
+        ret = a.tocoo(copy=True)
+        dense = np.atleast_2d(other)
+        m, n = self.shape if self.ndim == 2 else (1, self.shape[0])
+        p, q = dense.shape
+        if self.shape == other.shape or p == 1 != m and q == n or q == 1 != n and p == m and self.ndim == 2:
+            ret.data = np.multiply(ret.data, dense[ret.row if p > 1 else 0, ret.col if q > 1 else 0])
+            return ret
+        if m == 1 and q in (1, n) or n == 1 != m and p in (1, m):
+            # A sparse row or column repeats along the other axis.
+            copies = p if m == 1 else q
+            _workspace("Sparse product entries", 128 * copies * ret.nnz)
+            if m == 1:
+                data = np.multiply(ret.data, dense if q == 1 else dense[:, ret.col])
+                row, col = np.repeat(np.arange(p), ret.nnz), np.tile(ret.col, p)
+            else:
+                data = np.multiply(ret.data[:, None], dense if p == 1 else dense[ret.row])
+                row, col = np.repeat(ret.row, q), np.tile(np.arange(q), ret.nnz)
+            return _coordinates(self._matrix, (p, n) if m == 1 else (m, q), data.ravel(), row, col, a._index)
+        raise ValueError("inconsistent shapes %s and %s" % (self.shape, other.shape))
+
+    def _multiply_sparse(self, other):
+        # SciPy's cases, in its order: they decide the class and format of the result.
+        if self.shape == other.shape:
+            return self._binopt(other, operator.mul)
+        if other.shape == (1, 1):
+            result = self._scale(other.toarray()[0, 0])
+            return result.reshape((1, self.shape[0])) if self.ndim == 1 else result
+        if other.shape == (1,):
+            return self._scale(other.toarray()[0])
+        if self.shape in ((1,), (1, 1)):
+            return other._scale(self.data.sum())
+        m, n = self.shape if self.ndim == 2 else (1, self.shape[0])
+        p, q = other.shape if other.ndim == 2 else (1, other.shape[0])
+        if m == 1 and q == 1:
+            return other._product(self.reshape((m, n)).tocsc())
+        if n == 1 and p == 1:
+            return self._product(other.reshape((p, q)).tocsc())
+        if p == 1 and n == q:
+            result = self._product(_diagonal(other, self._matrix))
+            return result if self.ndim == 2 else result.reshape((1, q))
+        if m == 1 and n == q:
+            return other._product(_diagonal(self, self._matrix))
+        if q == 1 and m == p:
+            return _diagonal(other, self._matrix)._product(self)
+        if n == 1 and m == p:
+            return _diagonal(self, self._matrix)._product(other)
+        raise ValueError("inconsistent shapes %s and %s" % (self.shape, other.shape))
+
+    def multiply(self, other):
+        """Multiply elementwise by a scalar, a dense array or a sparse one, broadcasting two dimensions."""
+        if isinstance(other, matrix):
+            other = other.A
+        if _scalarlike(other):
+            return self._scale(other)
+        if self.format == "dia":
+            if issparse(other):
+                if other.format == "dia" and other.shape == self.shape:
+                    return self._dia_binary(other, operator.mul)
+            elif isinstance(other, np.ndarray) and other.ndim > 2:
+                return self.toarray() * other
+            elif isinstance(other, np.ndarray) and not ({0, 1} & set(self.shape) or 0 in other.shape):
+                return self._dia_dense(np.atleast_2d(other))
+        if issparse(other):
+            a = self if self.format in ("csr", "csc", "bsr") else self.tocsr()
+            return a._multiply_sparse(other)
+        other = np.asanyarray(other)
+        if other.size == 1 and other.dtype.kind == "O":
+            return NotImplemented
+        return self._multiply_dense(other)
+
+    def _dia_dense(self, other):
+        m, n = self.shape
+        p, q = other.shape
+        if p not in (1, m) or q not in (1, n):
+            raise ValueError("inconsistent shapes")
+        cols = np.arange(min(self.data.shape[1], n))
+        data = self.data[:, :len(cols)].astype(np.result_type(self.dtype, other.dtype))
+        if p == 1:
+            # (a 1 x 1 factor broadcasts too)
+            data = data * other[0, :len(cols)]
+        else:
+            data = data * other[(cols - self.offsets[:, None]) % m, 0 if q == 1 else cols]
+        return type(self)((data, self.offsets.copy()), shape=self.shape)
 
     def _dia_binary(self, other, op):
         # Addition retains the union of offsets even for a cancellation.
         # Multiplication retains just the common offsets.
         left, right = self.offsets.tolist(), other.offsets.tolist()
         multiply = op is operator.mul
+        dtype = np.result_type(self.dtype, other.dtype)
+        if not multiply and left == right:
+            data = op(self.data, other.data)
+            return type(self)((data, self.offsets.copy()), shape=self.shape)
         offsets = sorted(set(left).intersection(right) if multiply else set(left).union(right))
         width = (min if multiply else max)(self.data.shape[1], other.data.shape[1])
-        data = np.zeros((len(offsets), width), dtype=np.result_type(self.dtype, other.dtype))
+        if not multiply and not (self.data.shape[1] == other.data.shape[1] and len(offsets) in (len(left), len(right))):
+            width = min(self.shape[0] + offsets[-1], self.shape[1])
+        data = np.zeros((len(offsets), width), dtype=dtype)
         for t, offset in enumerate(offsets):
             if offset in left:
                 part = self.data[left.index(offset), :width]
@@ -1097,6 +1483,8 @@ class _Sparse:
     def _dia_product(self, other):
         m, k = self.shape
         n = other.shape[1]
+        if 0 in self.shape or 0 in other.shape:
+            return type(self)((m, n))
         pairs = []
         width = 0
         for x, a in enumerate(self.offsets.tolist()):
@@ -1115,151 +1503,316 @@ class _Sparse:
                                                             * other.data[y, start:stop])
         return type(self)((data, offsets), shape=(m, n))
 
-    def _binary(self, other, op):
-        multiply = op is operator.mul
-        arithmetic = multiply or op in (operator.add, operator.sub)
-        scalar = np.isscalar(other)
-        if scalar and arithmetic:
-            if multiply:
-                return self._scale(other)
-            if other == 0:
-                return self.copy()
-            raise NotImplementedError(("adding a nonzero scalar to" if op is operator.add else
-                                       "subtracting a nonzero scalar from") + " a sparse array is not supported")
-        if not scalar and not issparse(other):
-            if multiply:
-                return self._multiply_dense(np.asarray(other))
-            a = op(self.toarray(), np.asarray(other))
-            return matrix(a) if self._matrix else a
-        if not scalar and other.shape != self.shape:
-            if op in (operator.add, operator.sub):
-                raise ValueError("inconsistent shapes")
-            _unsupported("sparse broadcasting")
-        if op is operator.sub and self.dtype.kind == other.dtype.kind == "b":
-            op = operator.ne
-        if arithmetic and self.format == other.format == "dia":
-            return self._dia_binary(other, op)
-        left = _combine(self._entries())
-        right = {} if scalar else _combine(other._entries())
-        fmt = "csc" if self.format == "csc" else "csr"
-        if op is operator.add and self.format == other.format == "dok":
-            fmt = "dok"
-        dtype = np.result_type(self.dtype, other.dtype) if arithmetic else bool
-        if not arithmetic and op(0, other if scalar else 0):
-            # A true comparison at implicit zeros fills the entire shape.
-            dense = op(self.toarray(), other if scalar else other.toarray())
-            return (csr_matrix if self._matrix else csr_array)(dense).asformat(fmt)
-        entries = []
-        for key in left.keys() | right.keys():
-            i, j = key
-            v = op(left.get(key, 0), other if scalar else right.get(key, 0))
-            if v != 0 or fmt == "dok":
-                entries.append((i, j, v))
-        return _new(fmt, self._matrix, self.shape, dtype, entries, self._index)
+    def _add_sparse(self, other):
+        if self.format == "dia":
+            return self._dia_binary(other, operator.add) if other.format == "dia" else other._add_sparse(self)
+        a = self if self.format in ("csr", "csc", "bsr") else self.tocsr()
+        return a._binopt(other, operator.add)
 
-    def multiply(self, other):
-        return self._binary(other, operator.mul)
-
-    def __mul__(self, other):
-        if self._matrix and not np.isscalar(other):
-            return self @ other
-        return self.multiply(other)
-
-    def __rmul__(self, other):
-        if self._matrix and not np.isscalar(other):
-            return self.__rmatmul__(other)
-        return self.multiply(other)
+    def _add_dense(self, other):
+        rows, cols, data = self._triples()
+        out = np.array(other, dtype=np.result_type(self.dtype, other.dtype))
+        np.add.at(out, (rows, cols) if self.ndim == 2 else (cols,), data.astype(out.dtype))
+        return matrix(out) if self._matrix else out
 
     def __add__(self, other):
-        return self._binary(other, operator.add)
+        if isinstance(other, matrix):
+            other = other.A
+        if _scalarlike(other):
+            if other == 0:
+                return self.copy()
+            raise NotImplementedError("adding a nonzero scalar to a sparse array is not supported")
+        if issparse(other):
+            if other.shape != self.shape:
+                raise ValueError("inconsistent shapes")
+            return self._add_sparse(other)
+        if not isinstance(other, np.ndarray):
+            return NotImplemented
+        # The dense operand may be broadcast, but never the sparse one.
+        return self._add_dense(np.broadcast_to(other, self.shape))
 
-    __radd__ = __add__
+    def __radd__(self, other):
+        return self.__add__(other)
 
     def __sub__(self, other):
-        return self._binary(other, operator.sub)
+        dense = isinstance(other, matrix)
+        if dense:
+            other = other.A
+        if _scalarlike(other):
+            if other == 0:
+                return self.copy()
+            raise NotImplementedError("subtracting a nonzero scalar from a sparse array is not supported")
+        if issparse(other):
+            if other.shape != self.shape:
+                raise ValueError("inconsistent shapes")
+            if self.format == other.format == "dia":
+                return self._dia_binary(other, operator.sub)
+            a = self if self.format in ("csr", "csc", "bsr") else self.tocsr()
+            both = a.dtype.kind == other.dtype.kind == "b"
+            return a._binopt(other, operator.ne if both else operator.sub)
+        if not isinstance(other, np.ndarray):
+            return NotImplemented
+        a = self.toarray() - np.broadcast_to(other, self.shape)
+        return matrix(a) if self._matrix or dense else a
 
     def __rsub__(self, other):
-        if np.isscalar(other) and other != 0:
+        dense = isinstance(other, matrix)
+        if dense:
+            other = other.A
+        if _scalarlike(other):
+            if other == 0:
+                return -self
             raise NotImplementedError("subtracting a sparse array from a nonzero scalar is not supported")
-        if np.isscalar(other):
-            return -self
-        # (not (-self) + other: negation wraps in a narrow integer dtype before the promotion with other's)
-        a = np.asarray(other) - self.toarray()
-        return matrix(a) if self._matrix else a
+        if not isinstance(other, np.ndarray):
+            return NotImplemented
+        a = np.broadcast_to(other, self.shape) - self.toarray()
+        return matrix(a) if self._matrix or dense else a
+
+    def _comparison(self, other, op):
+        dense = isinstance(other, matrix)
+        other = _operand(other)
+        if other is NotImplemented:
+            return other
+        symbol, negated = _comparisons[op]
+        if issparse(other) and self.shape != other.shape:
+            if op in (operator.eq, operator.ne):
+                return op is operator.ne
+            raise ValueError("inconsistent shape")
+        a = self if self.format in ("csr", "csc") else self.tocsr() if _scalarlike(other) or issparse(other) else None
+        if _scalarlike(other):
+            if not (_ordering(op) if isinstance(other, np.generic) else op)(0, other):
+                if np.isnan(other):
+                    return type(self)(self.shape, dtype=bool)
+                return a._scalar_binopt(other, _ordering(op))
+            warnings.warn("Comparing a sparse matrix with %s using %s is inefficient. Try using %s instead."
+                          % (other, symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
+            if np.isnan(other):
+                return type(self)(np.ones(self.shape, dtype=bool))
+            return type(a)(np.ones(a.shape, dtype=bool)) - a._scalar_binopt(other, _ordering(negated))
+        if not issparse(other):
+            if self.dtype.kind == "c" or other.dtype.kind == "c":
+                op = _ordering(op)
+            result = op(self.toarray(), other)
+            return matrix(result) if (self._matrix or dense) and isinstance(result, np.ndarray) else result
+        if not op(0, 0):
+            return a._binopt(other, _ordering(op))
+        # A true comparison at implicit zeros fills the entire shape.
+        warnings.warn("Comparing two sparse matrices using %s is inefficient. Try using %s instead."
+                      % (symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
+        return type(a)(np.ones(a.shape, dtype=bool)) - a._binopt(other, _ordering(negated))
 
     def __eq__(self, other):
-        return self._binary(other, operator.eq)
+        return self._comparison(other, operator.eq)
 
     def __ne__(self, other):
-        return self._binary(other, operator.ne)
+        return self._comparison(other, operator.ne)
 
     def __lt__(self, other):
-        return self._binary(other, operator.lt)
+        return self._comparison(other, operator.lt)
 
     def __le__(self, other):
-        return self._binary(other, operator.le)
+        return self._comparison(other, operator.le)
 
     def __gt__(self, other):
-        return self._binary(other, operator.gt)
+        return self._comparison(other, operator.gt)
 
     def __ge__(self, other):
-        return self._binary(other, operator.ge)
+        return self._comparison(other, operator.ge)
+
+    def _extremum(self, other, op):
+        dense = isinstance(other, matrix)
+        other = _operand(other)
+        if other is NotImplemented:
+            raise NotImplementedError("maximum or minimum with an unrecognized array type is not supported")
+        a = self if self.format in ("csr", "csc") else self.tocsr()
+        if _scalarlike(other):
+            if op(0, other):
+                warnings.warn("Taking %s with a %s number results in a dense matrix."
+                              % (op.__name__, "positive" if op is np.maximum else "negative"),
+                              SparseEfficiencyWarning, stacklevel=3)
+                return type(self)(op(self.toarray(), other))
+            return a._scalar_binopt(other, op)
+        if not issparse(other):
+            result = op(self.toarray(), other)
+            return matrix(result) if self._matrix or dense else result
+        if self.shape != other.shape:
+            raise ValueError("inconsistent shapes self.shape=%s other.shape=%s" % (self.shape, other.shape))
+        return a._binopt(other, _larger if op is np.maximum else _smaller)
+
+    def maximum(self, other):
+        return self._extremum(other, np.maximum)
+
+    def minimum(self, other):
+        return self._extremum(other, np.minimum)
+
+    def __mul__(self, other):
+        return self._matmul(other) if self._matrix else self.multiply(other)
+
+    def __rmul__(self, other):
+        return self._rmatmul(other) if self._matrix else self.multiply(other)
 
     def dot(self, other):
-        return self._scale(other) if np.isscalar(other) else self @ other
+        # (COO alone also takes a 0-d array as a scalar here)
+        scalar = np.isscalar(other) or self.format == "coo" and _scalarlike(other)
+        return self * other if scalar else self @ other
 
-    def __matmul__(self, other):
-        sparse = issparse(other)
-        if not sparse:
-            other = np.asarray(other)
-        if other.ndim == 0:
-            raise ValueError("Scalar operands are not allowed, use '*' instead")
+    def _matmul(self, other):
+        """The matrix product, or a scalar multiple (legacy matrices' * operator)."""
+        if _scalarlike(other):
+            return self._scale(other)
+        n = self.shape[-1]
+        if issparse(other):
+            if n != other.shape[0]:
+                raise ValueError("matmul: dimension mismatch with signature (n,k=%d),(k=%d,m)->(n,m)"
+                                 % (n, other.shape[0]))
+            return self._product(other)
+        wrap = isinstance(other, matrix) and self._matrix
+        other = other.A if isinstance(other, matrix) else np.asanyarray(other)
+        if other.ndim == 0 and other.dtype.kind == "O":
+            return NotImplemented
         if other.ndim > 2:
-            _unsupported("sparse matmul rank")
-        if self.shape[-1] != other.shape[0]:
-            signature = "(k=%d,1?)->(n,1?)" if other.ndim == 1 else "(k=%d,m)->(n,m)"
-            raise ValueError("matmul: dimension mismatch with signature (n,k=%d)," % self.shape[-1]
-                             + signature % other.shape[0])
+            if self.format == "coo":
+                _unsupported("sparse matmul rank")
+            raise ValueError("could not interpret dimensions")
+        column = other.ndim == 1 or other.shape[1] == 1
+        if other.shape[0] != n:
+            raise ValueError("matmul: dimension mismatch with signature (n,k=%d),(k=%d,%s"
+                             % (n, other.shape[0], "1?)->(n,1?)" if column else "m)->(n,m)"))
+        result = self._dense_product(other)
+        return matrix(result) if wrap else result
+
+    def _dense_product(self, other):
+        """The product with a dense vector or matrix whose first dimension agrees."""
+        if other.ndim == 2 and other.shape[1] == 1:
+            return np.reshape(self._dense_product(other.ravel()), self.shape[:-1] + (1,))
         dtype = np.result_type(self.dtype, other.dtype)
         shape = self.shape[:-1] + other.shape[1:]
-        if not sparse:
-            a = np.zeros(shape, dtype=dtype)
-            for i, k, v in self._entries():
+        out = np.zeros(shape, dtype=dtype)
+        other = other.astype(dtype)
+        rows, cols, data = self._dia_triples() if self.format == "dia" else self._triples()
+        with np.errstate(over="ignore", invalid="ignore"):
+            for i, k, v in zip(rows.tolist(), cols.tolist(), data.astype(dtype)):
                 if self.ndim == 1:
-                    a[...] += v * other[k]
+                    out[...] += v * other[k]
                 else:
-                    a[i] += v * other[k]
-            return a if shape else a[()]
+                    out[i] += v * other[k]
+        if self.format == "coo" and not self._matrix and other.ndim == 1 and shape == (1,):
+            return out[0]
+        return out if shape else out[()]
+
+    def _dia_triples(self):
+        # Whole diagonals, including their stored zeros.
+        cols = np.arange(min(self.shape[1], self.data.shape[1]))
+        rows = cols - self.offsets[:, None]
+        inside = (rows >= 0) & (rows < self.shape[0])
+        return rows[inside], np.broadcast_to(cols, rows.shape)[inside], self.data[:, :len(cols)][inside]
+
+    def _product(self, other):
+        """The product with a sparse array whose first dimension agrees."""
         if self.format == other.format == "dia":
             return self._dia_product(other)
-        if self.format == "csc" and len(shape) == 2:
-            return (other.T.tocsr() @ self.T).T
-        # Gustavson row accumulation. SciPy's CSR product emits a row in
-        # reverse order of first visit, omitting exact cancellations.
-        rows = {}
-        for i, j, v in other.tocsr()._entries():
-            k, col = (i, j) if other.ndim == 2 else (j, 0)
-            rows.setdefault(k, []).append((col, v))
-        products = {}
-        for i, k, v in self.tocsr()._entries():
-            row = products.setdefault(i, {})
-            for j, w in rows.get(k, ()):
-                row[j] = row.get(j, 0) + v * w
+        if self.format not in ("csr", "csc", "bsr"):
+            return self.tocsr()._product(other)
+        dtype = np.result_type(self.dtype, other.dtype)
+        if self.format == "bsr":
+            m, _ = self.shape
+            _, n = other.shape
+            inner = self.blocksize[1], other.blocksize[1] if other.format == "bsr" else 1
+            a, b = self, _to_blocks(other, inner)
+            shape = m, n
+        else:
+            shape = self.shape[:-1] + other.shape[1:]
+            a = self
+            b = other.reshape((other.shape[0], 1)) if other.ndim == 1 else other
+            b = b.asformat(self.format)
+        # Accumulate a row (or, for CSC, a column) at a time. SciPy emits each in reverse order of the first
+        # visit, omitting exact cancellations. Blocks come in the order of the first visit, zero or not.
+        first, second = (b, a) if self.format == "csc" else (a, b)
+        lengths = np.diff(second.indptr)[first.indices]
+        total = int(lengths.sum())
+        majors = len(first.indptr) - 1
+        if not total:
+            if not shape:
+                return np.array(0, dtype=dtype)
+            if self.format == "bsr":
+                return _pack(self, shape, np.zeros((0, self.blocksize[0], inner[1]), dtype=dtype),
+                             np.zeros(0, dtype=np.int64), np.zeros(majors + 1, dtype=np.int64), self._index)
+            return type(self)(shape, dtype=dtype)
+        _workspace("Sparse matrix product", 96 * total * (self.blocksize[0] * inner[1] if self.format == "bsr" else 1))
+        left = np.repeat(np.arange(len(first.indices)), lengths)
+        ends = np.cumsum(lengths)
+        right = np.arange(total) - np.repeat(ends - lengths, lengths) + second.indptr[first.indices][left]
+        major = np.repeat(np.arange(majors), np.diff(first.indptr))[left]
+        minor = second.indices[right].astype(np.int64)
+        x, y = first.data.astype(dtype)[left], second.data.astype(dtype)[right]
+        values = np.matmul(x, y) if self.format == "bsr" else x * y
+        width = int(minor.max()) + 1
+        blocks = self.format == "bsr" and values.shape[1:] + self.blocksize != (1, 1, 1, 1)
+        order, where, major, minor = _group(major, minor, width, 1 if blocks else -1)
+        data = np.zeros((len(major),) + values.shape[1:], dtype=dtype)
+        np.add.at(data, where, values)
+        data = data[order]
+        major, minor = major[order], minor[order]
+        if not blocks:
+            keep = data.reshape(-1) != 0
+            data, major, minor = data[keep], major[keep], minor[keep]
         if not shape:
-            return np.array(products.get(0, {}).get(0, 0), dtype=dtype)
-        entries = []
-        for i, row in products.items():
-            for j in reversed(list(row)):
-                if row[j] != 0:
-                    entries.append((0, i, row[j]) if other.ndim == 1 else (i, j, row[j]))
-        return _new("coo" if len(shape) == 1 else "csr", self._matrix, shape, dtype, entries,
-                    self._index, raw=True)
+            return np.array(data[0] if len(data) else 0, dtype=dtype)
+        indptr = np.zeros(majors + 1, dtype=np.int64)
+        indptr[1:] = np.cumsum(np.bincount(major, minlength=majors))
+        index = max(self._index, other._index, key=_width)
+        if len(shape) == 2:
+            return _pack(self, shape, data, minor, indptr, index)
+        full = (self.shape[0] if self.ndim == 2 else 1, other.shape[1] if other.ndim == 2 else 1)
+        return _pack(self, full, data, minor, indptr, index).tocsr().reshape(shape)
+
+    def _rmatmul(self, other):
+        if _scalarlike(other):
+            return self._scale(other)
+        if isinstance(other, matrix):
+            flipped = other.T
+        else:
+            flipped = other.transpose() if hasattr(other, "transpose") else np.asarray(other).transpose()
+        result = self.transpose()._matmul(flipped)
+        if result is NotImplemented or not getattr(result, "ndim", 0):
+            return result
+        return result.T
+
+    def __matmul__(self, other):
+        if _scalarlike(other):
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        return self._matmul(other)
 
     def __rmatmul__(self, other):
-        return (self.T @ np.asarray(other).T).T
+        if _scalarlike(other):
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        return self._rmatmul(other)
 
 
-class _Numeric(_Sparse):
+def _pointwise(name):
+    ufunc = getattr(np, name)
+
+    def method(self):
+        return self._dedupe()._unary(ufunc)
+    method.__name__ = name
+    method.__doc__ = "Apply numpy.%s, which maps zero to zero, to every stored element." % name
+    return method
+
+
+class _Data(_Sparse):
+    """The elementwise functions of the formats with one array of values (not LIL and DOK)."""
+
+
+for _name in ("sin", "tan", "arcsin", "arctan", "sinh", "tanh", "arcsinh", "arctanh", "rint", "sign", "expm1", "log1p",
+              "deg2rad", "rad2deg", "floor", "ceil", "trunc", "sqrt"):
+    setattr(_Data, _name, _pointwise(_name))
+
+
+_reducers = {"max": lambda a: a.max(), "min": lambda a: a.min(),
+             "nanmax": lambda a: np.fmax.reduce(a), "nanmin": lambda a: np.fmin.reduce(a)}
+
+
+class _Numeric(_Data):
     def eliminate_zeros(self):
         self._store([(i, j, v) for i, j, v in self._entries() if v != 0],
                     self.has_canonical_format, raw=True)
@@ -1340,11 +1893,12 @@ class _Numeric(_Sparse):
 
 class _Compressed(_Numeric):
     def _sorted(self, strict):
-        for first, last in zip(self.indptr, self.indptr[1:]):
-            for i in range(int(first) + 1, int(last)):
-                if self.indices[i] < self.indices[i - 1] + int(strict):
-                    return False
-        return True
+        if len(self.indices) < 2:
+            return True
+        steps = np.diff(self.indices.astype(np.int64))
+        ends = self.indptr[1:-1]
+        steps[ends[(ends > 0) & (ends < len(self.indices))] - 1] = 1
+        return bool((steps >= int(strict)).all())
 
     @property
     def has_sorted_indices(self):
@@ -1360,6 +1914,76 @@ class _Compressed(_Numeric):
         result = self.copy()
         result.sort_indices()
         return result
+
+
+class _Blocks(_Compressed):
+    """Block CSR, the result of kron with a dense right operand and of operations on it."""
+    format = "bsr"
+
+    def __init__(self, arg1, dtype=None):
+        if not isinstance(arg1, tuple):
+            _unsupported("general BSR construction")
+        self._setup(arg1, dtype)
+        self.blocksize = 1, 1
+        self.data = np.zeros((0, 1, 1), dtype=self._dtype)
+        self.indices = np.zeros(0, dtype=self._index)
+        self.indptr = np.zeros(arg1[0] + 1, dtype=self._index)
+
+    def _entries(self):
+        m, n = self.blocksize
+        for i in range(len(self.indptr) - 1):
+            for x in range(m):
+                for t in range(int(self.indptr[i]), int(self.indptr[i + 1])):
+                    for y in range(n):
+                        yield i*m + x, int(self.indices[t])*n + y, self.data[t, x, y]
+
+    def copy(self):
+        b = object.__new__(type(self))
+        b.__dict__.update(self.__dict__)
+        b.indices, b.indptr, b.data = self.indices.copy(), self.indptr.copy(), self.data.copy()
+        return b
+
+    def transpose(self, axes=None, copy=False):
+        if axes is not None and axes != (1, 0):
+            raise ValueError("Sparse matrices do not support an 'axes' parameter because swapping "
+                             "dimensions is the only logical permutation.")
+        r, c = self.blocksize
+        major = np.repeat(np.arange(len(self.indptr) - 1), np.diff(self.indptr))
+        order = np.argsort(self.indices, kind="stable")
+        indptr = np.zeros(self.shape[1] // c + 1, dtype=np.int64)
+        indptr[1:] = np.cumsum(np.bincount(self.indices, minlength=self.shape[1] // c))
+        result = _pack(self, self.shape[::-1], self.data[order].transpose((0, 2, 1)), major[order], indptr, self._index)
+        result.blocksize = (c, r)
+        return result
+
+    def _rearrange(self, order, data):
+        major = np.repeat(np.arange(len(self.indptr) - 1), np.diff(self.indptr))[order]
+        self.indices, self.data = self.indices[order], data
+        self.indptr = np.concatenate([[0], np.cumsum(np.bincount(major, minlength=len(self.indptr) - 1))]
+                                     ).astype(self._index)
+
+    def eliminate_zeros(self):
+        keep = (self.data != 0).reshape((len(self.data), -1)).any(axis=1)
+        self._rearrange(keep, self.data[keep])
+
+    def sort_indices(self):
+        major = np.repeat(np.arange(len(self.indptr) - 1), np.diff(self.indptr))
+        order = np.lexsort((self.indices, major))
+        self._rearrange(order, self.data[order])
+
+    def sum_duplicates(self):
+        if not self.has_canonical_format:
+            merged = _to_blocks(self.tocsr(), self.blocksize)
+            self.indices, self.indptr, self.data = merged.indices, merged.indptr, merged.data
+
+    def __getitem__(self, key):
+        _unsupported("BSR indexing")
+
+    def __setitem__(self, key, value):
+        _unsupported("BSR indexing")
+
+    def resize(self, *shape):
+        _unsupported("BSR resize")
 
 
 class sparray:
@@ -1381,6 +2005,10 @@ class spmatrix:
             raise IndexError("index out of bounds")
         if self.format in ("csr", "csc"):
             return self[i, :].tocsr() if row else self[:, i]
+        if self.format == "bsr":
+            unit = _coordinates(True, (1, n) if row else (n, 1), np.ones(1, dtype=self.dtype), np.array([0 if row else i]),
+                                np.array([i if row else 0]), self._index)
+            return unit.tocsr() @ self if row else self @ unit.tocsc()
         # The generic matrix operation multiplies by a sparse unit vector.
         # Its accumulator emits the nonzeros in reverse insertion order.
         if row:
@@ -1423,12 +2051,20 @@ class csc_array(_Compressed, sparray):
     format = "csc"
 
 
-class dia_array(_Sparse, sparray):
+class dia_array(_Data, sparray):
     format = "dia"
 
 
 class lil_array(_Sparse, sparray):
     format = "lil"
+
+    def __iadd__(self, other):
+        self[:, :] = self + other
+        return self
+
+    def __isub__(self, other):
+        self[:, :] = self - other
+        return self
 
     def getrow(self, i):
         if not -self.shape[0] <= i < self.shape[0]:
@@ -1444,14 +2080,51 @@ class lil_array(_Sparse, sparray):
 class _Dictionary(_Sparse):
     format = "dok"
 
+    def __add__(self, other):
+        # A dictionary keeps its format, whatever the other operand's.
+        if isinstance(other, matrix):
+            other = other.A
+        result = type(self)(self.shape, dtype=self.dtype)
+        if _scalarlike(other):
+            other = _operand(other)
+            result._dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
+            _workspace("Dense dictionary sum", 200 * self.shape[-1] * (self.shape[0] if self.ndim == 2 else 1))
+            for i in range(self.shape[0] if self.ndim == 2 else 1):
+                for j in range(self.shape[-1]):
+                    v = self._dict.get((i, j), 0) + other
+                    if v:
+                        result._dict[i, j] = result.dtype.type(v)
+            return result
+        if issparse(other):
+            if other.shape != self.shape:
+                raise ValueError("Matrix dimensions are not equal.")
+            result._dtype = np.result_type(self.dtype, other.dtype)
+            result._dict = dict(self._dict)
+            zero = result.dtype.type(0)
+            with np.errstate(over="ignore"):
+                for i, j, v in other._entries():
+                    key = self._index(i), self._index(j)
+                    result._dict[key] = result._dict.get(key, zero) + v
+            return result
+        if not isinstance(other, np.ndarray):
+            return NotImplemented
+        total = self.toarray() + other
+        return matrix(total) if self._matrix else total
+
     def items(self):
-        return self._dict.items()
+        return self._dict.items() if self.ndim == 2 else {int(j): v for (i, j), v in self._dict.items()}.items()
 
     def keys(self):
-        return self._dict.keys()
+        return self._dict.keys() if self.ndim == 2 else {int(j): v for (i, j), v in self._dict.items()}.keys()
 
     def values(self):
         return self._dict.values()
+
+    def __len__(self):
+        return len(self._dict)
+
+    def __contains__(self, key):
+        return (key if self.ndim == 2 else (0, key)) in self._dict
 
     def get(self, key, default=0.0):
         if not isinstance(key, tuple):
@@ -1468,6 +2141,10 @@ class dok_array(_Dictionary, sparray):
     pass
 
 
+class bsr_array(_Blocks, sparray):
+    pass
+
+
 class coo_matrix(spmatrix, _Numeric):
     format = "coo"
 
@@ -1480,16 +2157,21 @@ class csc_matrix(spmatrix, _Compressed):
     format = "csc"
 
 
-class dia_matrix(spmatrix, _Sparse):
+class dia_matrix(spmatrix, _Data):
     format = "dia"
 
 
 class lil_matrix(spmatrix, _Sparse):
     format = "lil"
     getrowview = lil_array.getrowview
+    __iadd__, __isub__ = lil_array.__iadd__, lil_array.__isub__
 
 
 class dok_matrix(spmatrix, _Dictionary):
+    pass
+
+
+class bsr_matrix(spmatrix, _Blocks):
     pass
 
 

@@ -353,6 +353,12 @@ and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
 1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
 ordering and numerical factorization routines are independent implementations.
 
+The operators of `lib/scipy/sparse/_arrays.py` (operand checks, broadcasting,
+result classes and messages), its reductions, diagonal updates and resizing
+adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
+`_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
+`lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.

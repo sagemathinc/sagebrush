@@ -1,7 +1,7 @@
 """Construction and extraction of sparse arrays."""
 import numpy as np
-from ._arrays import (coo_matrix, dia_array, dia_matrix, issparse, sparray,
-                      spmatrix, _new, _shape, _unsupported, _workspace, _Sparse)
+from ._arrays import (bsr_array, bsr_matrix, coo_matrix, dia_array, dia_matrix, issparse,
+                      sparray, _new, _shape, _unsupported, _workspace)
 
 _default = object()
 
@@ -151,9 +151,16 @@ def _blocks(blocks, format, dtype, array):
     for seq, dims in zip(offsets, sizes):
         for n in dims:
             seq.append(seq[-1] + (n or 0))
-    entries = ((x + offsets[0][i], y + offsets[1][j], v)
+    # Cast before adding duplicates.
+    cast = np.dtype(dtype).type
+    entries = ((x + offsets[0][i], y + offsets[1][j], cast(v))
                for i, j, a in parts for x, y, v in a._entries())
-    return _new(format, not array, (offsets[0][-1], offsets[1][-1]), dtype, entries)
+    shape = offsets[0][-1], offsets[1][-1]
+    if formats == {format} and format in ("csr", "csc") and 1 in (len(sizes[0]), len(sizes[1])):
+        # A stack of one compressed format keeps repeated entries and their order.
+        major = 1 if format == "csc" else 0
+        return _new(format, not array, shape, dtype, sorted(entries, key=lambda e: e[major]), raw=True)
+    return _new(format, not array, shape, dtype, entries)
 
 
 def block_array(blocks, *, format=None, dtype=None):
@@ -168,45 +175,18 @@ def vstack(blocks, format=None, dtype=None):
     return _blocks([[b] for b in blocks], format, dtype, False)
 
 
-class _Blocks(_Sparse):
-    """Block CSR result of kron with a dense right operand."""
-    format = "bsr"
-
-    def _entries(self):
-        m, n = self.blocksize
-        for i in range(len(self.indptr) - 1):
-            for t in range(int(self.indptr[i]), int(self.indptr[i + 1])):
-                for x in range(m):
-                    for y in range(n):
-                        yield i*m + x, int(self.indices[t])*n + y, self.data[t, x, y]
-
-    def copy(self):
-        b = object.__new__(type(self))
-        b.__dict__.update(self.__dict__)
-        b.indices, b.indptr, b.data = self.indices.copy(), self.indptr.copy(), self.data.copy()
-        return b
-
-    def __getitem__(self, key):
-        _unsupported("BSR indexing")
-
-
-class bsr_array(_Blocks, sparray):
-    pass
-
-
-class bsr_matrix(spmatrix, _Blocks):
-    pass
-
-
 def kron(A, B, format=None):
     matrix = not isinstance(A, sparray) and not isinstance(B, sparray)
-    a, b = _sparse(A), _sparse(B)
+    a, b = _sparse(A), _sparse(B).tocoo()
     if a.ndim != 2 or b.ndim != 2:
         _unsupported("kron with sparse vectors")
     m, n = b.shape
     shape = (m * a.shape[0], n * a.shape[1])
     dtype = np.result_type(a.dtype, b.dtype)
-    if a.nnz and b.nnz and format in (None, "bsr") and 2 * b.nnz >= m * n:
+    if not a.nnz or not b.nnz:
+        # SciPy's empty product is float64 whatever the operands.
+        return _new(format or "coo", matrix, shape, float, [])
+    if format in (None, "bsr") and 2 * b.nnz >= m * n:
         a = a.tocsr()
         result = object.__new__(bsr_matrix if matrix else bsr_array)
         result._setup(shape, dtype, a._index)
@@ -228,6 +208,8 @@ def find(A):
 
 def _triangle(a, k, format, lower):
     a = _sparse(a)
+    if a.ndim == 1:
+        raise ValueError("mismatching number of index arrays for shape; got 2, expected 1")
     entries = ((i, j, v) for i, j, v in a._entries() if (j - i <= k if lower else j - i >= k))
     return _new(format or "coo", a._matrix, a.shape, a.dtype, entries, a._index)
 
