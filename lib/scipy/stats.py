@@ -172,7 +172,9 @@ class _Dist:
         if self.discrete:
             raw = [np.asarray(x) for x in args]
             ra, rb = self._support_raw(*raw)
-            lo, hi = np.asarray(ra) + np.asarray(loc), np.asarray(rb) + np.asarray(loc)
+            # (times SciPy's scale, the int64 1: a narrow integer n and loc add without wrapping)
+            one = np.asarray(1)
+            lo, hi = np.asarray(ra) * one + np.asarray(loc), np.asarray(rb) * one + np.asarray(loc)
         else:
             lo = np.asarray(loc, dtype=float) + np.asarray(scale, dtype=float) * a
             hi = np.asarray(loc, dtype=float) + np.asarray(scale, dtype=float) * b
@@ -313,20 +315,20 @@ class rv_continuous(_Dist):
         shape, arrs = _flat(loc, scale, *args)
         loc, scale = arrs[:2]
         shp = arrs[2:]
-        ok = (scale > 0) & self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
+        # (in this order, each once, whatever order moments has them in; with no valid parameters a nan for each
+        # letter: SciPy's)
+        for c in [c for c in "mvsk" if c in moments] if np.any(ok) else moments:
             if c == "m":
                 r = np.asarray(m, dtype=float) * scale + loc
             elif c == "v":
                 r = np.asarray(v, dtype=float) * scale * scale
             elif c == "s":
                 r = np.broadcast_to(np.asarray(s, dtype=float), loc.shape).copy()
-            elif c == "k":
-                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             else:
-                continue
+                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             r = np.where(ok, r, _NAN)
             res.append(_done(r, shape))
         return res[0] if len(res) == 1 else tuple(res)
@@ -1214,14 +1216,17 @@ class rv_discrete(_Dist):
         shape, arrs = _flat(loc, *args)
         loc = arrs[0]
         shp = arrs[1:]
-        ok = self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
-            r = {"m": np.asarray(m, dtype=float) + loc, "v": np.asarray(v, dtype=float) + 0 * loc,
-                 "s": np.asarray(s, dtype=float) + 0 * loc, "k": np.asarray(k, dtype=float) + 0 * loc}.get(c)
-            if r is None:
+        if not np.any(ok):
+            res = [_done(np.full(loc.shape, _NAN), shape) for _ in moments]  # (one for each letter: SciPy's)
+            moments = ""
+        # (in this order, each once, as SciPy's; only the mean moves with loc, an infinite one too)
+        for c, r in (("m", np.asarray(m, dtype=float) + loc), ("v", v), ("s", s), ("k", k)):
+            if c not in moments:
                 continue
+            r = np.broadcast_to(np.asarray(r, dtype=float), loc.shape)
             res.append(_done(np.where(ok, r, _NAN), shape))
         return res[0] if len(res) == 1 else tuple(res)
 
@@ -1446,7 +1451,7 @@ class binom_gen(rv_discrete):
         return rs.binomial(n, p, shape)
 
     def _support_raw(self, n, p):
-        return np.zeros_like(n), n
+        return np.zeros(np.shape(n), dtype=np.int64), n
 
 
 binom = binom_gen()
