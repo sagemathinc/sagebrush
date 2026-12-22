@@ -24,10 +24,12 @@ def names_of(v):
 
 def _only_names(v, what, simple_list=False):
     """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
-    accepted too: its $ and [[ are a plain list's, an element with no class of its own."""
+    accepted too, as is warnings(): their $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+            return
+        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's

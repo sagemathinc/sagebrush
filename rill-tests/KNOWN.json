@@ -150,11 +150,6 @@
    "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
    "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
   },
-  "rill-tests/df/test_1.R#df-17": {
-   "class": "not-implemented",
-   "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
-   "sha256": "feda21e6023b45f7160b487cbf232ab75393c1d91170ea70a9009dd8726dce76"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
@@ -372,58 +367,8 @@
   },
   "rill-tests/vec/test_7.R#range-na-rm-coerced": {
    "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-string": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-nan": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-real": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-integer": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-na-string": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-two": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-empty": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-null": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#range-na-rm-error-list": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): numbers now as R (#3149); refused from na.rm with finite = TRUE, and for strings and logicals (min()'s reading) (B)",
+   "sha256": "29fec5b2842d020670e125be4e330e6e9a0f5779e0451ad5ff2f02c855500e9f"
   },
   "rill-tests/vec/test_7.R#range-na-rm-error-chr": {
    "class": "not-implemented",
@@ -436,11 +381,6 @@
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
   },
   "rill-tests/vec/test_7.R#range-na-rm-error-lgl": {
-   "class": "not-implemented",
-   "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
-   "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/vec/test_7.R#outer-range-na-rm": {
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
@@ -939,6 +879,31 @@
    "class": "not-implemented",
    "reason": "c() of a Date and a user-classed value is refused; R's error is as.Date.default's, through c.Date (B)",
    "sha256": "b63fd7ac3d31e845705d4658afb9dbf90135518d2edee4ee39e031ff5c86f22f"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-alias": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "7ea2961fa12b5bdaff8e7b763952dd9d32ff83f18b5dc16c472bc9952ab58e4b"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-mean": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "6c4fe2b6fdda59828ba704fec269c374aa61de07f52ce528d4c22fe67cc350e4"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-nested": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "cd2259af9fc79842f810144c92037145877283ce6753fb0c249194d762800c4f"
+  },
+  "rill-tests/errfmt/test_7.R#dots-forward-paste": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
+   "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
+  },
+  "rill-tests/vec/test_12.R#range-frame-recursive-null": {
+   "class": "not-implemented",
+   "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
+   "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
   }
  },
  "format": 1

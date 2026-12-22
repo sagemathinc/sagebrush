@@ -1384,14 +1384,13 @@ def outer(sess, call, args):
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
     f = sess.function(name, call)
-    fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
     keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
     # (both extended operands are held while FUN runs, so their reservation stays open around FUN's own)
     with mem.reserve(nx * ny, xs.type, (nx * ny, ys.type)):
         xr = RVector(xs.type, [xs.data[i] for j in range(ny) for i in range(nx)], keep(xs))
         yr = RVector(ys.type, [ys.data[j] for j in range(ny) for i in range(nx)], keep(ys))
-        return _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn)
+        return _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn)
 
 
 # (R's primitives among the builtins that declare a closure's formals for matching: no frame of their own, so an
@@ -1399,12 +1398,13 @@ def outer(sess, call, args):
 PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
 
 
-def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
+def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
     operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
     inside a closure; the result's own attributes kept under its new dim."""
     from .args import Closure
+    fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
     if x is NULL:
         xr = NULL if not nx * ny else xr
     if y is NULL:
@@ -1416,8 +1416,8 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if name in ("rm", "with"):
         # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
         raise NotSupported("outer(FUN = %s)" % name)
-    # (forwarded unevaluated only to a nested outer, whose dots R forces as its own body asks)
-    lazy = name == "outer"
+    # Nested outer and warning need their own argument order.
+    lazy = name in ("outer", "warning")
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
@@ -1435,6 +1435,9 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if name == ":" and extra:
         raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     actual = [(None, xr), (None, yr)] + extra
+    if name == "warning":
+        from .warnings import warning
+        sess.preflight[name](probe, plan)
     if lazy:
         for j in _argument_order(name, sig, plan, len(actual)):
             n, v = actual[j]
@@ -1445,7 +1448,7 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     as_call = Lang(sym(name), fun_call.args)
     seen = len(sess.warnings)
     try:
-        r = sess._apply(f, as_call, actual)
+        r = warning(sess, as_call, actual, parent=call) if name == "warning" else sess._apply(f, as_call, actual)
     except RError as err:
         if err.call is as_call or err.call is None:
             err.call = fun_call
@@ -1459,7 +1462,8 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
             err.frames = ["FUN"] + frames
         raise _in_outer(err)
     finally:
-        sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
+        if name != "warning":  # call.=FALSE deliberately leaves the call empty
+            sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
     dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
                                 (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
     if r is NULL:

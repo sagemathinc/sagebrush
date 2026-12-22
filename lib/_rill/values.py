@@ -132,6 +132,14 @@ class ShownCall(Lang):
         self.shown = shown
 
 
+def written_args(call):
+    """call's arguments as its caller wrote them, for a method's header: a call made with a closure's forwarded
+    `...` keeps the `...` (R 4.5.3: f <- function(...) seq(...); f(1, 3, -1) is "Error in seq.default(...)"), the
+    expanded promises never (#16660)."""
+    shown = getattr(call, "shown", None) if isinstance(call, ShownCall) else None
+    return (shown if shown is not None else call).args
+
+
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
 

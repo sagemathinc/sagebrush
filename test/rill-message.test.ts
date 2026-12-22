@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+
+// message() (lib/_rill/messages.py): its arguments as as.character() makes them, every element joined with
+// nothing between, written to stderr with a final newline unless appendLF = FALSE; all the arguments evaluated before
+// conversion, appendLF after them; arrays and tables as their elements; an invisible NULL. Expected
+// outputs: the oracle's (R 4.5.3, LC_ALL=C.UTF-8), stdout and stderr each. Before this, the program failed at its
+// first line: message was not implemented.
+
+const CLI = __dirname + "/../src/cli.js";
+const run = (progs: string[]) => {
+  const src = "import json, _rill\nprogs = json.loads(" + JSON.stringify(JSON.stringify(progs)) + ")\n" +
+    "print(json.dumps([[r['stdout'], r['stderr'], r['status']] for r in _rill.run_cases([(str(i), p) for i, p in enumerate(progs)])]))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000, maxBuffer: 16 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout) as [string, string, number][];
+};
+
+const PROGRAM = "message(\"hello\")\nmessage(\"a\", 1:3, \"b\")\nmessage(c(\"x\", \"y\"), NA, TRUE)\nmessage(1/3, \" \", 1e6, \" \", 123456789012, \" \", 1e-20)\nmessage(\"no newline\", appendLF = FALSE); message(\" then\")\nmessage(NULL); message()\nmessage(factor(c(\"u\", \"v\")))\nf <- function(n) { message(\"n is \", n); n * 2 }\nf(21)\nx <- message(\"value\"); print(x)\ncat(\"out\\n\"); message(\"err\")\nmessage(\"multi\\nline\")\nmessage(sprintf(\"%.2f\", pi))\nx <- 1; message(appendLF = {x <- 2; TRUE}, x)\nmessage(1e6, appendLF = {options(scipen = 20); TRUE}); options(scipen = 0)\nmessage(array(1:2, 2)); message(table(c(1, 2, 1)))\nf <- function(n) message(\"n = \", n, appendLF = FALSE); f(3); message(\"\")\n";
+const R_OUTPUT = "[1] 42\nNULL\nout\n";
+const R_ERRORS = "hello\na123b\nxyNATRUE\n0.333333333333333 1e+06 123456789012 1e-20\nno newline then\n\n\nuv\nn is 21\nvalue\nerr\nmulti\nline\n3.14\n1\n1e+06\n12\n21\nn = 3\n";
+const REFUSED: [string, string][] = [
+ ["message(list(1, 2))\n", "message() of this kind of value"],
+ ["message(\"x\", appendLF = NA)\n", "message(appendLF =) other than TRUE or FALSE"],
+ ["message(\"x\", domain = NA)\n", "message(domain =)"]
+];
+
+test("message, as R", { timeout: 300000 }, () => {
+  const got = run([PROGRAM, ...REFUSED.map(([p]) => p)]);
+  assert.deepEqual(got[0], [R_OUTPUT, R_ERRORS, 0]);
+  REFUSED.forEach(([p, what], k) => {
+    const [, err, status] = got[1 + k];
+    assert.equal(status, 1, p);
+    assert.ok(err.includes("doesn't support " + what), p + " " + err);
+  });
+});
+
+const ORDER: [string, string, string, number][] = [
+  ["message(1e6,{options(scipen=20);\"!\"})\n",
+   "", "1000000!\n", 0],
+  ["message(1e6,{options(scipen=20);\"!\"},appendLF={options(scipen=0);TRUE})\n",
+   "", "1000000!\n", 0],
+  ["message(\"a\",warning(\"x\")); warnings()[[1]]\n",
+   "lapply(list(...), as.character)\n", "ax\nWarning message:\nIn lapply(list(...), as.character) : x\n", 0],
+  ["message(\"x\",stop(\"bad\"))\n",
+   "", "Error in lapply(list(...), as.character) : bad\nCalls: message -> .makeMessage -> lapply\n", 1],
+];
+
+test("message argument order, as R 4.5.3", { timeout: 300000 }, () => {
+  const got = run(ORDER.map(([p]) => p));
+  ORDER.forEach(([p, out, err, status], i) => assert.deepEqual(got[i], [out, err, status], p));
+});
