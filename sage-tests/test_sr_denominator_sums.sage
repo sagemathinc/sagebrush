@@ -28,7 +28,7 @@ for k in range(80):
     if not minimal(v)[1]: bad.append(v)
 print(len(bad), bad[:3])
 # A quotient that cancels only after its inner fractions are combined.
-for v in [[1/(1/x - 1) + 1/(x - 1)], [1/(1/x - 1) + 1/(x - 1), 1/(x - 1)], [y/(y/x - y) + 1/x], [y/(y/x - y)], [(x*(x + 1) - x^2 - x)/x], [1/(1/sin(x) - 1) + 1/(sin(x) - 1)], [I/2], [1/(2*I*x)]]:
+for v in [[1/(1/x - 1) + 1/(x - 1)], [1/(1/x - 1) + 1/(x - 1), 1/(x - 1)], [y/(y/x - y) + 1/x], [y/(y/x - y)], [(x*(x + 1) - x^2 - x)/x], [1/(1/sin(x) - 1) + 1/(sin(x) - 1)], [I/2], [1/(2*I*x)], [(y + 1/x)/(x - y)], [1/(x*((x + I)*(x - I) - 1)), 1/(x^2*y)], [1/(2*x + I) + 1/2], [1/x^1.5], [(x + y + 1)^20 + 1/x]]:
     print(v, '|', matrix(SR, [v]).denominator())
 # Random nested sums, quotients and powers, compared with fractions over QQ[x,y].
 R = PolynomialRing(QQ, 'x,y'); K = R.fraction_field(); X, Y = R.gens()

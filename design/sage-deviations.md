@@ -368,22 +368,23 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
-## The denominator of a symbolic matrix is least, and printed without a division
+## The denominator of a symbolic matrix is least
 
 `matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
-stores its terms. The result can contain a division, or a factor that no entry needs. Sagebrush reduces each entry
-to a fraction over a polynomial ring and takes the least common multiple. It prints Sage's form when that form has
-the least value, up to a rational factor, and the factored form otherwise. The value is the same up to a rational
-factor whenever Sage's is least.
+stores its terms. The result can contain a factor that no entry needs. Sagebrush reduces each entry to a fraction
+over a polynomial ring and takes the least common multiple. It prints Sage's form when that form has the least
+value, up to a constant factor, and the factored form otherwise.
 
 | Entry | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `exp(x)/(exp(-x) + 1)` | `(e^(-x) + 1)^2/(e^x + 1)` | `e^(-x) + 1` |
 | `3/(x*y + x)/(x + 1) + (2 - y)/3 - 3*(2*x + 2)` | `3*(x*y + x)^2*(x + 1)/(x*(y + 1))` | `3*(x*y + x)*(x + 1)` |
 | `1/(x*(x + 1) - x^2 - x)` (a division by zero) | `0` | `ZeroDivisionError` |
+| `1/((x+I)*(x-I)), 1/(x^2+1)` | `ValueError` | `x^2 + 1` |
 
-Roots are the exception: `sqrt(x)` and `x` count as independent, and several entries with roots are combined by
-Sage's rule, which gives `sqrt(x)` for `[1/sqrt(x), 1/x]`.
+Functions, roots and powers with a symbolic exponent count as variables of their own, so `e^x` and `e^(2*x)` are
+independent, as in Sage. Several entries with roots are combined by Sage's rule, which gives `sqrt(x)` for
+`[1/sqrt(x), 1/x]`.
 
 Ruling: December 22, 2026 (the value comes first, the printed form second). Pinned by the doctest of
 `Matrix.denominator` in `lib/_sage_matrix.py`, and the values by `sage-tests/test_sr_denominator_sums.sage`, which

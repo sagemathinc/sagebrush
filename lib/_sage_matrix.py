@@ -88,7 +88,7 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
                 base, exponent = b.operands()
                 if _sr_rational(exponent) == -1:
                     b, p, q = base, -p, -q
-            inverse = isinstance(q, _F) and q < 0
+            inverse = isinstance(q, _F) and q < 0 or p._op()[0] == "float" and float(p) < 0
             if p._op()[0] == "mul" and b._s != _sa().e._s:
                 c = _sr_rational(p.operands()[0])
                 if isinstance(c, (int, _F)) and c < 0:
@@ -108,15 +108,17 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
 
 
 class _SRFractions:
-    """Rational forms as reduced fractions over one polynomial ring over QQ.
+    """Rational forms as reduced fractions over one polynomial ring, over QQ
+    or, where I occurs, over QQ(I).
 
-    A value is (c, {p: n}): c * product of p^n, with c a rational number, the
-    p distinct primitive irreducible polynomials and the n nonzero integers.
-    A common factor of a numerator and a denominator is one key, so nothing
-    is left to cancel, and a least common multiple has the larger exponents."""
+    A value is (c, {p: n}): c * product of p^n, with c a constant, the p
+    distinct irreducible polynomials (normalized, with integer coefficients)
+    and the n nonzero integers. A common factor of a numerator and a
+    denominator is one key, so nothing is left to cancel, and a least common
+    multiple has the larger exponents."""
 
     def __init__(self, forms):
-        atoms, pending = {}, list(forms)
+        atoms, pending, gaussian = {}, list(forms), False
         while pending:
             t = pending.pop()
             op = t._op()[0]
@@ -125,71 +127,100 @@ class _SRFractions:
             elif op == "pow" and isinstance(_sr_rational(t.operands()[1]), int):
                 pending.append(t.operands()[0])
             elif op == "complex":
-                atoms[_sa().I._s] = _sa().I
+                gaussian = True
             elif not isinstance(_sr_rational(t), (int, _F)):
                 atoms[t._s] = t
         self.atoms = [atoms[k] for k in sorted(atoms)]
-        self.ring = _sa().PolynomialRing(_sa().QQ, max(len(atoms), 1), "g")
+        self.field = _sa().QuadraticField(-1, "I") if gaussian else _sa().QQ
+        # (over QQ a constant is a Fraction: an int divided by an int is a float)
+        self.number = self.field if gaussian else _F
+        self.gaussian = gaussian
+        # (over QQ(I) a multivariate ring in one variable can't factor yet)
+        self.ring = _sa().PolynomialRing(self.field, max(len(atoms), 2), "g")
         self.gens = dict(zip([t._s for t in self.atoms], self.ring.gens()))
-        self.unit = self.gens.get(_sa().I._s)
 
-    def value(self, t):
-        """The reduced fraction of the rational form t."""
+    def _parts(self, c):
+        """The rational coefficients of a constant c (of 1, and of I)."""
+        return [_F(q) for q in c.list()] if self.gaussian else [_F(c)]
+
+    def _normalized(self, p):
+        """(q, u) with p = u*q: q has integer coefficients without a common
+        factor, and a positive integer as its leading one."""
+        u = self.number(p.lc())
+        p = p / u
+        d = _math.lcm(*[q.denominator for c in p.dict().values() for q in self._parts(c)])
+        return p * d, u / d
+
+    def value(self, t, reduced=True):
+        """The fraction of the rational form t. If not reduced, only its
+        denominator is right: a sum's numerator isn't factored."""
         c = _sr_rational(t)
         if isinstance(c, (int, _F)):
-            return _F(c), {}
+            return self.number(_F(c)), {}
         if t._s in self.gens:
-            return _F(1), {self.gens[t._s]: 1}
+            return self.number(1), {self.gens[t._s]: 1}
         op = t._op()[0]
         if op == "complex":
-            re, im = _sr_rational(t.real_part()), _sr_rational(t.imag_part())
-            return self._sum([(_F(re), {}), (_F(im), {self.unit: 1})])
+            re, im = (_sa().QQ(_sr_rational(u)) for u in (t.real_part(), t.imag_part()))
+            return self.field(re) + self.field(im) * self.field.gen(), {}
         if op == "pow":
             c, powers = self.value(t.operands()[0])
             n = _sr_rational(t.operands()[1])
-            if not c and n < 0:
+            if c == 0 and n < 0:
                 raise ZeroDivisionError("division by zero")
             return c ** n, {p: k * n for p, k in powers.items()}
         values = [self.value(u) for u in t.operands()]
         if op == "add":
-            return self._sum(values)
-        c, powers = _F(1), {}
+            return self._sum(values, reduced)
+        c, powers = self.number(1), {}
         for d, other in values:
             c *= d
             for p, n in other.items():
                 powers[p] = powers.get(p, 0) + n
-        return c, {p: n for p, n in powers.items() if n and c}
+        return c, {p: n for p, n in powers.items() if n and c != 0}
 
-    def _sum(self, values):
-        # Take out the least power of each factor, add the polynomials that
-        # are left, and factor their sum.
-        values = [v for v in values if v[0]]
-        bases = {p for v in values for p in v[1]}
-        powers = {p: min(v[1].get(p, 0) for v in values) for p in bases}
+    def _sum(self, values, reduced):
+        # Take out the least power of each factor. A power that only one term
+        # has can't cancel, so a denominator needs the sum only on a tie.
+        values = [v for v in values if v[0] != 0]
+        least = {p: min(v[1].get(p, 0) for v in values) for p in {p for v in values for p in v[1]}}
+        if not reduced:
+            tied = [p for p, n in least.items() if n < 0 and sum(v[1].get(p, 0) == n for v in values) > 1]
+            if not tied and all(q.denominator == 1 for v in values for q in self._parts(v[0])):
+                return self.number(1), {p: n for p, n in least.items() if n < 0}
         total = self.ring(0)
         for c, other in values:
             term = self.ring(c)
-            for p, n in powers.items():
+            for p, n in least.items():
                 term *= p ** (other.get(p, 0) - n)
             total += term
         if total == 0:
-            return _F(0), {}
-        content = _F(total.content())
-        if total.lc() < 0:
-            content = -content
-        total = total / content
-        if not total.is_constant():
-            for p, n in total.factor():
-                if p.lc() < 0:
-                    p, content = -p, -content if n % 2 else content
+            return self.number(0), {}
+        powers = dict(least)
+        if reduced:
+            total, content = self._normalized(total)
+            for p, n in [] if total.is_constant() else total.factor():
+                p, u = self._normalized(p)
                 powers[p] = powers.get(p, 0) + n
+            # (the product of the normalized factors is normalized)
+        else:
+            for p in tied:
+                while powers[p] < 0:
+                    q, r = total.quo_rem(p)
+                    if r != 0:
+                        break
+                    total = q
+                    powers[p] += 1
+            # (an integer times total has integer coefficients)
+            parts = [q for c in total.dict().values() for q in self._parts(c)]
+            content = self.number(1) / _math.lcm(*[q.denominator for q in parts])
         return content, {p: n for p, n in powers.items() if n}
 
-    def denominator(self, value):
-        """The denominator of a value: an integer and {p: n} with n > 0. (I
-        is a unit.)"""
-        c, powers = value
-        return c.denominator, {p: -n for p, n in powers.items() if n < 0 and p != self.unit}
+    def denominator(self, form):
+        """The denominator of a form: an integer and {p: n} with n > 0."""
+        c, powers = self.value(form, reduced=False)
+        content = _math.lcm(*[q.denominator for q in self._parts(c)])
+        return content, {p: -n for p, n in powers.items() if n < 0}
 
     def expression(self, denominator, restore):
         """A denominator as an integer times a product of powers in SR."""
@@ -198,7 +229,10 @@ class _SRFractions:
         for p, n in powers.items():
             q = _sa().SR(0)
             for exponents, c in p.dict().items():
-                term = _sa().SR(c)
+                parts = self._parts(c)
+                term = _sa().SR(parts[0])
+                if len(parts) > 1:
+                    term += _sa().SR(parts[1]) * _sa().SR(_sa().I)
                 for t, k in zip(self.atoms, exponents):
                     term *= t ** k
                 q += term
@@ -210,15 +244,13 @@ class _SRFractions:
 
 
 def _sr_associated(a, b, integral=False):
-    """Whether a/b is a nonzero rational number (an integer if integral)."""
+    """Whether a/b is a constant in QQ or QQ(I) (an integer if integral)."""
     if a._s == b._s:
         return True
     t = _sr_rational_form(a / b)[0]
     fractions = _SRFractions([t])
     c, powers = fractions.value(t)
-    if set(powers) - {fractions.unit}:
-        return False
-    return c.denominator == 1 if integral else True
+    return not powers and (not integral or all(q.denominator == 1 for q in fractions._parts(c)))
 
 
 def _sr_written_denominator(x, den):
@@ -438,7 +470,7 @@ def _sr_common_denominator(entries):
     initial = None
     content, powers = 1, {}
     for x, form in zip(entries, forms):
-        n, factors = value = fractions.denominator(fractions.value(form))
+        n, factors = value = fractions.denominator(form)
         den = fractions.expression(value, restore)
         written = _sr_written_denominator(x, den) if factors else den
         if _sr_associated(written, den, integral=True):
@@ -2907,6 +2939,8 @@ class Matrix:
             x - 1
             sage: matrix(SR, [[exp(x)/(exp(-x) + 1)]]).denominator()
             e^(-x) + 1
+            sage: matrix(SR, [[1/((x + I)*(x - I)), 1/(x^2 + 1)]]).denominator()
+            x^2 + 1
         """
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
