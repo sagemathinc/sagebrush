@@ -11,7 +11,7 @@ so the limits below are the whole of what it can do outside its own Linux.
   - the tool must be in the grant;
   - the call must be for a chat whose turn this page sent on the current port;
   - the actor must be that chat's agent.
-  - Reads cover the page's Files places.
+  - Reads cover this browser's files by default, and every Files place only for a chat where the person turned that on.
   - Writes and edits are allowed in this browser's storage only, where history is kept, credited to the agent, and on a
     revision it has read.
   - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
@@ -30,8 +30,8 @@ so the limits below are the whole of what it can do outside its own Linux.
 - **The bound is the grant's read reach.** An in-browser agent can send anything it can read to anyone, if text it reads
   tells it to (prompt injection, for example in a file or a web page it reads).
 
-## Open decision
+## Read scope (decided)
 
-The default read scope for real users is the owner's call:
-- every Files place, including the person's paired hosts, as now; or
-- this browser's files by default, with hosts and other Cloud places behind a per-chat switch, as for open models.
+The owner decided on Dec 21 2026: "My files by default". An in-browser agent's file tools read only this browser's
+files by default. The person's paired computers and other Cloud places are readable only when they turn on "Also read
+my computers and Cloud" for that chat. That choice is kept per chat.
