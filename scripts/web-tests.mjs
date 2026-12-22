@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The web and script test suites, found by their own headers rather than
 // listed in the workflows.  Each test file (web/**/test-*.mjs,
-// scripts/test-*.mjs) says near its top where CI runs it, one line per run:
+// scripts/test-*.mjs, host/**/test-*.mjs) says near its top where CI runs it, one line per run:
 //
 //   // ci: web-runner order=120 runner=bun chrome
 //   // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json
@@ -46,6 +46,7 @@ export function suites() {
       "web/**/test-*.mjs",
       "web/test-*.mjs",
       "scripts/test-*.mjs",
+      "host/**/test-*.mjs",
     ],
     { encoding: "utf8" },
   );
