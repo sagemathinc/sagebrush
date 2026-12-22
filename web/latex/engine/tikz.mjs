@@ -339,6 +339,8 @@ class Picture {
   }
   // (f run in a TeX group: the styles it defines end with it. The table is copied only when one is defined)
   styleGroup(f) { const saved = this.styles; this.ownStyles = false; try { return f(); } finally { this.styles = saved; this.ownStyles = false; } }
+  // (every picture/.style and the like: before the picture's, the scope's or the path's own options, as TikZ runs them)
+  every(what, st) { const o = this.styles.get("every " + what); if (o) this.options(o, st); }
   option(o, st, depth) {
     const eq = o.indexOf("=");
     const key = (eq < 0 ? o : o.slice(0, eq)).trim(), val = eq < 0 ? null : unbrace(o.slice(eq + 1));
@@ -379,7 +381,7 @@ class Picture {
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
-      if (key === "every picture") return;
+      if (/^every (picture|scope|path)$/.test(key)) return;
 
       // (baseline with no value: the picture's y = 0 on the text's baseline)
       if (key === "baseline") { st.baseline = "0pt"; return; }
@@ -569,6 +571,7 @@ class Picture {
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
         const saved = this.styles, savedColors = { ...this.colors }; this.ownStyles = false;
         let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen }, cf: { clip: st.cf?.clip } };
+        this.every("scope", inner);
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
         let d = 1, k = j;
@@ -665,6 +668,7 @@ class Picture {
     let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
+    this.every("path", st);
     let i = 0;
     // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
     for (;;) {
@@ -1600,6 +1604,7 @@ export function renderTikz(src, opts, R) {
   try {
     let st = P.base();
     if (opts?.styles) P.options(opts.styles, st);
+    P.every("picture", st);
     const toks = P.lex(src);
     let i = 0;
     if (toks[0]?.t === "o") { st = P.options(toks[0].v, st); i = 1; }
