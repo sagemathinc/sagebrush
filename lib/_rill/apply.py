@@ -4,15 +4,13 @@ import math
 
 from . import mem
 from .args import Closure, match
-from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
 FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
-# (the call Map makes of mapply, which names it in an error's header, R 4.5.3)
-MAP_CALL = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
@@ -102,65 +100,104 @@ def _written(call, formal):
     return next((a for tag, a in call.args if tag is None), None)
 
 
-def _not_a_function(call, formal, expr, value):
-    """match.fun's error for a FUN that isn't a function or a name (R 4.5.3: lapply(1, "noFun") is "Error in
-    get(as.character(FUN), mode = \"function\", envir = envir) : object 'noFun' of mode 'function' was not found",
-    "Calls: lapply -> match.fun -> get"; lapply(1, 3) is "Error in match.fun(FUN) : '3' is not a function,
-    character or symbol", "Calls: lapply -> match.fun").  expr: FUN's expression as written, what match.fun
-    substitutes: a name there is looked up as a function's (x <- 5; lapply(1, x) is "object 'x' of mode
-    'function' was not found"), anything else deparsed."""
+def deparsed(v):
+    """An expression or value as match.fun's error shows it, or None where that isn't one line Rill can write."""
     from . import fmt
+    if v is NULL or isinstance(v, Lang):
+        lines = fmt.deparse_lines(v)
+        return lines[0] if len(lines) == 1 else None
+    if isinstance(v, Sym):
+        return "quote(%s)" % fmt.deparse_symbol(v.name)
+    if not isinstance(v, (RVector, RList)) or v.attrs and set(v.attrs) != {"names"} or len(v) > 30:
+        return None
+    names, many = names_of(v), len(v) != 1
+    if isinstance(v, RList):
+        parts, head = ["quote(%s)" % deparsed(e) if isinstance(e, Lang) and not e.attrs and deparsed(e) else deparsed(e)
+                       for e in v.data], "list"
+    elif not many and names is None:
+        return fmt.deparse_constant(v)
+    elif not many or v.type == "logical" or any(e is not None for e in v.data):
+        parts, head = ["NA" if e is None and many else fmt.deparse_constant(RVector(v.type, [e])) for e in v.data], "c"
+        if v.type == "integer" and names is None and None not in v.data and all(
+                b - a == 1 for a, b in zip(v.data, v.data[1:])):
+            return "%d:%d" % (v.data[0], v.data[-1])
+    elif not v.data and names is None:
+        return ("numeric" if v.type == "double" else v.type) + "(0)"
+    else:
+        return None
+    if None in parts:
+        return None
+    if names is not None:
+        if any(not n for n in names.data):
+            return None
+        parts = ["%s = %s" % (fmt.deparse_symbol(n), p) for n, p in zip(names.data, parts)]
+    text = "%s(%s)" % (head, ", ".join(parts))
+    return text if len(text) <= fmt.DEPARSE_CUTOFF else None
+
+
+def _not_a_function(expr, value):
+    """match.fun's error for a FUN that isn't a function or a name (R 4.5.3: lapply(1, "noFun") is "object 'noFun' of
+    mode 'function' was not found"; lapply(1, 3) is "'3' is not a function, character or symbol").  expr: FUN's
+    expression as written, what match.fun substitutes: a name there is looked up as a function's (x <- 5; lapply(1,
+    x) is "object 'x' of mode 'function' was not found"), anything else deparsed."""
     from .eval import _Literal
-    caller = getattr(call.fn, "name", None)
-    if caller is None:
-        raise NotSupported("a callback specified by this kind of value")
-    caller = getattr(call, "alias", None) or caller
     if isinstance(expr, _Promise):
         expr = expr.expr
     if isinstance(expr, _Literal):
         expr = expr.value
     if isinstance(expr, Sym):
         return expr.name
-    if expr is None or isinstance(expr, (RClosure, RBuiltin)):
-        expr = value
-    text = fmt.deparse_constant(expr) if isinstance(expr, RVector) else None
-    lines = [text] if text is not None else fmt.deparse_lines(expr) if isinstance(expr, Lang) or expr is NULL else None
-    if not lines or len(lines) != 1 or lines[0] is None:
+    text = deparsed(value if expr is None or isinstance(expr, (RClosure, RBuiltin)) else expr)
+    if text is None:
         raise NotSupported("a callback specified by this kind of value")
-    err = RError("'%s' is not a function, character or symbol" % lines[0], Lang(sym("match.fun"), [(None, sym(formal))]))
-    err.frames = [caller, "match.fun"]
-    raise err
+    raise RError("'%s' is not a function, character or symbol" % text, PLAIN)
 
 
-def _not_found(call, name):
-    """match.fun's get() error for a name no function is bound to."""
+def _not_found(name):
+    """match.fun's error for a name no function is bound to."""
     from .eval import _later
     if name and _later(name):
         raise RError('could not find function "%s"' % name + _later(name), Lang(sym("match.fun"), [(None, sym("FUN"))]))
-    get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                            ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-    err = RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
-                 else "invalid first argument", get)
-    err.frames = [getattr(call, "alias", None) or getattr(call.fn, "name", "<Anonymous>"), "match.fun", "get"]
-    raise err
+    raise RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
+                 else "invalid first argument", PLAIN)
 
 
-def _target(sess, value, call, formal="FUN", expr=MISSING):
+def _own_frames(call, *inner):
+    return (getattr(call, "alias", None) or getattr(call.fn, "name", "<Anonymous>"), *inner)
+
+
+def _under_plain(callback, value, call, *inner):
+    """value, forced where R forces it inside a call its own code makes (match.fun(f), Map's mapply(...), Filter's
+    lapply(...)): an error or warning in it isn't under call, and a function's error in it lists the frames of the inner
+    calls after call's own (R 4.5.3: Map(sum, g()) is under "Calls: Map -> mapply -> g")."""
+    held = callback.frame_call, callback.frame_names
+    callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, *inner)
+    value = yield from _force(value, call)
+    callback.frame_call, callback.frame_names = held
+    return value
+
+
+def _switch(value):
+    """value as an if () in R's own code takes it (Reduce's right and accumulate)."""
+    return _condition(value, PLAIN)
+
+
+def _target(sess, value, call, expr=MISSING, callback=None):
     if expr is MISSING:
         expr = value if isinstance(value, _Promise) else None
-    value = yield from _force(value, call)
+    value = yield from _force(value, call) if callback is None else _under_plain(callback, value, call, "match.fun")
     name = None
     if isinstance(value, RVector) and value.type == "character" and len(value) == 1:
         # (NA is looked up as the name "NA", R 4.5.3: `NA` <- function(x) 17; sapply(1, NA_character_) is 17)
         name = "NA" if value.data[0] is None else value.data[0]
         if name == "":
-            _not_found(call, name)
+            _not_found(name)
     elif isinstance(value, Sym):
         # match.fun looks a symbol up as a function's name (R 4.5.3: lapply(1:2, quote(sum)) calls sum,
         # lapply(1, quote(noFun)) is "object 'noFun' of mode 'function' was not found").
         name = value.name
     elif not isinstance(value, (RClosure, RBuiltin)):
-        name = _not_a_function(call, formal, expr, value)
+        name = _not_a_function(expr, value)
     if name is not None:
         frame = sess.frame
         scoped = sess._data_function(name)
@@ -180,7 +217,7 @@ def _target(sess, value, call, formal="FUN", expr=MISSING):
         if target is not None:
             return target
         if name != "ifelse" and name not in sess.builtins:
-            _not_found(call, name)
+            _not_found(name)
         return RBuiltin(name)
     return sess.callback_function(value, call)
 
@@ -358,7 +395,7 @@ def _tagged(v, keep_na=False):
             for i, val in enumerate(v.data)]
 
 
-def _passed_on(rest, call):
+def _passed_on(rest):
     """What Map's ... passes on to its mapply(FUN = f, ..., SIMPLIFY = FALSE): the arguments that match mapply's own
     formals, MoreArgs and USE.NAMES, by their whole names (they come after mapply's ...), and the rest, its data.
     FUN, SIMPLIFY or a second MoreArgs is mapply's own matching error (R 4.5.3)."""
@@ -366,38 +403,24 @@ def _passed_on(rest, call):
     tags = ["FUN", "SIMPLIFY", *(tag for tag, _ in rest)]
     for formal in formals:
         if tags.count(formal) > 1:
-            err = RError('formal argument "%s" matched by multiple actual arguments' % formal, MAP_CALL)
-            err.frames = [*_aliased(call, ["Map"])]
-            raise err
+            raise RError('formal argument "%s" matched by multiple actual arguments' % formal, PLAIN)
     return _args(rest, formals)
 
 
 def _use_names(sess, vals, call, map_only, vectors, callback):
-    """mapply's `if (USE.NAMES && length(dots)) {`, which the calls of the function come before (R 4.5.3:
-    USE.NAMES = NA is "Error in if (USE.NAMES && length(dots)) { : missing value where TRUE/FALSE needed",
-    USE.NAMES = "yes" is "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'")."""
+    """Whether mapply names its result: USE.NAMES, read as && reads it, which the calls of the function come before
+    (R 4.5.3: USE.NAMES = NA is "missing value where TRUE/FALSE needed", USE.NAMES = "yes" is "invalid 'x' type in
+    'x && y'", and so is any factor)."""
     if "USE.NAMES" not in vals:
         return bool(vectors)
-    written, frames = callback.frame_call, ["Map", "mapply"] if map_only else ["mapply"]
-    callback.frame_call = MAP_CALL if map_only else written
-    value = yield from _force(vals["USE.NAMES"], call)
-    callback.frame_call = written
-    test = Lang(sym("&&"), [(None, sym("USE.NAMES")), (None, Lang(sym("length"), [(None, sym("dots"))]))])
-    try:
-        if isinstance(value, RVector) and value.type == "complex" and len(value) == 1:
-            use = None if value.data[0] is None else bool(value.data[0])
-        elif isinstance(value, RVector) and value.type != "character" and not len(value):
-            use = None  # (R 4.5.3: Map(sum, 1, USE.NAMES = logical(0)) is the missing value error too)
-        else:
-            if value is not NULL and has_class(value, "factor"):
-                value = chr_(["factor"])  # (a factor isn't a logical value, for all its integer codes)
-            use = sess._flag(value, "x", "&&", test)
-        if use is None and vectors:
-            raise RError("missing value where TRUE/FALSE needed",
-                         Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, NULL)]))]))
-    except RError as err:
-        err.frames = [*_aliased(call, frames)]
-        raise
+    value = yield from (_under_plain(callback, vals["USE.NAMES"], call, "mapply") if map_only else _force(vals["USE.NAMES"], call))
+    if value is NULL or not isinstance(value, RVector) or value.type == "character" or has_class(value, "factor"):
+        raise RError("invalid 'x' type in 'x && y'", PLAIN)
+    if len(value) > 1:
+        raise RError("'length = %d' in coercion to 'logical(1)'" % len(value), PLAIN)
+    use = value.data[0] if len(value) else None  # (R 4.5.3: Map(sum, 1, USE.NAMES = logical(0)) is NA's error too)
+    if (use is None or use != use) and vectors:
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
     return bool(use and vectors)
 
 
@@ -405,35 +428,25 @@ def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
     formal = "f" if map_only else "FUN"
-    target = yield from _target(sess, vals[formal], call, formal, _written(call, formal) if map_only else MISSING)
+    target = yield from _target(sess, vals[formal], call, _written(call, formal) if map_only else MISSING, callback)
     if map_only:
-        passed, rest = _passed_on(rest, call)
+        passed, rest = _passed_on(rest)
         vals.update(passed)
+    # (Map's arguments are forced by its own call of mapply, R 4.5.3: an error in Map(sum, stop("x")) isn't under Map)
+    force = (lambda v: _under_plain(callback, v, call, "mapply")) if map_only else (lambda v: _force(v, call))
     vectors = []
-    written = callback.frame_call if map_only and callback is not None else None
-    if written is not None:
-        # (Map's arguments are forced by its mapply(FUN = f, ..., SIMPLIFY = FALSE), R 4.5.3: Map(sum, stop("x")) is
-        # "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x")
-        callback.frame_call = MAP_CALL
     for tag, v in rest:
-        vectors.append((tag, _data((yield from _force(v, call)), name)))
+        vectors.append((tag, _data((yield from force(v)), name)))
     sizes = [len(v) for _, v in vectors]
-    more = yield from _force(vals.get("MoreArgs", NULL), call)
+    more = yield from force(vals.get("MoreArgs", NULL))
     if more is NULL:
         more = RList([])
-    if written is not None:
-        callback.frame_call = written
     if isinstance(more, Lang):
         raise NotSupported("%s() with a call or a formula as MoreArgs" % name)
     if not isinstance(more, RList):
-        err = RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", MAP_CALL if map_only else call)
-        err.frames = [*_aliased(call, ["Map", "mapply"] if map_only else ["mapply"])]
+        err = RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", PLAIN if map_only else call)
+        err.frames = [*_own_frames(call)]
         raise err
-    if any(isinstance(v, Sym) or isinstance(v, Lang) and not v.attrs for v in more.data):
-        # (R evaluates it, in mapply's own frame, when the function uses it, R 4.5.3: a <- 5; mapply(function(x, e)
-        # length(e), 1:2, MoreArgs = list(e = quote(a + a))) is 1 1, and a caller's local variable isn't found.  A
-        # formula is its own value)
-        raise NotSupported("%s() with quoted code in MoreArgs" % name)
     if not sizes or not min(sizes):
         use_names = yield from _use_names(sess, vals, call, map_only, vectors, callback)
         named = False
@@ -451,18 +464,25 @@ def _multi(sess, call, args, map_only, callback=None):
             yield from _in_isfalse(callback, vals["SIMPLIFY"], "SIMPLIFY")
         return RList([], _names(chr_([]))) if named else RList([])
     n = max(sizes)
-    if any(n % k for k in sizes):
-        sess.warn("longer argument not a multiple of length of shorter", MAP_CALL if map_only else call)
     first = vectors[0][1]
     names = None
     with mem.reserve(n, "list"):
         extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
+        # (quoted code is evaluated by R in mapply's own frame, only when the function uses it, R 4.5.3: a <- 5;
+        # mapply(function(x, e) length(e), 1:2, MoreArgs = list(e = quote(a + a))) is 1 1, and a caller's local
+        # variable isn't found.  A formula is its own value)
+        extra = [(tag, QuotedCode(v, "%s() with quoted code in MoreArgs that the function uses" % name)
+                  if isinstance(v, Sym) or isinstance(v, Lang) and not v.attrs else v) for tag, v in extra]
         data = []
         if map_only and isinstance(target, RBuiltin):
-            callback.frame_call = MAP_CALL
+            callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "mapply")
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
+        for k in sizes:
+            # (one for each argument that doesn't fit, once the calls are done, R 4.5.3)
+            if n % k:
+                sess.warn("longer argument not a multiple of length of shorter", PLAIN if map_only else call)
         use_names = yield from _use_names(sess, vals, call, map_only, vectors, callback)
         if use_names:
             names = names_of(first)
@@ -538,32 +558,51 @@ def do_call(sess, call, args):
     return _framed(call, "do.call", lambda callback: _own_errors(call, "do.call", _do_call(sess, call, dict(args))))
 
 
-def _reduce(sess, call, vals):
-    # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f,
-    # accumulate, right and init)
+def _put(out, i, value):
+    """out[[i + 1]] <- value: NULL takes an element away (R 4.5.3: an accumulated NULL shifts the later ones)."""
+    if value is NULL:
+        del out[i:i + 1]
+    elif i < len(out):
+        out[i] = value
+    else:
+        out.extend([NULL] * (i - len(out)))
+        out.append(value)
+
+
+def _reduce(sess, call, vals, callback):
+    # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f;
+    # with init accumulate, right and init, without it right and then accumulate, each tested as it is forced)
     x = _data((yield from _force(vals["x"], call)), "Reduce")
     if not len(x):
+        callback.preserve_visibility = True
         return (yield from _force(vals["init"], call)) if "init" in vals else NULL
-    target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
-    for formal in ("accumulate", "right", "init"):
+    target = yield from _target(sess, vals["f"], call, _written(call, "f"), callback)
+    flags = {"right": False, "accumulate": False}
+    for formal in ("accumulate", "right") if "init" in vals else ("right", "accumulate"):
         if formal in vals:
-            vals[formal] = yield from _force(vals[formal], call)
-    right = _flag(vals, "right", False, call)
-    accumulate = _flag(vals, "accumulate", False, call)
+            value = yield from _force(vals[formal], call)
+            if formal == "accumulate" and isinstance(value, RVector) and value.type == "character" and len(value) == 1:
+                raise RError("invalid argument type", PLAIN)
+            flags[formal] = _switch(value)
+    right, accumulate = flags["right"], flags["accumulate"]
+    init = "init" in vals
+    n = len(x) + init
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
-    total = vals["init"] if "init" in vals else _element(x, next(positions))
-    with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
-        totals = [total] if accumulate else None
+    total = (yield from _force(vals["init"], call)) if init else _element(x, next(positions))
+    with mem.reserve(n if accumulate else 0, "list"):
+        totals = [NULL] * n if accumulate else None
+        if accumulate:
+            _put(totals, n - 1 if right else 0, total)
         for i in positions:
             part = _element(x, i)
             values = (part, total) if right else (total, part)
             total = yield _invoke(target, [(None, v) for v in values])
             if totals is not None:
-                totals.append(total)
+                _put(totals, i if right else i + init, total)
         if totals is None:
             return total
-        if right:
-            totals.reverse()
+        if not totals:
+            return NULL
         result = RList(totals)
         if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
             if all(isinstance(v, RVector) for v in totals):
@@ -586,17 +625,15 @@ def _reduce(sess, call, vals):
 def Reduce(sess, call, args):
     # (an error forcing an argument is under Reduce's call, R 4.5.3: Reduce(sum, stop("x")) is "Error in
     # Reduce(sum, stop("x")) : x")
-    return Callback(_reduce(sess, call, dict(args)), frame_call=call)
+    callback = Callback(None, frame_call=call)
+    callback.steps = _reduce(sess, call, dict(args), callback)
+    return callback
 
 
 def _filter(sess, call, vals, callback):
-    target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
-    # (x is forced by Filter's unlist(lapply(x, f)), R 4.5.3: Filter(sum, stop("x")) is "Error in lapply(x, f) : x",
-    # "Calls: Filter -> unlist -> lapply")
-    callback.frame_call = Lang(sym("lapply"), [(None, sym("x")), (None, sym("f"))])
-    callback.frame_names = ("Filter", "unlist", "lapply")
-    x = yield from _force(vals["x"], call)
-    callback.frame_call = callback.frame_names = None
+    target = yield from _target(sess, vals["f"], call, _written(call, "f"), callback)
+    # (x is forced by a call Filter makes, R 4.5.3: an error in Filter(sum, stop("x")) isn't under Filter)
+    x = yield from _under_plain(callback, vals["x"], call, "unlist", "lapply")
     values = _data(x, "Filter")
     if x is NULL:
         return NULL

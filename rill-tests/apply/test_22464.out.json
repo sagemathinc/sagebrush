@@ -1,0 +1,1219 @@
+{
+ "cases": [
+  {
+   "id": "a-false-reduce-sum-1-3-right-a-tru-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 6\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-cat-r-false-a-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r a [1] 1 3 6\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-cat-r-false-a-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a r i [1] 1 2 4 7\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-cat-r-true-ac-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a r i [1] 7 6 4 1\n"
+  },
+  {
+   "id": "reduce-cat-f-sum-cat-x-1-3-right-c-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x f r a [1] 6 5 3\n"
+  },
+  {
+   "id": "reduce-sum-1l-right-cat-r-false-ac-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r a [1] 1\n"
+  },
+  {
+   "id": "reduce-sum-1l-right-cat-r-false-ac-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a r i [1] 1 2\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-na-init-stop-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-na-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-na-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-na-right-11",
+   "status": 1,
+   "stderr": "Error in Reduce(sum, 1:3, accumulate = NA, right = stop(\"r\")) : r\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-na-right-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-na-init-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-stop-r-init-s-14",
+   "status": 1,
+   "stderr": "Error in Reduce(sum, 1:3, right = stop(\"r\"), init = stop(\"i\"), accumulate = stop(\"a\")) : \n  a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-sum-1-3-right-stop-r-accumu-15",
+   "status": 1,
+   "stderr": "Error in Reduce(sum, 1:3, right = stop(\"r\"), accumulate = stop(\"a\")) : r\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-sum-integer-right-stop-r-ac-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "reduce-sum-1-3-init-null-right-tru-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 5 3\n"
+  },
+  {
+   "id": "reduce-sum-1-3-init-null-accumulat-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] 1\n\n[[3]]\n[1] 3\n\n[[4]]\n[1] 6\n\n"
+  },
+  {
+   "id": "reduce-sum-1-3-init-null-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reduce-sum-integer-init-invisible-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-sum-1-3-init-invisible-2-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "reduce-stop-test-1-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "reduce-stop-test-1-2-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "reduce-warning-w-sum-1-2-24",
+   "status": 0,
+   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-true-ini-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-true-ini-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-false-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-true-rig-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-true-rig-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-yes-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-true-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-true-accumula-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 5 3\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-false-init-1-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-b-2-null-el-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\nNULL\n\n[[3]]\n[1] 3\n\n[[4]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-b-2-null-el-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 0\n\n[[2]]\n[1] 0 1\n\n[[3]]\nNULL\n\n[[4]]\n[1] 3\n\n[[5]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-a-2-null-el-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 3 4\n\n[[3]]\n[1] 4\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-a-2-null-el-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 3 4 9\n\n[[3]]\n[1] 4 9\n\n[[4]]\n[1] 9\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-b-4-null-el-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-a-1-null-el-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-b-2-0-null-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\nNULL\n\n[[3]]\n[1] 3\n\n[[4]]\nNULL\n\n[[5]]\n[1] 5\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-b-2-0-null-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] 1\n\n[[3]]\nNULL\n\n[[4]]\n[1] 3\n\n[[5]]\nNULL\n\n[[6]]\n[1] 5\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-a-2-0-null-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5 6\n"
+  },
+  {
+   "id": "reduce-function-a-b-if-a-2-0-null-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n"
+  },
+  {
+   "id": "reduce-function-a-b-a-list-null-1-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-b-list-1-null-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reduce-function-a-b-b-list-1-null-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "reduce-function-a-b-null-1-2-init-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-null-1-2-init-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "reduce-sum-1l-accumulate-true-init-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] 1\n\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-na-accumulate-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-yes-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument is not interpretable as logical\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-c-true-false-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"the condition has length > 1\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-c-true-f-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"the condition has length > 1\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-right-logical-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument is of length zero\"\n"
+  },
+  {
+   "id": "reduce-sum-1-3-accumulate-true-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "reduce-function-a-b-null-1-3-accum-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "reduce-function-a-b-null-1-3-accum-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "reduce-sum-1l-init-null-right-true-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reduce-function-a-b-c-a-b-1-3-init-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n[[2]]\n[1] 2 3\n\n[[3]]\n[1] 3\n\n"
+  },
+  {
+   "id": "reduce-sum-list-init-stop-i-accumu-60",
+   "status": 1,
+   "stderr": "Error in Reduce(sum, list(), init = stop(\"i\"), accumulate = stop(\"a\")) : \n  i\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-sum-integer-init-cat-i-3-ac-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i [1] 3\n"
+  },
+  {
+   "id": "reduce-sum-integer-accumulate-true-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "reduce-sum-integer-init-2-accumula-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "outer-1-2-1-pretty-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "outer-1-2-1-2-pretty-65",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 4] do not match the length of object [2]\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-3-1-pretty-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    0\n[2,]    2\n[3,]    4\n"
+  },
+  {
+   "id": "aggregate-1-2-list-g-1-2-pretty-n-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "aggregate-c-1-5-9-list-g-c-1-1-2-p-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 1   0   5\n2 2   5  10\n"
+  },
+  {
+   "id": "mapply-sum-integer-0-moreargs-list-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "mapply-sum-integer-0-moreargs-list-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "mapply-function-x-y-x-1-2-moreargs-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "mapply-function-x-y-y-1-2-moreargs-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n"
+  },
+  {
+   "id": "mapply-function-x-y-missing-y-1-2-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "mapply-function-x-y-x-1-2-moreargs-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "map-function-x-y-x-1-2-moreargs-li-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "mapply-function-x-x-1-2-moreargs-l-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "mapply-function-x-sum-1-2-moreargs-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n"
+  },
+  {
+   "id": "mapply-sum-1-2-moreargs-list-quote-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5\n"
+  },
+  {
+   "id": "sum-c-a-b-outer-1-2-sum-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "sum-c-a-b-sapply-1-sum-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "sum-c-a-b-map-sum-1-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "sum-character-outer-1-2-sum-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "sum-5-outer-1-2-sum-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n"
+  },
+  {
+   "id": "sum-list-1-outer-1-2-sum-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n"
+  },
+  {
+   "id": "sum-na-character-outer-1-2-sum-86",
+   "status": 1,
+   "stderr": "Error in if (is.character(FUN) && FUN == \"*\") { : \n  missing value where TRUE/FALSE needed\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sum-prod-outer-3-2-sum-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\n"
+  },
+  {
+   "id": "outer-1-2-c-a-b-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "outer-1-2-character-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "mapply-sum-1-use-names-as-complex-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-as-complex-na-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "mapply-sum-1-use-names-complex-rea-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "mapply-sum-1-use-names-complex-rea-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "mapply-sum-c-a-1-use-names-1i-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n"
+  },
+  {
+   "id": "mapply-sum-c-a-1-use-names-0i-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "map-sum-1-use-names-c-1i-0i-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "mapply-sum-1-use-names-c-1i-0i-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-complex-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-factor-charact-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-factor-a-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-factor-c-a-b-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-character-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-c-a-b-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-c-true-false-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-list-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "map-sum-1-use-names-null-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n"
+  },
+  {
+   "id": "m-map-m-sum-1-moreargs-stop-x-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "m-map-m-sum-stop-x-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "m-map-m-sum-1-use-names-stop-x-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "m-map-m-stop-x-1-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "m-mapply-m-sum-stop-x-111",
+   "status": 1,
+   "stderr": "Error in m(sum, stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "m-mapply-m-sum-1-moreargs-stop-x-112",
+   "status": 1,
+   "stderr": "Error in m(sum, 1, MoreArgs = stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r-filter-r-sum-stop-x-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "r-reduce-r-sum-stop-x-114",
+   "status": 1,
+   "stderr": "Error in r(sum, stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-stop-test-1-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "mapply-stop-test-1-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "filter-stop-test-1-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "outer-1-2-stop-test-118",
+   "status": 1,
+   "stderr": "Error in outer(1, 2, stop(\"test\")) : test\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "f-function-map-stop-test-1-f-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"test\"\n"
+  },
+  {
+   "id": "map-warning-w-sum-1-120",
+   "status": 0,
+   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stdout": "[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "filter-warning-w-is-numeric-1-121",
+   "status": 0,
+   "stderr": "Warning message:\nIn match.fun(f) : w\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "outer-1-2-1-2-122",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '1 + 2' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-2-c-1-2-123",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-2-3-124",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-2-true-125",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : 'TRUE' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-2-null-126",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-map-list-c-1-2-1-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-3-1-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'3' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-filter-list-c-1-2-1-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-reduce-list-c-1-2-1-2-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-sapply-list-1-c-1-2-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-mapply-list-c-1-2-1-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "map-sum-1-3-1-2-1-2-133",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n2: In mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 6\n\n[[3]]\n[1] 5\n\n"
+  },
+  {
+   "id": "outer-1-2-1-pretty-n-1-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "outer-1-2-1-pretty-n-1-135",
+   "status": 1,
+   "stderr": "Error in pretty.default(X, Y, ...) : invalid 'n' argument\nCalls: outer -> FUN -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-a-1-pretty-136",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 1] do not match the length of object [0]\nCalls: outer\nIn addition: Warning message:\nIn pretty.default(X, Y, ...) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-1-2-1-3-pretty-n-5-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]  1.0  1.4  1.8\n[2,]  1.2  1.6  2.0\n"
+  },
+  {
+   "id": "outer-1-2-1-pretty-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "aggregate-1-2-list-g-1-2-pretty-n-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "aggregate-x-g-data-frame-x-1-2-g-1-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "aggregate-1-2-list-g-1-2-nclass-st-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 1\n2 2 1\n"
+  },
+  {
+   "id": "mapply-sum-1-moreargs-list-quote-a-142",
+   "status": 1,
+   "stderr": "Error in mapply(sum, 1, MoreArgs = list(quote(a))) : object 'a' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-function-x-y-if-x-1-x-else-0-1-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 0\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "mapply-function-x-length-list-1-2-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "mapply-function-x-nargs-1-2-morear-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "mapply-function-x-y-x-1-2-moreargs-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "sum-list-prod-outer-3-2-sum-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n"
+  },
+  {
+   "id": "sum-new-env-outer-3-2-sum-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n"
+  },
+  {
+   "id": "sum-1-2-outer-3-2-sum-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n"
+  },
+  {
+   "id": "sum-nosuch-outer-3-2-sum-151",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sum-quote-prod-outer-3-2-sum-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\n"
+  },
+  {
+   "id": "outer-3-2-quote-prod-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\n"
+  },
+  {
+   "id": "outer-3-2-quote-1-2-154",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'quote(1 + 2)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-list-1-155",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'list(1)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-1-156",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '-1' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-1-2-158",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '1:2' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-c-a-1-159",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'c(a = 1)' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-fun-c-1-2-1-160",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2) + 1' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-3-2-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid first argument\"\n"
+  },
+  {
+   "id": "do-call-map-list-1-2-1-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'1:2' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-c-1-5-2-1-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1.5, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-c-true-na-1-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(TRUE, NA)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-c-a-b-1-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(\\\"a\\\", \\\"b\\\")' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-c-a-1-b-2-1-166",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(a = 1, b = 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-null-1-167",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'NULL' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-list-1-1-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'list(1)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-1i-1-169",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'0+1i' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-map-list-numeric-1-170",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'numeric(0)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "do-call-sapply-list-1-1-2-171",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'1:2' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "map-c-1-2-1-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(1, 2)' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "map-c-a-b-1-173",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'c(\\\"a\\\", \\\"b\\\")' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "map-1-2-1-174",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'1:2' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "map-1-1-175",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'-1' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "mapply-sum-1-use-names-c-na-true-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "map-sum-1-3-1-2-177",
+   "status": 0,
+   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) :\n  longer argument not a multiple of length of shorter\n",
+   "stdout": "[[1]]\n[1] 2\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 4\n\n"
+  },
+  {
+   "id": "mapply-function-x-y-x-1-3-1-2-use-178",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In mapply(function(x, y) x, 1:3, 1:2, USE.NAMES = { :\n  longer argument not a multiple of length of shorter\n2: In mapply(function(x, y) x, 1:3, 1:2, USE.NAMES = { : un\n",
+   "stdout": "u [1] 1 2 3\n"
+  },
+  {
+   "id": "mapply-function-x-y-x-1-3-1-2-use-179",
+   "status": 1,
+   "stderr": "Error in mapply(function(x, y) x, 1:3, 1:2, USE.NAMES = stop(\"un\")) : un\nIn addition: Warning message:\nIn mapply(function(x, y) x, 1:3, 1:2, USE.NAMES = stop(\"un\")) :\n  longer argument not a multiple of length of shorter\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "m-map-m-3-1-181",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'3' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "m-map-m-nosuch-1-182",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'nosuch' of mode 'function' was not found\"\n"
+  },
+  {
+   "id": "m-mapply-m-nosuch-1-183",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'nosuch' of mode 'function' was not found\"\n"
+  },
+  {
+   "id": "r-filter-r-3-1-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'3' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "r-reduce-r-3-1-2-185",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'3' is not a function, character or symbol\"\n"
+  },
+  {
+   "id": "f-function-map-sum-1-use-names-sto-186",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "map-sum-1-fun-3-187",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"FUN\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "m-map-m-sum-1-use-names-na-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "m-map-m-sum-1-moreargs-3-189",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument 'MoreArgs' of 'mapply' is not a list or pairlist\"\n"
+  },
+  {
+   "id": "map-sum-1-moreargs-3-190",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument 'MoreArgs' of 'mapply' is not a list or pairlist\"\n"
+  },
+  {
+   "id": "map-as-integer-a-191",
+   "status": 0,
+   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\n",
+   "stdout": "$a\n[1] NA\n\n"
+  },
+  {
+   "id": "filter-as-integer-a-192",
+   "status": 0,
+   "stderr": "Warning message:\nIn lapply(x, f) : NAs introduced by coercion\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "filter-is-numeric-as-integer-a-193",
+   "status": 0,
+   "stderr": "Warning message:\nIn lapply(x, f) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "do-call-outer-list-1-2-c-1-2-194",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'c(1, 2)' is not a function, character or symbol\nCalls: do.call -> outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-map-sum-g-195",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Map -> mapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-map-g-1-196",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Map -> match.fun -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-m-map-m-sum-1-mo-197",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: m -> mapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-filter-is-numeri-198",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Filter -> unlist -> lapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-filter-g-1-199",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Filter -> match.fun -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-reduce-g-1-2-200",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Reduce -> match.fun -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-reduce-sum-g-201",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Reduce -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-mapply-g-1-202",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: mapply -> match.fun -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-mapply-sum-g-203",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: mapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-map-sum-1-use-na-204",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: Map -> mapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "g-function-stop-x-r-filter-r-is-nu-205",
+   "status": 1,
+   "stderr": "Error in g() : x\nCalls: r -> unlist -> lapply -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-lapply-list-1-list-function-i-206",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: Map -> mapply -> <Anonymous> -> FUN\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/apply/test_22464.R",
+ "format": "rill-out",
+ "v": 1
+}

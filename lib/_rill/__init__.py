@@ -34,7 +34,8 @@ def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
-    if call is None:
+    from .eval import PLAIN
+    if call is None or call is PLAIN:
         return "Error: " + message
     head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]

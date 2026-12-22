@@ -212,6 +212,29 @@ def _vector(l, u, count, eps_correct):
 
 # ---------------------------------------------------------------- the R functions
 
+def _numbers(sess, x, call):
+    """x as as.double() reads a character vector or a list of single values (R 4.5.3: pretty(c("1", "2")) is
+    pretty(1:2), and so is pretty(list("1", 2))); anything else as it is."""
+    classes = x.attrs["class"].data if isinstance(x, (RVector, RList)) and x.attrs and "class" in x.attrs else ()
+    if isinstance(x, RList) and (not classes or list(classes) == ["data.frame"]):
+        if any(isinstance(e, RList) or isinstance(e, RVector) and (e.attrs or e.type == "complex") for e in x.data):
+            raise NotSupported("pretty() of this kind of list")
+        if any(not isinstance(e, RVector) or len(e.data) != 1 for e in x.data):
+            raise RError("'list' object cannot be coerced to type 'double'", call)
+        items = [e.data[0] for e in x.data]
+    elif isinstance(x, RVector) and x.type == "character" and not classes:
+        items = x.data
+    else:
+        return x
+    from .access import _parse_number
+    with mem.reserve(len(items), "double"):
+        values = [_parse_number(e) if isinstance(e, str) else e for e in items]
+        if any(v is False and isinstance(e, str) for v, e in zip(values, items)):
+            sess.warn("NAs introduced by coercion", call)
+            values = [None if v is False and isinstance(e, str) else v for v, e in zip(values, items)]
+        return RVector("double", values)
+
+
 def _finite_range(sess, x):
     """(min, max) of x's finite values, or None; one pass, in constant space.  A complex x counts by its real
     parts when every imaginary part is 0 (pretty(c(1+0i, 3+0i)) is pretty(c(1, 3))); one that isn't, where R
@@ -290,7 +313,16 @@ def _args(sess, call, a, dot=False):
             if not math.isfinite(reals[name]):
                 raise invalid(name)
             continue
-        x = _first(a[name], name, name in ("high.u.bias", "u5.bias"))
+        v = a[name]
+        if v is NULL or isinstance(v, RVector) and not v.data:
+            if name == "f.min":
+                # (R 4.5.3 goes on as without it; it matters only for ranges refused below, pretty_core)
+                reals[name] = default
+                continue
+            if name != "shrink.sml":
+                # (R 4.5.3 reads the next argument in its place)
+                raise NotSupported("pretty(%s =) without a value" % name)
+        x = _first(v, name, name in ("high.u.bias", "u5.bias"))
         positive = name in ("shrink.sml", "f.min")
         if x is None or x != x or not math.isfinite(x) or (x <= 0 if positive else x < 0):
             raise invalid(name)
@@ -370,7 +402,7 @@ def _pretty_steps(sess, call, args, callback):
         # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
         # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
         raise NotSupported("pretty() of a Date")
-    r = _finite_range(sess, x)
+    r = _finite_range(sess, _numbers(sess, x, _method_call(call, "pretty.default")))
     if r is None:
         return RVector("double", [])
     # (x is forced by the generic's dispatch, the others by the method, whose call and frame their warnings and errors
@@ -395,7 +427,7 @@ def dot_pretty(sess, call, args):
 
 def _dot_pretty_steps(sess, call, args):
     x = yield from _forced(args, ("x",))
-    r = _finite_range(sess, x.get("x"))
+    r = _finite_range(sess, _numbers(sess, x.get("x"), call))
     if r is None:
         # (an invisible NULL, before any other argument is evaluated: .pretty(numeric(0), n = stop()) too)
         sess.visible = False

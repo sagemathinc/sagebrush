@@ -497,7 +497,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
     from .base import coerce_elt
-    from .eval import _named
+    from .eval import _named, settled
     if name == "warning":
         from .warnings import warning
         from .values import call
@@ -515,7 +515,7 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 if name == "warning":
                     r = warning(sess, as_call, actual, parent=parent)
                 else:
-                    r = sess._apply(f, as_call, actual)
+                    r = settled(sess._apply(f, as_call, actual))
             except RError as err:
                 if err.call is as_call or err.call is None:
                     err.call = fun_call

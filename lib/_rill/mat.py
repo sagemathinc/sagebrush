@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, settled
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -1373,6 +1373,10 @@ def outer(sess, call, args):
                                 (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
         raise _in_outer(RError("missing value where TRUE/FALSE needed",
                                Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
+    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) != 1:
+        # (the same test of a character FUN: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
+        raise RError("'length = %d' in coercion to 'logical(1)'" % len(fun.data) if fun.data
+                     else "missing value where TRUE/FALSE needed", PLAIN)
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
@@ -1387,7 +1391,7 @@ def outer(sess, call, args):
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
-    name = _match_fun(sess, fun, _written_fun(call))
+    name = _match_fun(sess, fun, _written_fun(sess, call))
     if name == "eigen":
         # ("eigen" by name is refused where track/r, which lacked it, refused it)
         raise NotSupported('outer(FUN = "eigen")')
@@ -1456,7 +1460,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     as_call = Lang(sym(name), fun_call.args)
     seen = len(sess.warnings)
     try:
-        r = warning(sess, as_call, actual, parent=call) if name == "warning" else sess._apply(f, as_call, actual)
+        r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
+            sess._apply(f, as_call, actual))
     except RError as err:
         if err.call is as_call or err.call is None:
             err.call = fun_call
@@ -1521,14 +1526,26 @@ def _outer_result(t, data, nx, ny, xn, yn):
     return RVector(t, data, attrs)
 
 
-def _written_fun(call):
+def _written_fun(sess, call):
     """FUN's expression as outer's call writes it, where that is plain: tagged FUN, else the untagged argument after
-    X and Y; None where a `...` or a partial tag could move it."""
+    X and Y; None where a partial tag could move it, or for a name a `...` passes on (its own frame's)."""
+    from .eval import _Literal, _Promise
     if call is None or not isinstance(call, Lang):
         return None
-    tags = [t for t, _ in call.args if t is not None]
-    if any(isinstance(a, Sym) and a.name == "..." for _, a in call.args) or any(
-            t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
+    args = call.args
+    if any(isinstance(a, Sym) and a.name == "..." for _, a in args):
+        dots = getattr(sess.frame, "dots", None) or []
+        args = [p for t, a in args for p in (
+            [(tag, getattr(v, "expr", v)) for tag, v in dots] if isinstance(a, Sym) and a.name == "..." else [(t, a)])]
+        found = _written_fun(sess, Lang(call.fn, args)) if not any(
+            isinstance(a, Sym) and a.name == "..." for _, a in args) else None
+        return None if isinstance(found, Sym) else found
+    if any(isinstance(a, (_Promise, _Literal)) for _, a in args):
+        found = _written_fun(sess, Lang(call.fn, [(t, a.expr if isinstance(a, _Promise) else a.value if isinstance(a, _Literal)
+                                                  else a) for t, a in args]))
+        return None if isinstance(found, Sym) else found
+    tags = [t for t, _ in args if t is not None]
+    if any(            t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
         return None
     for t, a in call.args:
         if t == "FUN":
@@ -1541,7 +1558,7 @@ def _written_fun(call):
 def _bound_function(sess, name):
     """The function a name is bound to in the caller's frames, as match.fun's get(mode = "function") finds it:
     a binding that isn't a function is passed over (sum <- NULL; outer(1, 1, sum) is base's sum)."""
-    from .eval import _Promise
+    from .eval import NESTED_TOO_DEEPLY, _Promise
     scoped = sess._data_function(name)
     if scoped is not None:
         return scoped
@@ -1549,7 +1566,11 @@ def _bound_function(sess, name):
     while True:
         target, owner = sess._binding(name, frame)
         if isinstance(target, _Promise):
-            target = sess.evaluate(target)
+            try:
+                target = sess.evaluate(target)
+            except RecursionError:
+                # (g <- function(h = g()) outer(1, 1, quote(h)): each lookup forces the next)
+                raise RError(NESTED_TOO_DEEPLY) from None
         if isinstance(target, (RBuiltin, RClosure)):
             return target
         if owner is None:
@@ -1561,9 +1582,8 @@ def _match_fun(sess, fun, written=None):
     """Find the builtin that outer can apply to its two extended operands."""
     if isinstance(fun, RBuiltin):
         return fun.name
-    if (not isinstance(fun, (Sym, RVector)) or isinstance(fun, RVector) and not (
-            fun.type == "character" and len(fun.data) == 1)) and isinstance(written, Sym) and (
-            fun is NULL or isinstance(fun, RVector)):
+    if isinstance(written, Sym) and not isinstance(fun, (Sym, RBuiltin, RClosure)) and not (
+            isinstance(fun, RVector) and fun.type == "character"):
         # match.fun looks a written name up as a function's whatever its value (x <- NULL; outer(1, 1, x) is
         # "object 'x' of mode 'function' was not found")
         fun = written
@@ -1579,6 +1599,8 @@ def _match_fun(sess, fun, written=None):
             raise NotSupported("outer(FUN =) of this kind of value")
         if name in sess.builtins:
             return name
+        if name == "":
+            raise RError("invalid first argument", PLAIN)
         from .eval import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
@@ -1587,7 +1609,8 @@ def _match_fun(sess, fun, written=None):
         err = RError("object '%s' of mode 'function' was not found" % name, get)
         err.frames = ["outer", "match.fun", "get"]
         raise err
-    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else "NULL" if fun is NULL else None
+    from .apply import deparsed
+    text = None if isinstance(fun, RClosure) else deparsed(fun if written is None or isinstance(written, Sym) else written)
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
     err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))

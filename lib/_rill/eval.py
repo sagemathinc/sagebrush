@@ -153,6 +153,33 @@ class ValuesCall(Lang):
     __slots__ = ()
 
 
+class PlainCall(Lang):
+    """The call of an error or warning that R names by a call its own code makes, which Rill doesn't show: the
+    message comes without a call ("Error: ..."), rather than under an enclosing function's."""
+    __slots__ = ()
+
+
+PLAIN = PlainCall(Sym("<internal>"), [])
+
+
+class QuotedCode(_Promise):
+    """Quoted code R evaluates in a frame of its own closure's when the function uses it (an element of mapply's
+    MoreArgs): its expression is there for substitute() and missing(); using its value is refused."""
+    __slots__ = ("what",)
+
+    def __init__(self, expr, what):
+        self.what = what
+        _Promise.__init__(self, expr, None)
+
+    @property
+    def forcing(self):
+        raise NotSupported(self.what)
+
+    @forcing.setter
+    def forcing(self, value):
+        pass
+
+
 class _InEnvironment:
     __slots__ = ("expr", "frame", "returns")
 
@@ -231,6 +258,18 @@ class Callback:
     def catching(expr):
         """expr evaluated with an R error in it caught: its value, or a Caught (try())."""
         return _Catching(expr)
+
+
+def settled(v):
+    """A builtin's result where the caller has no trampoline: a Callback whose arguments are values already (pretty()'s
+    in outer() and aggregate()) run to its end; one that calls a function is refused by the caller, which gets it
+    back."""
+    if isinstance(v, Callback):
+        try:
+            next(v.steps)
+        except StopIteration as end:
+            return end.value
+    return v
 
 
 class Forcing:
