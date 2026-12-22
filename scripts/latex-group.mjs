@@ -227,7 +227,9 @@ export const LATEX_LAZY_CAPS = {
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
   //  5,390 / 2,374: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
   //  the alphabet draws): 5,326 / 2,310 measured + 64 (the shipped build, Bun 1.4.4; gzip by Node's zlib, as the budget test)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2374 },
+  //  5,543 / 2,458: Dec 22, a text command's argument outside the math alphabet around it: 5,479 / 2,394 measured + 64,
+  //  Node's gzip)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5543, gzip: 2458 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)

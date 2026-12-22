@@ -85,6 +85,18 @@ const SHA_BODY = "The group $\\Sha$ and $\\Sha_E(\\mathbb{Q})[p]$ are finite, an
   order.length = 0;
   const r3 = await withChunks(res({ needMath: true }), { beamer: load("beamer"), pythontex: load("py"), figures: load("figures"), math: load("math", true) }, () => res());
   check(order.join() === "math" && r3.problems.some((p) => p.kind === "mathfix") && r3.chunks[0].includes("The math fix-ups could not be loaded"), "a failed math chunk: the formulas as before, with the notice and its problem", { order, p: r3.problems });
+  // (a document that needs the math fix-ups and geometry's options: both fetched, geometry's last, whichever fails; a
+  //  failed one's notice and problem stay on what the other's rerender gives)
+  const both = async (math, geometry) => {
+    order.length = 0;
+    let m = false, g = false;
+    const now = () => res({ needMath: !m, needGeometry: !g });
+    const ld = (k, fail, set) => async () => { order.push(k); if (fail) throw new Error(k + " missing"); set(); };
+    const r = await withChunks(now(), { beamer: load("beamer"), pythontex: load("py"), figures: load("figures"), math: ld("math", math, () => { m = true; }), geometry: ld("geometry", geometry, () => { g = true; }) }, now);
+    return [order.join(), r.problems.map((p) => p.kind).sort().join(), !!r.needMath, !!r.needGeometry].join(" ");
+  };
+  const mg = [await both(), await both(true), await both(false, true), await both(true, true)];
+  check(mg.every((x) => x.startsWith("math,geometry ")) && mg[0] === "math,geometry  false false" && /mathfix true false$/.test(mg[1]) && /geometry false true$/.test(mg[2]) && /geometry,mathfix true true$/.test(mg[3]), "withChunks: the math fix-ups then geometry's, each fetched whichever fails, each failure said once", mg);
 }
 
 // ---- fix(): only what keeps the formula's meaning; anything else as written, so KaTeX and check still say it
@@ -175,6 +187,11 @@ for (const [name, body] of Object.entries(CASES)) {
   const up = doc("$\\mathbf{\\Qa}$ $\\Qa$ $\\mathbf{\\Qb}$ $\\boldsymbol{\\Qa}$ $\\mathbf\\Qa$", R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n\\DeclareMathSymbol{\\Qb}{\\mathord}{myrm}{65}\n");
   const upParts = html(up).split('<span class="katex">').slice(1).map((p) => (/class="mord (math[a-z]+)">A</.exec(p) || [])[1]);
   check(!up.problems.length && upParts.join() === "mathbf,mathrm,mathrm,mathrm,mathbf", "an OT1 \\mathalpha letter: bold in \\mathbf, braced or not; upright regular alone, as a \\mathord under \\mathbf and under \\boldsymbol", upParts);
+  // (a formula in a text command's argument is outside the alphabet around it; pdflatex: \mathbf{\Qa+\mbox{$\Qa$}} a bold
+  //  A and a regular one (cmbx10, cmr10), an alphabet of its own in the \mbox's formula kept)
+  const nest = doc("$\\mathbf{\\Qa+\\mbox{$\\Qa$}}$ $\\mathbf{\\Qa+\\text{x $\\Qa$}+\\Qa}$ $\\mathbf{\\mbox{$\\mathbf{\\Qa}$}}$ $\\mathbf{\\mbox{$\\mathsf\\Qa$}\\Qa}$", "\\usepackage{amsmath}\n" + R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n");
+  const nestParts = html(nest).split('<span class="katex">').slice(1).map((p) => [...p.matchAll(/class="mord (math[a-z]+)">A</g)].map((m) => m[1]).join("+"));
+  check(!nest.problems.length && nestParts.join() === "mathbf+mathrm,mathbf+mathrm+mathbf,mathbf,mathsf+mathbf", "a \\mathalpha letter in a \\mbox's or \\text's formula under \\mathbf: upright regular, the \\mbox's own alphabet kept", nestParts);
   // 6: OML's digits are old-style figures KaTeX doesn't draw: said
   const oml7 = doc("$\\Foo+7$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{\"37}\n");
   check(said(oml7) === "Foo", "an OML digit (an old-style figure): said, not drawn as an ordinary 7", kinds(oml7));

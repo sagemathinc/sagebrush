@@ -95,6 +95,7 @@ const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|t
 
 /** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
  * the document defines is its own and left alone. */
+const TEXT_NAME = new RegExp("^" + TEXT_CMD.source.split("(?![")[0] + "$");
 const ALPHA_SYM = /^\{\\mathord\{\\mathfixalpha\{[A-Za-z0-9]\}\}\}$/;
 const ALPHABET = /\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)(?![A-Za-z@])/;
 function alphabetLetters(src, macros, names) {
@@ -108,7 +109,14 @@ function alphabetLetters(src, macros, names) {
     if (src[at] === "{") {
       const end = close(src, at);
       if (end < 0) continue;
-      for (let i = at + 1; i < end; i++) if (src[i] === "\\") { const t = take(i); if (t && names.has(t[0])) edits.set(i, [i + t[0].length, letter(t[0])]); if (t) i += t[0].length - 1; }
+      for (let i = at + 1; i < end; i++) {
+        const t = src[i] === "\\" ? take(i) : null;
+        if (!t) continue;
+        if (names.has(t[0])) edits.set(i, [i + t[0].length, letter(t[0])]);
+        i += t[0].length - 1;
+        // (a text command's argument isn't in the alphabet: a formula in it, \mbox{$\Foo$}, is an ordinary one, as LaTeX's)
+        if (TEXT_NAME.test(t[0])) { let o = i + 1; while (/\s/.test(src[o] ?? "")) o++; const c = src[o] === "{" ? close(src, o) : -1; if (c > 0) i = c; }
+      }
     } else if (src[at] === "\\") { const t = take(at); if (t && names.has(t[0])) edits.set(at, [at + t[0].length, letter(t[0])]); }
   }
   for (const [a, [b, t]] of [...edits].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
