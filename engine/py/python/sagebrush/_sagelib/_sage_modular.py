@@ -251,8 +251,10 @@ class _Cyc:
             return self, _Cyc(self.m, [other] + [0] * (len(self.c) - 1))
         if other.m == self.m:
             return self, other
-        n = _lcm(max(self.m, 1), max(other.m, 1))
-        return self.to_field(n), other.to_field(n)
+        from _sage_nf import _cyc_convert, _cyc_meet
+        n = _cyc_meet(self.m, other.m)
+        return tuple(x.to_field(n) if n % x.m == 0 else _Cyc(n, _cyc_convert(x.m, [_qfrac(c) for c in x.c], n))
+                     for x in (self, other))
 
     def __add__(self, other):
         if isinstance(other, _NumberFieldElement):
@@ -273,6 +275,8 @@ class _Cyc:
         return (-self) + other
 
     def __mul__(self, other):
+        if isinstance(other, _NumberFieldElement):
+            return NotImplemented
         if not isinstance(other, _Cyc):
             return _Cyc(self.m, [x * other for x in self.c])
         a, b = self._common(other)
@@ -286,7 +290,7 @@ class _Cyc:
     __rmul__ = __mul__
 
     def __truediv__(self, other):
-        if not isinstance(other, _Cyc):
+        if not isinstance(other, (_Cyc, _NumberFieldElement)):
             other = _Cyc(self.m, [other])
         return self * ~other
 
@@ -313,13 +317,11 @@ class _Cyc:
         return bool(self.c) and self.c[0] == other and all(x == 0 for x in self.c[1:]) or (not self.c and other == 0)
 
     def __hash__(self):
-        c = list(self.c)
-        while c and c[-1] == 0:
-            c.pop()
-        if not c:
-            return 0
-        # Nonconstant elements use the same full basis as NumberFieldElement.
-        return hash(c[0]) if len(c) == 1 else hash(tuple(self.c))
+        # The same for equal elements of all cyclotomic fields.
+        if not any(self.c[1:]):
+            return hash(self.c[0]) if self.c else 0
+        from _sage_nf import _cyc_hash
+        return _cyc_hash(self.m, [_qfrac(c) for c in self.c])
 
 
 def _field_order(chi):

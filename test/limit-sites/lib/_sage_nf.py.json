@@ -4,6 +4,11 @@
   "owner": "number fields",
   "row": "inv-28"
  },
+ "lib/_sage_nf.py ::  :: _cyc_poly = _ft.lru_cache(maxsize=64)(_cyclotomic) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a cache's size, not a cap: every cyclotomic polynomial is still computed"
+ },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
   "owner": "number fields",

@@ -65,6 +65,28 @@ g = DirichletGroup(3)
 w = g.gen().gauss_sum_numerical(prec=80, a=0)
 print(w == 0, w.parent() == ComplexField(80), g(1).gauss_sum_numerical(a=0) == 2)
 `, "True True True"],
+  // Deviations from Sage 10.10, which raises TypeError (or, for the set, counts 3):
+  // sage-tests/test_cyclotomic_compositum.deviations.md.
+  ["conversion through a common cyclotomic subfield", `
+C = CyclotomicField
+print(C(12)(C(8).gen()^2), C(20)(C(30).gen()^3), C(3)(C(4)(-1)), C(3)(DirichletGroup(5).gen()(2)^2))
+print(len({C(3).gen(), C(6).gen()^2, C(12).gen()^4, C(12).gen()}))
+`, "zeta12^3 zeta20^2 -1 -1\n2"],
+  ["the compositum's memory guard", `
+import _sage_ffmat as FM
+a, b = CyclotomicField(11).gen(), DirichletGroup(17).gen()(3)
+FM._heap_limit = lambda: 4 * 20000
+try:
+    a + b
+except MemoryError as e:
+    print(type(e).__name__)
+print(a == b)
+`, "SagebrushMemoryError\nFalse"],
+  // (factoring the degree 1080 polynomial again took over a minute)
+  ["a compositum of degree 1080", `
+x = CyclotomicField(31).gen() + CyclotomicField(37).gen()
+print(x, x.parent())
+`, "zeta1147^37 + zeta1147^31 Cyclotomic Field of order 1147 and degree 1080"],
   // The list is refused before any square is computed.
   ["quadratic residues memory guard", `
 print(quadratic_residues(-9))
