@@ -2507,18 +2507,24 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let an: Vec<i64> = v.get("an").and_then(|a| a.as_array()).ok_or("an: a list of integers")?
                 .iter().map(|x| x.as_i64().ok_or_else(|| "an: a list of integers".to_string())).collect::<Result<_, _>>()?;
             let n = u(v, "n")?;
-            let k = u(v, "k")? as usize;
+            // (validated before narrowing: usize is 32 bits on wasm32)
+            let k = u(v, "k")?;
             let prec = u(v, "prec")?;
             if k > 32 || n == 0 {
                 return Err("k is at most 32 and n positive".into());
             }
+            let k = k as usize;
             let eps = match v.get("eps") {
                 None | Some(Value::Null) => None,
                 Some(e) => Some(e.as_i64().filter(|e| *e == 1 || *e == -1).ok_or("eps: 1 or -1")? as i32),
             };
+            // re and im exactly, as [m, e] for m 2^e (m a decimal integer string):
+            // never through a JSON number, whose decoding may round a double
             let part = |key: &str| -> Result<sagebrush_ball::Ball, String> {
-                let x = v.get(key).and_then(Value::as_f64).ok_or_else(|| format!("{}: a number", key))?;
-                sagebrush_ball::Ball::from_f64_exact(x).ok_or_else(|| format!("{}: a finite number", key))
+                let a = v.get(key).and_then(Value::as_array).filter(|a| a.len() == 2).ok_or_else(|| format!("{}: [mantissa, exponent]", key))?;
+                let m: BigInt = a[0].as_str().and_then(|x| x.parse().ok()).ok_or_else(|| format!("{}: the mantissa as a decimal string", key))?;
+                let e = a[1].as_i64().filter(|e| e.abs() <= 1 << 20).ok_or_else(|| format!("{}: an exponent of at most 2^20", key))?;
+                Ok(sagebrush_ball::Ball::exact(m, e))
             };
             let s = sagebrush_ball::CBall::new(part("re")?, part("im")?);
             let ends = |b: &sagebrush_ball::Ball| {

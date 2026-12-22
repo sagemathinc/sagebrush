@@ -323,7 +323,9 @@ def lseries_values(E, s, k=0, prec=53, check=False):
     # (the check runs on a curve's first evaluation; later ones reuse its
     # root number and skip the second splitting point)
     eps = getattr(ld, "lfun_eps", None)
-    for _ in range(4):
+    # (each rung of the engine's precision may ask for more a_n: at most a
+    # few dozen requests, the list growing each time)
+    for _ in range(40):
         try:
             r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
         except ArithmeticError as e:

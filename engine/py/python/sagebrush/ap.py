@@ -47,7 +47,7 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     """L^(j)(E, s) for j = 0..k on balls (engine/ap/src/lfun.rs, Dokchitser's
     method), for the curve with coefficients an = [0, a_1, ..., a_M] and
     conductor n; s a complex number whose parts are taken exactly as
-    doubles.  Returns {eps, derivs: [(re_lo, re_hi, im_lo, im_hi, value)],
+    doubles (sent to the engine as integer mantissas and exponents).  Returns {eps, derivs: [(re_lo, re_hi, im_lo, im_hi, value)],
     check} with exact Fraction endpoints, value a complex double near the
     enclosure (for display), and check an upper bound for Dokchitser's
     two-point difference; {"need": M} if more a_n are needed.  eps is the
@@ -58,7 +58,14 @@ def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     from ._engine import call
     from fractions import Fraction
     s = complex(s)
-    r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=s.real, im=s.imag, k=int(k),
+
+    def exact(x):
+        # (the double exactly, as [m, e] with x = m 2^e: a JSON number's
+        # decoding may round it)
+        p, q = float(x).as_integer_ratio()
+        return [str(p), -(q.bit_length() - 1)]
+
+    r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=exact(s.real), im=exact(s.imag), k=int(k),
              prec=int(prec), eps=None if eps is None else int(eps), check=check if check == "always" else bool(check))
     if "need" in r:
         return r

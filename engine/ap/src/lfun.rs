@@ -750,8 +750,8 @@ fn part_sum_fast<T: FNum>(an: &[i64], m: usize, s0: &CBall, second: bool, la: &B
     let fc = |z: &CBall| if real { FC::real(T::from_ball(&z.re)) } else { FC::from_cball(z) };
     let fre = |z: FC<T>| if real { FC::real(z.re) } else { z };
     let lg = &tab.lg;
-    let pw_at = |i: usize| fre(if second { tab.pwi[i].scale(&T::from_i64((i * i) as i64)) } else { tab.pw[i] });
-    let pwi_at = |i: usize| fre(if second { tab.pw[i].div_i64((i * i) as i64) } else { tab.pwi[i] });
+    let pw_at = |i: usize| fre(if second { tab.pwi[i].scale(&T::from_i64((i as i64) * (i as i64))) } else { tab.pw[i] });
+    let pwi_at = |i: usize| fre(if second { tab.pw[i].div_i64((i as i64) * (i as i64)) } else { tab.pwi[i] });
     let lb = b.log(wp)?;
     let flb = T::from_ball(&lb);
     let fla = T::from_ball(la);
@@ -809,12 +809,18 @@ fn part_sum_fast<T: FNum>(an: &[i64], m: usize, s0: &CBall, second: bool, la: &B
 /// Gamma(s, n t / A) terms, Q from the Gamma(2 - s, n / (t A)) terms,
 /// each with its own tail bound (part_sum: Gamma stepped in x).
 pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<(Jet, Jet)>, u64> {
+    lambda_parts_m(an, n, s0, k, t, wp, 0)
+}
+
+/// lambda_parts summing at least m_min terms (the check uses as many a_n as
+/// the evaluation it certifies).
+pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64, m_min: u64) -> Result<Option<(Jet, Jet)>, u64> {
     let len = k + 1;
     if !t.is_exact() || !t.is_positive() || !s0.re.is_exact() || !s0.im.is_exact() {
         return Ok(None);
     }
     let tf = t.to_f64_approx();
-    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp);
+    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp).max(m_min);
     if (an.len() as u64) <= m {
         return Err(m);
     }
@@ -908,6 +914,13 @@ fn tight(v: &[CBall], prec: u64) -> bool {
     })
 }
 
+/// The point at which Dokchitser's check runs: 3/4 + i/4, in the critical
+/// strip's neighbourhood (Lambda moderate, no pole of Gamma(s) or
+/// Gamma(2 - s), complex so that real-valued data errors cannot cancel).
+fn s_check() -> CBall {
+    CBall::new(Ball::exact(BigInt::from(3), -2), Ball::exact(BigInt::from(1), -2))
+}
+
 thread_local! {
     /// Data that passed Dokchitser's check in this thread: (conductor, M,
     /// fingerprint of a_1..a_M, root number, working precision), the last 64.
@@ -960,27 +973,30 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
     for _rung in 0..3 {
         let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
         let lam = |p: &Jet, q: &Jet, e: i32| if e == 1 { jadd(p, q, wp) } else { jsub(p, q, wp) };
-        // Dokchitser's check: Lambda(s0) again with t = 9/8, at full
-        // precision, on e^0.  It checks the data (conductor, root number and
-        // the a_n the sum uses), which does not depend on s or on k: it runs
-        // once per data (VERIFIED: the data's fingerprint, the M terms used
-        // and the root number the check decided), and a later evaluation
-        // with the same data reuses its result.
-        // (the a_n both splitting points use here)
+        // Dokchitser's check.  It checks the data (conductor, root number and
+        // the a_n), which do not depend on s or k, so it runs at a fixed point
+        // S_CHECK near the critical strip, where Lambda is of moderate size and
+        // the two splitting points' balls are tight (at a large real s they
+        // are wide enough to overlap for wrong data), with t = 1 and t = 9/8,
+        // on e^0, at this working precision, and with at least the a_n this
+        // evaluation uses.  A passed check is recorded only when the whole
+        // evaluation succeeds; a later evaluation needing no more a_n and no
+        // more precision, with the same a_n, reuses it.
         let m1 = (terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize).min(an.len() - 1);
-        // reused only for data checked with at least these a_n (the same ones:
-        // the fingerprint is recomputed from the a_n given now) and at least
-        // this working precision (a check's balls see no error below them)
         let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && x.4 >= wp && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
         let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
-        let (p2, q2, full) = if check {
-            let (p2, q2) = lambda_parts(an, n, s0, 0, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
-            (p2, q2, false)
+        let sc = s_check();
+        let (cp1, cq1, cp2, cq2, mc) = if check {
+            let mc = (m1 as u64).max(terms_needed(n, sc.re.to_f64_approx(), 1.125, wp));
+            let (cp1, cq1) = lambda_parts_m(an, n, &sc, 0, &t1, wp, mc).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+            let (cp2, cq2) = lambda_parts_m(an, n, &sc, 0, &t2, wp, mc).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+            (cp1, cq1, cp2, cq2, mc as usize)
         } else {
-            (p1.clone(), q1.clone(), true)
+            (zeros(1), zeros(1), zeros(1), zeros(1), 0)
         };
-        let ok = |e: i32| if full { agree(&lam(&p1, &q1, e), &lam(&p2, &q2, e)) } else { lam(&p1[..1].to_vec(), &q1[..1].to_vec(), e)[0].overlaps(&lam(&p2, &q2, e)[0]) };
+        // (no check: the root number given or reused, nothing to compare)
+        let ok = |e: i32| !check || lam(&cp1, &cq1, e)[0].overlaps(&lam(&cp2, &cq2, e)[0]);
         let e = match eps {
             Some(e) if e == 1 || e == -1 => {
                 if !ok(e) {
@@ -999,17 +1015,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
                 }
             },
         };
-        let gap = if check { lam(&p1, &q1, e)[0].sub(&lam(&p2, &q2, e)[0], wp).upper_abs() } else { Mag::ZERO };
-        if check {
-            VERIFIED.with(|v| {
-                let mut v = v.borrow_mut();
-                if v.len() >= 64 {
-                    v.remove(0);
-                }
-                v.push((n, m1, fingerprint(an, n, m1), e, wp));
-            });
-        }
-        let check = gap;
+        let gap = if check { lam(&cp1, &cq1, e)[0].sub(&lam(&cp2, &cq2, e)[0], wp).upper_abs() } else { Mag::ZERO };
         let lam = lam(&p1, &q1, e);
         let len = k + 1;
         let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
@@ -1030,7 +1036,18 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
             })
             .collect();
         if tight(&derivs, prec) {
-            return Ok(LValues { eps: e, derivs, wp, check });
+            if check {
+                // (recorded only now: the evaluation and its check both succeeded)
+                let mc = mc.min(an.len() - 1);
+                VERIFIED.with(|v| {
+                    let mut v = v.borrow_mut();
+                    if v.len() >= 64 {
+                        v.remove(0);
+                    }
+                    v.push((n, mc, fingerprint(an, n, mc), e, wp));
+                });
+            }
+            return Ok(LValues { eps: e, derivs, wp, check: gap });
         }
         wp *= 2;
     }
@@ -1354,5 +1371,47 @@ mod tests {
         assert!(same.check.is_zero(), "reused at the same precision");
         let higher = l_values_checked(&c11, 11, None, &s, 0, p + 1, Check::Once).unwrap();
         assert!(!higher.check.is_zero(), "the check ran at {} bits and must not cover {}", p, p + 1);
+    }
+
+    #[test]
+    fn review_holds_exact_inputs_and_records_only_on_success() {
+        // 11a1 with 100 a_n at s = log 5 (the double): PARI's value
+        // 0.4391227695675991484 lies in the ball, at 53 and 128 bits
+        let c11 = anlist([0, -1, 1, -10, -20], 1000, &[(11, 1)]);
+        let log5 = CBall::new(Ball::from_f64_exact(5f64.ln()).unwrap(), Ball::zero());
+        let short: Vec<i64> = c11[..=100].to_vec();
+        for prec in [53, 128] {
+            match l_values_checked(&short, 11, None, &log5, 0, prec, Check::Always) {
+                Ok(v) => {
+                    let want = Ball::from_f64_exact(0.439_122_769_567_599_1).unwrap().add_error(sagebrush_ball::Mag::pow2(-55));
+                    assert!(v.derivs[0].re.overlaps(&want), "prec {}: {}", prec, v.derivs[0]);
+                }
+                Err(LfunError::NeedTerms(_)) => {}
+                Err(e) => panic!("prec {}: {:?}", prec, e),
+            }
+        }
+        // s = -0.9999999999999999 exactly (not -1): L is about -1.2976e-17,
+        // not 0 (Sage: -1.29760166407439260445e-17)
+        let s = CBall::new(Ball::from_f64_exact(-0.999_999_999_999_999_9).unwrap(), Ball::zero());
+        assert!(s.re.to_f64_approx() != -1.0);
+        let v = l_values_checked(&c11, 11, None, &s, 0, 128, Check::Always).unwrap();
+        let want = Ball::from_f64_exact(-1.297_601_664_074_392_6e-17).unwrap().add_error(sagebrush_ball::Mag::pow2(-110));
+        assert!(v.derivs[0].re.overlaps(&want) && !v.derivs[0].re.contains_zero(), "{}", v.derivs[0]);
+        // a failed check leaves nothing: a wrong root number at s = 20, then
+        // the valid L(11a1, 1) = 0.25384186085591068434 with root number +1
+        let s20 = cb(20.0, 0.0);
+        assert!(l_values_checked(&c11, 11, Some(-1), &s20, 0, 53, Check::Once).is_err());
+        let v = l_values_checked(&c11, 11, None, &cb(1.0, 0.0), 0, 53, Check::Once).unwrap();
+        assert_eq!(v.eps, 1);
+        assert!((v.derivs[0].re.to_f64_approx() - 0.253_841_860_855_910_7).abs() < 1e-15, "{}", v.derivs[0]);
+        // the check certifies the data even where s is large: at s = 40 a
+        // wrong a_2, a wrong root number and conductor 12 all fail it
+        let mut bad = c11.clone();
+        bad[2] += 1;
+        let s40 = cb(40.0, 0.0);
+        assert_eq!(l_values_checked(&bad, 11, Some(1), &s40, 0, 53, Check::Always).err(), Some(LfunError::CheckFailed));
+        assert_eq!(l_values_checked(&c11, 11, Some(-1), &s40, 0, 53, Check::Always).err(), Some(LfunError::CheckFailed));
+        assert_eq!(l_values_checked(&c11, 12, Some(1), &s40, 0, 53, Check::Always).err(), Some(LfunError::CheckFailed));
+        assert!(l_values_checked(&c11, 11, Some(1), &s40, 0, 53, Check::Always).is_ok());
     }
 }
