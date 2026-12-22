@@ -116,10 +116,11 @@ check stop-again p_stop
 # ---- QUICKSTART's other ports and own admin email: the URLs given at the first start are the ones served
 p_ports() {
   docker run -d --name "$C-ports" -v "$VOL-ports:$D" -p 127.0.0.1:9000:8787 -p 127.0.0.1:9001:8788 \
-    -e SB_ADMIN_EMAIL=you@example.org -e SB_PUBLIC_URL=http://site.localhost:9000 -e SB_FILES_URL=http://files.localhost:9001 "$IMG" &&
+    -e SB_ADMIN_EMAIL=you@example.org -e SB_PUBLIC_URL=http://site.localhost:9000 -e SB_FILES_URL=http://files.localhost:9001 -e SB_RELAY=1 "$IMG" &&
   C="$C-ports" wait_health healthy &&
   curl -sS -f --resolve site.localhost:9000:127.0.0.1 http://site.localhost:9000/auth/login -o /dev/null -w '%{http_code}\n' &&
-  docker logs "$C-ports" 2>&1 | grep -F 'set up at http://site.localhost:9000. Its first admin is you@example.org.'
+  docker logs "$C-ports" 2>&1 | grep -F 'set up at http://site.localhost:9000. Its first admin is you@example.org.' &&
+  docker logs "$C-ports" 2>&1 | grep -F 'The relay is on, for every account.' && ! docker logs "$C" 2>&1 | grep -F 'The relay is on'
 }
 check other-ports p_ports
 p_half() { # a site/ that isn't empty but has no config.json (a failed first start): refused, nothing in it changed

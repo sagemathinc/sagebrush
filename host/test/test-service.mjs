@@ -132,10 +132,10 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(defaultDir(join(d, "bin", "current")) === real && defaultDir(exe) === real && !defaultDir("/tmp/x/sagebrush-host").startsWith("/tmp"), "without --dir, an executable in a host's folder means that folder (through bin/current too); another, the usual one", defaultDir(exe));
   if (SB !== undefined) process.env.SB_HOST_DIR = SB;
   for (const f of ["config.json", "host-keys.json", "sessions.json", "pool-claude.json"]) writeFileSync(join(d, f), "{}");
-  for (const f of ["state", "chats", "memory/notes", "messages", "agents/claude-2.1.0", "logs"]) mkdirSync(join(d, f), { recursive: true });
-  for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json"]) writeFileSync(join(d, f), "");
+  for (const f of ["state", "chats", "memory/notes", "messages", "xchat", "agents/claude-2.1.0", "logs"]) mkdirSync(join(d, f), { recursive: true });
+  for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json"]) writeFileSync(join(d, f), "");
   let o = ownEntries(d);
-  ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "agents", "logs", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
+  ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "xchat", "agents", "logs", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
   const home = join(t, "home"), priv = join(home, ".sagebrush-host-private");
   mkdirSync(priv, { recursive: true }); mkdirSync(join(home, "sagebrush-open-models"));
   const all = svc.leftText(d, home);

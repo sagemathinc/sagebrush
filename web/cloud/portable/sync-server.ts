@@ -7,17 +7,21 @@
 
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
+import type { Server, ServerWebSocket } from "bun";
 import { portableEnv, registerWorkersShim, upgradeOf, PortableRateLimit } from "./workers-shim";
 import { ActorRefused, installFetchGate, PortableWebSocket, type PortableState, type RuntimeHooks } from "./actor";
 import { PortableRuntime } from "./runtime";
 import { PortableD1, gatedD1 } from "./d1";
 import { gatedBucket, type PortableR2Bucket } from "./r2";
 import type { PortableAssets } from "./assets";
+import type { HostRelay } from "../hostrelay/relay.ts";
+import type { Ending, HostRelaySelf } from "../hostrelay/tokens.ts";
+import { LIMITS as SYNC_LIMITS } from "../../sync-protocol/protocol.ts";
 import { startDaily } from "./daily";
 import { migrate, migrationsOf } from "./migrate";
-import { handleAuth, type AuthDeps } from "./auth/http";
+import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
 import { reconcile, resumeAll, type Revoke } from "./auth/machine";
-import { sha256Hex } from "./auth/store";
+import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 
 export interface SyncServerOptions {
@@ -35,6 +39,12 @@ export interface SyncServerOptions {
   trustedProxy?: string;
   /** rate-limit bindings: [limit, period seconds] each, over the single-node defaults */
   limits?: Partial<Record<"SYNC_INGRESS_IP" | "SYNC_PREAUTH" | "SYNC_ACCOUNT_INGRESS" | "SYNC_FILES_LIMIT" | "SYNC_AGENT_FAIL", [number, number]>>;
+  /**
+   * The site's own relay for its people's hosts (web/cloud/hostrelay), at /relay/v1/* and /api/relay/v1/*: who may use
+   * it, every account ("*") or those with these emails.  Only with `site`.  Unset: no relay, those paths answer 404.
+   * `limits`: its two per-address limits, in place of the defaults (tests; null: not bound, which is refused).
+   */
+  relay?: { accounts: "*" | readonly string[]; limits?: Partial<Record<"HOST_RELAY_PREAUTH" | "HOST_RELAY_REG", [number, number] | null>> };
   /** serve GET /__portable/metrics (benchmarks; never on a public port) */
   metrics?: boolean;
   /** group commit across events (default on); off only for the benchmark's comparison */
@@ -69,6 +79,52 @@ export interface SyncServerOptions {
     onFilesArrival?: (r: Request) => void;
   };
 }
+
+/** With the relay on: the relay's sockets waiting to be admitted, in all and from one address (makeRoom), and the longest
+ * message any socket may send */
+export const RELAY_WAITING = 64, RELAY_WAITING_PER = 32, RELAY_FRAME = SYNC_LIMITS.messageBytes + (64 << 10);
+type Data = { ws: PortableWebSocket };
+/** An object's socket is gone (closed, or its connection was never made): the object hears of it, then forgets it */
+function gone(ws: PortableWebSocket, code: number, reason: string) {
+  const actor = ws.owner;
+  ws.readyState = 3;
+  ws.leaving = true;
+  if (!actor) return;
+  actor.submit("close", () => (actor.instance as { webSocketClose(w: unknown, c: number, r: string, clean: boolean): Promise<void> }).webSocketClose(ws, code, reason, true)).catch(() => {}).finally(() => actor.dropSocket(ws));
+}
+/** The connection for a 101 answer that carries an object's socket: made (undefined), or refused */
+export function connect(req: Request, srv: Server, ws: PortableWebSocket): Response | undefined {
+  if (srv.upgrade(req, { data: { ws } })) return undefined;
+  // (e.g. an Upgrade header without a WebSocket key: the object isn't left holding a socket nobody has)
+  gone(ws, 1006, "");
+  return new Response("upgrade failed", { status: 400 });
+}
+/** Every connection's events, for the object its socket belongs to */
+export const socketHandlers = {
+  open(raw: ServerWebSocket<Data>) {
+    raw.data.ws.attachRaw({
+      // (0: dropped, past backpressureLimit; an empty message sent is 0 bytes too)
+      send: (d) => raw.send(d as never) !== 0 || Buffer.byteLength(d as string) === 0,
+      close: (c, r) => raw.close(c, r),
+      buffered: () => raw.getBufferedAmount(),
+      terminate: () => raw.terminate(),
+    });
+  },
+  message(raw: ServerWebSocket<Data>, message: string | Buffer) {
+    const ws = raw.data.ws;
+    const actor = ws.owner;
+    if (!actor) return raw.close(1011, "no object");
+    if (gate()?.poisoned) return raw.close(1013, "try again");
+    const data = typeof message === "string" ? message : (message.buffer.slice(message.byteOffset, message.byteOffset + message.byteLength) as ArrayBuffer);
+    actor.submit("message", () => (actor.instance as { webSocketMessage(w: unknown, d: unknown): Promise<void> }).webSocketMessage(ws, data)).catch((e) => {
+      if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) ws.closeNow(1013, "try again");
+      else console.error("socket message failed", e);
+    });
+  },
+  close(raw: ServerWebSocket<Data>, code: number, reason: string) {
+    gone(raw.data.ws, code, reason);
+  },
+};
 
 export async function startSyncServer(opts: SyncServerOptions) {
   // (every database below opens through the site's disk gate: serve's, made after recovery, or one made here)
@@ -107,6 +163,31 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SYNC_FILES_LIMIT: lim("SYNC_FILES_LIMIT", [6000, 60]),
     SYNC_AGENT_FAIL: lim("SYNC_AGENT_FAIL", [20, 60]),
   };
+  // ---- the relay: off unless asked for, and never without the site's own origin (hosts sign for it, and a browser's
+  // session counts only from it) and both limits (server.ts would go on without them)
+  const relayLimits: Record<string, PortableRateLimit> = {};
+  let relay: (HostRelaySelf & { on: boolean }) | null = null;
+  const RelayClass = opts.relay ? (await import("../hostrelay/relay.ts")).HostRelay : null;
+  if (opts.relay) {
+    if (!opts.site || !URL.canParse(opts.site.origin)) throw new Error("the relay needs the site's own origin (public_url)");
+    // (server.ts's numbers for a Worker: sockets opened, and hosts registering, per address and minute)
+    for (const [k, d] of [["HOST_RELAY_PREAUTH", [120, 60]], ["HOST_RELAY_REG", [30, 60]]] as const) {
+      const l = opts.relay.limits?.[k];
+      if (l !== null) relayLimits[k] = new PortableRateLimit(...(l ?? d));
+    }
+    if (!relayLimits.HOST_RELAY_PREAUTH || !relayLimits.HOST_RELAY_REG) throw new Error("the relay needs both its rate limits (HOST_RELAY_PREAUTH, HOST_RELAY_REG)");
+    const named = opts.relay.accounts === "*" ? null : JSON.stringify(opts.relay.accounts);
+    relay = {
+      on: true,
+      // (asked at each registration, pipe and token: a disabled account is out at once)
+      allows: (account) => relay!.on && !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
+        && (named === null || !!d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND email_canon IN (SELECT value FROM json_each(?))").get(account, named)),
+      end: (which: Ending, reason: string) => runtime.each("HostRelay", (o) => (o as HostRelay).end(which, reason)),
+      sessionEnd: (session, account) => sessionEnd(d1.db, session, account),
+    };
+    if (!opts.trustedProxy && new URL(opts.site.origin).protocol === "https:")
+      console.warn("The relay is on and no trusted_proxy is set: everyone who comes through the HTTPS proxy counts as one address, and shares one limit (RUNBOOK.md, \"The relay\").");
+  }
   const { monitorEventLoopDelay } = await import("node:perf_hooks");
   const loop = monitorEventLoopDelay({ resolution: 10 });
   if (opts.metrics) loop.enable();
@@ -118,6 +199,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
     SHARE_BUCKET: state ? gatedBucket(opts.bucket, state) : opts.bucket,
     SYNC_ACCOUNT: runtime.namespace("SyncAccount", state),
     SYNC_DOC: runtime.namespace("SyncDoc", state),
+    ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),
   });
   runtime = new PortableRuntime({
     dataDir: opts.dataDir,
@@ -129,6 +211,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
     classes: {
       SyncAccount: { construct: (state) => new SyncAccount(state as never, envFor(state) as never) },
       SyncDoc: { construct: (state) => new SyncDoc(state as never, envFor(state) as never) },
+      // (in memory: an object is its sockets, and anyone can ask for one by an id of their own making)
+      ...(RelayClass ? { HostRelay: { memory: true, construct: (state: PortableState) => new RelayClass(state as never, envFor(state) as never) } } : {}),
     },
   });
   const workerEnv = envFor();
@@ -140,6 +224,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { revoke(a: { session: string; expires: number }): Promise<unknown> } };
     await ns.get(ns.idFromName("acct:" + hash)).revoke({ session, expires: expiresMs });
   };
+  revoke.account = async (account, all) => void (await relay?.end(all ? { account } : { sessionsOf: account }, all ? "this account was disabled" : "this account's sessions were ended"));
   const background = new Set<Promise<unknown>>();
   const ctx = {
     waitUntil(p: Promise<unknown>) {
@@ -176,6 +261,15 @@ export async function startSyncServer(opts: SyncServerOptions) {
   // sync's sign-out revokes the session's sockets before sharing deletes the session, and its purge runs before
   // sharing's; web/cloud/site/src/prod.ts)
   const coreRoutes = async (req: Request) => siteFetch ? siteFetch(req) : ((await sync.handleSync(req, workerEnv as never, ctx as never)) ?? (await share.handleShare(req, workerEnv as never, ctx as never)));
+  /** After a sign-out was answered, by whichever route: the relay pipes that session opened end.  One being opened just
+   * then isn't found here; the relay checks the session again before it's open (relay.ts connect) */
+  const signedOut = async (req: Request, r: Response) => {
+    if (relay && r.status !== 403 && req.method === "POST" && new URL(req.url).pathname === "/auth/logout") {
+      const token = cookiesOf(req).get(SESSION);
+      if (token && !liveSession(d1.db, token)) await relay.end({ session: sha256Hex(token) }, "signed out");
+    }
+    return r;
+  };
   /**
    * The request rebuilt for the Workers: on `origin` (the public one, behind a TLS proxy too) and with the client's
    * address as Cloudflare's header gives it.  Built from its body stream, never copied whole (a `new Request(req, ...)`
@@ -199,11 +293,37 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const fwd = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
     return opts.trustedProxy && peer === opts.trustedProxy && fwd ? fwd : peer;
   };
+  // ---- the relay's sockets not admitted yet, each of which may hold most of a message: at most RELAY_WAITING in all,
+  // RELAY_WAITING_PER from one address, and as many again of browsers signed in here, by account.  Past that the oldest is
+  // closed for the new one, never the new one refused: a host or a client is admitted a moment after it connects, so
+  // strangers who hold sockets open, from the one address everyone shares behind an untrusted proxy too, can't keep it
+  // out this way.  (A burst in that moment still pushes it out, and it tries again: the limit on connections a minute
+  // bounds how often.)  (A host's accept socket isn't counted: it opens only for a pipe that waits for it, by the pipe's secret id.)
+  const waiting = new Map<PortableWebSocket, { person: boolean; who: string }>();
+  type Waiting = { k?: string; state?: string; session?: string };
+  const waits = (w: PortableWebSocket) => w.readyState === 1 && ["new", "checking"].includes((w.deserializeAttachment() as Waiting).state ?? "");
+  const makeRoom = (ws: PortableWebSocket, ip: string) => {
+    for (const w of waiting.keys()) if (!waits(w)) waiting.delete(w);
+    const a = ws.deserializeAttachment() as Waiting;
+    if (a.k === "accept" || !waits(ws)) return;
+    const person = a.session !== undefined, who = a.session ?? ip;
+    waiting.set(ws, { person, who });
+    const by = new Map<string, PortableWebSocket[]>();
+    let all = 0;
+    for (const [w, x] of waiting) if (x.person === person) { all++; by.set(x.who, [...(by.get(x.who) ?? []), w]); }
+    const own = by.get(who)!;
+    // (oldest first, as they were added; over the cap in all, the oldest of whoever has the most, so with one each it's
+    // the oldest of all.  Dropped, not closed: one that ignores the close would keep what it sent)
+    const most = Math.max(...[...by.values()].map((x) => x.length));
+    const old = own.length > RELAY_WAITING_PER ? own[0]
+      : all > RELAY_WAITING ? [...waiting].find(([w, x]) => w !== ws && x.person === person && by.get(x.who)!.length === most)?.[0] : undefined;
+    if (old) { waiting.delete(old); old.dropNow(); }
+  };
+  let proxyWarned = false;
   /** After a disk error: every request on either origin, refused (disk-gate.ts), whatever it asks for */
   const stopped = () => new Response("this site has stopped after a disk error\n", { status: 503, headers: { "retry-after": "3600", "content-type": "text/plain" } });
   /** Each listener answers only its own configured host (authority): any other Host is 421, never served as an alias */
   const misdirected = (req: Request, origin: string) => req.headers.get("host") !== new URL(origin).host;
-  type Data = { ws: PortableWebSocket };
   const server = Bun.serve<Data>({
     hostname: opts.hostname ?? "127.0.0.1",
     port: opts.port ?? 0,
@@ -217,51 +337,38 @@ export async function startSyncServer(opts: SyncServerOptions) {
       }
       const peer = srv.requestIP(req)?.address ?? "unknown";
       if (opts.site && misdirected(req, opts.site.origin)) return new Response("misdirected request", { status: 421 });
+      if (relay?.on && !proxyWarned && peer !== opts.trustedProxy && req.headers.has("x-forwarded-for")) {
+        proxyWarned = true;
+        console.warn("The relay is on and a request came with X-Forwarded-For from an address that isn't trusted_proxy: if that is this site's proxy, everyone behind it shares one address, and so one limit (RUNBOOK.md, \"The relay\").");
+      }
       const r2 = rebase(req, opts.site?.origin ?? new URL(req.url).origin, clientIp(req, peer));
       try {
         // (built-in sign-in first; when it answers, that is the answer: its sign-out with both cookies has already gone
         // through the site's own entry, once, as `next`)
         if (authDeps) {
           const a = await handleAuth(r2, authDeps);
-          if (a) return a;
+          if (a) return await signedOut(r2, a);
         }
         const r = await coreRoutes(r2);
         if (!r) return new Response("not found", { status: 404 });
         const up = upgradeOf(r);
         if (up && r.status === 101) {
-          if (srv.upgrade(req, { data: { ws: up.server as PortableWebSocket } })) return undefined;
-          return new Response("upgrade failed", { status: 400 });
+          const ws = up.server as PortableWebSocket;
+          if (relay && new URL(req.url).pathname.startsWith("/relay/")) makeRoom(ws, clientIp(req, peer));
+          return connect(req, srv, ws);
         }
-        return r;
+        return await signedOut(r2, r);
       } catch (e) {
         if (gate()?.poisoned) return stopped();
         if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
         throw e;
       }
     },
-    websocket: {
-      open(raw) {
-        raw.data.ws.attachRaw({ send: (d) => raw.send(d as never), close: (c, r) => raw.close(c, r) });
-      },
-      message(raw, message) {
-        const ws = raw.data.ws;
-        const actor = ws.owner;
-        if (!actor) return raw.close(1011, "no object");
-        if (gate()?.poisoned) return raw.close(1013, "try again");
-        const data = typeof message === "string" ? message : (message.buffer.slice(message.byteOffset, message.byteOffset + message.byteLength) as ArrayBuffer);
-        actor.submit("message", () => (actor.instance as { webSocketMessage(w: unknown, d: unknown): Promise<void> }).webSocketMessage(ws, data)).catch((e) => {
-          if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) ws.closeNow(1013, "try again");
-          else console.error("socket message failed", e);
-        });
-      },
-      close(raw, code, reason) {
-        const ws = raw.data.ws;
-        const actor = ws.owner;
-        ws.readyState = 3;
-        if (!actor) return;
-        actor.submit("close", () => (actor.instance as { webSocketClose(w: unknown, c: number, r: string, clean: boolean): Promise<void> }).webSocketClose(ws, code, reason, true)).catch(() => {}).finally(() => actor.sockets.delete(ws));
-      },
-    },
+    // (one setting for every socket here.  With the relay on, a message just over sync's own limit at most, not Bun's 16 MiB:
+    // sync's limit and the relay's 65,535 bytes are checked by their objects, which answer 1009; anything longer than this
+    // is cut off at its first bytes.  Bun's own backpressure limit, where it drops a message, stays above the relay's
+    // bufferedBytes (1 MiB), so the relay acts first and ends the pipe)
+    websocket: { ...socketHandlers, ...(relay ? { maxPayloadLength: RELAY_FRAME, backpressureLimit: 16 << 20 } : {}) },
   });
   // (the files origin: user content, on a hostname of its own; the files Worker needs no credential, so the site's cookies
   // and any Authorization never reach it, whatever a proxy or a browser sends)
@@ -302,6 +409,14 @@ export async function startSyncServer(opts: SyncServerOptions) {
     locked,
     /** ends a session's sync sockets through its account object (built-in sign-in's revoke) */
     revoke,
+    /** the relay, for the control socket's commands: off, for good, with everything it has open; and a token revoked */
+    relay: relay ? {
+      async off() {
+        relay!.on = false;
+        await relay!.end("all", "the relay was turned off");
+      },
+      revoked: (id: string) => runtime.each("HostRelay", (o) => (o as HostRelay).revoked(id)),
+    } : null,
     server,
     runtime,
     d1,

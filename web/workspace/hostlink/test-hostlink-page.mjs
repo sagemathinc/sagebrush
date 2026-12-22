@@ -18,7 +18,10 @@ const built = await Bun.build({ entrypoints: [entry], target: "browser", format:
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
 const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response(html, { headers: { "content-type": "text/html" } }) });
+// (the site's account answer, and what the page dials at the site's own origin: self-hosted sites, S- below)
+let meAnswer = async () => new Response("not found", { status: 404 });
+const asked = [], dialed = [];
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL(r.url).pathname === "/api/share/me" ? (asked.push(r.url), meAnswer()) : r.headers.get("upgrade") ? (dialed.push(r.url), new Response("no", { status: 503 })) : new URL(r.url).pathname === "/entry.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response(html, { headers: { "content-type": "text/html" } }) });
 const site = `http://127.0.0.1:${server.port}`;
 
 // (a relay program, open: the page's sign-in token for a hosted relay comes with that relay; a host linked to it)
@@ -98,6 +101,41 @@ try {
     ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 10_000) && await until(() => H.sessions.list().devices.length === 0, 5000), "P-9: Forget: the host drops this browser's key, and the page forgets the host");
     ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
     ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
+  }
+  // ---- a self-hosted site's own relay: only when the site says so, and the link out of the address bar meanwhile
+  {
+    const { query, code } = H.pairing();
+    const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
+    const own = `${site.replace("http:", "ws:")}/relay`;
+    const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    const open = async (relay) => { const P = await B.tab(); await go(P, link(relay)); await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000); return P; };
+    const press = (P) => P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
+    const back = (P) => seen(P, `document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent === "Try again"`, 10_000);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    meAnswer = async () => { await gate; return says({ account_id: "a", relay: "self" })(); };
+    const P = await open(own);
+    await press(P);
+    ok(await until(() => asked.length === 1, 5000), "S-1: a link naming the site's own relay: the site is asked whether it serves one");
+    const w = await P.ev(`({ href: location.href, all: JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie]), yes: document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent })`);
+    ok(!w.href.includes(code) && !/pair=|key=/.test(w.href) && !w.all.includes(code), "S-2: while the answer is on its way, the code is neither in the address bar nor stored", w);
+    ok(w.yes === "Pairing…" && dialed.length === 0, "S-3: …no answer yet isn't a no, and nothing is dialed", { w, dialed });
+    release();
+    ok(await until(() => dialed.length > 0, 5000) && dialed.every((u) => u.startsWith(`${site}/relay/v1/connect?host=`)), "S-4: the late yes: the page dials its own origin plus /relay", dialed);
+    await back(P);
+    ok(!(await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }])`)).includes("self"), "S-5: the site's answer isn't kept in the browser");
+    for (const [what, a] of [["no field", says({ account_id: "a" })], ["another value", says({ relay: "wss://evil.example" })], ["an HTML page", async () => new Response("<h1>hi</h1>", { headers: { "content-type": "text/html", "cache-control": "no-store" } })], ["an error", async () => new Response("no", { status: 500 })]]) {
+      meAnswer = a; dialed.length = 0; asked.length = 0;
+      await press(P);
+      await until(() => asked.length === 1, 5000);
+      ok(await back(P) && asked.length === 1 && dialed.length === 0, `S-6: asked again, and the site answers with ${what}: its own origin is refused, nothing dialed`, { asked, dialed });
+    }
+    meAnswer = says({ relay: "self" }); dialed.length = 0; asked.length = 0;
+    for (const r of [own + "2", site.replace("http:", "ws:"), "wss://evil.example/relay"]) {
+      const T = await open(r);
+      await press(T);
+      ok(await back(T) && dialed.length === 0 && asked.length === 0, `S-7: another relay (${r.replace(/:\d+/, "")}) is refused, whatever the site says`, { dialed, asked });
+    }
   }
 } finally {
   await B.close();

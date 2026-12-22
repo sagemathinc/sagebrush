@@ -21,6 +21,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
   messages: files("agents.json", "rates.json"),
+  xchat: files("settings.json"),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
   logs: files("host.log"),
 };
