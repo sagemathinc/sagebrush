@@ -65,6 +65,17 @@ export function mountPlaceNotebook(o: {
   let unreadable = false;
   // (edited since it was last shown or saved, as far as is known without writing the whole notebook out at each key)
   let dirty = false;
+  // (a save the component was told didn't go; written since by the document itself (Try again, Keep mine, its place back):
+  //  the component told)
+  let owed = false;
+  const caughtUp = () => {
+    if (!alive || closing || !owed || !comp || !mod || doc.state().kind !== "clean" || doc.unsaved()) return;
+    owed = false;
+    const t = now();
+    if (t === doc.text()) { shownText = fileText = t; dirty = false; }
+    o.edited?.(dirty);
+    comp.flush();
+  };
   const now = () => mod.toIpynb(comp.snapshot());
   const typed = (): string | null => { if (!comp || !mod) return null; const t = now(); return t === shownText ? fileText : t; };
   // (the component's subscriber: a document from elsewhere, merged in by cell id (notebook.js applyRemote))
@@ -111,6 +122,7 @@ export function mountPlaceNotebook(o: {
       else if (st.kind === "saving") chrome.saved("Saving…");
       else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
       else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+      if (owed && st.kind === "clean") queueMicrotask(caughtUp);
       o.state();
     },
     typed,
@@ -199,6 +211,7 @@ export function mountPlaceNotebook(o: {
         if (unreadable && doc.unsaved()) doc.dispute();
         await doc.save();
         const st = doc.state();
+        owed = st.kind !== "clean";
         if (st.kind === "conflict") return { policy: "ask", conflict: null };
         if (st.kind === "failed" || st.kind === "away" || st.kind === "gone") return `not saved: ${st.why}`;
         shownText = out;
@@ -220,7 +233,7 @@ export function mountPlaceNotebook(o: {
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
-    comp.on("dirty", () => { if (closing) return; dirty = true; o.edited?.(true); chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
+    comp.on("dirty", () => { if (closing) return; queueMicrotask(() => { if (alive && comp && !dirty && now() !== shownText) { dirty = true; o.edited?.(true); } }); chrome.saved("Saving…"); changedSince = false; clearTimeout(back); back = window.setTimeout(() => { if (!alive || closing || changedSince || now() !== shownText) return; dirty = false; o.edited?.(false); if (doc.state().kind === "clean") chrome.saved(`Saved in ${loc.label}`); }, 1500); });
     comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
@@ -277,7 +290,11 @@ export function mountPlaceNotebook(o: {
     interrupt: () => comp?.interrupt(),
     unsaved: () => alive && !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
-    keepMine: async () => { await doc.keepMine(); if (doc.state().kind === "clean" && comp && mod) { unreadable = false; chrome.unwarn(); const t = now(); if (t === doc.text()) { shownText = t; fileText = t; dirty = false; } o.edited?.(false); comp.flush(); } },
+    keepMine: async () => {
+      owed = true;
+      await doc.keepMine();
+      if (doc.state().kind === "clean") { unreadable = false; chrome.unwarn(); caughtUp(); }
+    },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)
     reloadTheirs: async () => { reloading = true; await doc.reloadTheirs(); if (doc.state().kind !== "clean") reloading = false; },
     download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: keptText, type: "application/x-ipynb+json" }),

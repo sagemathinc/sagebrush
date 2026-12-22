@@ -66,7 +66,7 @@ export function makeDocDialog(cls = "sb-docdlg"): DocDialog {
  * language is `mode()`: a result's examples go into a new cell (`insert`) only in a notebook of its language.
  * Returns the box's controls: hide() closes its results (the language changed), and searchDocs for the page's tools.
  */
-export function mountDocSearch(o: { input: HTMLInputElement; list: HTMLElement; dlg: DocDialog; mode(): string; insert(code: string, e: DocEntry): void; base?: string; idPrefix?: string; within?: () => HTMLElement | null }) {
+export function mountDocSearch(o: { input: HTMLInputElement; list: HTMLElement; dlg: DocDialog; mode(): string; insert(code: string, e: DocEntry): void; base?: string; idPrefix?: string; within?: () => HTMLElement | null; signal?: AbortSignal }) {
   const { input: docInput, list: docList } = o, d = o.dlg;
   const pre = o.idPrefix ?? "doc";
   async function searchDocs(query: string, limit = 20) {
@@ -87,7 +87,7 @@ export function mountDocSearch(o: { input: HTMLInputElement; list: HTMLElement; 
     const r = docList.getBoundingClientRect(), left = (w?.left ?? 0) + 8;
     if (r.left < left) docList.style.right = `${r.left - left}px`;
   }
-  addEventListener("resize", () => { if (!docList.hidden) placeDocList(); });
+  addEventListener("resize", () => { if (!docList.hidden) placeDocList(); }, { signal: o.signal });
   let docHits: DocEntry[] = [], docSel = 0, docSeq = 0, docNoIndex = false, docFailed = false, docArea: any = null;
   // (a catalog result's status, as a badge)
   const docBadge = (e: DocEntry) => { const st = docStatus(e); return st ? `<span class="badge st-${st}">${STATUS_WORDS[st]}</span>` : ""; };

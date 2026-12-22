@@ -61,11 +61,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
-      saved: (t) => {
-        // (edited, however: typed, a cell added from a menu: a preview tab is kept)
-        if (/^Saving/.test(t)) pinHost(h, a);
-        chrome ? chrome.saved(t) : (saved.textContent = t);
-      },
+      saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
       // (kept with this host, shown when it is the host shown: a hidden notebook's warning waits for it)
       bar: (b) => {
         if (hosts.get(h.key) !== h) return;
@@ -188,6 +184,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id);
     h.copy = f.text;
     h.settle = f.settle;
+    h.stay = f.stay;
     h.flush = f.flush;
     h.release = f.release;
     h.dispose = f.dispose;

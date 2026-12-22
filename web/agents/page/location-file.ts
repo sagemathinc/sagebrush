@@ -252,6 +252,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const tex = mountPlaceTexFrame(box, { loc, path, address, edited: () => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } });
     use(tex);
     h.settle = tex.settle;
+    h.stay = tex.stay;
     return;
   }
   // (a board: the board frame, live from the file)

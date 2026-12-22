@@ -179,7 +179,7 @@ export function notebookChrome(o: {
   T.add.onclick = () => o.comp()?.addCell("", null, true);
   // (the function search: the notebook's language's functions; a result's examples go into a new cell)
   const ds = mountDocSearch({
-    input: T.search, list: T.results, dlg: docDlg, mode: () => o.comp()?.mode ?? "python", base: SITE.href, idPrefix: T.results.id + "o", within: () => top.parentElement,
+    input: T.search, list: T.results, dlg: docDlg, mode: () => o.comp()?.mode ?? "python", base: SITE.href, idPrefix: T.results.id + "o", within: () => top.parentElement, signal: ac.signal,
     insert: (code) => { const cell = o.comp()?.addCell(code, null, true); cell?.el?.scrollIntoView({ block: "center" }); },
   });
   // (the language: as the page's, asked first when the notebook has code)
@@ -238,6 +238,7 @@ export function notebookChrome(o: {
   const searchItem = item("Search functions", "Search Sagebrush's functions and their documentation");
   searchItem.onclick = () => T.search.focus();
   const addMd = item("+ Text cell", "Add a Markdown (text) cell at the end", "M");
+  addMd.dataset.nb = "addtext";
   addMd.onclick = () => o.comp()?.addCell("", null, true, "markdown");
   const restartItem = item("Restart interpreter", "A fresh interpreter in this browser; the outputs stay, marked stale");
   restartItem.dataset.nb = "restart";

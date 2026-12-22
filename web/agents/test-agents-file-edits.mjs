@@ -1,0 +1,345 @@
+// ci: web-artifacts.1 order=52 runner=bun chrome
+// The Agents page's next UI (?ui=next): files beside the chat while something else happens to them. Nothing the person
+// typed is lost and nothing of anyone else's is written over, when: the file is renamed or moved to another place with
+// its save refused or on its way (a text, a LaTeX document); a notebook's file changes while it opens, while it's edited,
+// or to something that isn't a notebook; its place is connected again under it. A file only looked at is never written.
+// And: leaving the page asks exactly while something isn't saved; Try again opens a notebook whose first read failed; the
+// language follows the file; an edit, however made, keeps a preview tab; two quick clicks leave one preview, the last
+// one's; a picture comes back after a failed read; a closed notebook leaves no listener behind.
+// Each case has a page and a stand-in machine of its own (as test-agents-file-views.mjs), and fails alone.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-edits.mjs [case ...]
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+const nb = (cells) => JSON.stringify({ cells: cells.map(([id, src]) => ({ cell_type: "code", execution_count: null, id, metadata: {}, outputs: [], source: [src] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
+const FILES = {
+  "/notes.ipynb": nb([["c1", "x = 1"]]),
+  "/paper.tex": "\\documentclass{article}\n\\begin{document}\n\\section{Hello}\nA paper on a machine.\n\\end{document}\n",
+  "/code.py": "def double(x):\n    return x * 2\n\nprint(double(21))\n",
+  "/plan.board.json": JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [{ id: "a", title: "Start", text: "A note on a machine." }] }, null, 1) + "\n",
+};
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXklEQVR4nA3JIQEAQQhFQZKgCUEI9Cb5SdAvBCHQJLobO2aGG2k8Q0YbY5xhFniQwQsUdDDBxR+FF1m8QkUXU1z9IVykeEKixYjTH+CQ8EDQMHD8sfiSy1u09DLLLR+InURxBXkSbQAAAABJRU5ErkJggg==";
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-fileedits-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await send("Runtime.enable");
+  await send("Page.enable");
+  // (the page focused, as a window the person is in: the clipboard is the focused page's)
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const fresh = async (width, query = "") => {
+    await size(width);
+    const url = `${origin}/agents/?speed=20&chat${query}`;
+    // (nothing of the case before: cleared with no page of this site open)
+    await send("Page.navigate", { url: "about:blank" });
+    await until(`location.href === "about:blank"`);
+    await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await sleep(300);
+    const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
+    const mounted = `document.getElementById('sep-side').hasAttribute('aria-valuenow')`;
+    for (const t = Date.now(); ; await sleep(50)) {
+      if ((await ev(loaded).catch(() => false)) && (exceptions.length > 0 || (await ev(mounted).catch(() => false)))) break;
+      if (Date.now() - t > 20000) throw new Error("timeout: the page's load at " + url);
+    }
+    await sleep(300);
+  };
+  // (the stand-in machine: `slow` ms per read or write, `fail` a read's error, `ro` read only; it can be registered again)
+  const register = (files = FILES, o = {}) => ev(`(() => {
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const files = new Map(Object.entries(${JSON.stringify(files)}).map(([p, t]) => [p, { b: enc.encode(t), v: 1 }]));
+    files.set("/pic.png", { b: Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0)), v: 1 });
+    files.set("/data.bin", { b: new Uint8Array([0, 1, 2]), v: 1 });
+    let gen = 1; const subs = new Set(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+    const tell = () => { for (const f of [...subs]) f(); };
+    const T = window.__t = { files, writes: 0, creates: 0, ro: false, slowRead: 0, slowWrite: 0, fail: "", ...${JSON.stringify(o)}, tell,
+      text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null,
+      theirs: (p, t, quiet) => { files.set(p, { b: enc.encode(t), v: ++gen }); if (!quiet) tell(); } };
+    const missing = () => Object.assign(new Error("no such file"), { code: "missing" });
+    const entry = (p) => ({ path: p, kind: "file", size: files.get(p).b.length, mtime_ms: 0, version: String(files.get(p).v) });
+    const make = () => ({
+      id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
+      writable: () => !T.ro, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      async list(dir) { return dir === "/" ? [...files.keys()].map(entry) : []; },
+      async read(p) { const f = files.get(p); if (T.slowRead) await wait(T.slowRead); if (T.fail) throw new Error(T.fail); if (!f) throw missing(); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
+      async versions(ps) { if (T.fail) throw new Error(T.fail); return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
+      async writeIfUnchanged(p, bytes, base) { if (T.slowWrite) await wait(T.slowWrite); const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; T.writes++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return { ok: true, version: String(gen), sha256: await sha(bytes) }; },
+      async create(p, bytes) { if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); T.creates++; files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p); },
+      async rename(a, b) { const f = files.get(a); if (!f) throw missing(); files.delete(a); files.set(b, { b: f.b, v: ++gen }); tell(); return entry(b); },
+      async trash(p) { const e = entry(p); files.delete(p); tell(); return e; }, async mkdir() { throw new Error("no"); }, async unlink() {},
+    });
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], say = () => { for (const f of [...R.watchers]) f(); };
+    T.connect = () => { const l = make(); R.registered.set(l.id, l); say(); };
+    T.away = () => { R.registered.delete("machine:test"); say(); };
+    T.connect();
+    return true;
+  })()`);
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const row = (name, loc = "machine:test") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(loc)} && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(name)})`;
+  const place = (loc) => `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === ${JSON.stringify(loc)})`;
+  const press = async (name, loc) => { await until(`!!${row(name, loc)}`, 10000); return ev(`(${row(name, loc)}.click(), true)`); };
+  const shown = `[...document.querySelectorAll('#artifacts .pane-host')].find((h) => !h.hidden)`;
+  const tabs = () => ev(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].filter((t) => t.offsetParent).map((t) => ({ title: t.textContent.replace(/^\\W+/, "").trim(), on: t.classList.contains('on'), preview: t.classList.contains('preview') }))`);
+  const file = (p) => ev(`window.__t.text(${JSON.stringify(p)})`);
+  const T = (js) => ev(`(async () => { const t = window.__t; ${js}; return true; })()`);
+  const barText = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`;
+  const button = (re) => ev(`(() => { const b = [...document.querySelectorAll('.pane-bar button')].find((x) => ${re}.test(x.textContent)); b?.click(); return !!b; })()`);
+  const held = () => ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
+  const cells = `[...${shown}?.querySelectorAll('.nb-root .cell textarea') ?? []].map((t) => t.value).join("|")`;
+  const key = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const type = async (sel, text) => { await ev(`(() => { const t = ${sel}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`); await send("Input.insertText", { text }); };
+  const edit = async () => { await until(`[...${shown}?.querySelectorAll('.place-head .mode-toggle') ?? []].some((b) => !b.hidden && /Edit/.test(b.textContent))`, 10000); await ev(`([...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`); };
+  const area = `${shown}?.querySelector('textarea.lf-edit')`;
+  const editText = async (text) => { await edit(); await until(`!!${area}`, 5000); await type(area, text); };
+  const notebook = (name = "notes.ipynb", want = "x = 1") => press(name).then(() => until(`!!${shown}?.querySelector('[data-nb=runall]') && ${cells} === ${JSON.stringify(want)}`, 20000)).then(() => sleep(300));
+  const cell = `${shown}.querySelector('.nb-root .cell textarea')`;
+  const texSrc = `${shown}?.querySelector('iframe.tex-frame')?.contentDocument?.querySelector('.tex-page .tex-src')`;
+  const latex = async (name = "paper.tex") => { await press(name); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 40000); await sleep(200); };
+  const rename = async (name, to, loc) => {
+    await ev(`(${row(name, loc)}.focus(), true)`);
+    await key("F2", "F2", 113);
+    await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+    await sleep(50);
+    await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); i.select(); return true; })()`);
+    await send("Input.insertText", { text: to });
+    await key("Enter", "Enter", 13);
+    await until(`!!${row(to, loc)}`, 15000);
+  };
+  const addText = () => ev(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith("+ Text cell")); b.click(); return true; })()`);
+
+  const cases = {
+    async rename() {
+      await press("code.py"); await editText("# mine\n");
+      await T(`t.theirs("/code.py", "print('theirs')\\n")`);
+      await until(`/changed elsewhere/.test(${barText})`, 8000);
+      await rename("code.py", "kept.py");
+      await until(`/changed elsewhere/.test(${barText}) && /# mine/.test(${area}?.value ?? "")`, 8000).catch(() => {});
+      const s = await ev(`({ text: ${area}?.value ?? ${shown}?.textContent, bar: ${barText} })`);
+      ok("FE-rename-keeps", /# mine/.test(s.text) && /changed elsewhere/.test(s.bar) && (await held()), "renamed while the bar asks: the person's text, the question and the leave guard are still there", s);
+      ok("FE-rename-theirs", (await file("/kept.py")) === "print('theirs')\n" && (await file("/code.py")) === null, "…nothing written over theirs, no file at the old name", [await file("/kept.py"), await file("/code.py")]);
+      await sleep(700);
+      await button("/Keep mine/");
+      await until(`/# mine/.test(window.__t.text("/kept.py"))`, 5000).catch(() => {});
+      ok("FE-rename-keep-mine", /# mine/.test(await file("/kept.py")) && !(await held()), "…Keep mine: written to the file as it's named now", await file("/kept.py"));
+    },
+    async renameNotebook() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`);
+      await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await rename("notes.ipynb", "kept.ipynb");
+      await until(`/changed elsewhere/.test(${barText}) && ${cells} === "x = 10"`, 15000).catch(() => {});
+      const s = await ev(`({ cells: ${cells}, bar: ${barText} })`);
+      ok("FE-rename-notebook", s.cells === "x = 10" && /changed elsewhere/.test(s.bar) && (await held()) && /x = 5/.test(await file("/kept.ipynb")), "a notebook renamed while the bar asks: its edited cells and the question still there", s);
+      await sleep(700); await button("/Keep mine/");
+      await until(`/x = 10/.test(window.__t.text("/kept.ipynb"))`, 5000).catch(() => {});
+      ok("FE-rename-notebook-keep", /x = 10/.test(await file("/kept.ipynb")) && (await file("/notes.ipynb")) === null, "…Keep mine: written to it as it's named now", await file("/kept.ipynb"));
+    },
+    async lookedAt() {
+      const plain = nb([["c1", "x = 1"]]); await notebook(); await press("pic.png");
+      await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);
+      ok("FE-nb-untouched", (await file("/notes.ipynb")) === plain && (await ev(`window.__t.writes`)) === 0, "a notebook only looked at, then closed: not written", await file("/notes.ipynb"));
+    },
+    async changedOpening() {
+      await T(`t.slowRead = 0`);
+      // (its first text read; changed before the notebook is up)
+      await ev(`(() => { const t = window.__t, get = t.files.get.bind(t.files); let n = 0; t.files.get = (p) => { const f = get(p); if (p === "/notes.ipynb" && ++n === 1) setTimeout(() => t.theirs(p, ${JSON.stringify(nb([["c1", "x = 7"]]))}), 0); return f; }; return true; })()`);
+      await press("notes.ipynb"); await until(`!!${shown}?.querySelector('.nb-root .cell textarea')`, 20000); await until(`${cells} === "x = 7"`, 3000).catch(() => {});
+      const c = await ev(cells); await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);
+      ok("FE-nb-changed-opening", c === "x = 7" && /x = 7/.test(await file("/notes.ipynb")) && (await ev(`window.__t.writes`)) === 0, "changed while it opens: the change shown, and never written over", { c, file: await file("/notes.ipynb") });
+    },
+    async unreadable() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000);
+      await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);
+      ok("FE-nb-unreadable-close", (await file("/notes.ipynb")) === "in progress", "its file changed to what isn't a notebook, then closed with nothing edited: left as it is", await file("/notes.ipynb"));
+    },
+    async unreadableEdited() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", "in progress")`); await until(`/can't be read as a notebook/.test(${shown}.innerText)`, 8000);
+      await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 6000).catch(() => {});
+      ok("FE-nb-unreadable-edit", (await file("/notes.ipynb")) === "in progress" && /changed elsewhere/.test(await ev(barText)), "…an edit over it: asked first", [await file("/notes.ipynb"), await ev(barText)]);
+    },
+    async together() {
+      await notebook(); await type(cell, "0"); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))})`);
+      await until(`/changed elsewhere/.test(${barText})`, 5000).catch(() => {}); await sleep(1200);
+      const s = { cells: await ev(cells), bar: await ev(barText), file: JSON.parse(await file("/notes.ipynb")).cells.map((c) => c.source) };
+      ok("FE-nb-together", /changed elsewhere/.test(s.bar) && s.cells === "x = 10" && s.file.length === 1 && /x = 5/.test(s.file[0]), "typed here and changed there at once: the bar asks, nothing merged or written before", s);
+      ok("FE-nb-together-held", await held(), "…and leaving the page asks");
+    },
+    async undo() {
+      await register({ ...FILES, "/a.md": "A\n" }); await press("a.md"); await edit(); 
+      const ta = `(${shown}.querySelector('.mb textarea'))`;
+await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${shown}.querySelector('.mb .mb-block').click(), true)`);
+      await until(`!!${ta}`, 5000);
+      await type(ta, "B"); await until(`window.__t.text("/a.md") === "AB\\n"`, 6000);
+      await key("Backspace", "Backspace", 8);
+      await until(`window.__t.text("/a.md") === "A\\n"`, 4000).catch(() => {}); await sleep(200);
+      const said = await ev(`${shown}.querySelector('.saved').textContent`);
+      ok("FE-md-undo", (await file("/a.md")) === "A\n" && said === "Saved", "Markdown typed, saved, then undone: the file as it was, said as saved", { file: await file("/a.md"), said });
+    },
+    async texRename() {
+      await latex(); await T(`t.slowWrite = 900`); await type(texSrc, "% mine\n"); await sleep(1300);
+      await rename("paper.tex", "thesis.tex"); await sleep(1500);
+      ok("FE-tex-rename", /% mine/.test(await file("/thesis.tex")) && (await file("/paper.tex")) === null, "a LaTeX document renamed while its save is on its way: one file, the edit in it", [await file("/thesis.tex"), await file("/paper.tex")]);
+      await until(`/% mine/.test(${texSrc}?.value ?? "")`, 30000).catch(() => {});
+      ok("FE-tex-rename-shown", /% mine/.test(await ev(`${texSrc}?.value ?? ""`)), "…and shown in its tab");
+    },
+    async texRenameAtOnce() {
+      await latex(); await type(texSrc, "% mine\n"); await rename("paper.tex", "thesis.tex"); await sleep(1500);
+      ok("FE-tex-rename-typed", /% mine/.test(await file("/thesis.tex")) && (await file("/paper.tex")) === null, "…renamed right after typing, before its save began: the same", [await file("/thesis.tex"), await file("/paper.tex")]);
+    },
+    async texConflict() {
+      // (answered No to "leave anyway?": the harness accepts dialogs, so the question is answered in the frame)
+      await latex(); await ev(`(() => { const w = ${shown}.querySelector('iframe.tex-frame').contentWindow; window.__asked = 0; w.confirm = () => (window.__asked++, false); return true; })()`);
+      await T(`t.theirs("/paper.tex", t.text("/paper.tex") + "% theirs\\n", true)`); await type(texSrc, "% mine\n"); await sleep(1500);
+      await ev(`(${row("paper.tex")}.focus(), true)`); await key("F2", "F2", 113); await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000); await sleep(50);
+      await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`); await send("Input.insertText", { text: "thesis.tex" }); await key("Enter", "Enter", 13); await sleep(1500);
+      const s = await ev(`({ asked: window.__asked, mine: /% mine/.test(${texSrc}?.value ?? ""), ro: ${texSrc}?.readOnly })`), f = [await file("/paper.tex"), await file("/thesis.tex")];
+      ok("FE-tex-conflict", s.asked === 1 && s.mine && s.ro === false && /% theirs/.test(f[0]) && f[1] === null, "a LaTeX document whose save meets a change there, then renamed: asked before its edits go; No keeps them, and its name", { s, f });
+    },
+    async texNotRenamed() {
+      await latex(); await T(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test").rename = async () => { throw new Error("refused"); }`);
+      await ev(`(${row("paper.tex")}.focus(), true)`); await key("F2", "F2", 113); await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000); await sleep(50);
+      await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`); await send("Input.insertText", { text: "thesis.tex" }); await key("Enter", "Enter", 13);
+      await until(`/refused/.test(document.querySelector('.ft-toast')?.textContent ?? "")`, 8000); await sleep(200);
+      ok("FE-tex-not-renamed", (await ev(`${texSrc}.readOnly`)) === false, "a rename that's refused: the document can still be written in");
+    },
+    async readOnly() {
+      await T(`t.ro = true`); await notebook(); const ro = () => ev(`${cell}?.readOnly`);
+      const before = await ro(); await ev(`(document.querySelector('#artifacts .tab-x, #artifacts [data-close]').click(), true)`); await sleep(1200);
+      ok("FE-nb-readonly-close", before === true && (await tabs()).length === 0 && !(await ev(barText)), "a read-only notebook closed: it closes, nothing said about unsaved changes", { before, tabs: await tabs(), bar: await ev(barText) });
+    },
+    async guard() {
+      await notebook(); const a = await held(); await T(`t.slowWrite = 800`); await addText(); await sleep(50); const b = await held();
+      await until(`window.__t.writes > 0`, 8000); await sleep(600); const c = await held();
+      ok("FE-nb-guard-menu", !a && b && !c, "a text cell added from the menu: leaving asks till it's saved, not after", { a, b, c });
+      await T(`t.slowWrite = 0`); const w = await ev(`window.__t.writes`); await type(cell, "0"); await sleep(30); const d = await held(); await until(`window.__t.writes > ${w}`, 8000); await sleep(400); const e = await held();
+      ok("FE-nb-guard-typed", d && !e, "…typed: the same", { d, e });
+    },
+    async retry() {
+      await T(`t.fail = "the line is down"`); await press("notes.ipynb"); await until(`/the line is down/.test(${barText})`, 10000);
+      await T(`t.fail = ""`); await sleep(700); await button("/Try again/"); await until(`${cells} === "x = 1"`, 10000).catch(() => {});
+      const s = await ev(`({ cells: ${cells}, bar: ${barText}, text: ${shown}.innerText })`);
+      ok("FE-nb-retry", s.cells === "x = 1" && !s.bar && !/Couldn't open it/.test(s.text), "its first read failed, then Try again: its cells shown, the warning gone", { ...s, text: s.text.slice(0, 200) });
+    },
+    async retrySave() {
+      await notebook(); await T(`t.fail = ""; const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.writeIfUnchanged; t.refuse = true; l.writeIfUnchanged = (...x) => t.refuse ? Promise.reject(new Error("disk full")) : w(...x)`);
+      await type(cell, "0"); await until(`/disk full/.test(${barText})`, 8000); const a = await held();
+      await T(`t.refuse = false`); await sleep(700); await button("/Try again/"); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 8000); await sleep(700);
+      const b = { held: await held(), bar: await ev(barText) }, w = await ev(`window.__t.writes`); await type(cell, "0"); await until(`/x = 100/.test(window.__t.text("/notes.ipynb"))`, 8000).catch(() => {});
+      ok("FE-nb-retry-save", a && !b.held && !b.bar && /x = 100/.test(await file("/notes.ipynb")), "a save refused, then Try again: written, leaving no longer asks, and the next edit saves", { a, b, w });
+    },
+    async language() {
+      await notebook(); const mode = () => ev(`(() => { const s = [...${shown}.querySelectorAll('select')].find((x) => [...x.options].some((o) => /sage/i.test(o.value + o.textContent))); return s ? s.selectedOptions[0].textContent : null; })()`);
+      const a = await mode(); const j = JSON.parse(nb([["c1", "2^3"]])); j.metadata.kernelspec = { name: "sagemath", display_name: "SageMath", language: "sage" }; j.metadata.language_info = { name: "sage" };
+      await T(`t.theirs("/notes.ipynb", ${JSON.stringify(JSON.stringify(j))})`); await until(`${cells} === "2^3"`, 8000); await sleep(200); const b = await mode();
+      ok("FE-nb-language", /python/i.test(a) && /sage/i.test(b), "its file changed to a Sage notebook: the language shown follows", { a, b });
+    },
+    async pinTex() {
+      await latex(); const a = await tabs(); await type(texSrc, "% mine\n"); await sleep(200); const b = await tabs(); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
+      ok("FE-tex-pin", a[0].preview && !b[0].preview && c.length === 2, "a LaTeX document edited in its frame: its preview tab is kept", { a, b, c });
+    },
+    async pinNotebook() {
+      await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
+      ok("FE-nb-pin", a[0].preview && !b[0].preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
+    },
+    async twoClicks() {
+      await latex();
+      // (its frame answers the close after 900 ms)
+      await ev(`(() => { const w = ${shown}.querySelector('iframe.tex-frame').contentWindow; w.addEventListener('message', (e) => { if (e.data?.t !== 'may-close' || e.late) return; e.stopImmediatePropagation(); setTimeout(() => { const m = new MessageEvent('message', { data: e.data, origin: e.origin, source: e.source }); m.late = true; w.dispatchEvent(m); }, 900); }, true); return true; })()`);
+      await press("code.py"); await sleep(125); await press("pic.png"); await sleep(2500); const t = await tabs();
+      ok("FE-two-clicks", t.length === 1 && t[0].preview && t[0].on && /pic\.png/.test(t[0].title), "two files clicked while the preview still closes: one preview, the last click's", t);
+    },
+    async move() {
+      await ev(`${REG}.create("/mine.txt", new TextEncoder().encode("hello\\n")).then(() => true)`);
+      await press("mine.txt", "browser"); await until(`!!${shown}?.querySelector('.code-view, .place-view')`, 10000);
+      await ev(`(${row("mine.txt", "browser")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("machine:test")}.focus(), true)`); await key("v", "KeyV", 86, 2);
+      await until(`window.__t.text("/mine.txt") !== null`, 10000); await until(`/Test machine/.test(${shown}?.querySelector('.place-head')?.textContent ?? "")`, 5000).catch(() => {}); await sleep(300);
+      const s = { tabs: await tabs(), head: await ev(`${shown}?.querySelector('.place-head')?.textContent ?? ""`), file: await file("/mine.txt") };
+      ok("FE-move-across", s.tabs.length === 1 && /Test machine/.test(s.head) && s.file === "hello\n", "cut in This browser, pasted on a machine: its tab shows it there", s);
+      await editText("more\n"); await until(`window.__t.text("/mine.txt") === "hello\\nmore\\n"`, 6000).catch(() => {});
+      ok("FE-move-across-edit", (await file("/mine.txt")) === "hello\nmore\n", "…and an edit goes to it there", await file("/mine.txt"));
+    },
+    async binary() {
+      await press("data.bin"); await until(`!!${shown}?.querySelector('.host-dl')`, 8000).catch(() => {});
+      const s = await ev(`({ dl: !!${shown}?.querySelector('.host-dl'), edit: [...${shown}.querySelectorAll('.mode-toggle')].some((b) => !b.hidden && /Edit/.test(b.textContent)) })`);
+      ok("FE-binary", s.dl && !s.edit, "bytes 0 1 2: Download, no ✎ Edit", s);
+    },
+    async picture() {
+      await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
+      await T(`t.fail = "offline"; t.tell()`); await until(`/offline/.test(${shown}.textContent)`, 5000); await T(`t.fail = ""; t.tell()`);
+      await until(`!!${shown}?.querySelector('.host-img')`, 4000).catch(() => {});
+      ok("FE-picture-back", await ev(`!!${shown}?.querySelector('.host-img') && !/offline/.test(${shown}.textContent)`), "a picture that couldn't be read for a moment: shown again");
+    },
+    async listeners() {
+      const count = async () => { const w = await send("Runtime.evaluate", { expression: "window" }); const r = await send("DOMDebugger.getEventListeners", { objectId: w.result.objectId }); return r.listeners.filter((l) => l.type === "resize").length; };
+      const n = []; for (let i = 0; i < 4; i++) { await notebook(); await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(400); await send("HeapProfiler.collectGarbage"); n.push(await count()); }
+      ok("FE-nb-listeners", n[3] === n[0], "a notebook previewed and closed again and again: no window listener more each time", n);
+    },
+    async home() {
+      await ev(`${REG}.create("/mine.png", Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0))).then(() => true)`);
+      await press("mine.png", "browser"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
+      const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.id)`);
+      ok("FE-picture-to-home", JSON.stringify(ids) === '["to-home","close"]', "This browser's picture: ⇱ (to Home) and ✕", ids);
+      await ev(`(document.querySelector('#to-home').click(), true)`); await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`, 8000).catch(() => {});
+      ok("FE-picture-in-home", await ev(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`), "…⇱: shown in Home");
+    },
+    async reconnect() {
+      await notebook(); await T(`t.away()`); await type(cell, "0"); await sleep(1500);
+      const a = { cells: await ev(cells), held: await held() }; await ev(`(${shown}.querySelector('.nb-root .cell').__same = 1, true)`);
+      await T(`t.connect()`); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 8000).catch(() => {}); await sleep(300);
+      const b = { cells: await ev(cells), held: await held(), bar: await ev(barText), same: await ev(`${shown}.querySelector('.nb-root .cell').__same === 1`), file: await file("/notes.ipynb") };
+      ok("FE-nb-reconnect", a.cells === "x = 10" && a.held && b.cells === "x = 10" && b.same && /x = 10/.test(b.file) && !b.bar && !b.held, "typed while its place is away: kept, the same notebook, and written once the place is back", { a, b });
+    },
+  };
+  const want = process.argv.slice(2);
+  for (const [name, f] of Object.entries(cases)) {
+    if (want.length && !want.includes(name)) continue;
+    try { await fresh(1440, "&ui=next"); await register(); await f(); if (exceptions.length) ok("FE-" + name + "-errors", false, "no page exceptions", exceptions.slice(0, 2)); }
+    catch (e) { ok("FE-" + name + "-ran", false, "the case ran to its end", String(e?.message ?? e)); }
+  }
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped):", e?.stack ?? e);
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(code);

@@ -197,7 +197,10 @@ let mounts = 0;
 let closing: Promise<unknown> = Promise.resolve();
 // (a controlled switch waits for the editor shown to settle first, held read-only, and only the newest intent goes on:
 //  leave.ts)
-const { intent, leaveOk } = leaver(() => current, (lost) => confirm(lost ? LEAVE_LOST : LEAVE));
+const { intent, leaveOk } = leaver(() => current, (lost) => confirm(placeDoc ? LEAVE_PLACE : lost ? LEAVE_LOST : LEAVE));
+// (the document shown is another place's (place-ws.ts): a draft here isn't offered again, so what isn't in its file is asked
+//  about before leaving, whatever kept it from being saved)
+let placeDoc = false;
 // the history entry shown, so a declined Back or Forward goes back to exactly it: its id (history.state.sbTexId), URL
 // and Navigation API key where there is one (traverseTo); else its position (history.state.sbTex: every entry this
 // page sees is numbered, from 0 at the first file, a fragment's entry too). Whether that return is under way: where it
@@ -327,6 +330,7 @@ const fenceStale = (ev: PopStateEvent) => {
 const LEAVE = "Your last changes couldn't be saved. Leave this file anyway? They're kept in this browser and offered when you open it again.";
 // (and when this browser couldn't keep them either: said as it is)
 const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn't keep a copy of them. Leave this file anyway? They will be lost.";
+const LEAVE_PLACE = "Your last changes aren't saved in the file. Leave it anyway? They will be lost.";
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mark("tex-mount", {});
@@ -1062,8 +1066,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   // (embedded: the pane asks before it closes, {t: "may-close", id}, and this page's leave guard answers, its edit
   //  written or the person asked, {t: "may-close", id, ok}; only from the frame's own parent, of this very origin)
+  placeDoc = !!host.embedMenu;
   if (host.embed) addEventListener("message", (e: MessageEvent) => {
-    if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
+    if (e.source !== parent || e.origin !== location.origin) return;
+    // (it stays after all (its file wasn't renamed): written in again)
+    if (e.data?.t === "stay") return void current?.hold(false);
+    if (e.data?.t !== "may-close") return;
     const id = String(e.data.id ?? "").slice(0, 64);
     void leaveOk().then((ok) => parent.postMessage({ t: "may-close", id, ok }, location.origin));
   }, on);
@@ -1112,7 +1120,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed, pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (placeDoc && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }

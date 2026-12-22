@@ -95,7 +95,7 @@ export const threadOfKey = (key: string): Thread | undefined => { const id = key
 export function pinOnUse(key: string, id: string, el: HTMLElement) {
   const pin = () => { const t = threadOfKey(key); if (t) pinTab(t, id); };
   el.addEventListener("input", pin, true);
-  el.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(".runb, [data-nb=runall], [data-nb=runstale], [data-nb=add]")) pin(); }, true);
+  el.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(".runb, [data-nb=runall], [data-nb=runstale], [data-nb=add], [data-nb=addtext], [data-a=addcode], [data-a=addmd]")) pin(); }, true);
   el.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) && (e.target as Element | null)?.closest?.(".sbnb")) pin(); }, true);
 }
 

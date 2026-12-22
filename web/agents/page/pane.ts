@@ -39,6 +39,8 @@ export type Host = {
   dispose?: () => Promise<void>;
   /** Its file is about to be renamed or moved: everything typed written first, and no write of it left on its way. */
   settle?: () => Promise<void>;
+  /** …and it wasn't, after all: written in again. */
+  stay?: () => void;
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */

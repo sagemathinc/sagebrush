@@ -46,7 +46,7 @@ type FileHost = { text: () => string; flush: () => Promise<void>; release: () =>
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
 const TEX_CLOSE_MS = 30_000;
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void> } {
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   const writing = new Set<Promise<unknown>>();
   const loc = o.loc;
@@ -139,6 +139,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",
     flush: async () => {},
     settle: async () => { if (!(await mayClose())) throw new Error(`${o.path.split("/").pop()}'s last edit isn't written yet`); await Promise.all(writing); },
+    stay: () => frame.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();

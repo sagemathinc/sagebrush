@@ -28,7 +28,7 @@ export interface TreeHooks {
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
-  moving?(a: TreeAddr): Promise<void>;
+  moving?(a: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
@@ -452,6 +452,12 @@ export function createFiles(hooks: TreeHooks) {
   let root: HTMLElement | null = null;
   let focusKey: string | null = null, anchorKey: string | null = null;
   const selected = new Set<string>();
+  /** A file or folder moved by `f`: what's open of it saved first, and its tabs follow it; not moved: as before. */
+  const followed = async (was: TreeAddr, now: TreeAddr, f: () => Promise<unknown>) => {
+    const back = await hooks.moving?.(was);
+    try { await f(); } catch (e) { back?.(); throw e; }
+    hooks.moved?.(was, now);
+  };
   let editing: Editing | null = null;
   let clip: Clip | null = null;
   let rows: Row[] = [];
@@ -899,9 +905,7 @@ export function createFiles(hooks: TreeHooks) {
     }
     try {
       if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
-      await hooks.moving?.({ place: ed.place, path: ed.path! });
-      await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file");
-      hooks.moved?.({ place: ed.place, path: ed.path! }, { place: ed.place, path: to });
+      await followed({ place: ed.place, path: ed.path! }, { place: ed.place, path: to }, () => move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file"));
       focusKey = key;
       selected.clear(); selected.add(focusKey);
       await load(ed.place, ed.dir, name);
@@ -910,9 +914,7 @@ export function createFiles(hooks: TreeHooks) {
       hooks.toast(`Renamed ${was} to ${name}`, { ms: 8000, undo: async () => {
         try {
           if (await io.exists(from)) throw new Error(`${was} is there again`);
-          await hooks.moving?.({ place: ed.place, path: to });
-          await move(io, to, from, kind);
-          hooks.moved?.({ place: ed.place, path: to }, { place: ed.place, path: from });
+          await followed({ place: ed.place, path: to }, { place: ed.place, path: from }, () => move(io, to, from, kind));
           focusKey = k(ed.place, from); selected.clear(); selected.add(focusKey);
           await load(ed.place, ed.dir, was);
           hooks.toast(`Named ${was} again`, { ms: 2500 });
@@ -1026,8 +1028,7 @@ export function createFiles(hooks: TreeHooks) {
         { const x = shown.find((y) => y.away === k(it.place, it.path) || (!y.away && pendingNew.get(y.at)?.entry.name === baseOf(it.path))); if (x && x.at !== k(target.place, to)) { pendingNew.delete(x.at); x.at = k(target.place, to); pendingNew.set(x.at, { place: target.place, dir, entry: { name: baseOf(to), kind: it.kind === "dir" ? "dir" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" }); draw(); } }
         // (a move: what's open of it saved first, and its tabs follow it)
         const was = { place: it.place, path: it.path }, now = { place: target.place, path: to };
-        if (cut) await hooks.moving?.(was);
-        if (it.place === target.place && cut) { await move(dstIo, it.path, to, it.kind); hooks.moved?.(was, now); it.kind === "dir" ? folders++ : (files++, bytes += it.size); }
+        if (it.place === target.place && cut) { await followed(was, now, () => move(dstIo, it.path, to, it.kind)); it.kind === "dir" ? folders++ : (files++, bytes += it.size); }
         else if (it.place === target.place && dstIo.copy) { const n = await dstIo.copy(it.path, to); if (it.kind === "dir") folders++; files += n.files ?? (it.kind === "dir" ? 0 : 1); bytes += n.bytes ?? it.size; }
         else {
           // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
@@ -1038,14 +1039,15 @@ export function createFiles(hooks: TreeHooks) {
           let saidAt = 0;
           if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
           const base = { done: tr.done, bytes: tr.bytes };
-          const n = await copyAll(src, it.path, it.kind, dstIo, to, (c) => {
+          const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
             tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
             if (!total) return;
             if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
             else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
           }, () => tr.cancelled).finally(() => filling.delete(at));
+          let n = { files: 0, bytes: 0 };
+          if (cut) await followed(was, now, async () => { n = await across(); await src.trash(it.path); }); else n = await across();
           files += n.files; bytes += n.bytes; if (it.kind === "dir") folders++;
-          if (cut) { await src.trash(it.path); hooks.moved?.(was, now); }
         }
         void load(it.place, parentOf(it.path));
       }

@@ -119,7 +119,7 @@ try {
   ok("LF-keyboard-focus", await ev(`document.activeElement === ${row("data")}`), "its files listed, the folder keeps the focus", await ev(`document.activeElement?.className`));
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   ok("LF-keyboard-left", await until(`!${row("results.csv")}`, 5000).catch(() => false), "Left then closes it");
-  if ((await ev(`${row("data/")}.getAttribute('aria-expanded')`)) === "false") { await press(row("data/")); await until(`!!${row("results.csv")}`, 10000); }
+  if ((await ev(`${row("data")}.getAttribute('aria-expanded')`)) === "false") { await press(row("data")); await until(`!!${row("results.csv")}`, 10000); }
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);
@@ -270,7 +270,7 @@ try {
   await tap(closeX); await sleep(300);
   ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
   // (leaving the chat isn't held up: the text waits with its tab, there when the chat is shown again)
-  const chat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  const chat = await ev(`(async () => (window.__sbChatStore ? (await window.__sbChatStore.flush(), await window.__sbChatStore.read()) : JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null"))?.current ?? "")()`);
   await tap(`document.getElementById("new")`);
   await settle(`!${TA} && !${closeX}`);
   const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
