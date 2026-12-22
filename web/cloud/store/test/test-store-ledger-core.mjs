@@ -37,6 +37,55 @@ try {
     ok(lease.ok, "prune can take its lease at the object limit");
   }
   {
+    // prune can always begin, and its allowance is counted from where the volume really stands
+    const MB = 2 ** 20, small = { bytes: 100 * MB, objects: 1000 }, index = (L, k, bytes, limits) => L.reserve({ key: "repo/index/" + k, bytes, epoch: 0, limits, pruning: true });
+    const lease = (L, limits) => L.reserve({ key: "vols/v/prune.lock", bytes: 200, epoch: 0, limits, pruning: true });
+    const put = async (L, key, bytes, limits, pruning) => { const r = await L.reserve({ key, bytes, epoch: 0, limits, ...(pruning ? { pruning } : {}) }); if (r.ok) await L.commit({ id: r.id, etag: key, size: bytes }); return r.ok; };
+    let L = new LedgerCore(new MemStore(), now);
+    await put(L, "a", 10 * MB, { bytes: 1000 * MB, objects: 1000 }); await put(L, "repo/index/0", 1, { bytes: 1000 * MB, objects: 1000 }, true); await put(L, "b", 500 * MB, { bytes: 1000 * MB, objects: 1000 });
+    ok((await lease(L, small)).ok && (await index(L, "n", 60 * MB, small)).ok, "after the store's limit is lowered below what a volume holds, prune still has its lease and its allowance");
+    ok(!(await index(L, "n2", 10 * MB, small)).ok, "…which is still one allowance");
+    L = new LedgerCore(new MemStore(), now);
+    await put(L, "repo/index/0", 1, small, true); await L.adopt([{ key: "old", size: 2000 * MB, etag: "o" }]);
+    ok((await lease(L, small)).ok && (await index(L, "n", 60 * MB, small)).ok, "an inventory after a first prune moves the allowance's start with it");
+    L = new LedgerCore(new MemStore(), now);
+    await L.adopt([{ key: "old", size: 200 * MB, etag: "o" }]); await put(L, "repo/index/0", 64 * MB, small, true);
+    ok(!(await index(L, "n", 1, small)).ok && (await lease(L, small)).ok, "with the allowance used up, prune still gets its lease, so it can delete");
+    ok(!(await L.reserve({ key: "vols/v/prune.lock", bytes: 100 * 1024, epoch: 0, limits: small, pruning: true })).ok, "…but only a lease of a lease's size");
+    L = new LedgerCore(new MemStore(), now);
+    await put(L, "a", 1, { bytes: MB, objects: 1 });
+    let n = 0; while (n < 1100 && await put(L, "repo/index/" + n, 1, { bytes: MB, objects: 1 }, true)) n++;
+    ok(n === 1000, "at the object limit, prune writes its new index files, up to its own bound", n);
+  }
+  {
+    // a delete on its way holds its key; the ledger never counts what a delete took
+    let t = 1000; const L = new LedgerCore(new MemStore(), () => t, 100), w = (key) => L.reserve({ key, bytes: 5, epoch: 0, limits: lim });
+    const r = await w("x"); await L.commit({ id: r.id, etag: "x1", size: 5 });
+    const a = await L.deleting("x", 0, true), b = await L.deleting("x", 0, true);
+    ok(a !== b && typeof a === "number" && (await w("x")).why === "busy", "two deletes on one key at once, and no write on it");
+    ok((await L.deleted("x", a)) === 5 && (await w("x")).why === "busy", "…nor while the second is unanswered");
+    await L.undelete("x", b);
+    ok((await w("x")).ok && (await L.state()).bytes === 0, "…then a write is admitted, and the object was uncounted once");
+    const c = await L.deleting("y", 0, true); await L.undelete("y", c);
+    ok((await L.state()).checking === 0, "a delete that is never sent leaves nothing to check", await L.state());
+    await L.deleting("z", 0, true); t += 99;
+    ok((await w("z")).why === "busy", "an unanswered delete holds its key within the grace"); t += 1;
+    ok((await w("z")).ok, "…and no longer");
+    await L.deleted("late", await L.deleting("late", 0, true)); await L.adopt([{ key: "late", size: 7, etag: "l" }]);
+    await L.reconcile(async () => null); t += 1000; await L.reconcile(async () => null);
+    const s = await L.state();
+    ok(s.bytes === 0 && s.checking === 0, "an object deleted between an inventory's listing and its count isn't counted", s);
+  }
+  {
+    // a record's host: a commit that comes after its reservation was settled, and both lengths of claim
+    let t = 0; const L = new LedgerCore(new MemStore(), () => t, 10), w = (h) => L.reserve({ key: "bases/r.json", bytes: 2, epoch: 0, limits: lim, bindH: h });
+    const a = await w("hostAAAAAAAA"); t = 11; await L.reconcile(async () => null);
+    const b = await w("hostBBBBBBBB"); await L.commit({ id: b.id, etag: "b", size: 2, h: "hostBBBBBBBB" });
+    await L.commit({ id: a.id, etag: "a", size: 2, h: "hostAAAAAAAA" }, "bases/r.json");
+    ok((await w("hostBBBBBBBB")).ok && !(await w("hostAAAAAAAA")).ok, "a commit that comes too late doesn't take the record from its host");
+    ok((await w("hostBBBB")).ok && !(await w("hostAAAA")).ok, "the same host's token with the earlier, shorter claim still writes it");
+  }
+  {
     const L = new LedgerCore(new MemStore(), now, 10);
     const key = "bases/c.json", opts = { key, bytes: 2, epoch: 0, limits: lim };
     await L.adopt([{ key, size: 2, etag: "same" }]);

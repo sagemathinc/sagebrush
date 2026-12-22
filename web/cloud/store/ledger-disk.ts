@@ -66,8 +66,9 @@ export class FileLedgers {
       adopt: (items) => this.run(bucket, volume, (c) => c.adopt(items)),
       commit: (o, key) => this.run(bucket, volume, (c) => c.commit(o, key)),
       abandon: (id) => this.run(bucket, volume, (c) => c.abandon(id)),
-      deleting: (key, epoch) => this.run(bucket, volume, (c) => c.deleting(key, epoch)),
-      deleted: (key) => this.run(bucket, volume, (c) => c.deleted(key)),
+      deleting: (key, epoch, alone) => this.run(bucket, volume, (c) => c.deleting(key, epoch, alone)),
+      undelete: (key, id) => this.run(bucket, volume, (c) => c.undelete(key, id)),
+      deleted: (key, id) => this.run(bucket, volume, (c) => c.deleted(key, id)),
       key: (key) => this.run(bucket, volume, (c) => c.key(key)),
       fence: () => this.run(bucket, volume, (c) => c.fence()),
     };

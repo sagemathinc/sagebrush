@@ -65,8 +65,6 @@ export interface Backend {
   put(bucket: string, key: string, body: ReadableStream<Uint8Array> | Uint8Array | null, opts: PutOpts): Promise<PutResult>;
   /** the deleted object's size, or null if there was none */
   delete(bucket: string, key: string): Promise<number | null>;
-  /** Check age under the same lock as the deletion. Workers use the volume ledger instead. */
-  deleteBefore?(bucket: string, key: string, cutoff: number): Promise<number | null | "young">;
   list(bucket: string, opts: ListOpts): Promise<ListResult>;
   /** whether this store serves the bucket (a backend that serves any valid name leaves this out) */
   hasBucket?(bucket: string): boolean;

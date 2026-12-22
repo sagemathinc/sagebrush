@@ -30,8 +30,9 @@ const decSeg = (s: string) => decodeURIComponent(s);
 
 // A folding filesystem also needs the pre-upgrade names converted before
 // accepting requests. Only rename canonical object paths. Re-running after
-// interruption is safe, and ambiguous destinations stop startup.
-function upgradeNames(dir: string) {
+// interruption is safe. A first pass (`check`) stops startup before anything is
+// renamed if a destination exists or its name would be too long.
+export function upgradeNames(dir: string, check: boolean) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
     const suffix = ent.isDirectory() ? "" : "~";
     if (!ent.isDirectory() && !(ent.isFile() && ent.name.endsWith("~"))) continue;
@@ -39,11 +40,12 @@ function upgradeNames(dir: string) {
     const raw = ent.name.slice(0, ent.name.length - suffix.length);
     const key = decSeg(raw);
     if (encode(key, false) !== raw && encode(key, true) !== raw) throw new Error("unexpected disk key encoding");
-    if (ent.isDirectory()) upgradeNames(path);
+    if (ent.isDirectory()) upgradeNames(path, check);
     const dest = join(dir, encode(key, true) + suffix);
     if (dest === path) continue;
     if (existsSync(dest)) throw new Error("ambiguous disk key upgrade");
-    renameSync(path, dest);
+    if (encode(key, true).length + suffix.length > 255) throw new Error("a disk key is too long to upgrade");
+    if (!check) renameSync(path, dest);
   }
 }
 
@@ -64,9 +66,8 @@ export class DiskBackend implements Backend {
       const fold = existsSync(join(dir, ".CASE-" + id));
       const marker = join(dir, ".fold-v1");
       if (fold && !existsSync(marker)) {
-        for (const bucket of readdirSync(dir, { withFileTypes: true })) {
-          if (bucket.isDirectory() && !bucket.name.startsWith(".")) upgradeNames(join(dir, bucket.name));
-        }
+        const buckets = readdirSync(dir, { withFileTypes: true }).filter((b) => b.isDirectory() && !b.name.startsWith("."));
+        for (const check of [true, false]) for (const b of buckets) upgradeNames(join(dir, b.name), check);
         writeFileSync(marker, "", { flag: "wx" });
       }
       const escapeUpper = fold || existsSync(marker);
@@ -216,16 +217,10 @@ export class DiskBackend implements Backend {
   }
 
   async delete(bucket: string, key: string): Promise<number | null> {
-    const size = await this.deleteBefore(bucket, key, Infinity);
-    return size === "young" ? null : size;
-  }
-
-  async deleteBefore(bucket: string, key: string, cutoff: number): Promise<number | null | "young"> {
     const p = this.path(bucket, key);
     return this.withLock(`${bucket}/${key}`, async () => {
       const cur = await this.metaOf(p, key);
       if (!cur) return null;
-      if (cur.lastModified.getTime() > cutoff) return "young";
       await rm(p, { force: true });
       return cur.size;
     });

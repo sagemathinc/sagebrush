@@ -227,9 +227,13 @@ try {
     ok(st.bytes === 0 && st.objects === 0, "inventory alone supplies the location for reconciliation", st);
     const r = await L.reserve({ bucket: "sb", key, bytes: 4, epoch: 0, limits: { bytes: 1000, objects: 10 } });
     await b.put(key, "four");
-    ok(await L.prune("sb", key, 0, Date.now() + 1000) === "busy" && !!await b.head(key), "prune waits for admitted writes to settle");
+    ok(await L.deleting(key, 0, true) === "busy", "prune waits for admitted writes to settle");
     await L.commit({ id: r.id, size: 4, etag: h.etag }, key);
-    ok(await L.prune("sb", key, 0, Date.now() + 1000) === 4 && !await b.head(key), "serialized prune removes an eligible object");
+    const id = await L.deleting(key, 0, true);
+    const again = () => L.reserve({ bucket: "sb", key, bytes: 4, epoch: 0, limits: { bytes: 1000, objects: 10 } });
+    const held = await again();
+    ok(typeof id === "number" && !held.ok && held.why === "busy", "while a delete is on its way, no write on its key is admitted", held);
+    ok(await L.deleted(key, id) === 4 && (await again()).ok, "…and one is as soon as the delete is answered");
   }
 
   // ---------- (c) racing compare-and-swap writers ----------

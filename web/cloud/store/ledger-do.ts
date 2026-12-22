@@ -68,28 +68,16 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     return n;
   }
   abandon(id: number): Promise<void> { return this.core.abandon(id); }
-  deleted(key: string): Promise<number | null> { return this.core.deleted(key); }
-  // R2 lacks conditional delete. Keep new reservations outside the final
-  // HEAD/delete pair, and refuse to race a previously admitted upload.
-  async prune(bucket: string, key: string, epoch: number, cutoff: number) {
-    return this.ctx.blockConcurrencyWhile(async (): Promise<number | null | "young" | "busy" | "epoch"> => {
-      if (!(await this.core.current(epoch))) return "epoch";
-      if (await this.core.writing(key)) return "busy";
-      const b = bucketBinding(this.env, bucket);
-      if (!b) throw new Error("storage unavailable");
-      const h = await b.head(key);
-      if (h && h.uploaded.getTime() > cutoff) return "young";
-      await this.name(bucket);
-      await this.deleting(key, epoch);
-      if (h) await b.delete(key);
-      await this.core.deleted(key);
-      return h?.size ?? null;
-    });
+  async deleted(key: string, id?: number): Promise<number | null> {
+    const n = await this.core.deleted(key, id);
+    if ((await this.core.state()).checking > 0) await this.arm();
+    return n;
   }
-  async deleting(key: string, epoch: number): Promise<boolean> {
-    const ok = await this.core.deleting(key, epoch);
-    if (ok) await this.arm();
-    return ok;
+  undelete(key: string, id: number): Promise<void> { return this.core.undelete(key, id); }
+  async deleting(key: string, epoch: number, alone?: boolean): Promise<false | "busy" | number> {
+    const id = await this.core.deleting(key, epoch, alone);
+    if (typeof id === "number") await this.arm();
+    return id;
   }
   async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
     await this.core.commit(o, key);

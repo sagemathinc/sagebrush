@@ -30,11 +30,12 @@ export interface Budget { q?: number; b?: number; l?: number; snapshot?: string 
 export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
 export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string }
 export interface KeyRec { size: number; etag: string; h?: string }
+interface Deleting { at: number; fresh: boolean }
 export interface Limits { bytes: number; objects: number }
 
 export type ReserveResult =
   | { ok: true; id: number; deadline: number }
-  | { ok: false; why: "epoch" | "bytes" | "objects" | "owner"; message: string };
+  | { ok: false; why: "epoch" | "bytes" | "objects" | "owner" | "busy"; message: string };
 
 /** A transactional key-value store for one ledger: a Durable Object's storage, or a SQLite table. */
 export interface LedgerStore {
@@ -55,12 +56,18 @@ export const DEADLINE_MARGIN_MS = 60_000;
 export const K_HEADROOM = 4;
 /** What prune may write above the ceiling (its lease, new index files). */
 export const PRUNE_ALLOWANCE = 64 * 2 ** 20;
+/** …and how many new objects above the object limit. */
+export const PRUNE_OBJECTS = 1000;
+/** Prune's lease is always admitted up to this size: without it nothing could shrink a full volume. */
+export const LEASE_MAX = 64 * 1024;
 export const ceilingFrom = (b: Budget): number | null =>
   b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
 
-interface Meta { pruneBase?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
-// (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check)
-const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:";
+// (prune*: the usage and the limit prune's allowance was last counted from)
+interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
+// (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check;
+//  d: deletes on their way, by key and id)
+const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:";
 
 export class LedgerCore {
   constructor(private s: LedgerStore, private now: () => number = Date.now, private graceMs = GRACE_MS) {}
@@ -73,8 +80,12 @@ export class LedgerCore {
     return [...(await this.s.list<Reservation>(R)).values()].filter((r) => r.key === key && r.id !== except);
   }
 
-  async writing(key: string): Promise<boolean> {
-    return (await this.openOn(key)).length > 0;
+  // (a key holds no control character, so the separator is never part of one)
+  private marks(key: string) { return this.s.list<Deleting>(D + key + "\n"); }
+
+  /** Whether a delete of the key may still land: one marked less than the grace ago and not answered. */
+  private async beingDeleted(key: string): Promise<boolean> {
+    return [...(await this.marks(key)).values()].some((d) => this.now() - d.at < this.graceMs);
   }
 
   private async seq(key: string): Promise<number> {
@@ -93,7 +104,7 @@ export class LedgerCore {
     const m = await this.meta();
     let outstanding = 0, open = 0;
     for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
-    const { budget, pruneBase: _base, ...rest } = m;
+    const { budget, pruneBase: _b, pruneObjects: _o, pruneCap: _c, ...rest } = m;
     return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
   }
 
@@ -110,13 +121,15 @@ export class LedgerCore {
   async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }): Promise<ReserveResult> {
     const m = await this.meta();
     if (o.epoch < m.epoch) return { ok: false, why: "epoch", message: "the token predates the volume's current epoch; mint a new one" };
+    // (a write admitted now could be stored before the delete lands, and be deleted by it)
+    if (await this.beingDeleted(o.key)) return { ok: false, why: "busy", message: "this key is being deleted; try again" };
     // (a record bound to its first writer's host: bindH is the writer's host claim, null when it has none)
     if (o.bindH !== undefined) {
       const rec = await this.s.get<KeyRec>(K + o.key);
       // Records from the previous format hold the first six bytes of the same digest.
       // A successful write upgrades the record to the full nine-byte claim.
       const matches = (h?: string) => h === o.bindH ||
-        (h?.length === 8 && o.bindH?.length === 12 && o.bindH.startsWith(h));
+        (h !== undefined && o.bindH != null && ((h.length === 8 && o.bindH.length === 12 && o.bindH.startsWith(h)) || (h.length === 12 && o.bindH.length === 8 && h.startsWith(o.bindH))));
       const other = (await this.openOn(o.key)).some((r) => !matches(r.h));
       // (a record with no host is unbound: the next write with a host binds it)
       if (o.bindH === null || (rec?.h !== undefined && !matches(rec.h)) || other) return { ok: false, why: "owner", message: "this record belongs to another host" };
@@ -124,12 +137,14 @@ export class LedgerCore {
     const ceiling = ceilingFrom(m.budget ?? {});
     // (prune's own small writes, its lease and new index files, get an allowance above the ceiling: a volume over its
     //  ceiling can always be pruned back under it)
-    // Pin the starting usage across commits and restarts. Only actual shrinkage
-    // or a changed ceiling can reset the baseline, never another reservation.
-    const base = Math.min(m.pruneBase ?? m.bytes, m.bytes);
+    // (counted from the usage at the first prune under this limit, kept across commits and restarts: only shrinkage, an
+    //  inventory or a changed limit moves it, never another reservation)
     const cap = ceiling ?? o.limits.bytes;
-    const lease = o.pruning && /^(?:vols\/[^/]+\/)?prune\.lock$/.test(o.key);
-    const limits = { bytes: o.pruning ? Math.max(cap, base) + PRUNE_ALLOWANCE : cap, objects: o.limits.objects };
+    const pinned = m.pruneCap === cap;
+    const base = pinned ? Math.min(m.pruneBase ?? m.bytes, m.bytes) : m.bytes;
+    const baseObjects = pinned ? Math.min(m.pruneObjects ?? m.objects, m.objects) : m.objects;
+    const lease = !!o.pruning && o.bytes <= LEASE_MAX && /^(?:vols\/[^/]+\/)?prune\.lock$/.test(o.key);
+    const limits = o.pruning ? { bytes: Math.max(cap, base) + PRUNE_ALLOWANCE, objects: Math.max(o.limits.objects, baseObjects) + PRUNE_OBJECTS } : { bytes: cap, objects: o.limits.objects };
     let outBytes = 0, outObjects = 0;
     const pendingKeys = new Set<string>();
     for (const r of (await this.s.list<Reservation>(R)).values()) {
@@ -141,7 +156,7 @@ export class LedgerCore {
     const newObject = !prev;
     // (a write that doesn't grow the volume (an overwrite no larger than what it replaces) is always admitted)
     const growth = o.bytes - (prev?.size ?? 0);
-    if (growth > 0 && m.bytes + outBytes + o.bytes > limits.bytes) {
+    if (!lease && growth > 0 && m.bytes + outBytes + o.bytes > limits.bytes) {
       return { ok: false, why: "bytes", message: `the volume's quota is ${limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
     }
     if (!lease && newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > limits.objects) {
@@ -149,7 +164,7 @@ export class LedgerCore {
     }
     const id = m.nextId, at = this.now();
     await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at, ...(o.bindH ? { h: o.bindH } : {}) } satisfies Reservation);
-    await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base } : {}), nextId: id + 1 });
+    await this.s.put(META, { ...m, ...(o.pruning ? { pruneBase: base, pruneObjects: baseObjects, pruneCap: cap } : {}), nextId: id + 1 });
     return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
   }
 
@@ -163,7 +178,9 @@ export class LedgerCore {
     const k = r?.key ?? key;
     if (!k) return;
     const doubt = !r || (await this.openOn(k, o.id)).length > 0 || (await this.s.get(C + k)) !== undefined;
-    await this.record(k, o.etag, o.size, o.h ?? r?.h);
+    // (a commit whose reservation was already settled can't take a record from the host it was bound to since)
+    const bound = r ? undefined : (await this.s.get<KeyRec>(K + k))?.h;
+    await this.record(k, o.etag, o.size, bound ?? o.h ?? r?.h);
     if (r) await this.s.delete(R + o.id);
     if (doubt) await this.check(k);
   }
@@ -174,25 +191,47 @@ export class LedgerCore {
   }
 
   /**
-   * A delete is about to be sent: refused for a token from before the epoch; otherwise the key is marked to check, so
-   * that a delete whose answer is lost is still settled.
+   * A delete is about to be sent: false for a token from before the epoch; "busy" with `alone` while a write on the key
+   * is open; otherwise the delete's id. Until it is answered (deleted, undelete) or the grace passes, no write on the key
+   * is admitted, so nothing stored later can be deleted by it. The key is marked to check, so that a delete whose answer
+   * is lost is still settled.
    */
-  async deleting(key: string, epoch: number): Promise<boolean> {
-    if (epoch < (await this.meta()).epoch) return false;
+  async deleting(key: string, epoch: number, alone = false): Promise<false | "busy" | number> {
+    const m = await this.meta();
+    if (epoch < m.epoch) return false;
+    if (alone && (await this.openOn(key)).length > 0) return "busy";
+    const fresh = (await this.s.get(C + key)) === undefined;
+    await this.s.put(D + key + "\n" + m.nextId, { at: this.now(), fresh } satisfies Deleting);
+    await this.s.put(META, { ...m, nextId: m.nextId + 1 });
     await this.check(key);
-    return true;
+    return m.nextId;
   }
 
-  /** The key was deleted from the store: uncount it (once). It stays marked to check while a write on it is open. */
-  async deleted(key: string): Promise<number | null> {
+  /** The delete `id` was never sent: writes on the key are admitted again. */
+  async undelete(key: string, id: number): Promise<void> {
+    const d = await this.s.get<Deleting>(D + key + "\n" + id);
+    if (!d) return;
+    await this.s.delete(D + key + "\n" + id);
+    if (d.fresh && (await this.marks(key)).size === 0 && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
+  }
+
+  /**
+   * The key was deleted from the store: uncount it (once), and end the delete `id` (none given: every delete on the
+   * key). It stays marked to check while a write on it is open, and when the ledger never knew it (an inventory may have
+   * listed it before it went).
+   */
+  async deleted(key: string, id?: number): Promise<number | null> {
     const k = await this.s.get<KeyRec>(K + key);
+    const known = !!k || (await this.seq(key)) > 0;
     if (k) {
       const m = await this.meta();
       await this.s.delete(K + key);
       await this.bump(key);
       await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - k.size), objects: Math.max(0, m.objects - 1) });
     }
-    if ((await this.openOn(key)).length === 0) await this.s.delete(C + key);
+    if (id !== undefined) await this.s.delete(D + key + "\n" + id);
+    else for (const d of (await this.marks(key)).keys()) await this.s.delete(d);
+    if (known && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
     return k ? k.size : null;
   }
 
@@ -208,12 +247,16 @@ export class LedgerCore {
    */
   async adopt(items: { key: string; etag: string; size: number }[]): Promise<number> {
     let n = 0;
+    const before = await this.meta();
     for (const it of items) {
       if (await this.s.get<KeyRec>(K + it.key)) continue;
       if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined) { await this.check(it.key); continue; }
       await this.record(it.key, it.etag, it.size);
       n++;
     }
+    // (what an inventory finds was stored before: prune's allowance is counted from it too)
+    const m = await this.meta();
+    if (m.pruneBase !== undefined) await this.s.put(META, { ...m, pruneBase: m.pruneBase + m.bytes - before.bytes, pruneObjects: (m.pruneObjects ?? before.objects) + m.objects - before.objects });
     return n;
   }
 
@@ -260,12 +303,15 @@ export class LedgerCore {
       } else released++;
       await this.s.delete(R + r.id);
     }
+    for (const [d, x] of await this.s.list<Deleting>(D)) if (this.now() - x.at >= this.graceMs) await this.s.delete(d);
     for (const ck of (await this.s.list<number>(C)).keys()) {
       const key = ck.slice(C.length);
       if ((await this.openOn(key)).length > 0) { remaining++; continue; }
       const before = await this.seq(key);
       const l = await look(key);
       if (l === "error" || (await this.seq(key)) !== before || (await this.openOn(key)).length > 0 || (await this.s.get(C + key)) === undefined) { remaining++; continue; }
+      // (still there while a delete on it may yet land: looked at again later)
+      if (l && await this.beingDeleted(key)) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + key);
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h);
       else if (!l && rec) {
@@ -313,9 +359,9 @@ export interface Ledger {
   adopt(items: { key: string; etag: string; size: number }[]): Promise<number>;
   commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
   abandon(id: number): Promise<void>;
-  prune?(key: string, epoch: number, cutoff: number): Promise<number | null | "young" | "busy" | "epoch">;
-  deleting(key: string, epoch: number): Promise<boolean>;
-  deleted(key: string): Promise<number | null>;
+  deleting(key: string, epoch: number, alone?: boolean): Promise<false | "busy" | number>;
+  undelete(key: string, id: number): Promise<void>;
+  deleted(key: string, id?: number): Promise<number | null>;
   key(key: string): Promise<KeyRec | null>;
   fence(): Promise<number>;
 }
@@ -343,8 +389,9 @@ export class MemLedgers {
       adopt: (items) => run((c) => c.adopt(items)),
       commit: (o, key) => run((c) => c.commit(o, key)),
       abandon: (id) => run((c) => c.abandon(id)),
-      deleting: (key, epoch) => run((c) => c.deleting(key, epoch)),
-      deleted: (key) => run((c) => c.deleted(key)),
+      deleting: (key, epoch, alone) => run((c) => c.deleting(key, epoch, alone)),
+      undelete: (key, id) => run((c) => c.undelete(key, id)),
+      deleted: (key, id) => run((c) => c.deleted(key, id)),
       key: (key) => run((c) => c.key(key)),
       fence: () => run((c) => c.fence()),
     };

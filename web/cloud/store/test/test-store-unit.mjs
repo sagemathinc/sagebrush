@@ -411,12 +411,18 @@ try {
       const e4 = mkEnv();
       const v4 = await newVolume(e4), w4 = await mint(e4, v4, "rw"), p4 = await mint(e4, v4, "prune");
       for (const n of ["a", "b"]) await s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
-      const disk = e4.backend, del = disk.deleteBefore.bind(disk);
-      disk.deleteBefore = (b, k, cutoff) => (k.endsWith("/a") ? Promise.reject(new Error("transient")) : del(b, k, cutoff));
+      const disk = e4.backend, del = disk.delete.bind(disk);
+      disk.delete = (b, k) => (k.endsWith("/a") ? Promise.reject(new Error("transient")) : del(b, k));
       const xml = `<Delete><Object><Key>vols/${v4.volume}/repo/data/aa/a</Key></Object><Object><Key>vols/${v4.volume}/repo/data/aa/b</Key></Object></Delete>`;
       r = await handle(sign(p4, "POST", "/s3/sb/?delete", { body: xml }), e4);
       const t = await r.text();
       ok(r.status === 200 && /<Error><Key>[^<]*\/a<\/Key><Code>InternalError/.test(t) && /<Deleted><Key>[^<]*\/b<\/Key>/.test(t), "DeleteObjects: a failing key is its own <Error>, the rest deleted", t.slice(0, 300));
+      // (its delete was sent, and may still land: a write on it now could be the one deleted)
+      disk.delete = del;
+      const put = () => s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/a`, { body: "a", headers: { "if-none-match": "*" } });
+      r = await put();
+      ok(r.status === 503 && (await code(r)) === "SlowDown", "…and a write on that key is told to come back, while the delete may still land", r.status);
+      ok((await s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/b`, { body: "b", headers: { "if-none-match": "*" } })).status === 200, "…while a key whose delete was answered is written again at once");
     }
 
     // (11) the owner's mint signature binds the body
@@ -550,16 +556,24 @@ try {
     ok(r.status === 403 && /younger than 48 h/.test(await r.text()), "prune: a repository object younger than 48 h isn't deleted", r.status);
     r = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${P}repo/data/aa/fresh</Key></Object></Delete>` }), env);
     ok(/<Error><Key>[^<]*fresh<\/Key><Code>AccessDenied<\/Code><Message>prune deletes no repository object younger/.test(await r.text()), "…nor through DeleteObjects");
-    // The preliminary lookup saw an old version. The version under the
-    // lock is fresh, even if its payload and ETag happen to be identical.
-    const head = env.backend.head.bind(env.backend);
-    env.backend.head = async (b, k) => ({ ...await head(b, k), lastModified: new Date(0) });
-    const fresh = P + "repo/data/aa/fresh";
-    const one = await s3at(pr, "DELETE", fresh);
-    const many = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${fresh}</Key></Object></Delete>` }), env);
-    env.backend.head = head;
-    ok(one.status === 403 && /AccessDenied/.test(await many.text()) && await (await s3at(rw, "GET", fresh)).text() === "f",
-      "single and batch prune recheck the version under the key lock");
+    // (a write between prune's look at an old object and its delete: told to retry, so the delete can't take the new one)
+    for (const how of ["DELETE", "DeleteObjects"]) {
+      const k = P + "repo/data/aa/again-" + how, put = () => s3at(rw, "PUT", k, { body: "new", headers: { "if-none-match": "*" } });
+      await s3at(rw, "PUT", k, { body: "old", headers: { "if-none-match": "*" } });
+      const head = env.backend.head.bind(env.backend);
+      let mid;
+      env.backend.head = async (b, key) => {
+        const h = await head(b, key);
+        if (key !== k || mid) return h;
+        mid = 1; mid = (await put()).status;
+        return { ...h, lastModified: new Date(0) };
+      };
+      const d = how === "DELETE" ? await s3at(pr, "DELETE", k) : await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${k}</Key></Object></Delete>` }), env);
+      env.backend.head = head;
+      const after = (await put()).status, twice = await s3at(pr, "DELETE", k);
+      ok(d.status < 300 && mid === 503 && after === 200 && twice.status === 403 && (await (await s3at(rw, "GET", k)).text()) === "new",
+        `prune (${how}): a write on the key meanwhile is told to retry, and what it then stores stays`, [d.status, mid, after, twice.status]);
+    }
     await s3at(pr, "PUT", P + "prune.lock", { body: "{}", headers: { "if-none-match": "*" } });
     ok((await s3at(pr, "DELETE", P + "prune.lock")).status === 204, "…while prune.lock, fresh, is released as before");
     offset = 49 * 3600_000;
@@ -630,8 +644,8 @@ try {
       const batch = mkEnv({ ledger: (b, v) => ledgers.for(b, v) });
       const v = await newVolume(batch), token = await mint(batch, v, "prune");
       const key = `vols/${v.volume}/repo/data/aa/`;
-      const disk = batch.backend, del = disk.deleteBefore.bind(disk);
-      disk.deleteBefore = async (...args) => {
+      const disk = batch.backend, del = disk.delete.bind(disk);
+      disk.delete = async (...args) => {
         const size = await del(...args);
         await ledgers.for("sb", v.volume).fence();
         return size;
@@ -642,6 +656,25 @@ try {
       ok(/predates the volume/.test(await resp.text()), "a mid-batch fence takes priority over age on the next key");
     }
     // (DeleteObjects: a look that fails for one key is that key's error)
+    // (an upgrade of a disk store that can't be finished renames nothing)
+    {
+      const { upgradeNames } = await import("../backend-disk.ts");
+      const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
+      const dir = join(T, "fold"), long = "Q".repeat(100) + "~";
+      mkdirSync(dir); writeFileSync(join(dir, "HEAD~"), "h"); writeFileSync(join(dir, long), "q");
+      let why = "";
+      try { for (const check of [true, false]) upgradeNames(dir, check); } catch (e) { why = e.message; }
+      ok(/too long/.test(why) && readdirSync(dir).sort().join() === ["HEAD~", long].join(), "disk upgrade: a name that can't be converted stops it before anything is renamed", [why, readdirSync(dir)]);
+      rmSync(join(dir, long)); for (const check of [true, false]) upgradeNames(dir, check);
+      ok(readdirSync(dir).join() === "%48%45%41%44~", "…and without it the names are converted", readdirSync(dir));
+    }
+    // (forgetting snapshots is what frees space: prune may write that list over the ceiling)
+    {
+      const e = mkEnv({ QUOTA_BYTES: 100 }), v = await newVolume(e), w = await mint(e, v, "rw"), p = await mint(e, v, "prune");
+      await s3(e, w, "PUT", `vols/${v.volume}/repo/data/aa/x`, { body: "x".repeat(100), headers: { "if-none-match": "*" } });
+      const f = await s3(e, p, "PUT", `vols/${v.volume}/forgotten.json`, { body: "[1,2,3]", headers: { "if-none-match": "*" } });
+      ok(f.status === 200, "prune writes forgotten.json on a volume that is full", f.status);
+    }
     const env2 = mkEnv();
     const v2 = await newVolume(env2), w2 = await mint(env2, v2, "rw"), p2 = await mint(env2, v2, "prune");
     for (const n of ["a", "b", "c"]) await s3(env2, w2, "PUT", `vols/${v2.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
