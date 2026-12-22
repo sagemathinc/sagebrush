@@ -168,6 +168,7 @@
     ],
     "differs": [
       "No LinAlgWarning for an ill-conditioned matrix.",
+      "A 1 x 1 matrix divides a stack of right-hand sides too; SciPy 1.18.1 raises ValueError.",
       "assume_a's 'tridiagonal' and 'banded' are refused (NotImplementedError), and the other structures for a stack of matrices.",
       "Complex matrices are refused (NotImplementedError).",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",

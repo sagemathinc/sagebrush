@@ -283,20 +283,34 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
     a1 = a1.reshape((1,) * (2 - a1.ndim) + a1.shape) if a1.ndim < 2 else a1
     if a1.shape[-1] != a1.shape[-2]:
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a1.shape,))
+    if b1.ndim == 0:
+        b1 = b1.reshape(1)
     b2 = b1.reshape(-1, 1) if b1.ndim < 2 else b1
-    if b2.shape[-2] != a1.shape[-1]:
+    # (a single number a divides a b of any length)
+    if b2.shape[-2] != a1.shape[-1] and a1.size != 1:
         raise ValueError("incompatible shapes: a1.shape=%s and b1.shape=%s" % (a1.shape, b2.shape))
+    single = _single_pair(a1, b1)
+    if a1.shape[-1] == 0 or b1.size == 0 or a1.size == 1:
+        # (nothing to solve, or a division: whatever the structure, but its name is checked)
+        if assume_a is not None and assume_a not in _STRUCTURES:
+            raise ValueError("%s is not a recognized matrix structure" % (assume_a,))
+        if transposed and a1.dtype.kind == "c":
+            raise _unsupported("transposed=True for a complex matrix")
+        if a1.size == 1 and b1.size:
+            if a1.item() == 0:
+                raise LinAlgError("A singular matrix detected.")
+            x = _work(b2) / _work(a1)
+        else:
+            x = np.zeros(np.broadcast_shapes(a1.shape[:-2], b2.shape[:-2]) + b2.shape[-2:],
+                         dtype=np.result_type(_work(a1), _work(b1)))
+        return _back(x[..., 0] if b1.ndim == 1 else x, single)
     m = _structured(a1, assume_a, lower)
     if transposed:
         if m.dtype.kind == "c":
             raise _unsupported("transposed=True for a complex matrix")
         m = np.swapaxes(m, -1, -2)
-    single = _single_pair(a1, b1)
-    if a1.shape[-1] == 0:
-        dt = np.result_type(_work(a1), _work(b1))
-        return np.zeros(b1.shape, dtype=dt)
     try:
-        x = np.linalg.solve(_work(m), _work(b1) if b1.ndim else _work(b2))
+        x = np.linalg.solve(_work(m), _work(b1))
     except LinAlgError:
         raise _singular() from None
     return _back(x, single)
