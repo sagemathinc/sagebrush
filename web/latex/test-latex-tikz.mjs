@@ -350,12 +350,12 @@ section("tex-boxes", () => {
   for (const [n, src] of [["par", "\\foreach \\x in {1,2} \\draw (\\x,0) \\par -- (\\x,1);"], ["blank-line", "\\foreach \\x in {1,2} \\draw (\\x,0)\n\n-- (\\x,1);"]])
     check("par-in-unbraced-foreach-named-" + n, /unbraced \\foreach body/.test(named(src) ?? ""), named(src));
   check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
-  // (Codex on #18630: a doubled tip is painted as two heads whatever the default tip, as master paints it and TeX does:
-  //  ->> under >=Stealth, >=stealth, >=Latex, >=latex or >=| draws the same markers as plain ->>, never ->'s one head)
-  const markers = (src) => (draw(src).match(/<marker[\s\S]*?<\/marker>/g) || []).map((m) => m.replace(/id="[^"]+"/, "")).join("");
-  const twoHeads = markers("\\draw[->>] (0,0) -- (1,0);"), oneHead = markers("\\draw[->] (0,0) -- (1,0);");
-  const singled = ["Stealth", "stealth", "Latex", "latex", "|"].filter((d) => markers("\\draw[>=" + d + ",->>] (0,0) -- (1,0);") !== twoHeads || markers("\\draw[>=" + d + ",<<-] (0,0) -- (1,0);") === oneHead);
-  check("doubled-tip-two-heads", twoHeads !== oneHead && singled.length === 0, singled);
+  // (#18672: a doubled tip is two of the path's default tip, the second as far behind as pdflatex 3.1.11a puts it, at 0.4 and
+  //  0.8 pt lines; the default's own two arms as before)
+  const heads = (src) => { const m = /<marker[\s\S]*?<\/marker>/.exec(draw(src))?.[0] ?? "", ps = [...m.matchAll(/<path (?:transform="translate\(-([\d.]+) 0\)" )?(d="[^"]*")/g)]; return [ps.length, ps[0]?.[1], ps.length > 1 && ps[0][2] === ps[1][2], ps.at(-1)?.[2]]; };
+  for (const [d, a, b] of [["Stealth", 4.8, 6.6], ["Latex", 4.8, 6.6], ["latex", 4, 5.2], ["stealth", 3.2, 4.16], ["|", 0.4, 0.8]])
+    for (const [w, gap] of [["thin", a], ["thick", b]]) { const h = heads("\\draw[" + w + ",>=" + d + ",->>] (0,0) -- (1,0);"), one = heads("\\draw[" + w + ",>=" + d + ",->] (0,0) -- (1,0);"); check("doubled-tip-" + d + "-" + w, h[0] === 2 && +h[1] === gap && h[2] && one[0] === 1 && one[3] === h[3], [h, one]); }
+  { const h = heads("\\draw[->>] (0,0) -- (1,0);"); check("doubled-tip-default", h[0] === 1 && (h[3].match(/M/g) || []).length === 2, h); }
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;
@@ -908,6 +908,35 @@ section("plot", () => {
   check("plot-bounded", /20000|segments|items/i.test(named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);") ?? "") && named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);") === null
     && (/d="([^"]+)"/.exec(draw("\\draw[samples=30000, domain=0:1] plot (\\x, 0);"))[1].match(/[ML]/g) || []).length === 2, [named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);"), named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);")]);
 });
+
+// ---- styles, colours and tips as pdflatex (TikZ 3.1.11a) draws them, each box and colour read off its PDF
+{
+  const page = (pre, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + pre + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+  const size = (h) => { const m = /data-box="([^"]*)" style="[^"]*vertical-align:(-?[\d.]*)/.exec(h); if (!m) return ""; const [x0, y0, x1, y1] = m[1].split(" ").map(Number); return (x1 - x0).toFixed(2) + "x" + (y1 - y0).toFixed(2) + (m[2] ? "@" + m[2] : ""); };
+  const paints = (h) => [...h.matchAll(/<path d="[^"]*" fill="([^"]*)" stroke="([^"]*)"/g)].map((m) => [m[1], m[2]].map((c) => ({ "rgb(255,0,0)": "red", "rgb(0,0,255)": "blue", "rgb(255,255,0)": "yellow", "rgb(128,128,128)": "gray", "rgb(0,0,0)": "black", none: "-" })[c] ?? c).join("/")).join(" ");
+  const S = (x) => String.raw`\tikzset{${x}}`, line = String.raw`\draw (0,0) -- (1,0);`, box = String.raw`\draw (0,0) rectangle (1,2);`;
+  // (#19064: every picture/.style and the like, run before the picture's own options)
+  for (const [n, pre, b, want] of [
+    ["baseline", S("every picture/.style={baseline=(current bounding box.center)}"), box, "28.85x57.31@-28.65"], ["scale", S("every picture/.style={scale=2}"), box, "57.31x114.21"], ["scale-twice", S("every picture/.style={scale=2}"), String.raw`[scale=3]\draw (0,0) rectangle (1,1);`, "171.12x171.12"],
+    ["own-wins", S("every picture/.style={baseline=0.5cm}"), "[baseline=1cm]" + box, "28.85x57.31@-28.65"], ["append", S("every picture/.append style={line width=2pt}"), line, "30.45x2.00"], ["names-a-style", S("foo/.style={scale=2},every picture/.style={foo}"), line, "57.31x0.40"], ["too-late", "", "[every picture/.style={scale=2}]" + line, "28.85x0.40"],
+    ["node", S("every picture/.style={every node/.style={draw}}"), String.raw`\node{A};`, "14.56x13.90"],
+  ]) { const got = size(page(pre, b)); check("every-picture-" + n, got === want, got); }
+  check("every-path-and-scope", paints(page(S("every path/.style={red}"), line)) === "-/red" && paints(page(S("every scope/.style={red}"), String.raw`\begin{scope}` + line + String.raw`\end{scope}` + line)) === "-/red -/black", 0);
+  // (#18591: of draw=, fill= and a colour, the last written; a colour is both the line's and the filling's)
+  for (const [n, b, want] of [
+    ["draw-then-colour", String.raw`\draw[draw=blue,red] (0,0)--(1,1);`, "-/red"], ["colour-then-draw", String.raw`\draw[red,draw=blue] (0,0)--(1,1);`, "-/blue"], ["fill-then-colour", String.raw`\filldraw[fill=yellow,red] (0,0) rectangle (1,1);`, "red/red"], ["colour-then-fill", String.raw`\filldraw[red,fill=yellow] (0,0) rectangle (1,1);`, "yellow/red"], ["color-key", String.raw`\filldraw[fill=yellow,color=red] (0,0) rectangle (1,1);`, "red/red"],
+    ["two-groups", String.raw`\fill[fill=blue][red] (0,0) rectangle (1,1);`, "red/-"], ["node", String.raw`\node[draw=blue,red]{A};`, "-/red"], ["scope", String.raw`\begin{scope}[draw=blue]\draw[red] (0,0)--(1,1);\draw (0,0)--(1,0);\end{scope}`, "-/red -/blue"], ["help-lines", String.raw`\draw[help lines] (0,0)--(1,1);\draw[help lines,red] (0,0)--(1,1);`, "-/gray -/red"], ["style", String.raw`\tikzset{e/.style={draw=blue}}\draw[e,red] (0,0)--(1,1);`, "-/red"],
+  ]) { const got = paints(page("", b)); check("last-colour-" + n, got === want, got); }
+  // (#18635: no tips on a path with a closed part or a grid; on one of several parts, at the last one's ends)
+  for (const [n, b, want] of [
+    ["cycle", String.raw`\draw[<->] (0,0) -- (1,0) -- (1,1) -- cycle;`, "28.85x28.85"], ["rectangle", String.raw`\draw[->] (0,0) rectangle (1,1);`, "28.85x28.85"], ["circle", String.raw`\draw[->] (0,0) circle (1);`, "57.30x57.30"], ["line-then-circle", String.raw`\draw[->] (0,0) -- (1,0) circle (.2);`, "34.54x11.78"],
+    ["cycle-then-line", String.raw`\draw[<->] (0,0) -- (1,0) -- (1,1) -- cycle (2,0) -- (3,0);`, "85.76x28.85"], ["grid", String.raw`\draw[->] (0,0) grid (1,1);`, "28.85x28.85"],
+  ]) { const h = page("", b), got = size(h); check("no-tips-" + n, got === want && !h.includes("<marker"), got); }
+  { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
+  // (#18055: a style set in a \foreach pass, a scope or a path's options ends with it)
+  const foo = S("foo/.style={}"), app = "foo/.append style={xshift=1cm}", sq = String.raw`\draw[foo] (0,0) rectangle (1,1);`, after = String.raw`\draw[foo] (0,0) -- (0,2);`;
+  for (const [n, b, want] of [["foreach", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}", "28.86x28.85"], ["foreach-then", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}" + after, "57.31x57.31"], ["scope", String.raw`\begin{scope}[` + app + "]" + sq + String.raw`\end{scope}` + after, "57.31x57.31"], ["path", String.raw`\draw[` + app + ",foo] (0,0) rectangle (1,1);" + after, "57.31x57.31"], ["picture", S(app) + sq + after, "28.86x57.31"]]) { const got = size(page(foo, b)); check("style-ends-with-" + n, got === want, got); }
+}
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: TikZ in the LaTeX preview, ${results.length} checks`);
