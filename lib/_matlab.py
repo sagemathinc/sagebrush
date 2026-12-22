@@ -751,7 +751,7 @@ def _exact64(f, A, B, r):
     change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more has
     already been rounded to a half or a whole (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
     below one). An exact fraction for each, half away from zero; the others keep r"""
-    if r.dtype.kind == "c":
+    if r.dtype.kind == "c" or (r.size == 1 and abs(r.item()) < 2.0 ** 51):
         return r
     A, B = np.broadcast_arrays(A, B)
     with np.errstate(invalid="ignore"):
@@ -6693,9 +6693,11 @@ def idivide_(a, b, opt=None):
     A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     with np.errstate(divide="ignore", invalid="ignore"):
         q = A / B
-        # (two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
+        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
         # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
-        safe = (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+        safe = cls not in ("int64", "uint64") or \
+            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
     r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o](q)
     if not np.all(safe):
         idx = np.flatnonzero(~safe)
@@ -7846,8 +7848,11 @@ def diff_(x, n=1.0, dim=None):
     # (an empty n is the default, as diff's page says)
     n = 1 if _numel(n) == 0 else _int_arg(n)
     dm = _int_arg(dim) if dim is not None else _default_dim(_dims(x))
-    if n < 1 or dm < 1:
+    if n < 0 or dm < 1:
         raise _err("diff: the order and the dimension must be positive integers.")
+    if n == 0:
+        # (the 0th difference: x itself, a copy)
+        return cp(x)
     cls = class_(x)
     cls = cls if cls in _INTS or cls == "single" else "double"
     r = x
@@ -7901,7 +7906,14 @@ def _minmax(nargout, args, which):
             return (a if a >= b else b) if big else (a if a <= b else b)
         if _farr(a).dtype.kind == "c" or _farr(b).dtype.kind == "c":
             raise _err("%s of two arrays with complex values is not supported in Sagebrush." % which)
-        cls = "logical" if class_(a) == "logical" and class_(b) == "logical" else _arith_class(a, b, which)
+        ca, cb = class_(a), class_(b)
+        if ca == cb == "logical":
+            cls = "logical"
+        elif ca in _INTS and cb == "double" or cb in _INTS and ca == "double":
+            # (max's and min's pages take an integer array with a double one, where arithmetic needs a scalar double)
+            cls = ca if ca in _INTS else cb
+        else:
+            cls = _arith_class(a, b, which)
         # (a tie gives the first argument, a zero's sign included: max([-0 0], [0 -0]) is [-0 0] and min the same,
         # observed MATLAB R2026b, 2026-11-21, where numpy's fmax and fmin may return either zero)
         if big:
@@ -12388,6 +12400,9 @@ def _bit_class(fname, xs, assumed):
 
 def _bitop(name, f):
     def g(nargout, a, b, assumedtype=None):
+        if type(a) is float and type(b) is float and assumedtype is None and \
+                0 <= a < 2.0 ** 53 and 0 <= b < 2.0 ** 53 and a.is_integer() and b.is_integer():
+            return float(f(int(a), int(b)))
         if class_(a) == "logical" and class_(b) == "logical":
             return _finish(_broadcast(f, _farr(a).astype(np.int64), _farr(b).astype(np.int64)), "logical")
         _arith_class(a, b, name)
@@ -13793,9 +13808,20 @@ def _set_key1(x):
     return (0, x)
 
 
-def _set_keys(items, base=None):
+def _set_plain(items):
+    """whether each item is a number other than NaN, or an ASCII text: equal and in order as its key is"""
+    if not items:
+        return True
+    if type(items[0]) is float:
+        return not any(x != x for x in items)
+    return type(items[0]) is str and all(x is not None and x.isascii() for x in items)
+
+
+def _set_keys(items, base=None, plain=False):
     """(the items' keys, whether each has a missing element); with base, an item with a missing element gets its own
-    key, base + its position: missing values are distinct"""
+    key, base + its position: missing values are distinct. plain: every item, the other input's too, is its own key"""
+    if plain:
+        return items, [False] * len(items)
     if items and type(items[0]) is not tuple and type(items[0]) is not str and items[0] is not None:
         keys = [(0, x) if type(x) is not complex and x == x else _set_key1(x) for x in items]
         lost = [k == (1,) for k in keys]
@@ -13805,6 +13831,14 @@ def _set_keys(items, base=None):
     if base is not None and True in lost:
         keys = [k + ((2, base + i),) if m else k for i, (k, m) in enumerate(zip(keys, lost))]
     return keys, lost
+
+
+def _set_complex(A, B):
+    """the items of two inputs, all made complex when either input is: a real number's key is not its complex equal's"""
+    if any(type(e) is complex for v in (A, B) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
+        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
+        return [cx(x) for x in A], [cx(x) for x in B]
+    return A, B
 
 
 def _set_class(op, a, b):
@@ -13889,8 +13923,10 @@ def _setfn(nargout, op, a, b, opts):
     B = items(b) if b is not None else []
     if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (_numel(a) and _numel(b)):
         raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
-    KA, ma = _set_keys(A, 0 if distinct else None)
-    KB, mb = _set_keys(B, len(A))
+    A, B = _set_complex(A, B)
+    plain = _set_plain(A) and _set_plain(B)
+    KA, ma = _set_keys(A, 0 if distinct else None, plain)
+    KB, mb = _set_keys(B, len(A), plain)
     # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
     first_a, last_a, first_b, last_b = {}, {}, {}, {}
     for K, first, last in ((KA, first_a, last_a), (KB, first_b, last_b)):
@@ -13998,11 +14034,10 @@ def ismember_s(nargout, a, s, *opts):
         shape = (len(A), 1)
         if A and S and len(A[0]) != len(S[0]):
             raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
-    if any(type(e) is complex for v in (A, S) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
-        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
-        A, S = [cx(x) for x in A], [cx(x) for x in S]
-    KA, ma = _set_keys(A)
-    KS, ms = _set_keys(S)
+    A, S = _set_complex(A, S)
+    plain = _set_plain(A) and _set_plain(S)
+    KA, ma = _set_keys(A, None, plain)
+    KS, ms = _set_keys(S, None, plain)
     # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
     pos = {}
     for i, k in enumerate(KS):
@@ -14081,6 +14116,9 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
 def bitshift_(nargout, a, k, assumedtype=None):
     """bitshift(A, k, assumedtype): A's bits moved k places left, or -k right; the bits past either end are dropped,
     and a signed class keeps its sign bit moving right, as MATLAB's bitshift page says"""
+    if type(a) is float and type(k) is float and assumedtype is None and \
+            0 <= a < 2.0 ** 53 and -64 <= k <= 64 and a.is_integer() and k.is_integer():
+        return float(int(a) >> int(-k) if k < 0 else int(a) << int(k) & 2 ** 64 - 1)
     cls, dbl = _bit_class("bitshift", (a,), assumedtype)
     nb, signed = _BIT_TYPES[cls]
     K = _farr(k)
