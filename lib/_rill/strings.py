@@ -1182,6 +1182,17 @@ def formatC(sess, call, args):
         e = RError("invalid argument to unary operator", Lang(sym("-"), [(None, sym("width"))]))
         e.frames = ("formatC", "format.char")
         raise e
+    # (a width that truncates to 0 but isn't 0 itself is checked below, after digits: R compares the width with 0
+    # as given, a string as the text "0", so "0" means digits' width and "0.0", " 0 " or 0.5 are no width)
+    raw_width = width_zero_text = None
+    if isinstance(width, RVector) and len(width.data) == 1 and width.data[0] is not None:
+        if width.type == "double":
+            raw_width = width.data[0]
+        elif width.type == "character":
+            from .access import _parse_number
+            parsed = _parse_number(width.data[0])
+            raw_width = None if parsed is None or parsed is False else parsed
+            width_zero_text = width.data[0] == "0"
     width = _from_string(width, sess, call, first=False)
     width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
     digits = _arg(args, "digits")
@@ -1223,6 +1234,10 @@ def formatC(sess, call, args):
     if form not in ("s", "d") and digits is None:
         # (an integer's too: R 4.5.3, formatC(12345L, format = "g") is "1.234e+04", format = "f" "12345.0000")
         digits = 4
+    if digits_negative and digits == 0 and form != "fg":
+        # (a negative fraction is negative digits, C's default precision: R 4.5.3, formatC(5L, format = "d",
+        # digits = -0.5) is "      5" and formatC(1/3, digits = -0.5) "0.333333"; "fg" keeps reading it as 0)
+        digits = -1
     if digits is not None and digits < 0:
         # (a negative digits is C's default precision, 6: R 4.5.3, formatC(1/3, digits = -1) is "0.333333", and
         # the width digits + 1 below is 7, formatC(2, digits = -1) "      2")
@@ -1239,6 +1254,11 @@ def formatC(sess, call, args):
         # width it is digits + 1, and a width of 0 is digits, which must not be 0 (R 4.5.3, formatC(c(2, 1/3),
         # digits = 10) is "          2" "0.3333333333", formatC(2L, width = 0) " 2", formatC(2, digits = 0,
         # width = 0) an error); a string's is only its own (formatC("x", digits = 3) is "x")
+        if (raw_width is not None and raw_width == raw_width and abs(raw_width) < 1
+                and not (width_zero_text if width_zero_text is not None else raw_width == 0)):
+            # (R 4.5.3: formatC(5L, width = 0.5) and formatC(5L, width = "0.0", digits = -0.5) are "width cannot be
+            # zero", after any 'digits' reduced warning; 1.5 is 1 and -2.7 is -2 as before)
+            raise RError("width cannot be zero", call)
         d = 2 if digits is None else digits
         if width is None:
             given = _arg(args, "digits")
