@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sourceText } from "../src/runtime/source-coding";
+import { readSource } from "../src/runtime/source-coding";
 
 // Source coding declarations (PEP 263): an imported module, compile() of bytes and the program file itself are read
 // in the codec a declaration on their first or second line names.  Before, every source was read as UTF-8, so a
@@ -49,7 +49,7 @@ test("source coding: the program file itself is read in the declared codec, as C
 });
 
 // (the browser's import reads a file through web/shims/fs.ts, whose readFileSync gives a plain Uint8Array, not a
-// Buffer: its toString ignores "utf8" and gives the bytes' numbers, so the loader's sourceText decodes with
+// Buffer: its toString ignores "utf8" and gives the bytes' numbers, so the loader's readSource decodes with
 // TextDecoder.  The shim itself, run here as test/shutil.test.ts runs it, types stripped and its imports stubbed)
 test("source coding: a file read through the web build's fs (a plain Uint8Array) decodes to its source", () => {
   const d = mkdtempSync(join(tmpdir(), "source-coding-shim-"));
@@ -72,8 +72,8 @@ test("source coding: a file read through the web build's fs (a plain Uint8Array)
     `);
     const out = JSON.parse(execFileSync(process.execPath, [join(d, "run.mjs")], { encoding: "utf8" }));
     assert.equal(out["/plain.py"].buffer, false, "the shim gives a plain Uint8Array");
-    assert.equal(sourceText(new Uint8Array(out["/plain.py"].bytes)), "x = 42\n");
-    assert.equal(sourceText(new Uint8Array(out["/lat.py"].bytes)), "# coding: latin-1\ns = '\u00e9'\n");
+    assert.equal(readSource(new Uint8Array(out["/plain.py"].bytes), "/plain.py", "string"), "x = 42\n");
+    assert.equal(readSource(new Uint8Array(out["/lat.py"].bytes), "/lat.py", "string"), "# coding: latin-1\ns = '\u00e9'\n");
   } finally {
     rmSync(d, { recursive: true, force: true });
   }

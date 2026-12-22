@@ -45,6 +45,14 @@ export function codecOf(encoding: any, what: string): Codec {
   const c = CODECS[e.toLowerCase().replace(/[-_ ]/g, "")];
   return c ?? raise(T.LookupError, `unknown encoding: ${e}`);
 }
+// Whether `name` is a text codec CPython 3.14 has and Sagebrush doesn't (encodings.aliases' names and the codecs' own),
+// for a message that says "not supported yet" of it, and "unknown encoding" only of what CPython doesn't know either
+const CODE_PAGE = /^(?:cp|ibm|csibm|cspcp?|cspc\d*codepage|ms|windows|)0*(?:37|273|424|437|500|720|737|775|85[025678]|86[0-69]|87[45]|93[26]|949|950|1006|1026|1125|1140|125[0-8]|1361)(?:u|baltic|multilingual|latinhebrew)?$/;
+const OTHER_CODECS = /^(?:(?:csiso|iso)?(?:8859\d[\dei]*|ir\d+|2022(?:jp|kr).*|latin\d+|celtic|58gb\d+)|(?:cs)?(?:iso)?latin(?:\d+|arabic|cyrillic|greek|hebrew)|windows31j|l\d+|(?:cs)?koi8.*|x?mac.*|(?:cs)?hproman8|r8|roman8|ibm1051|cp1051|ibm039|(?:cs)?(?:ptcp|pt|cp)154|kz1048|rk1048|strk1048.*|tis620.*|thai|palmos|gb.*|euc.*|chinese|(?:cs)?big5.*|hkscs|hz.*|(?:cs)?s(?:hift)?jis.*|mskanji|ujis|jisx0213|cseuckr|korean|ksc.*|ksx.*|johab|uhc|arabic|asmo708|cyrillic.*|cp(?:gr|is)|ruscii|ebcdic.*|ecma11[48]|elot928|greek8?|hebrew|pcmultilingual850euro|idna|punycode|utf7|u7|unicode11utf7|unicodeescape)$/;
+export function cpythonCodec(name: string): boolean {
+  const n = name.toLowerCase().replace(/[-_ ]/g, "");
+  return CODE_PAGE.test(n) || OTHER_CODECS.test(n);
+}
 function errorsOf(errors: any, what: string): string {
   const e = unbox(errors);
   return typeof e === "string" ? e : raise(T.TypeError, `${what}() argument 'errors' must be str, not ${typeName(errors)}`);
