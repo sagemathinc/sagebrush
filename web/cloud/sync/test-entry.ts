@@ -267,7 +267,8 @@ export default {
     // (tests only: the bytes verify's reads delivered, and the bodies it cancelled)
     if (url.pathname === "/__test/verify-io") return Response.json(verifyIO);
     // (tests only: sharing's account-deletion hook into sync: "off" unregisters it (an entry that never imported sync),
-    // "fail-once" makes sync's part throw once and then be the real one again, "on" the real one; a mode set starts the
+    // "fail-once" makes sync's part throw once and then be the real one again, "skip" accepts and does nothing (a
+    // deletion that never ends), "on" the real one; a mode set starts the
     // count of the hook's calls again, and every answer says how many there were since)
     if (url.pathname === "/__test/purge-hook") {
       const mode = url.searchParams.get("mode");
@@ -280,7 +281,7 @@ export default {
             purgeHook.fail = false;
             throw new Error("test: sync's part of the purge fails once");
           }
-          await syncAccountPurge(shareEnv, account, rid);
+          if (mode !== "skip") await syncAccountPurge(shareEnv, account, rid);
         });
       }
       return Response.json({ ok: true, mode, calls: purgeHook.calls });

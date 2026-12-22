@@ -1808,8 +1808,9 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     ...(admin ? [] : [db.prepare("DELETE FROM upload_receipts WHERE owner = ?1 AND state = 'retired' AND rowid NOT IN (SELECT rowid FROM upload_receipts WHERE owner = ?1 AND state = 'retired' ORDER BY retired DESC, rowid DESC LIMIT ?2)").bind(account, RETIRED_RECEIPTS_MAX)]),
     db.prepare("DELETE FROM holdings WHERE account_id = ?1").bind(account),
     db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(account),
-    // (added to what an earlier run of it removed: a purge waiting for sync's deletion runs again, with nothing left to count)
-    db.prepare("UPDATE purges SET status = 'files', collections = COALESCE(collections, 0) + ?2, bytes = COALESCE(bytes, 0) + ?3, lease = NULL WHERE request_id = ?1").bind(rid, counts?.c ?? 0, counts?.b ?? 0),
+    // (added to what an earlier run of it removed: a purge waiting for sync's deletion runs again, with nothing left to count.
+    // Its lease stays, as when it last ran: scheduled takes the least recently run first)
+    db.prepare("UPDATE purges SET status = 'files', collections = COALESCE(collections, 0) + ?2, bytes = COALESCE(bytes, 0) + ?3 WHERE request_id = ?1").bind(rid, counts?.c ?? 0, counts?.b ?? 0),
   ]);
 }
 
@@ -1920,9 +1921,10 @@ export async function scheduled(env: ShareEnv): Promise<void> {
   const db = env.SHARE_DB;
   const t = now();
   // purges left waiting for a prefix another purge of the account finished (they coalesce: run again), or for sync's deletion
-  await db.prepare("UPDATE purges SET status = 'pending', lease = NULL WHERE status = 'files' AND account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id)").run();
-  // purges whose run was cut short
-  for (const p of (await db.prepare("SELECT request_id FROM purges WHERE kind <> 'collection' AND (status = 'pending' OR (status = 'running' AND lease < ?1)) LIMIT 20").bind(t).all<{ request_id: string }>()).results) {
+  await db.prepare("UPDATE purges SET status = 'pending' WHERE status = 'files' AND account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id)").run();
+  // purges whose run was cut short: those never run first, then the least recently run (lease), so that however many wait
+  // for sync's deletion, or keep failing, every other one gets its turn
+  for (const p of (await db.prepare("SELECT request_id FROM purges WHERE kind <> 'collection' AND (status = 'pending' OR (status = 'running' AND lease < ?1)) ORDER BY lease, created, rowid LIMIT 20").bind(t).all<{ request_id: string }>()).results) {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }

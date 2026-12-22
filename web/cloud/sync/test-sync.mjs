@@ -105,6 +105,10 @@ const AR = "5e5e7e7e-00a3-4e5e-8e5e-5e5e7e7e00a3"; // allowlisted; as AQ, sync's
 const AS = "5e5e7e7e-00a4-4e5e-8e5e-5e5e7e7e00a4"; // allowlisted; as AR, with no hook at all
 const AT = "5e5e7e7e-00a5-4e5e-8e5e-5e5e7e7e00a5"; // allowlisted; synced data still being deleted when sharing's part of the purge is over
 const AU = "5e5e7e7e-00a6-4e5e-8e5e-5e5e7e7e00a6"; // allowlisted; a sharing-only purge alone: its synced data stays
+const AV = "5e5e7e7e-00a7-4e5e-8e5e-5e5e7e7e00a7"; // allowlisted; an 'active' row in D1 for an account object that never existed, then an account deletion
+const AW = "5e5e7e7e-00a8-4e5e-8e5e-5e5e7e7e00a8"; // allowlisted; a row of a newer generation than its account object retired, then an account deletion
+const AX = "5e5e7e7e-00a9-4e5e-8e5e-5e5e7e7e00a9"; // never turned sync on, then an account deletion
+const AY = "5e5e7e7e-00b0-4e5e-8e5e-5e5e7e7e00b0"; // allowlisted; a registration held before its D1 row (SYNC_TEST_HOLD_ENABLE), resumed after an account deletion
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -140,6 +144,9 @@ plans.set(AR, sync(1 << 20, 1 << 20));
 plans.set(AS, sync(1 << 20, 1 << 20));
 plans.set(AT, sync(1 << 20, 1 << 20));
 plans.set(AU, sync(1 << 20, 1 << 20));
+plans.set(AV, sync(1 << 20, 1 << 20));
+plans.set(AW, sync(1 << 20, 1 << 20));
+plans.set(AY, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -197,7 +204,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${AR}, ${AS}, ${AT}, ${AU}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${AR}, ${AS}, ${AT}, ${AU}, ${AV}, ${AW}, ${AY}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K},${AY}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -1731,7 +1738,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
     "after sharing's scheduled jobs: sync purged (kind admin, the purge's own request id), zero objects, a tombstone, sharing's purge done: " + JSON.stringify({ rec, objects: await objects(), tomb: !!tomb, sharing }));
 }
 
-// ---- the same purge when sync's part fails (tests4 on #5161): it throws once, so sharing's purge stays running and the
+// ---- the same purge when sync's part fails: it throws once, so sharing's purge stays running and the
 // next run completes it; and with no hook registered at all while sync is bound (an entry that never imported
 // sync/server.ts), it fails closed: sharing's purge never finishes with the synced data left behind
 {
@@ -1768,8 +1775,8 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
 }
 
 // ---- an account deletion's purge beside a sharing-only one of the same account ("Delete my shared data") already
-// draining (Codex on #5593, item 1): the sharing-only one finishes, and must not finish the account deletion whose sync
-// part failed (AR) or was never registered (AS): that one keeps its lease, isn't retried before the lease ends (item 2),
+// draining: the sharing-only one finishes, and must not finish the account deletion whose sync
+// part failed (AR) or was never registered (AS): that one keeps its lease, isn't retried before the lease ends,
 // is retried after, and only then is done.  AT: sync's part accepted but its deletion still running: not done until it
 // is.  AU: a sharing-only purge alone finishes and leaves the synced data
 {
@@ -1836,6 +1843,63 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await tick();
   ok((await purgeOf(AU, "self"))?.status === "done" && (await hook()).calls === 0 && (await objects(AU)) === 1 && (await syncState(AU)) === "active" && (await fetchAt(SITE, "/api/share/me", { headers: { cookie: await signIn(AU) } })).status === 200,
     "a sharing-only purge alone is done without sync's part: the synced object stays, and the account can sign in again: " + JSON.stringify({ self: await purgeOf(AU, "self"), hook: await hook(), objects: await objects(AU), sync: await syncState(AU) }));
+  // an account deletion always ends, whatever row D1 has.  AV: a row for an account object that never existed; its mark
+  // is held while the account asks to turn sync on, which the object refuses, being marked deleted
+  const deletionDone = (id) => until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }, 5000);
+  const seen = async (id) => JSON.stringify({ admin: await purgeOf(id, "admin"), row: await db.prepare("SELECT state, generation, kind FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first() });
+  const rowAt = (id, generation) => db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, ?2) ON CONFLICT(account_hash) DO UPDATE SET state = 'active', generation = ?2").bind(hashOf(id), generation).run();
+  const gateNone = (on) => fetchAt(SITE, `/__test/gate?name=record-none&on=${on ? 1 : 0}`, { method: "POST" });
+  {
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AV)));
+    await rowAt(AV, 1);
+    await adminPurge(AV);
+    await gateNone(true);
+    const run = tick();
+    const fenced = await until(async () => (await acct.lifecycle())?.deleted, 5000);
+    const e = await acct.enable({ account: AV, hash: hashOf(AV) });
+    ok(fenced && e?.error?.code === "forbidden" && (await purgeOf(AV, "admin")).status === "running", "turning sync on between the account object's answer and its record in D1 is refused: " + JSON.stringify({ fenced, e }) + " " + (await seen(AV)));
+    await gateNone(false);
+    await run;
+    ok((await deletionDone(AV)) && (await syncState(AV)) === "purged", "an account deletion ends though D1 has an active row its account object never knew: " + (await seen(AV)));
+  }
+  // AW
+  {
+    const s = await synced(AW, "AW");
+    ok((await post(s, "/api/sync/v1/delete", { confirm: "delete", generation: 1 })).status === 202 && (await until(async () => (await syncState(AW)) === "purged")), "(AW: Delete my synced data, generation 1)");
+    await rowAt(AW, 5);
+    await adminPurge(AW);
+    ok((await deletionDone(AW)) && (await syncState(AW)) === "purged" && (await objects(AW)) === 0, "and though the row's generation is newer than any its account object retired: " + (await seen(AW)));
+  }
+  // AX
+  await signIn(AX);
+  await adminPurge(AX);
+  await tick();
+  ok((await purgeOf(AX, "admin"))?.status === "done" && (await syncState(AX)) === undefined, "the deletion of an account that never turned sync on is done in one run, sync bound: " + (await seen(AX)));
+  // AY
+  {
+    const held = await (await post(await signIn(AY), "/api/sync/v1/enable", {})).json();
+    ok(held.held === 1 && (await syncState(AY)) === undefined, "(AY's registration held: its account object has it, D1 has no row): " + JSON.stringify(held));
+    await adminPurge(AY);
+    ok(await deletionDone(AY), "(AY's account deletion ends): " + (await seen(AY)));
+    const late = await fetchAt(SITE, `/__test/register?account=${AY}&generation=1`, { method: "POST" });
+    ok(late.status === 409 && (await syncState(AY)) === undefined, `a registration going on after the account's deletion writes no row (${late.status}): ` + (await seen(AY)));
+  }
+  // the job takes 20 purges a run: 20 account deletions whose synced data is never done (the hook accepts and does
+  // nothing) come back every run, and one recorded after them still gets its turn
+  {
+    const stuck = Array.from({ length: 20 }, () => crypto.randomUUID()), last = crypto.randomUUID();
+    await hook("skip");
+    for (const id of stuck) {
+      await rowAt(id, 1);
+      await adminPurge(id);
+    }
+    await adminPurge(last);
+    for (let i = 0; i < 3; i++) await tick();
+    const waiting = (await Promise.all(stuck.map((id) => purgeOf(id, "admin")))).filter((p) => p.status !== "done").length;
+    ok(waiting === 20 && (await purgeOf(last, "admin")).status === "done", `20 account deletions waiting for sync don't keep a later one from its turn: ${waiting} waiting, ` + (await seen(last)));
+    for (const id of stuck) for (const t of ["purges", "sync_accounts", "tombstones"]) await db.prepare(`DELETE FROM ${t} WHERE account_hash = ?1`).bind(hashOf(id)).run();
+    await hook("on");
+  }
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
