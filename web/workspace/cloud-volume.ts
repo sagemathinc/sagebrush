@@ -128,7 +128,7 @@ const AHEAD = 64, AHEAD_BYTES = 2 ** 23;
  *  another base says nothing), then a line for each change, added at the end, so a pull of many files doesn't write the
  *  whole base again for each; a path's last line stands. Written again with a line a path when the store has no room for
  *  more. A commit about to be sent is a line too (Sent). Two tabs on one folder share it: each takes in the other's lines
- *  before it adds its own. (A pull's removals aren't here: they are `owed` in the base it keeps before it makes them.) */
+ *  before it adds its own. (A pull's removals are `owed` in the base it keeps before it makes them: here they are for other tabs.) */
 class Journal {
   did = new Map<string, States>();
   sent: Sent[] = [];
@@ -248,8 +248,9 @@ class Journal {
     if (this.late.size === 0) return;
     try { this.add(""); } catch {} // (overtaken: open sees to it)
   }
-  /** changes about to be made, each of a path that has one of `from` to `next`: written down together, for `change` */
-  expect(changes: { p: string; from: States; next: string }[]) {
+  /** changes about to be made, each of a path that has one of `from` to `next`: written down together, for `change` (or
+   *  `settle`) */
+  expect(changes: { p: string; from: States; next: string | null }[]) {
     if (changes.length === 0) return;
     this.look();
     let lines = "";
@@ -295,11 +296,10 @@ class Journal {
     this.sent = this.sent.slice(from);
     this.write(this.whole());
   }
-  /** `base` was kept, the last one with what a commit of ours found landed changed (`files`): what else was done here since
-   *  the last one isn't in it */
-  landed(base: Base, files: Sent["files"]) {
+  /** `base` was kept, the last one with what a commit of ours found landed changed: what was done here since that commit
+   *  was sent isn't in it, to its own files as little as to others */
+  landed(base: Base) {
     const first = Journal.line(base), text = this.look();
-    for (const p of Object.keys(files)) this.did.delete(p);
     if (first !== this.first && text.startsWith(first)) Journal.also(this.did, this.read(text.slice(first.length)));
     this.start(base);
   }
@@ -314,8 +314,15 @@ class Journal {
     this.write(this.whole());
   }
   /** `base` was kept: a new journal, without what was done here (it's in the base); or with it, `still`, another tab's
-   *  base. What another tab did meanwhile, and commits made on this very snapshot and not answered, stay in either case */
-  moved(base: Base, still = false) {
+   *  base. What another tab did meanwhile, and commits made on this very snapshot and not answered, stay in either case.
+   *  `same`: the volume hasn't moved since the last base, so another tab may be in the middle of a pull from that one, and
+   *  is to know what was done here: it stays too, each path as it is now */
+  moved(base: Base, still = false, same = false) {
+    if (same) {
+      this.look();
+      for (const p of this.did.keys()) if (!(p in (base.owed ?? {}))) this.did.set(p, [...new Set([base.files[p] ?? null, ...(this.others.get(p) ?? [])])]);
+      return this.start(base);
+    }
     const first = Journal.line(base), text = this.look(), mine = this.did;
     const theirs = first !== this.first && text.startsWith(first) ? this.read(text.slice(first.length)) : this.others;
     this.did = new Map();
@@ -448,6 +455,8 @@ export class VolumeSync {
   private running: Promise<SyncState> | null = null;
   private again = false;
   private readonly journal: Journal;
+  /** the generation of the base this attempt has read or kept last */
+  private from = 0;
   /** the conflict copies made since a sync last ended in sync: a push split or retried, or an error, forgets none */
   private conflicts: string[] = [];
   private unwatch: (() => void) | null = null;
@@ -525,15 +534,16 @@ export class VolumeSync {
       return null;
     }
   }
-  /** Keeps `b`, unless another tab of this folder has kept a later one: then that stands, and the attempt starts again
-   *  from it. (Read, then written: two tabs saving at the same instant can still cross.) */
+  /** Keeps `b`, unless another tab of this folder has kept one later than this attempt's (`from`): then that stands, and
+   *  the attempt starts again from it, for what that tab did here isn't known to this one. (Read, then written: two tabs saving at the same instant can still cross.) */
   private saveBase(b: Base, then = (x: Base) => this.journal.moved(x)) {
     const kept = this.loadBase();
-    if (kept && kept.generation > b.generation) {
+    if (kept && kept.generation > this.from) {
       this.journal.moved(kept, true);
       throw new Moved();
     }
     this.journal.making(() => this.store.set(this.baseKey(), JSON.stringify(b)));
+    this.from = b.generation;
     then(b);
   }
 
@@ -600,7 +610,8 @@ export class VolumeSync {
     // it has said before. Compared with it, everything since would be undone here)
     if (base && base.generation > head.generation) throw new Moved();
     journal.open(base);
-    let kept = base?.generation ?? 0;
+    this.from = base?.generation ?? 0;
+    const same = base !== null && base.snapshot === head.snapshot;
     // (a commit of ours that landed, its reply lost: agreed, as the reply would have made it, before anything is compared)
     const landed = head.snapshot !== (base?.snapshot ?? null) && headSnap ? await this.landed(headSnap, base?.snapshot ?? null) : null;
     if (landed) {
@@ -611,8 +622,7 @@ export class VolumeSync {
       }
       base = { ...base, generation: (base?.generation ?? 0) + 1, snapshot: landed.snapshot, files, away: base?.away?.filter((p) => !(p in landed.files)) };
       try {
-        this.saveBase(base, (b) => journal.landed(b, landed.files));
-        kept = base.generation;
+        this.saveBase(base, (b) => journal.landed(b));
       } catch (e) {
         if (e instanceof Moved) throw e; // (a store that refuses it: found again by the next attempt)
       }
@@ -623,10 +633,9 @@ export class VolumeSync {
     const known = (p: string): States => journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat();
     const skipped = new Set<string>(), others = new Set<string>(), lookalikes = this.files.lookalikes === true;
     const local = await this.files.list(skipped, others);
-    // (another tab on this folder may have changed it since the base was read: its lines are known from here, and a base it
-    // kept starts this again)
+    // (another tab on this folder may have changed it since the base was read: its lines are known from here. A base it kept
+    // meanwhile starts this again at the first change made here, or at the base kept below)
     journal.look();
-    if ((this.loadBase()?.generation ?? 0) !== kept) throw new Moved();
     const away = new Set(base?.away);
     // (whether something here that isn't synced, or isn't downloaded, has p's name or is in the way of it)
     const stands = (q: string, p: string) => q === p || inWay(q, p, lookalikes) !== null;
@@ -650,22 +659,24 @@ export class VolumeSync {
     // (a file removed there, to Trash here: only the bytes listed. An edit made since stays, and is pushed again as any
     // other)
     const trash = async (p: string) => {
-      if (await this.files.remove(p, local.get(p)!)) return;
+      if (await this.files.remove(p, local.get(p)!)) return true;
       const now = await this.files.sha(p);
       if (now !== null) ours.set(p, now);
+      return false;
     };
 
     // (theirs, applied: what HEAD has that the base didn't, and the files that weren't here for want of their names, once
     // those are free. A name that isn't synced itself is tried only when the volume has something new for it: gone from
     // here, the person removed it)
+    const undone = [...journal.did].filter(([p, was]) => was.length > 1 || was[0] !== (baseFiles[p] ?? null)).map(([p]) => p);
     const free = [...away].filter((p) => !this.files.unsynced?.(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
-    if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || journal.did.size > 0)) {
+    if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0)) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = base?.snapshot === head.snapshot ? [] : await repo.diff(baseSnap, headSnap, this.fetch);
       const told = new Set(diff.map((d) => d.path));
       const tell = (p: string, kind: "changed" | "removed") => { if (!told.has(p)) { told.add(p); diff.push({ path: p, kind }); } };
       // (what an unfinished pull did, and HEAD has since undone: to be undone here too)
-      for (const p of journal.did.keys()) tell(p, p in baseFiles || away.has(p) ? "changed" : "removed");
+      for (const p of undone) tell(p, p in baseFiles || away.has(p) ? "changed" : "removed");
       for (const p of free) tell(p, "changed");
       const gone = new Set(diff.filter((d) => d.kind === "removed").map((d) => d.path));
       // (names no conflict copy may take: any here, any the volume has or is sending, any found taken as one was moved)
@@ -823,10 +834,13 @@ export class VolumeSync {
     // And removals come after it, for it says what they are: a page closed among them makes the rest when it is back)
     let refused: { error: unknown } | null = null;
     try {
-      const keep = () => this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed, owed, away: [...away] });
+      const keep = () => this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed, owed, away: [...away] }, (b) => journal.moved(b, false, same));
       keep();
+      const were = new Map(due.map((p) => [p, known(p)]));
+      journal.expect(due.map((p) => ({ p, from: were.get(p)!, next: null })));
       for (const p of due) {
-        await trash(p).catch((e) => { throw new Failed(e); });
+        const gone = await trash(p).catch((e) => { throw new Failed(e); });
+        journal.settle(p, gone ? [null] : were.get(p)!);
         delete owed[p];
       }
       if (due.length) keep();

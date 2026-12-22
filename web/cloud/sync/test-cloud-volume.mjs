@@ -1666,7 +1666,7 @@ try {
       const s = await rest(d.open(), d.sa), want = mine === null ? "" : "x=edited";
       ok(first.state === "error" && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: that stands: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
     }
-    // (a store that takes the first of a pull's lines and no more, for good: the same tab still knows what it wrote)
+    // (a store that takes none of a pull's lines, for good: the same tab still knows what it wrote)
     {
       const m = memStore();
       let lines = Infinity;
@@ -1676,7 +1676,7 @@ try {
       await d.sb.sync();
       for (const p of ["p", "w", "z"]) d.a.put(p, "two");
       await d.sa.sync();
-      lines = 1;
+      lines = 0;
       d.repo.read = async (snap, path, ...more) => { if (path === "z") throw new Error("the connection was lost"); return read.call(d.repo, snap, path, ...more); };
       const first = await d.sb.sync(), brought = all(d.b);
       d.repo.read = read;
@@ -1707,6 +1707,20 @@ try {
       full = false;
       t = await e.sb.sync();
       ok(t.state === "idle" && all(e.b) === all(e.a), `${folder}: …room again: made: ` + JSON.stringify({ t, b: all(e.b) }));
+    }
+    // (a file removed there, made again here with the same bytes: a new one, pushed)
+    {
+      const e = await pair(folder);
+      e.a.put("p", "p");
+      e.a.put("k", "k");
+      await e.sa.sync();
+      await e.sb.sync();
+      e.a.del("p");
+      await e.sa.sync();
+      await e.sb.sync();
+      e.b.put("p", "p");
+      const t = await rest(e.sb, e.sa);
+      ok(t.state === "idle" && all(e.a) === "k=k p=p" && all(e.b) === "k=k p=p", `${folder}: a file removed there, made again here the same: pushed: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
     }
     // (a page closed among a pull's removals: the rest are made when it is back, and none is taken for the person's)
     {
@@ -1849,6 +1863,20 @@ try {
     s = await rest(sb, d.sa, d.open());
     ok(s.state === "idle" && all(d.a) === "k=k new=typed" && all(d.b) === "k=k new=typed", "…the name free again: still in sync: " + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
 
+    // (…and the file brought back here before its deletion lands: that was the sync's doing, so it goes)
+    d = await flying((b) => b.del("d"), { before: async (e) => { e.a.put("d", "one"); e.a.put("k", "k"); await e.sa.sync(); await e.sb.sync(); } });
+    d.b.notebook("d/n.ipynb");
+    await d.open().sync();
+    d.b.del("d/n.ipynb");
+    d.b.del("d");
+    const write = d.b.sync.write;
+    await new Promise((close) => { d.b.sync.write = async (...args) => { await write(...args); close(); return never(); }; void d.open().sync(); });
+    d.b.sync.write = write;
+    const back = d.b.text("d");
+    await d.land();
+    s = await rest(d.open(), d.sa);
+    ok(back === "one" && s.state === "idle" && all(d.a) === "k=k" && all(d.b) === "k=k", "a deletion that lands late, the file brought back here before: gone, on both: " + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
+
     // (what an unfinished pull did to another file is still known once that commit is found landed)
     for (const then of ["deleted", "edited"]) {
       d = await flying((b) => b.put("k", "edited"), { before: async (e) => { e.b.notebook("d/n.ipynb"); e.a.put("d", "one"); e.a.put("k", "k"); await e.sa.sync(); await e.sb.sync(); } });
@@ -1882,6 +1910,21 @@ try {
     store.wrote = 0;
     let s = await d.sb.sync();
     ok(s.state === "idle" && all(d.b) === all(d.a) && d.b.paths().length === N && store.wrote < N * 260 * 10, "a folder of many files renamed there, little room here: " + JSON.stringify({ s, files: d.b.paths().length, wrote: store.wrote }));
+
+    // (…the same with all but one written over, and a folder that makes way for a file after them: noted down in less room)
+    {
+      const mem = memClient(), tight = small(N * 300), d = await pair("memory", { clients: [mem, mem], store: tight });
+      for (let i = 0; i < N; i++) d.a.put(name("f", i), "one " + i);
+      d.a.put("z/y", "makes way");
+      await d.sa.sync();
+      await d.sb.sync();
+      for (let i = 0; i < N; i++) d.a.put(name("f", i), "two " + i);
+      d.a.del("z/y");
+      d.a.put("z", "a file now");
+      await d.sa.sync();
+      const s = await d.sb.sync();
+      ok(s.state === "idle" && all(d.b) === all(d.a), "many files written over, then a folder's file made way, little room here: " + JSON.stringify({ s, files: d.b.paths().length }));
+    }
 
     const mem2 = memClient(), down = { ...mem2, putObject: async () => { throw new CloudError(503, "unavailable", "uploads are down"); } }, e = await pair("memory", { clients: [mem2, down], store: small(1e9) });
     for (let i = 0; i < N; i++) e.b.put(name("mine", i), "text " + i);
@@ -1936,7 +1979,7 @@ try {
   // (a tab closed in the middle of a pull, a second one saving the older base meanwhile: listing the folder before what the
   // first brought, or after it, and so taking it away again)
   for (const folder of Object.keys(FOLDERS)) for (const lists of ["before", "after"]) for (const ends of ["closed", "goes on"]) {
-    const d = await pair(folder), read = d.repo.read, f = d.b.sync, list = f.list;
+    const d = await pair(folder), f = d.b.sync, list = f.list;
     d.a.put("k", "k");
     await d.sa.sync();
     await d.sb.sync();
@@ -1955,9 +1998,14 @@ try {
     const second = d.open().sync();
     await waiting;
     await d.sa.sync();
-    d.repo.read = async (snap, path, ...more) => {
-      if (path === "q") { d.repo.read = read; on(); await second; if (ends === "closed") { close(); return never(); } }
-      return read.call(d.repo, snap, path, ...more);
+    const write = f.write;
+    f.write = async (...args) => {
+      const out = await write(...args);
+      f.write = write;
+      on();
+      await second;
+      if (ends === "closed") { close(); return never(); }
+      return out;
     };
     const first = await Promise.race([d.sb.sync(), closed]), sb = d.open();
     if (ends === "closed") { d.a.del("p"); await d.sa.sync(); }
