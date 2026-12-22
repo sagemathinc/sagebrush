@@ -5,12 +5,8 @@
 // load state, the bar's text, whether the record is there, the Connect control); the record's secret is never printed.
 // The expiry cases run on a fixed clock: the page's Date.now reads localStorage "__sbclock", and timers over 60 s fire
 // only when the test advances it (window.__sbAdvance), so no case depends on the wall clock.
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
@@ -211,9 +207,9 @@ const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
 const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace";
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
+// (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
 export async function browser() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-a14-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -237,13 +233,11 @@ export async function browser() {
     B.attach = (targetId, o) => attach(B, targetId, o);
     /** A new tab (about:blank), attached, with its scripts, ready to navigate. */
     B.tab = async (o = {}) => B.attach((await B.send("Target.createTarget", { url: "about:blank" })).targetId, o);
-    B.close = async () => { try { ws.close(); } catch {} chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); };
+    B.close = async () => { try { ws.close(); } catch {} await close(); };
     return B;
   } catch (error) {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
-    await sleep(200);
-    rmSync(profile, { recursive: true, force: true });
+    await close();
     throw error;
   }
 }
