@@ -9,3 +9,5 @@ export { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 export { PATCH_PAYLOAD_MAX } from "./e2e/doc-payload";
 export { fileTools } from "../agents/om/file-tools";
 export { authorFor, missedNotice } from "../agents/om/open-model";
+export { createNotebook } from "../notebook/notebook.js";
+export { WorkerKernel } from "../notebook/worker-kernel.js";
