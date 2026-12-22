@@ -304,6 +304,8 @@ export class Machine extends CoreMachine {
     if (open.length > INPUT_NEST) return miss(open.some((f) => f.path === r.key) ? "an \\input cycle: stopped " + INPUT_NEST + " deep" : "nested more than " + INPUT_NEST + " deep");
     this.openFile(r.key);
   }
+  // (a \usepackage line's package at its turn: its \url or \href (url, hyperref), then its registered commands)
+  ownPkg(st) { if (st.url) this.defineUrl(st.url); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
@@ -316,7 +318,7 @@ export class Machine extends CoreMachine {
         else { read.add(k); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
       // (its file read (or none): its registered commands now)
-      fr.steps.shift(); this.loadOwner("pkg", st.name);
+      fr.steps.shift(); this.ownPkg(st);
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
@@ -632,7 +634,6 @@ export class Machine extends CoreMachine {
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
-      for (const n of list) { const u = urlOwners(URL_PACKAGES, n); if (u) this.defineUrl(u); }
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -649,8 +650,10 @@ export class Machine extends CoreMachine {
       core.call(this, t);
       // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
       //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
-      if (!reads.length) for (const n of list) this.loadOwner("pkg", n);
-      else { (this.pkgFrames ??= []).push({ steps: list.map((n) => ({ name: n, key: keyOf[n] })), cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
+      const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
+      if (!reads.length) for (const st of steps) this.ownPkg(st);
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one

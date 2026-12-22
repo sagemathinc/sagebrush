@@ -346,6 +346,12 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const bare = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: bfiles, resolve: (n) => (bfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
   check(/Print/.test(bare("edition,hyperref")), "a bare key: \\usepackage{edition,hyperref} reads edition.sty once, before hyperref", bare("edition,hyperref").slice(0, 80));
   check(/Online/.test(bare("hyperref,edition")), "a bare key: \\usepackage{hyperref,edition} after hyperref", bare("hyperref,edition").slice(0, 80));
+  // (hyperref's \href and url's \url, defined in the list's order too (Codex HOLD on #19907 at ec7408a6): edition.sty
+  //  read before them doesn't see them; read after them, it does)
+  const ufiles = new Map([["edition.sty", "\\ifdefined\\href\\def\\edition{Online}\\else\\ifdefined\\url\\def\\edition{Online}\\else\\def\\edition{Print}\\fi\\fi"]]);
+  const ul = (l) => new Engine({}).update(d("article", "\\usepackage{" + l + "}\n", "X\\edition Y"), { inputs: { files: ufiles, resolve: (n) => (ufiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  for (const l of ["edition,hyperref", "edition,url"]) check(/Print/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty doesn't see the later package's command", ul(l).slice(0, 80));
+  for (const l of ["hyperref,edition", "url,edition"]) check(/Online/.test(ul(l)), "\\usepackage{" + l + "}: edition.sty sees the earlier package's command", ul(l).slice(0, 80));
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }
