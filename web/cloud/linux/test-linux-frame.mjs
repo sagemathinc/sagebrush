@@ -117,7 +117,9 @@ const pass = () => {
 const HARNESS = (linux) => `<script>
 window.__h = { hello: [], log: [], calls: [], answer: null, linux: ${JSON.stringify(linux)} };
 addEventListener("message", (e) => { __h.hello.push({ origin: e.origin, fromFrame: e.source === __h.frame.contentWindow, data: e.data }); });
+// (as the Agents page frames it: cross-origin isolated, sandboxed with its own origin and popups, no top navigation)
 __h.frame = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame" });
+__h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
 document.body.append(__h.frame);
 __h.connect = () => {
   const ch = new MessageChannel();
@@ -225,6 +227,7 @@ try {
   ok(!!F, "the frame's context");
   ok(await evalIn(F, "crossOriginIsolated === true && location.origin") === LINUX, "the frame is cross-origin isolated inside the isolated app page (CORP same-site; allow=cross-origin-isolated), on the Linux origin");
   ok(await evalIn(F, "document.documentElement.dataset.app") === APP, "the frame knows exactly the app origin (from the Worker's APP_ORIGIN)");
+  ok(await evalIn(F, `(() => { try { top.location.href = "about:blank"; return "navigated"; } catch { return "refused"; } })()`) === "refused" && (await ev("location.pathname")) === "/agents/", "sandboxed as the page frames it: the frame can't navigate the app page");
 
   // ---- connects that must be ignored: another origin, a same-origin window that isn't the parent
   await ev(`(() => { const f = Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(OTHER + "/inner")} }); f.id = "other"; document.body.append(f); })()`);
