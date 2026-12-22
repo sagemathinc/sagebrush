@@ -2636,9 +2636,9 @@ class Polynomial:
             if not self.is_irreducible():
                 raise ValueError("polynomial must be irreducible")
             raise TypeError("You must specify the name of the generator.")
-        from _sage_nf import NumberField
+        from _sage_nf import NumberField, _generator_name
         try:
-            return NumberField(self, names=names)
+            return NumberField(self, name=_generator_name(names))
         except ValueError as e:
             if "must be irreducible" in str(e):
                 raise ValueError("polynomial must be irreducible") from None
@@ -2657,15 +2657,6 @@ class Polynomial:
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
-
-    def root_field(self, names):
-        """Adjoin a root of this irreducible polynomial to the rationals."""
-        if not self or not self.is_irreducible():
-            raise ValueError("polynomial must be irreducible")
-        if self.degree() <= 1:
-            return QQ
-        from _sage_nf import NumberField, _generator_name
-        return NumberField(self, name=_generator_name(names))
 
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at
