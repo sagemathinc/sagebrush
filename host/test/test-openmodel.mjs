@@ -171,6 +171,39 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const ok22 = await tools.call("edit", { path: "open.ipynb", old_string: "# Title", new_string: "# Title\n\n```python\nexample()\n```", expected_revision: rev22 }, sig);
   const v22 = JSON.parse(readFileSync(join(cwd, "open.ipynb"), "utf8"));
   ok(e22.isError && /merge or drop cells/.test(e22.text) && same22 && !ok22.isError && v22.cells.length === 2 && v22.cells[1].outputs?.[0]?.text?.join("") === "4\n", "(r2.2) an edit leaving a ``` fence open in Markdown (it would take in the code cell after it) is refused, the notebook unchanged; with the fence closed it's made, the code cell and its output kept", { e22, same22, ok22, cells: v22.cells.length });
+  // (18) two cells with the same code: an edit of one, or a whole write, never gives one the other's id and output
+  const cell = (id, n) => ({ cell_type: "code", id, metadata: { tags: [id] }, execution_count: n, outputs: [{ output_type: "stream", name: "stdout", text: [`${n}\n`] }], source: ["print(next(it))"] });
+  const twins = JSON.stringify({ cells: [{ cell_type: "markdown", id: "head", metadata: {}, source: ["# First"] }, cell("one", 1), cell("two", 2)], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  const form = "# First\n\n```{code-cell} python\nprint(next(it))", turned = form.replace("print(", 'print("first", ');
+  const got18 = [];
+  for (const how of ["edit", "write", "write the second", "edit between"]) {
+    writeFileSync(join(cwd, "twins.ipynb"), twins);
+    const r18 = await tools.call("read", { path: "twins.ipynb" }, sig), rev18 = /revision (sha256:[0-9a-f]+)/.exec(r18.text)?.[1];
+    const plain = notebookText("twins.ipynb", twins), second = plain.lastIndexOf("```{code-cell}");
+    const args = how === "edit" ? ["edit", { old_string: form, new_string: turned }]
+      : how === "write" ? ["write", { content: plain.replace(form, turned) }]
+      : how === "write the second" ? ["write", { content: plain.slice(0, second) + plain.slice(second).replace("print(next(it))", "print('second')") }]
+      : ["edit", { old_string: "# First\n", new_string: "# First\n\n```{code-cell} python\nprint(next(it))\n```\n" }];
+    const e = await tools.call(args[0], { path: "twins.ipynb", expected_revision: rev18, ...args[1] }, sig);
+    got18.push([how, e.isError ? e.text : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.filter((c) => c.cell_type === "code").map((c) => `${c.id === "one" || c.id === "two" ? c.id : "new"}:${c.execution_count}:${(c.outputs ?? []).map((o) => o.text.join("").trim()).join()}:${c.metadata.tags ?? ""}`).join(" ")]);
+  }
+  ok(JSON.stringify(got18) === JSON.stringify([["edit", "one:null::one two:2:2:two"], ["write", "one:null::one two:2:2:two"], ["write the second", "one:1:1:one two:null::two"], ["edit between", "new:null:: one:1:1:one two:2:2:two"]]), "(18) of two cells with the same code, the one an edit (or a whole write) leaves alone keeps its own id, metadata, count and output; the other, never", got18);
+  // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is
+  {
+    const md = (id, t) => ({ cell_type: "markdown", id, metadata: {}, source: [t] });
+    const setup = { cell_type: "code", id: "setup", metadata: {}, execution_count: 1, outputs: [], source: ["it = iter([1, 2])"] };
+    const book = JSON.stringify({ cells: [md("title", "# Old title"), setup, md("h1", "# First"), { ...cell("one", 1), execution_count: 2 }, md("h2", "# Second"), { ...cell("two", 2), execution_count: 3 }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const plain = notebookText("twins.ipynb", book), a1 = plain.indexOf("# First"), a2 = plain.indexOf("# Second"), noOut = (t) => t.replace(/<!-- sagebrush-output[^]*?-->\n*/g, "");
+    const got19 = [];
+    for (const [how, t] of [["first kept", plain.slice(0, a2)], ["second kept", plain.slice(0, a1) + plain.slice(a2)], ["first kept, no outputs written", noOut(plain.slice(0, a2))], ["second kept, no outputs written", noOut(plain.slice(0, a1) + plain.slice(a2))], ["second kept under the first's heading", (plain.slice(0, a1) + plain.slice(a2)).replace("# Second", "# First")]]) {
+      writeFileSync(join(cwd, "twins.ipynb"), book);
+      const r19 = await tools.call("read", { path: "twins.ipynb" }, sig), rev19 = /revision (sha256:[0-9a-f]+)/.exec(r19.text)?.[1];
+      const w19 = await tools.call("write", { path: "twins.ipynb", content: t.replace("# Old title", "# New title"), expected_revision: rev19 }, sig);
+      const c = w19.isError ? null : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.at(-1);
+      got19.push([how, c ? `${c.id}:${c.execution_count}:${c.outputs[0]?.text.join("").trim()}:${c.metadata.tags}` : w19.text]);
+    }
+    ok(JSON.stringify(got19) === JSON.stringify([["first kept", "one:2:1:one"], ["second kept", "two:3:2:two"], ["first kept, no outputs written", "one:2:1:one"], ["second kept, no outputs written", "two:3:2:two"], ["second kept under the first's heading", "two:3:2:two"]]), "(19) a whole write that drops one of two cells with the same code and renames the title: the cell kept keeps its own id, tag, count and output (told by its outputs written after it, else by its heading)", got19);
+  }
   // (17) a long output keeps its last lines
   const r17 = await tools.call("run", { command: 'seq 1 100000; echo "last line"; exit 3' }, sig);
   ok(/last line\n\[exit 3\]/.test(r17.text) && /characters cut/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));

@@ -56,7 +56,9 @@ import { WakeBudget } from "./watches/budget.ts";
 import { openWatches, type Watches } from "./watches/watches.ts";
 import { watchReach } from "./watches/reach.ts";
 import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
-import { registerSensorVerbs } from "./verbs/sensor.ts";
+import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
+import { openSensors, type Sensors } from "./sensors/sensors.ts";
+import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
@@ -172,7 +174,7 @@ export function startHost(o: HostOptions) {
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
@@ -238,7 +240,7 @@ export function startHost(o: HostOptions) {
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => memory.startedTurn(meta.id, ok),
-      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); },
+      onRemove: (chat) => { memory.forget(chat); standingSent.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
@@ -263,7 +265,7 @@ export function startHost(o: HostOptions) {
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
     mkdirSync(wdir, { recursive: true, mode: 0o700 });
-    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => watches?.liveChats() ?? [], log });
+    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
       if (!abs) return null;
@@ -271,14 +273,18 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ dir: wdir, checker, hostPath, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
-    registerSensorVerbs(verbs, watches, budget);
+    // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
+    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));
+    registerSensorTools(tools, ss);
+    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
+    registerSensorApprovalVerbs(verbs, ss);
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats;
       if (r.updateUrl) updater = new Updater({ dir: o.dir, version: r.version, url: () => r.updateUrl, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), onStatus: () => transport?.notify("host.status", admin?.status()) });
-      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+      admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, updater, service: r.service, exit: r.exit, log, onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({
         name: "host.upgrade",
@@ -295,6 +301,7 @@ export function startHost(o: HostOptions) {
   } catch (e) {
     try { messages?.stop(); } catch {}
     try { watches?.stop(); } catch {}
+    try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { files?.stop(); } catch {}
@@ -307,10 +314,10 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, garden, models, place: place!, files: files!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!,
     /** A one-time pairing link for this terminal only: the pairing goes in the fragment, never the query. */
     pairingLink() { const p = t.pairing(); return { link: `${o.site.replace(/\/+$/, "")}/agents/#${p.query}`, code: p.code, expires: p.expires }; },
-    stop() { garden.stop(); messages?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
   };
 }
 

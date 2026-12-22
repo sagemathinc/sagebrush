@@ -41,7 +41,7 @@ export const KINDS = ["pr", "repo", "time", "file"] as const;
 export type WatchKind = (typeof KINDS)[number];
 export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as const;
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
-const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500;
+const PAGE = 100, WAKE_CHARS = 32_000, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
 
@@ -294,7 +294,8 @@ export function openWatches(o: WatchesOptions) {
   const failing = new Map<string, { n: number; until: number }>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
   function wake(chat: string, line: string, from?: From) {
-    hold(chat, [{ line: line.slice(0, 8000), key: randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}) }]);
+    // (a wake line is at most WAKE_CHARS: room for a scheduled prompt's 8,000 characters, its lines indented)
+    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}) }]);
     if (!batching.has(chat)) {
       const tm = setTimeout(() => { batching.delete(chat); if (sendHeld(chat)) changed(); }, every.batch);
       tm.unref?.();

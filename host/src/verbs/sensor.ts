@@ -4,10 +4,15 @@
 //   sensor.end {id}                         -> {ended}                          (any watch on this host)
 //   sensor.pause {paused}                   -> {paused}                         (every wake held, or sent again)
 //   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +50 today)
+//   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves;
+//                                                             invisible characters in it counted and marked)
+//   sensor.approve {id, sha}                -> {approved}    (only the proposal with that sha: the one they saw)
+//   sensor.reject {id}, sensor.resume {id}, sensor.run {id}
 import { ERR } from "../protocol.ts";
 import { obj, VerbError, type VerbTable } from "../verbs.ts";
 import type { WakeBudget } from "../watches/budget.ts";
 import type { Watches } from "../watches/watches.ts";
+import type { Sensors } from "../sensors/sensors.ts";
 
 const refused = (why: string): never => { throw new VerbError(ERR.BAD_PARAMS, why); };
 const only = (o: Record<string, unknown>, keys: string[]) => { for (const k of Object.keys(o)) if (!keys.includes(k)) refused(`there's no field ${k.slice(0, 40)}`); };
@@ -48,4 +53,27 @@ export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudge
     },
     handler: (p) => { try { budget.set(p); } catch (e) { refused((e as Error).message); } return { budget: budget.view() }; },
   });
+}
+
+const idParam = (raw: unknown) => {
+  const o = obj(raw); only(o, ["id"]);
+  if (typeof o.id !== "string" || !/^s[0-9a-f]{8}$/.test(o.id)) refused("id is a sensor's id");
+  return { id: o.id as string };
+};
+/** The person's side of sensors: what waits for approval, approving the exact proposal they saw, and the rest. */
+export function registerSensorApprovalVerbs(t: VerbTable, ss: Sensors) {
+  t.register({ name: "sensor.pending", params: (raw) => { only(obj(raw), []); return {}; }, handler: () => ({ proposals: ss.pending() }) });
+  t.register({
+    name: "sensor.approve",
+    params: (raw) => {
+      const o = obj(raw); only(o, ["id", "sha"]);
+      if (typeof o.id !== "string" || !/^s[0-9a-f]{8}$/.test(o.id)) refused("id is a sensor's id");
+      if (typeof o.sha !== "string" || !/^[0-9a-f]{64}$/.test(o.sha)) refused("sha is the proposal's sha256, as sensor.pending gave it");
+      return { id: o.id as string, sha: o.sha as string };
+    },
+    handler: (p) => { const r = ss.approve(p.id, p.sha); return r.ok ? { approved: true } : refused(r.why); },
+  });
+  t.register({ name: "sensor.reject", params: idParam, handler: (p) => ({ rejected: ss.reject(p.id) }) });
+  t.register({ name: "sensor.resume", params: idParam, handler: (p) => { const r = ss.resume(p.id); return r.ok ? { resumed: true } : refused(r.why); } });
+  t.register({ name: "sensor.run", params: idParam, handler: (p) => ({ started: ss.runNow(p.id) }) });
 }

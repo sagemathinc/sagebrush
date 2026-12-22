@@ -235,8 +235,9 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   let text = next;
   // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
   //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
-  if (nb !== null && !editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next)) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
-  if (nb !== null) text = notebookFromText(nameOf(p), next, raw);
+  const kept = nb === null ? null : editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next);
+  if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
+  if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };
