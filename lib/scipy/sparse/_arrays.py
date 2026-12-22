@@ -1615,7 +1615,9 @@ class _Sparse:
         m, n = self.shape if self.ndim == 2 else (1, self.shape[0])
         p, q = dense.shape
         if self.shape == other.shape or p == 1 != m and q == n or q == 1 != n and p == m and self.ndim == 2:
-            ret.data = np.multiply(ret.data, dense[ret.row if p > 1 else 0, ret.col if q > 1 else 0])
+            # (the zeros are arrays, which an empty dense factor accepts)
+            zeros = np.zeros(ret.nnz, dtype=np.int64)
+            ret.data = np.multiply(ret.data, dense[ret.row if p == m else zeros, ret.col if q == n else zeros])
             return ret
         if m == 1 and q in (1, n) or n == 1 != m and p in (1, m):
             # A sparse row or column repeats along the other axis.
