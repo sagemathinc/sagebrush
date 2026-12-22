@@ -181,7 +181,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   };
   const off = onLocations(moved);
   const letGo = () => { gone = true; off(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
-  const isUnsaved = () => !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
+  // (while it closes too: until the close has written or copied it, the text is only here)
+  const isUnsaved = () => doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.add(isUnsaved);
   const show = (focus = true) => {
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -233,6 +234,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   };
   if (before) {
     void doc.restore(before.text, before.base, before.sent ?? null).then(keep);
+    guardLeave(); // (at once: leaving while the file is still being read asks too)
     ta.value = doc.text();
     drawView(doc.text());
     void doc.ready().then(() => back(carry?.focus ?? false));

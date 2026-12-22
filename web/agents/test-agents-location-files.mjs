@@ -146,7 +146,7 @@ try {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
-      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
+      async read(p) { if (window.__holdRead) await window.__holdRead; const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { may(); if (window.__hold) await window.__hold; const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
       async create(p, bytes) { may(); T.creates++; if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(bytes), v: ++gen }); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
@@ -218,6 +218,7 @@ try {
   const tap = (sel) => ev(`(${sel}?.click(), true)`); // (one that isn't there: the row's own check says so)
   const unregister = () => ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; R.registered.delete("machine:test"); for (const f of [...R.watchers]) f(); return true; })()`);
   const typeEnd = async (text) => { await ev(`(() => { const t = ${TA}; if (!t) return false; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`); await send("Input.insertText", { text }); };
+  const asksToLeave = () => ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
   const settle = async (expr, ms = 6000) => until(expr, ms).catch(() => false);
   // (item 9: the place registered again under its id while the person's text waits: the tab is the new place's, the text
   //  put back there and asked about; the old place never written again)
@@ -252,6 +253,20 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
   await sleep(1000);
   ok("LF-undone-saved", wasSaving === "Saving…" && (await ev(label)) === "Saved", "typed, then undone before it was saved: Saved again, never left at Saving…", { wasSaving, now: await ev(label) });
+  // (another chat while the save is on its way: the text is only here until it answers, so leaving the page asks till then)
+  await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
+  await typeEnd(" left");
+  const leftText = await ev(`${TA}?.value ?? ""`), leftChat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  await tap(`document.getElementById("new")`);
+  await settle(`${TA}?.readOnly === true`);
+  const whileClosing = { readOnly: await ev(`${TA}?.readOnly`), asks: await asksToLeave(), file: await ev(`${NOTES}.t`) };
+  await ev(`(window.__go(), window.__hold = null, true)`);
+  await settle(`!${TA} && !${closeX}`);
+  ok("LF-leave-saving-guard", whileClosing.readOnly === true && whileClosing.asks && whileClosing.file !== leftText && (await ev(`${NOTES}.t`)) === leftText && !(await asksToLeave()), "New chat while a save is on its way: leaving the page asks until it's written, then no more", { whileClosing, file: await ev(`${NOTES}.t`), asks: await asksToLeave() });
+  await ev(`(document.querySelector('[data-thread="${leftChat}"], [data-id="${leftChat}"]')?.click(), true)`);
+  await settle(`!!${toggle} && ${label} === "Saved"`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
   // (the place gone while text waits: said; Close refuses to drop it, and offers it as a download; the place back: put back)
   await typeEnd(" waiting");
   await ev(`(window.__testLoc.theirs("/notes.md", "# Notes\\n\\nchanged there"), true)`);
@@ -272,7 +287,13 @@ try {
   ok("LF-gone-place-leave-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "…and leaving the page from the other chat still asks first");
   await ev(`(document.querySelector('[data-thread="${chat}"], [data-id="${chat}"]')?.click(), true)`);
   await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
+  // (…the place back, its file slow to read: the text put back is still only here, so leaving the page asks meanwhile too)
+  await ev(`(window.__holdRead = new Promise((r) => { window.__goRead = r; }), true)`);
   await register("# Notes\n\nchanged there");
+  await settle(`/Loading/.test(${label})`);
+  const whileReading = { label: await ev(label), asks: await asksToLeave() };
+  await ev(`(window.__goRead(), window.__holdRead = null, true)`);
+  ok("LF-gone-place-reading-guard", /Loading/.test(whileReading.label) && whileReading.asks, "…the place back, its file still being read: leaving the page still asks", whileReading);
   await settle(`${TA}?.value === ${JSON.stringify(mineWaiting)}`);
   ok("LF-gone-place-back", (await ev(`${TA}?.value`)) === mineWaiting && (await ev(`${NOTES}.t`)) === "# Notes\n\nchanged there", "…the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));
   // (item 7: a close that can keep nothing, then more typing: the download is the newest text)
