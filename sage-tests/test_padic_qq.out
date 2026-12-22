@@ -58,3 +58,5 @@ teich v0 ValueError
 teich neg ValueError
 unitpart 0 ValueError
 poly trim (0, 0, 5 + O(5^3), (5 + O(5^6))*x + O(5^6), 3 + O(5^5))
+residue O(p^-1) ValueError
+residue O(p^0) PrecisionError

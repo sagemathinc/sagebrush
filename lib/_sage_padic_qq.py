@@ -698,6 +698,8 @@ class UnramifiedExtensionElement:
         x, P = self._x, self._parent
         k = P.residue_field()
         if x.is_zero():
+            if x.r == 0 and x.v < 0:
+                raise ValueError("element must have non-negative valuation in order to compute residue.")
             if x.r == 0 and x.v < 1:
                 raise PrecisionError("not enough precision known in order to compute residue.")
             return k(0)
