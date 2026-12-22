@@ -1629,7 +1629,7 @@ cases = [
     ("empty-home", 'Sys.setenv(HOME = ""); file("~/unused")'),
     ("url-effect", 'readLines("file://unused", n = cat("effect"))'),
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
-    ("count-effect", 'readLines(cat("effect"), "bad")'),
+    ("count-effect", 'readLines(cat("effect"), 1e10)'),
     ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
     ("output", 'f <- file("unused"); writeLines("x", f)'),
     ("path-output", 'writeLines("x", "file://unused")'),
