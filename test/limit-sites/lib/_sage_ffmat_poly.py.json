@@ -30,6 +30,28 @@
   },
   "owner": "Sage polynomial matrices"
  },
+ "lib/_sage_ffmat_poly.py :: _poly_det :: available = _limits.finalize()[\"poly.work\"] if mp else None #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_det :: import _limits #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_det.dot :: raise NotImplementedError(\"a multivariate determinant exceeds the poly.work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
   "class": "coverage",
   "owner": "Sage polynomial matrices"

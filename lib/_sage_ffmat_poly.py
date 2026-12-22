@@ -161,6 +161,41 @@ def _poly_rref(A):
     return _fraction_rref(A)
 
 
+def _poly_det(A):
+    """The determinant over GF(p)[x] or QQ[x, y, ...], without divisions
+    (Samuelson and Berkowitz: the characteristic polynomials of the leading
+    principal submatrices), its work counted by the terms multiplied."""
+    import _limits
+    R, n = A._base, A.nrows()
+    mp = _qq_mpoly(R)
+    available = _limits.finalize()["poly.work"] if mp else None
+    zero, work = R.zero(), 0
+
+    def dot(u, v):
+        nonlocal work
+        s = zero
+        for a, b in zip(u, v):
+            if a and b:
+                work += len(a._d) * len(b._d) * R._n if mp else (int(a.degree()) + 1) * (int(b.degree()) + 1)
+                if not mp:
+                    _ff_poly_work(work)
+                elif work > available:
+                    raise NotImplementedError("a multivariate determinant exceeds the poly.work budget")
+                s = s + a * b
+        return s
+    rows = A._rows
+    c = [R.one()]  # (of the leading k x k submatrix, from the leading coefficient down)
+    for k in range(n):
+        row, col = rows[k][:k], [rows[i][k] for i in range(k)]
+        q = [R.one(), -rows[k][k]]
+        for j in range(k):
+            q.append(-dot(row, col))
+            if j < k - 1:
+                col = [dot(rows[i][:k], col) for i in range(k)]
+        c = [dot([q[i - j] for j in range(max(0, i - k - 1), min(i, k) + 1)], c[max(0, i - k - 1):min(i, k) + 1]) for i in range(k + 2)]
+    return -c[n] if n % 2 else c[n]
+
+
 def _random_poly_matrix(S, args, kwds):
     """FFMatrixSpace.random_element over GF(p)[x]."""
     degree = kwds.pop("degree", (-1, 2))

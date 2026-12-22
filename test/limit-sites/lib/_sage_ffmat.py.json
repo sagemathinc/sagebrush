@@ -302,6 +302,10 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _poly_coerces :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
   "owner": "python"

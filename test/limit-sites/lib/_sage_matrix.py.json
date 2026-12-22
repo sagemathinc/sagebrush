@@ -193,6 +193,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix.echelon_form :: raise NotImplementedError(\"the echelon form over a polynomial ring other than GF(p)[x] and QQ[x, y, ...] is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
   "owner": "Sage kernel",

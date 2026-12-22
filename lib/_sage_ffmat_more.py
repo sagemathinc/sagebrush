@@ -8,7 +8,7 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _sa, _vec_base
+from _sage_ffmat import FFMatrix, FFVector, FFSubspace, identity_matrix, _prime_poly, _qq_mpoly, _sa, _vec_base
 
 
 def _check_mutable(M):
@@ -307,6 +307,8 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise ValueError("self must be a square matrix")
+        if _prime_poly(self._base) or _qq_mpoly(self._base):
+            return not self.det()  # (over the fraction field: x is no unit, and [[x]] not singular)
         return not self.is_invertible()
 
     def is_triangular(self, side="lower"):

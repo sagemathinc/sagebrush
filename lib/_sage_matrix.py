@@ -1201,7 +1201,8 @@ class Matrix:
         for r in self._rows:
             row = []
             for e in r:
-                if _is_symbolic_function(e):
+                if _is_symbolic_function(e) or args and _is_polynomial(e):
+                    # (a polynomial at the values of all its ring's variables)
                     row.append(e(*args, **kw))
                 else:
                     ex = _expr(e)
@@ -1651,17 +1652,22 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        both = self._joined(right, True)
+        if both is not None:
+            self, right = both
+            if not isinstance(self, Matrix):
+                return self.augment(right, subdivide)
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
+                right = _vector_matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
-        base = self._base if self._base is right._base else _sa().QQ
+        base = self._entry_base(right)
         _shape(self.nrows(), self.ncols() + right.ncols())
-        m = Matrix(base, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
+        m = Matrix(base, _in_one_ring([list(r) + list(t) for r, t in zip(self._rows, right._rows)]), self.ncols() + right.ncols())
         if subdivide:
             m._subdiv = ([], [self.ncols()])
         return m
@@ -1676,16 +1682,21 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        both = self._joined(bottom, False)
+        if both is not None:
+            self, bottom = both
+            if not isinstance(self, Matrix):
+                return self.stack(bottom, subdivide)
         if not isinstance(bottom, Matrix):
             try:
-                bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
+                bottom = _vector_matrix(self._base, [_bounded_list(bottom, self.ncols())])
             except ValueError:
                 raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
         if bottom.ncols() != self.ncols():
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
-        base = self._base if self._base is bottom._base else _sa().QQ
+        base = self._entry_base(bottom)
         _shape(self.nrows() + bottom.nrows(), self.ncols())
-        m = Matrix(base, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
+        m = Matrix(base, _in_one_ring([list(r) for r in self._rows] + [list(r) for r in bottom._rows]), self.ncols())
         if subdivide:
             m._subdiv = ([self.nrows()], [])
         return m
@@ -1749,6 +1760,53 @@ class Matrix:
             raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, self.parent(), other.parent()))
         import _sage_ffmat
         return _sage_ffmat.FFMatrix(other._base, self._rows, self.ncols())
+
+    def _entry_base(self, other):
+        """The ring of a matrix with the entries of self and of other: theirs,
+        SR when one is over SR (the entries of a ring without matrices of its
+        own, ZZ[x], stay its elements there), else QQ."""
+        a, b = self._base, other._base
+        return a if a is b else _sa().SR if _sa().SR in (a, b) else _sa().QQ
+
+    def _joined(self, other, column):
+        """(self, other) for augment (column) and stack with a matrix over a
+        finite, number or numerical field or a polynomial ring, or a vector
+        over the last, both in the ring where they meet (the rows of such a
+        matrix were read as entries); None for any other.  As in Sage, a ZZ
+        matrix augmented by one that isn't over polynomials stays over ZZ."""
+        f, kind = _ffmat(), type(other).__name__
+        if kind not in ("FFMatrix", "FFVector"):
+            return None
+        S = other._base
+        poly = f._poly_base(S)
+        if kind == "FFVector":
+            if not poly:
+                return None
+            other = f.FFMatrix(S, [[x] for x in other], 1) if column else f.FFMatrix(S, [list(other)])
+        R = f._entries_ring(self)
+        if R is _sa().ZZ and column and not poly:
+            return self, Matrix(R, [[R(x) for x in r] for r in other._rows], other.ncols())
+        if R is _sa().SR:
+            F = R if f._characteristic(S) == 0 else None
+        else:
+            F = S if R is _sa().ZZ or getattr(S, "_is_generic_field", False) and not poly else f._common_field(R, S)
+        if F is None:
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), other.parent()))
+        return f._over(self, F), f._over(other, F)
+
+    def _polynomial_lift(self, other):
+        """self over the ring of other, a scalar or vector over a polynomial
+        ring that self's ring goes into; else None."""
+        f = _ffmat()
+        if type(other).__name__ == "FFVector":
+            R = other._base
+        elif f._poly_entry(other):
+            R = other.parent()
+        else:
+            return None
+        if not f._poly_base(R) or f._common_field(f._entries_ring(self), R) != R:
+            return None
+        return f.FFMatrix(R, self._rows, self.ncols())
 
     def _generic(self, other):
         """self as a matrix over the field of other (a QQbar matrix), or None."""
@@ -1948,7 +2006,7 @@ class Matrix:
 
     def __mul__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L = self._inexact_lift(other) or self._polynomial_lift(other)
         if L is not None:
             return L * other
         g = self._generic(other)
@@ -2001,17 +2059,17 @@ class Matrix:
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
+        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") or _is_polynomial(other) else _sa().QQ
         return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
 
     def __rmul__(self, other):
         other = self._sr_number(other)
-        L = self._inexact_lift(other)
+        L = self._inexact_lift(other) or self._polynomial_lift(other)
         if L is not None:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
+        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") or _is_polynomial(other) else _sa().QQ
         return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
 
     def __xor__(self, other):
@@ -2440,6 +2498,9 @@ class Matrix:
         if self._base is _sa().ZZ:
             return self.hermite_form()
         if self._base is _sa().SR:
+            if any(_is_polynomial(x) for r in self._rows for x in r):
+                # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
+                raise NotImplementedError("the echelon form over a polynomial ring other than GF(p)[x] and QQ[x, y, ...] is not available in sagebrush yet")
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         m, _ = self._rref()
@@ -2458,6 +2519,10 @@ class Matrix:
         """
         if self._base is _sa().ZZ:
             return Matrix(_sa().QQ, self._rows, self._nc).echelon_form()
+        if self._base is _sa().SR:
+            # (over the fraction field for polynomial entries, whose own echelon form is another)
+            import _sage_matrix_sr
+            return _sage_matrix_sr.echelon_form(self)
         return self.echelon_form()
 
     # ---- symbolic matrices (over SR: _sage_matrix_sr)
@@ -4936,6 +5001,37 @@ def matrix(*args, **kwds):
 Matrix_ = matrix
 
 
+def _is_polynomial(e):
+    """Whether e is an element of a polynomial ring (or of its fractions) kept as a matrix's entry."""
+    return bool(getattr(e, "_sb_ring_element", False))
+
+
+def _vector_matrix(base, rows, ncols=None):
+    """A vector's entries as the rows of a matrix over base, over SR when some are polynomials."""
+    return Matrix(_sa().SR if any(_is_polynomial(x) for r in rows for x in r) else base, rows, ncols)
+
+
+def _in_one_ring(rows):
+    """rows with their integers and rationals in the ring of their polynomial
+    entries, when those are of one ring (3 is -2 beside GF(5)[x, y])."""
+    R = None
+    for r in rows:
+        for x in r:
+            if _is_polynomial(x):
+                P = x.parent()
+                if R is not None and P != R:
+                    return rows
+                R = P
+            elif not isinstance(x, (int, _F)):
+                return rows
+    if R is None:
+        return rows
+    try:
+        return [[x if _is_polynomial(x) else R(x) for x in r] for r in rows]
+    except (TypeError, ValueError, ZeroDivisionError):
+        return rows
+
+
 def _block(b, nrows, ncols, base):
     """A block of block_matrix: a matrix, or a scalar times the identity."""
     if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
@@ -5328,14 +5424,15 @@ def block_matrix(*args, **kwds):
             return m
     else:
         if base is None:
-            base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
+            base = sa.SR if any(is_m(b) and b._base is sa.SR for r in grid for b in r) else sa.QQ if any(
+                is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
                 not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
         rows = []
         for i, r in enumerate(grid):
             bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
             for t in range(heights[i]):
                 rows.append([x for b in bs for x in b._rows[t]])
-        m = Matrix(base, rows, total)
+        m = Matrix(base, _in_one_ring(rows), total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -5361,16 +5458,17 @@ def block_diagonal_matrix(*blocks, **kwds):
         [0 0|1 2]
         [0 0|3 4]
     """
-    if len(blocks) == 1 and not isinstance(blocks[0], Matrix):
+    is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix" and _ffmat()._poly_base(b._base)
+    if len(blocks) == 1 and not is_m(blocks[0]):
         blocks = blocks[0]
     blocks = _bounded_list(blocks, what="blocks")
-    if not all(isinstance(b, Matrix) for b in blocks):
+    if not all(is_m(b) for b in blocks):
         raise NotImplementedError("block_diagonal_matrix of other than matrices over ZZ or QQ is not available in sagebrush yet")
     k = len(blocks)
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base if isinstance(blocks[i], Matrix) else _sa().ZZ, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
