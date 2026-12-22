@@ -201,6 +201,7 @@
   "rill-tests/dates/test_31.R",
   "rill-tests/dates/test_61.R",
   "rill-tests/dates/test_62.R",
+  "rill-tests/dates/test_91.R",
   "rill-tests/list/test_31.R",
   "rill-tests/logic/test_31.R",
   "rill-tests/arith/test_31.R",

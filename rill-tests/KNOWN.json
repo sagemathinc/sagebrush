@@ -1129,6 +1129,41 @@
    "class": "not-implemented",
    "reason": "as.difftime() of text reads a time of day against the current date; refused until fitted (B)",
    "sha256": "6b14146fabf8d9fa3c32eae08a3c90ab0b0190c0a31408a33f4aa4bbe95d91c7"
+  },
+  "rill-tests/dates/test_91.R#list-beside-a-date-string": {
+   "class": "not-implemented",
+   "reason": "R's warning header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "74a5fe68f42a0879ec15ba6dec594afbe29bceb886c8a2970bd12a073498ca88"
+  },
+  "rill-tests/dates/test_91.R#ifelse-null-branch": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "c361b8ce35e95de069e34ca940650e8acc21128f3f25e88cb9243545893e7934"
+  },
+  "rill-tests/dates/test_91.R#joined-onto-a-date": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "eae5661543d375306c5b69c337203efd4bd3ed459aeef22f116a521e4e89bc76"
+  },
+  "rill-tests/dates/test_91.R#logic-on-a-list-and-a-date": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "a9853125ed2cc23718bebfcab2389284014d3de29b8d753cf18704e664ba0309"
+  },
+  "rill-tests/dates/test_91.R#data-frame-column-wrong-rows": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "35de54a35c9eb6a21f0dc55c34fa2b55ea0c7f1ba35bb1c852bc8ef3b143405d"
+  },
+  "rill-tests/dates/test_91.R#date-element-from-a-duration": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "39f10af252b29142a30817ee73f4155b9dfd4f4812755932e1cd07ee97df4761"
+  },
+  "rill-tests/dates/test_91.R#as-date-of-a-list": {
+   "class": "not-implemented",
+   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
+   "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
   }
  },
  "format": 1
