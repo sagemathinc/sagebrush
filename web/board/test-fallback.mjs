@@ -93,7 +93,10 @@ try {
   check(await ev('!document.querySelector("[data-sbb=runpaused]").hidden && !calls.some(x => x[0] === "webr")'), "unapproved per-item GNU R waits too");
   await ev('click("runpaused")');
   await until('B.outputs().then(o => o.some(x => x.id === "p" && x.output.trim() === "42") && o.some(x => x.id === "r" && x.output.trim() === "webr print(TRUE)"))');
+  // (the language label and the highlighting are drawn after the outputs settle, a frame or more later: wait for them)
+  await until('document.querySelector(".board-lang")?.textContent === "R (GNU R)"');
   check(await ev('document.querySelector(".board-lang")?.textContent === "R (GNU R)"'), "Python and per-item GNU R run side by side");
+  await until(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`);
   check(await ev(`[...document.querySelectorAll(".board-code-src .hk")].some(e => e.textContent === "TRUE")`), "GNU R highlights TRUE as an R keyword");
   await ev('B.edit(d => { d.nodes[1].code = "print(FALSE)"; })');
   await ev("B.outputs()");
