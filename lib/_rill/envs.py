@@ -911,12 +911,14 @@ def eapply(sess, call, args):
 
 def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     vals, extra = _args(args, ("env", "FUN", "all.names", "USE.NAMES"))
+    # (FUN is matched before env is forced, R 4.5.3: eapply(stop("x"), 3) is the non-function error, and a quoted
+    # name is looked up before env's own effects)
+    target = yield from _target(sess, vals["FUN"], call)
     env = yield from _force(vals["env"], call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
     from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
-    target = yield from _target(sess, vals["FUN"], call)
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
     use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
     total, count = _count(sess, frame, every, "eapply()")

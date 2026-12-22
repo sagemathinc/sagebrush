@@ -57,12 +57,18 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-# (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
+# (sample and sample.int force their arguments in R's order, which depends on the population: rng.py; pretty and
+# .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
+                 "pretty", ".pretty"}
+LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
+# builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
+# callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
+# mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
@@ -160,6 +166,33 @@ class ValuesCall(Lang):
     __slots__ = ()
 
 
+class PlainCall(Lang):
+    """The call of an error or warning that R names by a call its own code makes, which Rill doesn't show: the
+    message comes without a call ("Error: ..."), rather than under an enclosing function's."""
+    __slots__ = ()
+
+
+PLAIN = PlainCall(Sym("<internal>"), [])
+
+
+class QuotedCode(_Promise):
+    """Quoted code R evaluates in a frame of its own closure's when the function uses it (an element of mapply's
+    MoreArgs): its expression is there for substitute() and missing(); using its value is refused."""
+    __slots__ = ("what",)
+
+    def __init__(self, expr, what):
+        self.what = what
+        _Promise.__init__(self, expr, None)
+
+    @property
+    def forcing(self):
+        raise NotSupported(self.what)
+
+    @forcing.setter
+    def forcing(self, value):
+        pass
+
+
 class _InEnvironment:
     __slots__ = ("expr", "frame", "returns")
 
@@ -239,6 +272,18 @@ class Callback:
     def catching(expr):
         """expr evaluated with an R error in it caught: its value, or a Caught (try())."""
         return _Catching(expr)
+
+
+def settled(v):
+    """A builtin's result where the caller has no trampoline: a Callback whose arguments are values already (pretty()'s
+    in outer() and aggregate()) run to its end; one that calls a function is refused by the caller, which gets it
+    back."""
+    if isinstance(v, Callback):
+        try:
+            next(v.steps)
+        except StopIteration as end:
+            return end.value
+    return v
 
 
 class Forcing:
@@ -1607,7 +1652,7 @@ class Session:
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
-        if name in CALLBACK_DOTS or name == "mapply":
+        if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._promise(value)) for tag, value in args], plan), konts)
