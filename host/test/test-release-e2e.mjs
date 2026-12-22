@@ -6,7 +6,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -126,10 +126,11 @@ if (process.platform === "linux") {
     ok(r.code !== 0 && readFileSync(join(dirK, "config.json"), "utf8") === bad && !existsSync(join(dirK, "versions")) && !existsSync(unitPath("k", home)), `install over a config.json it can't read (${bad.slice(0, 12)}): refused, left as it is`, r.out);
   }
   // (a folder in use for something else: refused by what's in it, not by names a host's files have too)
-  const mine = { "accounts.json": "my bank", "bin/current": "a file of mine", "versions/1.2.3/notes.txt": "a diary", "state/relay-token": "x", "config.json": JSON.stringify({ v: 1, data: {} }) };
+  const mine = { "accounts.json": "my bank", "bin/current": "a file of mine", "versions/1.2.3/notes.txt": "a diary", "state/relay-token": "x", "state/install.lock": JSON.stringify({ owner: "something else" }), "config.json": JSON.stringify({ v: 1, data: {} }) };
   for (const [f, text] of Object.entries(mine)) {
-    const d = join(home, `held-${f.split("/")[0]}`);
+    const d = join(home, `held-${f.replace(/\W/g, "-")}`);
     mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), text);
+    utimesSync(join(d, f), new Date(Date.now() - 3600_000), new Date(Date.now() - 3600_000));
     r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "held"]);
     ok(r.code !== 0 && /Nothing was changed/.test(r.out) && r.out.includes(f.split("/")[0]) && readFileSync(join(d, f), "utf8") === text && readdirSync(d).join() === f.split("/")[0] && !existsSync(unitPath("held", home)), `install into a folder with ${f}, that isn't a host's: refused, nothing in it changed`, r.out);
   }
@@ -140,11 +141,11 @@ if (process.platform === "linux") {
   r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit"]);
   ok(r.code === 0 && linkVersion(layout(dirQ).current) === "0.1.1", "install where an install before was killed half way: goes on", r.out);
   // (a lock that can't be one: said at once, never waited on or spun on)
-  for (const [what, make, undo] of [["a folder", (f) => mkdirSync(f), (f) => rmSync(f, { recursive: true })], ["a link to nothing", (f) => symlinkSync("nowhere", f), (f) => rmSync(f)]]) {
+  for (const [what, make, undo] of [["a folder", (f) => mkdirSync(f), (f) => rmSync(f, { recursive: true })], ["someone else's", (f) => { writeFileSync(f, "held by backup\n"); utimesSync(f, new Date(0), new Date(0)); }, (f) => { ok(readFileSync(f, "utf8") === "held by backup\n", "(it's still there, as it was)"); rmSync(f); }], ["a link to nothing", (f) => symlinkSync("nowhere", f), (f) => rmSync(f)]]) {
     const f = join(dirQ, "state", "install.lock"), t0 = Date.now();
     make(f);
     r = await exec("/usr/bin/timeout", ["20", v1, "install", "--no-start", "--dir", dirQ, "--name", "quit"]);
-    ok(r.code === 1 && /install\.lock: it isn't a file/.test(r.out) && Date.now() - t0 < 10_000, `an install.lock that's ${what}: refused at once`, { code: r.code, out: r.out });
+    ok(r.code === 1 && /install\.lock: (it isn't a file|sagebrush-host didn't write it)/.test(r.out) && Date.now() - t0 < 10_000, `an install.lock that's ${what}: refused at once`, { code: r.code, out: r.out });
     undo(f);
   }
   // (a host installed before config.json kept its PATH: the unit's stays)

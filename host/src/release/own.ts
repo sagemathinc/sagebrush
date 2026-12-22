@@ -3,10 +3,10 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { EXE, VERSION_RE, isLink, layout, linkVersion } from "./upgrade.ts";
+import { EXE, FORMAT, VERSION_RE, isLink, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
-const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig|lock)\.tmp-[0-9a-f]{8}$/;
+const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string) => s.has(n); };
 /** Written by the host itself, at the top of its folder. */
 const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|pool-[A-Za-z0-9_-]+\.json)$/;
@@ -15,9 +15,9 @@ const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
-  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c)),
+  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c)) && manifestIsOurs(p, n),
   bin: (n, p) => /^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null,
-  state: (n) => files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "release-keys.json", "release-keys.sig", "install.lock")(n) || /^admin-[0-9a-f]{8}\.sock$/.test(n),
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "release-keys.json", "release-keys.sig")(n) || /^admin-[0-9a-f]{8}\.sock$/.test(n),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || n === ".removed",
   memory: files("notes", "changes.json", "undone.json"),
   messages: files("agents.json", "rates.json"),
@@ -25,6 +25,18 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
+/** The install lock, also as it's being taken over (service.ts locked): ours holds a process's number, or nothing yet. */
+const LOCK = /^install\.lock(\.tmp-[0-9a-f]{8})?$/;
+export const LOCK_TEXT = /^(\d{1,10}\n?)?$/;
+const lockIsOurs = (p: string) => { try { return isFile(p) && LOCK_TEXT.test(readFileSync(p, "utf8")); } catch { return false; } };
+/** A manifest is kept only beside the executable it came with, and names that version. */
+function manifestIsOurs(dir: string, version: string): boolean {
+  const there = list(dir).filter((c) => c.startsWith("manifest."));
+  if (!there.length) return true;
+  if (!isFile(join(dir, EXE))) return false;
+  if (!there.includes("manifest.json")) return true;
+  try { const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")); return m?.format === FORMAT && m.version === version; } catch { return false; }
+}
 const isFile = (p: string) => { try { return lstatSync(p).isFile(); } catch { return false; } };
 const isFolder = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** What in `dir` is the host's (paths; a folder of its own once, unless something else is in it), and what isn't. */
@@ -50,14 +62,14 @@ export function isHostFolder(dir: string): boolean {
 function onlyUnfinished(dir: string): boolean {
   const V = join(dir, "versions"), placed = list(V).some((v) => VERSION_RE.test(v) && isFile(join(V, v, EXE)));
   const may: Record<string, RegExp> = {
-    state: placed ? /^(install\.lock(\.tmp-[0-9a-f]{8})?|relay-token)$/ : /^install\.lock(\.tmp-[0-9a-f]{8})?$/,
+    state: placed ? /^relay-token$/ : /^$/,
     ...(placed ? { logs: /^$/, bin: /^(current|previous)\.tmp-[0-9a-f]+$/ } : {}),
   };
   return list(dir).every((n) => {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
     if (n === "versions" && isFolder(p)) return list(p).every((v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => may[n].test(c) || TMP.test(c));
+    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : may[n].test(c) || (placed && TMP.test(c))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }

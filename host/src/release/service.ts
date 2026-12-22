@@ -34,7 +34,7 @@ import { readState, writeFileAtomic, writeState, type StateFormat } from "../sta
 import { SERVICE_ENV } from "./admin.ts";
 import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
-import { folderProblem, isHostFolder, ownEntries } from "./own.ts";
+import { folderProblem, LOCK_TEXT, isHostFolder, ownEntries } from "./own.ts";
 import { compareVersions, defaultDir, exeOf, isInstalled, layout, linkVersion, switchTo, writePending } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
@@ -287,7 +287,9 @@ async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Pro
     pid = NaN;
     try {
       if (!lstatSync(file).isFile()) bad("it isn't a file: something else put it there");
-      pid = Number(readFileSync(file, "utf8").trim() || NaN);
+      const text = readFileSync(file, "utf8");
+      if (!LOCK_TEXT.test(text)) bad("sagebrush-host didn't write it");
+      pid = Number(text.trim() || NaN);
       over = Number.isSafeInteger(pid) ? !alive(pid) || beforeBoot(file) : statSync(file).mtimeMs < Date.now() - 10_000;
     } catch (e: any) {
       // (gone between the two: try again)
