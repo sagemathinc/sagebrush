@@ -110,6 +110,11 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await until(`!!${row("results.csv")}`, 10000);
   ok("LF-keyboard", true, "Enter on a folder opens it");
+  // (its listing drawn, the focus is still on the folder: Left closes it, from the keyboard alone; opened again after)
+  ok("LF-keyboard-focus", await ev(`document.activeElement === ${row("data/")}`), "its files listed, the folder keeps the focus", await ev(`document.activeElement?.className`));
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+  ok("LF-keyboard-left", await until(`!${row("results.csv")}`, 5000).catch(() => false), "Left then closes it");
+  if ((await ev(`${row("data/")}.getAttribute('aria-expanded')`)) === "false") { await press(row("data/")); await until(`!!${row("results.csv")}`, 10000); }
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);

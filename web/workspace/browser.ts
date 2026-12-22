@@ -762,6 +762,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const fp = a && tree.contains(a) ? a.dataset.path : undefined;
     // (another location's Trash row focused: focused again once drawn)
     const ft = a && tree.contains(a) && a.classList.contains("ltrash") ? a.dataset.location : undefined;
+    // (another location's own row focused (a folder just opened, its listing arriving): focused again once drawn)
+    const fr = a && tree.contains(a) && a.classList.contains("lrow") && a.dataset.lpath !== undefined ? { id: a.dataset.location!, path: a.dataset.lpath } : undefined;
     // (a Keep toggle focused: the same row's toggle focused again once drawn)
     const kr = a && tree.contains(a) && a.classList.contains("lkeep") ? a.closest<HTMLElement>(".lrow") : null;
     const fk = kr ? { id: kr.dataset.location!, path: kr.dataset.lpath! } : undefined;
@@ -769,6 +771,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (fp !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(fp)}"]`)?.focus();
     if (ft !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.ltrash[data-location="${CSS.escape(ft)}"]`)?.focus();
     if (fk !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.lrow[data-location="${CSS.escape(fk.id)}"][data-lpath="${CSS.escape(fk.path)}"] .lkeep`)?.focus();
+    if (fr !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.lrow[data-location="${CSS.escape(fr.id)}"][data-lpath="${CSS.escape(fr.path)}"]`)?.focus();
   }
   function renderTree() {
     if (renamingNow) return;
