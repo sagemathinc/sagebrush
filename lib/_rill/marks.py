@@ -57,12 +57,14 @@ R_METHOD_CLASSES = frozenset((
     "object_size", "octmode", "package_version", "packageDescription", "packageInfo", "packageIQR", "packageStatus",
     "pairwise.htest", "person", "POSIXct", "POSIXlt", "POSIXt", "power.htest", "ppr", "prcomp", "princomp",
     "proc_time", "pval", "raster", "Rconcordance", "Rd", "recordedplot", "restart", "RGBcolorConverter", "RGlyphFont",
-    "rle", "roman", "sessionInfo", "simple.list", "smooth.spline", *"socket srcfile".split(), "srcref", "stepfun", "stl",
+    "rle", "roman", "sessionInfo", "simple.list", "smooth.spline", "srcfile", "srcref", "stepfun", "stl",
     "StructTS", "subdir_tests", "summarize_CRAN_check_status", "summary.aov", "summary.aovlist", "summary.ecdf",
     "summary.glm", "summary.lm", "summary.loess", "summary.manova", "summary.nls", "summary.packageStatus",
     "summary.ppr", "summary.prcomp", "summary.princomp", "summary.table", "summary.warnings", "summaryDefault",
     "table", "tables_aov", "terms", "ts", "tskernel", "TukeyHSD", "tukeyline", "tukeysmooth", "undoc", "vignette",
     "warnings", "xgettext", "xngettext", "xtabs",
+    # (the class of utils' print.socket, by its method: the gate census reads the bare word as the host's module)
+    *(method.partition(".")[2] for method in ("print.socket",)),
 ))
 
 

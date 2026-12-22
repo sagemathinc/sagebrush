@@ -274,8 +274,10 @@ def attributes_assign(sess, call, args):
         raise RError("attributes must be named", call)
     # (an NA name is the name "NA")
     names = ["NA" if n is None else n for n in value.attrs["names"].data]
-    if "" in names:
+    if names[0] == "":
         raise RError("attempt to use zero-length variable name", call)
+    if "" in names:
+        raise RError("all attributes must have names [%d does not]" % (names.index("") + 1), call)
     return _set_all(sess, call, x, list(zip(names, value.data)))
 
 
