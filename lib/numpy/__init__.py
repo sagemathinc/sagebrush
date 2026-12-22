@@ -571,9 +571,13 @@ class bool(int, generic):
         return int(self) != 0
 
     def __and__(self, o):
+        if isinstance(o, matrix):
+            return NotImplemented  # (its own reflected operator gives a matrix)
         return _np.binary("logical_and", self, o) if isinstance(o, (_builtins.bool, bool_)) else _np.binary("bitwise_and", self, o)
 
     def __or__(self, o):
+        if isinstance(o, matrix):
+            return NotImplemented  # (its own reflected operator gives a matrix)
         return _np.binary("logical_or", self, o) if isinstance(o, (_builtins.bool, bool_)) else _np.binary("bitwise_or", self, o)
 
     def __invert__(self):
@@ -1090,9 +1094,14 @@ class matrix:
         return _as_matrix(a)
 
     def __setitem__(self, key, value):
-        key, value = _unmatrix(key), asarray(value)
+        key = _unmatrix(key)
+        # (a number is checked against the matrix's type, in a list too, as an ndarray's assignment does: 300 isn't an int8)
+        if isinstance(value, (list, tuple)):
+            value = array(_unmatrix(value), self.dtype)
+        elif isinstance(value, str) or value is not None and not isscalar(value):
+            value = asarray(value)
         parts = key if isinstance(key, tuple) else (key,)
-        if value.ndim and not _builtins.any(isinstance(k, list) or isinstance(k, ndarray) and k.ndim for k in parts):
+        if isinstance(value, ndarray) and value.ndim and not _builtins.any(isinstance(k, list) or isinstance(k, ndarray) and k.ndim for k in parts):
             # The target of a basic index keeps both axes, so one-dimensional data never fills a column.
             target = self[key]
             if not isinstance(target, matrix):
@@ -1261,10 +1270,11 @@ def _matrix_members():
         return f
 
     def reflected(name):
-        op = getattr(operator, name, None) or getattr(_builtins, name.strip("_"))
+        op = getattr(operator, name, None) or (lambda x, y: (x // y, x % y))  # (divmod)
 
         def f(self, other):
-            return _as_matrix(op(asarray(other), self._a))
+            # (a Python number stays one: converted, it would be int64 or float64, not of the matrix's type)
+            return _as_matrix(op(asarray(other) if isinstance(other, (list, tuple)) else other, self._a))
         return f
 
     def inplace(name):
