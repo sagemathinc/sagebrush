@@ -532,9 +532,9 @@ try {
       const hook = T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
         shown: id => id === ref ? h : null });
       const changes = [];
-      nb.on("change", (doc, base) => {
+      nb.on("change", (doc, base, meta) => {
         changes.push([base.cells[0].code, doc.cells[0].code]);
-        h.record(doc, base);
+        h.record(doc, base, meta);
       });
       const type = code => {
         const ta = nb.cells()[0].ta;
@@ -624,10 +624,10 @@ try {
       page.agentHistoryIdle = hook.idle;
       const session = T.pageSession(page);
       const changes = [], saves = [];
-      nb.on("change", (doc, base) => {
+      nb.on("change", (doc, base, meta) => {
         changes.push([base.cells[0].code, doc.cells[0].code]);
-        if (page.nbHistory) page.nbHistory.record(doc, base);
-        else page.historyQueue.push({ doc, base });
+        if (page.nbHistory) page.nbHistory.record(doc, base, meta);
+        else page.historyQueue.push({ doc, base, meta });
       });
       let opening;
       const show = async id => {
@@ -711,16 +711,19 @@ try {
   }
   // One tab's history import lags behind its editor. The other opens
   // the saved result and commits another edit before the import resolves.
-  const editor = `async () => {
+  const editor = `async (legacy = false) => {
     const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
     kernel.start();
     const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
     const page = { nb, journalPage: T, kernels: new Map(), ttEl: { hidden: true }, historyDbReady: Promise.resolve(hdb),
       IdbPatchStore: T.IdbPatchStore, loadHistory: async () => T };
     const session = T.pageSession(page);
-    nb.on("change", (doc, base) => {
-      if (page.nbHistory) page.nbHistory.record(doc, base);
-      else page.historyQueue.push({ doc, base });
+    const ids = [];
+    nb.on("change", (doc, base, meta) => {
+      if (legacy) meta = undefined;
+      ids.push(meta?.autosaveId);
+      if (page.nbHistory) page.nbHistory.record(doc, base, meta);
+      else page.historyQueue.push({ doc, base, meta });
     });
     const show = async id => {
       await nb.attach(new T.IdbStore(w.main, id));
@@ -733,17 +736,24 @@ try {
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       await nb.saved();
     };
-    return { page, show, type, close() { nb.destroy(); page.nbHistory?.close(); } };
+    return { page, show, type, ids, close() { nb.destroy(); page.nbHistory?.close(); } };
   }`;
-  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop"]) {
+  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop", "repeat", "legacy", "fresh", "both", "together", "mid", "mid3"]) {
+    const repeat = kind === "repeat" || kind === "legacy";
+    const two = ["two", "open", "loop", "repeat", "legacy", "fresh", "both", "together"].includes(kind);
+    const mid = kind === "mid" || kind === "mid3";
+    const last = kind === "loop" ? "print()" : repeat ? "print(2)" : "print(3)";
     const path = "/delayed-" + delayDb + "-" + kind + ".ipynb";
     const ref = await A.ev(`(async () => {
       const make = async path => (await w.create(path, { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } })).ref;
       const ref = await make("${path}"), away = await make("/away-delayed-${delayDb}-${kind}.ipynb");
-      const seed = await (${editor})();
-      await seed.show(ref);
-      await seed.page.nbHistory.store.appending;
-      seed.close();
+      if (${kind !== "fresh"}) {
+        const seed = await (${editor})(${kind === "legacy"});
+        await seed.show(ref);
+        if (${repeat}) await seed.type("print(2)");
+        await seed.page.nbHistory.store.appending;
+        seed.close();
+      }
       let started;
       const loading = new Promise(resolve => { started = resolve; });
       const delay = new Promise(resolve => { window.releaseHistory = resolve; });
@@ -755,31 +765,51 @@ try {
       window.awayRef = away;
       return ref;
     })()`);
-    if (kind === "already") await B.ev(`(async () => {
+    const openFast = () => B.ev(`(async () => {
       window.fast = await (${editor})();
-      await fast.show(${JSON.stringify(ref)});
+      if (${mid || kind === "both" || kind === "together"}) {
+        let started;
+        const loading = new Promise(resolve => { started = resolve; });
+        const delay = new Promise(resolve => { window.releaseFast = resolve; });
+        if (${delayDb}) fast.page.historyDbReady = { then(done) { started(); delay.then(() => done(hdb)); } };
+        else fast.page.loadHistory = async () => { started(); await delay; return T; };
+        window.fastOpen = fast.show(${JSON.stringify(ref)});
+        await loading;
+      } else await fast.show(${JSON.stringify(ref)});
       return true;
     })()`);
+    if (kind === "already" || mid) await openFast();
     const revisions = await A.ev(`(async () => {
       const away = awayRef, revisions = [];
-      if (${kind === "two" || kind === "open" || kind === "loop"}) {
-        await slow.type("print(2)");
+      if (${kind === "mid3"}) {
+        await slow.type("print(1)");
         revisions.push((await w.read("${path}")).rev);
       }
-      await slow.type("${kind === "loop" ? "print()" : "print(3)"}");
+      if (${two || kind === "mid3"}) {
+        await slow.type("${repeat ? "print()" : "print(2)"}");
+        revisions.push((await w.read("${path}")).rev);
+      }
+      await slow.type("${last}");
       revisions.push((await w.read("${path}")).rev);
       window.awayOpen = slow.show(away);
       while (slow.page.current.id !== away) await new Promise(r => setTimeout(r, 5));
       return revisions;
     })()`);
+    if (kind !== "already" && !mid) await openFast();
+    if (kind === "together") {
+      await B.ev(`(async () => { await fast.type("print(4)"); return true; })()`);
+      await Promise.all([A.ev("releaseHistory(); true"), B.ev("releaseFast(); true")]);
+    }
     await B.ev(`(async () => {
       const ref = ${JSON.stringify(ref)};
-      if (${kind === "already"}) {
+      if (${kind === "already" || mid}) {
         for (let i = 0; i < 100 && fast.page.nb.cells()[0].ta.value !== "print(3)"; i++) await new Promise(r => setTimeout(r, 10));
         if (fast.page.nb.cells()[0].ta.value !== "print(3)") throw new Error("second editor missed the save");
-      } else {
-        window.fast = await (${editor})();
-        await fast.show(ref);
+      }
+      if (${kind === "both"}) await fast.type("print(4)");
+      if (${mid || kind === "both" || kind === "together"}) {
+        releaseFast();
+        await fastOpen;
       }
       const h = fast.page.nbHistory;
       await h.store.appending;
@@ -787,7 +817,7 @@ try {
         T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
           shown: id => id === ref ? h : null });
         await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] }, { base: (await w.read("${path}")).rev });
-      } else if (${kind !== "open"}) await fast.type("print(4)");
+      } else if (${kind !== "open" && kind !== "both" && kind !== "together"}) await fast.type("print(4)");
       await h.store.appending;
       return true;
     })()`);
@@ -808,7 +838,8 @@ try {
       await h.store.appending;
       const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
       slow.close();
-      return { live, stored: (await versionsOf(ref)).map(v => v.cells[0]), saved: (await w.read("${path}")).content.cells[0].code };
+      const versions = await versionsOf(ref);
+      return { live, local: slow.ids, ids: versions.map(v => v.meta?.autosaveId ?? null), stored: versions.map(v => v.cells[0]), saved: (await w.read("${path}")).content.cells[0].code };
     })()`);
     const seen = await B.ev(`(() => {
       const h = fast.page.nbHistory;
@@ -816,11 +847,15 @@ try {
       fast.close();
       return texts;
     })()`);
-    const two = kind === "two" || kind === "open" || kind === "loop";
-    const expected = ["print()", ...(two ? ["print(2)"] : []), kind === "loop" ? "print()" : "print(3)"];
+    const expected = ["print()"];
+    if (repeat) expected.push("print(2)", "print()");
+    else if (kind === "mid3") expected.push("print(1)", "print(2)");
+    else if (two) expected.push("print(2)");
+    expected.push(last);
     if (kind !== "open") expected.push("print(4)");
     if (kind === "resume") expected.push("print(5)", "print(3)");
-    check(JSON.stringify(revisions) === (two ? "[2,3]" : "[2]") && after.saved === expected.at(-1) && [after.live, after.stored, seen].every(v => JSON.stringify(v) === JSON.stringify(expected)),
+    const kept = after.local.length > 0 && after.local.every(id => id && after.ids.filter(x => x === id).length === 1);
+    check(kept && (!repeat || !!after.ids[1] === (kind !== "legacy")) && JSON.stringify(revisions) === (repeat ? "[3,4]" : kind === "mid3" ? "[2,3,4]" : two ? "[2,3]" : "[2]") && after.saved === expected.at(-1) && [after.live, after.stored, seen].every(v => JSON.stringify(v) === JSON.stringify(expected)),
       "delayed " + (delayDb ? "database" : "module") + " respects another tab's save (" + kind + ") " + JSON.stringify({ revisions, after, seen }));
   }
   // Unopened notebooks: exercise the actual headless store, including the first recovery.
