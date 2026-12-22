@@ -4083,6 +4083,10 @@ def vector(*args):
         ring = _inferred_field([entries])
         if _sage_ffmat._is_ff(ring):
             return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
+        if ring is None:
+            K = _entries_number_field(entries)
+            if K is not None:
+                return _sage_ffmat.vector(K, entries)
         if ring is sa.SR:
             v = Vector(sa.SR(x) for x in entries)
             v._ring = ring
@@ -4326,6 +4330,37 @@ def _inferred_field(rows):
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
     return base
+
+
+def _entries_number_field(entries):
+    """The number field of entries that are all rational or in one number
+    field (or cyclotomic fields, one of them holding the others), at least
+    one of them in the field; None otherwise.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(5); v = vector([a, 1]); v.base_ring() is K, v == vector(K, [a, 1])
+        (True, True)
+        sage: vector(QQ, [1, 2])*a + vector([a, a])
+        (2*a, 3*a)
+    """
+    nf = _sys.modules.get("_sage_nf")  # (not loaded: no entry is in one)
+    if nf is None:
+        return None
+    import _sage_ffmat
+    K = None
+    for x in entries:
+        if isinstance(x, nf.NumberFieldElement):
+            F = x.parent()
+            if K is None or F is K:
+                K = F
+            else:
+                K = _sage_ffmat._cyclo_meet(K, F)
+                if K is None:
+                    return None
+        elif not isinstance(x, (int, _F)):
+            return None
+    return K
 
 
 def _inferred_rows(base, rows):

@@ -39,3 +39,13 @@ t("relative v/r", lambda: vector(QQ,[1,2])/r)
 for F in (RDF, RR, AA, CDF, GF(5)):
     t("%s M*v" % F, lambda: matrix(QQ,2,[1,1/2,3,4])*vector(F,[1,2]))
     t("%s v*M" % F, lambda: vector(F,[1,2])*matrix(QQ,2,[1,1/2,3,4]))
+# a vector of number field elements is over their field, so it meets QQ^2 times a scalar
+K.<a> = QuadraticField(5); L.<b> = NumberField(x^3 - 2); C.<z> = CyclotomicField(12); D.<w> = CyclotomicField(3)
+t("inferred a", lambda: vector([a, 1]))
+t("inferred a, 1/2", lambda: vector([1/2, a]))
+t("inferred b", lambda: vector([b, b^2]))
+t("inferred cyclotomic", lambda: vector([w, z]))
+t("vQQ*a + [a, a]", lambda: vector(QQ,[1,2])*a + vector([a, a]))
+t("[a, a] - vZZ*a", lambda: vector([a, a]) - vector(ZZ,[1,2])*a)
+u("[a, 1]*[1, a]", lambda: vector([a, 1])*vector([1, a]))
+t("M*[a, 1]", lambda: matrix(K, 2, [1, 2, 3, a])*vector([a, 1]))

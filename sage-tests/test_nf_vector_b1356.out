@@ -130,3 +130,11 @@ Complex Double Field M*v | (2.0, 11.0) | Complex Double Field
 Complex Double Field v*M | (7.0, 8.5) | Complex Double Field
 Finite Field of size 5 M*v | ERR TypeError
 Finite Field of size 5 v*M | ERR TypeError
+inferred a | (a, 1) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+inferred a, 1/2 | (1/2, a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+inferred b | (b, b^2) | Number Field in b with defining polynomial x^3 - 2
+inferred cyclotomic | (z^2 - 1, z) | Cyclotomic Field of order 12 and degree 4
+vQQ*a + [a, a] | (2*a, 3*a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+[a, a] - vZZ*a | (0, -a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+[a, 1]*[1, a] | 2*a
+M*[a, 1] | (a + 2, 4*a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
