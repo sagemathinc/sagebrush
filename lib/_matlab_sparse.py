@@ -303,17 +303,17 @@ def blocks(S):
     if vals.dtype.kind == "b":
         texts, w = ["1"] * nz, 4
     elif vals.dtype.kind == "c":
-        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1)
+        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1, vals.dtype == np.complex64)
         parts = [(f(z.real + 0.0), "-" if z.imag < 0 else "+", f(abs(z.imag)) if z.imag == z.imag else "NaN")
                  for z in (complex(x) for x in vals)]
-        wr = max(9 if _m._format["num"] != "long" else 19, max(len(p[0]) for p in parts) + 2)
-        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + 1)
+        wr = max(9 if _m._format["num"] != "long" else 11 if vals.dtype == np.complex64 else 19, max(len(p[0]) for p in parts) + 2)
+        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + ("e" not in f(1.0)))
         texts = ["%s %s%si" % (p[0].rjust(wr), p[1], p[2].rjust(wi)) for p in parts]
         w = wr + wi + 3 - (_m._format["num"] == "long")
         if scale:
             body.append(("%s *" % scale).rjust(12))
     else:
-        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long")
+        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long", vals.dtype == np.float32)
         texts = [nf.fmt(float(x)) for x in vals]
         w = nf.width
         longest = max(len(t) for t in texts)
@@ -668,6 +668,26 @@ def _union(A, B):
     if kb.size:
         vb[np.searchsorted(keys, kb)] = _fvals(B)
     return keys, va, vb
+
+
+def complex_parts(A, B=None):
+    """complex(A) and complex(A, B) of sparse matrices: sparse, and stored complex even with no imaginary part"""
+    if B is None:
+        S = make(A.m, A.n, A.ir, np.repeat(np.arange(A.n, dtype=np.int64), np.diff(A.jc)), _fvals(A).astype(np.complex128))
+        single = class_(A) == "single"
+    else:
+        if (A.m, A.n) != (B.m, B.n):
+            raise _m._err("complex: sparse real and imaginary parts must have the same size.", "MATLAB:sizeDimensionsMustMatch")
+        keys, re_, im = _union(A, B)
+        if re_.dtype.kind == "c" or im.dtype.kind == "c":
+            raise _m._err("complex: the real and imaginary parts must both be real when two are given.")
+        S = make(A.m, A.n, keys % A.m if A.m else keys, keys // A.m if A.m else keys, _m._cplx(re_, im))
+        single = "single" in (class_(A), class_(B))
+    if S.pr.dtype.kind != "c":
+        S.pr = S.pr.astype(np.complex128)
+    if single:
+        S.pr = S.pr.astype(np.complex64)
+    return S
 
 
 def _from_keys(m, n, keys, vals, cls):
@@ -2661,6 +2681,8 @@ transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
+# (complex of sparse parts is sparse; the two validators ask whether the value is)
+_PASS |= {"complex", "mustBeNonsparse", "mustBeSparse"}
 
 
 def _has_sparse(args):
