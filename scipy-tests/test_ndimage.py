@@ -287,15 +287,30 @@ show("snake erosion", lambda: checksum(nd.binary_erosion(~start, iterations=-2, 
 show("snake holes", lambda: checksum(nd.binary_fill_holes(~snake)))
 
 
-def timed_flood(f, *args, **kwargs):
-    t = time.perf_counter()
-    result = f(*args, **kwargs)
-    elapsed = time.perf_counter() - t
-    return checksum(result), elapsed < 1 or elapsed
-
-
 image = np.random.default_rng(129).random((512, 512)) < .4
 start = np.zeros_like(image)
 start[:, 0] = ~image[:, 0]
+
+
+def fastest(f, repeats=3):
+    times = []
+    for _ in range(repeats):
+        t = time.perf_counter()
+        result = f()
+        times.append(time.perf_counter() - t)
+    return result, min(times)
+
+
+# A flood visits each cell a bounded number of times: it costs 2 to 3 full
+# sweeps here, where sweeping until nothing changes takes 1161.  Measured
+# against one sweep, not the clock, so a slow or busy machine agrees.
+sweep = fastest(lambda: nd.binary_dilation(start, mask=~image))[1]
+
+
+def timed_flood(f, *args, **kwargs):
+    result, elapsed = fastest(lambda: f(*args, **kwargs))
+    return checksum(result), elapsed < 40 * sweep or elapsed / sweep
+
+
 show("512 holes", lambda: timed_flood(nd.binary_fill_holes, image))
 show("512 propagation", lambda: timed_flood(nd.binary_propagation, start, mask=~image))
