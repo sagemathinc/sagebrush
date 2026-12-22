@@ -497,6 +497,87 @@ try {
     return { texts, times };
   })()`);
   check(JSON.stringify(remote.times) === JSON.stringify(classic.times) && JSON.stringify(remote.texts) === '["old","third"]', "other tab only receives committed patches: " + JSON.stringify(remote));
+  // The page sees the agent's result before its history row commits. Force a
+  // real editor autosave in that interval and a second one once it has settled.
+  // Also abort the result append with two pending edits. Neither edit may
+  // rely on the refused parent or overwrite the other.
+  for (const abort of [false, true]) {
+    const overlapRef = await A.ev(`(async () => {
+      const { ref } = await w.create("/overlap-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print(1)" }] } });
+      return ref;
+    })()`);
+    await B.ev(`(async () => {
+      window.subscribed = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ${JSON.stringify(overlapRef)})).init();
+      return true;
+    })()`);
+    const overlap = await A.ev(`(async () => {
+      const path = "/overlap-${abort}.ipynb", ref = await refOf(path);
+      const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+      kernel.start();
+      const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+      await nb.attach(new T.IdbStore(w.main, ref));
+      let held, unlock;
+      const ready = new Promise(resolve => { held = resolve; });
+      class Held extends T.IdbPatchStore {
+        append(env) {
+          if (env.meta?.step === "after") navigator.locks.request("sagebrush-workspace", () =>
+            new Promise(resolve => { unlock = resolve; held(true); }));
+          return super.append(env);
+        }
+      }
+      const h = await new T.NotebookHistory(new Held(hdb, ref)).init();
+      T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+        shown: id => id === ref ? h : null });
+      const changes = [];
+      nb.on("change", (doc, base) => {
+        changes.push([base.cells[0].code, doc.cells[0].code]);
+        h.record(doc, base);
+      });
+      const type = code => {
+        const ta = nb.cells()[0].ta;
+        ta.value = code;
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return nb.saved();
+      };
+      const write = w.asAgent(author).write(path, { cells: [{ id: "c", code: "print(2)" }] }, { base: (await w.read(path)).rev });
+      if (await Promise.race([ready, write]) !== true) throw new Error("after append never queued");
+      const shown = nb.cells()[0].ta.value;
+      const put = IDBObjectStore.prototype.put;
+      if (${abort}) IDBObjectStore.prototype.put = function (row, ...args) {
+        const req = put.call(this, row, ...args);
+        if (this.name === "history" && row.nb === ref && row.env?.meta?.step === "after")
+          req.onsuccess = () => this.transaction.abort();
+        return req;
+      };
+      const third = type("print(3)");
+      const extra = ${abort} ? type("print(30)") : null;
+      const during = changes.length;
+      unlock();
+      const result = await write.finally(() => { IDBObjectStore.prototype.put = put; });
+      await Promise.all([third, extra]);
+      await type("print(4)");
+      await h.store.appending;
+      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      nb.destroy();
+      h.close();
+      const saved = (await w.read(path)).content.cells[0].code;
+      const reopened = await versionsOf(ref);
+      return { shown, during, changes, saved, late: result.late, live, texts: reopened.map(v => v.cells[0]),
+        steps: reopened.map(v => v.meta?.step ?? null) };
+    })()`);
+    const seenOverlap = await B.ev(`(async () => {
+      for (let i = 0; i < 50 && subscribed.versions().length < 4; i++) await new Promise(r => setTimeout(r, 20));
+      const texts = subscribed.versions().map(v => subscribed.docAt(v.time).cells[0]?.code);
+      subscribed.close();
+      return texts;
+    })()`);
+    const wanted = abort ? ["print(1)", "print(3)", "print(30)", "print(4)"] : ["print(1)", "print(2)", "print(3)", "print(4)"];
+    const ordered = codes => JSON.stringify(codes) === JSON.stringify(wanted);
+    check(overlap.shown === "print(2)" && overlap.during === (abort ? 2 : 1) && !!overlap.late === abort && overlap.saved === "print(4)" &&
+      JSON.stringify(overlap.steps) === JSON.stringify(["before", abort ? null : "after", null, null]) && ordered(overlap.live) && ordered(overlap.texts),
+      "autosave during an authored append keeps every version and its author, live and reopened: " + JSON.stringify(overlap));
+    check(ordered(seenOverlap), "subscribed history sees the same four saves: " + JSON.stringify(seenOverlap));
+  }
   // Unopened notebooks: exercise the actual headless store, including the first recovery.
   await A.ev(`(async () => {
     T.registerJournalWriter("notebooks");

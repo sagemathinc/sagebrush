@@ -176,6 +176,14 @@ export class NotebookHistory extends PatchHistory {
   record(doc, base, meta) {
     if (!base) throw new Error("history: a version needs the document its edit was made from");
     if (!this.session) return null;
+    // An authored result can already be displayed while its patch waits for
+    // IndexedDB. Keep only the versioned fields of overlapping autosaves.
+    const pending = this.pendingKeep;
+    if (pending?.session === this.session && pending.gen === this.gen) {
+      const before = base.noVersions ? null : toRecords(base);
+      pending.edits.push({ doc: toRecords(doc), before, meta });
+      return null;
+    }
     return this.commit(this.mergedWith(doc, base), meta);
   }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
@@ -215,7 +223,8 @@ export class NotebookHistory extends PatchHistory {
     // which costs on a large notebook)
     const key = this.versionKey(doc);
     if (meta?.step === "before" && (this.headKey() === key || (await this.lastKeptIsLatest(key)))) return null;
-    const next = this.mergedWith(doc, this.docOfHead());
+    const previous = this.docOfHead();
+    const next = this.mergedWith(doc, previous);
     if (next.isEqual(this.committed())) return null;
     // (a classic history isn't synced: no sealed patch's bound; the store's own bound for one version stays)
     // Stage the classic patch outside the live graph. Until IndexedDB commits,
@@ -226,15 +235,39 @@ export class NotebookHistory extends PatchHistory {
     session.cancelPreview(preview);
     const env = { ...preview, time: encodePatchId(decodePatchId(preview.time).timeMs, makeClientId()) };
     if (this.store.append(env) === false) throw new Error("TimeTravel couldn't keep this version");
-    // (the append's own outcome, asked for at once (stores.js appended): {kept}, or {refused} with why; a store without
-    // it, its row read back once its queue is done)
-    const out = typeof this.store.appended === "function"
-      ? await this.store.appended(env.time)
-      : (await this.store.appending, (await this.store.has?.(env.time)) ? { kept: true } : { refused: "that version wasn't kept" });
-    if (this.refusedTime === env.time || !out?.kept) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
-    if (this.session === session) session.applyRemote(env);
-    setLastKept(this.store.id, { key, time: env.time });
-    return env.time;
+    const pending = { session, gen: this.gen, edits: [] };
+    this.pendingKeep = pending;
+    let applied = false;
+    try {
+      // (the append's own outcome, asked for at once (stores.js appended): {kept}, or {refused} with why; a store without
+      // it, its row read back once its queue is done)
+      const out = typeof this.store.appended === "function"
+        ? await this.store.appended(env.time)
+        : (await this.store.appending, (await this.store.has?.(env.time)) ? { kept: true } : { refused: "that version wasn't kept" });
+      if (this.refusedTime === env.time || !out?.kept) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
+      if (this.session === session && this.gen === pending.gen) {
+        session.applyRemote(env);
+        applied = true;
+      }
+      setLastKept(this.store.id, { key, time: env.time });
+      return env.time;
+    } finally {
+      if (this.pendingKeep === pending) this.pendingKeep = null;
+      // Never replay queued edits into a reopened or cleared history. If the
+      // append failed, an edit of the displayed result must include the missing
+      // change relative to the preceding version, without a refused parent.
+      if (pending.edits.length && this.session === session && this.gen === pending.gen) {
+        const displayed = toRecords(doc);
+        let parent = applied ? doc : previous;
+        for (const edit of pending.edits) {
+          // Several flushes can still report the same synced base while the
+          // workspace lock is held. Chain those edits in typing order.
+          const base = !edit.before ? NO_VERSIONS : edit.before.isEqual(displayed) ? parent : fromRecords(edit.before);
+          parent = fromRecords(edit.doc);
+          this.record(parent, base, edit.meta);
+        }
+      }
+    }
   }
   // (the head's content key; null while there is none)
   headKey() {
