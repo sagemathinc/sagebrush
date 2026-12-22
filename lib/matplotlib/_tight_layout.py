@@ -313,9 +313,8 @@ def _layout_input(ax, dpi):
     box = (p.x0 * W * dpi, p.y0 * H * dpi, p.x1 * W * dpi, p.y1 * H * dpi)
     o, sizes = ax._opts, ax._style["_sizes"]
     # (each axis's own sizes, as set_xlabel, set_ylabel and tick_params(axis=) give them; else the defaults)
-    xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
-    xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
-    title = o.get("title")
+    xtick, ytick = (_pt(o.get(a + "tick_size", sizes.get(a + "tick_size", sizes["tick_size"]))) for a in ("x", "y"))
+    xlabel, ylabel = (_pt(o.get(a + "label_size", sizes["label_size"])) for a in ("x", "y"))
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
@@ -346,7 +345,7 @@ def _layout_input(ax, dpi):
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
-        titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
+        titles=[(text, loc, _pt(size)) for loc, text, size, _ in ax._titles_drawn()],
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 

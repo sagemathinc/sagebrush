@@ -2362,6 +2362,15 @@ def _text_size_arg(fontdict, kw):
     return given, size
 
 
+def _text_color_arg(fontdict, kw):
+    """the color a title's or label's setter was given (fontdict's, then color= or c=), or None"""
+    color = None
+    for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
+        for k in ("color", "c"):
+            color = d.get(k, color)
+    return color
+
+
 def _text_props(t, kw):
     """a title's or label's Text given x=, y= and its alignments, as matplotlib's Text.update"""
     from matplotlib.text import _check, _HA, _VA
@@ -2543,7 +2552,64 @@ def _text_draw_errors(prim, rotation, ma_error):
     return prim
 
 
-class _Annotation(_Artist):
+def _text_look(kw):
+    """the options that change how a text is drawn, of text()'s and annotate()'s keywords: visible=, alpha=, the font's
+    weight, style and family, parse_math="""
+    o = {}
+    if not kw.get("visible", True):
+        o["hidden"] = True
+    if kw.get("alpha") is not None:
+        o["alpha"] = float(kw["alpha"])
+    if not kw.get("parse_math", rcParams.get("text.parse_math", True)):
+        o["parse_math"] = False
+    font = []
+    for css, keys in (("font-weight", ("fontweight", "weight")), ("font-style", ("fontstyle", "style")),
+                      ("font-family", ("fontfamily", "fontname", "name", "family"))):
+        v = next((kw[k] for k in keys if kw.get(k) is not None), None)
+        if v is not None and v not in ("normal", "regular"):
+            font.append((css, ", ".join(v) if isinstance(v, (list, tuple)) else str(v)))
+    if font:
+        o["font"] = font
+    return o
+
+
+class _TextArtist(_Artist):
+    """What ax.text returns: its string, place, size, rotation, color and alpha, read and set."""
+
+    def set_text(self, s):
+        _Artist.set_text(self, "" if s is None else s)
+
+    def get_position(self):
+        return (self._prim.x, self._prim.y)
+
+    def get_rotation(self):
+        return self._prim.options.get("rotation", 0.0)
+
+    def set_rotation(self, s):
+        self._prim.options["rotation"] = _text_rotation(s)
+
+    def get_fontsize(self):
+        return round(self._prim.options["fontsize"] / PT, 12)
+
+    def set_fontsize(self, size):
+        self._prim.options["fontsize"] = _text_font_size(size) * PT
+
+    get_size, set_size = get_fontsize, set_fontsize
+
+    def set_color(self, c):
+        self._prim.options["color"] = to_color(c)
+
+    def get_alpha(self):
+        return self._prim.options.get("alpha")
+
+    def set_alpha(self, a):
+        self._prim.options["alpha"] = None if a is None else float(a)
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
+
+
+class _Annotation(_TextArtist):
     """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
 
     @property
@@ -2558,6 +2624,12 @@ class _Annotation(_Artist):
     def set_position(self, xy):
         from matplotlib._annotations import set_text_position
         set_text_position(self._prim, xy)
+
+    def get_position(self):
+        # (in textcoords' units, as given)
+        o = self._prim.options
+        x, y = o.get("offset") or (self._prim.x, self._prim.y)
+        return (x / o.get("_tk", 1), y / o.get("_tk", 1))
 
 
 class _FillBetween(_Artist):
@@ -3254,6 +3326,8 @@ def _axes_style():
     # theirs when it is made, its title when set_title is called)
     st["_sizes"] = {"tick_size": _rc_size("xtick.labelsize", "medium"), "label_size": _rc_size("axes.labelsize", "medium"),
                     "title_size": _rc_size("axes.titlesize", "large")}
+    if rcParams.get("ytick.labelsize", "medium") != rcParams.get("xtick.labelsize", "medium"):
+        st["_sizes"]["ytick_size"] = _rc_size("ytick.labelsize", "medium")
     return st
 
 
@@ -5974,13 +6048,19 @@ class Axes:
         self._lcx += len(prims) - 1
         return lc
 
-    def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
+    def text(self, x, y, s, fontsize=None, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
+        fontsize = kw.pop("fontdict", None) or fontsize
+        if isinstance(fontsize, dict):  # (matplotlib's fourth argument is fontdict)
+            return self.text(x, y, s, **{**dict(color=color, ha=ha, va=va, rotation=rotation, transform=transform), **fontsize, **kw})
         coords = "axes fraction" if transform is not None and getattr(transform, "_axes_fraction", False) else None
+        if transform is not None and getattr(transform, "_ax", self) is not self or type(transform).__name__ == "IdentityTransform":
+            raise NotImplementedError("text(transform=): only this Axes' own transData and transAxes are supported by "
+                                      "sagebrush's matplotlib")
         if color is None:
-            color = rcParams._given("text.color")  # (None: the page's text color)
-        size = float(kw.get("size", fontsize))
+            color = rcParams._given("text.color") if kw.get("c") is None else kw["c"]  # (None: the page's text color)
+        size = _text_font_size(kw.get("size", fontsize))
         box = later = None
         if kw.get("bbox") is not None:
             from matplotlib._annotations import text_box, _Later
@@ -5990,12 +6070,12 @@ class Axes:
                 later = e.args
         rot = _text_rotation(rotation)
         ma, ma_error = _text_multialignment(kw)
-        return _Artist(_text_draw_errors(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
+        return _TextArtist(_text_draw_errors(self._add(Text("" if s is None else s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rot, no_bbox=True,
                        multialignment=ma,
                        rotation_mode=kw.get("rotation_mode") or "default",
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later, **_text_look(kw),
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
                        no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")
 
@@ -6008,17 +6088,16 @@ class Axes:
     def annotate(self, text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, **kw):
         # (its coordinates, box and arrow: matplotlib._annotations)
         from matplotlib._annotations import annotation
-        size = kw.get("size", kw.get("fontsize", 10))
-        size_pt = _size_px(size, 10) / PT
+        size_pt = _text_font_size(kw.get("size", kw.get("fontsize")))
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
         return _Annotation(_text_draw_errors(self._add(annotation(
-            text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
-            color=to_color(kw.get("color")), rotation=rot,
+            "" if text is None else text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt,
+            fontsize=size_pt * PT, color=to_color(kw.get("color", kw.get("c", rcParams._given("text.color")))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma,
-            rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")
+            rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
@@ -6384,6 +6463,10 @@ class Axes:
             # (s= is not a Text property: matplotlib's error after the title is set, not a second value for the text)
             raise AttributeError("Text.set() got an unexpected keyword argument 's'")
         self._opts["title_size"] = pt * PT if given else _rc_size("axes.titlesize", "large")
+        for d in (fontdict if isinstance(fontdict, dict) else {}, kw):
+            for k in ("fontweight", "weight"):
+                if d.get(k) is not None:
+                    opts["title_weight"] = str(d[k])
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
         if kw.get("pad") is not None:
             self._opts["_title_pad"] = float(kw["pad"])
@@ -6406,6 +6489,10 @@ class Axes:
         y = rcParams.get("axes.titley") if y is None else y
         t._y = 1.0 if y is None else y
         t._ha, t._va, t._size = loc, "baseline", pt
+        color = _text_color_arg(fontdict, kw)
+        if color is not None:
+            opts.setdefault("_title_colors", {})[loc] = to_color(color)
+        t._visible, t._alpha = bool(kw.get("visible", t._visible)), kw.get("alpha", t._alpha)
         if isinstance(fontdict, dict):
             _text_props(t, fontdict)
         _text_props(t, kw)
@@ -6435,11 +6522,10 @@ class Axes:
             # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
             raise AttributeError("'Text' object has no property 's'")
         if given:
-            # (the size both labels are drawn at only for a size base Sagebrush drew (not None or 0): the drawing
-            # has one size for the two labels, so another one's mustn't change; tight_layout measures each its own)
-            self._opts["_%slabel_size" % a] = pt * PT
-            if size:
-                self._opts["label_size"] = pt * PT
+            self._opts[a + "label_size"] = pt * PT
+        color = _text_color_arg(fontdict, kw)
+        if color is not None:
+            self._opts[a + "label_color"] = to_color(color)
         if labelpad is not None and a == "y":
             self._opts["ylabel_pad"] = float(labelpad) * PT
         t = self._label_texts()[a]
@@ -6499,6 +6585,13 @@ class Axes:
         t = (self.__dict__.get("_texts") or {}).get(a)
         return bool(self._opts.get(a + "label")) and (t is None or (t._visible and t._alpha != 0))
 
+    def _titles_drawn(self):
+        """[(loc, text, size in pixels, color or None)]: the titles there are to draw"""
+        o = self._opts
+        texts, colors = o.get("_title_texts", {}), o.get("_title_colors", {})
+        return [(loc, s, texts[loc]._size * PT, colors.get(loc)) for loc, s in o.get("_titles", {}).items()
+                if s and texts[loc]._visible and texts[loc]._alpha != 0]
+
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
 
@@ -6518,11 +6611,9 @@ class Axes:
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
-            # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
-            self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
                 if axis in (a, "both"):
-                    self._opts["_%stick_size" % a] = self._opts["tick_size"]
+                    self._opts[a + "tick_size"] = _size_px(labelsize, 10)
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
         # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
@@ -7479,10 +7570,10 @@ class Axes:
 
     clear = cla
 
-    def _tick_bins(self, size):
+    def _tick_bins(self, size, ysize=None):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
-        tick labels' size (x) or 2 (y), the size in pixels.  The length is
+        tick labels' size (x) or 2 (y), the size in pixels (ysize, the y axis's).  The length is
         that of these axes in matplotlib's layout: on a grid, the figure's
         subplot parameters (rcParams' when it was made, or those
         subplots_adjust or tight_layout set)."""
@@ -7517,9 +7608,9 @@ class Axes:
             nr, nc = grid
             w *= nc * (sp["right"] - sp["left"]) / (nc + sp["wspace"] * (nc - 1))
             h *= nr * (sp["top"] - sp["bottom"]) / (nr + sp["hspace"] * (nr - 1))
-        pt = size / PT
+        pt, ypt = size / PT, (size if ysize is None else ysize) / PT
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
-                "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
+                "y": min(9, max(1, int(math.floor(h * H * 72 / (ypt * 2)))))}
 
     def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
@@ -7612,6 +7703,14 @@ class Axes:
         for k, v in self._style["_sizes"].items():
             o.setdefault(k, v)
         o.setdefault("title_weight", "normal")
+        titles = self._titles_drawn()
+        if titles:
+            # (each title at its place; the panel's title, which its room and description go by, the last one set)
+            last = self._opts.get("_title_drawn")
+            o["title"], o["titles"] = next((t for l, t, _, _ in titles if l == last), titles[0][1]), titles
+            o["title_size"] = max(size for _, _, size, _ in titles)
+        else:
+            o.pop("title", None)
         o.setdefault("tick_format", "matplotlib")
         # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
         if self._opts.get("_xtick_labels_other"):
@@ -7654,7 +7753,7 @@ class Axes:
         o["log_warned"] = _GroupWarned(self)
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
-        o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
+        o.setdefault("tick_bins", self._tick_bins(o.get("xtick_size", o["tick_size"]), o.get("ytick_size", o["tick_size"])))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box
@@ -9865,7 +9964,7 @@ def xticks(ticks=None, labels=None, **kw):
         from matplotlib._axes_geometry import ticks_now
         return ticks_now(gca(), "x")
     if kw.get("fontsize", kw.get("size")) is not None:
-        gca()._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
+        gca()._opts["xtick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
 
 
 def yticks(ticks=None, labels=None, **kw):
@@ -9877,7 +9976,7 @@ def yticks(ticks=None, labels=None, **kw):
         from matplotlib._axes_geometry import ticks_now
         return ticks_now(gca(), "y")
     if kw.get("fontsize", kw.get("size")) is not None:
-        gca()._opts["tick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
+        gca()._opts["ytick_size"] = _size_px(kw.get("fontsize", kw.get("size")), 10)
 
 
 def colorbar(mappable=None, cax=None, ax=None, **kw):

@@ -445,7 +445,8 @@ def _tick_space(ax, a):
     p = position(ax)
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    size = _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10) / PT
+    size = ax._opts.get(a + "tick_size", None) or _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10)
+    size /= PT
     return max(2, min(9, int(math.floor(length / (size * (3 if a == "x" else 2))))))
 
 
