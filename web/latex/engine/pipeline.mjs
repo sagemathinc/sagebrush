@@ -46,12 +46,13 @@ export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(
 /** The same for geometry's options (engine/geometry.mjs, the page's margins): a result that needs it (needGeometry). */
 export const withGeometry = async (r, load, again) => (r.needGeometry ? withChunk(r, "geometry's page", "geometry", load, again) : r);
 // (a document that loads geometry in its first 4,096 characters: its chunk fetched before the first render, so the
-//  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it: a comment (a %
-//  not escaped by an odd run of backslashes) dropped with its line end, so a declaration over lines is one; \verb's
-//  text dropped; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
+//  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it, left to
+//  right: \verb's text dropped (\verb*'s too, spaces before its delimiter, any character: a * or a letter after the
+//  star; a % in the text is its own), and a comment (a % not escaped) with its line end, so a declaration over lines is
+//  one; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
 export function declaresGeometry(text) {
-  const head = text.slice(0, 4096).replace(/(?<!\\)((?:\\\\)*)%[^\n]*(\n[ \t]*)?/g, "$1").replace(/\\verb\*?([^a-zA-Z\s*])[^\n]*?\1/g, "");
+  const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === "geometry")) return true;
   return false;
 }

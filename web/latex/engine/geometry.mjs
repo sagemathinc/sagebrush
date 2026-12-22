@@ -10,7 +10,11 @@ const PAPER = { letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.1
 //  12pt))
 const UNIT = { pt: 1, mm: MM, cm: 10 * MM, in: IN, bp: IN / 72, pc: 12, dd: 1238 / 1157, cc: 12 * 1238 / 1157, sp: 1 / 65536 };
 const QUAD = { 10: 10, 11: 10.95, 12: 11.74988 }, XH = { 10: 4.30554, 11: 4.71457, 12: 5.16667 };
-function len(s, pt) {
+// (and a register's, a factor of it or its own: 0.8\paperwidth, -\headsep; the factor to TeX's 1/65536; reg: the
+//  registers' values in pt; one not among them is none)
+function len(s, pt, reg) {
+  const r = /^\s*([+-]?)\s*(\d+\.?\d*|\.\d+)?\s*\\([a-z]+)\s*$/i.exec(s ?? "");
+  if (r) return typeof reg[r[3]] === "number" ? (r[1] === "-" ? -1 : 1) * Math.round((r[2] ?? 1) * 65536) / 65536 * reg[r[3]] : null;
   const m = /^\s*([+-]?)\s*(\d+\.?\d*|\.\d+)\s*([a-z]{2})\s*$/i.exec(s ?? "");
   if (!m) return null;
   const u = m[3].toLowerCase(), f = u === "em" ? QUAD[pt] ?? pt : u === "ex" ? XH[pt] ?? pt * 0.43 : UNIT[u];
@@ -30,14 +34,15 @@ const ratio = (v) => { const m = /^\s*([\d.]+)\s*:\s*([\d.]+)\s*$/.exec(v ?? "")
 
 /** Called once by render.mjs installGeometry: the page geometry's options give, from the class's (c: geom, the options'
  * strings in order; co, the class's options; pt; hf, [headheight, headsep, footskip, marginparsep]; land and side2, the
- * class's; mp(), the class's marginal note width), in pt: { pw, ph, tw, left, th, top }, or null for pass */
+ * class's; pw, ph, tw, left, th, top, the class's page; mp(), its marginal note width), in pt:
+ * { pw, ph, tw, left, th, top }, or null for pass */
 export function install() {
   return (c) => {
-    const g = keyvals(c.geom.join(","));
     // ---- geometry: its options in order, a later one over an earlier, a Boolean as true, =true or =false; the class's
     //  options without a value first (a global option is geometry's too: a paper, twoside, landscape), and reset back
     //  to them
-    const L = (v) => (v == null ? null : len(v, c.pt)), on = (v) => v == null || v === "true";
+    let reg = {};
+    const L = (v) => (v == null ? null : len(v, c.pt, reg)), on = (v) => v == null || v === "true";
     const step = (s, key, v) => {
       let m;
       switch (key) {
@@ -45,6 +50,8 @@ export function install() {
         case "portrait": s.land = !on(v); break;
         case "twoside": s.two = on(v); break;
         case "oneside": s.two = !on(v); break;
+        case "twocolumn": s.cols = on(v); break;
+        case "onecolumn": s.cols = !on(v); break;
         case "pass": s.pass = on(v); break;
         case "includehead": s.head = on(v); break;
         case "includefoot": s.foot = on(v); break;
@@ -87,13 +94,10 @@ export function install() {
         default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
       }
     };
-    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land: c.land, two: c.side2 };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land: c.land, two: c.side2, cols: false };
     for (const o of c.co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
-    let s = { ...base };
-    for (const [key, v] of g) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); }
-    const side2 = s.two;
-    if (s.pass) return null;
-    {
+    const layout = (s) => {
+      const side2 = s.two;
       let [pw, ph] = s.size;
       // (one turn at most: a named paper is landscape when geometry's orientation, the class's by default, is; a paper
       //  given by its dimensions turns only when geometry's own orientation differs from the class's)
@@ -113,10 +117,29 @@ export function install() {
         }
         return [0.7 * P, 0.3 * P * r];
       };
-      const mp = s.mp ? (s.mpw ?? c.mp()) + s.mpsep : 0, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
+      // (the marginal notes on one side of the text; in two columns, on both)
+      const mp1 = s.mp ? (s.mpw ?? c.mp()) + s.mpsep : 0, mp = s.cols ? 2 * mp1 : mp1, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
       const [tot, l] = side(pw, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
       const [totH, t] = side(ph, s.T, s.B, s.H != null ? s.H + hd + ft : s.TH, s.vs, s.vr ?? 0.4, s.vr);
-      return { pw, ph, tw: tot - mp, left: l, th: totH - hd - ft, top: t + hd };
+      return { pw, ph, tw: tot - mp, left: s.cols ? l + mp1 : l, th: totH - hd - ft, top: t + hd };
+    };
+    // (the registers an option can be a factor of: the class's, whatever comes before it in the same options, then what
+    //  each \usepackage or \geometry sets for the next; reset, the class's again. The columns' width (\columnwidth,
+    //  \linewidth, \hsize) stays the class's)
+    const regs = (p, s) => {
+      const cw = c.co.includes("twocolumn") ? (c.tw - 10) / 2 : c.tw, k = c.pt - 10;
+      return { paperwidth: p.pw, paperheight: p.ph, textwidth: p.tw, textheight: p.th, oddsidemargin: p.left - IN, topmargin: p.top - IN - s.hh - s.hsep, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnwidth: cw, linewidth: cw, hsize: cw, columnsep: 10,
+        // (the AMS classes', known by their head, 12pt at 10pt and a point more a size)
+        baselineskip: c.hf[0] === 8 ? 12 + k : [12, 13.6, 14.5][k] ?? 12 };
+    };
+    const reg0 = regs(c, base);
+    let s = { ...base }, page = null;
+    reg = reg0;
+    for (const o of c.geom) {
+      for (const [key, v] of keyvals(o)) { if (key !== "reset") step(s, key, v); else if (on(v)) { s = { ...base }; reg = reg0; } }
+      page = s.pass ? null : layout(s);
+      if (page) reg = regs(page, s);
     }
+    return page;
   };
 }

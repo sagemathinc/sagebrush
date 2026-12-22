@@ -40,6 +40,10 @@ const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
     ["% \\usepackage{geometry}", false], ["\\usepackage{amsmath}", false], ["\\usepackage{amsmath,% geometry\ngraphicx}", false],
     ["\\verb|\\usepackage{geometry}|", false], ["\\usepackage{geometry-tools}", false], ["a%b\n%c \\usepackage{geometry}", false],
     ["%".repeat(5000) + "\n\\usepackage{geometry}", false],
+    // (\verb's delimiter a *, a letter after the star, or after spaces; a % in its text, no comment; \\ then verb, no \verb)
+    ["\\verb*|\\usepackage{geometry}|", false], ["\\verb**\\usepackage{geometry}*", false], ["\\verb*q\\usepackage{geometry}q", false],
+    ["\\verb* |\\usepackage{geometry}|", false], ["\\verb |\\usepackage{geometry}|", false], ["\\verb*|\\usepackage{geometry}%|", false],
+    ["\\verb|%|\\usepackage{geometry}", true], ["\\\\verb|\\usepackage{geometry}|", true],
   ];
   const wrong = PRELOAD.filter(([t, w]) => declaresGeometry(t) !== w);
   check("the preload: geometry declared in the first 4,096 characters as TeX reads them (comments, \\verb, exact names)", !wrong.length, wrong);
@@ -169,12 +173,56 @@ installGeometry(geometryCode);
     ["a paper by its dimensions, portrait alone: as given", "article", "", "\\usepackage[paperwidth=30cm,paperheight=20cm,portrait]{geometry}", 853.58267, 569.05511, 597.50526, 398.33684, 55.7687, -3.9827],
     ["landscape then portrait: the later", "article", "", "\\usepackage[landscape,portrait,a4paper]{geometry}", 597.50787, 845.04684, 418.25368, 591.5302, 17.3571, 29.13666],
     ["\\geometry{landscape} after the class's landscape", "article", "landscape", "\\usepackage[a4paper]{geometry}\\geometry{landscape}", 845.04684, 597.50787, 591.5302, 418.25368, 54.48833, -0.56833],
+    // (two columns: the class's text as wide as the paper less 2in, whatever its size; the AMS classes' as in one; under
+    //  geometry the marginal notes on both sides)
+    ["two columns", "article", "twocolumn", "", 614.295, 794.96999, 469.0, 550.0, 0.0, 53.0],
+    ["two columns, a4 at 11pt", "article", "twocolumn,a4paper,11pt", "", 597.50787, 845.04684, 452.0, 595.80026, 0.0, 55.0],
+    ["two columns, a4 landscape at 12pt", "article", "twocolumn,landscape,a4paper,12pt", "", 845.04684, 597.50787, 700.0, 345.5, 0.0, 57.0],
+    ["two columns, two-sided", "article", "twocolumn,twoside", "", 614.295, 794.96999, 469.0, 550.0, -14.0, 53.0],
+    ["two columns over a later onecolumn", "article", "twocolumn,onecolumn", "", 614.295, 794.96999, 469.0, 550.0, 0.0, 53.0],
+    ["report in two columns at 11pt", "report", "twocolumn,11pt", "", 614.295, 794.96999, 469.0, 541.40024, 0.0, 58.0],
+    ["book in two columns", "book", "twocolumn", "", 614.295, 794.96999, 469.0, 550.0, -14.0, 52.06749],
+    ["amsart in two columns: as in one", "amsart", "twocolumn", "", 614.295, 794.96999, 360.0, 584.0, 54.8775, 44.215],
+    ["two columns with includemp", "article", "twocolumn", "\\usepackage[margin=2cm,includemp]{geometry}", 614.295, 794.96999, 472.484, 681.15898, -1.36449, -15.36449],
+    ["book in two columns with includemp", "book", "twocolumn", "\\usepackage[margin=2cm,includemp]{geometry}", 614.295, 794.96999, 384.484, 681.15898, 42.63551, -15.36449],
+    ["geometry's own twocolumn with includemp", "article", "", "\\usepackage[twocolumn,margin=2cm,includemp]{geometry}", 614.295, 794.96999, 348.484, 681.15898, 60.63551, -15.36449],
+    ["geometry's onecolumn over the class's two", "article", "twocolumn", "\\usepackage[onecolumn,margin=2cm,includemp]{geometry}", 614.295, 794.96999, 486.484, 681.15898, -15.36449, -15.36449],
+    ["a text width in two columns with includemp", "article", "twocolumn,twoside", "\\usepackage[textwidth=8cm,includemp]{geometry}", 614.295, 794.96999, 227.62204, 556.47656, 93.99918, 23.12738],
+    // (a length that is a factor of a register: the class's own value, whatever stands before it in the same options;
+    //  in a later \geometry, what the one before set, but the columns' width still the class's)
+    ["0.8\\paperwidth and .7\\paperheight", "article", "", "\\usepackage[textwidth=0.8\\paperwidth,textheight=.7\\paperheight]{geometry}", 614.295, 794.96999, 491.43787, 556.47656, -10.84143, 23.12738],
+    ["0.8\\paperwidth of the class's a4", "article", "a4paper", "\\usepackage[width=0.8\\paperwidth,height=.8\\paperheight]{geometry}", 597.50787, 845.04684, 478.00812, 676.04005, -12.52011, -4.6673],
+    ["0.8\\paperwidth beside geometry's a4paper: the class's Letter", "article", "", "\\usepackage[a4paper,textwidth=0.8\\paperwidth]{geometry}", 597.50787, 845.04684, 491.43787, 591.5302, -19.23499, 29.13666],
+    ["0.8\\paperwidth of the class's landscape", "article", "landscape", "\\usepackage[a4paper,textwidth=0.8\\paperwidth]{geometry}", 845.04684, 597.50787, 635.97841, 418.25368, 32.26422, -0.56833],
+    ["margin=0.1\\paperwidth: the factor to 1/65536", "article", "", "\\usepackage[margin=0.1\\paperwidth]{geometry}", 614.295, 794.96999, 491.42851, 672.1035, -10.83675, -10.83675],
+    ["hmargin's pair of factors", "article", "", "\\usepackage[hmargin={.1\\paperwidth,.2\\paperwidth}]{geometry}", 614.295, 794.96999, 430.00464, 556.47656, -10.83675, 23.12738],
+    ["papersize of factors", "article", "", "\\usepackage[papersize={.5\\paperwidth,.5\\paperheight}]{geometry}", 307.14749, 397.48499, 215.0023, 278.23827, -26.1974, -24.57132],
+    ["1.2\\textwidth, the class's", "article", "", "\\usepackage[textwidth=1.2\\textwidth]{geometry}", 614.295, 794.96999, 413.99895, 556.47656, 27.87804, 23.12738],
+    ["\\textwidth and \\textheight themselves", "article", "", "\\usepackage[textwidth=\\textwidth,textheight=\\textheight]{geometry}", 614.295, 794.96999, 345.0, 550.0, 62.3775, 25.71799],
+    ["amsart's \\textwidth and \\topmargin", "amsart", "", "\\usepackage[textwidth=1.2\\textwidth,top=.5\\topmargin]{geometry}", 614.295, 794.96999, 431.9989, 688.46512, 0.64844, -61.16249],
+    ["book's \\headsep and \\oddsidemargin", "book", "a4paper,11pt", "\\usepackage[textwidth=1.2\\textwidth,top=2\\headsep,left=3\\oddsidemargin]{geometry}", 597.50787, 845.04684, 431.9989, 703.89261, -6.26999, -32.5224],
+    ["the head, foot and marginal notes' lengths", "article", "", "\\usepackage[top=2\\headsep,bottom=2\\footskip,left=5\\headheight,right=3\\marginparsep]{geometry}", 614.295, 794.96999, 521.295, 684.96999, -12.26999, -22.26999],
+    ["\\marginparwidth", "article", "", "\\usepackage[left=\\marginparwidth]{geometry}", 614.295, 794.96999, 457.14981, 556.47656, -7.26999, 23.12738],
+    ["40\\baselineskip at 11pt", "article", "11pt", "\\usepackage[textheight=40\\baselineskip]{geometry}", 614.295, 794.96999, 430.00462, 544.00024, 19.8752, 28.11789],
+    ["40\\baselineskip at 12pt", "article", "12pt", "\\usepackage[textheight=40\\baselineskip]{geometry}", 614.295, 794.96999, 430.00462, 580.0, 19.8752, 13.71799],
+    ["40\\baselineskip in amsart at 11pt", "amsart", "11pt", "\\usepackage[textheight=40\\baselineskip]{geometry}", 614.295, 794.96999, 430.00462, 520.0, 1.44614, 37.71799],
+    ["2\\columnwidth in two columns", "article", "twocolumn", "\\usepackage[textwidth=2\\columnwidth]{geometry}", 614.295, 794.96999, 459.0, 556.47656, 5.3775, 23.12738],
+    ["a later \\geometry's \\paperwidth: the earlier's a4", "article", "", "\\usepackage[a4paper]{geometry}\\geometry{textwidth=.8\\paperwidth}", 597.50787, 845.04684, 478.00812, 591.5302, -12.52011, 29.13666],
+    ["a later \\geometry's \\textwidth: the earlier's", "article", "", "\\usepackage[textwidth=10cm]{geometry}\\geometry{textwidth=1.2\\textwidth}", 614.295, 794.96999, 341.43219, 556.47656, 64.1614, 23.12738],
+    ["a later \\geometry's \\linewidth: the class's", "article", "", "\\usepackage[textwidth=10cm]{geometry}\\geometry{textwidth=1.2\\linewidth}", 614.295, 794.96999, 413.99895, 556.47656, 27.87804, 23.12738],
+    ["\\headsep in the same options: the class's", "article", "", "\\usepackage[headsep=1cm,top=2\\headsep]{geometry}", 614.295, 794.96999, 430.00462, 649.57262, 19.8752, -22.27],
+    ["\\headsep in a later \\geometry: the earlier's", "article", "", "\\usepackage[headsep=1cm]{geometry}\\geometry{top=2\\headsep}", 614.295, 794.96999, 430.00462, 642.66713, 19.8752, -15.36451],
+    ["after pass, the class's \\textwidth", "article", "", "\\usepackage[pass,textwidth=10cm]{geometry}\\geometry{pass=false,left=.2\\textwidth}", 614.295, 794.96999, 284.52756, 556.47656, -3.27104, 23.12738],
+    ["after reset, the class's \\paperwidth", "article", "", "\\usepackage[a4paper]{geometry}\\geometry{reset,textwidth=.5\\paperwidth}", 614.295, 794.96999, 307.14749, 556.47656, 81.30376, 23.12738],
+    // (paper=a4: TeX's "Package keyval Error: a4 undefined", and the paper as it was)
+    ["paper=a4 after a5paper: still a5", "article", "", "\\usepackage[a5paper,paper=a4,margin=2cm]{geometry}", 421.10078, 597.50787, 307.28978, 483.69687, -15.36449, -15.36449],
     ["a4paper=false still names the paper", "article", "", "\\usepackage[a4paper=false,margin=2cm]{geometry}", 597.50787, 845.04684, 483.69687, 731.23584, -15.36449, -15.36449],
   ];
   for (const [what, cls, opt, pre, pw, ph, tw, th, osm, top] of rows) {
     const p = page(pre, cls, opt);
     check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: IN + top, th }), p);
   }
+  check("class options geometry has with a value, given without one: the class's page, no error", near(page("\\usepackage[pass]{geometry}", "article", "margin,papersize").textwidth, 345), null);
   // (a document's own \geometry, without the package, its own: TeX shows "Type: Euclidean")
   const own = new Engine().update("\\documentclass{article}\\newcommand{\\geometry}[1]{Type: #1}\\begin{document}\\geometry{Euclidean}\\end{document}");
   check("a document's own \\geometry, without the package: its own command", own.chunks.join("").includes("Type: Euclidean") && near(own.page.textwidth, 345), own.chunks.join("").slice(0, 300));
