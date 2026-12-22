@@ -181,12 +181,14 @@ def _iterate(sess, call, args, name, callback=None):
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
     with mem.reserve(n, "list"):
         data = []
+        if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
+            callback.frame_call = Lang(sym("lapply"), [("X", sym("X")), ("FUN", sym("FUN")), (None, sym("..."))])
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
-            callback.frame_names = ("sapply",)
+            callback.frame_call, callback.frame_names = call, ("sapply",)
             use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
             if use_names and names is None and isinstance(x, RVector) and x.type == "character":
                 names = x
@@ -321,6 +323,8 @@ def _multi(sess, call, args, map_only, callback=None):
     with mem.reserve(n, "list"):
         extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
         data = []
+        if map_only and isinstance(target, RBuiltin) and target.name == "warning":
+            callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
@@ -527,7 +531,7 @@ def _apply(sess, call, vals, extra):
 
 def apply(sess, call, args):
     vals, extra = _args(args, ("X", "MARGIN", "FUN", "simplify"))
-    return Callback(_apply(sess, call, vals, extra))
+    return Callback(_apply(sess, call, vals, extra), frame_call=call, frame_names=())
 
 
 def ifelse(sess, call):

@@ -55,6 +55,8 @@
   "rill-tests/errfmt/test_4.R",
   "rill-tests/errfmt/test_5.R",
   "rill-tests/errfmt/test_6.R",
+  "rill-tests/errfmt/test_7.R",
+  "rill-tests/errfmt/test_8.R",
   "rill-tests/files/test_1.R",
   "rill-tests/fac/test_1.R",
   "rill-tests/fac/test_2.R",

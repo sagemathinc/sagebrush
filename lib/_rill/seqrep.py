@@ -95,7 +95,8 @@ def _int_like(v):
 
 def _method_call(call, name):
     """R's header for an error in a method: the call as written, under the method's name (seq.default(1, ...))."""
-    return Lang(sym(name), call.args)
+    from .values import written_args
+    return Lang(sym(name), written_args(call))
 
 
 def _framed(e):

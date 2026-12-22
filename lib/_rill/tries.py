@@ -10,10 +10,12 @@ start doesn't carry it (base._lazy).
   ("In addition:"). The value is that text and a newline, of class "try-error", with the condition as its
   "condition" attribute, invisible.
 Refused: outFile, and a silent that is not TRUE or FALSE.
-Not as R yet: a warning in expr is under try's call (R names its own handler's), and wide characters count as one
-column each in the wrapping rule."""
+Not as R yet: wide characters count as one column each in the wrapping rule."""
 from .eval import Callback, Caught, LazyArg, NotSupported
-from .values import MISSING, RVector
+from .values import MISSING, Lang, RVector, call, sym
+
+HANDLER_CALL = call("doTryCatch", call("return", sym("expr")), sym("name"), sym("parentenv"), sym("handler"))
+ERROR_HANDLER = Lang(call("[[", sym("value"), RVector("integer", [3])), [(None, sym("cond"))])
 
 
 def _flag(v):
@@ -30,7 +32,8 @@ def _text(sess, cond):
     return _error_text(cond.message, cond.call, scipen=sess.options["scipen"])
 
 
-def _steps(sess, call, args):
+def _steps(sess, callback, args):
+    call = callback.frame_call
     expr, silent = MISSING, None
     for tag, value in args:
         if tag == "expr":
@@ -51,12 +54,14 @@ def _steps(sess, call, args):
     text = _text(sess, v)
     quiet = False
     if silent is not None:
+        callback.frame_call = ERROR_HANDLER
+        callback.frame_names = ("try", "tryCatch", "tryCatchList", "tryCatchOne", "<Anonymous>")
         quiet = _flag((yield silent.expr) if isinstance(silent, LazyArg) else silent)
     if not quiet:
         # (warnings already pending are reported after the error, R 4.5.3: "In addition: Warning message:")
         if sess.warnings:
             from . import _warning_lines
-            extra = "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
+            extra = "In addition: " + _warning_lines(sess)
             sess.warnings = []
             sess.write_err(text + "\n" + extra)
         else:
@@ -68,7 +73,9 @@ def _steps(sess, call, args):
 
 
 def try_(sess, call, args):
-    return Callback(_steps(sess, call, args), preserve_visibility=True, frame_call=call, frame_names=("try",))
+    callback = Callback(None, preserve_visibility=True, frame_call=call, frame_names=("try",))
+    callback.steps = _steps(sess, callback, args)
+    return callback
 
 
 ENTRIES = {"try": try_}
