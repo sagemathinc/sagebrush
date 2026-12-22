@@ -245,7 +245,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - **linear algebra** (`_mat`/`_unmat`): `\`, `/`, `inv`, `eig`, `lu`,
     `qr` and `chol` on non-symmetric input, in test_linalg;
   - **later** `.mat` files and plotting, which are not done yet.
-- **Sparse matrices** (lib/_matlab_sparse.py) are stored as MATLAB stores
+- **Sparse matrices** (lib/_matlab_sparse.py, lazy, its own chunk matlab-sparse: the first call that needs it
+  imports it, and it then registers its built-ins over the start's) are stored as MATLAB stores
   them, in compressed sparse column form: m-by-n, column starts, row indices
   and the nonzeros (double, single or logical, real or complex). They are
   immutable, so never copied.

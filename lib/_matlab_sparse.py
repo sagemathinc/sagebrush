@@ -2840,12 +2840,14 @@ def late(names):
 
 
 def _register():
+    # (as in MATLAB mode's start, whenever this module is imported: over the built-ins of that point)
+    start = _m._SPARSE_START
     _m._B["blkdiag"] = _m.Builtin(blkdiag_b, "blkdiag")
     for name, f in (("spfun", _spfun_b), ("spdiags", _spdiags_b), ("sprand", _sprand_b), ("sprandn", _sprandn_b),
                     ("sprandsym", _sprandsym_b), ("normest", _normest_b), ("condest", _condest_b), ("cast", _cast_b),
                     ("issymmetric", _issymmetric_b), ("ishermitian", _ishermitian_b), ("bandwidth", _bandwidth_b),
                     ("isbanded", _isbanded_b), ("istril", _istril_b), ("istriu", _istriu_b), ("isdiag", _isdiag_b)):
-        if name not in _m._B:
+        if name not in start:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
     for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
@@ -2856,11 +2858,11 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _like_fn(name, ok)
     for name in sorted(_ZERO_KEEPING | _SPARSE_FULL):
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _NATIVE[name] = _elementwise_fn(name)
     for name in _SPARSE_OUT:
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _SPARSE_OUT_FN[name] = _sparse_out(name)
             _NATIVE[name] = _SPARSE_OUT_FN[name]
@@ -2868,7 +2870,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _fft_sizes_first(name)
     for name, f in _SPECIAL.items():
-        if name in _m._B:
+        if name in start:
             _FULL.setdefault(name, _m._B[name].f)
             _NATIVE[name] = f
     for name in ("plus", "minus", "times", "rdivide", "power"):
@@ -2885,7 +2887,7 @@ def _register():
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = _refusing(name, "Function is not defined for sparse inputs.", "MATLAB:printf:invalidInputAttribute")
     for name, f in _NATIVE.items():
-        if name in _m._B:
+        if name in start:
             _FULL[name] = _m._B[name].f
             _m._B[name].f = f
         else:

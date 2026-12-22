@@ -3112,7 +3112,8 @@ def _admit_bytes(need, what):
     """need bytes for one array admitted before anything is made, against this host's memory, or against the fixed
     bound where it can't be measured: the memory guard's refusal (a MemoryError: MATLAB:nomem, MATLAB's out of
     memory) when it would not fit; below the small-need floor nothing is read"""
-    if need <= _sp.SMALL_NEED:
+    sp = _sys.modules.get("_matlab_sparse")
+    if need <= (1 << 22 if sp is None else sp.SMALL_NEED):
         return
     rec = _sp._capacity_record()
     if _sp.unmeasured_reason(rec) is not None:
@@ -12683,7 +12684,7 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
                 gl |= {v for v in vs if v in _globals}
 
         def cplx(x):
-            return _isnumlike(x) and not _sp.isreal(x)
+            return not _sp.isreal(x) if type(x) is Sparse else _isnumlike(x) and _arr(x).dtype.kind == "c"
         if nargout >= 1:
             # (whos's nine fields, as its page lists them; nesting: the base workspace, function '' at level 1)
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
@@ -14162,6 +14163,8 @@ def ismember_s(nargout, a, s, *opts):
 
 @_bi("accumarray")
 def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=None):
+    if issparse is not None and _numel(issparse) == 1 and cond(issparse):
+        return _sp.from_full(accumarray_n(nargout, subs, vals, sz, func, fill))
     S = _mat(subs)
     if S.shape[0] == 1 and _numel(vals) != 1 and S.shape[1] == _numel(vals):
         S = S.T
@@ -15812,7 +15815,96 @@ def _handle_blocks(v):
 
 # ------------------------------------------------------------------ sparse matrices (lib/_matlab_sparse.py)
 
-import _matlab_sparse as _sp  # noqa: E402  (it registers its built-ins)
+# (lazy, its own chunk matlab-sparse (web/lib-chunks.mts): imported by the first call of one of its built-ins, or the
+# first use of _sp, which a sparse matrix needs.  It then registers its built-ins as it did in MATLAB mode's start, over
+# those that were there at this point, which take full arguments the same way before and after)
+_SPARSE_START = frozenset(_B)
+
+
+class _SparseModule:
+    """lib/_matlab_sparse.py, imported when an attribute of it is first asked for"""
+
+    def __getattr__(self, name):
+        global _sp
+        import _matlab_sparse
+        _sp = _matlab_sparse
+        return getattr(_sp, name)
+
+
+_sp = _SparseModule()
+for _n in ("blkdiag", "condest", "normest", "nzmax", "spalloc", "sparse", "spdiags", "speye", "spfun", "spones", "sprand",
+           "sprandn", "sprandsym"):
+    _B[_n] = _lazy_builtin("_matlab_sparse", _n)
+
+
+def _full_first(name, *more):
+    """a built-in of _matlab_sparse whose ordinary case is here, so that code without sparse matrices doesn't import
+    the module: f(name, nargout, x, ...) for a full double, single or logical matrix x, or NOVAL to pass; the rest is
+    the module's, whose results for full matrices are the same (test/matlab_lazy_sparse_cases.py)"""
+    def deco(f):
+        for n in (name,) + more:
+            def g(nargout, x, *args, _n=n):
+                t = type(x)
+                if (t in (float, bool, complex) or t is np.ndarray and x.ndim == 2 and x.dtype.kind in "fcb") \
+                        and not any(type(a) is Sparse for a in args):
+                    r = f(_n, nargout, x, *args)
+                    if r is not NOVAL:
+                        return r
+                import _matlab_sparse  # noqa: F401  (it puts its own function in place of this one)
+                return _B[_n].call(nargout, [x, *args])
+            g._lazy_module = "_matlab_sparse"
+            _B[n] = Builtin(g, n, _arity(f, 2))
+        return f
+    return deco
+
+
+@_full_first("full", "nonzeros")
+def _full_values(name, nargout, x):
+    if name == "full":
+        return cp(x)
+    v = _arr(x).reshape(-1)
+    return _box(np.array(v[v != 0].reshape((1, -1))))
+
+
+@_full_first("cast")
+def _full_cast(name, nargout, x, *args):
+    if len(args) == 1 and _istext(args[0]):
+        cls = _text(args[0])
+    elif len(args) == 2 and _istext(args[0]) and _text(args[0]).lower() == "like" and _isnumlike(args[1]) and _arr(args[1]).dtype.kind != "c":
+        cls = class_(args[1])
+    else:
+        return NOVAL
+    return _B[cls].f(1, x) if cls in _B else NOVAL
+
+
+@_full_first("issymmetric", "ishermitian")
+def _full_symmetric(name, nargout, x, *args):
+    x = _arr(x)
+    if x.shape[0] != x.shape[1]:
+        return False
+    if args and not (_istext(args[0]) and _text(args[0]).lower() in ("skew", "nonskew")):
+        return NOVAL
+    t = x.T.conj() if name == "ishermitian" else x.T
+    return bool(np.array_equal(x, -t.astype(np.result_type(t, np.float32)) if args and _text(args[0]).lower() == "skew" else t))
+
+
+@_full_first("istril", "istriu", "isdiag")
+def _full_triangular(name, nargout, x):
+    # (stored transposed: below the diagonal is above it here)
+    x = _arr(x)
+    return not (name != "istril" and np.any(np.triu(x, 1)) or name != "istriu" and np.any(np.tril(x, -1)))
+
+
+for _n in ("bandwidth", "isbanded"):
+    _B[_n] = _lazy_builtin("_matlab_sparse", _n)
+
+
+@_bi("issparse")
+def issparse_(nargout, x):
+    # (no sparse matrix without the module, so no need of it)
+    return type(x) is Sparse
+
+
 import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
