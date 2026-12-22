@@ -134,6 +134,15 @@ check("broadcast", lambda: np.full(1, [1, 2]).tolist())
 check("broadcast K", lambda: np.full_like(p, [[[1, 2, 3]]]).tolist())
 check("integer None", lambda: np.full_like(np.zeros(1, np.int16), None).tolist())
 
+# Drop the extra unit axis and validate broadcasting before casting object items.
+for order in "CF":
+    items = np.fromiter([[], [1, 2]], dtype=object).reshape(1, 1, 2)
+    check("object truth " + order, lambda: np.full((2, 2), items, dtype=bool, order=order, device="cpu").tolist())
+    values = np.array([[[1, 300]]], dtype=object)
+    check("shape before cast " + order, lambda: np.full((2, 1), values, dtype=np.uint8, order=order, device="cpu").tolist())
+    check("object overflow " + order, lambda: np.full((2, 2), values, dtype=np.uint8, order=order, device="cpu").tolist())
+
+
 
 def complex_fill():
     import warnings
