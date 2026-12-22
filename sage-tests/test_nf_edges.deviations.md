@@ -15,3 +15,12 @@ With `x = polygen(QQ)`, `K.<a> = NumberField(x^2+5)`, `F` a residue field of `K`
 ## Comparing a Python int with an element of a field without a real embedding
 
 With `L.<r> = NumberField(x^3-2)` (no embedding), Sage 10.10 gives `int(1) < r` True, but `1 < r` False (an Integer 1). A field without a real embedding has no ordering compatible with its arithmetic, so neither answer has a meaning. In Sage mode a Python int and an Integer are one type, so `int(1) < r` gives Sage's answer for `1 < r`: False. Both directions are pinned with Integers (`1 < r` False, `r > 1` True), as Sage gives them. This is documented only: changing `_scalar_cmp_left` (lib/sage_all.py) to tell the two apart is not possible while they are one type.
+
+## Where these answers are pinned
+
+test_nf_edges.out holds only Sage's output, so Sagebrush's own answers are doctests, which test/doctest.test.ts runs:
+
+| Answer | Doctest |
+|---|---|
+| `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))`, `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
+| `F.reduction_map() == F.reduction_map()` | `residue_field` in lib/_sage_nf_ideal.py, with the maps of two different residue fields, which are unequal |

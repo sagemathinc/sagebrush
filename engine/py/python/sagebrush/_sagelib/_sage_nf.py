@@ -1738,6 +1738,19 @@ class NumberFieldElement:
         1/2*a^2 + a + 1
         sage: b.norm(), b.trace(), b.minpoly()
         (1/2, 3, x^3 - 3*x^2 - 1/2)
+
+    In an imaginary quadratic field abs() is the square root of the norm,
+    with or without a chosen embedding::
+
+        sage: K.<a> = NumberField(x^2 + 5); L.<r> = NumberField(x^3 - 2)
+        sage: abs(a + 1), abs(NumberField(x^2 + 4, 'f')(2))  # sagebrush only (Sage: ValueError)
+        (sqrt(6), 2)
+        sage: abs(QuadraticField(-5).gen() + 1)
+        sqrt(6)
+        sage: abs(r + 1), abs(NumberField(x^3 - 2, 's', embedding=1.26).gen())
+        (1.15216318378662, s)
+        sage: T.<p,q> = NumberField([x^2 - 2, x^2 - 3]); abs(p + q)  # sagebrush only (Sage: 0.317837245195778)
+        0.317837245195782
     """
     __slots__ = ("_K", "_c")
 

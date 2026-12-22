@@ -796,6 +796,14 @@ class NumberFieldIdeal:
             sage: K.<a> = NumberField(x^2 + 5)
             sage: K.ideal(3,a+1).residue_field()(a)
             2
+
+        Its reduction maps are equal when their values are::
+
+            sage: F, G = K.prime_above(3).residue_field(), K.prime_above(5).residue_field()
+            sage: F.reduction_map() == F.reduction_map()  # sagebrush only (Sage: False)
+            True
+            sage: F.reduction_map() == G.reduction_map()
+            False
         """
         P = self._prime()
         if isinstance(names, (tuple, list)):

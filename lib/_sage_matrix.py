@@ -1261,6 +1261,20 @@ class Matrix:
         [ 3/2 -1/2], -2, [15 22]
         )
 
+    A number field element scales a matrix of any shape::
+
+        sage: x = polygen(QQ); K.<a> = NumberField(x^2 + 5); C.<z> = CyclotomicField(5)
+        sage: M = matrix(QQ, [[1, 2, 3], [4, 5, 6]]); M*a
+        [  a 2*a 3*a]
+        [4*a 5*a 6*a]
+        sage: M*z  # sagebrush only (Sage: TypeError)
+        [  zeta5 2*zeta5 3*zeta5]
+        [4*zeta5 5*zeta5 6*zeta5]
+        sage: z*M == M*z  # sagebrush only (Sage: TypeError)
+        True
+        sage: M/z == M*(1/z)  # sagebrush only (Sage: TypeError)
+        True
+
     Shapes must agree, and powers must be integral, as in Sage::
 
         sage: A + matrix(QQ, 3, 3, range(9))
