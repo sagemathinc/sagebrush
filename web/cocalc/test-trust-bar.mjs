@@ -12,6 +12,7 @@ import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 
 let checks = 0;
 const fails = [];
@@ -572,31 +573,42 @@ function leftCase({ open = true } = {}) {
   f.files.create = async (p, bytes) => {
     const ids = idsIn(bytes);
     begun.push(ids.join());
-    for (const h of held) if (ids.includes(h.id)) await h.gate.promise;
+    for (const h of held) if (ids.includes(h.id) && !h.landed) await h.gate.promise;
     for (const [id, code] of failing) if (ids.includes(id)) { if (once.delete(id)) failing.delete(id); throw Object.assign(new Error(code), { code }); }
-    return create(p, bytes);
+    const v = await create(p, bytes);
+    for (const h of held) if (ids.includes(h.id) && h.landed) await h.gate.promise;
+    return v;
   };
-  const hold = (id) => { const h = { id, gate: Promise.withResolvers() }; held.add(h); return () => { held.delete(h); h.gate.resolve(); }; };
+  // (`landed`: the write lands and only its reply is held)
+  const hold = (id, landed = false) => { const h = { id, landed, gate: Promise.withResolvers() }; held.add(h); return () => { held.delete(h); h.gate.resolve(); }; };
   const saved = () => [...f.disk].filter(([p]) => p.includes("/seg-")).flatMap(([, { bytes }]) => idsIn(bytes)).sort().join();
   const drafts = new Drafts({ kv: memKv(), project: f.session.projectId, path: "open.ipynb", tab: "t" });
+  // (each notebook's history by path, which can get a version as the page's does)
+  const histories = {};
+  const historyOf = (ids) => {
+    const items = ids.map((time, i) => ({ time, wall: i + 1 })), listeners = new Set();
+    return { patches: () => items, on: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
+      add(time, more = {}) { items.push({ time, wall: items.length + 1, ...more }); for (const cb of listeners) cb(); } };
+  };
   const show = async (path, ...ids) => {
     const st = new CocalcProjectStore({ ...f, env, path, writes: true, ...(path === "open.ipynb" ? { drafts } : {}) });
-    st.attachHistory(Promise.resolve({ on: () => () => {}, patches: () => ids.map((time, i) => ({ time, wall: i + 1 })) }));
+    st.attachHistory(Promise.resolve(histories[path] = historyOf(ids)));
     await settle();
     return st;
   };
   const leave = async (path, ...ids) => { const st = await show(path, ...ids), r = st.recorder; st.detachHistory(); return r; };
-  const t = { f, root, env, timers, until, advance, real, hold, failing, once, begun, saved, show, leave, cleared: null, locks: [] };
+  const t = { f, root, env, timers, until, advance, real, hold, failing, once, begun, saved, show, leave, histories, drafts, cleared: null, locks: [], outs: 0, clear: null, flush: null };
   t.bar = async () => {
     t.st = open ? await show("open.ipynb", "o") : null;
     trustBar({ session: f.session, store: t.st, drafts, root, doc, lockEdits: (on) => t.locks.push(on),
-      clearLocal: async () => { t.cleared = saved(); } });
+      flushEdits: async () => t.flush?.(), onSignedOut: () => { t.outs++; },
+      clearLocal: async () => { t.cleared = saved(); await t.clear?.(); } });
   };
   t.signOut = () => { const c = { over: false }; c.done = byText(root, "Sign out of Sagebrush").onclick().then(() => { c.over = true; }); return c; };
   t.discardButton = () => byText(root, "Sign out and discard what isn't saved") ?? byText(root, "Click again to discard: changes not saved to CoCalc are lost");
   t.status = () => all(root).find((e) => e.className === "sb-trust-status").textContent;
-  t.refused = () => t.cleared === null && !f.signedOut && !t.discardButton().hidden && !byText(root, "Sign out of Sagebrush").disabled &&
-    t.status() === "Not signed out: edit history hasn't been saved to the project yet. Nothing was cleared. Try again, or sign out and discard unsaved history.";
+  t.refused = (of = "") => t.cleared === null && !f.signedOut && !t.discardButton().hidden && !byText(root, "Sign out of Sagebrush").disabled &&
+    t.status() === "Not signed out: edit history" + of + " hasn't been saved to the project yet. Nothing was cleared. Try again, or sign out and discard unsaved history.";
   return t;
 }
 for (const open of [true, false]) {
@@ -617,7 +629,7 @@ for (const open of [true, false]) {
   await t.advance(9_999);
   ok(!s.over && t.cleared === null, "a retirement that hangs: sign-out still waits before the retirement's own limit");
   await t.advance(1); await t.until(() => s.over);
-  ok(t.refused() && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
+  ok(t.refused(' of "a.ipynb"') && r.closed && !t.timers.size, "…and is refused when it ends unsaved, nothing cleared, the discard offered");
   release(); await t.until(() => t.saved() === "a,o");
   await t.signOut().done;
   ok(t.f.signedOut && t.cleared === "a,o" && t.begun.filter((b) => b === "a").length === 1, "…its write landing late: the next sign-out goes on, nothing written twice");
@@ -637,7 +649,7 @@ for (const open of [true, false]) {
   await t.advance(7_999);
   const waiting = !s.over;
   await t.advance(1); await t.until(() => s.over);
-  ok(waiting && t.refused(), "a retirement longer than sign-out's own limits: refused at 13 s, not before or after");
+  ok(waiting && t.refused(' of "a.ipynb" (still being saved)'), "a retirement longer than sign-out's own limits: refused at 13 s, not before or after");
 }
 {
   const t = leftCase();
@@ -646,7 +658,7 @@ for (const open of [true, false]) {
   const r = await t.leave("a.ipynb", "a");
   await t.until(() => r.closed);
   await t.signOut().done;
-  ok(t.refused(), "a retirement that failed before sign-out: refused, nothing cleared, the discard offered");
+  ok(t.refused(' of "a.ipynb" (disk full)'), "a retirement that failed before sign-out: refused, nothing cleared, the discard offered");
   t.failing.clear();
   await t.signOut().done;
   ok(t.f.signedOut && t.cleared === "a,o" && !t.timers.size, "…and the next try saves what it left, then clears");
@@ -660,7 +672,7 @@ for (const open of [true, false]) {
   await t.until(() => s.over || t.begun.includes("b")); await t.real(20);
   const waiting = !s.over;
   release(); await s.done;
-  ok(waiting && t.refused() && t.saved() === "b,o", "two notebooks left in quick succession: both waited for, one unsaved refuses");
+  ok(waiting && t.refused(' of "a.ipynb" (disk full)') && t.saved() === "b,o", "two notebooks left in quick succession: both waited for, one unsaved refuses");
 }
 {
   // (the bar's own file left, and being opened again (its history not attached yet) while its old recorder retires)
@@ -672,7 +684,7 @@ for (const open of [true, false]) {
   await t.until(() => s.over || t.begun.length); await t.real(20);
   const waiting = !s.over;
   release(); await s.done;
-  ok(waiting && t.refused(), "the same file being opened again while its old recorder retires: waited for, and refused when that fails");
+  ok(waiting && t.refused(' of "open.ipynb" (disk full)'), "the same file being opened again while its old recorder retires: waited for, and refused when that fails");
   t.st.attachHistory(Promise.resolve({ on: () => () => {}, patches: () => ["a1", "o"].map((time, i) => ({ time, wall: i + 1 })) }));
   await settle();
   // (what the old recorder left fails once more, then the open history's own seal in the same folder saves it)
@@ -683,14 +695,17 @@ for (const open of [true, false]) {
 {
   const t = leftCase(), release = t.hold("a");
   await t.bar();
-  await t.leave("a.ipynb", "a");
-  const s = t.signOut();
+  const r = await t.leave("a.ipynb", "a"), s = t.signOut();
   await t.until(() => s.over || t.begun.includes("a"));
   t.f.lapse("SID_DEAD"); await settle();
   const once = s.over && t.cleared === null && /lapsed while saving\. Nothing was cleared/.test(t.status());
-  release(); t.f.session.reauth().catch(() => {}); t.f.reauthAnswer(true);
+  // (the write under way is refused, the sign-in still lapsed, and the retirement ends before it is back)
+  release(); await t.until(() => r.closed);
+  const failed = r.closed && t.saved() === "o";
+  t.f.session.reauth().catch(() => {}); t.f.reauthAnswer(true);
   await t.signOut().done;
-  ok(once && t.f.signedOut && t.cleared === "a,o", "a lapse while a retirement is waited for: refused at once; reconnected, sign-out saves and clears");
+  ok(once && failed && t.f.signedOut && t.cleared === "a,o" && t.begun.filter((b) => b === "a").length === 2,
+    "a lapse while a retirement is waited for: refused at once, its write failing; reconnected, sign-out writes it again and clears");
 }
 {
   const t = leftCase();
@@ -729,6 +744,140 @@ for (const hung of [false, true]) {
   t.f.signOutElsewhere(); await t.advance(13_000); await t.until(() => s.over);
   ok(waiting && t.cleared === null && !t.locks.includes(false) && t.status() === "Signed out of Sagebrush in another tab of this project. Your files stay in CoCalc.",
     "signed out in another tab while a retirement is waited for: that sign-out stands, the editor stays locked");
+}
+
+// (what a refusal says of notebooks no longer shown: which, and why, as plain text)
+{
+  const t = leftCase();
+  await t.bar();
+  const folder = (path) => `.local/share/sagebrush/history/v1/${createHash("sha256").update(path).digest("hex")}/`;
+  for (let i = 0; i < 256; i++) t.f.touch(folder("hw/full.ipynb") + i, "");
+  const r = await t.leave("hw/full.ipynb", "a");
+  await t.until(() => r.closed);
+  await t.signOut().done;
+  ok(t.refused(' of "full.ipynb" (history folder limit reached)'), "a left notebook's history folder is full: the refusal names it and says so");
+}
+{
+  const t = leftCase();
+  await t.bar();
+  const path = "gone.ipynb";
+  t.f.touch(path, '{"cells":[]}');
+  const a = await t.show(path, "a");
+  await a.load();
+  t.f.disk.delete(path); await a.check();
+  a.detachHistory(); await settle();
+  await t.signOut().done;
+  const first = t.refused(' of "gone.ipynb" (the file isn\'t there any more)');
+  await t.signOut().done;
+  ok(first && t.refused(' of "gone.ipynb" (the file isn\'t there any more)') && !t.begun.includes("a"), "a left notebook's file deleted: said so on each try, nothing written for it");
+}
+{
+  const t = leftCase(), name = "<img src=x>\u202e" + "é".repeat(200) + ".ipynb";
+  for (const id of ["a", "b", "c"]) t.failing.set(id, "DISK_FULL");
+  await t.bar();
+  const rs = [await t.leave("hw/" + name, "a")];
+  await t.until(() => rs[0].closed);
+  for (const id of ["b", "c"]) rs.push(await t.leave(id + ".ipynb", id));
+  await t.until(() => rs.every((r) => r.closed));
+  await t.signOut().done;
+  ok(t.refused(` of "<img src=x>${"é".repeat(48)}…" (disk full) and 2 more notebooks`), "several left unsaved: the first named, a long name cut and kept as text, the others counted");
+}
+// (the open notebook's history while the others are waited for)
+for (const how of ["saved", "fails", "hangs"]) {
+  const t = leftCase(), release = t.hold("a");
+  await t.bar();
+  await t.leave("a.ipynb", "a");
+  const s = t.signOut();
+  await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
+  await t.advance(9_000);
+  t.histories["open.ipynb"].add("o2", how === "saved" ? { meta: { journal: true } } : {});
+  if (how === "fails") t.failing.set("o2", "DISK_FULL");
+  if (how === "hangs") t.hold("o2");
+  release();
+  if (how === "hangs") {
+    await t.until(() => s.over || t.begun.includes("o2")); await t.real(20);
+    await t.advance(3_999);
+    const waiting = !s.over;
+    await t.advance(1); await t.until(() => s.over);
+    ok(waiting && t.refused(), "the open history's later version hangs: refused at the same 13 s, in its own words");
+  } else {
+    await s.done;
+    ok(how === "saved" ? t.f.signedOut && t.cleared === "a,o,o2" : t.refused() && t.saved() === "a,o",
+      "the open history gets a version while a left notebook is waited for: " + (how === "saved" ? "saved before clearing" : "refused when it can't be saved, in its own words"));
+  }
+}
+{
+  const t = leftCase(), release = t.hold("a");
+  t.failing.set("o2", "DISK_FULL");
+  await t.bar();
+  await t.leave("a.ipynb", "a");
+  const s = t.signOut();
+  await t.until(() => s.over || (t.begun.includes("a") && t.saved() === "o"));
+  t.st.detachHistory(); t.histories["open.ipynb"].add("o2"); // (left, then its last edit's version)
+  await t.until(() => t.begun.includes("o2")); release(); await s.done;
+  ok(t.refused(' of "open.ipynb" (disk full)') && t.saved() === "a,o", "a notebook left during the wait: waited for too, and named when it can't be saved");
+}
+// (signed out in another tab: its own sign-out has cleared this origin, and signedOutElsewhere ends this tab)
+const ELSEWHERE = "Signed out of Sagebrush in another tab of this project. Your files stay in CoCalc.";
+{
+  const t = leftCase(), release = t.hold("a", true);
+  await t.bar();
+  await t.leave("a.ipynb", "a");
+  const s = t.signOut();
+  await t.until(() => s.over || t.saved() === "a,o");
+  t.f.signOutElsewhere(); await settle();
+  release(); await s.done; await settle();
+  ok(t.cleared === null && t.outs === 1 && t.st.closed && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab, the wait then succeeding: this sign-out stops, and the page is told once");
+}
+{
+  const t = leftCase();
+  let starts = 0;
+  await t.bar();
+  const end = t.drafts.endSession.bind(t.drafts), start = t.drafts.startSession.bind(t.drafts);
+  t.drafts.startSession = (...a) => { starts++; return start(...a); };
+  t.drafts.endSession = async () => { await end(); t.f.signOutElsewhere(); t.drafts.unconfirmed = async () => { throw new Error("disk error"); }; };
+  await t.signOut().done; await settle();
+  ok(!starts && t.outs === 1 && t.status() === ELSEWHERE && !t.locks.includes(false), "signed out in another tab, a later step then failing: the drafts' marker not put back, the status and lock kept");
+}
+{
+  const t = leftCase();
+  t.hold("a");
+  await t.bar();
+  await t.leave("a.ipynb", "a");
+  const s = t.signOut();
+  await t.until(() => s.over || t.begun.includes("a"));
+  t.flush = () => { throw new Error("unsaved edit"); };
+  t.f.signOutElsewhere(); await settle();
+  const offered = !t.discardButton().hidden && !t.discardButton().disabled;
+  await t.discardButton().onclick(); await t.discardButton().onclick();
+  ok(offered && t.cleared !== null && t.outs === 1 && /^Signed out of Sagebrush on this computer/.test(t.status()), "signed out in another tab during the wait, edits unsaved here: the discard offered works at once");
+}
+{
+  const t = leftCase(), flush = Promise.withResolvers();
+  await t.bar();
+  await t.st.recorder.seal();
+  t.flush = () => flush.promise;
+  t.f.signOutElsewhere();
+  const s = t.signOut();
+  await settle(); flush.resolve(); await s.done; await settle();
+  ok(t.cleared === null && t.outs === 1 && t.status() === ELSEWHERE && !t.locks.includes(false), "Sign out clicked while another tab's sign-out is taken in: that one stands");
+}
+{
+  const t = leftCase();
+  t.failing.set("a", "DISK_FULL");
+  await t.bar();
+  await t.leave("a.ipynb", "a");
+  await t.signOut().done;
+  t.failing.clear(); const release = t.hold("a"), s = t.signOut();
+  await settle();
+  const off = t.discardButton().disabled;
+  t.failing.set("a", "DISK_FULL"); release(); await s.done;
+  const on = !t.discardButton().disabled;
+  t.hold("a"); await t.discardButton().onclick();
+  const done = t.discardButton().onclick();
+  await settle(); t.f.signOutElsewhere(); await settle();
+  await t.advance(3_000); await done;
+  ok(off && on && t.outs === 1 && t.status() === ELSEWHERE, "the discard is off while a sign-out runs, on once it is refused; another tab's sign-out during it tells the page once");
 }
 
 // the final review's findings (Codex at a2be02df)

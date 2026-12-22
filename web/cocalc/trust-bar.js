@@ -23,7 +23,7 @@
 // the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
 import { ENTRY_WRITES } from "./entry-boot.js";
 import { Drafts, idbKv } from "./drafts.js";
-import { sealRetired } from "./history-recorder.js";
+import { sealHistories } from "./history-recorder.js";
 
 /** Whether this page is the per-project CoCalc entry. */
 export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
@@ -217,7 +217,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     // (signed out by another of the project's tabs, #6318: this tab is signed out too. Its notebook goes, as its own
     //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
     //  confirmed discard offered: never lost to another tab's sign-out)
-    session.on("signedOut", (e) => { if (e?.elsewhere) { outElsewhere = true; void signedOutElsewhere(); } }),
+    //  (a sign-out under way here ends at once: the other tab has cleared this origin and ended its drafts' session)
+    session.on("signedOut", (e) => { if (e?.elsewhere) { outElsewhere = true; void signedOutElsewhere(); lapseDuringSignOut?.(); } }),
   ];
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
@@ -258,7 +259,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     let ended = false, stage = "start";
     try {
       // Save any history still in memory before the confirmed discard, that of notebooks left earlier included.
-      if (!session.lapsed && session.caps?.write !== false) await sealRetired(session, { open: store?.historyReady ? store.sealHistory() : null });
+      if (!session.lapsed && session.caps?.write !== false) await sealHistories(session, store);
       // A timed-out seal may still be preparing a write, or history may open during cleanup.
       if (store?.writes) store.discardingHistory = true;
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
@@ -307,7 +308,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     } finally {
       signingOut = false;
     }
-    if (gone) return;
+    // (or signed out by another tab meanwhile, and already said so)
+    if (gone || signedOut) return;
     signedOut = true;
     status.textContent = SIGNED_OUT;
     for (const b of [signOut, reconnect, download, discard]) b.hidden = true;
@@ -330,20 +332,23 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   };
 
   signOut.onclick = async () => {
-    if (signingOut || gone) return;
+    // (signed out by another tab: signedOutElsewhere is taking the notebook away)
+    if (signingOut || gone || outElsewhere) return;
     // (nothing can be saved while the sign-in is lapsed: refused, so the user reconnects first, or, with edits not
     //  saved (typed just now, autosave still to run, included), downloads or discards them)
     if (lapsed) {
-      signingOut = true;
+      signingOut = discard.disabled = true;
       lock(true);
-      const unsaved = await editsPending().finally(() => { signingOut = false; });
+      const unsaved = await editsPending().finally(() => { signingOut = discard.disabled = false; });
+      if (outElsewhere) return;
       lock(false);
       if (gone) return;
       if (unsaved || store?.unsynced?.()) offerDiscard(true);
       else status.textContent = "Not signed out: reconnect first, so what's here can be saved to CoCalc. Nothing was cleared.";
       return;
     }
-    signingOut = true;
+    // (the discard, offered by an earlier attempt, waits for this one)
+    signingOut = discard.disabled = true;
     signOut.disabled = true;
     lock(true);
     const attempt = ++attempts;
@@ -366,7 +371,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) await step(store.push());
       // (the open notebook's history and, within the same limits, that of notebooks left earlier in this session)
-      await step(sealRetired(session, { strict: true, open: store?.historyReady ? store.sealHistory({ strict: true }) : null }));
+      await step(sealHistories(session, store, { strict: true }));
+      if (outElsewhere) return;
       if (store) {
         stage = "clear";
         await step(store.clearOrigin());
@@ -391,12 +397,14 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  waited, or an edit, refuses sign-out with both kept)
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
+      if (outElsewhere) return;
       await session.signOut();
       // (the notebook's store closed with the session: a read still out is discarded, never shown, no check scheduled)
       try { store?.close?.(); } catch {}
     } catch (e) {
-      // (signed out by another tab while the history was waited for: that sign-out stands, as signedOutElsewhere says it)
-      if (outElsewhere && e?.code === "HISTORY_UNSAVED") return;
+      // (signed out by another tab meanwhile: that sign-out stands, as signedOutElsewhere says it; the marker, its
+      //  record, is not put back and the editor stays locked, as for a discard)
+      if (outElsewhere) return;
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {
@@ -425,7 +433,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       }
       return;
     } finally {
-      signingOut = false;
+      signingOut = discard.disabled = false;
       lapseDuringSignOut = null;
     }
     if (gone) return;

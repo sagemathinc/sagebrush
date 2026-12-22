@@ -56,7 +56,19 @@ function folderQueue(files, path) {
 // (a save of this store's under way, about to be sent, or queued behind one: #16381)
 export const saving = (s) => !!(s?.pending || s?.inflight || s?.queuedDoc != null);
 
-export const historyUnsaved = () => Object.assign(new Error("edit history hasn't been saved to the project yet"), { code: "HISTORY_UNSAVED" });
+/** Sign-out's refusal over history: the open notebook's, or `left`, [{path, why}], notebooks no longer shown, so named
+ *  (as plain text, a long name cut) with what kept the first one's from the project, if known. */
+export function historyUnsaved(left = []) {
+  let of = "";
+  if (left.length) {
+    const [{ path, why }] = left, name = [...path.split("/").pop().replace(/\p{C}/gu, "")], more = left.length - 1;
+    of = ` of "${name.length > 60 ? name.slice(0, 59).join("") + "…" : name.join("")}"${why ? ` (${why})` : ""}` +
+      (more ? ` and ${more} more notebook${more > 1 ? "s" : ""}` : "");
+  }
+  return Object.assign(new Error(`edit history${of} hasn't been saved to the project yet`), { code: "HISTORY_UNSAVED" });
+}
+// (a recorder's notice says why after its colon, when it knows; a deleted file is written nothing, and sets no notice)
+const whyLeft = ({ store, notice }) => (store?.state === "missing" || store?.diskSeen?.()?.missing ? "the file isn't there any more" : notice?.split(": ")[1]);
 
 // What the notebooks left in a session still have to put in the project, for its sign-out, which holds only the open
 // notebook's store. Kept by session: a notebook's store is dropped when it is left, and the session is what sign-out
@@ -72,34 +84,41 @@ function retiring(recorder) {
   kept.running.set(recorder, new Promise((resolve) => { ended = resolve; }));
   return () => {
     kept.running.delete(recorder);
-    const envs = new Map(kept.left.get(queue)?.envs);
+    const prev = kept.left.get(queue), envs = new Map(prev?.envs);
     for (const e of recorder.fresh()) envs.set(e.time, e);
     const { files, path, store } = recorder;
-    kept.left.set(queue, { files, path, env, envs, store: store && new WeakRef(store) });
+    kept.left.set(queue, { files, path, env, envs, why: whyLeft(recorder) ?? prev?.why, store: store && new WeakRef(store) });
     unsavedIn(kept);
     ended();
   };
 }
 // (a version another recorder of the folder saved since, the same file opened again, say, is no longer left)
+// (gives each folder with versions not saved, once: [{path, why}])
 function unsavedIn({ running, left }) {
   for (const [queue, { envs }] of left) {
     for (const id of [...envs.keys()]) if (queue.ids.has(id)) envs.delete(id);
     if (!envs.size) left.delete(queue);
   }
-  return left.size > 0 || [...running.keys()].some((r) => r.fresh().length > 0);
+  const found = new Map(left);
+  for (const r of running.keys()) if (r.fresh().length) found.set(r.queue, { path: r.path, why: "still being saved" });
+  return [...found.values()];
 }
-/** Sign-out's wait for the notebooks left earlier in this session, beside `open`, the open notebook's own seal (or
- *  null), and no longer than that may take. What an earlier retirement left is tried once more, as the open history is
- *  on each sign-out. `strict` rejects HISTORY_UNSAVED if any version still isn't in the project; else it only waits. */
-export async function sealRetired(session, { strict = false, open = null } = {}) {
+/** Sign-out's seal of the open notebook's history (`store`'s, or null) and, beside it and within the same limits, its
+ *  wait for the notebooks left earlier in this session. What an earlier retirement left is tried once more, as the open
+ *  history is on each sign-out. `strict` rejects HISTORY_UNSAVED if any version still isn't in the project; else it only
+ *  waits. */
+export async function sealHistories(session, store, { strict = false } = {}) {
   const kept = sessions.get(session);
-  if (!kept || (!unsavedIn(kept) && !kept.running.size)) return open;
+  const open = () => (store?.historyReady ? store.sealHistory({ strict }) : null);
+  if (!kept || (!unsavedIn(kept).length && !kept.running.size)) return open();
   const { env, running, left } = kept;
-  for (const [queue, { envs, store, ...o }] of [...left]) {
-    left.delete(queue);
-    const patches = [...envs.values()], s = store?.deref();
+  for (const o of left.values()) {
+    // (a try still under way from an earlier sign-out isn't begun again; its end takes this entry's place)
+    if (o.trying) continue;
+    o.trying = true;
+    const { files, path, env, envs } = o, patches = [...envs.values()], s = o.store?.deref();
     // (its store still decides, a save under way or a deleted file, unless it's closed or gone)
-    new HistoryRecorder({ ...o, session, store: s && !s.closed ? s : null, history: { patches: () => patches, on: () => () => {} } }).retire();
+    new HistoryRecorder({ files, path, env, session, store: s && !s.closed ? s : null, history: { patches: () => patches, on: () => () => {} } }).retire();
   }
   let timer;
   const limit = new Promise((resolve) => {
@@ -107,9 +126,19 @@ export async function sealRetired(session, { strict = false, open = null } = {})
   });
   // (a notebook left during the wait is waited for too)
   const ended = async () => { while (running.size) await Promise.all(running.values()); };
-  try { await Promise.all([open, Promise.race([ended(), limit])]); }
+  let done = false;
+  const work = async () => {
+    await Promise.all([open(), ended()]);
+    // (the open history may have got versions while the others were waited for)
+    await open(); await ended();
+    done = true;
+  };
+  try { await Promise.race([work(), limit]); }
   finally { env.clearTimeout(timer); }
-  if (strict && unsavedIn(kept)) throw historyUnsaved();
+  if (!strict) return;
+  const unsaved = unsavedIn(kept);
+  if (unsaved.length) throw historyUnsaved(unsaved);
+  if (store?.historyReady && (store.recorder ? store.recorder.hasUnsealed() : !done)) throw historyUnsaved();
 }
 
 export class HistoryRecorder {
