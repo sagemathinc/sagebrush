@@ -179,6 +179,154 @@ def _generator_name(names):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _NoFastPath(Exception):
+    """_padic_roots could not decide: the caller factors over L instead."""
+
+
+def _int_disc(G):
+    """The discriminant of a monic integer polynomial (constant term first):
+    (-1)^(n(n-1)/2) Res(G, G'), the Sylvester determinant by Bareiss."""
+    n = len(G) - 1
+    a = list(reversed(G))
+    b = list(reversed([i * G[i] for i in range(1, n + 1)]))
+    w = 2 * n - 1
+    S = [[0] * i + a + [0] * (w - len(a) - i) for i in range(n - 1)] + [[0] * i + b + [0] * (w - len(b) - i) for i in range(n)]
+    sign, prev = 1, 1
+    for k in range(w - 1):
+        if S[k][k] == 0:
+            for i in range(k + 1, w):
+                if S[i][k] != 0:
+                    S[k], S[i] = S[i], S[k]
+                    sign = -sign
+                    break
+            else:
+                return 0
+        for i in range(k + 1, w):
+            for j in range(k + 1, w):
+                S[i][j] = (S[i][j] * S[k][k] - S[i][k] * S[k][j]) // prev
+        prev = S[k][k]
+    return (-1) ** (n * (n - 1) // 2) * sign * S[w - 1][w - 1]
+
+
+def _peval(F, x, q):
+    s = 0
+    for c in reversed(F):
+        s = (s * x + c) % q
+    return s
+
+
+def _hensel(F, r, p, N):
+    """The root of F modulo p^N above the simple root r modulo p (Newton)."""
+    dF = [i * F[i] for i in range(1, len(F))]
+    x, k = r % p, 1
+    while k < N:
+        k = min(2 * k, N)
+        q = p ** k
+        x = (x - _peval(F, x, q) * pow(_peval(dF, x, q), -1, q)) % q
+    return x
+
+
+def _is_root_model(F, C, D, G):
+    """Whether alpha = (sum C_i y^i) / D is a root of F in Z[y]/(G) (G monic):
+    D^n F(alpha) = sum F_k C^k D^(n-k), computed exactly modulo G."""
+    m = len(G) - 1
+
+    def mulmod(u, v):
+        w = [0] * (len(u) + len(v) - 1)
+        for i, x in enumerate(u):
+            if x:
+                for j, y in enumerate(v):
+                    w[i + j] += x * y
+        for k in range(len(w) - 1, m - 1, -1):
+            t = w[k]
+            if t:
+                for i in range(m + 1):
+                    w[k - m + i] -= t * G[i]
+        return (w + [0] * m)[:m]
+
+    n = len(F) - 1
+    s = [0] * m
+    s[0] = F[n]
+    for k in range(n - 1, -1, -1):  # Horner on D^n F(C / D)
+        s = mulmod(s, list(C) + [0] * (m - len(C)))
+        s[0] += F[k] * D ** (n - k)
+    return all(x == 0 for x in s)
+
+
+def _padic_roots(F, G):
+    """The roots of the monic integer F in Q[y]/(G), G monic integer
+    irreducible: [(C, D)], each root (sum C_i y^i) / D, all of them, each
+    checked exactly.  Raises _NoFastPath when it cannot certify the list.
+
+    A prime p not dividing disc(F) disc(G) at which G has a root gives a prime
+    of degree 1 of the maximal order, whose residue field is F_p: the roots
+    of F in L (algebraic integers) reduce to distinct roots of F mod p.  So
+    each such prime bounds the number of roots, and a prime with no root of
+    F mod p proves there is none.  At the prime with the fewest roots, each
+    root of F mod p is lifted p-adically and its coordinates (numerators over
+    D = |disc(G)|, a multiple of every denominator in O_L over Z[y]) are
+    recovered by LLL, with increasing precision.  The list is complete when
+    it reaches the smallest bound; otherwise the caller factors over L."""
+    F = [int(c) for c in F]
+    G = [int(c) for c in G]
+    n, m = len(F) - 1, len(G) - 1
+    if n < 2 or m < 2:
+        raise _NoFastPath()
+    nf = _nf()
+    cands, p = [], 2
+    while len(cands) < 20 and p < 60000:
+        p += 1
+        if any(p % d == 0 for d in range(2, int(p ** 0.5) + 1)):
+            continue
+        fg = nf.factor_mod(G, p)
+        if any(int(e) > 1 for _, e in fg):
+            continue
+        lin = [(-int(g[0])) % p for g, e in fg if len(g) == 2]
+        if not lin:
+            continue
+        ff = nf.factor_mod(F, p)
+        if any(int(e) > 1 for _, e in ff):
+            continue
+        rf = [(-int(g[0])) % p for g, e in ff if len(g) == 2]
+        if not rf:
+            return []  # (proof: no root of F modulo a prime of degree 1)
+        cands.append((len(rf), p, lin[0], rf))
+    if not cands:
+        raise _NoFastPath()
+    k, p, r0, rf = min(cands)
+    D = abs(_int_disc(G))
+    found, done = [], set()
+    bits = 64 * m + 2 * D.bit_length()
+    idle = 0  # (doublings without a new root: two of them, and the caller factors instead)
+    while bits <= 16384 * m and len(found) < k and idle < 2:
+        before = len(found)
+        N = bits // p.bit_length() + 1
+        q = p ** N
+        R = _hensel(G, r0, p, N)
+        pw = [pow(R, i, q) for i in range(m)]
+        M = max(1, int(round(q ** (1.0 / (m + 1))))) if q.bit_length() < 1000 else 1 << (q.bit_length() // (m + 1))
+        for rho in rf:
+            if rho in done:
+                continue
+            T = (D * _hensel(F, rho, p, N)) % q
+            rows = [[q] + [0] * m]
+            for i in range(1, m):
+                rows.append([(-pw[i]) % q] + [int(j == i) for j in range(1, m)] + [0])
+            rows.append([T] + [0] * (m - 1) + [M])
+            for row in nf.lll(rows):
+                if abs(row[-1]) == M:
+                    C = [x if row[-1] == M else -x for x in row[:m]]
+                    if sum(c * w for c, w in zip(C, pw)) % q == T and _is_root_model(F, C, D, G):
+                        found.append((C, D))
+                        done.add(rho)
+                    break
+        idle = idle + 1 if len(found) == before else 0
+        bits *= 2
+    if len(found) < k:
+        raise _NoFastPath()
+    return found
+
+
 def _horner(coeffs, r, L):
     """sum(coeffs[i] * r^i) in L, exactly (coeffs rational, constant first)."""
     s = L(0)
@@ -668,9 +816,14 @@ class NumberField_absolute(_ParentMethods):
         polynomial, each certified (f(r) == 0, evaluated exactly in L)."""
         if not isinstance(L, NumberField_absolute):
             raise NotImplementedError("maps from a number field to %r are not available in sagebrush yet" % (L,))
-        R = L["y"]
-        f = R([L(c) for c in self._uf])
-        roots = f.roots(multiplicities=False)
+        try:
+            ys = _padic_roots(self._f, L._f)
+            roots = [L._from_model([_F(c, den) for c in cs]) / self._d for cs, den in ys]
+        except _NoFastPath:
+            # (the exact route: factoring over L)
+            R = L["y"]
+            f = R([L(c) for c in self._uf])
+            roots = f.roots(multiplicities=False)
         for r in roots:
             if _horner(self._uf, r, L) != 0:  # (the certificate: never returned unchecked)
                 raise RuntimeError("internal error: a root of %s in %r failed its check" % (_repr_poly(self._uf, "x"), L))
