@@ -909,9 +909,9 @@ fn tight(v: &[CBall], prec: u64) -> bool {
 }
 
 thread_local! {
-    /// Data that passed Dokchitser's check in this thread: (fingerprint,
-    /// root number), the last 64.
-    static VERIFIED: std::cell::RefCell<Vec<(u64, Option<i32>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Data that passed Dokchitser's check in this thread: (conductor, M,
+    /// fingerprint of a_1..a_M, root number), the last 64.
+    static VERIFIED: std::cell::RefCell<Vec<(u64, usize, u64, i32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A 64-bit fingerprint of (n, a_1..a_m) (SipHash: only to recognize the
@@ -966,9 +966,10 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         // once per data (VERIFIED: the data's fingerprint, the M terms used
         // and the root number the check decided), and a later evaluation
         // with the same data reuses its result.
-        let m1 = terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize;
-        let fp = fingerprint(an, n, m1.min(an.len() - 1));
-        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == fp).and_then(|x| x.1));
+        // (the a_n both splitting points use here)
+        let m1 = (terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize).min(an.len() - 1);
+        // reused only for data checked with at least these a_n, the same ones
+        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
         let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
         let (p2, q2, full) = if check {
@@ -1003,7 +1004,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
                 if v.len() >= 64 {
                     v.remove(0);
                 }
-                v.push((fp, Some(e)));
+                v.push((n, m1, fingerprint(an, n, m1), e));
             });
         }
         let check = gap;
@@ -1262,10 +1263,14 @@ mod tests {
         // the same precision reuses the check (its gap is reported as 0)
         let first = l_values_checked(&c389, 389, Some(1), &s, 1, 53, Check::Once).unwrap();
         assert!(!first.check.is_zero());
-        let again = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Once).unwrap();
+        // (a larger Re s needs no more a_n than the first check used)
+        let again = l_values_checked(&c389, 389, None, &cb(1.25, 1.0), 1, 53, Check::Once).unwrap();
         assert_eq!(again.eps, 1);
         assert!(again.check.is_zero());
-        let forced = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Always).unwrap();
+        let forced = l_values_checked(&c389, 389, None, &cb(1.25, 1.0), 1, 53, Check::Always).unwrap();
+        // a smaller Re s needs more a_n: the check runs again
+        let more = l_values_checked(&c389, 389, None, &cb(0.25, 1.0), 1, 53, Check::Once).unwrap();
+        assert!(!more.check.is_zero());
         assert!(!forced.check.is_zero());
         assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 128, Check::Once).is_ok());
         // a wrong root number, a wrong conductor, and a wrong coefficient fail it
