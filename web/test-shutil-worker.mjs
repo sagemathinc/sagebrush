@@ -1,5 +1,5 @@
 // ci: web-runner order=122 chrome
-// shutil and its os calls on the browser's file system (P3b-2, the design note astra and daybreak2 cleared), in
+// shutil and its os calls on the browser's file system (P3b-2, the design note the correctness and hardening reviews cleared), in
 // headless Chromium against the built worker (web/worker.ts, web/shims/fs.ts):
 //   - test/shutil_cases.py, run in a worker, prints what CPython 3.14 prints for it, line for line;
 //   - descriptors keep their file through a rename, an unlink and a replacement, as CPython's do (IDENTITY, against
@@ -251,7 +251,7 @@ print(oct(os.stat(s.r_tempdir).st_mode & 0o777), len(os.listdir(s.r_tempdir)))`)
   check(dl[3] === "NotImplementedError dir_fd unavailable on this platform" && dl[4] === dl[3], `os.stat and os.lstat with dir_fd: NotImplementedError (${dl[3]}; ${dl[4]})`);
   check((await log("perm")).changed.length === 0, "the page was told of no change for them");
 
-  // ---- the bounds (design note §Allocations, astra's OPEN-FLAGS-1): flags beyond a C int refused before any effect; a
+  // ---- the bounds (design note §Allocations, the correctness review's OPEN-FLAGS-1): flags beyond a C int refused before any effect; a
   // descriptor's file at most a bytes object's 2**32 - 1 bytes, a seek past it EINVAL and a write past it EFBIG, with
   // nothing allocated or changed; a read's result exactly the bytes read, a count no bytes object holds MemoryError
   const BOUNDS = [

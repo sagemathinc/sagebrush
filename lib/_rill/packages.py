@@ -71,7 +71,9 @@ def preflight_library(call, plan):
 
 
 def search(sess, call, args):
-    return RVector("character", [".GlobalEnv"] + ["package:" + n for n in sess.attached]
+    # (an attached data frame, list or environment by its own name, searchpath.Database; a package as package:name)
+    return RVector("character", [".GlobalEnv"] + [n.name if not isinstance(n, str) else "package:" + n
+                                                  for n in sess.attached]
                    + ["package:" + n for n in DEFAULT[:-1]] + ["Autoloads", "package:base"])
 
 
