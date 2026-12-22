@@ -985,6 +985,7 @@ class Renderer {
   // LaTeX stops at it and a label is the section's
   displayMath(m, flow, tags) {
     const row = {}, before = this.target, had = this.labelKeys.length;
+    this.carried = null;
     const src = this.mathStr(m, row), id = tags && row.tag ? this.nid("eq") : "";
     if (id) this.tagLabels(src, had, id, before);
     flow.par();
@@ -1259,6 +1260,25 @@ class Renderer {
       }
       for (const key of this.labelKeys.slice(had)) this.labels.set(key, Object.assign({}, this.labels.get(key), { text: tex, tex, id, kind: "equation", ckind: "equation" }));
     }
+    // (the display's link and type stay, as after a numbered one: groupTarget)
+    this.target = Object.assign({}, before, { id, kind: "equation", ckind: before.ckind ?? before.kind });
+  }
+  // (a row's labels, before its \tag's text goes in them. A row of amsmath's with neither number nor \tag (align*,
+  //  multline*, \notag) doesn't define its \label: the next row with one takes it, in this display or a later one,
+  //  unless that row has its own or an equation comes first, and then it is never defined, "??". gather's is the
+  //  section's. A \label after the display is what it was before such a row. eqnarray and equation step their counter
+  //  before they know, so a \label with \nonumber has the number not shown)
+  rowLabels(base, row, num, had, before, start) {
+    const own = this.labelKeys.slice(had), k = own.length ? null : this.carried;
+    if (base === "eqnarray") return;
+    this.carried = null;
+    if (base === "equation" || base === "displaymath") return;
+    if (row.tag || (num && !row.nonum)) { if (k) this.label(k); return; }
+    if (base === "gather") {
+      this.target = Object.assign({}, before, { text: start.text, ckind: start.ckind ?? start.kind });
+      if (k) this.label(k);
+      for (const key of own) this.labels.set(key, Object.assign({}, this.labels.get(key), this.target));
+    } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
     this.target = before;
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
@@ -1278,6 +1298,7 @@ class Renderer {
       const before = this.target, had = this.labelKeys.length;
       if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
+      this.rowLabels(base, row, num, had, before, before);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
       if (row.tag) this.tagLabels(src, had, id, before);
@@ -1292,7 +1313,7 @@ class Renderer {
     const rows = [[]];
     for (const k of n.kids) { if (this.csName(k) === "\\") rows.push([]); else rows[rows.length - 1].push(k); }
     const id = this.nid("eq");
-    const parts = [];
+    const parts = [], start = this.target;
     for (const r of rows) {
       const row = {};
       let num = null;
@@ -1300,6 +1321,7 @@ class Renderer {
       const before = this.target, had = this.labelKeys.length;
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
+      if (!empty) this.rowLabels(base, row, num, had, before, start);
       if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
