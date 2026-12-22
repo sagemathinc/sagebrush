@@ -1091,8 +1091,11 @@ def test_known_and_raw():
                        folders={"\u00e9": "e\u0301", "\u00e9/\u00e9": "e\u0301/\u00e9", "f": "f"},
                        skipped=[("d/", S.UNREADABLE), ("e/big", S.TOO_BIG)])
     for p, raw in (("\u00e9/x", "e\u0301/X"), ("bare", "bare"), ("\u00e9/new", "e\u0301/new"), ("\u00e9/\u00e9/n", "e\u0301/\u00e9/n"),
-                   ("\u00e9/b/\u00e9/n", "e\u0301/b/\u00e9/n"), ("\u00e9", "\u00e9"), ("g/\u00e9/n", "g/\u00e9/n"), ("n", "n")):
+                   ("\u00e9/b/\u00e9/n", "e\u0301/b/\u00e9/n"), ("\u00e9", "e\u0301"), ("\u00e9/\u00e9", "e\u0301/\u00e9"), ("g/\u00e9/n", "g/\u00e9/n"), ("n", "n")):
         assert out.raw(p) == raw, (p, out.raw(p))
+    for p, n in (("n", 0), ("f", 0), ("f/n", 1), ("f/g/n", 1), ("g/n", 0), ("ff/n", 0), ("\u00e9/\u00e9/n", 2), ("\u00e9/\u00e9/b/n", 2),
+                 ("\u00e9/b/\u00e9/n", 1), ("\u00e9/\u00e9", 1)):
+        assert out.folders_here(p) == n, (p, out.folders_here(p))
     side = {p: 1 for p in ("d", "d/a", "d/b/c", "dd", "dd/a", "e", "e/big", "e/bigger", "e/big/x", "a/d", "a/d/x")}
     assert sorted(out.known(side)) == ["a/d", "a/d/x", "dd", "dd/a", "e", "e/bigger"], out.known(side)
     out.skipped = []
@@ -1108,6 +1111,26 @@ def test_known_and_raw():
             assert got.folders == {"\u00e9": "e\u0301", "\u00e9/\u00e9": "e\u0301/e\u0301", "two": "two"}, got.folders
     finally:
         shutil.rmtree(base)
+
+
+def test_known_without_case():
+    # where names are compared without case, what the scan skipped is unknown under its old spelling too (the base's row
+    # from before a rename in case), but not a name that is here as well (two files to this disk)
+    one = S.LocalFile("a" * 64, 1, 0, 0, 1, 1)
+    side = {p: 1 for p in ("N.txt", "n.txt", "Docs/a", "docs", "Ma\u00dfe", "Masse", "Other/a", "x")}
+    out = S.ScanResult(files={"Masse": one, "x": one}, names={"n.txt": False, "docs": True, "ma\u00dfe": False, "Other": True, "other": True},
+                       skipped=[("n.txt", S.TOO_BIG), ("docs/", S.UNREADABLE), ("ma\u00dfe", S.TOO_BIG), ("other/", S.IGNORED)])
+    assert sorted(out.known(side)) == sorted(set(side) - {"n.txt", "docs"})
+    out.case_insensitive = True
+    assert sorted(out.known(side)) == ["Masse", "Other/a", "x"], out.known(side)
+
+
+def test_ignore_lines_in_either_form():
+    # (an accent in .sagebrushignore as one character or as two: what it names is kept here either way)
+    for line in ("\u00e9t/", "e\u0301t/", "/e\u0301*", "[e\u0301]t"):
+        assert S.Ignore([line]).ignored("\u00e9t", True), ascii(line)
+    ig = S.Ignore(["*.txt", "!e\u0301.txt"])
+    assert ig.ignored("e.txt", False) and not ig.ignored("\u00e9.txt", False)
 
 
 def test_names_of_what_is_not_synced():

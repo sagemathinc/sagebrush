@@ -310,12 +310,17 @@ def _unlink(root_fd, folders, name):
         os.close(d)
 
 
-def _to_temp(root_fd, raw, tmp, fetch):
-    """The temporary file `tmp` in `raw`'s folder (made as needed), written by `fetch(writer, hash)`, which reads and
+def _to_temp(root_fd, raw, here, tmp, fetch):
+    """The temporary file `tmp` in `raw`'s folder (made as needed below its first `here` folders, which the scan saw: one
+    of those gone is a change here), written by `fetch(writer, hash)`, which reads and
     checks; synced to the disk before it is used. A temp that fails is removed. Returns what `fetch` returns."""
     folders, _ = _split(raw)
     try:
-        d = M.open_dir(root_fd, folders, make=True, mode=0o777)
+        top = M.open_dir(root_fd, folders[:here])
+        try:
+            d = M.open_dir(top, folders[here:], make=True, mode=0o777)
+        finally:
+            os.close(top)
     except (FileNotFoundError, NotADirectoryError):
         raise _Skip(SKIPPED, CHANGED_HERE)
     except OSError as e:
@@ -351,7 +356,7 @@ def _to_temp(root_fd, raw, tmp, fetch):
         os.close(d)
 
 
-def _download_to_temp(root_fd, ws, step, raw, size, tmp, hooks):
+def _download_to_temp(root_fd, ws, step, raw, here, size, tmp, hooks):
     """The workspace's file at step.path read into the temporary file `tmp` and checked against the plan: the entry's
     kind, fid and hash, and the bytes' count and hash."""
     def fetch(writer, h):
@@ -359,11 +364,11 @@ def _download_to_temp(root_fd, ws, step, raw, size, tmp, hooks):
         if ((entry.kind, entry.fid, entry.sha256) != (step.rkind or "file", step.fid, step.remote) or n != size
                 or h.hexdigest() != step.remote):
             raise _Skip(SKIPPED, CHANGED_THERE)
-    _to_temp(root_fd, raw, tmp, fetch)
+    _to_temp(root_fd, raw, here, tmp, fetch)
     _hook(hooks, "after_tmp_written", step)
 
 
-def _snapshot_to_temp(root_fd, ws, step, raw, tmp):
+def _snapshot_to_temp(root_fd, ws, step, raw, here, tmp):
     """A document's snapshot (§3.4) read into the temporary file `tmp`, by one read capped at DOCUMENT_BYTES + 1:
     checked to be the planned fid and kind, with a revision (the row's receipt: none, and nothing is written), and
     within DOCUMENT_BYTES. Returns (that read's Entry, the bytes' hash)."""
@@ -374,7 +379,7 @@ def _snapshot_to_temp(root_fd, ws, step, raw, tmp):
         if n > DOCUMENT_BYTES:
             raise _Skip(PENDING, TOO_LARGE)
         return entry, h.hexdigest()
-    return _to_temp(root_fd, raw, tmp, fetch)
+    return _to_temp(root_fd, raw, here, tmp, fetch)
 
 
 # ---- the holding folder
@@ -818,7 +823,7 @@ def _move_aside(root_fd, raw, loc, hold, part, step, hooks):
 
 def _act(step, k, scan, listing, root_fd, ws, hold, report, computer, hooks):
     loc = scan.files.get(step.path)
-    raw = scan.raw(step.path)
+    raw, here = scan.raw(step.path), scan.folders_here(step.path)
     snapshot = P.is_snapshot_name(step.path)
     if step.kind == P.RECORD:
         return Outcome(step, DONE, row=_scan_row(loc, listing[step.path].fid))
@@ -837,11 +842,11 @@ def _act(step, k, scan, listing, root_fd, ws, hold, report, computer, hooks):
         held = _move_aside(root_fd, raw, loc, hold, M.DELETED, step, hooks)
         return Outcome(step, DONE, held=held)
     if step.kind == P.DOWNLOAD:
-        return _download(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, hooks, snapshot)
+        return _download(step, k, loc, raw, here, listing, root_fd, ws, hold, report, computer, hooks, snapshot)
     if step.kind == P.CONFLICT:
-        return _conflict(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, hooks)
+        return _conflict(step, k, loc, raw, here, listing, root_fd, ws, hold, report, computer, hooks)
     if step.kind == P.SNAPSHOT:
-        return _snapshot(step, k, loc, raw, root_fd, ws, hold, report, hooks)
+        return _snapshot(step, k, loc, raw, here, root_fd, ws, hold, report, hooks)
     raise AssertionError(step.kind)
 
 
@@ -856,11 +861,11 @@ def _ws(f, *args):
         raise
 
 
-def _download(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, hooks, snapshot):
+def _download(step, k, loc, raw, here, listing, root_fd, ws, hold, report, computer, hooks, snapshot):
     size = listing[step.path].size
     tmp = M.temp_name(report.run_id, k)
     folders, _ = _split(raw)
-    _download_to_temp(root_fd, ws, step, raw, size, tmp, hooks)
+    _download_to_temp(root_fd, ws, step, raw, here, size, tmp, hooks)
     held = None
     if step.replaces:
         try:
@@ -886,14 +891,14 @@ def _download(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, h
     return Outcome(step, DONE, held=held, row=_row(root_fd, raw, step.remote, step.fid, snapshot))
 
 
-def _snapshot(step, k, loc, raw, root_fd, ws, hold, report, hooks):
+def _snapshot(step, k, loc, raw, here, root_fd, ws, hold, report, hooks):
     """§3.4: the document's snapshot written to its path, only if absent (a no-replace rename: a newcomer there keeps
     the path, and the snapshot is skipped, never put beside it), or over fs-sync's own last snapshot, which goes to
     replaced/ first (the plan made it a replacing step only if the file's hash is that snapshot row's, and the move
     aside checks it again)."""
     folders, name = _split(raw)
     tmp = M.temp_name(report.run_id, k)
-    entry, sha = _snapshot_to_temp(root_fd, ws, step, raw, tmp)
+    entry, sha = _snapshot_to_temp(root_fd, ws, step, raw, here, tmp)
     _hook(hooks, "after_read", step)
     held = None
     if step.replaces:
@@ -922,7 +927,7 @@ def _snapshot(step, k, loc, raw, root_fd, ws, hold, report, hooks):
     return Outcome(step, DONE, held=held, row=_row(root_fd, raw, sha, entry.fid, True, entry.revision))
 
 
-def _conflict(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, hooks):
+def _conflict(step, k, loc, raw, here, listing, root_fd, ws, hold, report, computer, hooks):
     """§2.3: the local file renamed to its conflict name (no replace, the same folder), that copy uploaded as a new
     file (create-only), then the workspace's version downloaded to the path, now free."""
     folders, name = _split(raw)
@@ -960,7 +965,7 @@ def _conflict(step, k, loc, raw, listing, root_fd, ws, hold, report, computer, h
     size = listing[step.path].size
     tmp = M.temp_name(report.run_id, k)
     try:
-        _download_to_temp(root_fd, ws, step, raw, size, tmp, hooks)
+        _download_to_temp(root_fd, ws, step, raw, here, size, tmp, hooks)
         M.install(root_fd, raw, tmp, computer, hooks=_step_hooks(hooks, step))
     except M.InstalledBeside as b:
         return Outcome(step, SKIPPED, BESIDE, beside=b.rel, row=None, copy_row=copy_row)

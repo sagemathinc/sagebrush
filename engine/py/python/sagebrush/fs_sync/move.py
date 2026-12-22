@@ -31,6 +31,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 
 from .plan import conflict_name
 from .scan import MAX_FILE_BYTES, TMP_PREFIX, _hash
@@ -299,6 +300,33 @@ def install(root_fd, rel, tmp, computer, hooks=None):
         os.close(d)
 
 
+def _same_name(dir_fd, name):
+    """The names in the folder `dir_fd` that are `name` in another Unicode form (NFC or not): to the sync they are one
+    name, and with both here neither would sync."""
+    if name.isascii():
+        return []
+    nfc = unicodedata.normalize("NFC", name)
+    return [n for n in os.listdir(dir_fd) if n != name and unicodedata.normalize("NFC", n) == nfc]
+
+
+def _restore_dir(root_fd, parts):
+    """A new handle on the folder `parts` under LOCAL_DIR, made where missing (as ordinary folders), but for one here now
+    under the same name in another Unicode form: the file goes into that one."""
+    fd = os.dup(root_fd)
+    try:
+        for part in parts:
+            try:
+                nxt = open_dir(fd, [part])
+            except FileNotFoundError:
+                nxt = open_dir(fd, (_same_name(fd, part) or [part])[:1], make=True, mode=0o777)
+            os.close(fd)
+            fd = nxt
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def restore(root_fd, holding):
     """Put each file of the holding folder's run back into LOCAL_DIR at its relative path, by a no-replace rename
     (missing folders made as ordinary folders). Returns the relative paths left held because something occupies them
@@ -324,11 +352,13 @@ def restore(root_fd, holding):
                     os.close(sub)
             elif is_file:
                 try:
-                    dst = open_dir(root_fd, parts, make=True, mode=0o777)
+                    dst = _restore_dir(root_fd, parts)
                 except OSError:
                     left.append(rel)                    # (a file or link where a folder should be)
                     continue
                 try:
+                    if _same_name(dst, name):
+                        raise Occupied(rel)
                     rename_noreplace(hold_dir, name, dst, name)
                 except Occupied:
                     left.append(rel)

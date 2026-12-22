@@ -222,25 +222,39 @@ class ScanResult:
     folders: dict = field(default_factory=dict)
 
     def raw(self, path):
-        """Where `path` is, or would be made, as spelled on disk: a file here by its own spelling, else the deepest of its
-        folders that is here by its own, and the rest as `path` has it (NFC)."""
+        """Where `path` is, or would be made, as spelled on disk: a file or folder here by its own spelling, else the deepest
+        of its folders that is here by its own, and the rest as `path` has it (NFC)."""
         if path in self.files:
             return self.files[path].raw or path
-        i = path.rfind("/")
-        while i > 0:
-            if path[:i] in self.folders:
-                return self.folders[path[:i]] + path[i:]
+        i = self._here(path)
+        return self.folders[path[:i]] + path[i:] if i > 0 else path
+
+    def _here(self, path):
+        """Where in `path` the deepest folder the scan walked ends: `path` itself or one above it; 0 or less if none is."""
+        i = len(path)
+        while i > 0 and path[:i] not in self.folders:
             i = path.rfind("/", 0, i)
-        return path
+        return i
+
+    def folders_here(self, path):
+        """How many of the folders above `path`, from the top, the scan walked: they were here, so one of them missing now
+        was moved, removed or respelled since, and isn't made again (that could be a second folder of the same name)."""
+        i = self._here(path.rpartition("/")[0])
+        return path.count("/", 0, i) + 1 if i > 0 else 0
 
     def known(self, side):
         """`side` ({path: anything}: this computer's files, the workspace's, or the base's rows) without what the scan
         skipped and everything under it (design/fs-sync.md §2.2: skipped here means unknown, never deleted). Each of the
-        three goes through this before it is given to `plan`."""
+        three goes through this before it is given to `plan`. On a case-insensitive filesystem a skipped name is unknown in
+        any case (the base's row may have the one from before a rename), but for a name that is here as well: two files."""
         skipped = {p.rstrip("/") for p, _ in self.skipped}
+        keys = {_name_key(p) for p in skipped} if self.case_insensitive else ()
+
+        def is_skipped(p):
+            return p in skipped or (bool(keys) and p not in self.files and p not in self.names and _name_key(p) in keys)
 
         def is_known(p):
-            while p not in skipped:
+            while not is_skipped(p):
                 p = p.rpartition("/")[0]
                 if not p:
                     return True
@@ -327,7 +341,8 @@ class Ignore:
     def __init__(self, lines):
         self.rules = []
         for raw in lines:
-            line = raw.rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
+            # (as the paths it is matched against: an accent typed or copied decomposed matched nothing)
+            line = unicodedata.normalize("NFC", raw).rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
             if not line.strip() or line.startswith("#"):
                 continue
             # (trailing spaces are dropped unless escaped)
@@ -615,6 +630,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
         for d in (out.files, out.folders):
             for p in [p for p in d if p == rel or p.startswith(rel + "/")]:
                 del d[p]
+        out.names.setdefault(rel, False)                # (a file that was kept left it: the name is still in use)
         out.skipped.append((rel, NFC_CLASH))
         out.skipped.append((rel, NFC_CLASH))
 

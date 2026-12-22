@@ -13,6 +13,7 @@ import sqlite3
 import stat
 import tempfile
 import time
+import unicodedata
 
 from sagebrush.fs_sync import apply as A
 from sagebrush.fs_sync import holding as H
@@ -143,6 +144,8 @@ class Fake(W.Workspace):
 # ---- a pair: LOCAL_DIR, the state folder, the base
 
 class Pair:
+    no_case = False      # (planned as on a case-insensitive disk: CasePair)
+
     def __init__(self, files=None, remote=None):
         self.d = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-apply-"))
         self.local = os.path.join(self.d, "thesis")
@@ -171,11 +174,13 @@ class Pair:
         st = os.stat(self.local)
         self.root = S.Root(self.local, st.st_dev, st.st_ino)
         self.scan = S.scan(self.root, "/Thesis", self.base.known())
+        self.scan.case_insensitive = self.no_case
         self.listing = self.ws.listing()
         local = {p: P.Local(f.sha256) for p, f in self.scan.files.items()}
         remote = {p: P.Remote(e.kind, e.fid, e.sha256, e.revision) for p, e in self.listing.items()}
         base = {p: P.Base(r.sha256, r.fid, r.snapshot, r.revision) for p, r in self.base.rows().items()}
-        return P.plan(*map(self.scan.known, (local, remote, base)), computer=COMPUTER, names=self.scan.names)
+        return P.plan(*map(self.scan.known, (local, remote, base)), computer=COMPUTER, names=self.scan.names,
+                      case_insensitive=self.no_case)
 
     def sync(self, plan=None, hooks=None, now=NOW, free_space=lambda fd: (os.fstat(fd).st_dev, 2**40)):
         plan = plan or self.plan()
@@ -2189,13 +2194,7 @@ class CasePair(Pair):
     """A pair planned as on a case-insensitive disk. Both sides are renamed before each run here, so this disk's own rule
     doesn't matter."""
 
-    def plan(self):
-        real = P.plan
-        P.plan = lambda *a, **k: real(*a, case_insensitive=True, **k)
-        try:
-            return super().plan()
-        finally:
-            P.plan = real
+    no_case = True
 
     def rename(self, old, new):
         os.rename(self.path(old), self.path(new))
@@ -2231,6 +2230,89 @@ def test_folder_here_spelled_decomposed():
             assert in_sync(p) and len(got()) == len(want) and not p.scan.skipped
         finally:
             p.close()
+
+
+def test_folder_respelled_or_gone_since_the_scan():
+    # a folder the scan saw isn't made again if it isn't there by that name: that could be a second one of the same name.
+    # The step is skipped and the next run does it
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    for a, b in ((nfd, nfc), (nfc, nfd)):
+        for doc in (False, True):
+            p = Pair({a + "/x": b"X"})
+            try:
+                p.sync()
+                new = nfc + ("/N.ipynb" if doc else "/sub/new")
+                (p.ws.put_doc if doc else p.ws.put)(new, b"N")
+                plan = p.plan()
+                os.rename(p.path(a), p.path(b))
+                p.sync(plan=plan, now=NOW + 100)
+                assert os.listdir(p.local) == [b] and [k[2:] for k in p.kinds()] == [(A.SKIPPED, A.CHANGED_HERE)], p.kinds()
+                p.sync(now=NOW + 200)
+                assert in_sync(p) and not p.scan.skipped and os.listdir(p.local) == [b] and p.read(p.scan.raw(new)) == b"N"
+            finally:
+                p.close()
+
+
+def test_conflict_copy_beside_a_name_spelled_twice():
+    # the copy's name is here in two spellings, neither synced: it is in use all the same, so the copy takes the next one
+    c = "\u00e9 (conflict, laptop)"
+    p = Pair({"\u00e9.txt": b"0"})
+    try:
+        p.sync()
+        p.write(c + ".txt", b"1")
+        p.write(unicodedata.normalize("NFD", c) + ".txt", b"2")
+        p.write("\u00e9.txt", b"here")
+        p.ws.put("\u00e9.txt", b"there")
+        p.sync(now=NOW + 100)
+        assert in_sync(p) and p.read("\u00e9.txt") == b"there" and len(os.listdir(p.local)) == 4, p.kinds()
+        copy, = set(p.ws.files) - {"\u00e9.txt"}
+        assert copy != c + ".txt" and p.read(copy) == b"here", copy
+    finally:
+        p.close()
+
+
+def test_restore_into_the_folder_made_again():
+    # deleted from a folder spelled decomposed, which was then removed and made again composed: the file is put back into
+    # that one. A file whose own name is taken in the other spelling stays held, and is listed
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({nfd + "/" + nfd + "/x": b"X", nfd + "/" + nfd + "/" + nfd: b"Y", "k": b"k"})
+    try:
+        p.sync()
+        for q in ("x", nfc):
+            del p.ws.files[nfc + "/" + nfc + "/" + q]
+        p.sync(now=NOW + 100)
+        rid = p.report.run_id
+        os.rmdir(p.path(nfd + "/" + nfd))
+        os.rmdir(p.path(nfd))
+        p.ws.put(nfc + "/" + nfc + "/" + nfc, b"N")
+        p.sync(now=NOW + 200)
+        assert restore(p, rid) == ["/".join([nfd] * 3)]
+        assert sorted(os.listdir(p.local)) == ["k", nfc] and sorted(os.listdir(p.path(nfc + "/" + nfc))) == ["x", nfc]
+        p.sync(now=NOW + 300)
+        assert in_sync(p) and not p.scan.skipped and p.ws.files[nfc + "/" + nfc + "/x"]
+    finally:
+        p.close()
+
+
+def test_renamed_in_case_and_skipped_for_a_run():
+    # (as on a case-insensitive disk) renamed in case on both sides, and too big or unreadable in the next run: the base's
+    # row, in the old case, is kept, so the run after it is a plain one
+    p = CasePair({"F.txt": b"v1"})
+    try:
+        p.sync()
+        p.rename("F.txt", "f.txt")
+        real = S.scan
+        S.scan = lambda *a, **k: real(*a, limits={"file_bytes": 1}, **k)
+        try:
+            p.sync(now=NOW + 100)
+        finally:
+            S.scan = real
+        assert not p.kinds() and list(p.base.rows()) == ["F.txt"], p.kinds()
+        p.ws.put("f.txt", b"v2")
+        p.sync(now=NOW + 200)
+        assert in_sync(p) and p.read("f.txt") == b"v2" and os.listdir(p.local) == ["f.txt"] and list(p.base.rows()) == ["f.txt"]
+    finally:
+        p.close()
 
 
 def test_room_measured_in_the_folder_as_spelled():
