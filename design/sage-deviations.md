@@ -383,3 +383,17 @@ coefficients can differ from Sage's, by an isomorphism of the field.
 
 `engine/py/test_modular_forms.py` compares what does not depend on the generator: minimal polynomials, traces, norms and
 the traces of products of coefficients.
+
+## Dimensions of p-new spaces of cusp forms
+
+`Gamma0(N).dimension_new_cusp_forms(k, p)` in Sage 10.10 computes `dim S_k(N) - 2 dim S_k^new(N/p)`. That misses the old
+forms of level `N/p`, and the overlap of the two lifts when `p^2 | N`. Sagebrush gives the dimension of the p-new subspace:
+the sum over `M | N` with `p` not dividing `N/M` of `sigma_0(N/M) dim S_k^new(M)` (Atkin and Lehner's decomposition).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | `CuspForms(44).new_subspace(2)` has dimension 1 in Sage 10.10; `dim S_2(44) = 4`, and level 11 lifts to 3 dimensions |
+| `Gamma0(66).dimension_new_cusp_forms(2, 2)` | `7` | `3` | `dim S_2(66) = 9`; levels 11 and 33 lift to 4 and 2 dimensions |
+| `Gamma0(44).dimension_new_cusp_forms(2, 3)` | `1` | `ValueError` | 3 does not divide the level |
+
+Pinned by `engine/py/test_modular_forms.py`.
