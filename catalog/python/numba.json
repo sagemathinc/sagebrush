@@ -3,20 +3,21 @@
     "name": "numba.njit",
     "kind": "function",
     "signature": "(*args, **kws)",
-    "summary": "Decorator that marks a function for numba's compiler; here it returns the function itself, so numba programs run unchanged.",
-    "doc": "Bare (`@njit`), with options (`parallel`, `cache`, `fastmath`, `nogil`, `boundscheck`, `error_model`, `inline`, `locals`, ...), with a signature or a list of them, or called as `njit(f)`. Returns `f` itself, as numba does with its JIT disabled (`NUMBA_DISABLE_JIT=1`), so `f` has no `.py_func`. The options are checked as numba checks them then: `argtypes`/`restype` are its DeprecationError, a `nopython` that isn't a bool its AssertionError, `nopython=True` with `forceobj` its ValueError; other options, misspelled ones included, and the signatures are not looked at. A non-function raises TypeError, as in numba.",
+    "summary": "Decorator that compiles a function with Sagebrush's compiler for the argument types it is called with, falling back to plain Python, so numba programs run unchanged.",
+    "doc": "Bare (`@njit`), with options (`parallel`, `cache`, `fastmath`, `nogil`, `boundscheck`, `error_model`, `inline`, `locals`, ...), with a signature or a list of them, or called as `njit(f)`. Returns a dispatcher with `f`'s name and docstring and `.py_func` (`f` itself): a call is compiled for its argument types when the function is in the subset the compiler knows, and runs as Python otherwise, with the same results. With `NUMBA_DISABLE_JIT=1` it returns `f` itself, as numba does. The options are checked as numba checks them: `argtypes`/`restype` are its DeprecationError, a `nopython` that isn't a bool its AssertionError, `nopython=True` with `forceobj` its ValueError. A non-function raises TypeError, as in numba.",
     "examples": [
       {
-        "code": "from numba import njit\n@njit(parallel=True)\ndef total(xs):\n    s = 0.0\n    for x in xs:\n        s += x\n    return s\ntotal([1.0, 2.5]), njit(total) is total",
-        "expected": "(3.5, True)\n",
+        "code": "from numba import njit\n@njit(parallel=True)\ndef total(xs):\n    s = 0.0\n    for x in xs:\n        s += x\n    return s\ntotal([1.0, 2.5]), total.py_func([1.0, 2.5])",
+        "expected": "(3.5, 3.5)\n",
         "runtimes": [
           "browser"
         ]
       }
     ],
     "differs": [
-      "Nothing is compiled or run in parallel (Sagebrush has no JIT compiler): the function runs as Python, as numba runs it with NUMBA_DISABLE_JIT=1.",
-      "A signature (\"f8(f8)\", float64(float64)) neither checks nor converts arguments or results, as with numba's JIT disabled.",
+      "Compiled code runs on one thread: parallel=True and prange give the same results as a serial loop.",
+      "A signature (\"f8(f8)\", float64(float64)) is not used to compile ahead of time; calls are specialised on the types they are made with.",
+      "The dispatcher is Sagebrush's, not numba's CPUDispatcher; numba._sagebrush_report() shows what was compiled.",
       "_target= other than 'cpu' raises NotImplementedError.",
       "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
     ],
@@ -34,7 +35,7 @@
     "name": "numba.jit",
     "kind": "function",
     "signature": "(signature_or_function=None, locals={}, cache=False, pipeline_class=None, boundscheck=None, **options)",
-    "summary": "numba's JIT decorator (nopython by default since numba 0.59); here it returns the function itself.",
+    "summary": "numba's JIT decorator (nopython by default since numba 0.59); here a dispatcher from Sagebrush's compiler, as njit's.",
     "examples": [
       {
         "code": "from numba import jit, float64, int64\n@jit(float64(float64, int64), cache=True)\ndef scale(x, n):\n    return x * n\nscale(1.5, 4)",
@@ -45,8 +46,8 @@
       }
     ],
     "differs": [
-      "Nothing is compiled or run in parallel (Sagebrush has no JIT compiler): the function runs as Python, as numba runs it with NUMBA_DISABLE_JIT=1.",
-      "A signature neither checks nor converts arguments or results, and the options are checked only as numba checks them with its JIT disabled (a misspelled option is accepted there too).",
+      "Compiled code runs on one thread; a signature is not used to compile ahead of time (calls are specialised on their argument types), and the options are checked only as numba checks them.",
+      "The dispatcher is Sagebrush's, not numba's CPUDispatcher.",
       "_target= other than 'cpu' raises NotImplementedError.",
       "Its examples run in the notebook, which loads the numba package set on import; elsewhere numba is an optional package (the CLI's --pkgset)."
     ],
