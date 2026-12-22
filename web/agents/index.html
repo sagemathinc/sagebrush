@@ -526,8 +526,9 @@
   body.ui-next nav.side .brand #brand { display: inline-block; border: 0; background: none; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; color: #4a6b49; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
   body.ui-next nav.side .brand #brand:hover { background: rgba(0,0,0,.05); }
   body.ui-next.file-main nav.side .brand #brand { background: rgba(74,107,73,.12); }
-  /* (the header: no wordmark (the brand is the sidebar's), no Tasks; the chat's own ✕ while no pane is open beside it) */
-  body.ui-next .top .wordmark, body.ui-next #tasks, body.ui-next #delegate-switch, body.ui-next #delegate { display: none !important; }
+  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ while no pane is open beside it. The tasks
+     under the chats without their heading, and nothing there while there are none) */
+  body.ui-next .top .wordmark, body.ui-next #tasks[hidden], body.ui-next #tasks .tasks-h { display: none !important; }
   .top #chat-close { display: none; }
   body.ui-next:not(.has-artifact) .top #chat-close { display: inline-block; flex: none; margin-left: 4px; }
   /* (Home with no file open: where to start) */
@@ -556,6 +557,8 @@
   #home-side { display: none; position: fixed; top: 8px; left: 8px; z-index: 12; }
   body.file-main.home-empty.side-hidden #home-side, body.file-main.home-empty.side-collapsed #home-side { display: inline-grid; }
   @media (max-width: 900px) { body.file-main #pane-side, body.file-main.home-empty #home-side { display: inline-grid; } }
+  /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
+  @media (max-width: 900px) { body.file-main.nav-open nav.side { z-index: 21; } }
   /* (the tab shown: its background and a line under it, never bolder text, so no tab changes width (A4)) */
   body.ui-next .tab.on { font-weight: inherit; }
   body.ui-next .tab-wrap.on { box-shadow: 0 0 0 1px var(--line), inset 0 -2px 0 #4a6b49; }

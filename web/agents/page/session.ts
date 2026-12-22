@@ -35,8 +35,9 @@ function liveTurns(threads: Thread[]): string[] {
 function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
   if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
-  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); renderAll(); return; }
-  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (Home shown keeps its own file open: only a chat's pane closes with its chat)
+  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
+  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }

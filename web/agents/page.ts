@@ -187,6 +187,8 @@ const delegateUi = mountDelegate({
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
     if (!on) renderAll();
+    // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
+    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
@@ -391,7 +393,7 @@ renderHeader();
     save();
     renderAll();
   }
-  if (q.has("new")) newFromFiles();
+  if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }

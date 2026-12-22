@@ -11,7 +11,7 @@ import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
-import { current, isRunning, save, state } from "./session";
+import { current, isRunning, save, session, state } from "./session";
 import { FILES, fileMode, goHome, leaveFiles, paneOf, saveHome } from "./home";
 import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
 
@@ -125,12 +125,16 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
   if (uiNext()) document.body.classList.remove("nav-open");
 }
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it)
-export const newFromFiles = (): void => {
+//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it; `starting`: asked for
+//  by the address the page opened with)
+export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
   const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
   if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
+  //  before it and Back goes to where the person came from)
+  if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
   $("#new").click();
 };
 // (the chat list's toggle, in its header and, while it is hidden, at the left of the top bar: hidden is remembered, as the
