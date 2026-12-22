@@ -25,11 +25,41 @@ def _incompatible(value, dtype):
                   Pandas4Warning, stacklevel=5)
 
 
+def fill_inplace(inplace):
+    """fillna's inplace: pandas 3.1 deprecates it nowhere, and gives the
+    object back."""
+    from .errors import _INPLACE
+    if inplace is _INPLACE:
+        return False
+    if not isinstance(inplace, bool):
+        raise ValueError('For argument "inplace" expected type bool, received type %s.' % type(inplace).__name__)
+    return inplace
+
+
+def check_filled(cols, filled, value):
+    """In place a column keeps its dtype: a value that doesn't fit it is
+    pandas' TypeError."""
+    for c, f in zip(cols, filled):
+        if c.dtype != f.dtype:
+            if c.dtype is STR:
+                from ._pd_column import _invalid
+                raise _invalid(value, STR)
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (value, c.dtype))
+
+
 def fill_column(col, value):
-    """col with its missing values replaced by value (a new column); value
-    None leaves them (see fill_positions)."""
-    if value is None:
+    """col with its missing values replaced by value (a new column; see
+    fill_positions): None fills an object column alone, and a str column's
+    missing values stay for a missing value."""
+    d = col.dtype
+    if value is None and d != "object" or d is STR and is_missing(value):
         return col.copy()
+    if isinstance(value, np.generic):
+        if d == "float32" and value == value and not isinstance(value, np.bool_) and float(np.float32(value)) != float(value) and col.isna().any():
+            # (a numpy number that float32 can't hold, a float64 0.1 too: the column float64)
+            _incompatible(value, d)
+            col = Column("float64", col._pd_values.astype("float64"))
+        value = value.item()
     return fill_positions(col, dict((p, value) for p, m in enumerate(col.isna().tolist()) if m))
 
 

@@ -49,6 +49,7 @@
   "test_drop_melt.py",
   "test_drop_reset_labels.py",
   "test_export_ownership.py",
+  "test_fill_drop.py",
   "test_fillna.py",
   "test_float32.py",
   "test_frame_arith.py",

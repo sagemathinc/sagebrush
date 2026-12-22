@@ -1535,16 +1535,16 @@ class DataFrame(object):
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
 
-    def dropna(self, *, axis=0, how=None, thresh=None, subset=None, inplace=_INPLACE, ignore_index=False):
+    def dropna(self, *, axis=0, how=RS.NO_VALUE, thresh=RS.NO_VALUE, subset=None, inplace=_INPLACE, ignore_index=False):
         """The rows without a missing value (how='any'), with at least one
         value (how='all'), or with at least `thresh` values, counting the
         `subset` columns only if given."""
         inplace = inplace_given(inplace, "DataFrame.dropna")
         if axis not in (0, "index", "rows") or ignore_index:
             raise _unsupported("DataFrame.dropna(axis=, ignore_index=)")
-        if how is not None and thresh is not None:
+        if how is not RS.NO_VALUE and thresh is not RS.NO_VALUE:
             raise TypeError("You cannot set both the how and thresh arguments at the same time.")
-        if how is None:
+        if how is RS.NO_VALUE:
             how = "any"
         if how not in ("any", "all"):
             raise ValueError("invalid how option: %s" % (how,))
@@ -1566,8 +1566,9 @@ class DataFrame(object):
         present = np.zeros(len(self), dtype=np.int64)
         for j in js:
             present = present + (~self._pd_cols[j].isna()).astype(np.int64)
-        need = len(js) if thresh is None and how == "any" else 1 if thresh is None else int(thresh)
-        keep = [i for i, k in enumerate(present.tolist()) if k >= need]
+        need = thresh if thresh is not RS.NO_VALUE else len(js) if how == "any" else 1
+        # (thresh=None: no count is >= None)
+        keep = [i for i, k in enumerate(present.tolist()) if need is not None and k >= need]
         out = self._pd_take_rows(keep)
         if inplace:
             self._pd_init(out._pd_cols, out._pd_columns, out._pd_index)
@@ -1677,26 +1678,29 @@ class DataFrame(object):
         aren't columns, left alone)."""
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "DataFrame.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("DataFrame.fillna(axis=, limit=)")
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
-            cols = [RS.fill_column(c, value[lab]) if RS.hashable(lab) and lab in value else c.copy()
-                    for c, lab in zip(self._pd_cols, labels)]
+            cols = [c.copy() if not RS.hashable(lab) or lab not in value else
+                    RS.fill_mapped(c, self._pd_index.tolist(), value[lab]) if isinstance(value[lab], dict) else
+                    RS.fill_column(c, value[lab]) for c, lab in zip(self._pd_cols, labels)]
         elif value is not None and not _is_scalar(value):
             raise _unsupported("DataFrame.fillna(a %s)" % type(value).__name__)
         else:
             cols = [RS.fill_column(c, value) for c in self._pd_cols]
         if inplace:
             self._pd_cols = cols
-            return None
+            return self
         return self._pd_keep_split(DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy()))
 
     def rename(self, mapper=None, *, index=None, columns=None, axis=None, copy=None, inplace=_INPLACE, level=None,
                errors="ignore"):
         """The index's and/or the columns' labels mapped (a dict or a
         function each); `mapper` with axis (the index by default) is the
+            if inplace:
+                RS.check_filled(self._pd_cols, cols, value)
         other spelling."""
         inplace = inplace_given(inplace, "DataFrame.rename")
         if level is not None:

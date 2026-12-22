@@ -1502,7 +1502,7 @@ class Series(object):
         label -> value); see _pd_reshape.fill_column for the dtype."""
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "Series.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("Series.fillna(axis=, limit=)")
         if isinstance(value, dict):
@@ -1513,9 +1513,10 @@ class Series(object):
             col = RS.fill_column(self._pd_col, value)
         if inplace:
             self._pd_col = col
-            return None
+            return self
         return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
+            RS.check_filled([self._pd_col], [col], value)
     def rename(self, index=None, *, axis=None, copy=None, inplace=_INPLACE, level=None, errors="ignore"):
         """A scalar (or None) as the new name; a dict or a function maps the
         index's labels."""
