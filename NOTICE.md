@@ -360,6 +360,12 @@ The linear algebra tutorial and docstring examples in
 `test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
 2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
