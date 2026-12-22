@@ -18,6 +18,7 @@ const ctoks = (a, I) => a.map((t) => ctok(t, I));
 export function canonValue(v, I) {
   if (v === undefined || v === null) return null;
   if (typeof v === "number") return v;
+  if (typeof v === "string") return ["str", v];
   switch (v.type) {
     case "macro": return ["macro", ctoks(v.pre, I), v.delims.map((d) => ctoks(d, I)), ctoks(v.body, I), !!v.long, !!v.prot];
     case "lmacro": return ["lmacro", v.n, v.dflt ? ctoks(v.dflt, I) : null, ctoks(v.body, I), !!v.prot];
