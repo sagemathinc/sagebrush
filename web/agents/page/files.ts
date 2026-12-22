@@ -18,6 +18,7 @@ import { placeIOOf } from "../../workspace/place-io";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
+import { openPreview } from "../../workspace/preview";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -331,11 +332,11 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
 //      place-io.ts's placeIOOf; the classic UI keeps the file browser (browser.ts). A file opens beside the chat: This
 //      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
 //      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
-type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab") => void; openLocation: (loc: FileLocation, e: LocationEntry) => void };
+type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab") => void; opens: (e: Entry) => boolean; openLocation: (loc: FileLocation, e: LocationEntry) => void };
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
-const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === "cloud" ? "☁" : "🖥");
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === "machine" ? "🖥" : "☁");
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status();
@@ -359,6 +360,13 @@ function treeToast(text: string, o: { ms?: number; undo?: () => unknown } = {}) 
   clearTimeout(noteTimer);
   noteTimer = window.setTimeout(() => { if (noteEl) noteEl.hidden = true; }, o.ms ?? 2500);
 }
+/** A file's preview; from a single click after a moment, so a double click opens it once (it covers the page, and its
+ *  second press would close it). */
+let previewAsk = 0;
+function preview(w: typeof workspace, e: Entry, single: boolean, ask: number, host: Parameters<typeof openPreview>[2]) {
+  const show = () => { if (ask === previewAsk) void openPreview(w, e, host).catch(host.fail); };
+  if (single) setTimeout(show, 400); else show();
+}
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
@@ -372,10 +380,15 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
-    open: (a) => {
+    open: (a, opened) => {
+      const ask = ++previewAsk;
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
-      if (loc.kind === "browser") void ws.stat(a.path).then((e) => e ? how.openEntry(e, "here") : treeToast(`${a.path} isn't there any more`, { ms: 4000 }), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
+      if (loc.kind === "browser") void ws.stat(a.path).then((e) => !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 })
+        // (a file no editor here takes (a table, a PDF, a picture): its preview, with Download and its versions, as the
+        //  classic Files opens it)
+        : e.kind === "file" && !how.opens(e) ? preview(ws, e, !!opened.preview, ask, { say: (t) => treeToast(t, { ms: 4000 }), fail: (x) => treeToast(String((x as Error)?.message ?? x), { ms: 5000 }), assetUrl: (f) => new URL("../" + f, import.meta.url).href })
+        : how.openEntry(e, "here")).catch((e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else how.openLocation(loc, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" });
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)

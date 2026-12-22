@@ -81,7 +81,7 @@ let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
-  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how) => void openFromSide(e, how), openLocation: (loc, e) => openLocationFile(loc, e) });
+  if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how) => void openFromSide(e, how), opens: sideOpens, openLocation: (loc, e) => openLocationFile(loc, e) });
   sideFiles = mountBrowser($("#side-files-body"), {
     ws: workspace, heading: "This browser",
     open: (e, how) => void openFromSide(e, how),

@@ -5,12 +5,16 @@
 //   list                    list (each entry's name its path's last; its Trash folder left out)
 //   read → etag             read → sha256 (what writeIfUnchanged takes as its base)
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
-//   write(create)           create (the person's own New in this browser: createByPerson, made by the person)
+//   write(create)           create; `person` (the person's own New: made here, not brought in): createByPerson
+//   copy                    copy, where the location has its own (a file, within the place)
 //   exists                  versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
 //   trashList               list(trashDir), each put back by restore
 //   address                 address.ts's addressOf
+//
+// A change to something seen before says what it was (`expect`: its id, as listed; a move's, the bytes read too): one
+// replaced or changed since is refused, never touched.
 //
 // An agent's change (`by` given) outside this browser goes only where the place keeps history of agents' changes
 // (caps.history) and the person allowed it (`allow`), and never to a hidden file or folder (a name starting with "."):
@@ -24,11 +28,12 @@ const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parentOf = (p: string) => p.slice(0, Math.max(1, p.lastIndexOf("/")));
 const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 // (a name a location says is taken: its own words, or the workspace's code)
-const taken = (e: unknown) => (e as { code?: string })?.code === "exists" || /exists|already|taken/i.test(String((e as Error)?.message ?? e));
+const taken = (e: unknown) => { const code = (e as { code?: unknown })?.code; return typeof code === "string" ? /^e?exists?$/i.test(code) : /exists|already|taken/i.test(String((e as Error)?.message ?? e)); };
 
 /** A location's entry as the tree's. */
 export function treeEntry(e: LocationEntry): Entry {
-  return { name: nameOf(e.path), kind: e.kind === "folder" ? "dir" : "file", size: e.size, mtime: e.mtime_ms };
+  return { name: nameOf(e.path), kind: e.kind === "folder" ? "dir" : "file", size: e.size, mtime: e.mtime_ms, version: e.version,
+    ...(e.id !== undefined ? { id: e.id } : {}), ...(e.pinned !== undefined ? { pinned: e.pinned } : {}), ...(e.cached !== undefined ? { cached: e.cached } : {}), ...(e.pending !== undefined ? { sending: e.pending } : {}), ...(e.error !== undefined ? { error: e.error } : {}) };
 }
 
 export type PlaceIOOptions = {
@@ -52,7 +57,7 @@ export function agentWriteRefusal(loc: FileLocation, path: string, o: PlaceIOOpt
 /** The Files tree's place for `loc`. */
 export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
   const gate = (path: string) => { const why = agentWriteRefusal(loc, path, o); if (why) throw new Error(`${why}. Nothing was written.`); };
-  const make = (path: string, bytes: Uint8Array) => (!o.by && loc.createByPerson ? loc.createByPerson(path, bytes) : loc.create(path, bytes, o.by));
+  const make = (path: string, bytes: Uint8Array, person = false) => (person && !o.by && loc.createByPerson ? loc.createByPerson(path, bytes) : loc.create(path, bytes, o.by));
   const trashDir = loc.trashDir;
   const io: PlaceIO = {
     place: loc.id,
@@ -71,7 +76,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {
-        try { await make(path, bytes); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
+        try { await make(path, bytes, w.person); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
         w.queued?.();
         return {};
       }
@@ -94,15 +99,21 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return !!v && !("missing" in v);
     },
     async mkdir(path) { gate(path); await loc.mkdir(path); },
-    async trash(path) {
+    async trash(path, expect) {
       gate(path);
-      const went = await loc.trash(path);
+      // (the bytes compared here too: a location may not check them itself)
+      if (expect?.sha256 !== undefined && (await loc.read(path)).sha256 !== expect.sha256) throw new Error(`${nameOf(path)} was changed meanwhile`);
+      const went = await loc.trash(path, expect);
       return async () => {
         if (!loc.restore || !loc.caps.restore) throw new Error(`${loc.label} can't put it back from here`);
-        return loc.restore(went.path);
+        return loc.restore(went.path, went.id !== undefined ? { id: went.id } : undefined);
       };
     },
-    async rename(from, to) { gate(from); gate(to); await loc.rename(from, to); },
+    async rename(from, to, expect) { gate(from); gate(to); return { id: (await loc.rename(from, to, expect)).id }; },
+    // (the person's own copy only: an agent's is a read and a write, credited to it)
+    ...(loc.copy && !o.by ? { async copy(from: string, to: string, expect?: { id?: string }) { const e = await loc.copy!(from, to, expect); return { files: 1, bytes: e.size, left: e.left }; } } : {}),
+    async still(path, id) { return loc.still ? loc.still(path, id) : (await loc.list(parentOf(path))).some((e) => e.path === path && e.id === id); },
+    ...(loc.pin && loc.caps.pin ? { pin: (path: string, on: boolean) => loc.pin!(path, on) } : {}),
     address: (path) => addressOf(loc, path),
     onChange: (cb) => loc.onChange(cb),
     ...(trashDir !== undefined ? {
@@ -116,8 +127,8 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
           from: e.path.startsWith(trashDir + "/") && parentOf(e.path) !== trashDir ? parentOf(e.path).slice(trashDir.length) : "",
           time: e.mtime_ms,
           size: async () => (e.kind === "folder" ? "folder" : sizeText(e.size)),
-          restore: can ? async () => { const back = await loc.restore!(e.path); return `Put back ${nameOf(e.path)}${nameOf(back.path) !== nameOf(e.path) ? ` as ${nameOf(back.path)}` : ""}`; } : null,
-          ...(e.kind === "file" ? { read: async () => (await loc.read(e.path)).bytes } : {}),
+          restore: can ? async () => { const back = await loc.restore!(e.path, e.id !== undefined ? { id: e.id } : undefined); return `Put back ${nameOf(e.path)}${nameOf(back.path) !== nameOf(e.path) ? ` as ${nameOf(back.path)}` : ""}`; } : null,
+          ...(e.kind === "file" && loc.caps.trashRead ? { read: async () => (await loc.read(e.path)).bytes } : {}),
         }));
       },
     } : {}),

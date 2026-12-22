@@ -3,7 +3,8 @@
 // Chromium): a notebook's or board's bytes are its JSON, read and written back whole (its cells kept) and sized; two
 // creates at once of one name make one file; a write that changes under it is a typed conflict, its bytes copied at
 // the call and the digest theirs; Trash is listed with where each went, and restores; a file made again at a path is a
-// new version; a quarantined workspace isn't writable.
+// new version; a change that says which file it means is done to that one only; a copy keeps a notebook's pictures and
+// whose it is; a quarantined workspace isn't writable.
 //   CHROME=google-chrome bun web/workspace/test-location-browser.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,8 +19,8 @@ const built = await Bun.build({ entrypoints: [join(here, "test-location-browser.
 if (!built.success) { console.error(built.logs.join("\n")); process.exit(1); }
 writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>location test</title>
 <script type="module">
-import { Workspace, browserLocation } from "/page.js";
-window.Workspace = Workspace; window.browserLocation = browserLocation; window.ready = true;
+import { Workspace, browserLocation, imageFolder } from "/page.js";
+window.Workspace = Workspace; window.browserLocation = browserLocation; window.imageFolder = imageFolder; window.ready = true;
 </script>`);
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const p = new URL(req.url).pathname;
@@ -143,6 +144,49 @@ try {
     await lf.trash("/vv.ipynb");
     await lf.create("/vv.ipynb", enc.encode(JSON.stringify(nb)));
     r.docVersions = dv1 !== (await lf.versions(["/vv.ipynb"]))[0].version;
+    // (a change that says which file it means: another there now, or other bytes, refused and left; the file itself, done.
+    //  A saved change is still that file, one made again isn't)
+    const code = (p) => p.then(() => "done", (e) => e.code ?? String(e));
+    const entry = async (p) => (await loc.list(p.slice(0, p.lastIndexOf("/")) || "/")).find((e) => e.path === p);
+    const text = async (p) => { const x = await w.read(p).catch(() => null); return x ? dec.decode(x.content) : null; };
+    r.same = {};
+    for (const [p, a, b] of [["/i.txt", "a", "b"], ["/i.ipynb", JSON.stringify(nb), JSON.stringify(theirsNb)], ["/i.board.json", '{"nodes":[]}', '{"nodes":[{"id":"theirs"}]}']]) {
+      await loc.create(p, enc.encode(a));
+      const was = (await entry(p)).id, got = await loc.read(p);
+      const wrote = await loc.writeIfUnchanged(p, enc.encode(b), got.sha256);
+      const still = (await entry(p)).id === was;
+      const stale = await code(loc.trash(p, { id: was, sha256: got.sha256 }));
+      await loc.trash(p); await loc.create(p, enc.encode(a));
+      const to = p.replace("/i", "/i2");
+      r.same[p] = { wrote: !!wrote.ok, still, stale, rename: await code(loc.rename(p, to, { id: was })), trash: await code(loc.trash(p, { id: was })), there: !!(await entry(p)), own: await code(loc.rename(p, to, { id: (await entry(p))?.id })), after: !!(await entry(to)) };
+    }
+    await loc.create("/q.txt", enc.encode("first"));
+    const went = await loc.trash("/q.txt");
+    await loc.restore(went.path, { id: went.id }); await loc.rename("/q.txt", "/q-kept.txt");
+    await loc.create("/q.txt", enc.encode("second"));
+    const went2 = await loc.trash("/q.txt");
+    r.putBack = { samePath: went.path === went2.path, first: await code(loc.restore(went.path, { id: went.id })), stays: (await text("/q.txt")) === null, second: await code(loc.restore(went2.path, { id: went2.id })), text: await text("/q.txt") };
+    // (one that went there without an id of that time (from another device, or long ago): put back all the same)
+    await loc.create("/noid.txt", enc.encode("noid"));
+    const plain = await loc.trash("/noid.txt"), bare = (e) => { if (e?.trashed) delete e.trashed.id; return e; };
+    const stat = w.stat.bind(w), must = w.mustStat.bind(w);
+    w.stat = async (...a) => bare(await stat(...a)); w.mustStat = async (...a) => bare(await must(...a));
+    const seen = (await loc.list("/Trash")).find((e) => e.path === plain.path);
+    r.noId = await code(loc.restore(plain.path, { id: seen.id }));
+    delete w.stat; delete w.mustStat;
+    r.kinds = [await code(loc.rename("/i2.ipynb", "/i3.txt")), await code(loc.rename("/i2.txt", "/i3.board.json")), await code(loc.rename("/i2.txt", "/i3.md"))];
+    await loc.create("/cp.txt", enc.encode("a")); const cpId = (await entry("/cp.txt")).id;
+    await loc.trash("/cp.txt"); await loc.create("/cp.txt", enc.encode("b"));
+    r.copySame = [await code(loc.copy(("/cp.txt"), "/cp2.txt", { id: cpId })), await code(loc.copy("/cp.txt", "/cp3.txt", { id: (await entry("/cp.txt")).id })), await loc.still("/cp.txt", cpId)];
+    // (a copy: the workspace's own Duplicate. The person's notebook's copy is the person's; its pictures go with it)
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    await loc.createByPerson("/pic.ipynb", enc.encode(JSON.stringify(nb)));
+    const pe = await w.stat("/pic.ipynb");
+    r.folder = imageFolder("nb", pe.ref);
+    await w.create(r.folder + "/p.png", { content: png });
+    const pr = await w.read("/pic.ipynb");
+    await w.write("/pic.ipynb", { ...pr.content, cells: [{ cell_type: "markdown", source: "![p](attachment:p)", metadata: {}, attachments: { p: { "sagebrush/file": r.folder + "/p.png" } } }] }, { base: pr.rev });
+    r.copy = await loc.copy?.("/pic.ipynb", "/pic-copy.ipynb").then(async (e) => ({ path: e.path, left: e.left ?? 0, picture: Object.keys((await w.read("/pic-copy.ipynb")).content.cells[0].attachments?.p ?? {}), made: [pe.made, (await w.stat("/pic-copy.ipynb")).made] }), (e) => ({ error: String(e) }));
     // (quarantined: not writable)
     r.writableBefore = loc.writable();
     w.durability = { state: "confirmed" };
@@ -163,6 +207,14 @@ try {
   check(r.ontoTaken.refused === "exists" && r.ontoTaken.gone === "/Cloud/gone/mine.txt" && r.ontoTaken.now === "/Cloud/new/theirs.txt" && r.ontoTaken.mine === "mine", "a folder renamed onto one already there: refused (exists), both kept as they were, never merged: " + JSON.stringify(r.ontoTaken));
   check(r.trashDirList === true, "trashDir: /Trash, and listing it is the Trash");
   check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
+  check(Object.keys(r.same).length === 3 && Object.values(r.same).every((x) => x.wrote && x.still && x.stale === "conflict"), "a file's id stays its own through a save; a delete meant for the bytes before it is refused: " + JSON.stringify(r.same));
+  check(Object.values(r.same).every((x) => x.rename === "conflict" && x.trash === "conflict" && x.there), "a rename or a delete meant for a file made again since: refused, the one there left: " + JSON.stringify(r.same));
+  check(Object.values(r.same).every((x) => x.own === "done" && x.after), "…meant for the one there: done: " + JSON.stringify(r.same));
+  check(r.putBack.samePath && r.putBack.first !== "done" && r.putBack.stays && r.putBack.second === "done" && r.putBack.text === "second", "a put back means what went that time, not another under its name in the Trash: " + JSON.stringify(r.putBack));
+  check(r.noId === "done", "an entry in the Trash without an id of that time: put back: " + r.noId);
+  check(JSON.stringify(r.kinds) === JSON.stringify(["invalid", "invalid", "done"]), "a rename to a name of another kind (a notebook as text, text as a board): refused; another extension of the same kind: done: " + JSON.stringify(r.kinds));
+  check(JSON.stringify(r.copySame) === JSON.stringify(["conflict", "done", false]), "a copy meant for a file replaced since: refused; for the one there: done: " + JSON.stringify(r.copySame));
+  check(r.copy?.path === "/pic-copy.ipynb" && r.copy.left === 0 && JSON.stringify(r.copy.picture) === '["image/png"]' && r.copy.made[0] === "person" && r.copy.made[1] === "person", "a copy of the person's notebook: its picture in it, still the person's: " + JSON.stringify({ copy: r.copy, folder: r.folder }));
   check(r.docVersions, "a document made again at a path: a new version");
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));
   ws.close();

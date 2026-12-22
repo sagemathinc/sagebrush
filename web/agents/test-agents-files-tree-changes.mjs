@@ -1,0 +1,544 @@
+// ci: web-artifacts.1 order=22 runner=bun chrome
+// The Agents page's Files tree (web/workspace/files-tree.ts) when files change under it: what the person asks for is done
+// to the files they saw, or not at all, and said. A rename, its Undo and a delete's Undo mean that file, not another at
+// its name since; a move to another place leaves an original changed meanwhile; an action means what's shown selected; the
+// newest listing is the one shown; an upload, a copy and Cancel say what happened; New is the person's own, what's brought
+// in isn't; every kind of file opens; a Trash and a dropped folder are taken whole. On This browser and on a stand-in
+// machine in the page's own registry.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-files-tree-changes.mjs
+//   (ONLY=<regex>: the cases whose id matches)
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-fsafe-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const key = async (k, { code = k, vk = 0, modifiers = 0 } = {}) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  /** A fresh page: storage cleared (this browser's workspace too), then the page at `query`. */
+  const fresh = async (query) => {
+    // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
+    await send("Page.navigate", { url });
+    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
+    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    exceptions = [];
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
+  };
+  // (this browser's location, from the page's one registry: what the tree shows and the tools use)
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const text = (p, loc = REG) => ev(`${loc}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
+  const there = (p, loc = REG) => ev(`${loc}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`);
+  const state = (...ps) => ev(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs))`);
+  /** Until the files at `ps` are as `want` (each its text, "folder", or null: not there): true, or false after 10 s. */
+  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(() => false);
+  const make = (p, t) => ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
+  // (a row: by its place (the location's id) and path, as the tree says them on each row)
+  const row = (path, place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(place)} && r.dataset.path === ${JSON.stringify(path)} && !r.classList.contains('ft-place') && !r.classList.contains('ft-trashrow') && !r.classList.contains('ft-note'))`;
+  const placeRow = (place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === ${JSON.stringify(place)})`;
+  const names = (place = "browser") => ev(`[...document.querySelectorAll('#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)')].filter((r) => r.dataset.place === ${JSON.stringify(place)}).map((r) => r.dataset.path)`);
+  const click = (sel) => ev(`(${sel}.click(), true)`);
+  // (a row focused, as the arrow keys focus one: never a click, which opens a file beside the chat)
+  const focusRow = (sel) => ev(`(${sel}.focus(), true)`);
+  const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
+  const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
+  const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  const toastText = () => ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`);
+  const undo = () => ev(`(document.querySelector('.ft-toast:not([hidden]) .ft-undo').click(), true)`);
+  /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
+   *  extension; `all`: the whole of it), then Enter. */
+  const typeName = async (name, all = false) => {
+    await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+    await sleep(50);
+    await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input'); i.focus(); if (${all}) i.select(); return true; })()`);
+    await send("Input.insertText", { text: name });
+    await key("Enter", { vk: 13 });
+  };
+
+  const focused = (sel) => focusRow(sel);
+  const press = (k, o) => key(k, o);
+  const COPY = ["c", { code: "KeyC", vk: 67, modifiers: 2 }], CUT = ["x", { code: "KeyX", vk: 88, modifiers: 2 }], PASTE = ["v", { code: "KeyV", vk: 86, modifiers: 2 }], DEL = ["Delete", { vk: 46 }];
+  /** Whether `expr` comes true within `ms`: a check's answer, never a stop of the suite. */
+  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
+  const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
+  const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('.ft-toast:not([hidden])')?.textContent ?? "")`, ms);
+  /** What's typed in the field open now (a rename's, a new file's), without Enter. */
+  const typeOnly = async (name) => { await until(`!!document.querySelector('#side-files-body input.ft-input:not(.done)')`, 5000); await sleep(80); await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input:not(.done)'); i.focus(); i.select(); return true; })()`); await send("Input.insertText", { text: name }); };
+  /** A case on its own: one that throws is that case failed, the rest still run; what it leaves open is closed. */
+  const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+  const part = async (id, f) => {
+    if (only && !only.test(id)) return;
+    try { await f(); } catch (e) { ok(id, false, "the case didn't finish", String(e?.message ?? e)); }
+    if (await ev(`!!document.querySelector('#side-files-body input.ft-input')`)) await key("Escape", { vk: 27 });
+    await ev(`(document.querySelector('.ft-menu')?.remove(), document.querySelector('.ft-trash')?.remove(), document.querySelector('.sbfprev')?.sbClose?.(), document.querySelector('.ft-toast')?.setAttribute('hidden', ''), true)`);
+  };
+
+  // (a machine, in the page's own registry: writable, in memory, each file with an id; `hook` lets a case do something
+  //  just after a file's read, `slow` holds reads or listings, `calls` is what it was asked to change)
+  const machine = (id, files) => ev(`(() => {
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const files = new Map(), dirs = new Set(["/", "/Trash"]), subs = new Set(), calls = [];
+    let gen = 0;
+    const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+    const put = (p, t) => { for (let d = p; (d = d.slice(0, d.lastIndexOf("/"))); ) dirs.add(d); files.set(p, { b: typeof t === "string" ? enc.encode(t) : t.slice(), v: ++gen, id: "f" + gen, at: Date.now() }); };
+    for (const [p, t] of Object.entries(${JSON.stringify(files)})) put(p, t);
+    const S = { files, dirs, calls, put, on: true, rw: true, hook: null, slowRead: 0, trashed: null, tell: () => { for (const f of [...subs]) f(); }, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
+    const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).b.length, mtime_ms: files.get(p).at, version: String(files.get(p).v), id: files.get(p).id } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
+    const kids = (d) => [...files.keys(), ...dirs].filter((p) => p !== "/" && (p.slice(0, p.lastIndexOf("/")) || "/") === d);
+    const fail = (code, m) => { throw Object.assign(new Error(m), { code }); };
+    const same = (p, x) => { if (!files.has(p) && !dirs.has(p)) fail("missing", p + " isn't there"); if (x?.id !== undefined && files.get(p)?.id !== x.id) fail("conflict", p + " was replaced meanwhile"); };
+    const carry = (a, b) => { for (const m of [...files.keys()]) if (m === a || m.startsWith(a + "/")) { files.set(b + m.slice(a.length), files.get(m)); files.delete(m); } for (const d of [...dirs]) if (d === a || d.startsWith(a + "/")) { dirs.add(b + d.slice(a.length)); dirs.delete(d); } };
+    const loc = {
+      id: ${JSON.stringify(id)}, label: "Test machine", kind: "machine", caps: { restore: true, trashRead: true }, place: { name: "testbox" }, trashDir: "/Trash",
+      writable: () => S.rw, status: () => (S.on ? "online" : "offline"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      async list(d) { if (S.listHook) return S.listHook(d, () => kids(d).map(ent)); return kids(d).map(ent); },
+      async read(p) { if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
+      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async writeIfUnchanged() { return { missing: true }; },
+      async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
+      async rename(a, b, x) { calls.push(["rename", a, b]); same(a, x); carry(a, b); S.tell(); return ent(b); },
+      async trash(p, x) { calls.push(["trash", p]); same(p, x); if (S.trashFails === p) fail("other", "the disk said no"); const to = "/Trash/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
+      async restore(p, x) { calls.push(["restore", p]); same(p, x); const to = "/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
+      async unlink() {},
+      ["mk" + "dir"]: async (p) => { calls.push(["folder", p]); dirs.add(p); S.tell(); return ent(p); },
+    };
+    (window.__m ??= {})[${JSON.stringify(id)}] = S; S.loc = loc;
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")];
+    R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
+    return true;
+  })()`);
+  const M = "machine:test", m = `window.__m[${JSON.stringify(M)}]`;
+  const mText = (p) => ev(`${m}.text(${JSON.stringify(p)})`);
+  const rowSoon = (p, place = "browser") => until(`!!${row(p, place)} && !${row(p, place)}.classList.contains('pending')`, 10000);
+
+  await fresh("&ui=next");
+  await until(`!!${placeRow()}`, 20000);
+  await sleep(1600); // (the tree's own first listings are over)
+  await machine(M, { "/one.txt": "one", "/two.txt": "two", "/three.txt": "three" });
+  await until(`!!${placeRow(M)} && !!${row("/one.txt", M)}`, 15000);
+
+  // ---- made by the person, or brought in: New is the person's own; an upload, a copy and a paste from elsewhere aren't
+  /** Files dropped on a row, as from the desktop. */
+  const dropFiles = (sel, files) => ev(`(() => { const dt = new DataTransfer(); for (const [n, t] of ${JSON.stringify(files)}) dt.items.add(new File([t], n)); const b = ${sel}; for (const t of ['dragenter', 'dragover', 'drop']) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); return true; })()`);
+  await part("SF-made", async () => {
+    await ev(`(() => { const l = ${REG}; window.__made = []; const o = l.createByPerson.bind(l); l.createByPerson = (p, b) => (window.__made.push(p), o(p, b)); return true; })()`);
+    await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+    await pick("New Markdown file");
+    await typeName("mine");
+    await rowSoon("/mine.md");
+    await dropFiles(placeRow(), [["brought.md", "# brought"]]);
+    await until(`${REG}.versions(['/brought.md']).then((v) => !('missing' in v[0]))`, 10000);
+    await focused(row("/one.txt", M)); await press(...COPY); await focused(placeRow()); await press(...PASTE);
+    await until(`${REG}.versions(['/one.txt']).then((v) => !('missing' in v[0]))`, 10000);
+    const made = await ev(`window.__made`);
+    ok("SF-made", JSON.stringify(made) === JSON.stringify(["/mine.md"]), "New is made as the person's own; an upload and a paste from another place are not", made);
+  });
+
+  // ---- a file is the one seen: a rename, its Undo, a delete's Undo
+  await part("SF-rename-same", async () => {
+    await make("/r.txt", "first");
+    await rowSoon("/r.txt");
+    await focused(row("/r.txt"));
+    await press("F2", { vk: 113 });
+    await typeOnly("renamed.txt");
+    await ev(`${REG}.trash('/r.txt').then(() => ${REG}.create('/r.txt', new TextEncoder().encode('second'))).then(() => true)`);
+    await key("Enter", { vk: 13 });
+    const told = await said("/Not renamed/");
+    ok("SF-rename-same", told && (await settled(["second", null], "/r.txt", "/renamed.txt")), "a file replaced while its new name is typed: not renamed, said; the one there now left as it is", [await toastText(), await state("/r.txt", "/renamed.txt")]);
+  });
+  await part("SF-rename-undo-same", async () => {
+    await make("/s.txt", "first");
+    await rowSoon("/s.txt");
+    await focused(row("/s.txt"));
+    await press("F2", { vk: 113 });
+    await typeName("s2");
+    await said("/Renamed s\\.txt/");
+    await ev(`${REG}.trash('/s2.txt').then(() => ${REG}.create('/s2.txt', new TextEncoder().encode('second'))).then(() => true)`);
+    await undo();
+    const told = await said("/Not undone/");
+    ok("SF-rename-undo-same", told && (await settled(["second", null], "/s2.txt", "/s.txt")), "a rename's Undo, another file at that name since: not undone, said; that file left", [await toastText(), await state("/s2.txt", "/s.txt")]);
+  });
+  await part("SF-delete-undo-same", async () => {
+    await make("/u.txt", "first");
+    await rowSoon("/u.txt");
+    await focused(row("/u.txt"));
+    await press(...DEL);
+    await until(`${REG}.list('/Trash').then((es) => es.some((e) => e.path === '/Trash/u.txt'))`, 8000);
+    // (put back from elsewhere and moved; another file of that name made and deleted: under the same name in the Trash)
+    await ev(`${REG}.restore('/Trash/u.txt').then(() => ${REG}.rename('/u.txt', '/kept.txt')).then(() => ${REG}.create('/u.txt', new TextEncoder().encode('second'))).then(() => ${REG}.trash('/u.txt')).then(() => true)`);
+    await undo();
+    const told = await said("/Not put back/");
+    ok("SF-delete-undo-same", told && (await settled(["first", null], "/kept.txt", "/u.txt")), "a delete's Undo, another file under that name in the Trash since: that one is left there, said", [await toastText(), await state("/kept.txt", "/u.txt")]);
+  });
+  await part("SF-delete-partly", async () => {
+    await ev(`(${m}.put('/p1.txt', '1'), ${m}.put('/p2.txt', '2'), ${m}.trashFails = '/p2.txt', ${m}.tell(), true)`);
+    await rowSoon("/p2.txt", M);
+    await focused(row("/p1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/p2.txt", M));
+    await press(...DEL);
+    const told = await said("/Not deleted.*1 of 2/");
+    const can = await ev(`!!document.querySelector('.ft-toast:not([hidden]) .ft-undo')`);
+    if (can) await undo();
+    ok("SF-delete-partly", told && can && (await soon(`${m}.text('/p1.txt') === '1' && ${m}.text('/p2.txt') === '2'`)), "one of two not deleted: said, with Undo for the one that was", await toastText());
+    await ev(`(${m}.trashFails = null, true)`);
+  });
+
+  // ---- what an action applies to: what's shown selected, and a folder once with what's in it
+  await part("SF-deselect", async () => {
+    for (const x of ["a", "b", "c"]) await make(`/sel-${x}.txt`, x);
+    await rowSoon("/sel-c.txt");
+    const marks = () => ev(`[...document.querySelectorAll('#side-files-body .ft-row.sel')].map((r) => r.dataset.path)`);
+    // (only a selected, then b too, then b taken out again)
+    await focused(row("/sel-b.txt")); await key("ArrowUp", { vk: 38 });
+    await ctrlClick(row("/sel-b.txt")); await ctrlClick(row("/sel-b.txt"));
+    const shown = await marks();
+    await press(...DEL);
+    await said("/Trash/", 3000);
+    await sleep(400);
+    ok("SF-deselect", JSON.stringify(shown) === JSON.stringify(["/sel-a.txt"]) && (await settled([null, "b", "c"], "/sel-a.txt", "/sel-b.txt", "/sel-c.txt")), "a row taken out of the selection with Ctrl: Delete means what's still selected, not that row", [shown, await state("/sel-a.txt", "/sel-b.txt", "/sel-c.txt")]);
+  });
+  await part("SF-deselect-all", async () => {
+    // (a row selected, then gone: it's in no selection any more; then one selected and taken out: Delete means nothing)
+    for (const x of ["gone", "stays"]) await make(`/last-${x}.txt`, x);
+    await rowSoon("/last-stays.txt");
+    await focused(row("/last-stays.txt")); await key("ArrowUp", { vk: 38 });
+    await ev(`${REG}.trash('/last-gone.txt').then(() => true)`);
+    await until(`!${row("/last-gone.txt")}`, 8000);
+    await ctrlClick(row("/last-stays.txt")); await ctrlClick(row("/last-stays.txt"));
+    const shown = await ev(`document.querySelectorAll('#side-files-body .ft-row.sel').length`);
+    await press(...DEL);
+    await sleep(1000);
+    ok("SF-deselect-all", shown === 0 && (await there("/last-stays.txt")), "nothing shown selected: Delete deletes nothing", [shown, await state("/last-stays.txt")]);
+  });
+  await part("SF-shift", async () => {
+    for (const x of ["1", "2", "3"]) await make(`/shift-${x}.txt`, x);
+    await rowSoon("/shift-3.txt");
+    // (from a row focused by an arrow key: selected and the range's start)
+    await focused(row("/shift-2.txt")); await key("ArrowUp", { vk: 38 });
+    for (const k of ["ArrowDown", "ArrowDown", "ArrowUp"]) await key(k, { vk: k === "ArrowDown" ? 40 : 38, modifiers: 8 });
+    const shown = await ev(`[...document.querySelectorAll('#side-files-body .ft-row.sel')].map((r) => r.dataset.path)`);
+    ok("SF-shift", JSON.stringify(shown) === JSON.stringify(["/shift-1.txt", "/shift-2.txt"]), "Shift with the arrows: from the first row to the one reached, back again with it", shown);
+  });
+  await part("SF-nested", async () => {
+    await ev(`(${m}.put('/box/in.txt', 'in'), ${m}.tell(), true)`);
+    await until(`!!${row("/box", M)}`, 10000);
+    await click(row("/box", M));
+    await until(`!!${row("/box/in.txt", M)}`, 10000);
+    await focused(row("/box", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 });
+    await ctrlClick(row("/box/in.txt", M));
+    await ev(`(${m}.calls.length = 0, true)`);
+    await press(...DEL);
+    await said("/Trash/", 3000);
+    await soon(`${m}.files.has('/Trash/box/in.txt')`, 4000);
+    await sleep(500);
+    const calls = await ev(`${m}.calls`), t = await toastText();
+    ok("SF-nested", JSON.stringify(calls) === JSON.stringify([["trash", "/box"]]) && !/Not deleted/.test(t) && (await ev(`${m}.files.has('/Trash/box/in.txt')`)), "a folder selected with a file in it: deleted once, as the folder", [calls, t]);
+  });
+
+  // ---- a move to another place takes what it read, or leaves the original
+  await part("SF-move-changed", async () => {
+    await ev(`(${m}.put('/live.txt', 'before'), ${m}.tell(), ${m}.hook = (p) => { if (p === '/live.txt') { ${m}.hook = null; const f = ${m}.files.get(p); f.b = new TextEncoder().encode('written since'); f.v++; } }, true)`);
+    await rowSoon("/live.txt", M);
+    await focused(row("/live.txt", M)); await press(...CUT); await focused(placeRow()); await press(...PASTE);
+    const told = await said("/Not moved/");
+    ok("SF-move-changed", told && (await mText("/live.txt")) === "written since", "a file changed while it's moved to another place: it stays, with what was written, said", [await toastText(), await mText("/live.txt")]);
+  });
+  await part("SF-move-folder-changed", async () => {
+    await ev(`(${m}.put('/dir/x.txt', 'x'), ${m}.put('/dir/y.txt', 'y'), ${m}.tell(), ${m}.hook = (p) => { if (p === '/dir/x.txt') { ${m}.hook = null; ${m}.put('/dir/new.txt', 'added since'); } }, true)`);
+    await until(`!!${row("/dir", M)}`, 10000);
+    await focused(row("/dir", M)); await press(...CUT); await focused(placeRow()); await press(...PASTE);
+    const told = await said("/Not moved/");
+    ok("SF-move-folder-changed", told && (await mText("/dir/new.txt")) === "added since" && (await mText("/dir/x.txt")) === "x", "…and a folder something was added to: it stays, whole", [await toastText(), await mText("/dir/new.txt")]);
+    // (left alone, a folder moves)
+    await ev(`(${m}.put('/calm/x.txt', 'x'), ${m}.put('/calm/deep/y.txt', 'y'), ${m}.tell(), true)`);
+    await until(`!!${row("/calm", M)}`, 10000);
+    await focused(row("/calm", M)); await press(...CUT); await focused(placeRow()); await press(...PASTE);
+    ok("SF-move-folder", (await settled(["x", "y"], "/calm/x.txt", "/calm/deep/y.txt")) && (await soon(`!${m}.files.has('/calm/x.txt') && ${m}.files.has('/Trash/calm/deep/y.txt')`)), "a folder left alone: moved, the original in its place's Trash", await toastText());
+  });
+
+  await part("SF-copy-same", async () => {
+    await make("/cc.txt", "first");
+    await rowSoon("/cc.txt");
+    await focused(row("/cc.txt")); await press(...COPY);
+    await ev(`${REG}.trash('/cc.txt').then(() => ${REG}.create('/cc.txt', new TextEncoder().encode('second'))).then(() => true)`);
+    await focused(placeRow()); await press(...PASTE);
+    const told = await said("/Not copied/");
+    ok("SF-copy-same", told && !(await there("/cc (copy).txt")), "a file replaced between Copy and Paste: not copied, said", await toastText());
+  });
+  await part("SF-copy-folder", async () => {
+    await make("/cf/in/deep.txt", "deep"); await make("/cf/top.txt", "top");
+    await rowSoon("/cf");
+    await focused(row("/cf")); await press(...COPY); await focused(placeRow()); await press(...PASTE);
+    ok("SF-copy-folder", await settled(["deep", "top", "top"], "/cf (copy)/in/deep.txt", "/cf (copy)/top.txt", "/cf/top.txt"), "a folder copied within a place: all of it, the original kept", await toastText());
+  });
+  await part("SF-paste-twice", async () => {
+    await ev(`(${m}.put('/t1.txt', '1'), ${m}.put('/t2.txt', '2'), ${m}.slowRead = 700, ${m}.tell(), true)`);
+    await rowSoon("/t2.txt", M);
+    await focused(row("/t1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/t2.txt", M));
+    await press(...CUT); await focused(placeRow()); await press(...PASTE);
+    await soon(`!${m}.files.has('/t1.txt')`, 8000);
+    await focused(placeRow()); await press(...PASTE);
+    const still = await said("/Still moving/", 2000);
+    const moved = await said("/^Moved 2 files/", 8000);
+    await ev(`(${m}.slowRead = 0, true)`);
+    await focused(placeRow()); await press(...PASTE);
+    ok("SF-paste-twice", still && moved && (await said("/Nothing to paste/")) && (await settled(["1", "2"], "/t1.txt", "/t2.txt")), "Paste again while what was cut is still moving: said; moved once, and nothing left to paste after", await toastText());
+  });
+  await part("SF-move-rest", async () => {
+    await ev(`(${m}.put('/w1.txt', '1'), ${m}.put('/w2.txt', '2'), ${m}.trashFails = '/w2.txt', ${m}.tell(), true)`);
+    await rowSoon("/w2.txt", M);
+    await focused(row("/w1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/w2.txt", M));
+    await press(...CUT); await focused(placeRow()); await press(...PASTE);
+    const told = await said("/Not moved.*1 of 2 were moved/");
+    await ev(`(${m}.trashFails = null, document.querySelector('.ft-toast').hidden = true, true)`);
+    await focused(placeRow()); await press(...PASTE);
+    ok("SF-move-rest", told && (await said("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
+  });
+
+  // ---- every file opens: one no editor takes, in its preview
+  await part("SF-preview", async () => {
+    await make("/table.csv", "n,value\n1,0.5\n");
+    await rowSoon("/table.csv");
+    await click(row("/table.csv"));
+    ok("SF-preview", await soon(`/table\\.csv/.test(document.querySelector('.sbfprev')?.textContent ?? "") && /0\\.5/.test(document.querySelector('.sbfprev').textContent)`), "a table opens: its preview, with its rows", await toastText());
+  });
+
+  // ---- a copy is of the same kind, by its name
+  await part("SF-copy-kind", async () => {
+    await ev(`${REG}.create('/Plan.board.json', new TextEncoder().encode(JSON.stringify({ format: 'sagebrush-board', version: 1, title: 'Plan', nodes: [], edges: [] }))).then(() => true)`);
+    await rowSoon("/Plan.board.json");
+    await focused(row("/Plan.board.json")); await press(...COPY); await press(...PASTE);
+    ok("SF-copy-kind", (await soon(`${REG}.versions(['/Plan (copy).board.json']).then((v) => !('missing' in v[0]))`)) && !(await names()).some((p) => /Plan\.board \(/.test(p)), "a whiteboard's copy: Plan (copy).board.json, a whiteboard", (await names()).filter((p) => /Plan/.test(p)));
+  });
+
+  // ---- New with a name that's taken: said, and asked again; the next name is made
+  await part("SF-new-taken", async () => {
+    await make("/taken.txt", "mine");
+    await rowSoon("/taken.txt");
+    await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+    await pick("New file…");
+    await typeOnly("taken.txt"); await key("Enter", { vk: 13 });
+    const told = await said("/already there/");
+    await sleep(200);
+    const again = await ev(`document.querySelector('#side-files-body input.ft-input')?.value ?? null`);
+    await typeOnly("free.txt").catch(() => {}); await key("Enter", { vk: 13 });
+    ok("SF-new-taken", told && again === "taken.txt" && (await settled(["mine", ""], "/taken.txt", "/free.txt")), "New with a name that's taken: said, the name asked for again, and the next one made", [again, await state("/taken.txt", "/free.txt")]);
+  });
+
+  await part("SF-new-left", async () => {
+    await make("/left.txt", "mine");
+    await rowSoon("/left.txt");
+    await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
+    await pick("New file…");
+    await typeOnly("left.txt");
+    await ev(`(document.querySelector('#side-files-body input.ft-input').blur(), true)`);
+    const told = await said("/already there/");
+    await sleep(300);
+    ok("SF-new-left", told && !(await ev(`!!document.querySelector('#side-files-body input.ft-input')`)) && (await settled(["mine"], "/left.txt")), "…left by a click elsewhere: said, and not asked again");
+  });
+  await part("SF-kind", async () => {
+    await make("/kind.txt", "text");
+    await rowSoon("/kind.txt");
+    await focused(row("/kind.txt")); await press("F2", { vk: 113 });
+    await typeOnly("kind.ipynb"); await key("Enter", { vk: 13 });
+    ok("SF-kind", (await said("/Not renamed.*notebook/")) && (await settled(["text", null], "/kind.txt", "/kind.ipynb")), "a text file named as a notebook: not renamed, why said", await toastText());
+  });
+
+  // ---- the listing shown is the newest asked for, of the place that's there now
+  await part("SF-listing-order", async () => {
+    // (the first listing answers last, with what was there when it was asked)
+    await ev(`(() => { let first = true; ${m}.listHook = async (d, now) => { const es = now(); if (d === '/' && first) { first = false; await new Promise((r) => setTimeout(r, 1500)); window.__late = true; } return es; }; ${m}.tell(); return true; })()`);
+    await sleep(500);
+    await ev(`(${m}.put('/newest.txt', 'n'), ${m}.tell(), true)`);
+    const came = await soon(`!!${row("/newest.txt", M)}`, 5000);
+    await until(`window.__late === true`, 5000);
+    await sleep(300);
+    ok("SF-listing-order", came && (await ev(`!!${row("/newest.txt", M)}`)), "an older listing that answers late doesn't replace a newer one");
+    await ev(`(${m}.listHook = null, true)`);
+  });
+  await part("SF-listing-place", async () => {
+    await machine("machine:two", { "/old-a.txt": "a" });
+    await rowSoon("/old-a.txt", "machine:two");
+    // (a listing of the first on its way while another place is registered under its key)
+    await ev(`(() => { const S = window.__m["machine:two"]; S.listHook = async (d, now) => { const es = now(); await new Promise((r) => setTimeout(r, 1200)); window.__late2 = true; return es; }; S.tell(); return true; })()`);
+    await sleep(400);
+    await machine("machine:two", { "/new-b.txt": "b" });
+    const came = await soon(`!!${row("/new-b.txt", "machine:two")}`, 5000);
+    await soon(`window.__late2 === true`, 5000);
+    await sleep(300);
+    ok("SF-listing-place", came && JSON.stringify(await names("machine:two")) === JSON.stringify(["/new-b.txt"]), "a place registered anew under the same key: its own files, none of the other's", await names("machine:two"));
+    await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; R.registered.delete("machine:two"); for (const f of [...R.watchers]) f(); return true; })()`);
+  });
+
+  // ---- an upload: counted only when it's there; Cancel; a folder whole or not at all
+  await part("SF-upload-taken", async () => {
+    // (the name is taken between the tree's look and its write)
+    await ev(`(${m}.creating = (p) => { if (p === '/up.txt') { ${m}.creating = null; ${m}.put('/up.txt', 'theirs'); } }, true)`);
+    await dropFiles(placeRow(M), [["up.txt", "mine"]]);
+    await said("/Uploaded|Not uploaded|Stopped/");
+    const t = await toastText();
+    ok("SF-upload-taken", /Uploaded 1 file/.test(t) && (await mText("/up.txt")) === "theirs" && (await mText("/up (copy).txt")) === "mine", "an upload whose name is taken at that moment: beside it, under a free name, nothing written over", [t, await mText("/up.txt"), await mText("/up (copy).txt")]);
+  });
+  await part("SF-upload-odd", async () => {
+    await ev(`(() => {
+      const file = (n, t) => ({ isFile: true, isDirectory: false, name: n, file: (ok) => ok(new File([t], n)) });
+      let left = [file('Icon\\r', 'odd'), file('p.txt', 'p')];
+      const dir = { isFile: false, isDirectory: true, name: 'Photos', createReader: () => ({ readEntries: (ok) => { ok(left); left = []; } }) };
+      const e = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files: [new File([], 'd')], items: [{ kind: 'file', webkitGetAsEntry: () => dir }], getData: () => '' } });
+      ${placeRow(M)}.dispatchEvent(e);
+      return true;
+    })()`);
+    const told = await said("/Uploaded 1 file.*Icon/");
+    ok("SF-upload-odd", told && (await mText("/Photos/p.txt")) === "p" && (await mText("/Photos")) === null, "a dropped folder with a name that can't be used: that file left out, said, the rest uploaded", [await toastText(), await mText("/Photos/p.txt"), await mText("/Photos")]);
+  });
+  await part("SF-upload-alike", async () => {
+    // (the workspace refuses a name that only looks the same as one there)
+    await make("/r\u00e9sum\u00e9.txt", "one");
+    await dropFiles(placeRow(), [["re\u0301sume\u0301.txt", "two"], ["after.txt", "after"]]);
+    const alike = () => ev(`${REG}.list('/').then((es) => Promise.all(es.filter((e) => /sum/.test(e.path)).map((e) => ${REG}.read(e.path).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => xs.sort())`);
+    ok("SF-upload-alike", (await said("/Uploaded 2 files/")) && (await settled(["after"], "/after.txt")) && JSON.stringify(await alike()) === '["one","two"]', "a name that looks the same as one there: beside it, and the files after it uploaded too", await toastText());
+  });
+  await part("SF-drag-lost", async () => {
+    // (a drag whose dragend never came, then files from the desktop dropped)
+    await make("/lost.txt", "lost"); await ev(`${REG}["mk" + "dir"]('/target').then(() => true)`);
+    await rowSoon("/lost.txt"); await rowSoon("/target");
+    await ev(`(${row("/lost.txt")}.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() })), true)`);
+    await dropFiles(row("/target"), [["desk.txt", "desk"]]);
+    ok("SF-drag-lost", !(await ev(`!!document.querySelector('#side-files-body .dragging')`)) && await settled(["lost", null, "desk"], "/lost.txt", "/target/lost.txt", "/target/desk.txt"), "files from the desktop after a drag that never ended: uploaded, and nothing else moved", await state("/lost.txt", "/target/lost.txt", "/target/desk.txt"));
+  });
+  await part("SF-cancel", async () => {
+    await ev(`(${m}.slowRead = 900, true)`);
+    await ev(`Promise.all(['/one.txt', '/two.txt', '/three.txt'].map((p) => ${REG}.trash(p).catch(() => {}))).then(() => true)`);
+    await sleep(500);
+    await focused(row("/one.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 });
+    await ctrlClick(row("/two.txt", M)); await ctrlClick(row("/three.txt", M));
+    await press(...COPY); await focused(placeRow()); await press(...PASTE);
+    await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+    await click(`document.querySelector('.ft-transfer-cancel')`);
+    const told = await said("/Cancelled/", 8000);
+    await ev(`(${m}.slowRead = 0, true)`);
+    const got = JSON.parse(await state("/one.txt", "/two.txt", "/three.txt")).filter((x) => x !== null).length;
+    ok("SF-cancel", told && got <= 1, "Cancel while several files are copied: stopped after the one it's on, said", [await toastText(), got]);
+  });
+  /** A folder dropped from the desktop, of `n` empty files. */
+  const dropFolder = (sel, name, n) => ev(`(() => {
+    const file = (i) => ({ isFile: true, isDirectory: false, name: 'f' + i + '.txt', file: (ok) => ok(new File(['x'], 'f' + i + '.txt')) });
+    let at = 0;
+    const dir = { isFile: false, isDirectory: true, name: ${JSON.stringify(name)}, createReader: () => ({ readEntries: (ok) => { const out = []; while (out.length < 100 && at < ${n}) out.push(file(at++)); ok(out); } }) };
+    const e = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files: [new File([], 'd')], items: [{ kind: 'file', webkitGetAsEntry: () => dir }], getData: () => '' } });
+    ${sel}.dispatchEvent(e);
+    return true;
+  })()`);
+  await part("SF-drop-folder", async () => {
+    await dropFolder(placeRow(M), "big", 2100);
+    await said("/Uploaded|Not uploaded|Nothing/", 40000);
+    const n = await ev(`[...${m}.files.keys()].filter((p) => p.startsWith('/big/')).length`);
+    ok("SF-drop-folder", n === 2100 && /Uploaded 2,100 files/.test(await toastText()), "a folder of 2,100 files from the desktop: every one uploaded", [n, await toastText()]);
+  });
+  await part("SF-drop-too-many", async () => {
+    await dropFolder(placeRow(M), "huge", 20_001);
+    const told = await said("/Nothing uploaded: more than 20,000 files/", 30000);
+    ok("SF-drop-too-many", told && !(await ev(`[...${m}.files.keys(), ...${m}.dirs].some((p) => p.startsWith('/huge'))`)), "more than 20,000: nothing uploaded, said", await toastText());
+  });
+
+  // ---- a Paste that can't be: nothing left of it in the tree
+  await part("SF-paste-away", async () => {
+    await focused(row("/two.txt", M)); await press(...COPY);
+    await ev(`(${m}.on = false, ${m}.tell(), true)`);
+    await make("/into.txt", "x"); await rowSoon("/into.txt");
+    const before = (await names()).length;
+    await focused(placeRow()); await press(...PASTE);
+    const told = await said("/offline/");
+    await sleep(300);
+    ok("SF-paste-away", told && !(await ev(`!!document.querySelector('#side-files-body .ft-row.pending')`)) && (await names()).length === before, "Paste from a place that's offline: said, no row left", await names());
+    await ev(`(${m}.on = true, ${m}.tell(), true)`);
+    await rowSoon("/two.txt", M);
+  });
+
+  // ---- a place back after being offline: Refresh finds it, and what's all here opens meanwhile
+  await part("SF-back", async () => {
+    // (as a location does that learns it's back only from a call that works)
+    await ev(`(${m}.on = false, ${m}.listHook = async (d, now) => { if (!${m}.back) throw new Error('offline'); if (!${m}.on) { ${m}.on = true; ${m}.tell(); } return now(); }, ${m}.tell(), true)`);
+    await until(`${placeRow(M)}.classList.contains('off')`, 5000);
+    await ev(`(${m}.back = true, true)`);
+    await rightClick(placeRow(M));
+    await until(`!!document.querySelector('.ft-menu')`, 5000);
+    await pick("Refresh");
+    ok("SF-back", await soon(`!${placeRow(M)}.classList.contains('off') && !!${row("/two.txt", M)}`), "Refresh on an offline place that's reachable again: back, its files listed");
+    await ev(`(${m}.listHook = null, ${m}.on = true, ${m}.tell(), true)`);
+  });
+
+  // ---- a place that becomes read only: its folders' "+" goes at once, and back
+  await part("SF-read-only", async () => {
+    await ev(`(${m}.put('/ro/x.txt', 'x'), ${m}.tell(), true)`);
+    await until(`!!${row("/ro", M)}?.querySelector('.ft-plus')`, 10000);
+    await ev(`(${m}.rw = false, ${m}.tell(), true)`);
+    const gone = await soon(`!${row("/ro", M)}.querySelector('.ft-plus') && !${placeRow(M)}.querySelector('.ft-plus')`, 4000);
+    await ev(`(${m}.rw = true, ${m}.tell(), true)`);
+    ok("SF-read-only", gone && (await soon(`!!${row("/ro", M)}.querySelector('.ft-plus')`, 4000)), "a place that turns read only: no + on it or its folders, and back when it can be changed");
+  });
+
+  // ---- a Trash of more than 300: all of it reached
+  await part("SF-trash-more", async () => {
+    await ev(`(() => { for (let i = 0; i < 350; i++) ${m}.put('/Trash/t' + i + '.txt', 't'); return true; })()`);
+    const all = await ev(`${m}.loc.list('/Trash').then((es) => es.length)`);
+    await click(`[...document.querySelectorAll('#side-files-body .ft-trashrow')].find((r) => r.dataset.place === ${JSON.stringify(M)})`);
+    await until(`document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head)').length >= 300`, 10000);
+    const first = await ev(`[document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head)').length, document.querySelector('.ft-trash-more')?.textContent ?? null]`);
+    await ev(`(document.querySelector('.ft-trash-more')?.click(), true)`);
+    const then = await ev(`document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head)').length`);
+    ok("SF-trash-more", first[0] === 300 && first[1] === `Show more (${all - 300} older)` && then === all && !(await ev(`!!document.querySelector('.ft-trash-more')`)), "a Trash of more than 300: the rest said and shown by Show more", [all, first, then]);
+    await click(`document.querySelector('.ft-trash .ft-trash-item:not(.ft-trash-head) button.primary')`);
+    ok("SF-trash-back", await soon(`document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head)').length === ${all - 1}`), "…one put back from it: gone from the list");
+  });
+
+  ok("SF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(code);

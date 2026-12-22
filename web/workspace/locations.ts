@@ -16,6 +16,10 @@ export type LocationEntry = {
   size: number;
   mtime_ms: number;
   version: string;
+  /** which file or folder it is, where the location can say: the same while it's edited or renamed, another for one
+   *  made again at its path (and, in the Trash, for each time it went there). Opaque, compared for equality only, and
+   *  given back as an `expect` (below) */
+  id?: string;
   /** kept on this device / how much of it is here (caps.pin only) */
   pinned?: boolean;
   cached?: "none" | "partial" | "all";
@@ -38,7 +42,12 @@ export type LocationStatus = "online" | "offline" | "locked";
 /** The optional abilities a location may have; the browser offers each only where it's true. history: it keeps a
  *  version of a file before and after each change an agent makes, credited to the agent (an agent's write outside this
  *  browser is refused where it doesn't: no agent write without history). */
-export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; history?: boolean };
+/** trashRead: a file in its Trash can be read where the Trash lists it. */
+export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; history?: boolean; trashRead?: boolean };
+/** What a change is meant for, when the caller saw it before: the entry of this `id`, holding these bytes (`sha256`,
+ *  a file's, as `read` gives it). A location that keeps ids refuses (throws, nothing changed) when another file is at
+ *  the path now, or its bytes are others. */
+export type Expect = { id?: string; sha256?: string };
 
 export interface FileLocation {
   /** unique among the registered: "browser", "cloud:<vid>", "machine:<id>" */
@@ -72,11 +81,16 @@ export interface FileLocation {
   /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
    *  (this browser: provenance "person", design/capabilities.md §6); absent, the tree uses create */
   createByPerson?(path: string, bytes: Uint8Array): Promise<LocationEntry>;
-  rename(from: string, to: string): Promise<LocationEntry>;
+  rename(from: string, to: string, expect?: Expect): Promise<LocationEntry>;
+  /** a copy of a file at a path that's free, by the location's own means (what the file is, who made it and the
+   *  pictures it names kept); `left`: how many of its pictures couldn't be copied. Absent: read and create */
+  copy?(from: string, to: string, expect?: Expect): Promise<LocationEntry & { left?: number }>;
+  /** whether what's at `path` is still the entry of this `id` (absent: its folder is listed, and the ids compared) */
+  still?(path: string, id: string): Promise<boolean>;
   /** to the location's Trash; where it went there */
-  trash(path: string): Promise<LocationEntry>;
+  trash(path: string, expect?: Expect): Promise<LocationEntry>;
   /** caps.restore: back from Trash */
-  restore?(path: string): Promise<LocationEntry>;
+  restore?(path: string, expect?: Expect): Promise<LocationEntry>;
   mkdir(path: string): Promise<LocationEntry>;
   /** gone for good (only what's in Trash) */
   unlink(path: string): Promise<void>;

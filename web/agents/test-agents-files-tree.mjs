@@ -5,7 +5,7 @@
 // shown; New folder; Rename (F2) and its Undo; Delete to the Trash and its Undo; the Trash's own list; Copy then Paste
 // into a folder, and across places (into a stand-in machine registered in the page's own registry); a drag onto a
 // folder (moved; copied with Ctrl), and the tree's drag type from anywhere but this tree or another tab of this site
-// (this browser's mark, each item checked) doing nothing; Copy address (the canonical browser:/… address); hidden files hidden until shown;
+// (that one drag's mark, each item checked) doing nothing; Copy address (the canonical browser:/… address); hidden files hidden until shown;
 // a large folder drawn by the rows in view; Upload. The classic UI (?ui=classic) keeps its file browser, no tree.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-files-tree.mjs
 import { spawn } from "node:child_process";
@@ -235,29 +235,47 @@ try {
   await drag(row("/docs/drag.txt"), placeRow(), true);
   await until(`${REG}.versions(['/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-drop-copy", (await there("/docs/drag.txt")) && (await text("/drag.txt")) === "dragged", "with Ctrl held: copied, the original kept");
-  // (a drop of the tree's own drag type that isn't this tree's drag: only with this browser's mark, each item checked;
-  //  anything else does nothing)
+  // (a drop of the tree's own drag type that isn't this tree's drag: only with the mark of a drag going on in
+  //  this browser, each item checked, and once; anything else does nothing)
+  // (another tab's drag going on: its mark, as that tab leaves it in this site's storage)
+  const DRAG = "d".repeat(32);
+  const otherTabDrags = () => ev(`(localStorage.setItem('sb-files-drag-v2', '${DRAG}'), true)`);
   const foreignDrop = (payload, to) => ev(`(() => {
     const b = ${to}, dt = new DataTransfer();
-    dt.setData('application/x-sb-files', ${JSON.stringify(JSON.stringify(payload))}.replace('@TOKEN@', localStorage.getItem('sb-files-dnd-token-v1') ?? ''));
+    dt.setData('application/x-sb-files', ${JSON.stringify(JSON.stringify(payload))});
     for (const t of ['dragenter', 'dragover', 'drop']) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
     return true;
   })()`);
   await make("/keep.txt", "keep");
   await until(`!!${row("/keep.txt")}`, 10000);
   const item = { place: "browser", path: "/keep.txt", kind: "file", size: 4 };
+  await otherTabDrags();
   await foreignDrop([item], row("/docs"));
   await foreignDrop({ items: [item] }, row("/docs"));
-  await foreignDrop({ token: "0".repeat(32), items: [item] }, row("/docs"));
+  await foreignDrop({ mark: "0".repeat(32), items: [item] }, row("/docs"));
   await sleep(1500);
-  ok("FT-drop-foreign", (await state("/keep.txt", "/docs/keep.txt")) === JSON.stringify(["keep", null]), "a drop of the tree's drag type without this browser's mark, or with a wrong one: nothing moved", await state("/keep.txt", "/docs/keep.txt"));
-  await foreignDrop({ token: "@TOKEN@", items: [{ ...item, place: "elsewhere" }] }, row("/docs"));
-  await foreignDrop({ token: "@TOKEN@", items: [{ ...item, path: "/docs/../keep.txt" }] }, row("/docs"));
-  await foreignDrop({ token: "@TOKEN@", items: [{ ...item, kind: "device" }] }, row("/docs"));
+  ok("FT-drop-foreign", (await state("/keep.txt", "/docs/keep.txt")) === JSON.stringify(["keep", null]), "a drop of the tree's drag type without the drag's mark, or with a wrong one: nothing moved", await state("/keep.txt", "/docs/keep.txt"));
+  await otherTabDrags();
+  await foreignDrop({ mark: DRAG, items: [{ ...item, place: "elsewhere" }] }, row("/docs"));
+  await otherTabDrags();
+  await foreignDrop({ mark: DRAG, items: [{ ...item, path: "/docs/../keep.txt" }] }, row("/docs"));
+  await otherTabDrags();
+  await foreignDrop({ mark: DRAG, items: [{ ...item, kind: "device" }] }, row("/docs"));
   await sleep(1500);
   ok("FT-drop-unchecked", (await state("/keep.txt", "/docs/keep.txt")) === JSON.stringify(["keep", null]), "with the mark but an item that isn't one (an unknown place, a path with .., another kind): nothing moved", await state("/keep.txt", "/docs/keep.txt"));
-  await foreignDrop({ token: "@TOKEN@", items: [item] }, row("/docs"));
-  ok("FT-drop-other-tab", await settled([null, "keep"], "/keep.txt", "/docs/keep.txt"), "a drag from another tab of this site, with this browser's mark: moved", await state("/keep.txt", "/docs/keep.txt"));
+  await otherTabDrags();
+  await foreignDrop({ mark: DRAG, items: [item] }, row("/docs"));
+  ok("FT-drop-other-tab", await settled([null, "keep"], "/keep.txt", "/docs/keep.txt"), "a drag from another tab of this site, with that drag's mark: moved", await state("/keep.txt", "/docs/keep.txt"));
+  // (the mark is that drag's: used once, and none is left once a drag of this tree is over)
+  await make("/keep.txt", "again");
+  await until(`!!${row("/keep.txt")}`, 10000);
+  await foreignDrop({ mark: DRAG, items: [item] }, row("/docs"));
+  await sleep(1000);
+  await until(`localStorage.getItem('sb-files-drag-v2') === null`, 8000).catch(() => {}); // (a drag just dropped: its mark goes soon after)
+  const after = [await state("/keep.txt"), await ev(`localStorage.getItem('sb-files-drag-v2')`)];
+  await drag(row("/keep.txt"), row("/keep.txt"), true);
+  await until(`localStorage.getItem('sb-files-drag-v2') === null`, 8000).catch(() => {});
+  ok("FT-drop-once", JSON.stringify(after) === JSON.stringify([JSON.stringify(["again"]), null]) && (await ev(`localStorage.getItem('sb-files-drag-v2')`)) === null, "the mark works once: the same drop again does nothing, and none is left after a drag", after);
 
   // ---- Copy address: the canonical address, to the clipboard
   await ev(`(navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`);

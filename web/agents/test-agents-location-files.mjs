@@ -2,7 +2,7 @@
 // The Agents page's next UI (?ui=next), page landing S4 (the tree itself since N3: web/workspace/files-tree.ts): the Files
 // tree beside the chat for every Files location
 // (web/workspace/locations.ts), here the mock Cloud (?cloud=mock: web/cloud-volume/mock-demo.ts). A location's folders
-// open in place (deep trees; read when opened, closed again); a file opens beside the chat in a tab of the pane (the
+// open in place (deep trees; read when opened, closed again); each row says where its file is and what's wrong with it, with Keep on this device; a file opens beside the chat in a tab of the pane (the
 // open action), read only where the location is (Cloud now: no ✎ Edit, "Read only"), its text the location's; the tab
 // and its text are back after a reload. In the classic UI (the default) nothing of this: no Cloud chunk, no tab.
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
@@ -112,6 +112,27 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await until(`!!${row("results.csv")}`, 10000);
   ok("LF-keyboard", true, "Enter on a folder opens it");
+  // (where a file is, what's wrong with it, and Keep on this device: on the row, in words)
+  await press(row("papers"));
+  await until(`!!${row("draft.tex")}`, 10000);
+  const says = (name) => ev(`${row(name)}.textContent`);
+  ok("LF-states", /uploading/.test(await says("draft.tex")) && /on this device/.test(await says("refs.bib")) && /kept on this device/.test(await says("papers")) && /damaged/.test(await says("old-run.bin")) && !/device|uploading|damaged/.test((await says("results.csv")).replace("Keep", "")), "a file going up, one kept here and a damaged one each say so on their rows; a plain one says nothing", [await says("draft.tex"), await says("refs.bib"), await says("papers"), await says("old-run.bin"), await says("results.csv")]);
+  const keepOf = (name) => `${row(name)}.querySelector('.ft-keep')`;
+  const pinned = (name) => ev(`${keepOf(name)}?.getAttribute('aria-pressed') ?? null`);
+  const before = await pinned("results.csv");
+  if (before !== null) await press(keepOf("results.csv"));
+  const on = await until(`${keepOf("results.csv")}?.getAttribute('aria-pressed') === 'true'`, 3000).catch(() => false);
+  if (on) await press(keepOf("results.csv"));
+  ok("LF-keep", before === "false" && on && (await until(`${keepOf("results.csv")}?.getAttribute('aria-pressed') === 'false'`, 3000).catch(() => false)), "Keep on this device: kept, said, and no longer", [before, on]);
+  await press(row("old-run.bin"));
+  await sleep(600);
+  ok("LF-damaged", (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) === 0 && /damaged/.test(await ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`)), "a damaged file: why, said; nothing opened", await ev(`[document.querySelectorAll('#artifacts [data-tab]').length, document.querySelector('.ft-toast')?.textContent]`));
+  await press(`[...document.querySelectorAll('#side-files-body .ft-trashrow')].find((r) => r.dataset.place === 'cloud:mock-research')`);
+  await until(`!!document.querySelector('.ft-trash .ft-trash-item:not(.ft-trash-head)')`, 10000);
+  const offers = await ev(`[...document.querySelectorAll('.ft-trash .ft-trash-item:not(.ft-trash-head) button')].filter((b) => !b.disabled).map((b) => b.textContent)`);
+  ok("LF-trash", (await ev(`document.querySelector('.ft-trash .ft-trash-name').textContent`)) === "notes.txt" && offers.length === 0, "Cloud's Trash: listed, and only what it can do there offered (neither Open nor Restore)", offers);
+  await ev(`(document.querySelector('.ft-trash').remove(), document.querySelector('.ft-toast')?.setAttribute('hidden', ''), true)`);
+  await press(row("papers"));
   // (a file opens beside the chat: a tab of the pane, its text the location's, read only)
   await press(row("README.txt"));
   await until(`!!document.querySelector('#artifacts .file-path') && /A mock Cloud volume/.test(document.querySelector('#artifacts').textContent)`, 10000);
@@ -129,6 +150,21 @@ try {
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/A mock Cloud volume/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 30000);
   ok("LF-reload", (await ev(`document.body.classList.contains('ui-next')`)) === true, "after a reload: the next UI remembered, the tab and its text back");
+  // (offline: a file that's all on this device still opens, one that isn't says why not)
+  await until(`!!${row("papers")}`, 15000);
+  if (!(await ev(`!!${row("refs.bib")}`))) await press(row("papers"));
+  await until(`!!${row("refs.bib")}`, 10000);
+  const cloud = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('cloud:mock-research')`;
+  await ev(`(() => { const l = ${cloud}, s = l.status, r = l.read; window.__asked = []; l.status = () => "offline"; l.read = (p) => (window.__asked.push(p), r(p)); window.__online = () => { l.status = s; l.read = r; }; const R = globalThis[Symbol.for('sagebrush.file-locations.v1')]; for (const f of [...R.watchers]) f(); return true; })()`);
+  await until(`${row("refs.bib")}?.classList.contains('off')`, 5000);
+  await press(row("README.txt"));
+  await sleep(400);
+  const away = await ev(`[document.querySelector('.ft-toast:not([hidden])')?.textContent ?? "", window.__asked.length]`);
+  await press(row("refs.bib"));
+  ok("LF-kept-offline", /offline/.test(away[0]) && away[1] === 0 && (await until(`window.__asked.includes('/papers/refs.bib')`, 5000).catch(() => false)), "offline: a file all on this device opens, another says it's offline", away);
+  await ev(`(window.__online(), [...globalThis[Symbol.for('sagebrush.file-locations.v1')].watchers].forEach((f) => f()), true)`);
+  await until(`!${row("refs.bib")}.classList.contains('off')`, 5000);
+  await ev(`(document.querySelector('.ft-toast')?.setAttribute('hidden', ''), true)`);
   ok("LF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // (a writable location: a stand-in, in the page's own registry (locations.ts, one per page on globalThis))
