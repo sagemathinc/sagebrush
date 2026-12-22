@@ -1737,6 +1737,64 @@ test("§9: regular file writes and removal use the Python file layer", () => {
   }
 });
 
+// (R makes tempdir() when it starts; Rill makes it at the first write into it, through the same file layer, private,
+// and removes it at exit: only its own directory and the plain files in it)
+test("§9: the session's temporary directory is made by the first write into it and removed at exit, only if still its own", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
+  try {
+    const got = py(String.raw`
+import json, os, shutil, _rill
+from _rill import paths
+from _rill.eval import Session
+out = []
+def session():
+    s = Session(out.append, out.append)
+    assert _rill._run(s, 'p <- tempfile(); q <- file.exists(c(tempdir(), p))', out.append) == 0
+    d = s.r_tempdir
+    assert s.globals["q"].data == [True, False] and not os.path.exists(d)
+    return s, d
+def write(s, code='writeLines("a", p)'):
+    out.clear()
+    return _rill._run(s, code, out.append)
+ident = lambda d: (os.lstat(d).st_dev, os.lstat(d).st_ino)
+res = {}
+s, d = session()
+assert write(s, 'writeLines("a", "elsewhere")') == 0 and not os.path.exists(d)
+assert write(s) == 0
+res["mode"] = oct(os.lstat(d).st_mode & 0o777)
+paths._remove_tempdir(d, ident(d))
+res["removed"] = not os.path.lexists(d)
+# a directory of that name that this session didn't make is neither used nor removed
+s, d = session()
+os.mkdir(d)
+res["foreign"] = [write(s), os.listdir(d)]
+os.rmdir(d)
+# replaced since: left alone
+s, d = session()
+assert write(s) == 0
+old = ident(d)
+os.rename(d, d + "-old")
+os.mkdir(d)
+open(d + "/keep", "w").close()
+paths._remove_tempdir(d, old)
+res["replaced"] = os.listdir(d)
+shutil.rmtree(d)
+# a link in it is removed, never followed; a directory in it is left
+d += "-old"
+open("target", "w").close()
+os.symlink(os.path.abspath("target"), d + "/link")
+os.mkdir(d + "/sub")
+paths._remove_tempdir(d, old)
+res["kept"] = [os.listdir(d), os.path.exists("target")]
+shutil.rmtree(d)
+print(json.dumps(res))
+`, dir);
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], true] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("§9: recheck the opened file at each flush and close, refusing links and stale destinations", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
   try {
@@ -1753,7 +1811,12 @@ def run(code):
     out.clear()
     status = _rill._run(s, code, out.append)
     return [status, "".join(out)]
-for path in ["link", "parent/keep", "folder"]:
+# A directory on the way may be a link, as for Python's open (macOS's /tmp is one): the same file is written, and
+# its identity is still checked. The destination itself never is.
+assert run('f <- file("parent/new", "w"); cat("in", file = f); close(f)') == [0, ""]
+assert open("folder/new").read() == "in" and not os.path.islink("folder/new")
+assert run('file.remove("parent/new")')[0] == 0 and not os.path.exists("folder/new")
+for path in ["link", "folder"]:
     for code in ['cat(cat("effect"), file = "%s")', 'writeLines("x", "%s")', 'file.remove("%s")', 'unlink("%s")']:
         status, msg = run(code % path)
         assert status == 1 and msg.startswith("Error: Sagebrush's R doesn't support"), (code, msg)

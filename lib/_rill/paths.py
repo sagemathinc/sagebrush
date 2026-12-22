@@ -2,8 +2,8 @@
 tempdir(), basename(), dirname() and path.expand(), as R 4.5.3 gives them.
 
 None of these reads or writes a file. R makes its session's temporary directory when it starts; Rill doesn't, since
-a change to the files goes through the page's write gate (design/rill.md §9): the directory is the business of the
-first write that needs it, under that gate. HOME comes from the session's synthetic environment (sysenv.py), and
+a change to the files goes through the page's write gate (design/rill.md §9): the first write into it makes it, under
+that gate (make_tempdir, for conns.py). HOME comes from the session's synthetic environment (sysenv.py), and
 nothing is read from the host: so `~user` is kept as it is, where R would look the account up.
 
 A first-use module: it adds nothing to Rill's start."""
@@ -49,6 +49,45 @@ def _session_tempdir(sess):
         d = "/tmp/Rtmp" + "".join(_rng.choice(_ALNUM) for _ in range(6))
         sess.r_tempdir = d
     return d
+
+
+def make_tempdir(sess, path):
+    """Makes the session's temporary directory if path is in it and it isn't made yet: R makes it when it starts, Rill
+    at the first write into it, through the Python file layer (so the write gate decides). It is private (0700), and a
+    directory already there is not ours: FileExistsError. It is removed when the process exits, as R's is."""
+    d = getattr(sess, "r_tempdir", None)
+    if d is None or getattr(sess, "r_tempdir_made", False) or not path.startswith(d + "/"):
+        return
+    import atexit
+    import os
+    try:
+        os.mkdir("/tmp")  # (the page's scratch /tmp may not be there yet)
+    except OSError:
+        pass
+    # gate: the session's temporary directory made by the first write into it
+    os.mkdir(d, 0o700)
+    sess.r_tempdir_made = True
+    info = os.lstat(d)
+    atexit.register(_remove_tempdir, d, (info.st_dev, info.st_ino))
+
+
+def _remove_tempdir(d, identity):
+    """Removes the temporary directory and the files in it, if it is still the directory this session made. Rill makes
+    no directory in it, so one there is another program's: it is left, and so is the directory."""
+    import os
+    try:
+        info = os.lstat(d)
+        if (info.st_dev, info.st_ino) != identity:
+            return
+        for name in os.listdir(d):
+            try:
+                # gate: the session's own temporary files removed at exit
+                os.unlink(d + "/" + name)
+            except OSError:
+                pass
+        os.rmdir(d)
+    except OSError:
+        pass
 
 
 def _width(*groups):

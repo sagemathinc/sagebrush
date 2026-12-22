@@ -1844,7 +1844,7 @@
   },
   "host:os.unlink": {
    "decision": "gated",
-   "why": "remove a plain file through the current permission gate"
+   "why": "remove a plain file through the current permission gate; the session's own temporary files at exit"
   },
   "host:os.O_WRONLY": {
    "decision": "internal",
@@ -1885,6 +1885,22 @@
   "gate:plain file removal": {
    "decision": "gated",
    "why": "validate every destination before unlinking through Python"
+  },
+  "import:atexit": {
+   "decision": "internal",
+   "why": "paths.py: one function per session that made its temporary directory, removing it at exit"
+  },
+  "host:os.mkdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory (private, a random name under /tmp), at the first write into it; R code can't name another"
+  },
+  "host:os.listdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory, at exit, to remove its files"
+  },
+  "host:os.rmdir": {
+   "decision": "gated",
+   "why": "the session's own temporary directory, at exit, only if it is still the one the session made"
   }
  }
 }

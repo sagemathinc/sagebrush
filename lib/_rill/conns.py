@@ -288,15 +288,16 @@ class _FileIn:
 
 
 def _inline_output(sess):
-    """Is the result going straight to a writer's destination argument?"""
+    """The writer (cat or writeLines) whose destination argument the result goes straight to, or None."""
     for k in reversed(sess.stacks[-1] if sess.stacks else ()):
         if k[0] in ("paren", "branch") or (k[0] == "brace" and k[2] == len(k[1].args)):
             continue
         if k[0] != "args":
-            return False
+            return None
         _, outer, _, _, i, plan, order = k
-        return outer.fn.name in ("cat", "writeLines") and plan[order[i - 1]] in ("file", "con")
-    return False
+        name = getattr(outer.fn, "name", None)
+        return name if name in ("cat", "writeLines") and plan[order[i - 1]] in ("file", "con") else None
+    return None
 
 
 def file_(sess, call, args):
@@ -304,11 +305,13 @@ def file_(sess, call, args):
     path = _file_path(sess, _arg(args, "description"))
     mode = _arg(args, "open")
     if mode is not MISSING and mode.data in (["w"], ["a"]):
-        state = _FileOut(path, mode.data == ["a"])
+        state = _FileOut(path, mode.data == ["a"], call)
         # For writeLines(text, file(...)) and cat(..., file = file(...)), let the
         # writer reserve and encode before creating or truncating. No R binding
         # can retain this temporary connection. A separate file() opens now.
-        if _inline_output(sess):
+        outer = _inline_output(sess)
+        if outer:
+            state.frames = [outer, "file"]
             return state
         _flush(sess, call, state, b"")
         return _register(sess, "file", state)
@@ -446,11 +449,14 @@ def readLines(sess, call, args):
 
 
 class _FileOut:
-    """Flush each call's buffer immediately. Only the destination and cursor survive the call."""
-    __slots__ = ("path", "identity", "append", "pos")
+    """Flush each call's buffer immediately. Only the destination and cursor survive the call. where and frames are
+    the file() call R names when the destination can't be opened (its own, or the one inside writeLines() or cat())."""
+    __slots__ = ("path", "identity", "append", "pos", "where", "frames")
 
-    def __init__(self, path, append):
+    def __init__(self, path, append, where, frames=None):
         self.path = path
+        self.where = where
+        self.frames = frames
         self.append = append
         self.identity = None
         self.pos = 0
@@ -464,10 +470,8 @@ def _plain(path, literal=False):
         return  # expand only with the session HOME, then check again
     with mem.reserve(1, "character", extra_bytes=12 * len(path)):
         try:
-            # O_NOFOLLOW covers only the last component. Also reject links in the parent path.
-            for i, ch in enumerate(path):
-                if ch == "/" and i and path[i - 1] != "/" and stat.S_ISLNK(os.lstat(path[:i]).st_mode):
-                    raise NotSupported("symbolic links in output paths")
+            # The destination itself is never a link. A directory on the way may be one, as for Python's open
+            # (macOS's /tmp is): the path names the same file, and later writes check its identity.
             if not stat.S_ISREG(os.lstat(path).st_mode):
                 raise NotSupported("non-regular output files")
         except FileNotFoundError:
@@ -500,6 +504,9 @@ def _write(sess, call, state, data):
         flags |= os.O_APPEND
     try:
         _plain(state.path)
+        if first:
+            from .paths import make_tempdir
+            make_tempdir(sess, state.path)
         fd = os.open(state.path, flags, 0o666)
         try:
             info = os.fstat(fd)
@@ -528,8 +535,11 @@ def _write(sess, call, state, data):
         raise RError("error writing to connection", call)
     except OSError as exc:
         if state.identity is None:
-            sess.warn("cannot open file '%s': %s" % (state.path, exc.strerror), call)
-            raise RError("cannot open the connection", call)
+            sess.warn("cannot open file '%s': %s" % (state.path, exc.strerror), state.where)
+            err = RError("cannot open the connection", state.where)
+            if state.frames:
+                err.frames = state.frames
+            raise err
         raise RError("error writing to connection", call)
 
 
@@ -540,7 +550,12 @@ def output(sess, call, con, out, append=False):
         if call.fn.name == "cat" and con.data == [""]:
             sess.write_out(out)
             return
-        state = _FileOut(_file_path(sess, con), append)
+        if call.fn.name == "cat":
+            mode = Lang(sym("ifelse"), [(None, sym("append")), (None, chr_(["a"])), (None, chr_(["w"]))])
+            where = Lang(sym("file"), [(None, sym("file")), (None, mode)])
+        else:
+            where = Lang(sym("file"), [(None, sym("con")), (None, chr_(["w"]))])
+        state = _FileOut(_file_path(sess, con), append, where, [call.fn.name, "file"])
     else:
         k, state = _connection(sess, con, call)
         if state == "terminal":
