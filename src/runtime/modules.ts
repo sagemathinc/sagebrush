@@ -2878,7 +2878,7 @@ newBuiltinModule("os", (m) => {
     // (a bytes path lists bytes names, as CPython's)
     return p !== null && isinstance(m.fspath(p), T.bytes) ? names.map((n) => callObj(getattr(n, "encode"), ["utf-8", "surrogateescape"])) : names;
   });
-  wrap("mkdir", (p: any, _mode: any = 0o777) => (fs.mkdirSync(at(pathStr(p))), null));
+  wrap("mkdir", (p: any, mode: any = 0o777) => (fs.mkdirSync(at(pathStr(p)), { mode: cInt(mode) & 0o7777 }), null));
   wrap("makedirs", (p: any, _mode: any = 0o777, exist_ok: any = false) => {
     const q = at(pathStr(p));
     if (fs.existsSync(q) && !O.truth(exist_ok)) fs.mkdirSync(q);

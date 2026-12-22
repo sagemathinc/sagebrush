@@ -745,6 +745,7 @@ export function mkdirSync(p: string, opts?: any) {
   mayChange(r, "mkdir");
   touch(parent(r));
   dirs.set(r, Date.now());
+  if (opts?.mode !== undefined) dirPerm.set(r, opts.mode & 0o755);
 }
 export function readdirSync(p: string): string[] {
   const r = resolve(p);

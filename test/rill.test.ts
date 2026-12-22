@@ -1742,6 +1742,10 @@ test("§9: regular file writes and removal use the Python file layer", () => {
 test("§9: the session's temporary directory is made by the first write into it and removed at exit, only if still its own", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
   try {
+    // (the CLI's os has no symlink: the linked fixture is made here)
+    mkdirSync(join(dir, "fixture"));
+    writeFileSync(join(dir, "target"), "keep");
+    symlinkSync("../target", join(dir, "fixture", "link"));
     const got = py(String.raw`
 import json, os, shutil, _rill
 from _rill import paths
@@ -1780,16 +1784,13 @@ paths._remove_tempdir(d, old)
 res["replaced"] = os.listdir(d)
 shutil.rmtree(d)
 # a link in it is removed, never followed; a directory in it is left
-d += "-old"
-open("target", "w").close()
-os.symlink(os.path.abspath("target"), d + "/link")
-os.mkdir(d + "/sub")
-paths._remove_tempdir(d, old)
-res["kept"] = [os.listdir(d), os.path.exists("target")]
-shutil.rmtree(d)
+shutil.rmtree(d + "-old")
+os.mkdir("fixture/sub")
+paths._remove_tempdir("fixture", ident("fixture"))
+res["kept"] = [os.listdir("fixture"), open("target").read()]
 print(json.dumps(res))
 `, dir);
-    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], true] });
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], "keep"] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
