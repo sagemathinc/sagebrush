@@ -910,8 +910,8 @@ fn tight(v: &[CBall], prec: u64) -> bool {
 
 thread_local! {
     /// Data that passed Dokchitser's check in this thread: (conductor, M,
-    /// fingerprint of a_1..a_M, root number), the last 64.
-    static VERIFIED: std::cell::RefCell<Vec<(u64, usize, u64, i32)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// fingerprint of a_1..a_M, root number, working precision), the last 64.
+    static VERIFIED: std::cell::RefCell<Vec<(u64, usize, u64, i32, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A 64-bit fingerprint of (n, a_1..a_m) (SipHash: only to recognize the
@@ -968,8 +968,10 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         // with the same data reuses its result.
         // (the a_n both splitting points use here)
         let m1 = (terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize).min(an.len() - 1);
-        // reused only for data checked with at least these a_n, the same ones
-        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
+        // reused only for data checked with at least these a_n (the same ones:
+        // the fingerprint is recomputed from the a_n given now) and at least
+        // this working precision (a check's balls see no error below them)
+        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && x.4 >= wp && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
         let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
         let (p2, q2, full) = if check {
@@ -1004,7 +1006,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
                 if v.len() >= 64 {
                     v.remove(0);
                 }
-                v.push((n, m1, fingerprint(an, n, m1), e));
+                v.push((n, m1, fingerprint(an, n, m1), e, wp));
             });
         }
         let check = gap;
@@ -1268,6 +1270,33 @@ mod tests {
         assert_eq!(again.eps, 1);
         assert!(again.check.is_zero());
         let forced = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Always).unwrap();
+        // a higher precision runs it again, even where M would be the same
+        let higher = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 60, Check::Once).unwrap();
+        assert!(!higher.check.is_zero());
+        // the a_n changed after the check (the same slice, mutated): checked again, and caught
+        let mut mutated = c389.clone();
+        assert!(l_values_checked(&mutated, 389, Some(1), &cb(0.5, 1.0), 0, 53, Check::Once).is_ok());
+        mutated[7] -= 2;
+        assert_eq!(l_values_checked(&mutated, 389, Some(1), &cb(0.5, 1.0), 0, 53, Check::Once).err(), Some(LfunError::CheckFailed));
+        // a twist by -1 (a_n (-1/n)... here simply a_n with the signs of odd n
+        // flipped at primes 3 mod 4): same conductor, different data, checked anew
+        let mut tw = c389.clone();
+        for (i, a) in tw.iter_mut().enumerate().skip(1) {
+            let mut m = i;
+            let mut sgn = 1i64;
+            let mut p = 2usize;
+            while m > 1 {
+                while m % p == 0 {
+                    m /= p;
+                    if p % 4 == 3 {
+                        sgn = -sgn;
+                    }
+                }
+                p += 1;
+            }
+            *a *= sgn;
+        }
+        assert!(l_values_checked(&tw, 389, None, &cb(0.5, 1.0), 0, 53, Check::Once).err().is_some() || !l_values_checked(&tw, 389, None, &cb(0.5, 1.0), 0, 53, Check::Always).unwrap().check.is_zero());
         // a larger |Re s| needs more a_n: the check runs again
         let more = l_values_checked(&c389, 389, None, &cb(2.0, 1.0), 1, 53, Check::Once).unwrap();
         assert!(!more.check.is_zero());
