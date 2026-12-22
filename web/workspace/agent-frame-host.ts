@@ -154,7 +154,10 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   let port: PortLike | null = null;
   let pending: unknown[] = [];
   let nextTurn = 0;
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController };
+  // (gen: the port the turn was sent on, numbered as ports are handed over; 0 while it waits for one. A call is answered
+  //  only for a chat whose turn was sent on the port it came from)
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number };
+  let portGen = 0;
   const turns = new Map<number, Running>();
   const send = (m: unknown) => { if (port) port.postMessage(m); else pending.push(m); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
@@ -178,6 +181,9 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     ch.port1.onmessage = onPort;
     w.postMessage({ connect: { v: FRAME_PROTOCOL } }, o.origin, [ch.port2]);
     port = ch.port1;
+    portGen++;
+    // (turns asked for before any port: sent now, on this one)
+    for (const t of turns.values()) if (!t.gen) t.gen = portGen;
     port.postMessage({ grant: o.grant() });
     const queued = pending; pending = [];
     for (const m of queued) port.postMessage(m);
@@ -189,7 +195,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const answer = (r: ToolResult) => port?.postMessage({ result: { id: c.id, ...cleanResult(r) } });
     const t = [...turns.values()].find((x) => x.chat === c.chat);
     // (the grant: a running turn of this page's, of that chat, by that agent; a tool it names)
-    if (!t || t.agent !== agent) return answer(refusal("Sagebrush's tools answer only during a turn of this chat's agent."));
+    if (!t || t.agent !== agent || !t.gen || t.gen !== portGen) return answer(refusal("Sagebrush's tools answer only during a turn of this chat's agent."));
     if (!o.grant().tools.some((x) => x.name === c.name)) return answer(refusal(`no tool ${c.name}`));
     let r: ToolResult;
     try { r = await o.call({ chat: c.chat, agent, actor: c.actor, name: c.name, args: c.args }, t.ac.signal); }
@@ -227,7 +233,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       const id = ++nextTurn;
       let end!: () => void;
       const done = new Promise<void>((r) => (end = r));
-      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController() };
+      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port ? portGen : 0 };
       // (one turn per chat here: one still running in the chat is stopped first, as the frame does)
       for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); send({ interrupt: { turn: x } }); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
       turns.set(id, me);

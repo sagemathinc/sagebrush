@@ -143,6 +143,31 @@ function setup(over = {}) {
   ok(!emitted.some((d) => d.text === "after"), "an event for a finished turn: refused");
 }
 
+// ---- calls bound to the port the turn was sent on (SEC): a chat's turn sent on this port, and no other
+{
+  const t = setup();
+  // (a turn asked for before the frame said hello: sent on the port the hello hands over, and its calls answered there)
+  const early = t.host.turn({ chat: "c3", agent: "claude", model: "", effort: "", prompt: "hi" }, () => {});
+  t.hello();
+  await tick();
+  const call = async (c) => { t.fromFrame({ call: c }); await tick(10); return t.seen.filter((m) => m.result).at(-1)?.result; };
+  let r = await call({ id: 1, chat: "c3", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 1 && !r.isError && t.log.calls.length === 1, "a turn sent on the port when it was handed over: its calls answered", r);
+  // (the frame says hello again (reloaded): a new port; the turn sent on the old one has ended, and a call naming its chat
+  //  on the new port is refused, as is one naming a chat with no turn sent on this port)
+  t.hello();
+  await tick();
+  r = await call({ id: 2, chat: "c3", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && /only during a turn/.test(r.content[0].text) && t.log.calls.length === 1, "after a new port: a call for a chat whose turn was sent on the old one, refused", r);
+  t.host.turn({ chat: "c4", agent: "claude", model: "", effort: "", prompt: "hi" }, () => {});
+  await tick();
+  r = await call({ id: 3, chat: "c5", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && t.log.calls.length === 1, "a call naming a chat with no turn sent on this port: refused, never asked", r);
+  r = await call({ id: 4, chat: "c4", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 4 && !r.isError && t.log.calls.length === 2 && t.log.calls[1].chat === "c4", "a call for the chat whose turn was sent on this port: answered", r);
+  void early;
+}
+
 // ---- a turn's events, steer and Stop
 {
   const t = setup();
