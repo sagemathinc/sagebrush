@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
+from .mask import Dot, Forwarded, Mask, deparse_arg, evaluate, forwarded, pronoun_get
 from .tidyselect import SelectError, select_columns
 
 
@@ -53,7 +53,8 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
+    dots = [(n, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, n, data, verb))
+            for i, (n, a) in enumerate(args) if i != k]
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
@@ -250,8 +251,11 @@ def _arranged(sess, call, data, dots, n):
     for name, e in dots:
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
-        descending = isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "desc" and len(e.args) == 1
-        v = evaluate(sess, mask, e.args[0][1] if descending else e, "arrange", call)
+        key = e.expr if isinstance(e, Forwarded) else e
+        descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
+        if descending:
+            e = Forwarded(key.args[0][1], e.env) if isinstance(e, Forwarded) else key.args[0][1]
+        v = evaluate(sess, mask, e, "arrange", call)
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -347,11 +351,12 @@ def _duplicated(names):
 def tibble_(sess, call, args):
     """tibble(...): columns made in order, each seeing the ones before it; a length-one value is recycled to the
     common size as soon as one is known, so later columns see the recycled values."""
+    args = [(name, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, name, None, "tibble")) for name, a in args]
     names = []
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(name if name is not None else deparse_arg(a.expr if isinstance(a, LazyArg) else a))
+        names.append(name if name is not None else deparse_arg(a))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
@@ -362,8 +367,7 @@ def tibble_(sess, call, args):
 def _tibbled(sess, call, args, names, hold):
     mask = Mask([])
     size = None
-    for col, (name, a) in zip(names, args):
-        e = a.expr if isinstance(a, LazyArg) else a
+    for col, (_, e) in zip(names, args):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")

@@ -490,6 +490,11 @@ class Session:
                             if val is MISSING:
                                 raise _missing_error(e.name)
                             if isinstance(val, _Promise):
+                                if (self.scopes or self.data_columns is not None) and val.value is UNFORCED:
+                                    # (a parameter in a verb's or subset()'s expression: its own expression doesn't
+                                    # see the data's columns, f <- function(d, e) mutate(d, z = e); f(d, v * 2))
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
                                 expr = val
                             else:
                                 self.visible, mode = True, "return"

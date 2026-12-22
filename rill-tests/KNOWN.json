@@ -350,6 +350,11 @@
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
   },
+  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
+   "class": "not-implemented",
+   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
+   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
+  },
   "rill-tests/errfmt/test_7.R#dots-forward-alias": {
    "class": "not-implemented",
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",

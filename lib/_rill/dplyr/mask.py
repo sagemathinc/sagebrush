@@ -9,7 +9,7 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import NotSupported, RError, _Promise
+from ..eval import UNFORCED, NotSupported, RError, _dot_index, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym
 from .rlang import RlangError
@@ -63,8 +63,57 @@ class Dot(_Promise):
     __slots__ = ()
 
 
+class Forwarded(_Promise):
+    """An argument that reached the verb through a caller's `...`: its expression as written, with the environment
+    it was written in.  A verb evaluates it as often as its other arguments (once in each group, afresh in each call
+    lapply() makes), the data's columns before that environment's variables, never through the promise R keeps for
+    it, which has one value (dplyr 1.2.1: f <- function(d, ...) summarise(d, ...); f(group_by(d, g), s = sum(v)))."""
+    __slots__ = ()
+
+
+# (the verbs that take a selection or grouping columns: names, not values)
+_SELECTING = ("select", "group_by", "count", "tally", "drop_na")
+_SELECTION_CALLS = ("-", "!", ":", "c", "&", "|", "(")
+
+
+def forwarded(sess, e, name, data, verb):
+    """A verb's argument as the verb reads it: an expression written in the verb's own call as it is; one that came
+    through `...` as its expression too where that was written in the environment the verb runs in, else a Forwarded.
+    One already forced (by list(...), say) is its value, as rlang takes it."""
+    if isinstance(e, Sym) and _dot_index(e.name) is not None:
+        # (..1 alone is that argument, as `...` would hand it over: mutate(d, z = ..1))
+        dot = sess._dot(e.name, _dot_index(e.name), sess.frame)
+        e = dot if isinstance(dot, _Promise) else e
+    if not isinstance(e, _Promise) or isinstance(e, Dot):
+        return e
+    while e.value is UNFORCED and isinstance(e.expr, _Promise) and not isinstance(e.expr, Dot):
+        e = e.expr
+    if e.value is not UNFORCED:
+        if name is None and verb not in ("filter", "arrange"):
+            raise NotSupported("%s() of a forwarded argument already evaluated" % verb)
+        return e
+    if e.env is sess.frame or not isinstance(e.expr, (Sym, Lang)):
+        return e.expr
+    if verb in _SELECTING and not (name is not None and (name.startswith(".") or verb in ("count", "tally"))):
+        if not _names_only(e.expr, data.attrs["names"].data):
+            raise NotSupported("%s() of this forwarded argument" % verb)
+        return e.expr
+    return Forwarded(e.expr, e.env)
+
+
+def _names_only(e, names):
+    """Whether e is a selection of columns by name alone, which means the same in any environment."""
+    if isinstance(e, Sym):
+        return e.name in names
+    if isinstance(e, Lang):
+        return isinstance(e.fn, Sym) and e.fn.name in _SELECTION_CALLS and all(_names_only(a, names) for _, a in e.args)
+    return isinstance(e, RVector)
+
+
 def deparse_arg(e):
     """deparse(e), each pipe `.` shown as `.`: a column's name, an error's "In argument"."""
+    if isinstance(e, Forwarded):
+        e = e.expr
     def f(x):
         if any(isinstance(a, Dot) for _, a in x.args) or isinstance(x.fn, Dot):
             return Lang(_walk(Sym(".") if isinstance(x.fn, Dot) else x.fn, f),
@@ -133,6 +182,12 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     """expr's value with the mask's columns as variables.  An error in it is dplyr's: "ℹ In argument: `expr`.",
     for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
     and the error's own message."""
+    if isinstance(expr, Forwarded):
+        frame, sess.frame = sess.frame, expr.env
+        try:
+            return evaluate(sess, mask, expr.expr, verb, call, argname, group)
+        finally:
+            sess.frame = frame
     shown = _injected(sess, expr)
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
