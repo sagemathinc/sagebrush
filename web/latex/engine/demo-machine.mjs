@@ -138,7 +138,8 @@ const INPUT_NEST = 16;
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const CELL_ENDS = new Set(["\\", "tabularnewline", "cr"]);
 const CELL_ENVS = new Set(["tabular", "tabular*", "tabularx", "tabulary", "longtable", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases",
-  "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "aligned", "alignedat", "split", "gather", "gather*", "gathered", "eqnarray", "eqnarray*"]);
+  "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "aligned", "alignedat", "split", "gather", "gather*", "gathered", "multline", "multline*", "eqnarray", "eqnarray*",
+  "dcases", "dcases*", "rcases", "rcases*", "drcases", "drcases*", "cases*", "matrix*", "pmatrix*", "bmatrix*", "Bmatrix*", "vmatrix*", "Vmatrix*"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
@@ -558,7 +559,9 @@ export class Machine extends CoreMachine {
     P.prim("end", function (t) {
       const env = this.readArgString();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
-      { const gs = this.groups, n = gs.length; if (gs[n - 1]?.kind === "cell" && gs[n - 2]?.env === env) this.endGroup("cell"); }
+      // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
+      //  environment, whose end code closes the table itself)
+      { const gs = this.groups, n = gs.length; if (gs[n - 1]?.kind === "cell" && env !== "document" && (gs[n - 2]?.env === env || this.getS("m:end" + env) === undefined)) this.endGroup("cell"); }
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
       coreEnd.call(this, t);
