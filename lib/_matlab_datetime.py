@@ -1468,9 +1468,10 @@ def _range(a, st, b):
     q = (b - a) / st
     if not np.isfinite(q):
         raise _err("Maximum variable size allowed on the device is exceeded.", "MATLAB:pmaxsize")
-    # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (a few units in
-    # the last place of the milliseconds, in steps): never a step's worth, and enough that t:d:t+2*d keeps its end)
-    ulp = 2.0 * np.spacing(max(abs(a), abs(b), 1.0))
+    # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (one unit in the
+    # last place of the milliseconds, in steps): enough that t:d:t+2*d keeps its end, and less than a microsecond,
+    # which is two units from 2039 on)
+    ulp = np.spacing(max(abs(a), abs(b), 1.0))
     n = int(_math.floor(q + ulp / abs(st))) + 1
     # (never a point past the end: one beyond it by more than the endpoints' own rounding is dropped, so
     # t:hours(1):z with z a microsecond before midnight ends at 23:00)

@@ -150,3 +150,19 @@ test("Codex round 2 on #20595: an infinite datetime plus a calendar duration sta
 test("Codex narrow on #20595: a range never passes its end (24 hours up to a microsecond before midnight)", () => {
   assert.deepEqual(lines("t = datetime(2024,1,1); z = datetime(2024,1,1,23,59,59.999999); x = t:hours(1):z; disp(numel(x)); disp(x(end))\nt = datetime(2024,1,1); d = milliseconds(.1); x = t:d:t+2*d; disp([numel(x), x(end) == t+2*d])\ns = milliseconds(2e12); disp(numel(milliseconds(0):s:s-milliseconds(1)))"), ["    24", "   01-Jan-2024 23:00:00", "     3     1", "     1"]);
 });
+
+test("a range of datetimes past 2038 never passes its end, and one reaching its end keeps it (#20725)", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2040,1,1); z = datetime(2040,1,1,23,59,59.999999); x = t:hours(1):z; disp([numel(x) hour(x(end)) numel(z:-hours(1):t)])",
+    "bad = 0; for y = [1970 2024 2040 2200 9999], for s = [.1 .001 1/3 7.7], for n = [3 10 57]",
+    "  t = datetime(y,3,5,1,2,3.456); d = seconds(s); if numel(t:d:t+n*d) ~= n+1, bad = bad + 1; end",
+    "end, end, end, disp(bad)",
+  ].join("\n")), ["24    23    24", "0"]);
+});
+
+test("datetime, duration and calendarDuration are objects with properties (#19871)", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2024,1,1); disp([isobject(t) isobject(hours(1)) isobject(caldays(1)) isobject(5) isobject('a')])",
+    "disp([isprop(t,'Year') isprop(t,'Format') isprop(t,'Nope') isprop(hours(1),'Format') isprop(5,'Year')]), disp(isprop([t t],'Year'))",
+  ].join("\n")), ["1   1   1   0   0", "1   1   0   1   0", "1   1"]);
+});
