@@ -367,3 +367,27 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Modular forms: indices, new subspaces and membership
+
+On December 22, 2026, the owner's rule was to be better than Sage where the right answer can be proved. These rows follow it.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `CuspForms(11).hecke_matrix(5/2)`, also `ModularSymbols(11, 2, -1)` | `[-2]` | TypeError | There is no T_(5/2). Sage truncates to T_2 here, and refuses `T(5/2)`. |
+| `Newforms(11, names='a')[0].coefficients(7/3)`, also `[2.5]`, and `coefficient(5/2)` | `[-2]`, which is `[a_2]` | TypeError | There is no such coefficient. Sage refuses `f[5/2]`. |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | See below. Sage's `CuspForms(44, 2).new_subspace(2)` has dimension 1. |
+| `Gamma0(44).dimension_new_cusp_forms(4, 3)` | `3` | ValueError | 3 does not divide 44. |
+| `CuspForms(66).new_subspace(66).dimension()` | `9` | ValueError | 66 is not prime. The space has dimension 9 and its new subspace dimension 3. |
+| `CuspForms(1, 24).new_subspace().dimension()` | NotImplementedError | `2` | There is no lower level, so every form is new. |
+| `CuspForms(66).new_subspace(2).new_subspace().dimension()` | NotImplementedError | `3` | A new form is 2-new. |
+| `CuspForms(11).0 == Newforms(11)[0]` | False | True | The forms are equal. Sage has True with the sides exchanged. |
+| `Newforms(11)[0] in ModularForms(11)` | False | True | Sage has it in `CuspForms(11)`, a subspace. |
+| `CuspForms(23).q_expansion_basis()` after `q_expansion_basis(20)` | precision 20 | precision 6 | The default precision depends only on the space. Both give 6 in a fresh space. |
+| `ModularSymbols(23/2)` | NotImplementedError | TypeError | As `Gamma0(23/2)` in Sage. |
+
+The p-new dimension: `S_k(N)` is the direct sum of the spans of `f(tz)`, with `f` a newform of level `M` dividing `N` and `t`
+dividing `N/M` (Atkin and Lehner). The forms from level `N/p` span the part with `M` dividing `N/p`. So the p-new dimension is the sum of
+`dim S_k^new(M) * d(N/M)` over the `M` with `N/M` prime to `p`, where `d` counts divisors.
+
+Pinned by `check_deviations` and `check_indices` in `engine/py/test_modular_forms.py`.
