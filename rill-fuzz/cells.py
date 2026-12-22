@@ -16,7 +16,8 @@ def boundary(kind):
     sys.stderr.write(line)
 
 
-def warning(message, call=None):
+def warning(message, call=None, *, caller=None):
+    # (the session's warn signature: warning() passes the frame it names as caller)
     print("\n#%d WARNING simpleWarning" % i)
     sys.stderr.write(message + "\n")
 

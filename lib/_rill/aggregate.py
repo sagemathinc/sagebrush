@@ -447,7 +447,8 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
     fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
     as_call = Lang(sym(name), fun_call.args)
-    extra = [(n, force_arg(sess, v)) for n, v in extra]
+    if name != "warning":
+        extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
     if sig is not None:
         probe = Lang(sym(name), [(None, xi)] + [(n, v) for n, v in extra])
@@ -457,6 +458,15 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
             err.call = fun_call
             err.frames = path.frames("lapply", "FUN", "lapply")
             raise
+    if name == "warning":
+        # Check before any extra runs, then force in the same order as a
+        # direct call, sharing the values across all groups.
+        from .eval import _argument_order
+        sess.preflight[name](probe, plan)
+        for j in _argument_order(name, sig, plan, len(plan)):
+            if j:
+                n, arg = extra[j - 1]
+                extra[j - 1] = (n, force_arg(sess, arg))
     for col in xcols:
         if _factors().is_factor(col) and name not in _FACTOR_FUNS:
             # (Rill's summaries don't give a factor R's results yet: refused, never its codes' summary)
@@ -472,6 +482,11 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
     from .base import coerce_elt
     from .eval import _named
+    if name == "warning":
+        from .warnings import warning
+        from .values import call
+        parent = Lang(sym("lapply"), [("X", call("unname", call("split", sym("e"), sym("grp")))),
+                                       ("FUN", sym("FUN")), (None, sym("..."))])
     columns = []
     for col in xcols:
         attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
@@ -481,7 +496,10 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
             actual = _named([(None, part)] + extra, plan)
             seen = len(sess.warnings)
             try:
-                r = sess._apply(f, as_call, actual)
+                if name == "warning":
+                    r = warning(sess, as_call, actual, parent=parent)
+                else:
+                    r = sess._apply(f, as_call, actual)
             except RError as err:
                 if err.call is as_call or err.call is None:
                     err.call = fun_call
@@ -493,8 +511,9 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                     err.frames = path.frames("lapply", "FUN", "lapply")
                 raise
             finally:
-                sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, w)
-                                        for c, w in sess.warnings[seen:]]
+                if name != "warning":
+                    sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, w)
+                                            for c, w in sess.warnings[seen:]]
             if not (isinstance(r, RVector) and len(r.data) == 1 and not r.attrs and r.type in _RANK):
                 raise NotSupported("aggregate() whose FUN returns other than one value")
             if r.type == "character" and r.data[0] is not None:

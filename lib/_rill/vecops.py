@@ -312,8 +312,8 @@ def _int_arg(v, what, call):
             raise NotSupported("diff() with an NA %s" % what)
         if e >= 1:
             return math.inf if math.isinf(e) else int(e)
-    from .values import Lang, sym
-    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
+    from .values import Lang, sym, written_args
+    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), written_args(call)))
     e.frames = ["diff", "diff.default"]
     raise e
 

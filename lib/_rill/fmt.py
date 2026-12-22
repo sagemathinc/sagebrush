@@ -458,6 +458,13 @@ NEWLINE = object()  # (a line break deparse always makes: inside braces)
 INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 
+def warning_call(e):
+    """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
+    if e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
+        return None
+    return e
+
+
 def _pieces(e, scipen=None):
     """e's deparse as text pieces and BREAK marks, from an explicit stack (a call's tree can be thousands deep)."""
     out = []

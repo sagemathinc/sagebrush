@@ -29,10 +29,13 @@ PLAIN_CLASSES = (["simple.list"], ["histogram"])
 
 def _only_names(v, what, simple_list=False):
     """Refused unless v has no attributes but names; with simple_list, R's classes in PLAIN_CLASSES are accepted
-    too: their $ and [[ are a plain list's, an element with no class of its own."""
+    too: their $ and [[ are a plain list's, an element with no class of its own; so is warnings()'s value, whose
+    $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
+            return
+        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
