@@ -337,6 +337,8 @@ class Picture {
     for (const o of splitOptions(text)) this.option(o, st, depth);
     return st;
   }
+  // (f run in a TeX group: the styles it defines end with it. The table is copied only when one is defined)
+  styleGroup(f) { const saved = this.styles; this.ownStyles = false; try { return f(); } finally { this.styles = saved; this.ownStyles = false; } }
   option(o, st, depth) {
     const eq = o.indexOf("=");
     const key = (eq < 0 ? o : o.slice(0, eq)).trim(), val = eq < 0 ? null : unbrace(o.slice(eq + 1));
@@ -348,6 +350,7 @@ class Picture {
       // (a key's .style replaces what it does; .append style adds to it: for use as bounding box, an append to the key
       //  itself (no .style of the document's before) is marked, so the key's own action still runs (BUILTIN))
       const app = m[2] === "append style";
+      if (!this.ownStyles) { this.styles = new Map(this.styles); this.ownStyles = true; }
       this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && (name === "use as bounding box" || name === "clip") ? BUILTIN + val : val);
       return;
     }
@@ -564,7 +567,7 @@ class Picture {
         if (env !== "scope") fail(env ? "the " + env + " environment inside a picture isn't drawn by the preview yet" : "\\begin without its name");
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
-        const saved = new Map(this.styles), savedColors = { ...this.colors };
+        const saved = this.styles, savedColors = { ...this.colors }; this.ownStyles = false;
         let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen }, cf: { clip: st.cf?.clip } };
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
@@ -574,7 +577,7 @@ class Picture {
           if (toks[k].t === "cs" && toks[k].v === "end" && toks[k + 1]?.t === "g" && toks[k + 1].v.trim() === "scope" && --d === 0) break;
         }
         if (k >= hi) fail("a scope without its \\end{scope}");
-        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.colors = savedColors; }
+        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.ownStyles = false; this.colors = savedColors; }
         i = k + 2;
       } else if (name === "tikzset") {
         if (toks[i]?.t !== "g") fail("\\tikzset without its {...}");
@@ -650,13 +653,14 @@ class Picture {
       // (each pass its own group, as in TeX: a box fixed inside it is fixed only there)
       // (\definecolor in it is the pass's too; a clip isn't: it holds until its scope ends, as pgf's)
       const savedColors = Object.assign(Object.create(null), this.colors);
-      try { this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth); } finally { this.colors = savedColors; }
+      try { this.styleGroup(() => this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth)); } finally { this.colors = savedColors; }
     }
     return next;
   }
 
   // ---- a path: its options, then its operations
-  path(cmd, toks, st0) {
+  path(cmd, toks, st0) { return this.styleGroup(() => this.path1(cmd, toks, st0)); }
+  path1(cmd, toks, st0) {
     // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
     let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
