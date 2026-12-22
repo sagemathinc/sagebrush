@@ -322,3 +322,31 @@ for _traps in ([], [DivisionByZero], [InvalidOperation], [DivisionByZero, Invali
 _y = _AddSeven(10)
 show("9 copy_decimal", lambda: (type(Context().copy_decimal(_y)).__name__, Context().copy_decimal(_y) is _y,
                                 Context().copy_decimal(7), Context().copy_decimal(D("1.50"))))
+
+# 10. powers of 1: Rounded and Inexact are both set before either is raised, and
+# an exponent product past Emax gives prec digits
+for _b, _e in (("1", "2.5"), ("-1.0", "Infinity"), ("1.00", "-1.5"), ("1", "-Infinity")):
+    for _traps in ([], [Inexact], [Rounded]):
+        _c = Context(prec=5, traps=_traps)
+        show("10 %s**%s traps=%d" % (_b, _e, len(_traps)), lambda: _c.power(D(_b), D(_e)), _c)
+for _b, _e, _p, _m in (("1.0", 9, 28, 0), ("1.0", 10, 28, 0), ("1.00", 5, 28, 0), ("1.0", 99, 150, 1),
+                       ("1.0", 100, 150, 1), ("1", 100, 28, 0), ("1.0", -10, 28, 0)):
+    _c = Context(prec=_p, Emin=0, Emax=_m, traps=[])
+    show("10 %s**%d prec=%d Emax=%d" % (_b, _e, _p, _m), lambda: _c.power(D(_b), _e), _c)
+
+# 11. integer powers and quotients at the edges of the exponent range, of the
+# precision and of the working precision (the shortcuts for the usual range)
+for _b, _e in (("9", 2), ("99", 3), ("0.1", 3), ("3", -2), ("0.03", -3), ("1.5", 7), ("2", -5), ("-7", 5),
+               ("1." + "0" * 12 + "1", 3), ("0." + "9" * 12, -3), ("1.0000", 3), ("10.0", 4), ("2E+1", 2),
+               ("99999", 2), ("1.0001", 1234567890), ("0.99999", -12345678901), ("5", 1), ("1234567", 1)):
+    for _p, _lo, _hi in ((1, -2, 2), (3, -2, 3), (3, -6, 6), (5, -5, 5), (9, -999, 999), (28, -8, 8)):
+        for _clamp in (0, 1):
+            _c = Context(prec=_p, Emin=_lo, Emax=_hi, clamp=_clamp, traps=[])
+            show("11 %s**%d %d %d %d %d" % (_b[:8], _e, _p, _lo, _hi, _clamp), lambda: _c.power(D(_b), _e), _c)
+for _a, _b in ((999, 1), (1000, 1), (99, 1), (0, 7), ("-1E+2", 3), ("1E-3", 7)):
+    for _p, _hi in ((3, 1), (3, 2), (3, 3), (4, 3)):
+        for _clamp in (0, 1):
+            _c = Context(prec=_p, Emin=-2, Emax=_hi, clamp=_clamp, traps=[])
+            show("11 divmod %s %s %d %d %d" % (_a, _b, _p, _hi, _clamp), lambda: _c.divmod(D(_a), D(_b)), _c)
+            _c = Context(prec=_p, Emin=-2, Emax=_hi, clamp=_clamp, traps=[])
+            show("11 // %s %s %d %d %d" % (_a, _b, _p, _hi, _clamp), lambda: floordiv(_c, D(_a), D(_b)))

@@ -249,12 +249,27 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
+ "lib/_pydecimal.py :: Decimal.__divmod__ :: if context.Emax >= context.prec: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.__floordiv__ :: if quotient._is_special or context.Emax >= context.prec or Decimal._isinfinity(other): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
  "lib/_pydecimal.py :: Decimal.__pow__ :: ans = _dec_from_triple(result_sign, '1', context.Emax+1) #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
  "lib/_pydecimal.py :: Decimal.__pow__ :: if bound >= len(_dstr(context.Emax)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Decimal.__pow__ :: if exp < 1-context.prec or (exp and len(str(-exp)) - 1 > context.Emax): #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
@@ -558,6 +573,31 @@
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
  "lib/_pydecimal.py :: _parse_tuple :: raise OverflowError('Python int too large to convert to C ssize_t') #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _power_int_in_range :: and the result: with both strictly inside Emin..Emax, a step's only #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _power_int_in_range :: if inexact or (context.clamp and e > emax - prec + 1): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _power_int_in_range :: if not emin < len(_dstr(base)) + exp - 1 < emax: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _power_int_in_range :: if not emin < len(digits) + e - 1 < emax: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: _power_int_in_range :: prec, emin, emax = context.prec, context.Emin, context.Emax #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"

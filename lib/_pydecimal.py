@@ -701,7 +701,7 @@ class Decimal(object):
         if cls is Decimal and type(value) is Decimal:
             return value
         # (Decimal's own conversion, never a subclass's _from_value)
-        return Decimal.__dict__["_from_value"].__func__(cls, value, context, exact=True)
+        return _decimal_from_value(cls, value, context, exact=True)
 
     @classmethod
     def _from_value(cls, value, context, *, exact):
@@ -1599,6 +1599,10 @@ class Decimal(object):
             # (x // infinity is an exact 0 at exponent 0, not rounded into
             # the context: as the C module, no Clamped)
             return quotient, Decimal._fix(remainder, context)
+        if context.Emax >= context.prec:
+            # (at most prec digits at exponent 0: always in range, even with
+            # clamp, so only the remainder can signal)
+            return quotient, Decimal._fix(remainder, context)
         # (both are rounded before any signal is raised, as the C module)
         quiet = Context.copy(context)
         quiet.clear_flags()
@@ -1757,7 +1761,8 @@ class Decimal(object):
 
         # (rounded into the context's exponent range, as the C module does)
         quotient = Decimal._divide(self, other, context)[0]
-        if quotient._is_special or Decimal._isinfinity(other):
+        # (with Emax >= prec, prec digits at exponent 0 are always in range)
+        if quotient._is_special or context.Emax >= context.prec or Decimal._isinfinity(other):
             return quotient
         return Decimal._fix(quotient, context)
 
@@ -2552,12 +2557,14 @@ class Decimal(object):
                     multiplier = _dint(other)
 
                 exp = self._exp * multiplier
-                if exp < 1-context.prec:
+                # (the C module multiplies the exponents in the context: a
+                # product past its Emax counts as too many digits as well)
+                if exp < 1-context.prec or (exp and len(str(-exp)) - 1 > context.Emax):
                     exp = 1-context.prec
                     context._raise_error(Rounded)
             else:
-                context._raise_error(Inexact)
-                context._raise_error(Rounded)
+                # (both flags are set before either is raised, as in C)
+                context._signal(Inexact, Rounded)
                 exp = 1-context.prec
 
             return _dec_from_triple(result_sign, '1'+_pad('0', -exp), exp)
@@ -2577,6 +2584,9 @@ class Decimal(object):
         # C module (its overflow and underflow tests differ from the crude
         # one below)
         if Decimal._isinteger(other):
+            ans = _power_int_in_range(self, other, result_sign, context)
+            if ans is not None:
+                return ans
             return Decimal._power_int_libmpdec(self, other, result_sign, context)
 
         # from here on, the result always goes through the call
@@ -4109,6 +4119,78 @@ class Decimal(object):
         # done with the decimal-specific stuff;  hand over the rest
         # of the formatting to the _format_number function
         return _format_number(adjusted_sign, intpart, fracpart, exp, spec)
+
+# (Decimal's own _from_value as a plain function, looked up once: the
+# class's __dict__ makes a new proxy at each access)
+_decimal_from_value = Decimal.__dict__["_from_value"].__func__
+
+
+def _power_int_in_range(x, other, result_sign, context):
+    """x ** other as _power_int_libmpdec computes it, on plain ints, when no
+    step can leave the context's exponent range; None when that isn't clear,
+    and _power_int_libmpdec's Decimal steps then decide.
+
+    x**k is monotone in k, so the powers met on the way lie between the base
+    and the result: with both strictly inside Emin..Emax, a step's only
+    signals are Rounded and Inexact.  x is positive, finite, nonzero and not
+    1; other is integral and nonzero."""
+    prec, emin, emax = context.prec, context.Emin, context.Emax
+    size = len(other._int) + other._exp
+    work_prec = prec + size + 2 + (1 if other._sign else 0)
+    if size > 10 or work_prec > 1000 or len(x._int) > 1000:
+        return None
+    base, exp = _dint(x._int), x._exp
+    top = 10 ** work_prec
+    inexact = False
+    if other._sign:
+        # (1/x to work_prec digits, half even; an exact one has another
+        # exponent and is left to _exact_reciprocal)
+        shift = work_prec + len(x._int)
+        q, r = divmod(10 ** shift, base)
+        if not r:
+            return None
+        drop = len(_dstr(q)) - work_prec
+        base, low = divmod(q, 10 ** drop)
+        exp = drop - shift - exp
+        # (r > 0: a tie in the digits kept is above the half)
+        if low >= 5 * 10 ** (drop - 1):
+            base += 1
+            if base == top:
+                base //= 10
+                exp += 1
+        inexact = True
+    if not emin < len(_dstr(base)) + exp - 1 < emax:
+        return None
+
+    coeff, e = base, exp
+    for bit in bin(abs(_dint(other)))[3:]:
+        for factor, factor_exp in (((coeff, e), (base, exp)) if bit == '1' else ((coeff, e),)):
+            coeff *= factor
+            e += factor_exp
+            if coeff >= top:
+                drop = len(_dstr(coeff)) - work_prec
+                coeff, low = divmod(coeff, 10 ** drop)
+                e += drop
+                if low:
+                    inexact = True
+                    half = 5 * 10 ** (drop - 1)
+                    if low > half or (low == half and coeff & 1):
+                        coeff += 1
+                        if coeff == top:
+                            coeff //= 10
+                            e += 1
+    digits = _dstr(coeff)
+    if not emin < len(digits) + e - 1 < emax:
+        return None
+    if len(digits) <= prec:
+        if inexact or (context.clamp and e > emax - prec + 1):
+            return None
+        return _dec_from_triple(result_sign, digits, e)
+    if inexact and not digits[prec:].strip('0'):
+        # (Inexact from a step, which the last rounding wouldn't signal)
+        return None
+    return Decimal._fix(_dec_from_triple(result_sign, digits, e), context)
+
 
 def _exact_reciprocal(x, context):
     """1/x rounded into context, as Decimal.__truediv__ gives it, when 1/x
