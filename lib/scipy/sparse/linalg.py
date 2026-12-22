@@ -9,7 +9,7 @@ product as well as the forward product.
 import operator as _operator
 import numpy as _np
 import _numcore_krylov as _core
-from . import _admit_work, _shape, _unsupported, issparse
+from . import _admit_work, _shape, _unsupported, issparse as _issparse
 
 
 class LinearOperator:
@@ -79,7 +79,7 @@ class LinearOperator:
         return self._matrix(X, True)
 
     def dot(self, x):
-        if isinstance(x, LinearOperator) or _np.isscalar(x) or issparse(x):
+        if isinstance(x, LinearOperator) or _np.isscalar(x) or _issparse(x):
             _unsupported("linalg.LinearOperator product with a non-dense operand")
         a = _np.asarray(x)
         if a.ndim == 1 or (a.ndim == 2 and a.shape[1] == 1):
@@ -107,7 +107,7 @@ class LinearOperator:
 def aslinearoperator(A):
     if isinstance(A, LinearOperator):
         return A
-    if issparse(A):
+    if _issparse(A):
         def adjoint(x):
             return _np.conj(A.T @ _np.conj(x))
         return LinearOperator(A.shape, A.dot, adjoint, A.dot, A.dtype, adjoint)
