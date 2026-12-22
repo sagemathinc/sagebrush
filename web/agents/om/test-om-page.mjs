@@ -90,7 +90,8 @@ try {
 
   /** The page loaded at `query`, its storage as `setup` leaves it (after a first load cleared it). */
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     if (setup !== null) await ev(`(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
@@ -197,6 +198,33 @@ try {
     return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
+
+  // ---- the chat's agent changed by the status's chooser (lp-proto, its in-browser agents not on this site): a line says
+  //  each change of model, also between two whose names are the same, and none when the same one is chosen again
+  await open("&ui=next", `localStorage.setItem('lp-proto', '1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  const choose = async (model, opener) => {
+    await ev(`(${opener}, true)`);
+    await until(`!!document.querySelector('.om-dlg .om-model')`);
+    await ev(`(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`);
+    await until(`!document.querySelector('.om-dlg')`);
+    await sleep(300);
+  };
+  const lines = async () => { const s = JSON.parse(await store()); return s.threads.find((t) => t.id === s.current).entries.filter((e) => e.marker === "agent-switched").map((e) => e.text); };
+  await ev(`(document.getElementById('who').click(), true)`);
+  await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`);
+  await choose("a/small", `document.querySelector('#who-info .om-who-use').click()`);
+  // (the message that those agents couldn't be loaded lies over the composer for a while)
+  await until(`!!document.querySelector('#agent-opts .om-line') && document.getElementById('toast').hidden`, 30000);
+  await say("hi small", `/hello: hi small/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const status = `document.getElementById('who').click()`;
+  await choose("b/small", status);
+  const l1 = await lines();
+  ok("OM-switch-same-name", l1.length === 1 && l1[0].includes("b/small") && /given the conversation so far/.test(l1[0]) && (await logText()).includes(l1[0]), "a/small changed for b/small at one endpoint: a line says so, by the model's id", l1);
+  await choose("b/small", status);
+  ok("OM-switch-none", (await lines()).length === l1.length, "the same model chosen again: no line", await lines());
+  await choose("b/medium", status);
+  const l3 = await lines();
+  ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;

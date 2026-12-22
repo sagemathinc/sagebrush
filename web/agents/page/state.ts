@@ -11,7 +11,9 @@ import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
 
 // (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
-export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (41961, the integration preview of the next UI, as the prototype's 41959: so the preview behaves as the prototype does
+//  there, with no flag to set; elsewhere only with localStorage lp-proto=1)
+export const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
 // (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;

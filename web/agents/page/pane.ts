@@ -4,9 +4,12 @@ import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
+import { icon as panelIcon } from "../../workspace/files-toggle";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import { mountHost } from "./pane-hosts";
+import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
+import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { sidebarPressed } from "./sidebar";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
@@ -49,7 +52,7 @@ export function paneShell(pane: HTMLElement) {
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
  * True when all have gone. */
-async function releaseHosts(threadId: string | null): Promise<boolean> {
+export async function releaseHosts(threadId: string | null): Promise<boolean> {
   if (!threadId) return true;
   const mine = [...hosts].filter(([k]) => k.startsWith(threadId + "\u0000"));
   let kept: [string, Host] | null = null;
@@ -85,7 +88,7 @@ async function releaseHosts(threadId: string | null): Promise<boolean> {
   );
   if (!kept) return true;
   const [k] = kept as [string, Host];
-  if (current().id === threadId) {
+  if (paneOf().id === threadId) {
     setOpenArtifact(k.slice(threadId.length + 1));
     renderArtifacts();
   }
@@ -105,8 +108,8 @@ function saveDownload(f: { name: string; text: string; type: string } | null) {
 
 /** The pane of a thread closed, once each of its hosts has saved or kept its content. */
 async function closePaneOf(threadId: string) {
-  if (current().id !== threadId) return;
-  if (!(await releaseHosts(threadId)) || current().id !== threadId) return;
+  if (paneOf().id !== threadId) return;
+  if (!(await releaseHosts(threadId)) || paneOf().id !== threadId) return;
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -134,11 +137,13 @@ export function renderBar(h: Host | undefined) {
       b.actions![Number(btn.dataset.act)].run();
     };
 }
-export const shownHost = () => hosts.get(hostKey(current().id, openArtifact ?? ""));
+export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""));
 
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
 export async function mayLeaveThread(): Promise<boolean> {
+  // (the next UI: Home shown is left first, its files saved, as a chat's are: page/home.ts)
+  if (!(await leaveFiles())) return false;
   const from = current().id;
   if (!(await mayClosePane(from)) || current().id !== from) return false;
   // (its hosts close first: one that can't keep its content keeps the thread; meanwhile the thread is being left, so
@@ -154,7 +159,7 @@ export async function mayLeaveThread(): Promise<boolean> {
 export let leavingThread: string | null = null;
 
 /** Before a pane or thread closes: a running cell is stopped only if the person says so. */
-async function mayClosePane(threadId: string | null): Promise<boolean> {
+export async function mayClosePane(threadId: string | null): Promise<boolean> {
   if (!threadId) return true;
   return mayStopRunning([...hosts].filter(([k, h]) => k.startsWith(threadId + "\u0000") && h.nb?.isRunning()));
 }
@@ -189,7 +194,7 @@ function reopenTab(t: Thread, id: string) {
 const STOP_WAIT_MS = 5000;
 const TAB_COPY = { stillRunning: "A cell is still running in this notebook, so its tab stays open." } as const;
 async function closeTab(threadId: string, id: string) {
-  if (current().id !== threadId) return;
+  if (paneOf().id !== threadId) return;
   const k = hostKey(threadId, id);
   {
     const h = hosts.get(k);
@@ -201,10 +206,10 @@ async function closeTab(threadId: string, id: string) {
       // (and a moment more: the notebook counts a cell queued or running as it is drawn, a beat after, so a run asked
       //  for just after the stop is counted before it is judged)
       await new Promise((r) => setTimeout(r, 150));
-      if (current().id !== threadId || hosts.get(k) !== h) return;
+      if (paneOf().id !== threadId || hosts.get(k) !== h) return;
       if (h.nb?.isRunning()) { toast(TAB_COPY.stillRunning, 6000); return; }
     }
-    if (current().id !== threadId || hosts.get(k) !== h) return;
+    if (paneOf().id !== threadId || hosts.get(k) !== h) return;
     if (h) {
       // (release freezes a notebook and ends its runs before it awaits anything: no cell starts while it saves)
       const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
@@ -220,7 +225,7 @@ async function closeTab(threadId: string, id: string) {
             { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
           ],
         };
-        if (current().id === threadId) { setOpenArtifact(id); renderArtifacts(); }
+        if (paneOf().id === threadId) { setOpenArtifact(id); renderArtifacts(); }
         return;
       }
       // (another host in its place meanwhile (the artifact opened again): that one stays, and so does its tab)
@@ -233,10 +238,12 @@ async function closeTab(threadId: string, id: string) {
       if (hosts.get(k) === h) hosts.delete(k);
       h.el.remove();
     }
-    if (current().id !== threadId) return;
-    const t = current(), closed = closedOf(t);
+    if (paneOf().id !== threadId) return;
+    const t = paneOf(), closed = closedOf(t);
     closed.add(id);
     t.closed = [...closed];
+    // (a Home tab closed is gone from Home: its file stays in the files, a click there opens it again)
+    if (t === FILES) { const i = FILES.artifacts.findIndex((x) => x.id === id); FILES.artifacts = FILES.artifacts.filter((x) => x.id !== id); FILES.closed = []; if (openArtifact === id) setOpenArtifact((FILES.artifacts[i] ?? FILES.artifacts[i - 1])?.id ?? null); saveHome(); renderArtifacts(); return; }
     save();
     if (openArtifact === id) {
       const i = t.artifacts.findIndex((x) => x.id === id);
@@ -247,7 +254,7 @@ async function closeTab(threadId: string, id: string) {
     renderArtifacts();
     if (hadFocus) {
       const tab = openArtifact ? document.querySelector<HTMLElement>(`#artifacts [data-tab="${CSS.escape(openArtifact)}"]`) : null;
-      const all = $("#all-arts-chat");
+      const all = $(uiNext() ? "#arts-top" : "#all-arts-chat");
       (tab ?? (all.hidden ? null : all))?.focus();
     }
   }
@@ -286,9 +293,11 @@ export function renderArtifacts() {
   // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
   //  release would land elsewhere and the press make no click; it opens on the release, #18052)
   if (sidebarPressed) { setArtifactsPending(true); return; }
-  const thread = current();
+  const thread = paneOf();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
+  // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
+  placeRender(a);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
@@ -325,12 +334,17 @@ export function renderArtifacts() {
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)
     const had = document.activeElement instanceof HTMLElement && head.contains(document.activeElement) ? document.activeElement : null;
     const refocus = had ? (had.dataset.tab !== undefined ? `[data-tab="${CSS.escape(had.dataset.tab)}"]` : had.dataset.close !== undefined ? `[data-close="${CSS.escape(had.dataset.close)}"]` : had.id ? `#${had.id}` : null) : null;
+    // (the next UI: Home's own corner button for the sidebar, where it is hidden; this chat's ☰ is the header's "☰
+    //  Artifacts (n)"; Home has no full screen (hiding the sidebar is that), and beside a chat a file of this browser's
+    //  opens in Home at full width (⇱), anything else keeps full screen: the prototype's A9)
+    const full = `<button class="icon" id="full" title="${fullscreen ? "Exit full screen" : "Full screen"}">${fullscreen ? "⤡" : "⤢"}</button>`;
     head.innerHTML =
+      (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
       `<div class="tabs">${tabs}</div>` +
-      `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +
+      (uiNext() ? "" : `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>`) +
       `<a class="open-full" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>` +
       `<button class="icon" id="copy" title="Copy">⧉</button>` +
-      `<button class="icon" id="full" title="${fullscreen ? "Exit full screen" : "Full screen"}">${fullscreen ? "⤡" : "⤢"}</button>` +
+      (!uiNext() ? full : fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
       `<button class="icon" id="close" title="Close">✕</button>`;
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
       t.onclick = () => ((setOpenArtifact(t.dataset.tab!)), renderArtifacts());
@@ -339,7 +353,9 @@ export function renderArtifacts() {
       t.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); void closeTab(thread.id, t.dataset.tab!); } };
     }
     for (const x of head.querySelectorAll<HTMLButtonElement>("[data-close]")) x.onclick = () => void closeTab(thread.id, x.dataset.close!);
-    $("#all-arts", head).onclick = () => artifactBrowser();
+    head.querySelector<HTMLButtonElement>("#all-arts")?.addEventListener("click", () => artifactBrowser());
+    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); b.onclick = () => $("#menu").click(); }
+    head.querySelector<HTMLButtonElement>("#to-home")?.addEventListener("click", () => void openInHome(a));
     // (Open: the artifact's file on its own page in Sagebrush, as the File menu opens it (web/workspace/entry-url.ts), in a
     //  new tab, so this page and its agent stay; found by the file's id when the head is drawn, and none for a file
     //  with no page of its own, #1614)
@@ -356,9 +372,9 @@ export function renderArtifacts() {
           open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
         }
       }, () => {});
-    $("#full", head).onclick = () => ((setFullscreen(!fullscreen)), renderArtifacts());
+    head.querySelector<HTMLButtonElement>("#full")?.addEventListener("click", () => ((setFullscreen(!fullscreen)), renderArtifacts()));
     $("#close", head).onclick = async () => {
-      if (!(await mayClosePane(thread.id)) || current().id !== thread.id) return;
+      if (!(await mayClosePane(thread.id)) || paneOf().id !== thread.id) return;
       await closePaneOf(thread.id);
     };
     $("#copy", head).onclick = () => {

@@ -109,7 +109,8 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);

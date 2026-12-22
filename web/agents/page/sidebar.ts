@@ -3,6 +3,7 @@ import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
+import { fileMode, leaveFiles } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
@@ -87,12 +88,13 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
-  if (t.id === state.current && !(await mayLeaveThread())) return;
+  // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
+  if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   state.threads = state.threads.filter((x) => x.id !== t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
-  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); save(); renderAll(); return; }
-  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; setOpenArtifact(lastOpen(current())); }
+  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); save(); renderAll(); return; }
+  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); }
   save();
   renderAll();
 }
@@ -107,7 +109,7 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)])]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)])]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   list.innerHTML = "";
@@ -119,14 +121,17 @@ export function renderSidebar() {
   function row(t: Thread) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
-    a.className = "thread" + (t.id === state.current ? " on" : "");
+    a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
     a.textContent = t.title;
     if (isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {
       // (a task's view shown: back to the chats, this one)
       if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current) return;
+      if (t.id === state.current && !fileMode) return;
+      // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
+      if (!(await leaveFiles())) return;
+      if (t.id === state.current) { renderAll(); scrollToEnd(true); document.body.classList.remove("nav-open"); return; }
       if (!(await mayLeaveThread())) return;
       state.current = t.id;
       // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)

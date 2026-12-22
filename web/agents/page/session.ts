@@ -8,6 +8,7 @@ import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
 import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { fileMode } from "./home";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -34,8 +35,9 @@ function liveTurns(threads: Thread[]): string[] {
 function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
   if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
-  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); renderAll(); return; }
-  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (Home shown keeps its own file open: only a chat's pane closes with its chat)
+  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
+  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }
@@ -81,7 +83,8 @@ export const session = new ChatSession({
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
-      if (!replayed) setOpenArtifact((d as { id: string }).id);
+      // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
+      if (!replayed && !fileMode) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };
       if (art.kind === "notebook" && art.path && workspace) {
