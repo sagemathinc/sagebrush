@@ -1310,9 +1310,7 @@ class Session:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
             setters = []
             for k, lv in enumerate(levels):
-                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
-                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
-                    # call it is part of)
+                if lv.fn.name == "$" and (len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
                     raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
                 if f is None:
@@ -1348,8 +1346,13 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                    # (under the getter's own call, on R's *tmp*: "Error in `*tmp*`[[3]] : subscript out of bounds")
+                    got = Lang(lv.fn, [(None, sym("*tmp*"))] + lv.args[1:])
+                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), got, [(None, objs[k])] + st["args"])
                 else:
+                    if objs[k] is NULL and k < len(objs) - 1 and self._absent_element(st, k):
+                        st["cur"] = None
+                        continue
                     st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
@@ -1366,6 +1369,31 @@ class Session:
                 continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
+
+    def _absent_element(self, st, k):
+        """Level k of a replacement works on NULL, but not on a NULL variable.  Where it is an element a list doesn't have
+        (l$new$b <- 1, l$new[["b"]] <- 1), nothing assigned adds nothing (True: st's value is NULL now), and else the
+        level works on an empty list, `[<-` of an atomic value excepted, which makes a vector (R 4.5.3)."""
+        levels, objs, new = st["levels"], st["objs"], st["new"]
+        setter, j = levels[k].fn.name, k + 1
+        if setter not in ("$", "[[", "["):
+            return False
+        while objs[j] is NULL and j < len(objs) - 1 and levels[j].fn.name in ("$", "[[", "["):
+            j += 1
+        path = [lv.fn.name for lv in levels[k + 1:j + 1]]
+        if not all(f in ("$", "[[", "[") for f in path):
+            if setter == "[[" and new is not NULL:
+                # (names(x)[[2]] <- "b" of an x without names makes a list, whose NULL is the name "NULL", R 4.5.3)
+                raise NotSupported("[[<- on names or attributes that are NULL")
+            return False
+        if "$" not in path and not isinstance(objs[j], RList):
+            return False
+        if new is NULL or setter == "[" and isinstance(new, (RVector, RList)) and not new.data:
+            st["new"] = NULL
+            return True
+        if setter != "[" or isinstance(new, RList):
+            objs[k] = RList([])
+        return False
 
     def _repl_next(self, st):
         """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""

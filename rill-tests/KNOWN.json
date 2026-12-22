@@ -585,11 +585,6 @@
    "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
    "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
   },
-  "rill-tests/list/test_1.R#list-4": {
-   "class": "not-implemented",
-   "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
-  },
   "rill-tests/mat/test_2.R#mat2-12": {
    "class": "not-implemented",
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",

@@ -15,7 +15,7 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
   own `[<-` methods do (_class_value): a value not among a factor's levels is NA, with R's warning; a value one of
   them would convert in a way not yet fitted is refused, never stored as plain numbers or codes.
 
-Lists have their own module (lists.py): their branches go on top of these.
+A list's `[<-` and `[[<-` are lists.py's (subassign_list, subassign2_list).
 
 Memory (design section 8.5): each reserves its whole peak first, in one reservation: the result (sized by an
 upper bound read from the subscript, before anything is built), its names, the positions, the value coerced, and
@@ -49,6 +49,11 @@ def _target(x, call):
     if not isinstance(x, RVector):
         raise NotSupported("replacing in this kind of value")
     return x
+
+
+def _is_df(x):
+    from .frames import is_df
+    return is_df(x)
 
 
 def _value(v, call):
@@ -205,6 +210,9 @@ def subassign(sess, call, args, double=False):
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
     raw = args[-1][1]
+    if isinstance(args[0][1], RList) and not _is_df(args[0][1]):
+        from .lists import subassign_list
+        return subassign_list(sess, call, args[0][1], i, raw)
     by_name = isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-")
     if not double and has_class(args[0][1], "Date") and \
             (raw is NULL or (isinstance(raw, (RVector, RList)) and not raw.data)):
@@ -315,6 +323,9 @@ def subassign2(sess, call, args):
     if isinstance(args[0][1], REnv):
         from .envs import env_subassign2
         return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)
+    if isinstance(args[0][1], RList) and args[1][1] is not MISSING and not _is_df(args[0][1]):
+        from .lists import subassign2_list
+        return subassign2_list(sess, call, args[0][1], args[1][1], args[2][1])
     x = _target(args[0][1], call)
     i, value = args[1][1], args[2][1]
     if value is NULL or (isinstance(value, RVector) and not value.data):

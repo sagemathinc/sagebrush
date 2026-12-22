@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, Sym
 
 
 def is_df(v):
@@ -410,11 +410,23 @@ def dollar_assign(sess, call, args):
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
+    if len(args) != 3 or not (isinstance(args[1][1], RVector) and args[1][1].type == "character" and
+                              len(args[1][1].data) == 1 and args[1][1].data[0] is not None):
+        raise NotSupported("$<- with this name")
+    if not (isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "=")) and \
+            (len(call.args) != 3 or not isinstance(call.args[1][1], RVector)):
+        # (called by its name, R takes the argument as written, never its value: `$<-`(x, v, 5) sets the element v)
+        raise NotSupported("$<- called by its name with a name that isn't a string")
     x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    if name == "" and not is_df(x):
+        raise RError("attempt to use zero-length variable name", call)
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
     if not is_df(x):
+        if isinstance(x, RList):
+            from .lists import dollar_assign_list
+            return dollar_assign_list(sess, x, name, value)
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data
     if value is NULL:

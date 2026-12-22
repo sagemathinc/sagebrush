@@ -78,6 +78,7 @@
   "rill-tests/list/test_3.R",
   "rill-tests/list/test_4.R",
   "rill-tests/list/test_5.R",
+  "rill-tests/list/test_51.R",
   "rill-tests/logic/test_2.R",
   "rill-tests/mat/test_2.R",
   "rill-tests/mat/test_3.R",
