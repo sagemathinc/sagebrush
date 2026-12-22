@@ -1,0 +1,132 @@
+
+>> f in 3;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> Factorization in 3;
+                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: Intrinsic, RngIntElt
+
+
+>> g := func< x | x >; g in 3;
+                         ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> procedure p(x) end procedure; p in 3;
+                                   ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> [f] in 3;
+       ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[UserProgram], RngIntElt
+
+
+>> Factorization + 1;
+                 ^
+Runtime error in '+': Bad argument types
+Argument types given: Intrinsic, RngIntElt
+
+
+>> #f;
+   ^
+Runtime error in '#': Bad argument types
+Argument types given: UserProgram
+
+
+>> f in <1,2>;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, Tup
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+       ^
+Runtime error in 'in': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                           ^
+Runtime error in 'in': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                     ^
+Runtime error in 'in': Bad argument types
+Argument types given: SetEnum[RngIntElt], RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: Tup, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                                            ^
+Runtime error in 'in': Bad argument types
+Argument types given: BoolElt, RngIntElt
+
+
+>> S + t;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: SeqEnum[Map], Map[SeqEnum[Map], RngInt]
+
+
+>> t + S;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[SeqEnum[Map], RngInt], SeqEnum[Map]
+
+
+>> S in <1>;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[Map], Tup
+
+
+>> m + 1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[RngInt, RngInt], RngIntElt
+
+
+>> [[m]] + 1;
+         ^
+Runtime error in '+': Bad argument types
+Argument types given: SeqEnum[SeqEnum[Map]], RngIntElt
+
+
+>> {m} + 1;
+       ^
+Runtime error in '+': Bad argument types
+Argument types given: SetEnum[Map], RngIntElt
+
+
+>> {* m *} + 1;
+           ^
+Runtime error in '+': Bad argument types
+Argument types given: SetMulti[Map], RngIntElt
+
+
+>> c + 1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: Map[RngInt, SeqEnum[Map]], RngIntElt
+
