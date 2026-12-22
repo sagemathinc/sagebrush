@@ -1240,12 +1240,61 @@ def _lu_solve_through(A, B, report=False):
     return (X, singular) if report else X
 
 
+def _scale2(M, k):
+    """M times 2^k, in two exact factors (2^k alone may overflow)"""
+    h = k // 2
+    with np.errstate(over="ignore", under="ignore"):
+        return M * _math.ldexp(1.0, h) * _math.ldexp(1.0, k - h)
+
+
+def _extreme(M, lo=-960, hi=1000):
+    """k such that _scale2(M, k) avoids overflow and lost bits in sums, products or reciprocals of M's values: 0 when
+    M's largest magnitude is within 2^lo..2^hi; for a smaller one, k brings it near 1, exactly; for a larger one, to
+    2^hi, no further, so that few of M's smallest values, if any, are rounded"""
+    if not M.size:
+        return 0
+    big = max(float(np.max(np.abs(M.real))), float(np.max(np.abs(M.imag)))) if M.dtype.kind == "c" else float(np.max(np.abs(M)))
+    if big == 0 or not _math.isfinite(big):
+        return 0
+    e = _math.frexp(big)[1]
+    return 0 if lo <= e <= hi else -e if e < lo else hi - e
+
+
+def _realified(M):
+    """the real matrix [Re M, -Im M; Im M, Re M] of a complex M: its inverse and pseudoinverse are those of M in the
+    same form, and its singular values M's, each twice"""
+    return np.vstack([np.hstack([M.real, -M.imag]), np.hstack([M.imag, M.real])])
+
+
+def _svals(M):
+    """the singular values of a finite real or complex matrix, largest first"""
+    k = _extreme(M, -400, 400)
+    if k:
+        M = _scale2(M, k)
+    s = np.linalg.svd(_realified(M), compute_uv=False)[::2] if M.dtype.kind == "c" else np.linalg.svd(M, compute_uv=False)
+    return _scale2(s, -k) if k else s
+
+
 def _solve(A, B):
     """A \\ B for MATLAB-oriented numpy matrices: square ones by LU with
     MATLAB's warnings (its results when singular), others by least squares"""
     m, n = A.shape
     if B.shape[0] != m:
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
+    if A.size and B.size:
+        # (values near the ends of the double range: the same system scaled by powers of two. A triangular A, whose
+        # substitution forms no such sums, keeps its own values, as scaling could round its smallest)
+        ka, kb = _extreme(A), _extreme(B)
+        if (ka or kb) and m == n and (not np.any(np.tril(A, -1)) or not np.any(np.triu(A, 1))):
+            ka = kb = 0
+        if (ka or kb) and np.all(np.isfinite(A)) and np.all(np.isfinite(B)):
+            return _scale2(_solve1(_scale2(A, ka) if ka else A, _scale2(B, kb) if kb else B, ka), ka - kb)
+    return _solve1(A, B)
+
+
+def _solve1(A, B, ka=0):
+    """_solve, of an A already scaled by 2^ka"""
+    m, n = A.shape
     if m == n and n > 0 and A.dtype == np.float64 and B.dtype == np.float64:
         # (an empty A keeps the path below: zeros(0,0) \ zeros(0,5) is 0x5, and B's reshape to (0, -1) has no
         # column count to infer)
@@ -1299,7 +1348,7 @@ def _solve(A, B):
             return _lu_solve_through(A, B)
         _rcond_warning(A)
         return X
-    return _qr_solve(A, B)
+    return _qr_solve(A, B, ka)
 
 
 # LAPACK's safe minimum over eps (dlamch('S') / dlamch('E')), and its reciprocal
@@ -1318,7 +1367,7 @@ def _col_norms(M):
     return s * np.sqrt(np.sum((a / t.reshape((1, -1))) ** 2, axis=0))
 
 
-def _qr_solve(A, B):
+def _qr_solve(A, B, ka=0):
     """A \\ B for a rectangular A: Householder QR with column pivoting
     (Golub and Van Loan, "Matrix Computations", 5.4.1; the reflectors with
     LAPACK's dlarfg conventions), and the basic solution, the free variables
@@ -1384,7 +1433,7 @@ def _qr_solve(A, B):
     r = int(np.sum(d > tol))
     if r < min(m, n):
         # (two spaces before tol's value, as the published examples show: tol =  1.332268e-15)
-        warning_("Rank deficient, rank = %d, tol =  %e." % (r, tol))
+        warning_("Rank deficient, rank = %d, tol =  %e." % (r, _math.ldexp(tol, -ka)))
     Z = np.zeros((n, Y.shape[1]), dtype=dt)
     for i in range(r - 1, -1, -1):
         s_ = Y[i] - (R[i, i + 1:r].reshape((-1, 1)) * Z[i + 1:r]).sum(axis=0) if i + 1 < r else Y[i]
@@ -8579,6 +8628,7 @@ def tril_(x, k=0.0):
 @_bs("trace")
 def trace_(x):
     M = _mat(x)
+    _square(M)
     s = sum(M[i, i] for i in range(min(M.shape)))
     return complex(s) if M.dtype.kind == "c" else float(s)
 
@@ -8636,8 +8686,17 @@ def inv_(x):
     _square(M)
     if M.size > 1 and not np.all(np.isfinite(M)):
         raise _err(_NONFINITE_SOLVE % "inv")
+    # (values near the ends of the double range: scaled by a power of two, as in _solve)
+    k = _extreme(M) if M.size > 1 and np.any(np.tril(M, -1)) and np.any(np.triu(M, 1)) else 0
+    if k:
+        M = _scale2(M, k)
     try:
-        Mi = np.linalg.inv(M)
+        if M.dtype.kind == "c" and M.size:
+            n = M.shape[0]
+            Mi = np.linalg.inv(_realified(M))
+            Mi = Mi[:n, :n] + 1j * Mi[n:, :n]
+        else:
+            Mi = np.linalg.inv(M)
     except np.linalg.LinAlgError:
         # (MATLAB's: Inf throughout)
         warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
@@ -8646,7 +8705,7 @@ def inv_(x):
             return _unmat(np.full(M.shape, _math.copysign(_math.inf, float(M[0, 0].real)), dtype=M.dtype))
         return _unmat(np.full(M.shape, np.inf))
     _rcond_warning(M, Mi)
-    return _unmat(Mi)
+    return _unmat(_scale2(Mi, k) if k else Mi)
 
 
 def _svd_finite(M, name):
@@ -8690,8 +8749,13 @@ def _svd_count(s, shape, cls, tol=None):
 
 
 @_bs("pinv")
-def pinv_(x):
+def pinv_(x, tol=None):
+    """pinv as its page describes it: singular values at most tol count as 0, max(size(A))*eps(norm(A)) by default,
+    in A's precision"""
+    _need_float(x, "pinv")
     M = _mat(x)
+    if tol is not None and (_numel(tol) != 1 or class_(tol) not in ("double", "single") or not isreal_(tol)):
+        raise _err("pinv: the tolerance must be a real scalar of class double or single.")
     # (real MATLAB: a NaN or Inf gives NaN throughout, of the transposed shape and M's precision; complex stays
     # complex, NaN + 0i)
     if not np.all(np.isfinite(M)):
@@ -8701,58 +8765,119 @@ def pinv_(x):
         return _canon(_contig(P.T)) if P.dtype.kind == "c" else _unmat(P)
     if M.size == 0:
         return _unmat(np.linalg.pinv(M))
+    k = _extreme(M, -400, 400)
+    if k:
+        M = _scale2(M, k)
+    m, n = M.shape
+    cplx = M.dtype.kind == "c"
     # (MATLAB's own order, (V.*s.')*U', in double: NumPy's pinv multiplies V*(s.*U'), which rounds differently)
-    u, s, vh = np.linalg.svd(np.linalg._float(M), full_matrices=False)
-    cutoff = 1e-15 * np.max(s, axis=-1, keepdims=True)
-    sinv = np.where(s > cutoff, 1.0 / np.where(s > cutoff, s, 1.0), 0.0)
-    return _unmat(np.matmul(np.swapaxes(vh, -1, -2) * sinv[..., None, :], np.swapaxes(u, -1, -2)))
+    u, s, vh = np.linalg.svd(_realified(M) if cplx else np.linalg._float(M), full_matrices=False)
+    cls = class_(x)
+    # (the largest first; compared at A's own scale and in its class, as rank does)
+    own = _scale2(s, -k) if k else s
+    r = _svd_count(own[::2] if cplx else own, M.shape, cls, tol) * (2 if cplx else 1)
+    sinv = np.zeros(s.shape)
+    sinv[:r] = 1.0 / s[:r]
+    P = np.matmul(np.swapaxes(vh, -1, -2) * sinv[..., None, :], np.swapaxes(u, -1, -2))
+    if cplx:
+        P = P[:n, :m] + 1j * P[n:, :m]
+    return _unmat(_scale2(P, k) if k else P)
+
+
+def _diag_product(d, sign):
+    """sign times the product of the values d, in their order; where that leaves the range of normal doubles on the
+    way, from the values' fractions and exponents apart, so that only the result itself can overflow or underflow"""
+    cplx = d.dtype.kind == "c"
+    r = complex(sign) if cplx else float(sign)
+    out = False
+    with np.errstate(all="ignore"):
+        for v in d.tolist():
+            r = r * v
+            a = max(abs(r.real), abs(r.imag)) if cplx else abs(r)
+            if not 1e-290 < a < 1e300:
+                out = True
+    if not out:
+        return r
+    if not np.all(np.isfinite(d)):
+        return r
+    r, e = complex(sign) if cplx else float(sign), 0
+    for v in d.tolist():
+        k = _math.frexp(max(abs(v.real), abs(v.imag)) if cplx else v)[1]
+        if v == 0:
+            return complex(0.0) if cplx else 0.0
+        r = r * (complex(_ldexp(v.real, -k), _ldexp(v.imag, -k)) if cplx else _ldexp(v, -k))
+        # (a fraction of 1/2 to 1 again, so any number of factors stays in range)
+        q = _math.frexp(max(abs(r.real), abs(r.imag)) if cplx else r)[1]
+        r = complex(_ldexp(r.real, -q), _ldexp(r.imag, -q)) if cplx else _ldexp(r, -q)
+        e += k + q
+    return complex(_ldexp(r.real, e), _ldexp(r.imag, e)) if cplx else _ldexp(r, e)
+
+
+def _ldexp(x, k):
+    """x 2^k, Inf where that is past the double range"""
+    try:
+        return _math.ldexp(x, k)
+    except OverflowError:
+        return _math.copysign(_math.inf, x)
 
 
 @_bs("det")
 def det_(x):
+    _need_float(x, "det")
     if type(x) is complex:
         return x
     M = _mat(x)
     _square(M)
     if M.size == 0:
         return 1.0
-    if M.dtype.kind == "c":
-        return complex(np.linalg.det(M))
-    # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
-    # the first zero pivot, where the elimination stops)
-    f = _lu_engine(M, np.float64, stop=True, diag_only=True)
+    # (values so small that elimination would lose bits: scaled by a power of two, exactly)
+    k = max(0, _extreme(M))
+    diag, sign = _det_factors(_scale2(M, k) if k else M)
+    if not k and not np.all(np.isfinite(diag)) and np.all(np.isfinite(M)):
+        # (the elimination overflowed: again with M scaled down, by no more than its growth needs, which may round its
+        # smallest values)
+        k = -64
+        diag, sign = _det_factors(_scale2(M, k))
+    if k and np.all(diag != 0):
+        # (2^-k for each pivot, as two factors in range)
+        h = -k // 2
+        n = M.shape[0]
+        diag = np.concatenate([diag, np.full(n, _math.ldexp(1.0, h)), np.full(n, _math.ldexp(1.0, -k - h))])
+    return _diag_product(diag, sign)
+
+
+def _det_factors(M):
+    """the diagonal of U in M's elimination with partial pivoting and the sign of the row exchanges; a zero diagonal
+    when a pivot is 0, where the elimination stops"""
+    n = M.shape[0]
+    cplx = M.dtype.kind == "c"
+    # (the engine's factors, this elimination's own: P's sign, then U's diagonal; 0 at the first zero pivot)
+    f = None if cplx else _lu_engine(M, np.float64, stop=True, diag_only=True)
     if f is not None:
         diag, _perm, sign, info = f
-        if info:
-            return 0.0
-        d = 1.0 if sign > 0 else -1.0
-        for k in range(diag.shape[0]):
-            d = d * diag[k]
-        return float(d)
+        return (np.zeros(1), 1) if info else (diag, 1 if sign > 0 else -1)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
     # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
     # by division for a pivot below the smallest normal number, sfmin, whose
     # reciprocal overflows: det of a triangular A with a 1e-309 pivot is
     # 1e-309, not 0 * Inf = NaN)
-    U = M.astype(np.float64).copy()
-    n = U.shape[0]
-    d = 1.0
-    for k in range(n):
-        p = k + int(np.argmax(np.abs(U[k:, k])))
-        if U[p, k] == 0:
-            return 0.0
-        if p != k:
-            U[[k, p], :] = U[[p, k], :]
-            d = -d
-        if k + 1 < n:
-            if abs(U[k, k]) >= 2.2250738585072014e-308:
-                l = U[k + 1:, k] * (1.0 / U[k, k])
-            else:
-                l = U[k + 1:, k] / U[k, k]
-            U[k + 1:, k + 1:] = U[k + 1:, k + 1:] - l.reshape((-1, 1)) * U[k, k + 1:].reshape((1, -1))
-    for k in range(n):
-        d = d * U[k, k]
-    return float(d)
+    U = M.astype(np.complex128 if cplx else np.float64).copy()
+    d = 1
+    with np.errstate(over="ignore", invalid="ignore"):
+        for j in range(n):
+            p = j + int(np.argmax(np.abs(U[j:, j])))
+            if U[p, j] == 0:
+                return np.zeros(1, dtype=U.dtype), 1
+            if p != j:
+                U[[j, p], :] = U[[p, j], :]
+                d = -d
+            if j + 1 < n:
+                if abs(U[j, j]) >= 2.2250738585072014e-308:
+                    l = U[j + 1:, j] * (1.0 / U[j, j])
+                else:
+                    l = U[j + 1:, j] / U[j, j]
+                U[j + 1:, j + 1:] = U[j + 1:, j + 1:] - l.reshape((-1, 1)) * U[j, j + 1:].reshape((1, -1))
+    return np.array(np.diag(U)), d
 
 
 @_bs("rank")
@@ -8760,7 +8885,7 @@ def rank_(x, tol=None):
     M = _svd_finite(_mat(x), "rank")
     if M.size == 0:
         return 0.0
-    s = np.linalg.svd(M, compute_uv=False)
+    s = _svals(M)
     return float(_svd_count(s, M.shape, _float_class(x), tol))
 
 
@@ -8803,23 +8928,27 @@ def norm_(x, p=None):
             return float(sc * np.sqrt(np.sum((v / sc) ** 2)))
         if pv == 1:
             return float(np.sum(v))
-        return float(np.sum(v ** pv) ** (1 / pv))
+        with np.errstate(over="ignore", under="ignore"):
+            t = float(np.sum(v ** pv))
+        if 1e-290 < t < _math.inf or t != t:
+            return float(t ** (1 / pv))
+        # (the powers leave the double range: scaled by the largest magnitude, whose own power is then 1)
+        sc = float(np.max(v))
+        if sc == 0 or not _math.isfinite(sc):
+            return sc
+        return float(sc * np.sum((v / sc) ** pv) ** (1 / pv))
     if M.size == 0:
         return 0.0
     if pv == 2:
-        return float(np.linalg.svd(M, compute_uv=False)[0])
+        if not np.all(np.isfinite(M)):
+            # (NaN with a NaN in the matrix; with an Inf and no NaN, Inf: the 2-norm is at least every entry)
+            return _math.nan if np.any(np.isnan(M)) else _math.inf
+        return float(_svals(M)[0])
     if pv == 1:
         return float(np.max(np.sum(np.abs(M), axis=0)))
     if pv == _math.inf:
         return float(np.max(np.sum(np.abs(M), axis=1)))
     raise _err("Only matrix norms 1, 2, Inf and 'fro' are supported.")
-
-
-@_bs("cond")
-def cond_(x, p=None):
-    M = _mat(x)
-    s = np.linalg.svd(M, compute_uv=False)
-    return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
 
 
 @_bi("eig")
@@ -8872,6 +9001,10 @@ def eig_(nargout, x, *args):
             raise _err("eig: invalid input.")
     if nargout > 3:
         raise _err("Too many output arguments.")
+    if B is None and nargout <= 1 and A.size and not np.all(np.isfinite(A)):
+        # (NaN for each eigenvalue, the page's result for an Inf or NaN in the input since R2021b)
+        w = np.full((A.shape[0], 1), np.nan)
+        return _finish(_farr(_unmat(np.diag(w[:, 0]) if form == "matrix" else w)), "single" if class_(x) == "single" else "double")
     if A.dtype.kind == "c" or (B is not None and B.dtype.kind == "c"):
         raise _err("eig: complex matrices are not supported in Sagebrush.")
     if A.size and not np.all(np.isfinite(A)) or (B is not None and B.size and not np.all(np.isfinite(B))):
@@ -8880,6 +9013,11 @@ def eig_(nargout, x, *args):
     A = A.astype(float)
     n = A.shape[0]
     W = None
+    # (squares of A's values must neither overflow nor underflow: A scaled by a power of two, its eigenvalues scaled
+    # back; the eigenvectors are the same)
+    ka = _extreme(A, -400, 400)
+    if ka:
+        A = _scale2(A, ka)
     if B is None:
         if np.array_equal(A, A.T):
             w, V = np.linalg.eigh(A)
@@ -8919,6 +9057,9 @@ def eig_(nargout, x, *args):
         V = np.real(V)
     if nargout == 3 and W is None:
         W = _left_vectors(A, B, w, algo != "nobalance")
+    if ka:
+        w = np.asarray(w)
+        w = _scale2(w.real, -ka) + 1j * _scale2(w.imag, -ka) if w.dtype.kind == "c" else _scale2(w, -ka)
     def out1(a):
         r = _unmat(np.asarray(a))
         return _B["single"].f(1, r) if single else r
@@ -8958,6 +9099,7 @@ def _left_vectors(A, B, w, balance=True):
 
 @_bi("svd")
 def svd_(nargout, x, *args):
+    _need_float(x, "svd")
     M = _mat(x)
     opts = list(args)
     econ = False
@@ -8979,7 +9121,7 @@ def svd_(nargout, x, *args):
     if not np.all(np.isfinite(M)):
         M, nan = np.zeros(M.shape, dtype=M.real.dtype), np.nan
     if nargout <= 1:
-        s = np.linalg.svd(M, compute_uv=False) + nan
+        s = _svals(M) + nan
         if form == "vector":
             return _unmat(s.reshape((-1, 1)))
         S = np.zeros((s.size, s.size) if econ else M.shape)
@@ -9341,7 +9483,13 @@ def polyfit_(nargout, x, y, n, *opts):
         mu = (0.0, 1.0)
     if normalize:
         m = float(np.mean(xv))
-        sd = float(np.sqrt(np.sum((xv - m) ** 2) / max(1, xv.size - 1)))
+        with np.errstate(over="ignore", under="ignore"):
+            t = float(np.sum((xv - m) ** 2))
+        if 1e-290 < t < _math.inf or t != t:
+            sd = float(np.sqrt(t / max(1, xv.size - 1)))
+        else:
+            # (the squares leave the double range: scaled)
+            sd = float(_col_norms((xv - m).reshape((-1, 1)))[0]) / _math.sqrt(max(1, xv.size - 1))
         mu = (m, sd)
         xv = (xv - m) / sd
     if n + 1 > xv.size:
@@ -9360,7 +9508,9 @@ def polyfit_(nargout, x, y, n, *opts):
     if nargout <= 1:
         return P
     r = yv - V @ p
-    normr = float(np.sqrt(np.sum(r * r)))
+    with np.errstate(over="ignore", under="ignore"):
+        t = float(np.sum(r * r))
+    normr = _math.sqrt(t) if 1e-290 < t < _math.inf or t != t else float(_col_norms(r.reshape((-1, 1)))[0])
     S = _struct1({"R": _finish(_farr(_unmat(np.array(R))), "single") if xsingle else _unmat(np.array(R)),
                   "df": float(max(0, xv.size - (n + 1))),
                   "normr": _finish(np.array([[normr]]), "single") if single else normr})
@@ -9371,8 +9521,16 @@ def polyfit_(nargout, x, y, n, *opts):
     return out[:nargout]
 
 
+def _need_vector(x, name, empty=True):
+    """refuse a matrix or N-D array where the page takes a vector"""
+    if not (_isvec(x) or _numel(x) == 1 or empty and _numel(x) == 0):
+        raise _err("%s: the input must be a vector, not a matrix." % name)
+
+
 @_bs("roots")
 def roots_(p):
+    _need_float(p, "roots")
+    _need_vector(p, "roots")
     c = _farr(p).reshape(-1)
     nz = np.nonzero(c)[0]
     if nz.size == 0:
@@ -9415,6 +9573,8 @@ def poly_(r):
 
 @_bs("conv")
 def conv_(a, b, shape=None):
+    _need_vector(a, "conv")
+    _need_vector(b, "conv")
     A = _farr(a).reshape(-1)
     B = _farr(b).reshape(-1)
     if _float_class(a, b) == "single" and A.size and B.size:
@@ -9440,13 +9600,17 @@ def conv_(a, b, shape=None):
         r = np.convolve(A, B) if A.size and B.size else np.zeros(max(A.size + B.size - 1, 0))
     s = "full" if shape is None else (_text(shape).lower() if _istext(shape) else None)
     if s == "same":
+        # (an empty kernel: every sum is empty, so 0, as many as a's elements)
         st = B.size // 2
-        r = r[st:st + A.size]
+        r = r[st:st + A.size] if B.size else np.zeros(A.size)
     elif s == "valid":
-        r = r[B.size - 1:A.size] if A.size >= B.size else np.zeros(0)
+        r = (r[B.size - 1:A.size] if A.size >= B.size else np.zeros(0)) if B.size else np.zeros(A.size)
     elif s != "full":
         raise _err("SHAPE must be 'full', 'same', or 'valid'.")
-    col = _dims(a)[1] == 1 and _dims(a)[0] > 1
+    # (conv's page: "same" and "valid" are oriented as a; the full convolution is a row unless both inputs are columns,
+    # since R2026a. A scalar is a row and a column)
+    da, db = _dims(a), _dims(b)
+    col = da[1] == 1 and da[0] > 1 if s != "full" else da[1] == 1 and db[1] == 1 and da[0] + db[0] > 2
     return _finish(_contig(r.reshape((1, -1)) if col else r.reshape((-1, 1))), _float_class(a, b))
 
 
@@ -9573,6 +9737,9 @@ def deconv_(nargout, y, h, *args):
         raise _err("The shape must be \"full\" when Method is \"long-division\".")
     if method == "long-division" and alpha != 0:
         raise _err("RegularizationFactor must be 0 when Method is \"long-division\".")
+    for v in (y, h):
+        _need_float(v, "deconv")
+        _need_vector(v, "deconv")
     cls = "single" if "single" in (class_(y), class_(h)) else "double"
     Y = _farr(y).reshape(-1)
     H = _farr(h).reshape(-1)
@@ -14326,7 +14493,7 @@ def cond_n(x, p=None):
     if not np.all(np.isfinite(M)):
         return _math.nan
     if two:
-        s = np.linalg.svd(M, compute_uv=False)
+        s = _svals(_scale2(M, _extreme(M, -400, 400)))
         return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
     big = float(np.max(np.abs(M)))
     if big == 0:
