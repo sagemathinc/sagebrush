@@ -1,6 +1,6 @@
 # Special functions in Sage mode: exact values, derivatives, LaTeX, and
 # numerical values (lib/_special.py) at real and complex points, against a
-# real Sage (/scratch/sage-oracle/sage/sage).  Numbers are printed to 12
+# real Sage (the local Sage oracle).  Numbers are printed to 12
 # significant digits (Sage's are correctly rounded; _special's are within
 # a few units in the last place).
 def r(v):

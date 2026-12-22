@@ -25,6 +25,10 @@ import { inApp as tauriApp } from "../tauri-ipc";
 import { spaceOffered } from "./space-gate";
 import { serialRefresh } from "./serial-refresh";
 import type { ProjectFiles } from "./project-files";
+import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "./locations";
+import { browserLocation } from "./location-browser";
+/** (the registry, from the browser's own module: a page and its tests register through the same one) */
+export { registerLocation, locations } from "./locations";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -225,6 +229,14 @@ const STYLE = `
 .sbfiles .fagents:focus-visible { outline: 2px solid #4a6b49; outline-offset: 1px; }
 .sbfiles .fagents svg { width: 20px; height: 20px; flex: none; }
 .sbfiles .fempty { padding: 12px; color: #5d645f; font-size: 13px; }
+.sbfiles .lerr { margin-left: 8px; color: #a1260d; font-size: 12px; }
+.sbfiles .lbadge { margin-left: 8px; color: #5d645f; font-size: 12px; }
+.sbfiles .lkeep { margin-left: 8px; font-size: 12px; padding: 0 6px; }
+/* (another location's row in a narrow panel: its name keeps room; its state and error words give way, cut short with
+   an ellipsis (whole in the row's accessible name and title); Keep never shrinks) */
+.sbfiles .lrow .n { flex: 1 1 40%; min-width: 3em; }
+.sbfiles .lrow .lbadge, .sbfiles .lrow .lerr { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sbfiles .lrow .lkeep { flex: none; }
 .sbfiles .ftoastslot { flex: none; }
 .sbfiles .ftoast { margin: 6px 10px; padding: 6px 10px; background: #1f2421; color: #fff; border-radius: 6px; font-size: 13px; display: flex; gap: 10px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .sbfiles .ftoast span { flex: 1; min-width: 0; }
@@ -250,6 +262,8 @@ const STYLE = `
 :root[data-theme="dark"] .sbfmenu hr { border-top-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
+:root[data-theme="dark"] .sbfiles .lerr { color: #ff8a80; }
+:root[data-theme="dark"] .sbfiles .lbadge { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -261,6 +275,8 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfmenu hr { border-top-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fagents { background: #262b27; border-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
+  :root:not([data-theme="light"]) .sbfiles .lerr { color: #ff8a80; }
+  :root:not([data-theme="light"]) .sbfiles .lbadge { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -325,6 +341,29 @@ function popup(at: HTMLElement, items: Item[]) {
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
   /** "Export all current files (.zip)": the Storage panel, its export started (File ▸ Download ▸ Everything) */ exportAll(): void };
 
+// (this browser's workspace as the location "browser", while any browser on it is mounted: each mounted browser's
+//  handle held; the location registered over one of them, and when that one's browser goes while others stay, over
+//  another (separate handles on the one workspace: a page's panel and its Open… dialog))
+const ownHolds: { ws: Workspace; label: string }[] = [];
+let ownReg: { ws: Workspace; release: () => void } | null = null;
+function holdOwn(ws: Workspace, label: string): () => void {
+  const h = { ws, label };
+  ownHolds.push(h);
+  if (!ownReg && !locations().some((l) => l.id === "browser")) ownReg = { ws, release: registerLocation(browserLocation(ws, label)) };
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    ownHolds.splice(ownHolds.indexOf(h), 1);
+    if (ownReg && ownReg.ws === ws && !ownHolds.some((o) => o.ws === ws)) {
+      ownReg.release();
+      ownReg = null;
+      const next = ownHolds[0];
+      if (next) ownReg = { ws: next.ws, release: registerLocation(browserLocation(next.ws, next.label)) };
+    }
+  };
+}
+
 export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser {
   // (the desktop app, #1541: "tab" opens a window of the app's own; the page says so, or the app's markers do)
   const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
@@ -336,6 +375,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
   const ws = remote ? null : (w as Workspace);
   const writable = remote ? remote.writable : true;
+  // (the Files section's other registered locations, as last read: locations.ts)
+  // (its Trash, where it has one (trashDir): read when opened, and again on each change while open)
+  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void; asked: number; trashOpen: boolean; trash: LocationEntry[] | null; trashError?: string; trashAsked: number };
+  const others = new Map<string, OtherLocation>();
   // (each write the browser offers: all of them on this browser's workspace; on a project's files only those its tree
   //  says it can do (project-files.ts `can`: New folder, Rename and Move, Move to Trash), so nothing is offered that
   //  would only be refused)
@@ -708,8 +751,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   function render() {
     const a = document.activeElement as HTMLElement | null;
     const fp = a && tree.contains(a) ? a.dataset.path : undefined;
+    // (another location's Trash row focused: focused again once drawn)
+    const ft = a && tree.contains(a) && a.classList.contains("ltrash") ? a.dataset.location : undefined;
+    // (a Keep toggle focused: the same row's toggle focused again once drawn)
+    const kr = a && tree.contains(a) && a.classList.contains("lkeep") ? a.closest<HTMLElement>(".lrow") : null;
+    const fk = kr ? { id: kr.dataset.location!, path: kr.dataset.lpath! } : undefined;
     renderTree();
     if (fp !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(fp)}"]`)?.focus();
+    if (ft !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.ltrash[data-location="${CSS.escape(ft)}"]`)?.focus();
+    if (fk !== undefined && !tree.contains(document.activeElement)) tree.querySelector<HTMLElement>(`.lrow[data-location="${CSS.escape(fk.id)}"][data-lpath="${CSS.escape(fk.path)}"] .lkeep`)?.focus();
   }
   function renderTree() {
     if (renamingNow) return;
@@ -758,6 +808,44 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (host.newLatex) empty.append(" ", h("button", { textContent: "New " + fileLabel("newLatex"), onclick: () => host.newLatex!("/") }));
         if (host.fromExample) empty.append(" ", h("button", { textContent: fileLabel("fromExample"), onclick: () => host.fromExample!() }));
         tree.append(empty);
+      }
+      // (the Files section's other locations (locations.ts): each a top-level node with its top folder's entries,
+      //  after this tree; none registered but this one: nothing drawn, the panel as before)
+      if (!q) for (const [id, x] of others) {
+        // (a line said in this location's place (loading, empty, not reachable, how many more): its own, so a drop on it
+        //  is refused as on its rows, never taken into this browser's folders)
+        const note = (text: string) => { const el = h("div", { className: "fempty", textContent: text }); el.dataset.location = id; return el; };
+        const head = h("div", { className: "fgrp floc", textContent: x.loc.label });
+        head.dataset.location = id;
+        tree.append(head);
+        const st = x.loc.status();
+        if (st !== "online") tree.append(note(st === "locked" ? `${x.loc.label}: this device can't open it yet` : `${x.loc.label} can't be reached (offline)`));
+        else if (x.error) tree.append(note(x.error));
+        else if (!x.entries) tree.append(note("Loading…"));
+        else if (!x.entries.length) tree.append(note("Nothing here yet."));
+        else for (const e of x.entries.slice(0, MAX_ROWS)) tree.append(locationRow(id, e, 8, x.loc));
+        if (x.entries && st === "online" && !x.error && x.entries.length > MAX_ROWS) tree.append(note(`${x.entries.length - MAX_ROWS} more not shown`));
+        // (its Trash, where it has one: a row that opens it in place; a location without trashDir shows none)
+        if (x.loc.trashDir && x.entries && st === "online" && !x.error) {
+          const t = h("div", { className: "frow ltrash", tabIndex: 0, textContent: x.trashOpen ? "▾ Trash" : "▸ Trash" });
+          t.setAttribute("role", "treeitem");
+          t.setAttribute("aria-expanded", String(x.trashOpen));
+          t.setAttribute("aria-label", `${x.loc.label}: Trash`);
+          t.dataset.location = id;
+          t.style.paddingLeft = "8px";
+          t.onclick = () => toggleTrash(id);
+          t.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleTrash(id); } };
+          tree.append(t);
+          if (x.trashOpen) {
+            if (x.trashError) tree.append(note(x.trashError));
+            else if (!x.trash) tree.append(note("Loading…"));
+            else if (!x.trash.length) tree.append(note("Trash is empty."));
+            else {
+              for (const e of x.trash.slice(0, MAX_ROWS)) { const r = locationRow(id, e, 20); r.dataset.trash = "1"; tree.append(r); }
+              if (x.trash.length > MAX_ROWS) tree.append(note(`${x.trash.length - MAX_ROWS} more not shown`));
+            }
+          }
+        }
       }
     }
     foot.replaceChildren();
@@ -1119,7 +1207,17 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // folder's path, or for the list itself where the drop lands: a file row's own folder, else the top folder)
   function dropTarget(el: HTMLElement, folder: string | ((ev: DragEvent) => string)) {
     const at = (ev: DragEvent) => (typeof folder === "string" ? folder : folder(ev));
+    // (over another location's node or rows: they take nothing yet, so neither files nor this list's rows are dropped
+    //  there (never moved or uploaded into this browser's own folders instead), and a drop says so)
+    const elsewhere = (ev: DragEvent) => (ev.target as Element | null)?.closest?.<HTMLElement>("[data-location]")?.dataset.location;
+    const refuse = (ev: DragEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "none";
+      tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop"));
+    };
     el.addEventListener("dragover", (ev) => {
+      if (elsewhere(ev)) return refuse(ev);
       const types = ev.dataTransfer?.types ?? [];
       const rows = types.includes(MOVE_TYPE);
       if (!types.includes("Files") && !rows) return;
@@ -1132,6 +1230,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     });
     el.addEventListener("dragleave", () => el.classList.remove("drop"));
     el.addEventListener("drop", (ev) => {
+      const id = elsewhere(ev);
+      if (id) {
+        refuse(ev);
+        dragging = null;
+        return say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
+      }
       if (ev.dataTransfer?.types.includes(MOVE_TYPE)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1254,12 +1358,113 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     showSync();
     if (!iconTimer) iconTimer = setTimeout(() => { iconTimer = null; paintIcons(); }, ROWICON.minGapMs);
   }) : () => {};
+  // (this browser's workspace registered as the Files section's first location, once, by the first browser mounted on
+  //  it; and the others followed: each read when it registers and when it says it changed, dropped when it goes)
+  // (counted per workspace: it stays registered while any browser on it is mounted)
+  const unregisterOwn = ws ? holdOwn(ws, host.heading ?? "This browser") : () => {};
+  const ownId = remote ? null : "browser";
+  // (a row of another location: its name; what's wrong with it, where something is, in words on the row and in its
+  //  accessible name, not only a colour (these rows have no open action yet: the words say why it wouldn't open))
+  // (where it is, in words: kept on this device, how much of it is here, a write on its way; nothing said, no badge)
+  function rowState(e: LocationEntry): string {
+    const words: string[] = [];
+    if (e.pending) words.push(e.pending === "uploading" ? "uploading" : e.pending === "pending" ? "waiting to upload" : "upload failed");
+    if (e.pinned) words.push(e.cached === "all" ? "kept on this device" : "kept on this device, not all here yet");
+    else if (e.cached === "all") words.push("on this device");
+    else if (e.cached === "partial") words.push("partly on this device");
+    return words.join(" · ");
+  }
+  function locationRow(id: string, e: LocationEntry, pad: number, loc?: FileLocation): HTMLElement {
+    const r = h("div", { className: "frow lrow", tabIndex: 0 });
+    r.setAttribute("role", "treeitem");
+    r.dataset.location = id;
+    r.dataset.lpath = e.path;
+    r.style.paddingLeft = pad + "px";
+    const name = nameOf(e.path) + (e.kind === "folder" ? "/" : "");
+    r.append(h("span", { className: "n", textContent: name }));
+    const state = rowState(e);
+    if (state) r.append(h("span", { className: "lbadge", textContent: state, title: state }));
+    if (e.error) {
+      r.append(h("span", { className: "lerr", textContent: e.error }));
+      r.title = e.error;
+    }
+    if (state || e.error) r.setAttribute("aria-label", [name, state, e.error].filter(Boolean).join(": "));
+    // (Keep on this device, where the location can (caps.pin): a toggle; a refusal (this device full) said in the
+    //  location's words; the row drawn again from the location's own answer, never assumed)
+    if (loc?.caps.pin && loc.pin) {
+      const pin = loc.pin.bind(loc), on = !!e.pinned;
+      const k = h("button", { className: "lkeep", textContent: on ? "Kept" : "Keep", title: on ? "Stop keeping on this device" : "Keep on this device" }) as HTMLButtonElement;
+      k.setAttribute("aria-pressed", String(on));
+      // (a toggle's name stays the same; aria-pressed says whether it's on)
+      k.setAttribute("aria-label", `Keep ${name} on this device`);
+      // (one request at a time: marked busy, not disabled, so the focus stays on it while the location answers)
+      let busy = false;
+      k.onclick = async (ev) => {
+        ev.stopPropagation();
+        if (busy) return;
+        busy = true;
+        k.setAttribute("aria-disabled", "true");
+        try { await pin(e.path, !on); }
+        catch (err) { sayError(`${nameOf(e.path)}: ${String((err as Error)?.message ?? err)}`); }
+        finally { busy = false; k.removeAttribute("aria-disabled"); }
+        void loadLocation(id);
+      };
+      r.append(k);
+    }
+    return r;
+  }
+  async function loadTrash(id: string) {
+    const x = others.get(id);
+    if (!x || !x.trashOpen || !x.loc.trashDir) return;
+    const n = ++x.trashAsked;
+    try { const got = await x.loc.list(x.loc.trashDir); if (others.get(id) === x && n === x.trashAsked) { x.trash = got; x.trashError = undefined; } }
+    catch (e) { if (others.get(id) === x && n === x.trashAsked) x.trashError = `${x.loc.label} Trash: ${String((e as Error)?.message ?? e)}`; }
+    if (others.get(id) === x && n === x.trashAsked) render();
+  }
+  function toggleTrash(id: string) {
+    const x = others.get(id);
+    if (!x) return;
+    x.trashOpen = !x.trashOpen;
+    // (opened: read now, never an older listing shown as the Trash; closed: a read still on its way is dropped)
+    x.trash = null; x.trashError = undefined; x.trashAsked++;
+    render();
+    void loadTrash(id);
+  }
+  async function loadLocation(id: string) {
+    const x = others.get(id);
+    if (!x) return;
+    // (each read numbered: only the newest asked is kept, so an older listing answering late never replaces it)
+    const n = ++x.asked;
+    // (its Trash folder, where it's one of its own paths, isn't listed among its files: it has its own row)
+    try { const got = await x.loc.list("/"); if (others.get(id) === x && n === x.asked) { x.entries = x.loc.trashDir ? got.filter((e) => e.path !== x.loc.trashDir) : got; x.error = undefined; } }
+    catch (e) { if (others.get(id) === x && n === x.asked) x.error = `${x.loc.label}: ${String((e as Error)?.message ?? e)}`; }
+    if (n === x.asked) render();
+  }
+  function syncLocations() {
+    const now = new Map(locations().filter((l) => l.id !== ownId && l.id !== "browser").map((l) => [l.id, l]));
+    let changed = false;
+    for (const [id, x] of others) if (now.get(id) !== x.loc) { x.off(); others.delete(id); changed = true; }
+    for (const [id, loc] of now) if (!others.has(id)) {
+      const x: OtherLocation = { loc, entries: null, off: () => {}, asked: 0, trashOpen: false, trash: null, trashAsked: 0 };
+      others.set(id, x);
+      // (a change drawn at once (its status: a location gone offline or locked shows so, never its last entries),
+      //  then read again)
+      x.off = loc.onChange(() => { render(); void loadLocation(id); void loadTrash(id); });
+      void loadLocation(id);
+      changed = true;
+    }
+    // (drawn again only when the set changed: with none but this browser's, the panel draws exactly as before)
+    if (changed) render();
+  }
+  const offLocations = onLocations(syncLocations);
+  syncLocations();
   showSync();
   refresh();
   return {
     el: root,
     refresh,
     destroy() {
+      offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
       unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },

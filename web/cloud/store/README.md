@@ -1,0 +1,33 @@
+# sb-store
+
+An S3 subset in front of object storage, for rustic-format repositories: hosts' volumes through `sb-cloud`, and CoCalc's VM homes. It's the write gateway: clients sign requests with SigV4 using credentials the store mints, and the store enforces each repository's write rules (`policy.ts`) before anything reaches the bucket.
+
+It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browser's Cloud drive. Both are DEV only for now.
+
+| File | What |
+|---|---|
+| `handler.ts` | the routes: volumes, minting, usage, and the S3 endpoint (`/s3/<bucket>/<key>`, path-style) |
+| `auth.ts` | tokens, owner keys, SigV4 verification (Web Crypto only) |
+| `policy.ts` | what each mode may write and delete, by key |
+| `usage.ts` | per-day request and byte counts, and rate limits |
+| `backend*.ts` | the object store: R2 (`backend-r2.ts`) or a directory (`backend-disk.ts`) |
+| `worker.ts` | the Cloudflare Worker entry (R2) |
+| `serve.ts` | the Bun entry (a directory on disk): self-hosting and development |
+
+## Tests
+
+| Test | CI | What |
+|---|---|---|
+| `test/test-store-unit.mjs` | web-sync.13 (Bun) | the handler on the disk backend with a fake clock, through an independent SigV4 signer (`test/store-sign.mjs`) |
+| `test/test-store-legacy.mjs` | web-sync.13 (Bun) | the legacy `lock/vols/` prefix, and cleanup |
+| `test/test-store-worker.mjs` | web-sync.13 (Bun + Miniflare) | the Worker entry in workerd with R2 simulated |
+| `test/test-store-sbcloud-e2e.mjs` | by hand for now (`SBCLOUD_BIN=…`) | the real `sb-cloud` binary against the store (disk, or Miniflare with `SB_STORE_MINIFLARE=<miniflare dir>`) |
+
+## Deploying to DEV
+
+Not done by this directory's PRs. A deploy needs an explicit GO in a turn with the Cloudflare connector, on the DEV account only (its label is recorded privately). There is no PROD deployment, and only synthetic data.
+
+1. Create the R2 bucket, and put its name in `wrangler.jsonc`'s binding (left as a placeholder here).
+2. Set the secrets by name: `STORE_KEY` (base64url of 32 random bytes); `ADMIN_KEY` only if a hub mints.
+3. Deploy with `wrangler deploy -c web/cloud/store/wrangler.jsonc`, then add the route (its own hostname, not the site's).
+4. Check: `GET /v1/health` answers `{ok: true}`; then the sb-cloud end-to-end test against the deployed URL, with synthetic data.
