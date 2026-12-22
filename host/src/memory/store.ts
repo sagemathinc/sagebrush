@@ -96,6 +96,9 @@ export const fingerprint = (n: { description: string; body: string }) => createH
 export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
 /** A value with every string in it given to `f`. */
 const eachString = (x: unknown, f: (s: string) => string): unknown => typeof x === "string" ? f(x) : Array.isArray(x) ? x.map((y) => eachString(y, f)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, eachString(y, f)])) : x;
+/** Whether brief `n` is the one named `kept` (as kept: masked). A brief's file without a name (written by hand, say) is
+ *  no name's. */
+const named = (n: Note, kept: string, known: readonly string[]) => n.kind === "brief" && typeof n.name === "string" && maskName(n.name, known) === kept;
 /** A brief's name with every known key in it replaced by "key" (a name holds no brackets), as given if it has none. A brief
  *  is looked up by the name as given or as kept: both come to the same one. */
 function maskName(s: string, known: readonly string[]): string {
@@ -338,7 +341,7 @@ export function openMemory(o: MemoryOptions) {
     let replaces = typeof input.replaces === "string" ? input.replaces : undefined;
     if (kind === "brief") {
       if (!BRIEF_NAME.test(name!)) return { ok: false, why: `a brief needs a name: lowercase letters, digits and dashes${masked ? ` (${MASKED})` : ""}` };
-      const same = [...notes.values()].find((x) => x.kind === "brief" && maskName(x.name!, kn) === name && x.scope === scope && !x.superseded_by && !x.archived)?.id;
+      const same = [...notes.values()].find((x) => named(x, name!, kn) && x.scope === scope && !x.superseded_by && !x.archived)?.id;
       // (two names may come to the same one once masked: which brief this replaces is the writer's to say)
       if (same && !replaces && input.name !== given.name) return { ok: false, why: `a brief is kept as "${name}" already, ${same} (a key this host knows was in the name you gave: "key" is in its place); if this is its new version, write it with replaces: "${same}"` };
       replaces ??= same;
@@ -568,7 +571,7 @@ export function openMemory(o: MemoryOptions) {
   function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {
     const nm = String(name).trim().toLowerCase();
     const kn = o.known?.() ?? [], kept = maskName(nm, kn);
-    const all = [...notes.values()].filter((n) => n.kind === "brief" && maskName(n.name!, kn) === kept && visible(n, scopes)).sort((a, b) => b.created - a.created);
+    const all = [...notes.values()].filter((n) => named(n, kept, kn) && visible(n, scopes)).sort((a, b) => b.created - a.created);
     if (!all.length) return { ok: false, why: `no brief ${JSON.stringify(nm.slice(0, 40))}` };
     const good = (n: Note) => !n.untrusted && !!n.approved && n.approved.fingerprint === fingerprint(n);
     // (briefs named before their keys were known may be one name once masked: the one named exactly so comes first)

@@ -19,7 +19,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
 
 **Refused**
-- What looks like a credential. (A key the host knows of 8 to 15 characters is replaced by `[key]` instead. In a brief's name it's `key`, and the brief is found by either name.)
+- What looks like a credential. (A key the host knows of 8 to 15 characters is replaced by `[key]` instead. In a brief's name it's `key`, and the brief is found by either name. A note kept before its key was known is masked when it is next edited, not before.)
 - A note over 16,000 characters.
 - A private note in the global scope.
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.

@@ -109,6 +109,16 @@ for (const key of ["k7qp-2xz", "vn3-wt8slr5-hd1"]) {
   const M = open(dir, { known: () => keys });
   ok(M.brief(`go-${keys[0]}`, S).note?.id === b1.id && M.brief(`go-${keys[1]}`, S).note?.id === b2.id && ["Brief 8k", "Brief 8v"].every((d) => M.standing(S).split(d).length === 2), "two briefs whose names differ only in a key learned later: each found by its own name, each listed once", M.standing(S));
 }
+for (const known of [[], ["k7qp-2xz"]]) {
+  // (a brief's file without a name, written by hand say: no name's, and nothing else fails for it)
+  const dir = join(home, `nameless${known.length}`), M0 = open(dir), plan = M0.write({ kind: "brief", name: "plan", description: "The plan" }, P).note, other = M0.write({ kind: "brief", name: "other", description: "Unnamed" }, P).note;
+  for (const b of [plan, other]) M0.change(b.id, { approve: true }, P);
+  const f = join(dir, "notes", `${other.id}.md`), [head, rest] = readFileSync(f, "utf8").slice(4).split("\n---\n"), { name: _name, ...bare } = JSON.parse(head);
+  writeFileSync(f, `---\n${JSON.stringify(bare, null, 1)}\n---\n${rest}`);
+  const M = open(dir, { known: () => known }), tried = (g) => { try { return g(); } catch (e) { return String(e); } };
+  const r = [tried(() => M.brief("plan", S)), tried(() => M.standing(S)), tried(() => M.write({ kind: "brief", name: "fresh", description: "A new one" }, A)), tried(() => M.edit(other.id, { body: "edited" }))];
+  ok(M.get(other.id)?.kind === "brief" && M.get(other.id).name === undefined && r[0].note?.id === plan.id && String(r[1]).includes("- plan: The plan") && r[2].ok && r[3].ok, `a brief's file with no name${known.length ? ", a short key known" : ""}: another brief is found, standing notes answer, a new brief is written, and it can be edited`, r);
+}
 for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"]]) {
   const w = open(join(home, `kp${known[0].length}`), { known: () => known }).write({ kind: "brief", name: "a-k7qp-2xzw9rt4", description: "has k7qp-2xzw9rt4", body: "k7qp-2xzw9rt4 and k7qp-2xz" }, A);
   ok(w.ok && w.note.name === "a-key" && w.note.description === "has [key]" && w.note.body === "[key] and [key]", `two keys, one the start of the other, the ${known[0].length === 8 ? "shorter" : "longer"} known first: none of the longer one's end is kept`, w);
