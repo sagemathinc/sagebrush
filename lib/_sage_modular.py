@@ -3358,7 +3358,7 @@ class EllipticCurve_rational_field:
         import _sage_ec as _ec
         return _ec.root_number(self._ldata())
 
-    def analytic_rank(self, proof=False, leading_coefficient=False):
+    def analytic_rank(self, algorithm=None, leading_coefficient=False, proof=False):
         """The order of vanishing of L(E,s) at s = 1: the first r of the parity
         of the root number with L^(r)(E,1) numerically nonzero (as in Sage).
 
@@ -3376,19 +3376,29 @@ class EllipticCurve_rational_field:
           NotImplementedError.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
+        - ``algorithm`` -- (default: None) None: the series below in doubles,
+          and the enclosures of 'dokchitser' when the doubles leave the order
+          ambiguous (|L^(r)(E,1)| below 1e-4, where a threshold could take a
+          small value for a zero or the reverse); 'dokchitser': the
+          enclosures always.
 
-        ALGORITHM: L^(k)(E,1) for k up to 12 are enclosed on balls by
-        Dokchitser's method (E.lseries().dokchitser(), engine/ap/src/lfun.rs);
-        r is the first k of the root number's parity whose enclosure excludes
-        0, the precision rising until one does.  The lower ones' enclosures
-        contain 0: evidence, not proof, that they vanish (proof=True is what
-        certifies r).
+        ALGORITHM: L^(r)(E,1) = 2 r! sum_n a_n/n G_r(2 pi n / sqrt(N)) with
+        generalized exponential integrals G_r (Buhler, Gross and Zagier), in
+        doubles.  With 'dokchitser' (or when the doubles are ambiguous),
+        L^(k)(E,1) for k up to 12 are enclosed on balls by Dokchitser's method
+        (E.lseries().dokchitser(), engine/ap/src/lfun.rs): r is the first k of
+        the root number's parity whose enclosure excludes 0, the precision
+        rising until one does.  The lower ones' enclosures contain 0:
+        evidence, not proof, that they vanish (proof=True is what certifies
+        r).
 
         EXAMPLES::
 
             sage: [EllipticCurve(lab).analytic_rank() for lab in ['11a1', '37a1', '389a1']]
             [0, 1, 2]
             sage: EllipticCurve('389a1').analytic_rank(leading_coefficient=True)  # abs tol 1e-8
+            (2, 1.51863300057685)
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='dokchitser', leading_coefficient=True)  # abs tol 1e-12
             (2, 1.51863300057685)
             sage: EllipticCurve('37a1').analytic_rank(proof=True)  # sagebrush only
             1
@@ -3410,7 +3420,15 @@ class EllipticCurve_rational_field:
         """
         import _sage_ec as _ec
         ld = self._ldata()
-        r, v = _ec.analytic_rank_balls(self)
+        if algorithm not in (None, "dokchitser"):
+            raise ValueError("algorithm must be None or 'dokchitser', not %r" % (algorithm,))
+        if algorithm == "dokchitser":
+            r, v = _ec.analytic_rank_balls(self)
+        else:
+            r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
+            if abs(v) < 1e-4:
+                # (the doubles' threshold is ambiguous here: decide on the enclosures)
+                r, v = _ec.analytic_rank_balls(self)
         if proof and r >= 2:
             # (the order of vanishing is the rank, a theorem: the rank, when
             # certified, is the analytic rank; small numerical values of
