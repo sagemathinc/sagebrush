@@ -61,3 +61,11 @@ a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <
 a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
 a string | ERR TypeError | cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
 not found | [True, True, True, True, True, True, True, True, True]
+diff(r^2, r, 100000) | (0, 6*r, r/abs(r))
+held | (integrate(x, x, 0, 1), integrate(sin(x), x), integrate(x, x, 0, 1))
+simplified | [1/2, 1/2, 1/2, 1/2, 1/2, -cos(x), -cos(x), -cos(x), -cos(x), -cos(x), 3/2, 3/2, 3/2, 3/2, 3/2]
+inside a function | (sin(1/2), 1/4)
+a series, x and y at once | (a + y, x + y, a + y)
+taylor(5, ...) | (0, 0, 1/x, a*y)
+points that depend on the variables | [<class 'TypeError'>, <class 'TypeError'>, <class 'TypeError'>, <class 'TypeError'>, <class 'TypeError'>]
+trivial zeros | (0, 0, 0, 0, 0)

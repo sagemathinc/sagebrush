@@ -62,3 +62,46 @@ def own(A):
 show("own output", lambda: [own(basis(s, 20, 100)) for s in range(4, 16)])
 show("own output, dependent", lambda: own(basis(4, 20, 100).stack(basis(4, 20, 100)[:3])))
 show("own output, QQ", lambda: (basis(5, 20, 100)/7).LLL().is_LLL_reduced())
+
+# both sides of a system in one ring, or a TypeError
+F = GF(5); z = GF(4).gen()
+def solved(R, S, a=1, b=1):
+    X, Y = matrix(R, [[a]]).solve_right(vector(S, [b])), matrix(R, [[a]]).solve_right(matrix(S, [[b]]))
+    Z = matrix(R, [[a]]).solve_left(vector(S, [b]))
+    return X, X.base_ring(), Y, Y.base_ring(), Z, Z.base_ring()
+for R in (ZZ, QQ, F, GF(3), Zmod(6), Zmod(9), GF(4), GF(16), RR, RDF, AA):
+    for S in (ZZ, QQ, F, GF(3), Zmod(6), Zmod(9), GF(4), GF(16), RR, RDF, AA):
+        show("%s, %s" % (R, S), lambda: solved(R, S))
+show("GF(5), GF(3)", lambda: matrix(F, [[2]]).solve_right(matrix(GF(3), [[2]])))
+show("GF(5), QQ", lambda: matrix(F, [[2]]).solve_right(vector(QQ, [1/2])))
+show("GF(2), z2", lambda: matrix(GF(2), [[1]]).solve_right(vector([z])))
+show("GF(5), SR", lambda: matrix(F, [[1]]).solve_right(vector(SR, [1])))
+show("the size comes first", lambda: matrix(F, [[2]]).solve_right(vector(GF(3), [1, 2])))
+show("a complex right-hand side", lambda: (matrix(QQ, [[1, 2], [3, 4]]).solve_right(vector(CC, [1, I])), matrix(ZZ, [[2]]).solve_right(vector(CDF, [I]))))
+var('x')
+show("SR, RR", lambda: (matrix(SR, [[x]]).solve_right(vector(RR, [1])), matrix(SR, [[x]]).solve_right(matrix(RR, [[1]])), matrix(RR, [[2]]).solve_right(vector([x]))))
+# modulo a composite number
+Z6 = Zmod(6)
+show("2 x = b mod 6", lambda: [matrix(Z6, [[2]]).solve_right(vector(Z6, [b])) for b in (0, 2, 4)])
+show("2 x = 1 mod 6", lambda: matrix(Z6, [[2]]).solve_right(vector(Z6, [1])))
+show("2 x = 1 mod 6, unchecked", lambda: matrix(Z6, [[2]]).solve_right(vector(Z6, [1]), check=False))
+show("ZZ, Zmod(6)", lambda: (matrix(ZZ, [[2]]).solve_right(vector(Z6, [2])), matrix(ZZ, [[2]]).solve_right(matrix(Z6, [[2]])), matrix(ZZ, [[2]]).solve_left(vector(Z6, [2]))))
+def modular(N, A, x):
+    A = matrix(Zmod(N), A); b = A*vector(Zmod(N), x); X = A.solve_right(b)
+    return A*X == b, X.base_ring()
+for N, A, w in ((12, [[2, 3]], [1, 5]), (12, [[2, 3, 5], [4, 6, 1]], [7, 0, 3]), (15, [[1, 2, 3], [4, 5, 6], [7, 8, 9]], [2, 3, 4]), (8, [[2, 4], [6, 2], [4, 4]], [1, 3])):
+    show("mod %d" % N, lambda: modular(N, A, w))
+show("inconsistent mod 6", lambda: matrix(Z6, [[1], [1]]).solve_right(vector(Z6, [2, 5])))
+# check=False: the first independent rows
+show("QQ, unchecked", lambda: (matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False), matrix(QQ, [[1, 2], [1, 2], [1, 0]]).solve_right(vector([2, 1, 3]), check=False), matrix(QQ, [[1, 1]]).solve_left(vector([2, 3]), check=False), matrix(QQ, [[0]]).solve_right(vector([1]), check=False)))
+show("SR, unchecked", lambda: matrix(SR, [[1], [1]]).solve_right(vector([x, 2*x]), check=False))
+show("other fields, unchecked", lambda: [matrix(R, [[0, 1], [0, 2], [1, 0]]).solve_right(vector(R, [1, 3, 5]), check=False) for R in (F, GF(7), GF(4), RR, SR, AA)])
+# mutability, real parameters, empty dimensions
+def changed():
+    h = matrix(QQ, [[2]]).hermite_form(); h[0, 0] = 3
+    return h, h.is_immutable()
+show("hermite_form over QQ can be changed", changed)
+show("the others cannot", lambda: ([t.is_immutable() for t in matrix(ZZ, [[2]]).hermite_form(transformation=True)], matrix(SR, [[x]]).echelon_form().is_immutable(), matrix(SR, [[x]]).rref().is_immutable()))
+A = matrix(ZZ, [[10, 1], [0, 10]])
+show("parameters", lambda: [A.LLL(delta=d) for d in (RealField(100)(999/1000), RR(0.999), AA(999/1000), SR(999/1000), sqrt(3)/2)] + [A.LLL(eta=RealField(100)(51/100)), A.is_LLL_reduced(delta=RealField(100)(999/1000))])
+show("no columns", lambda: (matrix(ZZ, 2500, 0).LLL(transformation=True)[1].dimensions(), matrix(ZZ, 0, 2500).solve_right(matrix(ZZ, 0, 0), extend=False).dimensions(), matrix(ZZ, 3, 0).LLL(transformation=True)))

@@ -62,3 +62,22 @@ show("not found", lambda: [about(atan2(x^2, x^4), oo, "arctan2(x,x^2)"), about(a
                            about(max_symbolic(x^2, y), -oo, "max(x,y)"), about(binomial(x^2, y), oo, "binomial(x,y)"),
                            about(integrate(exp(x^2)*f(x^2), x), oo, "f(x)"), about(f(x^2)/x^2, 0, "f(x)"), about(f(x^4), oo, "f(x)"),
                            about(atan2(x^2, 1/x^2)*exp(1/x^2), 0, "x^2,x^(-2)")])
+
+# derivatives past zero, held integrals simplified, substitution at once in a series, points of taylor, trivial zeros
+var('r'); assume(r, 'real')
+show("diff(r^2, r, 100000)", lambda: (diff(r^2, r, 100000), diff(r^3, r, 2), diff(abs(r), r)))
+forget()
+f = integrate(x, x, 0, 1, hold=True); g = integral(sin(x), x, hold=True)
+show("held", lambda: (f, g, f.expand()))
+show("simplified", lambda: [h(t) for t in (f, g, f + 1) for h in (lambda t: t.simplify(), lambda t: t.simplify_full(), lambda t: t.simplify_rational(), lambda t: t.simplify_trig(), lambda t: t.canonicalize_radical())])
+show("inside a function", lambda: (sin(f).simplify_full(), integrate(integrate(x*y, x, 0, 1, hold=True), y, 0, 1, hold=True).simplify()))
+s = (x + y).series(x, 3)
+show("a series, x and y at once", lambda: (s.subs({x: y, y: a}).truncate(), s.subs({x: y, y: x}).truncate(), s.subs(x=y, y=a).truncate()))
+show("taylor(5, ...)", lambda: (taylor(5, x, 1, -1), taylor(x + 1, x, 1, -1), taylor(1/x, x, 0, -1), taylor(x*y, (x, a), (y, 0), 1)))
+def kind(f):
+    try:
+        return f()
+    except TypeError as e:
+        return type(e)
+show("points that depend on the variables", lambda: [kind(lambda: taylor(x*y, p, q, 1)) for p, q in (((x, y), (y, 0)), ((x, y), (y, x)), ((x, 0), (y, x)), ((x, x), (y, 0)))] + [kind(lambda: taylor(x^2, x, x + 1, 2))])
+show("trivial zeros", lambda: (zeta(QQ(-2^63)), zeta(SR(-2^63)), zeta(x).subs(x=-2^63), zeta(-2*x).subs(x=10^20), zeta(SR(-602))))

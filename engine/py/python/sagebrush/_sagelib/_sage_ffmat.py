@@ -698,7 +698,9 @@ def _mod_pushout(R, S):
     import math
     ext = [isinstance(X, _ff.FiniteField_ext) for X in (R, S)]
     if ext[0] and ext[1]:
-        return None  # (two extension fields: GF(4) and GF(16) do not meet in Sage)
+        # (GF(4) and GF(16), by their default generators: the larger one, as
+        # Sage; not GF(4, 'b') and GF(16, 'c'))
+        return R if R.has_coerce_map_from(S) else S if S.has_coerce_map_from(R) else None
     if ext[0] or ext[1]:
         E, Z = (R, S) if ext[0] else (S, R)
         # (Z/1 meets no extension field in Sage, nor any Z/n not divisible
@@ -2884,10 +2886,22 @@ class FFMatrix:
             2
             sage: matrix(GF(4), [[1, 1]]).row_space(base_ring=GF(2)).base_ring()
             Finite Field of size 2
+            sage: matrix(GF(5), [[2]]).row_space(base_ring=Zmod(6))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: the row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet
         """
-        if base_ring is not None and base_ring is not self._base:
-            return self.change_ring(base_ring).image()
-        return FFSubspace(self._base, self._ncols, self._rows)
+        R = self._base if base_ring is None else base_ring
+        missing = "the row space over %r, which is not a field, is not available in sagebrush yet" % (R,)
+        if R is not self._base:
+            if _mod_ring(R) and not _field(R):
+                raise NotImplementedError(missing)
+            return self.change_ring(R).image()
+        try:
+            return FFSubspace(self._base, self._ncols, self._rows)
+        except ZeroDivisionError:
+            # (a pivot that isn't a unit: a submodule that needs no basis)
+            raise NotImplementedError(missing) from None
 
     row_space = image
 
@@ -2903,51 +2917,56 @@ class FFMatrix:
         """
         return self.transpose().row_space()
 
-    def solve_right(self, b):
-        """x with self x = b (a vector, or a matrix of right-hand sides).
+    def solve_right(self, b, check=True, *, extend=True):
+        """x with self x = b (a vector, or a matrix of right-hand sides),
+        over the ring where self and b meet (Sage's TypeError where there is
+        none).  With check=False a system without a solution is solved in its
+        first independent rows.  Over a ring that isn't a field, a solution
+        in that ring; extend changes nothing over these rings.
 
         EXAMPLES::
 
             sage: A = matrix(GF(7), [[1, 2, 3], [2, 4, 6]]); A.solve_right(vector(GF(7), [1, 2]))
             (1, 0, 0)
+            sage: matrix(GF(2), [[1]]).solve_right(vector(GF(4), [GF(4).gen()]))
+            (z2)
+            sage: matrix(GF(5), [[2]]).solve_right(vector(GF(3), [1]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 3'
+            sage: matrix(Zmod(6), [[2]]).solve_right(vector(Zmod(6), [4]))
+            (2)
+            sage: matrix(GF(5), [[1], [1]]).solve_right(vector(GF(5), [1, 2]), check=False)
+            (1)
         """
         from _sage_matrix import Matrix
-        if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
-                and _num_kind(b._base):
-            # (two numerical fields: solved over their pushout, as Sage's
-            # coercion has it: RealField(100) against RealField(20) gives a
-            # 20-bit solution, where the right-hand side was taken up to 100
-            # bits and the solution printed 29 digits)
-            P = _num_pushout(self._base, b._base)
-            if _num_kind(P)[0] and not _num_kind(self._base)[0]:
-                # (a real matrix against a complex right-hand side: its real
-                # and imaginary parts solved apart over the real field of the
-                # pushout, as a complex solve of a real matrix does, the
-                # solution over the pushout: RDF's [[1]] and CDF's (1) give
-                # CDF's (1.0), where CDF's own solve is not here)
-                return self._solve_right_complex(b, P)
-            if P is not self._base and P != self._base:
-                return self.change_ring(P).solve_right(b)
-        elif isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _real_numeric_kind(self._base) \
-                and _real_numeric_kind(b._base):
-            # (two real fields, one rounding other than to nearest: the
-            # lower precision, the left one on a tie, rounding as it does:
-            # RealField(53, rnd='RNDU') against RealField(24, rnd='RNDU')
-            # gives a 24-bit RNDU solution)
-            if _real_numeric_kind(b._base) < _real_numeric_kind(self._base):
-                return self.change_ring(b._base).solve_right(b)
-        if isinstance(b, Matrix):
-            # (over ZZ or QQ: its rows checked, then admitted, then converted: as Sage's coercion)
-            if b.nrows() != self.nrows():
-                raise ValueError("number of rows of self must equal number of rows of right-hand side")
-            b = FFMatrix(self._base, b._rows, b.ncols())
+        S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
-        if isinstance(b, FFMatrix):
+        if isinstance(b, (FFMatrix, Matrix)):
             if b.nrows() != self.nrows():
                 raise ValueError("number of rows of self must equal number of rows of right-hand side")
-        else:
+        elif S is None:
             b = _rhs_entries(b, self.nrows(), "rows")
+        elif len(b) != self.nrows():
+            raise ValueError("number of rows of self must equal degree of right-hand side")
+        if S is not None and S is not self._base:
+            import _sage_ffmat_more as more
+            P = more._solve_ring(self._base, S)
+            if P is not self._base:
+                return more._solve_over(self, b, P, check)
+            b = more._over(P, b)
+        if not check:
+            import _sage_ffmat_more as more
+            return more._solve_unchecked(self, b)
+        if _mod_ring(self._base) and not _field(self._base):
+            import _sage_ffmat_more as more
+            return more._solve_modular(self, b)
+        return self._solve_field(b)
+
+    def _solve_field(self, b):
+        """solve_right for b over self's ring by elimination, which needs
+        each pivot to be a unit (else ZeroDivisionError)."""
         if isinstance(b, FFMatrix) and not b.ncols() and _double_field(self._base):
             # (no right-hand sides: the ncols x 0 solution, as Sage's; numpy
             # called a square one singular)
@@ -2995,7 +3014,7 @@ class FFMatrix:
                 for i, c in enumerate(piv):
                     x[c] = m[i][n:]
                 return FFMatrix(self._base, x, k)
-            cols = [self.solve_right(c) for c in b.columns()]
+            cols = [self._solve_field(c) for c in b.columns()]
             return FFMatrix(self._base, [[c[i] for c in cols] for i in range(self._ncols)], len(cols))
         b = [self._base(x) for x in b]
         n = self._ncols
@@ -3030,21 +3049,21 @@ class FFMatrix:
             x[p] = m[i][self._ncols]
         return FFVector(self._base, x)
 
-    def _solve_right_complex(self, b, P):
+    def _solve_right_complex(self, b, P, check=True):
         """self x = b for a real self and b over the complex field P: x's
         real and imaginary parts solved apart over P's real field."""
         Rr = _real_part_field(P)
         A = self if self._base is Rr else self.change_ring(Rr)
         if isinstance(b, FFMatrix):
-            re = A.solve_right(FFMatrix(Rr, [[Rr(x.real()) for x in r] for r in b._rows], b.ncols()))
-            im = A.solve_right(FFMatrix(Rr, [[Rr(x.imag()) for x in r] for r in b._rows], b.ncols()))
+            re = A.solve_right(FFMatrix(Rr, [[Rr(x.real()) for x in r] for r in b._rows], b.ncols()), check)
+            im = A.solve_right(FFMatrix(Rr, [[Rr(x.imag()) for x in r] for r in b._rows], b.ncols()), check)
             return FFMatrix(P, [[P(u, v) for u, v in zip(r, s)] for r, s in zip(re._rows, im._rows)], re.ncols())
-        re = A.solve_right(FFVector(Rr, [Rr(x.real()) for x in b]))
-        im = A.solve_right(FFVector(Rr, [Rr(x.imag()) for x in b]))
+        re = A.solve_right(FFVector(Rr, [Rr(x.real()) for x in b]), check)
+        im = A.solve_right(FFVector(Rr, [Rr(x.imag()) for x in b]), check)
         return FFVector(P, [P(u, v) for u, v in zip(re, im)])
 
-    def solve_left(self, b):
-        """x with x self = b.
+    def solve_left(self, b, check=True, *, extend=True):
+        """x with x self = b (check and extend as solve_right's).
 
         EXAMPLES::
 
@@ -3052,20 +3071,18 @@ class FFMatrix:
             (1, 0)
         """
         from _sage_matrix import Matrix
-        if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
-            # (over ZZ or QQ: as solve_right's, its columns checked, then
-            # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where
-            # it was read as a vector of the wrong degree)
+        if isinstance(b, (FFMatrix, Matrix)):
+            # (its columns checked first: a 0 x 1 one is RDF's [[1]]'s 0 x 1
+            # solution, where it was read as a vector of the wrong degree)
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            b = FFMatrix(self._base, b._rows, b.ncols())
-        if isinstance(b, FFMatrix):
-            if b.ncols() != self.ncols():
-                raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            return self.transpose().solve_right(b.transpose()).transpose()
-        e = _rhs_entries(b, self.ncols(), "columns")
-        # (a vector keeps its field, for solve_right's pushout)
-        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
+            return self.transpose().solve_right(b.transpose(), check, extend=extend).transpose()
+        if _vec_base(b) is None:
+            b = _rhs_entries(b, self.ncols(), "columns")
+        elif len(b) != self.ncols():
+            raise ValueError("number of columns of self must equal degree of right-hand side")
+        # (a vector keeps its ring, for solve_right's common one)
+        return self.transpose().solve_right(b, check, extend=extend)
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix
@@ -3866,10 +3883,12 @@ def matrix(base, *args, **kwds):
             rows = itertools.chain(first, it)
         rows = _admitted_rows(base, [rows] if flat else rows, loose=True)
         return FFMatrix(base, rows, len(rows[0]) if rows else 0)
-    if len(args) == 2 and isinstance(args[1], (list, tuple)) and args[1] and isinstance(args[1][0], (list, tuple)):
+    if len(args) == 2 and isinstance(args[1], (list, tuple)) and args[1] and (
+            isinstance(args[1][0], (list, tuple, range)) or _vec_base(args[1][0]) is not None):
+        # (rows, vectors too: a matrix's own list of rows)
         m = _dim(args[0])
         if type(args[1]) in (list, tuple) and len(args[1]) != m:
-            raise ValueError("entries do not fill a matrix with %d rows" % m)
+            raise ValueError("inconsistent number of rows: should be %d but got %d" % (m, len(args[1])))
         rows = _admitted_rows(base, args[1], loose=True)
         if len(rows) != m:
             raise ValueError("entries do not fill a matrix with %d rows" % m)
@@ -3956,8 +3975,14 @@ class FFVectorSpace:
         (1, 1, 0, 0, 0, 0, 0, 0)
     """
 
+    _listed = False  # (whether a slice or list() has listed the elements)
+
     def __init__(self, base, n):
         self._base, self._n = base, n
+
+    def __bool__(self):
+        # (not by the number of elements, which can be infinite or past an index's range)
+        return True
 
     def __repr__(self):
         if not _field(self._base):
@@ -4026,7 +4051,8 @@ class FFVectorSpace:
                 raise TypeError(bad)
             try:
                 out.append([self._base(x) for x in g])
-            except (TypeError, ValueError):
+            except TypeError:
+                # (a ValueError, GF(4)'s z2 in GF(2), is the conversion's own)
                 raise TypeError(bad) from None
         return out
 
@@ -4113,7 +4139,10 @@ class FFVectorSpace:
         """
         _admit_size(self._base, self._n, self._n)  # (VectorSpace(GF(2), 5000).basis(): 2.5 10^7 entries)
         one, zero = self._base.one(), self._base.zero()
-        return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)])
+        vs = [FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)]
+        for v in vs:
+            v.set_immutable()
+        return _Basis(vs)
 
     def gens(self):
         """The standard basis, as a tuple."""
@@ -4145,9 +4174,13 @@ class FFVectorSpace:
             (0, 0)
         """
         _admit_vector(self._base, self._n)
-        return FFVector(self._base, [0] * self._n)
+        v = FFVector(self._base, [0] * self._n)
+        v.set_immutable()
+        return v
 
-    zero_vector = zero
+    def zero_vector(self):
+        """The zero vector, one that can be changed."""
+        return self(0)
 
     def subspace(self, gens):
         """The subspace spanned by gens (echelonized basis).
@@ -4260,12 +4293,16 @@ class FFVectorSpace:
         if isinstance(n, slice):
             # only the elements asked for (a range is lazy): K[0:2] of a large
             # space doesn't enumerate the whole space
+            self._listed = True
             return [self[i] for i in range(card)[n]]
         n = int(_sa().ZZ(n)) if not isinstance(n, float) else _integral_index(n)
         if n < 0:
             n += card
-        if not 0 <= n < card:
-            raise ValueError("the rank must be in the range from 0 to %d" % (card - 1))
+            if n < 0:
+                raise IndexError("index out of range")
+        if n >= card:
+            # (Sage's two messages: of the space, or of its list once it has one)
+            raise ValueError("the %s must be in the range from 0 to %d" % ("value" if self._listed else "rank", card - 1))
         q = int(self._base.order())
         cs = []
         while n:
@@ -4390,9 +4427,13 @@ class FFSubspace(FFVectorSpace):
 
     def zero(self):
         """The zero vector."""
-        return self(0)
+        v = self(0)
+        v.set_immutable()
+        return v
 
-    zero_vector = zero
+    def zero_vector(self):
+        """The zero vector, one that can be changed."""
+        return self(0)
 
     def _basis_rows(self):
         return [list(r) for r in self._basis]

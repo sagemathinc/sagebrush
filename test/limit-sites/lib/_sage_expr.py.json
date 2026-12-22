@@ -124,11 +124,6 @@
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
- "lib/_sage_expr.py :: _SeriesExpr.subs :: raise NotImplementedError(\"subs: %s occurs in the series' coefficients; use truncate() first\" % val) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
- },
  "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -442,6 +437,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _release :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
  },
  "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",

@@ -8,7 +8,8 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import FFMatrix, FFVector, FFSubspace, _Basis, _echelon, identity_matrix, _sa, _vec_base
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _admit_size, _echelon, _in_ring, _mod_ring, _num_kind,
+                         _real_numeric_kind, _real_part_field, _ring_class, _vector_pushout, identity_matrix, _sa, _vec_base)
 
 
 def _check_mutable(M):
@@ -1183,6 +1184,138 @@ class FFVectorMethods:
         return FFVector(self._base, self._e + list(other))
 
 
+# ---- solving, for FFMatrix.solve_right: one common ring for both sides
+
+def _solve_ring(R, S):
+    """The ring in which a system with a matrix over R and a right-hand side
+    over S is solved: their common parent, or Sage's TypeError when they have
+    none (the right-hand side was converted into R, so GF(3)'s 2 became
+    GF(5)'s).  NotImplementedError where sagebrush doesn't know it."""
+    if R is S or R == S:
+        return R
+    a, b = _ring_class(R), _ring_class(S)
+    if "mod" in (a, b) and "SR" in (a, b):
+        raise TypeError("positive characteristic not allowed in symbolic computations")
+    ka, kb = _real_numeric_kind(R), _real_numeric_kind(S)
+    if ka and kb and None in (a, b):
+        # (a rounding other than to nearest: the lower precision, the left
+        # one on a tie, rounding as it does)
+        return S if kb < ka else R
+    try:
+        P = _vector_pushout(R, S)
+    except NotImplementedError:
+        for X, Y in ((R, S), (S, R)):
+            if _coerces(Y, X):
+                return X
+        raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (R, S)) from None
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
+    return P
+
+
+def _coerces(R, S):
+    """Whether R is known to coerce into S (ZZ and, in characteristic 0, QQ
+    into every ring; else as S says)."""
+    a = _ring_class(R)
+    if a == "ZZ" or a == "QQ" and hasattr(S, "characteristic") and not S.characteristic():
+        return True
+    f = getattr(S, "has_coerce_map_from", None)
+    try:
+        return bool(f(R)) if f is not None else False
+    except (TypeError, ValueError, NotImplementedError, AttributeError):
+        return False
+
+
+def _over(P, b):
+    """The matrix or vector b with its entries in P, a ring with elements of
+    its own where b's ring coerces into it."""
+    R = b.base_ring()
+    if R is P:
+        return b
+    try:
+        if hasattr(b, "nrows"):
+            _admit_size(P, b.nrows(), b.ncols())
+            return FFMatrix(P, [_in_ring(P, r, R) for r in b._rows], b.ncols())
+        return FFVector(P, _in_ring(P, b, R))
+    except TypeError:
+        raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (R, P)) from None
+
+
+def _solve_over(A, b, P, check):
+    """A x = b solved over P, the ring where A (over any ring) and b meet."""
+    if P is _sa().SR:
+        import _sage_matrix
+        import _sage_matrix_sr
+        from _sage_ffmat import _symbolic
+        a = _sage_matrix.Matrix(P, [[_symbolic(x) for x in r] for r in A._rows], A.ncols())
+        if hasattr(b, "nrows"):
+            c = _sage_matrix.Matrix(P, [[_symbolic(x) for x in r] for r in b._rows], b.ncols())
+        else:
+            c = _sage_matrix.Vector([_symbolic(x) for x in b])
+            c._ring = P
+        return _sage_matrix_sr.solve_right(a, c, check)
+    k = _num_kind(P)
+    if k is not None and k[0]:
+        # (a real or exact matrix against a complex right-hand side: its real
+        # and imaginary parts solved apart over the real field of the
+        # pushout, where CDF's own solve is not here)
+        r, ka = A._base, _num_kind(A._base)
+        if ka is not None and not ka[0] or r is _sa().ZZ or r is _sa().QQ:
+            return _over(_real_part_field(P), A)._solve_right_complex(_over(P, b), P, check)
+    return _over(P, A).solve_right(_over(P, b), check)
+
+
+_NO_SOLUTION = "matrix equation has no solutions"
+
+
+def _solve_unchecked(A, b):
+    """A.solve_right(b, check=False): a solution when there is one, else that
+    of A's first independent rows."""
+    try:
+        return A.solve_right(b)
+    except ValueError as e:
+        R = A._base
+        k = _num_kind(R)
+        double = k is not None and k[1]
+        # (numpy's LinAlgError for a singular square matrix: Sage's too over RDF)
+        singular = type(e).__name__ == "LinAlgError" and not double
+        if str(e) != _NO_SOLUTION and not singular or _mod_ring(R) and _is_composite(R):
+            raise
+        if double:
+            raise NotImplementedError("solve_right(check=False) of a system over %r without a solution (least squares) is not available in sagebrush yet" % (R,)) from None
+    keep = A.transpose().pivots()
+    a = FFMatrix(R, [A._rows[i] for i in keep], A.ncols())
+    if isinstance(b, FFMatrix):
+        return a._solve_field(FFMatrix(R, [b._rows[i] for i in keep], b.ncols()))
+    b = list(b)
+    return a._solve_field(FFVector(R, [b[i] for i in keep]))
+
+
+def _is_composite(R):
+    return hasattr(R, "is_field") and not R.is_field()
+
+
+def _solve_modular(A, b):
+    """A x = b over Z/N, N not prime: by elimination while the pivots are
+    units, else as the integral system A x + N y = b (one solution of
+    several, then: Sage's can be another)."""
+    try:
+        return A._solve_field(b)
+    except ZeroDivisionError:
+        pass
+    from _sage_matrix import Matrix, _shape
+    from _sage_matrix_more import solve_integral
+    R, m, n = A._base, A.nrows(), A.ncols()
+    N, ZZ = int(R.order()), _sa().ZZ
+    _shape(n + m, 2 * m + n)
+    M = Matrix(ZZ, [[int(x) for x in r] + [N if i == j else 0 for j in range(m)] for i, r in enumerate(A._rows)], n + m)
+    mat = isinstance(b, FFMatrix)
+    xs = [x[:n] for x in solve_integral(M, [[int(x) for x in c] for c in (b.columns() if mat else [b])])]
+    if mat:
+        return FFMatrix(R, [[x[i] for x in xs] for i in range(n)], len(xs))
+    return FFVector(R, xs[0])
+
+
 class FFVectorSpaceMethods:
     """FFVectorSpace's and FFSubspace's methods loaded on first use (copied
     onto FFVectorSpace by _sage_ffmat._load_more; not instantiated)."""
@@ -1271,10 +1404,13 @@ class FFVectorSpaceMethods:
         out = [FFVector(self._base, r) for r in self._echelon_rows()]
         for v in out:
             v._space = self
+            v.set_immutable()
         return _Basis(out)
 
     def coordinates(self, v, check=True):
-        """The coefficients of v in the basis.
+        """The coefficients of v in the basis.  With check=False v isn't
+        required to be in the space: the coefficients are those that agree
+        with v in the pivot columns.
 
         EXAMPLES::
 
@@ -1284,19 +1420,23 @@ class FFVectorSpaceMethods:
             Traceback (most recent call last):
             ...
             ArithmeticError: vector is not in free module
+            sage: U.coordinates([1, 0], check=False)
+            [1]
         """
         e = self.ambient_vector_space()(v)
+        B = FFMatrix(self._base, self._basis_rows(), self._n)
         try:
-            return list(FFMatrix(self._base, self._basis_rows(), self._n).solve_left(e))
+            return list(B.solve_left(e, check))
         except ValueError:
             raise ArithmeticError("vector is not in free module") from None
 
     def coordinate_vector(self, v, check=True):
         """The coefficients of v in the basis, as a vector."""
-        return FFVector(self._base, self.coordinates(v))
+        return FFVector(self._base, self.coordinates(v, check))
 
     def linear_combination_of_basis(self, v):
-        """The combination of the basis vectors with coefficients v.
+        """The combination of the basis vectors with coefficients v (of a
+        subspace's first ones, when v is shorter than the basis).
 
         EXAMPLES::
 
@@ -1304,7 +1444,9 @@ class FFVectorSpaceMethods:
             (3, 1)
         """
         cs = [self._base(c) for c in v]
-        if len(cs) != self.dimension():
+        if not isinstance(self, FFSubspace) and len(cs) != self._n:
+            raise TypeError("x must be a list of the right length")
+        if len(cs) > self.dimension():
             raise ValueError("length of v must be at most the number of rows of self")
         return self._combination(cs)
 
@@ -1331,6 +1473,7 @@ class FFVectorSpaceMethods:
 
     def list(self):
         """The elements, in iteration order."""
+        self._listed = True
         return [v for v in self]
 
     def an_element(self):

@@ -23,5 +23,35 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusals: eigen data where the charpoly does not split over the field (Sage answers in extension fields), jordan_form's RuntimeError there as Sage's, lift_centered over a non-prime field; not a size or work limit"
+ },
+ "lib/_sage_ffmat_more.py :: _coerces :: except (TypeError, ValueError, NotImplementedError, AttributeError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: _over :: raise NotImplementedError(\"solving a system over %r and %r is not available in sagebrush yet\" % (R, P)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: _solve_ring :: GF(5)'s).  NotImplementedError where sagebrush doesn't know it.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: _solve_ring :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: _solve_ring :: raise NotImplementedError(\"solving a system over %r and %r is not available in sagebrush yet\" % (R, S)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat_more.py :: _solve_unchecked :: raise NotImplementedError(\"solve_right(check=False) of a system over %r without a solution (least squares) is not available in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
  }
 }

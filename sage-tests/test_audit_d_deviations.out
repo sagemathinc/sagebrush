@@ -7,3 +7,10 @@ dilog on the cut | True
 [(x, 'even')] | []
 0^x at 0 | ERR NotImplementedError
 0^x at -1 | ERR NotImplementedError
+taylor, order 0 in two variables | (3, 0)
+taylor, order 0, one variable of two | y + 1
+taylor, order -1 in two variables | 0
+taylor, dependent points | ERR TypeError
+matrix(GF(5), [[2]]).row_space(base_ring=Zmod(6)) | ERR NotImplementedError
+RDF, check=False, no solution | ERR NotImplementedError
+2 x + 3 y = 1 mod 12 | (2, 3)

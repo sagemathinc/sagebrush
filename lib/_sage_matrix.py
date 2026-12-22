@@ -2389,7 +2389,8 @@ class Matrix:
         """X with self X = B (B a matrix or a vector); a particular solution
         (free variables zero) when there are many.  The solution is over the
         ring where self and B meet, a field: over ZZ itself with
-        extend=False, when there is an integral one.
+        extend=False, when there is an integral one.  With check=False a
+        system without a solution is solved in its first independent rows.
 
         EXAMPLES::
 
@@ -2404,22 +2405,24 @@ class Matrix:
             Traceback (most recent call last):
             ...
             ValueError: matrix equation has no solutions
+            sage: matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False)
+            (2)
         """
-        if self._base is not _sa().SR and (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)):
+        if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
             import _sage_matrix_more
-            return _sage_matrix_more.solve_over(self, B)
+            return _sage_matrix_more.solve_over(self, B, check)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
         if self._base is _sa().SR:
             import _sage_matrix_sr
-            return _sage_matrix_sr.solve_right(self, B)
+            return _sage_matrix_sr.solve_right(self, B, check)
         is_vec = not isinstance(B, Matrix)
         if (getattr(B, "_ring", None) if is_vec else B._base) is _sa().SR or (is_vec and any(_is_sr_scalar(_sr_rational(x)) for x in B)):
             # a right-hand side over SR: the solution is over SR (Sage's
             # coercion), by the symbolic elimination
             import _sage_matrix_sr
-            return _sage_matrix_sr.solve_right(Matrix(_sa().SR, self._rows, self._nc), B)
+            return _sage_matrix_sr.solve_right(Matrix(_sa().SR, self._rows, self._nc), B, check)
         Bm = Matrix(_sa().QQ, [[x] for x in _bounded_list(B, self.nrows())], 1) if is_vec else B
         if Bm.nrows() != self.nrows():
             raise ValueError("number of rows of self must equal number of rows of right-hand side")
@@ -2440,9 +2443,14 @@ class Matrix:
         if self.is_square() and n and self.rank() == n:
             X = linalg.solve(self._rows, Bm._rows)
         else:
-            R, piv = linalg.rref([list(r) + list(b) for r, b in zip(self._rows, Bm._rows)])
+            aug = [list(r) + list(b) for r, b in zip(self._rows, Bm._rows)]
+            R, piv = linalg.rref(aug)
             if any(p >= n for p in piv):
-                raise ValueError("matrix equation has no solutions")
+                if check:
+                    raise ValueError("matrix equation has no solutions")
+                # (unchecked: the first independent rows' solution)
+                keep = linalg.rref([list(c) for c in zip(*self._rows)])[1] if n else []
+                R, piv = linalg.rref([aug[i] for i in keep]) if keep else ([], [])
             X = [[0] * Bm.ncols() for _ in range(n)]
             for i, p in enumerate(piv):
                 X[p] = R[i][n:]
@@ -2667,10 +2675,7 @@ class Matrix:
         """
         if self._base is _sa().QQ:
             H, U = self._hermite_field(transformation)
-            if transformation:
-                return H, U
-            H.set_immutable()   # (as Sage's: a change needs a copy)
-            return H
+            return (H, U) if transformation else H
         if transformation:
             return self._hermite_transform()
         from _sagebrush_lib import nf
@@ -2732,7 +2737,10 @@ class Matrix:
             H, U = [r[:n] for r in h], [r[n:] for r in h]
         else:
             H, U = _hnf_pairs(a, m, n)
-        return Matrix(ZZ, H, n), Matrix(ZZ, U, m)
+        H, U = Matrix(ZZ, H, n), Matrix(ZZ, U, m)
+        H.set_immutable()   # (as Sage's: a change needs a copy)
+        U.set_immutable()
+        return H, U
 
     def LU(self, pivot=None, format="plu"):
         """(P, L, U) with P a permutation matrix, L unit lower triangular, U

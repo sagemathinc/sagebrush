@@ -980,8 +980,11 @@ class Expression:
     __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
 
     def __init__(self, s):
-        if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
-            s = _complete_special(s)
+        if _SPECIAL_RE.search(s):
+            if _FLOAT_RE.search(s):
+                s = _complete_special(s)
+            if "F4:zeta1{n-" in s:
+                s = _trivial_zeros(s)
         if _MP_RE.search(s):
             s = _complete_mp(s)
         self._s, self._repr, self._fast, self._h = s, None, None, None
@@ -1212,6 +1215,13 @@ class Expression:
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
             a, b = Expression(op[1]), Expression(op[2])
+            if _HELD and a._s != b._s:
+                # (the values of held integrals)
+                u, v = _release(a, True), _release(b, True)
+                if (u._s, v._s) != (a._s, b._s):
+                    self, a, b = _one("rel", kind, u._s, v._s), u, v
+                    if not self.is_relational():
+                        return bool(self)
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
@@ -1498,6 +1508,16 @@ class Expression:
         """
         return self._s.startswith("R")
 
+    def truncate(self):
+        """The expression itself: only a series has an O-term to leave out.
+
+        EXAMPLES::
+
+            sage: (x + 1).truncate()
+            x + 1
+        """
+        return self
+
     def is_zero(self):
         """Whether the expression is zero (after simplification).
 
@@ -1506,6 +1526,7 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
+        self = _release(self, True)
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -2063,11 +2084,17 @@ class Expression:
             raise NotImplementedError("Wrong arguments passed to taylor. See taylor? for more details.")
         n = int(q)
         points = [(_var_name(v), _expr(a)) for v, a in points]
+        for v, _ in points:
+            if any(v in a._names() for _, a in points):
+                # (the shifts by the points aren't independent then: x*y at
+                # x = y, y = 0 was y^2)
+                raise TypeError("taylor: attempt to expand %s at a point depending on %s" % (self, v))
         if len(points) == 1 and _INFINITIES.get(repr(points[0][1])) is None:
             v, a = points[0]
             t = _one("taylor", self._s, v, a._s, str(n))
-            if n <= 0 and v in t._names():
-                # (the engine keeps x itself at order 0)
+            if n < 0 or n == 0 and v in t._names():
+                # (the engine keeps x itself at order 0, and a constant term
+                # at a negative order)
                 t = _below_order(t, Expression(_sym_s(v)), a, n + 1)
             return t
         import _sage_expr_more
@@ -2119,6 +2146,7 @@ class Expression:
             raise ValueError("call the limit function like this, e.g. limit(expr, x=2).")
         d = {None: "", "+": "+", "plus": "+", "right": "+", "above": "+",
              "-": "-", "minus": "-", "left": "-", "below": "-"}.get(dir)
+        self = _release(self, True)
         if d is None:
             raise ValueError("dir must be one of None, 'plus', '+', 'above', 'right', 'minus', '-', 'below', 'left'")
         if _ASSUMPTIONS:
@@ -2280,6 +2308,7 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        self = _release(self)
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2325,6 +2354,7 @@ class Expression:
             sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
+        self = _release(self)
         # (a relation too: its sides through the assumption pass, which
         # (sqrt(x^2) == y).simplify_full() skipped: the correctness review's REVISE 349ff797)
         if self.is_relational():
@@ -2343,7 +2373,7 @@ class Expression:
             sage: ((x^2 - 1)/(x + 1)).simplify_rational()
             x - 1
         """
-        return _one("simplify_rational", self._s)
+        return _one("simplify_rational", _release(self)._s)
 
     rational_simplify = simplify_rational
 
@@ -2355,7 +2385,7 @@ class Expression:
             sage: (sin(x)^2 + cos(x)^2).simplify_trig(), (2*sin(x)*cos(x)).trig_simplify()
             (1, 2*cos(x)*sin(x))
         """
-        return _one("simplify_trig", self._s)
+        return _one("simplify_trig", _release(self)._s)
 
     trig_simplify = simplify_trig
 
@@ -2441,7 +2471,7 @@ class Expression:
         """
         if algorithm not in (None, "one"):
             raise NotImplementedError("simplify_log(algorithm=%r) is not implemented in sagebrush yet" % (algorithm,))
-        return _one("simplify_log", self._s)
+        return _one("simplify_log", _release(self)._s)
 
     log_simplify = simplify_log
 
@@ -2458,7 +2488,7 @@ class Expression:
             sage: sqrt(x^2 + 2*x + 1).canonicalize_radical(), log(x*y).canonicalize_radical()
             (x + 1, log(x) + log(y))
         """
-        return _one("canonicalize_radical", self._s)
+        return _one("canonicalize_radical", _release(self)._s)
 
     def simplify_factorial(self):
         """Factorials and gammas whose arguments differ by integers combined
@@ -2473,7 +2503,7 @@ class Expression:
             sage: (gamma(n + 1)/gamma(n)).factorial_simplify()
             n
         """
-        return _one("simplify_factorial", self._s)
+        return _one("simplify_factorial", _release(self)._s)
 
     factorial_simplify = simplify_factorial
 
@@ -2949,9 +2979,12 @@ def _diff_steps(r, name, k):
     """The k-th derivative of r in the variable name.  A variable assumed real
     is its own conjugate, put back after each step: abs(x)'s second derivative
     kept the derivative of conjugate(x)."""
-    if not _ASSUMPTIONS:
-        return _one("diff", r._s, name, str(k))
+    s = _call("diff", r._s, name, str(k))[0]
+    if not _ASSUMPTIONS or "conjugate" not in s:
+        return Expression(s)
     for _ in range(k):
+        if r.is_trivial_zero():
+            break
         r = _one("diff", r._s, name, "1")
         if ":conjugate1{" in r._s:
             real = {v for v in r.variables() if _assumed_real(str(v))}
@@ -3234,7 +3267,15 @@ class _SeriesExpr(Expression):
 
     def subs(self, *args, **kw):
         """Substitution in the coefficients; the series variable only by
-        another symbol (else the O-term has no meaning: truncate() first)."""
+        another symbol (else the O-term has no meaning: truncate() first).
+        By one that the coefficients then hold, the result is no series in
+        it: the expression without an O-term, as Sage's.
+
+        EXAMPLES::
+
+            sage: y = var('y'); (x + y).series(x, 3).subs({x: y})
+            2*y
+        """
         d = dict(args[0]) if args and isinstance(args[0], dict) else {}
         for a in args:
             if not isinstance(a, dict) and isinstance(a, Expression) and a.is_relational():
@@ -3247,10 +3288,16 @@ class _SeriesExpr(Expression):
                 val = _expr(val)
                 if val._op()[0] != "symbol":
                     raise NotImplementedError("subs: substituting %s for the series variable loses the O-term; use truncate() first" % val)
-                if str(val) != str(self._var) and str(val) in self._names():
-                    # (a variable the coefficients hold: no series in it)
-                    raise NotImplementedError("subs: %s occurs in the series' coefficients; use truncate() first" % val)
                 newvar = val
+        if str(newvar) != str(self._var):
+            # (the coefficients after the substitution, all at once, the series
+            # variable set apart)
+            t = "_series_u"
+            while t in self._names() or any(t in _expr(e)._names() for e in d.values()):
+                t += "_"
+            apart = {k: Expression(_sym_s(t)) if str(k) == str(self._var) else e for k, e in d.items()}
+            if str(newvar) in Expression(self._s).subs(apart)._names() or str(newvar) in _expr(self._at).subs(apart)._names():
+                return Expression(self._s).subs(d)
         body = Expression(self._s).subs(d)
         return _SeriesExpr(body, newvar, _expr(self._at).subs(d), self._order)
 
@@ -3883,6 +3930,19 @@ def _complete_special(s):
         if not rules:
             break
         s = _call("subs", s, *rules)[0]
+    return s
+
+
+_TRIVIAL_ZERO = _re.compile(r"F4:zeta1\{n-\d*[02468]/1;\}")
+
+
+def _trivial_zeros(s):
+    """s with zeta's trivial zeros, zeta(-2), zeta(-4), ..., put in: the engine
+    leaves those beyond |s| = 600."""
+    calls = set(_TRIVIAL_ZERO.findall(s))
+    while calls:
+        s = _call("subs", s, *(t for c in calls for t in (c, "n0/1;")))[0]
+        calls = set(_TRIVIAL_ZERO.findall(s)) - calls
     return s
 
 
@@ -7795,6 +7855,8 @@ def solve(f, *args, **kw):
     if kw.pop("to_poly_solve", None) == "force":
         alg = None
     explicit = kw.pop("explicit_solutions", False)
+    if _HELD:
+        f = [_release(e, True) if isinstance(e, Expression) else e for e in f] if type(f) in (list, tuple) else _release(f, True) if isinstance(f, Expression) else f
     if kw.pop("conditions", False) or kw.get("_raw"):
         return _solve_full(f, *args, **kw)
     if alg not in (None, "maxima"):
@@ -8424,6 +8486,7 @@ def integrate(f, *args, **kw):
     f, v, a, b = _int_args(f, args)
     if hold:
         # (the call itself, as the engine writes an integral it can't do)
+        _HELD.append(1)
         parts = [f._s, _sym_s(v)] + ([] if a is None else [_expr(a)._s, _expr(b)._s])
         return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
     if a is None:
@@ -8440,6 +8503,31 @@ def integrate(f, *args, **kw):
 
 
 integral = integrate
+
+
+_HELD = []   # (not empty once integrate(hold=True) has made an integral)
+
+
+def _release(e, quiet=False):
+    """e with its integrals worked out, for the simplifications and the
+    comparisons: one that integrate(hold=True) made is evaluated there, as in
+    Sage.  With quiet, e itself where that fails (a divergent integral)."""
+    if quiet:
+        try:
+            return _release(e)
+        except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+            return e
+    if not _HELD or ":integrate" not in e._s:
+        return e
+    op = e._op()
+    if op[0] == "fun:integrate":
+        f, x, *ends = [_release(Expression(t)) for t in op[1:]]
+        return integrate(f, x, *ends)
+    rules = []
+    for t in e.operands():
+        if ":integrate" in t._s:
+            rules += [t._s, _release(t)._s]
+    return _one("subs", e._s, *rules) if rules else e
 
 
 class IntegrationSteps:

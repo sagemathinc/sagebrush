@@ -195,10 +195,21 @@ def _reduce(d, lam, vecs, delta, eta):
             k += 1
 
 
+def _parameter(x):
+    """The real number x as a fraction: exactly, or its double's value for a
+    number that isn't rational (sqrt(3)/2)."""
+    if hasattr(x, "exact_rational"):
+        x = x.exact_rational()   # (RealField(p)'s; a ValueError for NaN)
+    try:
+        return Fraction(x)
+    except TypeError:
+        return Fraction(float(x))
+
+
 def _parameters(delta, eta):
     """(delta, eta) as exact fractions, checked; the defaults 0.99 and 0.501."""
-    d = Fraction(99, 100) if delta is None else Fraction(delta)
-    e = Fraction(501, 1000) if eta is None else Fraction(eta)
+    d = Fraction(99, 100) if delta is None else _parameter(delta)
+    e = Fraction(501, 1000) if eta is None else _parameter(eta)
     if d <= Fraction(1, 4):
         raise TypeError("delta must be > 0.25")
     if d > 1:
@@ -240,7 +251,7 @@ def _transformation(rows, L):
 
 def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=()):
     """M.LLL(...): see Matrix.LLL."""
-    from _sage_matrix import Matrix, _sa
+    from _sage_matrix import Matrix, _sa, _shape
     from _sagebrush_lib import nf
     ZZ, QQ = _sa().ZZ, _sa().QQ
     base = M._base
@@ -273,7 +284,10 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
     if not transformation:
         return out
     m = len(rows)
-    return out, Matrix(ZZ, _transformation(rows, L) if n else [[int(i == j) for j in range(m)] for i in range(m)], m)
+    if not n:
+        return out, Matrix(ZZ, [], 0)   # (Sage's, whatever the number of rows)
+    _shape(m, n + m)   # (the rows beside an identity, before it is built)
+    return out, Matrix(ZZ, _transformation(rows, L), m)
 
 
 def _scaled_rows(M):
@@ -321,19 +335,16 @@ def lll_gram(M):
 
 # ---- solving
 
-def solve_over(M, B):
-    """M.solve_right(B) for M over ZZ or QQ and B over another ring R (GF(q),
-    Z/n, RDF, ...): over R, when M's ring coerces into it."""
-    from _sage_ffmat import FFMatrix
-    if isinstance(B, FFMatrix):
+def solve_over(M, B, check=True):
+    """M.solve_right(B) for M over ZZ, QQ or SR and B over a ring with
+    elements of its own (GF(q), Z/n, RDF, ...): over the ring where they meet."""
+    import _sage_ffmat_more as more
+    if hasattr(B, "nrows"):
         if B.nrows() != M.nrows():
             raise ValueError("number of rows of self must equal number of rows of right-hand side")
     elif len(B) != M.nrows():
         raise ValueError("number of rows of self must equal degree of right-hand side")
-    R = B.base_ring()
-    if not R.has_coerce_map_from(M._base):
-        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M._base, R))
-    return FFMatrix(R, M._rows, M.ncols()).solve_right(B)
+    return more._solve_over(M, B, more._solve_ring(M._base, B.base_ring()), check)
 
 
 def solve_integral(M, columns):
@@ -342,7 +353,11 @@ def solve_integral(M, columns):
     M T^t = H^t: x = T^t y for a y with H^t y = b, which the pivots of H give
     one entry at a time."""
     from _sagebrush_lib import nf
+    from _sage_matrix import _shape
     a, m, n = M._integer_rows(), M.nrows(), M.ncols()
+    if not columns:
+        return []
+    _shape(n, m + n)   # (the transpose beside an identity, before it is built)
     h = nf.hermite_form([[a[i][j] for i in range(m)] + [int(j == t) for t in range(n)] for j in range(n)]) if n else []
     out = []
     for b in columns:

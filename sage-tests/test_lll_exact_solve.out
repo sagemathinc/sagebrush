@@ -91,3 +91,147 @@ charpoly algorithm | ERR ValueError | no algorithm 'bogus'
 own output | [True, True, True, True, True, True, True, True, True, True, True, True]
 own output, dependent | True
 own output, QQ | True
+Integer Ring, Integer Ring | ((1), Rational Field, [1], Rational Field, (1), Rational Field)
+Integer Ring, Rational Field | ((1), Rational Field, [1], Rational Field, (1), Rational Field)
+Integer Ring, Finite Field of size 5 | ((1), Finite Field of size 5, [1], Finite Field of size 5, (1), Finite Field of size 5)
+Integer Ring, Finite Field of size 3 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Integer Ring, Ring of integers modulo 6 | ((1), Ring of integers modulo 6, [1], Ring of integers modulo 6, (1), Ring of integers modulo 6)
+Integer Ring, Ring of integers modulo 9 | ((1), Ring of integers modulo 9, [1], Ring of integers modulo 9, (1), Ring of integers modulo 9)
+Integer Ring, Finite Field in z2 of size 2^2 | ((1), Finite Field in z2 of size 2^2, [1], Finite Field in z2 of size 2^2, (1), Finite Field in z2 of size 2^2)
+Integer Ring, Finite Field in z4 of size 2^4 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Integer Ring, Real Field with 53 bits of precision | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Integer Ring, Real Double Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Integer Ring, Algebraic Real Field | ((1), Algebraic Real Field, [1], Algebraic Real Field, (1), Algebraic Real Field)
+Rational Field, Integer Ring | ((1), Rational Field, [1], Rational Field, (1), Rational Field)
+Rational Field, Rational Field | ((1), Rational Field, [1], Rational Field, (1), Rational Field)
+Rational Field, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+Rational Field, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 3'
+Rational Field, Ring of integers modulo 6 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Ring of integers modulo 6'
+Rational Field, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Ring of integers modulo 9'
+Rational Field, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field in z2 of size 2^2'
+Rational Field, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field in z4 of size 2^4'
+Rational Field, Real Field with 53 bits of precision | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Rational Field, Real Double Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Rational Field, Algebraic Real Field | ((1), Algebraic Real Field, [1], Algebraic Real Field, (1), Algebraic Real Field)
+Finite Field of size 5, Integer Ring | ((1), Finite Field of size 5, [1], Finite Field of size 5, (1), Finite Field of size 5)
+Finite Field of size 5, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+Finite Field of size 5, Finite Field of size 5 | ((1), Finite Field of size 5, [1], Finite Field of size 5, (1), Finite Field of size 5)
+Finite Field of size 5, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 3'
+Finite Field of size 5, Ring of integers modulo 6 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Ring of integers modulo 6'
+Finite Field of size 5, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Ring of integers modulo 9'
+Finite Field of size 5, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field in z2 of size 2^2'
+Finite Field of size 5, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field in z4 of size 2^4'
+Finite Field of size 5, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Field with 53 bits of precision'
+Finite Field of size 5, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+Finite Field of size 5, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Algebraic Real Field'
+Finite Field of size 3, Integer Ring | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Finite Field of size 3, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Rational Field'
+Finite Field of size 3, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Finite Field of size 5'
+Finite Field of size 3, Finite Field of size 3 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Finite Field of size 3, Ring of integers modulo 6 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Finite Field of size 3, Ring of integers modulo 9 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Finite Field of size 3, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Finite Field in z2 of size 2^2'
+Finite Field of size 3, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Finite Field in z4 of size 2^4'
+Finite Field of size 3, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Real Field with 53 bits of precision'
+Finite Field of size 3, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Real Double Field'
+Finite Field of size 3, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Algebraic Real Field'
+Ring of integers modulo 6, Integer Ring | ((1), Ring of integers modulo 6, [1], Ring of integers modulo 6, (1), Ring of integers modulo 6)
+Ring of integers modulo 6, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Rational Field'
+Ring of integers modulo 6, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Finite Field of size 5'
+Ring of integers modulo 6, Finite Field of size 3 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Ring of integers modulo 6, Ring of integers modulo 6 | ((1), Ring of integers modulo 6, [1], Ring of integers modulo 6, (1), Ring of integers modulo 6)
+Ring of integers modulo 6, Ring of integers modulo 9 | ((1), Ring of integers modulo 3, [1], Ring of integers modulo 3, (1), Ring of integers modulo 3)
+Ring of integers modulo 6, Finite Field in z2 of size 2^2 | ((1), Finite Field in z2 of size 2^2, [1], Finite Field in z2 of size 2^2, (1), Finite Field in z2 of size 2^2)
+Ring of integers modulo 6, Finite Field in z4 of size 2^4 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Ring of integers modulo 6, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Real Field with 53 bits of precision'
+Ring of integers modulo 6, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Real Double Field'
+Ring of integers modulo 6, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 6' and 'Algebraic Real Field'
+Ring of integers modulo 9, Integer Ring | ((1), Ring of integers modulo 9, [1], Ring of integers modulo 9, (1), Ring of integers modulo 9)
+Ring of integers modulo 9, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Rational Field'
+Ring of integers modulo 9, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Finite Field of size 5'
+Ring of integers modulo 9, Finite Field of size 3 | ((1), Finite Field of size 3, [1], Finite Field of size 3, (1), Finite Field of size 3)
+Ring of integers modulo 9, Ring of integers modulo 6 | ((1), Ring of integers modulo 3, [1], Ring of integers modulo 3, (1), Ring of integers modulo 3)
+Ring of integers modulo 9, Ring of integers modulo 9 | ((1), Ring of integers modulo 9, [1], Ring of integers modulo 9, (1), Ring of integers modulo 9)
+Ring of integers modulo 9, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Finite Field in z2 of size 2^2'
+Ring of integers modulo 9, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Finite Field in z4 of size 2^4'
+Ring of integers modulo 9, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Real Field with 53 bits of precision'
+Ring of integers modulo 9, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Real Double Field'
+Ring of integers modulo 9, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Ring of integers modulo 9' and 'Algebraic Real Field'
+Finite Field in z2 of size 2^2, Integer Ring | ((1), Finite Field in z2 of size 2^2, [1], Finite Field in z2 of size 2^2, (1), Finite Field in z2 of size 2^2)
+Finite Field in z2 of size 2^2, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Rational Field'
+Finite Field in z2 of size 2^2, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Finite Field of size 5'
+Finite Field in z2 of size 2^2, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Finite Field of size 3'
+Finite Field in z2 of size 2^2, Ring of integers modulo 6 | ((1), Finite Field in z2 of size 2^2, [1], Finite Field in z2 of size 2^2, (1), Finite Field in z2 of size 2^2)
+Finite Field in z2 of size 2^2, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Ring of integers modulo 9'
+Finite Field in z2 of size 2^2, Finite Field in z2 of size 2^2 | ((1), Finite Field in z2 of size 2^2, [1], Finite Field in z2 of size 2^2, (1), Finite Field in z2 of size 2^2)
+Finite Field in z2 of size 2^2, Finite Field in z4 of size 2^4 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Finite Field in z2 of size 2^2, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Real Field with 53 bits of precision'
+Finite Field in z2 of size 2^2, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Real Double Field'
+Finite Field in z2 of size 2^2, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z2 of size 2^2' and 'Algebraic Real Field'
+Finite Field in z4 of size 2^4, Integer Ring | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Finite Field in z4 of size 2^4, Rational Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Rational Field'
+Finite Field in z4 of size 2^4, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Finite Field of size 5'
+Finite Field in z4 of size 2^4, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Finite Field of size 3'
+Finite Field in z4 of size 2^4, Ring of integers modulo 6 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Finite Field in z4 of size 2^4, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Ring of integers modulo 9'
+Finite Field in z4 of size 2^4, Finite Field in z2 of size 2^2 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Finite Field in z4 of size 2^4, Finite Field in z4 of size 2^4 | ((1), Finite Field in z4 of size 2^4, [1], Finite Field in z4 of size 2^4, (1), Finite Field in z4 of size 2^4)
+Finite Field in z4 of size 2^4, Real Field with 53 bits of precision | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Real Field with 53 bits of precision'
+Finite Field in z4 of size 2^4, Real Double Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Real Double Field'
+Finite Field in z4 of size 2^4, Algebraic Real Field | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field in z4 of size 2^4' and 'Algebraic Real Field'
+Real Field with 53 bits of precision, Integer Ring | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Real Field with 53 bits of precision, Rational Field | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Real Field with 53 bits of precision, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field of size 5'
+Real Field with 53 bits of precision, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field of size 3'
+Real Field with 53 bits of precision, Ring of integers modulo 6 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Ring of integers modulo 6'
+Real Field with 53 bits of precision, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Ring of integers modulo 9'
+Real Field with 53 bits of precision, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field in z2 of size 2^2'
+Real Field with 53 bits of precision, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field in z4 of size 2^4'
+Real Field with 53 bits of precision, Real Field with 53 bits of precision | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Real Field with 53 bits of precision, Real Double Field | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Real Field with 53 bits of precision, Algebraic Real Field | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Real Double Field, Integer Ring | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Real Double Field, Rational Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Real Double Field, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field of size 5'
+Real Double Field, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field of size 3'
+Real Double Field, Ring of integers modulo 6 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Ring of integers modulo 6'
+Real Double Field, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Ring of integers modulo 9'
+Real Double Field, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field in z2 of size 2^2'
+Real Double Field, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field in z4 of size 2^4'
+Real Double Field, Real Field with 53 bits of precision | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Real Double Field, Real Double Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Real Double Field, Algebraic Real Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Algebraic Real Field, Integer Ring | ((1), Algebraic Real Field, [1], Algebraic Real Field, (1), Algebraic Real Field)
+Algebraic Real Field, Rational Field | ((1), Algebraic Real Field, [1], Algebraic Real Field, (1), Algebraic Real Field)
+Algebraic Real Field, Finite Field of size 5 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Finite Field of size 5'
+Algebraic Real Field, Finite Field of size 3 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Finite Field of size 3'
+Algebraic Real Field, Ring of integers modulo 6 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Ring of integers modulo 6'
+Algebraic Real Field, Ring of integers modulo 9 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Ring of integers modulo 9'
+Algebraic Real Field, Finite Field in z2 of size 2^2 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Finite Field in z2 of size 2^2'
+Algebraic Real Field, Finite Field in z4 of size 2^4 | ERR TypeError | no common canonical parent for objects with parents: 'Algebraic Real Field' and 'Finite Field in z4 of size 2^4'
+Algebraic Real Field, Real Field with 53 bits of precision | ((1.00000000000000), Real Field with 53 bits of precision, [1.00000000000000], Real Field with 53 bits of precision, (1.00000000000000), Real Field with 53 bits of precision)
+Algebraic Real Field, Real Double Field | ((1.0), Real Double Field, [1.0], Real Double Field, (1.0), Real Double Field)
+Algebraic Real Field, Algebraic Real Field | ((1), Algebraic Real Field, [1], Algebraic Real Field, (1), Algebraic Real Field)
+GF(5), GF(3) | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 3'
+GF(5), QQ | ERR TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+GF(2), z2 | (z2)
+GF(5), SR | ERR TypeError | positive characteristic not allowed in symbolic computations
+the size comes first | ERR ValueError | number of rows of self must equal degree of right-hand side
+a complex right-hand side | ((-2.00000000000000 + 1.00000000000000*I, 1.50000000000000 - 0.500000000000000*I), (0.5*I))
+SR, RR | ((1.00000000000000/x), [1.00000000000000/x], (0.500000000000000*x))
+2 x = b mod 6 | [(0), (1), (2)]
+2 x = 1 mod 6 | ERR ValueError | matrix equation has no solutions
+2 x = 1 mod 6, unchecked | ERR ValueError | matrix equation has no solutions
+ZZ, Zmod(6) | ((1), [1], (1))
+mod 12 | (True, Ring of integers modulo 12)
+mod 12 | (True, Ring of integers modulo 12)
+mod 15 | (True, Ring of integers modulo 15)
+mod 8 | (True, Ring of integers modulo 8)
+inconsistent mod 6 | ERR ValueError | matrix equation has no solutions
+QQ, unchecked | ((2), (3, -1/2), (2), (0))
+SR, unchecked | (x)
+other fields, unchecked | [(0, 1), (5, 1), (1, 1), (5.00000000000000, 1.00000000000000), (5, 1), (5, 1)]
+hermite_form over QQ can be changed | ([3], False)
+the others cannot | ([True, True], True, True)
+parameters | [[ 0 10] / [10  1], [ 0 10] / [10  1], [ 0 10] / [10  1], [ 0 10] / [10  1], [10  1] / [ 0 10], [10  1] / [ 0 10], False]
+no columns | ((0, 0), (2500, 0), ([], []))
