@@ -116,7 +116,9 @@ def correlation(u, v, w=None, centered=True):
     den = math.sqrt(_inner(u, uw) * _inner(v, vw))
     if not den:
         return dtype(np.nan)
-    return dtype(min(2., max(0., 1.0 - _inner(u, vw) / den)))
+    dist = 1.0 - _inner(u, vw) / den
+    # min and max would turn NaN into 0, the distance of equal vectors.
+    return dtype(dist if math.isnan(dist) else min(2., max(0., dist)))
 
 
 def cosine(u, v, w=None):
@@ -437,7 +439,8 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
     if name in ("cosine", "correlation"):
         def angular(x, y):
             den = math.sqrt(_dot(x, x)) * math.sqrt(_dot(y, y))
-            return 1 - max(-1., min(1., _dot(x, y) / den)) if den else math.nan
+            cosine = _dot(x, y) / den if den else math.nan
+            return 1 - (math.copysign(1., cosine) if abs(cosine) > 1 else cosine)
         return angular
     return lambda x, y: _binary(name, x, y, weights, w is not None)
 

@@ -1,0 +1,32 @@
+"""Run with CPython 3.14.10, NumPy 2.5.1 and SciPy 1.18.1 to record stdout."""
+import sys
+sys.tracebacklimit = 0
+import warnings
+import numpy as np
+import scipy
+from scipy.spatial import KDTree, cKDTree, distance
+
+if scipy.__version__ != "0.0.sagebrush":
+    assert sys.version_info[:3] == (3, 14, 10)
+    assert (np.__version__, scipy.__version__) == ("2.5.1", "1.18.1")
+warnings.simplefilter("ignore")
+nan, inf = np.nan, np.inf
+
+
+def row(name, case):
+    try:
+        print(name, repr(case()))
+    except Exception as e:
+        print(name, type(e).__name__, str(e))
+
+# A missing value, or weights that are all zero, leave the angle undefined.
+rows = np.array([[1., 2., 3., 4.], [2., nan, 1., 0.], [4., 3., 2., 1.], [2., 4., 6., 8.]])
+for name in ("cosine", "correlation"):
+    metric = getattr(distance, name)
+    row(name, lambda: [float(metric(rows[0], y)) for y in rows])
+    row(name, lambda: float(metric(rows[0], rows[1], w=[1, 0, 1, 1])))
+    row(name, lambda: float(metric(rows[0], rows[2], w=np.zeros(4))))
+    row(name, lambda: float(metric(rows[1].astype(np.float32), rows[0].astype(np.float32))))
+    row(name, lambda: distance.pdist(rows, name).tolist())
+    row(name, lambda: distance.cdist(rows[:2], rows, name).tolist())
+    row(name, lambda: distance.pdist(rows, name, w=np.zeros(4)).tolist())

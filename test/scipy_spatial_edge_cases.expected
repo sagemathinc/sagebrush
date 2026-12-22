@@ -1,0 +1,14 @@
+cosine [0.0, nan, 0.33333333333333337, 0.0]
+cosine nan
+cosine nan
+cosine nan
+cosine [nan, 0.33333333333333337, 0.0, nan, nan, 0.33333333333333337]
+cosine [[0.0, nan, 0.33333333333333337, 0.0], [nan, nan, nan, nan]]
+cosine [nan, nan, nan, nan, nan, nan]
+correlation [0.0, nan, 2.0, 0.0]
+correlation nan
+correlation nan
+correlation nan
+correlation [nan, 1.9999999999999998, 2.220446049250313e-16, nan, nan, 1.9999999999999998]
+correlation [[2.220446049250313e-16, nan, 1.9999999999999998, 2.220446049250313e-16], [nan, nan, nan, nan]]
+correlation [nan, nan, nan, nan, nan, nan]
