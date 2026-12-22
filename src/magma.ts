@@ -1316,7 +1316,7 @@ class Parser {
       const s = this.expr();
       this.expect("do");
       this.hasIterators = true;
-      this.emit(`_miters.append(_m._loop_iter(${s}, (${binder.line}, ${binder.col})))`);
+      this.emit(`_miters.append(_m._loop_iter(${s}, ${binder.line}, ${binder.col}))`);
       this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
         this.block(() => this.statements(["end"]));
         // Close a suspended iterator on break, before loop() propagates a labelled jump.
@@ -2580,7 +2580,7 @@ class Parser {
       do {
         const binder = this.peek();
         vars.push(pyName(this.ident()));
-        positions.push(`(${binder.line}, ${binder.col})`);
+        positions.push(`${binder.line}, ${binder.col}`);
       } while (this.eat(","));
       bound.push(...vars);
       this.expect("in");

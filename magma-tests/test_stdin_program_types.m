@@ -1,0 +1,10 @@
+f := function(x) return x; end function;
+f in 3;
+Factorization in 3;
+g := func< x | x >; g in 3;
+procedure p(x) end procedure; p in 3;
+[f] in 3;
+Factorization + 1;
+#f;
+f in <1,2>;
+"a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;

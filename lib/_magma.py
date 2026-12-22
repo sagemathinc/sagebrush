@@ -2395,17 +2395,17 @@ def _writable_in(v):
     return seen
 
 
-def _loop_iter(s, pos=None):
+def _loop_iter(s, line=None, col=None):
     """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
     its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
     is looked at or copied until a write."""
     if not _is_copied(s):
-        yield from _iter(s, pos)
+        yield from _iter(s, line, col)
         return
     entry = [s, None]
     _ACTIVE.append(entry)
     try:
-        yield from _iter(s, pos)
+        yield from _iter(s, line, col)
     finally:
         for k in range(len(_ACTIVE) - 1, -1, -1):
             if _ACTIVE[k] is entry:
@@ -2472,22 +2472,23 @@ def _cow(obj):
     return obj
 
 
-def _iter(s, pos=None):
-    # A source loop supplies its binder's position. Magma 2.18-5 adds no trailing blank line
-    # to this error there. Keep the usual spacing for internal calls without a binder.
+def _iter(s, line=None, col=None):
+    # A source loop supplies its binder's position, as two arguments: a tuple would take one more of the bracket
+    # levels the generated Python is allowed. Magma 2.18-5 adds no trailing blank line to this error there. Keep
+    # the usual spacing for internal calls without a binder.
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
     if isinstance(s, MSet):
         return iter(list(s))
     if isinstance(s, str):
-        raise MagmaError("Iteration is not possible over this object", "for", pos is None, pos)
+        raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     t = _type_name(s)
     if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
                        RealField_, _snf.NumberField_absolute, _MFunRat))
             or (t and t.endswith("Elt")) or t in _NO_ITERATION):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
         # words, as Magma 2.18-5 says them)
-        raise MagmaError("Iteration is not possible over this object", "for", pos is None, pos)
+        raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -8065,7 +8066,16 @@ def _ext_type(x):
         return getattr(type(x), "_lazy_ext_type", None) or "%s[FldFin]" % _type_name(x)
     if isinstance(x, _smod.EllipticCurve_rational_field):
         return "CrvEll[FldRat]"
-    return str(_type_of(x))
+    return _program_type(x) or str(_type_of(x))
+
+
+def _program_type(x):
+    """Magma's type of a function, None for another value: Intrinsic for one of Magma mode's own, UserProgram for the
+    program's. (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)"""
+    if not isinstance(x, (type(lambda: 0), type(len))):
+        return None
+    own = str(getattr(x, "__module__", "")).startswith("_magma") and getattr(x, "_mparams", None) is None
+    return "Intrinsic" if own else "UserProgram"
 
 
 def _ring_cat(b):
@@ -8119,9 +8129,15 @@ def _bad_types(name, args, pos=None):
     # the procedure call being made is that intrinsic's, _refcall)
     rc = _REFCALL[0]
     refs = rc[1] if rc is not None and rc[0] is globals().get(name) else ()
+    # (one memo for the whole message: a collection held many times is scanned once)
+    _TYPE_MEMO.append({})
+    try:
+        types = [_ext_type(a) + (" ~" if i in refs else "") for i, a in enumerate(args)]
+    finally:
+        _TYPE_MEMO.pop()
     # (no arguments: "Argument types given:" ends the line, as Magma's)
     return MagmaError("Bad argument types\nArgument types given:" + "".join(
-        (", " if i else " ") + _ext_type(a) + (" ~" if i in refs else "") for i, a in enumerate(args)), "'%s'" % name, True, pos)
+        (", " if i else " ") + t for i, t in enumerate(types)), "'%s'" % name, True, pos)
 
 
 # ------------------------------------------------------------------ signatures
@@ -9026,12 +9042,7 @@ def _assign_gen_names(R, names, pos=None):
         t = _ext_type(R)
     finally:
         _TYPE_MEMO.pop()
-    if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
-        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
-        # value without a Magma type, a rational function over Q, keeps the refusal below)
-        # (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)
-        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") and getattr(R, "_mparams", None) is None \
-            else "UserProgram"
+    # (a value without a Magma type, a rational function over Q, keeps the refusal below)
     head = t.split("[")[0]
     if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
         raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",

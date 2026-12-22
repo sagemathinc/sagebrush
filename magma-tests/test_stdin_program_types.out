@@ -1,0 +1,84 @@
+
+>> f in 3;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> Factorization in 3;
+                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: Intrinsic, RngIntElt
+
+
+>> g := func< x | x >; g in 3;
+                         ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> procedure p(x) end procedure; p in 3;
+                                   ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, RngIntElt
+
+
+>> [f] in 3;
+       ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[UserProgram], RngIntElt
+
+
+>> Factorization + 1;
+                 ^
+Runtime error in '+': Bad argument types
+Argument types given: Intrinsic, RngIntElt
+
+
+>> #f;
+   ^
+Runtime error in '#': Bad argument types
+Argument types given: UserProgram
+
+
+>> f in <1,2>;
+     ^
+Runtime error in 'in': Bad argument types
+Argument types given: UserProgram, Tup
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+       ^
+Runtime error in 'in': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                           ^
+Runtime error in 'in': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                     ^
+Runtime error in 'in': Bad argument types
+Argument types given: SetEnum[RngIntElt], RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                                 ^
+Runtime error in 'in': Bad argument types
+Argument types given: Tup, RngIntElt
+
+
+>> "a" in 3; [1] in 3; 1/2 in 3; {1} in 3; <1,2> in 3; true in 3;
+                                                            ^
+Runtime error in 'in': Bad argument types
+Argument types given: BoolElt, RngIntElt
+
