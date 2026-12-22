@@ -169,6 +169,7 @@ export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
   close() {
+    this.peerSaves = null;
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
     const pending = this.pendingKeep;
@@ -178,6 +179,40 @@ export class NotebookHistory extends PatchHistory {
       return;
     }
     super.close();
+  }
+  // A peer saved these while its history was loading. Wait until our
+  // editor actually builds on them before taking over the recording.
+  queueSaved(doc, base) {
+    if (!this.session) return;
+    const pending = this.peerSaves ??= [];
+    const last = pending.at(-1);
+    const before = toRecords(base);
+    if (last && (last.rev + 1 !== doc.rev || !last.after.isEqual(before))) pending.length = 0;
+    pending.push({ before, after: toRecords(doc), rev: doc.rev });
+  }
+  recordSaved(base) {
+    const pending = this.peerSaves;
+    this.peerSaves = null;
+    if (!pending?.length || base.noVersions || !pending.at(-1).after.isEqual(toRecords(base))) return;
+    // Only take a continuous chain from the committed head to the exact
+    // snapshot we opened or edited. A peer may have caught up meanwhile.
+    const head = this.committed();
+    // Returning to the opening text is a real edit. A matching final
+    // value alone cannot tell us how many revisions were kept. Match
+    // the longest ordered prefix ending at the current history head.
+    const times = this.editTimes();
+    let start = Math.min(pending.length, times.length);
+    for (; start > 0; start--) {
+      if (!head.isEqual(pending[start - 1].after)) continue;
+      let j = start - 1;
+      while (j >= 0 && this.valueAt(times[times.length - start + j]).isEqual(pending[j].after)) j--;
+      if (j < 0) break;
+    }
+    if (!start && !head.isEqual(pending[0].before)) return;
+    for (let i = start; i < pending.length; i++) {
+      if (!this.committed().isEqual(pending[i].before)) break;
+      this.commit(pending[i].after);
+    }
   }
   /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
@@ -196,6 +231,7 @@ export class NotebookHistory extends PatchHistory {
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
     }
+    if (this.peerSaves) this.recordSaved(base);
     return this.commit(this.mergedWith(doc, base), meta);
   }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
@@ -403,6 +439,7 @@ export class NotebookHistory extends PatchHistory {
   }
   /** Forget every version; the history starts again from `doc`. */
   async clear(doc) {
+    this.peerSaves = null;
     await super.clear();
     if (doc) this.record(doc, NO_VERSIONS);
     this.emit();
