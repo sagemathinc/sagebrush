@@ -84,18 +84,16 @@ export function pageSession(p: PageContext) {
       try {
         do {
           dirty = false;
-          await h.drain(source.db, Infinity, async () => {
-            if (!shown()) return;
+          await h.drain(source.db, { reconcile: async (record: any) => {
+            if (!shown() || !record) return;
             // A file write or an older editor can advance the record without
             // adding a queue entry. Reconcile under the same replay lock.
             // keepVersion compares the versioned content and claims the ID
             // atomically on append, even for a record from before the queue.
-            const record = await source.loadRecord();
-            if (!record) return;
             const doc = { ...record, cells: withCellIds(id, record.cells ?? []) };
             const autosaveId = record.historyAutosaveId;
             await h.keepVersion(doc, autosaveId ? { autosaveId } : missed(doc));
-          });
+          } });
         } while (dirty);
       } catch (e) { console.warn("history: queued for retry", e); }
     } else {

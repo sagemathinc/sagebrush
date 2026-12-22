@@ -182,29 +182,37 @@ export class NotebookHistory extends PatchHistory {
   // The editor, an opener and a headless agent can all arrive after
   // the same record put. Serialize their reads of the committed head.
   // Each append also checks the id in its own IndexedDB transaction.
-  async drain(main, through = Infinity, finish = null) {
+  async drain(main, { through = Infinity, finish, reconcile } = {}) {
     const run = async () => {
       await this.store.appending;
-      let row = await this.store.pending(main, through);
       const latest = await this.store.latestVersionTime();
       if (!this.session) throw new Error("TimeTravel closed during replay");
       if (latest && !this.editTimes().includes(latest)) {
         const { patches } = await this.store.loadInitial();
         this.session?.applyRemoteBatch(patches);
       }
-      const seen = row && new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
-      while (row) {
+      let seen, after = -1;
+      for (;;) {
+        const { row, record } = reconcile
+          ? await this.store.pendingOrRecord(main, after)
+          : { row: await this.store.pending(main, through), record: undefined };
+        if (!row) return reconcile ? reconcile(record) : finish?.();
+        seen ??= new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
         if (!seen.has(row.autosaveId)) {
           if (!this.head()) await this.keepVersion(row.base);
           await this.keepVersion(row.doc, { autosaveId: row.autosaveId });
           seen.add(row.autosaveId);
         }
-        // The two databases cannot share a transaction. Leave the row
-        // intact on failure, including a crash before acknowledgement.
-        await this.store.acknowledge(main, row);
-        row = await this.store.pending(main, through);
+        // The append is durable. A failed acknowledgement must not
+        // prevent the opener from reconciling a later file write. Advance
+        // for this pass only. The next drain retries cleanup by ID.
+        try { await this.store.acknowledge(main, row); }
+        catch (e) {
+          if (!reconcile) throw e;
+          console.warn("history: acknowledgement queued for retry", e);
+        }
+        after = row.rev;
       }
-      return finish?.();
     };
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request("sagebrush-history-replay:" + this.store.id, run) : run();
@@ -277,7 +285,7 @@ export class NotebookHistory extends PatchHistory {
    * Classic stores only: a journal's versions are its saves' (web/journal/store.js). */
   async keep(doc, meta, main) {
     if (!main) return this.keepVersion(doc, meta);
-    return this.drain(main, doc.rev, () => this.keepVersion(doc, meta));
+    return this.drain(main, { through: doc.rev, finish: () => this.keepVersion(doc, meta) });
   }
   async keepVersion(doc, meta = undefined) {
     const paused = () => !this.session || this.paused || !!this.tail;
@@ -440,15 +448,19 @@ export class NotebookHistory extends PatchHistory {
     // the journal. Resolve the ID even after reload. Output-only saves
     // have no version, so they keep the original position.
     let autosaves;
-    const runs = this.records("run").filter((r) => {
-      if (r.sid !== s.id) return false;
+    // A session can only resume at a prefix of its execution order.
+    // A later output-only flush may still point at the previous head.
+    const runs = [];
+    for (const r of this.records("run").filter(r => r.sid === s.id).sort((a, b) => a.n - b.n)) {
       let at = r.at;
       if (r.atAutosave) {
         autosaves ??= new Map(ed.map(t => [this.metaOf(t)?.autosaveId, t]));
         at = autosaves.get(r.atAutosave) ?? at;
       }
-      return at != null && order.has(at) ? order.get(at) <= idx : r.t < nextMs;
-    });
+      const included = at != null && order.has(at) ? order.get(at) <= idx : r.t < nextMs;
+      if (!included) break;
+      runs.push(r);
+    }
     const files = this.records("file").filter((f) => f.sid === s.id && f.t < nextMs);
     const last = runs.reduce((m, r) => Math.max(m, r.n), -1);
     const evs = [...runs.map((r) => ({ n: r.n, run: r })), ...files.filter((f) => f.n < last || runs.length === 0).map((f) => ({ n: f.n, file: f }))].sort((a, b) => a.n - b.n);
@@ -481,7 +493,7 @@ export class NotebookHistory extends PatchHistory {
     };
     // Keep replay and Clear in one turn so an old pending edit cannot
     // reappear after the history has been forgotten.
-    if (main) return this.drain(main, Infinity, reset);
+    if (main) return this.drain(main, { finish: reset });
     return reset();
   }
 }
