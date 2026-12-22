@@ -43,7 +43,7 @@ The scoreboard on master `1f5622498c`. The table puts the Dec 19 baseline beside
 
 **The scorer's changes:**
 - **Run-in headings:** 21 math papers pass that the old count failed, and none goes the other way.
-- **A talk's repeated lines once:** no document's pass changes. The talks' median text score rises from 0.714 to 0.781, and 11 talks, not 9, clear the text bar. The two that newly clear it still fail on images, mostly theme logos (the graphics cluster).
+- **A talk's repeated lines once:** no document's pass changes. The talks' median text score rises from 0.714 to 0.761, and 11 talks, not 9, clear the text bar. The two that newly clear it still fail on images, mostly theme logos (the graphics cluster).
 
 **Files**
 - `scoreboard.md`: every document's numbers.
