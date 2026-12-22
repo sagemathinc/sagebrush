@@ -4114,6 +4114,11 @@ class EllipticCurve_rational_field:
             (3, 3)
             sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()  # sagebrush only; Sage 10.10: ((0, 2), 0)
             ((0, 0), 0)
+
+        A generator found on a 4-covering (its naive height is about 10^17)::
+
+            sage: EllipticCurve([-877, 65]).rank_bounds()
+            (1, 1)
             sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
             [(0, 0), (1, 1)]
 

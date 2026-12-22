@@ -13385,8 +13385,9 @@ def FourDescent(C):
     """The everywhere locally soluble 4-coverings above the 2-covering
     y^2 = f (f a quartic with integer coefficients), as curves in P^3
     defined by two quadrics: one per class of 4-coverings of the
-    Jacobian, minimised and reduced (Magma's own models are other, equally
-    valid, choices).  Magma 2.18-5's messages for a polynomial of another
+    Jacobian, minimised (relative to the given quartic: when f is not a
+    minimal quartic, Magma's models can have a smaller discriminant) and
+    reduced (Magma's own models are other, equally valid, choices).  Magma 2.18-5's messages for a polynomial of another
     degree, non-integral coefficients and a quartic with a rational root."""
     if not isinstance(C, _MCrvHyp):
         raise _bad_types("FourDescent", (C,))

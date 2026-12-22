@@ -7,6 +7,10 @@
   "class": "none",
   "owner": "number fields"
  },
+ "engine/classgroup/src/nf/localunits.rs :: large_prime_residue_symbol :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
  "engine/classgroup/src/nf/localunits.rs :: valuation_capped :: fn valuation_capped(&self, x: &[BigInt], cap: u32) -> u32 { #0": {
   "class": "none",
   "owner": "number fields"

@@ -1,11 +1,23 @@
 {
- "lib/_sage_ec_four.py :: _automorphisms :: cand = [_F(str(mpmath.nstr(mpmath.re(x), 50))).limit_denominator(10 ** 12) for x in nv] #0": {
+ "lib/_sage_ec_four.py :: _automorphisms :: cand = [_F(x.real).limit_denominator(10 ** 6) for x in nv] #0": {
   "class": "none",
-  "owner": "elliptic curves/descent"
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap: a search depth for minimisation (an equivalent model either way) and a rational reconstruction checked exactly"
  },
- "lib/_sage_ec_four.py :: _automorphisms :: roots = mpmath.polyroots([mpmath.mpf(c) for c in reversed(g)], maxsteps=400, extraprec=300) #0": {
+ "lib/_sage_ec_four.py :: _lattice_minimise :: def _lattice_minimise(A, B, g, p, target, max_j=3, rounds=40): #0": {
   "class": "none",
-  "owner": "elliptic curves/descent"
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap: a search depth for minimisation (an equivalent model either way) and a rational reconstruction checked exactly"
+ },
+ "lib/_sage_ec_four.py :: _lattice_minimise :: for j in range(1, max_j + 1): #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap: a search depth for minimisation (an equivalent model either way) and a rational reconstruction checked exactly"
+ },
+ "lib/_sage_ec_four.py :: _tidy :: A, B = _lattice_minimise(A, B, g, p, 1, max_j=2) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap: a search depth for minimisation (an equivalent model either way) and a rational reconstruction checked exactly"
  },
  "lib/_sage_ec_four.py :: four_descent :: \"certified\": certified, \"S\": S, \"reason\": \"more than max_classes classes\"} #0": {
   "class": "none",
@@ -29,10 +41,6 @@
  },
  "lib/_sage_ec_four.py :: four_descent :: raise NotImplementedError(\"4-descent: the class group of the flex field: %s\" % err) #0": {
   "class": "coverage",
-  "owner": "elliptic curves/descent"
- },
- "lib/_sage_ec_four.py :: reduce_model :: roots = mpmath.polyroots(list(reversed(f)), maxsteps=400, extraprec=300) #0": {
-  "class": "none",
   "owner": "elliptic curves/descent"
  }
 }

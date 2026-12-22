@@ -1541,7 +1541,11 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
         for P in r4["points"]:
             X = 36 * P[0] + 3 * b2
             v = _point_class(X, chars)
-            if 0 not in v and v not in span:
+            if 0 in v:
+                # (a character vanishes at the point: its 2-descent class is
+                # the class of the quartic it came from, cl, all the same)
+                v = cl
+            if v not in span:
                 add(v, P)
     s = len(sel)
     closed = all(tuple(x * y for x, y in zip(u, v)) in sel for u in sel for v in sel)

@@ -226,6 +226,17 @@ impl<'a> LocalPowerClasses<'a> {
                 out.push(w);
             }
         }
+        // and pseudo-random elements (a fixed sequence): at a large prime
+        // every small element can be an m-th power mod P, so the searches
+        // for a non-m-th power and for a primitive root need these
+        let mut st: u64 = 0x9E37_79B9_7F4A_7C15;
+        for _ in 0..2000 {
+            let v: Vec<BigInt> = (0..n).map(|_| {
+                st = st.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                BigInt::from(((st >> 33) % 2_000_001) as i64 - 1_000_000)
+            }).collect();
+            out.push(v);
+        }
         out
     }
 
@@ -579,6 +590,23 @@ mod tests {
         assert_eq!(check(&[1, 1, 1], 3, 3), vec![4]);
         // Q(i) at 3: inert, f = 2, no mu_3: 1 + 2
         assert_eq!(check(&[1, 0, 1], 3, 3), vec![3]);
+    }
+
+    /// At a large ramified prime every small integer may be a square mod P:
+    /// the non-square search must still succeed (Q(sqrt 107762) at 53881,
+    /// where 23 is a non-square unit).
+    #[test]
+    fn large_prime_residue_symbol() {
+        let f = poly(&[-107762, 0, 1]);
+        let (o, _) = maximal_order(&f).unwrap();
+        let dk = o.disc().unwrap();
+        let primes = crate::nf::prime::decompose(&o, &dk, 53881).unwrap();
+        assert_eq!(primes.len(), 1);
+        let lc = LocalPowerClasses::new(&o, &primes[0], 2).unwrap();
+        assert_eq!(lc.dim(), 2);
+        let one = lc.coords_integral(&poly(&[1, 0])).unwrap();
+        let c23 = lc.coords_integral(&poly(&[23, 0])).unwrap();
+        assert_ne!(one, c23);
     }
 
     #[test]

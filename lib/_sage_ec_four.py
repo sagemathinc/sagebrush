@@ -37,6 +37,8 @@ _EXTRA_CHARS = 48
 
 
 def _v(n, p):
+    if n == 0:
+        raise ValueError("4-descent: the valuation of 0")
     v = 0
     while n % p == 0:
         n //= p
@@ -646,6 +648,12 @@ def four_descent(g, verbose=False, merge=True, max_classes=None):
     nker = _nullspace(nrows)
     e0 = _solve_affine(nrows, qvec(a))
     assumes = unproven(sorted(set(assumes_all)) or ["GRH"])
+    # The norm condition first only when the 2-covering is decided soluble
+    # everywhere by the exact local test (fast); otherwise the places come
+    # first, so that a 2-covering insoluble somewhere is reported as such
+    # ("C(R) is empty", "C(Q_p) is empty"), never as a descent result.
+    if e0 is None and _decided_els(g, S):
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no element of norm a"}
     # local conditions, as affine conditions on the coefficient vector over chosen
     places = []
     nr, gsig, rimg, rmod = _real_image(alg, a, g, gens)
@@ -663,8 +671,6 @@ def four_descent(g, verbose=False, merge=True, max_classes=None):
         places.append((p, [_reduce(_combine(gm, c), loc.modq) for c in chosen], co, lambda m, loc=loc: _reduce(m, loc.modq)))
         if verbose:
             print("p = %d: primes %s, image %d classes" % (p, [(q["e"], q["f"]) for q in loc.primes], len(img)))
-    # (the norm condition last: a 2-covering insoluble at some place is
-    # reported as such, never as a descent result)
     if e0 is None:
         return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "certified": certified, "S": S, "reason": "no element of norm a"}
     # xi = e0 + sum t_j nker_j (over chosen); condition at each place:
@@ -753,6 +759,15 @@ def four_descent(g, verbose=False, merge=True, max_classes=None):
             "class_group": cyc, "certified": certified}
 
 
+def _decided_els(g, S):
+    """Is y^2 = g(x) decided soluble over R and over Q_p for p in S (the
+    2-descent's exact local test; undecided counts as no)?"""
+    import _sage_ec as ec
+    if not ec.quartic_real_soluble(g):
+        return False
+    return all(ec.quartic_locally_soluble(g, p) is True for p in S)
+
+
 def proves_no_lift(d):
     """Whether a result d of four_descent proves that no everywhere locally
     soluble 4-covering lies above the 2-covering: only for the descent's
@@ -766,6 +781,8 @@ def proves_no_lift(d):
     EXAMPLES::
 
         sage: from _sage_ec_four import four_descent, proves_no_lift  # sagebrush only
+        sage: len(four_descent([-3, 0, 0, 0, 81])["coverings"])  # sagebrush only
+        1
         sage: d = four_descent([-1, 0, 0, 0, -1]); d["reason"], proves_no_lift(d)  # sagebrush only
         ('C(R) is empty', False)
         sage: d = four_descent([3, 0, 0, 0, 3]); d["reason"], proves_no_lift(d)  # sagebrush only
@@ -918,10 +935,25 @@ def _isqrt_rat(x):
 
 
 def search_points(A, B, bound):
-    """Points of {A = B = 0} in P^3(Q) with |x1|, |x2|, |x3| <= bound (x4
-    from the first quadric), as integer 4-tuples."""
+    """Points of {A = B = 0} in P^3(Q) whose first three coordinates, up to
+    scaling, lie in [-bound, bound] (x4 solved from a quadric), and the
+    point (0 : 0 : 0 : 1) when it lies on both; as primitive integer
+    4-tuples (clearing x4's denominator can take the coordinates past the
+    bound).
+
+    EXAMPLES::
+
+        sage: from _sage_ec_four import search_points  # sagebrush only
+        sage: Z = lambda rows: [[QQ(x) for x in r] for r in rows]  # sagebrush only
+        sage: A = Z([[0, 0, 0, 1], [0, 0, 1, 0], [0, 1, 0, 0], [1, 0, 0, 0]])  # sagebrush only
+        sage: B = Z([[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])  # sagebrush only
+        sage: [0, 0, 0, 1] in search_points(A, B, 2)  # sagebrush only
+        True
+    """
     import math
     out = []
+    if A[3][3] == 0 and B[3][3] == 0:
+        out.append([0, 0, 0, 1])
     # write A(v) = alpha x4^2 + beta(x1..x3) x4 + gamma(x1..x3)
     for x1 in range(0, bound + 1):
         for x2 in range(-bound, bound + 1):
@@ -1011,51 +1043,105 @@ def lambda_class(alg, a, A, B):
     raise ArithmeticError("4-descent: lambda found no point with a nonzero value")
 
 
+def _croots(coeffs):
+    """The complex roots of a polynomial (coefficients constant term first,
+    squarefree), in double precision: Aberth iteration, then Newton steps.
+    Used only where floating point proposes something that is then checked
+    exactly, or that cannot change a result (a basis to reduce in, a
+    candidate automorphism)."""
+    import cmath
+    c = [complex(float(x)) for x in coeffs]
+    while len(c) > 1 and c[-1] == 0:
+        c.pop()
+    n = len(c) - 1
+    if n < 1:
+        return []
+    lead = c[-1]
+    c = [x / lead for x in c]
+    def f(z):
+        v = 0j
+        for a in reversed(c):
+            v = v * z + a
+        return v
+    def df(z):
+        v = 0j
+        for i in range(n, 0, -1):
+            v = v * z + i * c[i]
+        return v
+    R = 1 + max(abs(x) for x in c[:-1])
+    zs = [R * cmath.exp(2j * cmath.pi * (k + 0.25) / n) for k in range(n)]
+    for _ in range(500):
+        moved = 0.0
+        for k in range(n):
+            fz, dz = f(zs[k]), df(zs[k])
+            if fz == 0:
+                continue
+            ratio = fz / dz if dz != 0 else fz
+            s_ = sum(1 / (zs[k] - zs[j]) for j in range(n) if j != k and zs[k] != zs[j])
+            w = ratio / (1 - ratio * s_)
+            zs[k] -= w
+            moved = max(moved, abs(w))
+        if moved < 1e-15 * R:
+            break
+    for k in range(n):
+        for _ in range(3):
+            dz = df(zs[k])
+            if dz != 0:
+                zs[k] -= f(zs[k]) / dz
+    return zs
+
+
 def _automorphisms(g):
     """The nontrivial (alpha, beta, gamma, delta) in PGL2(Q) with
     g(alpha X + beta, gamma X + delta) (homogenised) a constant times g(X):
-    from the complex roots (any three determine the map), each checked
-    exactly."""
-    import mpmath
+    from the complex roots (any three determine the map), each candidate
+    checked exactly (a missed one only leaves classes unmerged)."""
     import itertools
-    mpmath.mp.dps = 60
-    roots = mpmath.polyroots([mpmath.mpf(c) for c in reversed(g)], maxsteps=400, extraprec=300)
+    roots = _croots(g)
     def gh(x, z):
         return sum(c * x ** i * z ** (4 - i) for i, c in enumerate(g))
+    def solve3(rows):
+        # a null vector of a 3 x 4 complex system: fix one coordinate to 1
+        for k in range(4):
+            cols = [j for j in range(4) if j != k]
+            M = [[row[j] for j in cols] + [-row[k]] for row in rows]
+            ok = True
+            for c in range(3):
+                piv = max(range(c, 3), key=lambda r: abs(M[r][c]))
+                if abs(M[piv][c]) < 1e-12:
+                    ok = False
+                    break
+                M[c], M[piv] = M[piv], M[c]
+                for r in range(3):
+                    if r != c:
+                        f_ = M[r][c] / M[c][c]
+                        M[r] = [x - f_ * y for x, y in zip(M[r], M[c])]
+            if not ok:
+                continue
+            nv = [None] * 4
+            nv[k] = 1 + 0j
+            for i, j in enumerate(cols):
+                nv[j] = M[i][3] / M[i][i]
+            return nv
+        return None
     out = []
+    if len(roots) != 4:
+        return out
     for perm in itertools.permutations(range(4), 3):
         if perm == (0, 1, 2):
             continue
-        # Mobius m with m(roots[perm[i]]) ... we want X -> (alpha X + beta)/(gamma X + delta)
-        # sending root r_i to root s_i: solve (alpha r + beta) = s (gamma r + delta) for i = 0, 1, 2
-        r = [roots[i] for i in range(3)]
+        r = roots[:3]
         t = [roots[j] for j in perm]
-        rows = [[r[i], 1, -t[i] * r[i], -t[i]] for i in range(3)]
-        # a null vector of the 3 x 4 system: fix one coordinate to 1
-        nv = None
-        for k in range(4):
-            cols = [j for j in range(4) if j != k]
-            M = mpmath.matrix([[row[j] for j in cols] for row in rows])
-            try:
-                if abs(mpmath.det(M)) < mpmath.mpf(10) ** -40:
-                    continue
-                sol = mpmath.lu_solve(M, mpmath.matrix([-row[k] for row in rows]))
-            except (ZeroDivisionError, TypeError, ValueError):
-                continue          # singular (mpmath's LU fails on an exact zero pivot)
-            nv = [None] * 4
-            nv[k] = mpmath.mpf(1)
-            for j, c in zip(cols, sol):
-                nv[j] = c
-            break
-        if nv is None:
+        nv = solve3([[r[i], 1, -t[i] * r[i], -t[i]] for i in range(3)])
+        if nv is None or any(abs(x.imag) > 1e-6 * (1 + abs(x)) for x in nv):
             continue
-        if any(abs(mpmath.im(x)) > mpmath.mpf(10) ** -30 for x in nv):
+        try:
+            cand = [_F(x.real).limit_denominator(10 ** 6) for x in nv]
+        except (OverflowError, ValueError):
             continue
-        cand = [_F(str(mpmath.nstr(mpmath.re(x), 50))).limit_denominator(10 ** 12) for x in nv]
         al, be, ga, de = cand
         if al * de - be * ga == 0:
             continue
-        # exact check: g(alpha X + beta, gamma X + delta) = c g(X)
         vals = [(gh(al * x + be, ga * x + de), gh(_F(x), _F(1))) for x in range(5)]
         ratios = {u / w for u, w in vals if w}
         if len(ratios) == 1 and all(w or not u for u, w in vals) and (al, be, ga, de) not in out:
@@ -1168,12 +1254,13 @@ def _find_plane(Q1, Q2, p, vars_):
     Q1 = Q2 = 0 on {l = 0}, or None (Q1, Q2 mod p)."""
     import itertools
     k = len(vars_)
-    for coef in itertools.product(range(p), repeat=k):
-        if not any(coef):
-            continue
-        lead = next(c for c in coef if c)
-        if lead != 1:
-            continue
+    # projectively: the first nonzero coordinate is 1, so (p^k - 1)/(p - 1)
+    # candidates, not p^k
+    def proj():
+        for lead in range(k):
+            for rest in itertools.product(range(p), repeat=k - 1 - lead):
+                yield (0,) * lead + (1,) + rest
+    for coef in proj():
         l = [0] * 4
         for v, c in zip(vars_, coef):
             l[v] = c
@@ -1223,7 +1310,8 @@ def minimise_at(A, B, g, p, steps=200):
             # situation 2: a kernel point x with Q1(x) = Q2(x) = 0 mod p^2
             if s >= 1:
                 for t in range(4 - s, 4):
-                    if _vq(A[t][t], p) >= 2 and _vq(B[t][t], p) >= 2 or (A[t][t] == 0 and B[t][t] == 0):
+                    # (a zero entry has infinite valuation)
+                    if all(c == 0 or _vq(c, p) >= 2 for c in (A[t][t], B[t][t])):
                         D = [_F(1)] * 4
                         D[t] = 1 / _F(p)
                         A, B = _apply(A, B, [[_F(int(i == j)) for j in range(4)] for i in range(4)], D)
@@ -1232,7 +1320,13 @@ def minimise_at(A, B, g, p, steps=200):
             if moved:
                 continue
             # situation 1: a plane on the reduction
-            l = _find_plane(Ab, Bb, p, list(range(4))) if p <= 31 or s >= 1 else None
+            # (with the common kernel in the last s coordinates the reduced
+            # forms involve only the first 4 - s variables, so a plane there
+            # is searched in P^(3-s)(F_p); with s = 0 only for small p)
+            if s == 4:
+                l = [1, 0, 0, 0]          # both forms vanish mod p: any plane
+            else:
+                l = _find_plane(Ab, Bb, p, list(range(4 - s))) if (s >= 1 and p ** (3 - s) <= 10 ** 6) or p <= 31 else None
             if l is not None:
                 # move {l = 0} to {x_t = 0}: N^-1 has first row l
                 t = next(i for i in range(4) if l[i])
@@ -1250,7 +1344,7 @@ def minimise_at(A, B, g, p, steps=200):
                 A, B = _apply(A, B, [[_F(int(i == j)) for j in range(4)] for i in range(4)], D, scale=p)
                 A, B = _p_integral(A, B, p)
                 Ab, Bb = _modp(A, p), _modp(B, p)
-                l = _find_plane(Ab, Bb, p, list(range(4)))
+                l = _find_plane(Ab, Bb, p, list(range(4))) if p <= 31 else None
                 if l is not None:
                     continue
             return A, B          # critical, or not handled here: equivalent, not minimal
@@ -1270,33 +1364,35 @@ def minimise_at(A, B, g, p, steps=200):
 
 def reduce_model(A, B):
     """An equivalent (A, B) by an exact unimodular change of coordinates."""
-    import mpmath
     from _sage_ec_cubic import _lll_exact
-    mpmath.mp.dps = 50
+    import cmath
     T1, T2, gco = covering_map(A, B)
-    a, e = gco[4], gco[0]
-    f = [mpmath.mpf(c.numerator) / c.denominator for c in gco]
-    roots = mpmath.polyroots(list(reversed(f)), maxsteps=400, extraprec=300)
+    a, e = complex(float(gco[4])), complex(float(gco[0]))
+    f = [complex(float(c)) for c in gco]
+    roots = _croots(gco)
+    if len(roots) != 4:
+        return A, B
     def fprime(t):
         return sum(i * f[i] * t ** (i - 1) for i in range(1, 5))
-    H = [[mpmath.mpf(0)] * 4 for _ in range(4)]
+    fl = lambda M: [[complex(float(x)) for x in r] for r in M]
+    Af, Bf, T1f, T2f = fl(A), fl(B), fl(T1), fl(T2)
+    H = [[0j] * 4 for _ in range(4)]
     for t in roots:
-        R = [[mpmath.mpf(e.numerator) / e.denominator / t * (mpmath.mpf(A[i][j].numerator) / A[i][j].denominator)
-              + mpmath.mpf(T1[i][j].numerator) / T1[i][j].denominator
-              + t * mpmath.mpf(T2[i][j].numerator) / T2[i][j].denominator
-              + mpmath.mpf(a.numerator) / a.denominator * t * t * mpmath.mpf(B[i][j].numerator) / B[i][j].denominator
-              for j in range(4)] for i in range(4)]
+        R = [[e / t * Af[i][j] + T1f[i][j] + t * T2f[i][j] + a * t * t * Bf[i][j] for j in range(4)] for i in range(4)]
         k = max(range(4), key=lambda i: abs(R[i][i]))
-        if abs(R[k][k]) == 0:
+        if abs(R[k][k]) == 0 or abs(fprime(t)) == 0:
             return A, B
         w = [R[i][k] for i in range(4)]
-        c = 1 / (abs(R[k][k]) * mpmath.sqrt(abs(fprime(t))))
+        c = 1 / (abs(R[k][k]) * abs(fprime(t)) ** 0.5)
         for i in range(4):
             for j in range(4):
-                H[i][j] += c * w[i] * mpmath.conj(w[j])
-    G = [[_F(str(mpmath.nstr(mpmath.re(H[i][j]), 30))) for j in range(4)] for i in range(4)]
-    # symmetrise and check positive definiteness through leading minors
-    G = [[(G[i][j] + G[j][i]) / 2 for j in range(4)] for i in range(4)]
+                H[i][j] += c * w[i] * w[j].conjugate()
+    try:
+        G = [[_F((H[i][j].real + H[j][i].real) / 2) for j in range(4)] for i in range(4)]
+    except (OverflowError, ValueError):
+        return A, B
+    # (positive definite through leading minors; else no reduction: any
+    # basis is valid)
     if any(_det([r[:k] for r in G[:k]]) <= 0 for k in range(1, 5)):
         return A, B
     U = _lll_exact(G)
@@ -1334,15 +1430,37 @@ def _tidy(A, B, g):
             break
         for p in odd:
             A, B = minimise_at(A, B, g, p)
+            if p <= 7 and _level(A, B, g, p) >= 2:
+                A, B = _lattice_minimise(A, B, g, p, 1, max_j=2)
     T1, T2, gco = covering_map(A, B)
     # (A, B) are the matrices x^T A x, half CFS's second-derivative
     # matrices, so det(2A X + 2B) = 16 lambda g: level 0 at 2 is lambda = 1/16
     if _vq(gco[4] / g[4], 2) > -4:
         A, B = minimise_at_2(A, B, g)
+        if _level(A, B, g, 2) > -4:
+            A, B = _lattice_minimise(A, B, g, 2, -4)
+    # reduction: an exact size reduction first (LLL for the Gram matrix
+    # A^2 + B^2 + I of the coefficients, which needs no floating point),
+    # then the covariant's, whose double-precision Gram matrix is only well
+    # conditioned once the coefficients are small
+    A, B = _size_reduce(A, B)
+    A, B = _primitive(A, B)
     A, B = reduce_model(A, B)
     A, B = _primitive(A, B)
     _check_pencil(A, B, g)
     return A, B
+
+
+def _size_reduce(A, B):
+    """An equivalent (A, B) by an exact unimodular change of coordinates
+    that LLL-reduces the positive definite Gram matrix A^2 + B^2 + I."""
+    from _sage_ec_cubic import _lll_exact
+    G = [[sum(A[i][k] * A[k][j] + B[i][k] * B[k][j] for k in range(4)) + (1 if i == j else 0) for j in range(4)] for i in range(4)]
+    U = _lll_exact(G)
+    N = [[U[j][i] for j in range(4)] for i in range(4)]
+    if abs(_det(N)) != 1:
+        raise ArithmeticError("4-descent reduction: not unimodular")
+    return _apply(A, B, N)
 
 
 def _form_entries(A, B):
@@ -1469,3 +1587,56 @@ def _idempotents(alg, facs):
     e1 = (polmul(v, [_F(c) for c in f2]) + [_F(0)] * 4)[:4]     # 1 mod f1, 0 mod f2
     e2 = [_F(int(i == 0)) - c for i, c in enumerate(e1)]
     return [e1, e2]
+
+
+
+def _lattice_minimise(A, B, g, p, target, max_j=3, rounds=40):
+    """A search at a small prime p: equivalent models (N^T A N, N^T B N)/p^m
+    with N the Hermite basis of a sublattice of Z^4 of index p^j (j <= 3)
+    and m = 1 or 2, kept when the forms stay p-integral and the level
+    drops; until the level is at most target or nothing helps.  (Womack's
+    situations are special cases; this also finds the ones the structured
+    path does not, such as a line on the reduction.)"""
+    import itertools
+    def integral(A, B):
+        return all(c == 0 or _vq(c, p) >= 0 for c in _form_entries(A, B))
+    def lvl(A, B):
+        return _level(A, B, g, p)
+    def hnf_lattices(j):
+        for exps in itertools.product(range(j + 1), repeat=4):
+            if sum(exps) != j:
+                continue
+            d = [p ** e for e in exps]
+            # column i of N: d[i] on the diagonal, entries above it in row r
+            # reduced mod d[r]
+            slots = [(r, i) for i in range(4) for r in range(i) if d[r] > 1]
+            for vals in itertools.product(*[range(d[r]) for r, i in slots]):
+                N = [[_F(0)] * 4 for _ in range(4)]
+                for i in range(4):
+                    N[i][i] = _F(d[i])
+                for (r, i), v in zip(slots, vals):
+                    N[r][i] = _F(v)
+                yield N
+    cur = lvl(A, B)
+    for _ in range(rounds):
+        if cur <= target:
+            return A, B
+        best = None
+        for j in range(1, max_j + 1):
+            for m in (1, 2):
+                if 2 * j - 4 * m >= 0:
+                    continue
+                for N in hnf_lattices(j):
+                    A2, B2 = _apply(A, B, N, None, scale=_F(p) ** m)
+                    if integral(A2, B2):
+                        l2 = lvl(A2, B2)
+                        if l2 < cur and (best is None or l2 < best[0]):
+                            best = (l2, A2, B2)
+                if best is not None:
+                    break
+            if best is not None:
+                break
+        if best is None:
+            return A, B
+        cur, A, B = best
+    return A, B

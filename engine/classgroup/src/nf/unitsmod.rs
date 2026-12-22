@@ -108,6 +108,17 @@ impl<'a> UnitsModPk<'a> {
                 }
             }
         }
+        // and pseudo-random elements (a fixed sequence): at a large prime
+        // every small element can be an m-th power mod P, so the searches
+        // for a non-m-th power and for a primitive root need these
+        let mut st: u64 = 0x9E37_79B9_7F4A_7C15;
+        for _ in 0..2000 {
+            let v: Vec<BigInt> = (0..n).map(|_| {
+                st = st.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                BigInt::from(((st >> 33) % 2_000_001) as i64 - 1_000_000)
+            }).collect();
+            out.push(v);
+        }
         out
     }
 
@@ -507,6 +518,20 @@ mod tests {
         let inv = &check(&[1, 0, 1], 2, 5)[0];
         let order: BigInt = inv.iter().product();
         assert_eq!(order, BigInt::from(16));
+    }
+
+    /// A primitive root at a large prime (x^2 - 371282 at 185641, k = 1):
+    /// the group is cyclic of order 185640.
+    #[test]
+    fn large_prime_primitive_root() {
+        let f = poly(&[-371282, 0, 1]);
+        let (o, _) = maximal_order(&f).unwrap();
+        let dk = o.disc().unwrap();
+        for pr in &crate::nf::prime::decompose(&o, &dk, 185641).unwrap() {
+            let u = UnitsModPk::new(&o, pr, 1).unwrap();
+            let order: BigInt = u.invariants().iter().product();
+            assert_eq!(order, BigInt::from(185640u32));
+        }
     }
 
     /// Agreement with localunits: the number of invariants divisible by m
