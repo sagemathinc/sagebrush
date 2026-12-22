@@ -183,6 +183,9 @@ export async function recreateVolume(ws: Workspace, gone: string, host: MountHos
   return mounted;
 }
 
+/** How long opening waits to hear whether the drive is gone, before it opens as usual. */
+export const GONE_CHECK_MS = 5000;
+
 export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement; ask?: (q: string) => boolean; mountWith?: typeof mountCloud; gone?: (vid: string) => Promise<boolean> }) {
   // (`?cloud=mock`: the mock Cloud's volumes as nodes of the Files section (C1); no workspace folder, no passphrase,
   //  nothing synced)
@@ -198,9 +201,14 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     const client = new CloudClient("");
     const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
     const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
+    const goneSoon = async (vid: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try { return await Promise.race([gone(vid), new Promise<boolean>((r) => { timer = setTimeout(() => r(false), GONE_CHECK_MS); })]); }
+      finally { clearTimeout(timer); }
+    };
     // (reopened after it went: asked before its passphrase, and only when this browser has its folder. Any answer but
-    //  gone, a failed check too, opens it as usual. No, or a passphrase cancelled, leaves the line saying it's gone)
-    const lost = param !== "new" && (await ws.stat(cloudFolder(param)))?.kind === "folder" && (await gone(param));
+    //  gone, a failed check or one slow to answer too, opens it as usual. No, or a passphrase cancelled, leaves the line saying it's gone)
+    const lost = param !== "new" && (await ws.stat(cloudFolder(param)))?.kind === "folder" && (await goneSoon(param));
     if (lost) onState({ state: "volume-missing", status: 404 });
     const mounted = lost ? await recreateVolume(ws, param, host, { ask, mount }) : await mount(param, host);
     let current: Mounted | null = mounted;
