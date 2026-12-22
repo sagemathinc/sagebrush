@@ -2,7 +2,7 @@
 // run_python, search and turn_meta for the open models (om/py-tools.ts, om/search.ts, open-model.ts), against a
 // stand-in for Sagebrush's Python worker (the messages web/worker.ts speaks: init, startDir, fsPut, a run's stream and
 // done, fsChanged) and a stand-in for this browser's location (files by path, writes on a sha, who each change is by):
-// - a run's working folder is the chat's own (browser:/Agents/<title> <id>/): its files given to Python, only that
+// - a run's working folder is the chat's own (browser:/Agents/<name> <id>/): its files given to Python, only that
 //   chat's; what the run saved there kept through the file tools' rules (the chat's model as its author; a file the run
 //   was given replaced only if it's still that version; a notebook never saved from bytes; nothing outside the folder);
 // - its output, an error's next step (search), the time limit and Stop (the interpreter restarted, nothing saved);
@@ -100,12 +100,17 @@ const AUTHOR = { kind: "agent", actor: "agent:test", label: "Test model", place:
   ok(FILE_TOOLS_LEAN.find((t) => t.name === "edit").required.includes("expected_revision"), "the lean edit still requires the revision read gave");
   ok(PY_TOOLS_LEAN.every((t, i) => t.name === PY_TOOLS[i].name && JSON.stringify(t.args) === JSON.stringify(PY_TOOLS[i].args)), "run_python and search: the lean ones take the same arguments");
   ok(["run_python", "search", "turn_meta"].every((n) => OM_TOOLS.some((t) => t.name === n)) && OM_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check,run_python,search", "the full set has run_python, search and turn_meta; the lean one what a small model needs", OM_TOOLS_LEAN.map((t) => t.name));
-  ok(folderFor({ id: "abcd1234", title: "Draw a spiral / please?" }) === "/Agents/Draw a spiral please abcd1234" && folderFor({ id: "x" }) === "/Agents/chat x", "a chat's working folder: its title (cleaned) and its id", [folderFor({ id: "abcd1234", title: "Draw a spiral / please?" }), folderFor({ id: "x" })]);
+  const say = (text, o = {}) => ({ kind: "user", id: text, text, mode: "sent", time: 1, ...o });
+  const named = (...entries) => folderFor({ id: "abcd1234", title: "Private idea", entries });
+  const cleared = say("Context cleared", { mode: "note", marker: "context-cleared" });
+  ok(named(say("Draw a spiral / please?")) === "/Agents/Draw a spiral please abcd1234" && folderFor({ id: "x" }) === "/Agents/chat x", "a chat's working folder: the first message sent (cleaned) and its id", [named(say("Draw a spiral / please?")), folderFor({ id: "x" })]);
+  ok(named(say("Private idea", { mode: "note" }), say("Draw a spiral\nplease")) === "/Agents/Draw a spiral abcd1234" && named(say("Old"), cleared, say("New one")) === "/Agents/New one abcd1234", "…named by what was sent to the agent: never a note's title, nor what was cleared");
+  ok(named(say("Private idea", { mode: "note" }), say("Old"), cleared, say("Not sent yet", { mode: "queued" })) === "/Agents/chat abcd1234", "…nothing sent since the clear: a neutral name, never the title", named(say("Old"), cleared));
   ok(toolRow("run_python", { code: "import numpy as np\nprint(2**10)\nx = 1" }).summary === "print(2**10) …" && toolRow("nope", {}).name === "Invalid call", "rows: Python's first line of code; a tool it doesn't have is an invalid call");
 }
 
 ok(PY_TOOLS.concat(PY_TOOLS_LEAN).filter((t) => t.name === "run_python").every((t) => t.changes), "run_python changes files: never run from a call a model wrote as its words");
-ok(folderFor({ id: "a1234567", title: "Plot" }) !== folderFor({ id: "a1237890", title: "Plot" }), "two chats of one title whose ids start alike: a working folder (and so an interpreter) each");
+ok(folderFor({ id: "a1234567" }) !== folderFor({ id: "a1237890" }), "two chats of one name whose ids start alike: a working folder (and so an interpreter) each");
 
 // ---- runPython against a folder of this browser, saved through the file tools
 const B = browserLoc({ "/Agents/c 1/data.csv": "a,b\n1,2\n", "/Agents/c 1/old.txt": "old\n", "/Agents/d 2/secret.txt": "other chat's\n", "/notes.md": "x\n" });
@@ -269,7 +274,7 @@ const sig = () => new AbortController().signal;
   const base = `http://127.0.0.1:${srv.address().port}/v1`;
   setKey(base, KEY, false);
   const L = browserLoc({ "/Agents/A spiral please 7f3a9c/secret.txt": `my key is ${KEY}\n`, "/paper.tex": "\\documentclass{article}\n" });
-  const t = { id: "7f3a9c", title: "A spiral, please", entries: [], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
+  const t = { id: "7f3a9c", title: "A spiral, please", entries: [{ kind: "user", id: "m1", text: "A spiral, please", mode: "sent", time: 1 }], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
     openModel: { provider: "endpoint", base, model: "stand/in-1b", name: "Stand-in 1B", tools: true } };
   const om = openModels({ thread: (id) => (id === t.id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, context: () => [{ address: "browser:/paper.tex", shown: true }] });
   const evs = [];
@@ -327,7 +332,7 @@ const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {
     else { const [name, args] = Object.entries(x)[0]; res.write(line({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${n}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }) + line({}, "tool_calls")); }
     res.end("data: [DONE]\n\n"); }); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const t = { id, title: "Plot", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: `http://127.0.0.1:${srv.address().port}/v1`, model: "stand/in-1b", name: "Stand-in 1B", tools: true, ...more } };
+  const t = { id, title: "Plot", entries: [{ kind: "user", id: "m1", text: "Plot", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: `http://127.0.0.1:${srv.address().port}/v1`, model: "stand/in-1b", name: "Stand-in 1B", tools: true, ...more } };
   let seq = 0;
   await openModels({ thread: (x) => (x === id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, ...deps }).turn("go", (d) => apply(t, { seq: ++seq, turn_id: "u1", ...d }), id).done;
   srv.close();

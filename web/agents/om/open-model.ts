@@ -207,9 +207,17 @@ export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type:
 export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
-/** A chat's working folder in this browser (a path): /Agents/<its title, then its id>, named once and kept: no other
- *  chat's, whatever its title. */
-export const folderFor = (t: { id: string; title?: string }) => `/Agents/${(t.title || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "") || "0000"}`;
+/** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was
+ *  last cleared, its first line (a new chat's title), never the title itself, which may be a note's, or the name of the
+ *  chat it was cloned from. Nothing sent since (Retry of a message from before the clear): no name, so "chat". */
+const sentName = (t: { entries?: Thread["entries"] }): string => {
+  const es = t.entries ?? [], cut = es.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
+  const first = es.slice(cut + 1).find((e) => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker);
+  return first?.kind === "user" ? first.text.split("\n")[0].slice(0, 48) : "";
+};
+/** A chat's working folder in this browser (a path): /Agents/<its name, then its id>, named once and kept: no other
+ *  chat's, whatever its name. */
+export const folderFor = (t: { id: string; entries?: Thread["entries"] }) => `/Agents/${(sentName(t) || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "") || "0000"}`;
 
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
  *  margin. fitMsgs counts the system prompt in it (with the tools' list, which jsonStepStreamFn adds to it, and which it
