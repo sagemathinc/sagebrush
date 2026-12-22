@@ -238,6 +238,8 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
+        if other is _sa().ZZ:
+            return NotImplemented
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
@@ -4088,6 +4090,10 @@ def _series_entry(R, x):
         y = R(x)
     except (TypeError, ValueError, ArithmeticError):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
+    # Polynomial construction may promote ZZ[t] to QQ[t] for a
+    # fractional coefficient. Equal values alone do not check the parent.
+    if y.parent() != R:
+        raise TypeError("unable to convert %s to an element of %r" % (x, R))
     # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
     if not (y == x if not isinstance(x, (list, tuple)) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
@@ -4250,7 +4256,9 @@ class SeriesModule:
         self._R, self._n = R, n
 
     def __repr__(self):
-        kind = "principal ideal domain" if self._R._base.is_field() else "integral domain"
+        from _sage_mpoly import MPolynomialRing_
+        pid = self._R._base.is_field() and not isinstance(self._R, MPolynomialRing_)
+        kind = "principal ideal domain" if pid else "integral domain"
         return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
 
     def __eq__(self, o):
@@ -4271,9 +4279,56 @@ class SeriesModule:
     degree = dimension = rank
 
     def zero(self):
+        _admit_plain_vector(self._n)
         return SeriesVector(self._R, [0] * self._n)
 
+    def basis(self):
+        """The standard coordinate vectors."""
+        _shape(self._n, self._n)
+        return _Sequence(SeriesVector(self._R, [int(i == j) for j in range(self._n)])
+                         for i in range(self._n))
+
+    def __contains__(self, v):
+        ff = _ffmat()
+        if isinstance(v, (Vector, ff.FFVector)):
+            if len(v) != self._n:
+                return False
+            try:
+                # Explicit conversion can lift residues even when the
+                # source and target coefficients have no common parent.
+                source = ff._vec_base(v)
+                if source is not None and source is not _sa().ZZ:
+                    if ff._vector_pushout(self._R._base, source) is None:
+                        return False
+                    # Expanding an extension element as a polynomial
+                    # changes its value unless it was a constant.
+                    import _sage_ff
+                    if isinstance(source, _sage_ff.FiniteField_ext) and source is not self._R._base:
+                        if not all(x.is_in_prime_field() for x in v):
+                            return False
+                self(v)
+                return True
+            except (ValueError, TypeError):
+                return False
+        return v == 0
+
     def __call__(self, entries):
+        if isinstance(entries, _ffmat().FFVector):
+            if len(entries) != self._n:
+                raise TypeError("entries must be a list of length %d" % self._n)
+            import _sage_ff
+            B = entries.base_ring()
+            if isinstance(B, _sage_ff.IntegerModRing_) and B is not self._R._base:
+                entries = (x.lift() for x in entries)
+            elif isinstance(B, _sage_ff.FiniteField_ext) and B is not self._R._base:
+                from _sage_poly import PolynomialRing_
+                if isinstance(self._R, (PolynomialRing_, _sage_ff.PolynomialRing_ff_)):
+                    entries = ([c.lift() for c in x.list()] for x in entries)
+                elif all(x.is_in_prime_field() for x in entries):
+                    prime = B.prime_subfield()
+                    entries = (prime(x).lift() for x in entries)
+        elif not isinstance(entries, (tuple, list)) and entries == 0:
+            return self.zero()
         v = SeriesVector(self._R, entries)
         if len(v) != self._n:
             raise TypeError("entries must be a list of length %d" % self._n)

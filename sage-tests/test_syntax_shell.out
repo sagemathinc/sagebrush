@@ -1,0 +1,34 @@
+Principal ideal (t + 2) of Univariate Polynomial Ring in t over Rational Field
+Principal ideal (t + 2) of Univariate Polynomial Ring in t over Rational Field Principal ideal (t + 1) of Univariate Polynomial Ring in t over Rational Field
+t^4 + 3/2*t^3 + 3/2*t - 1 -39/8*t^3 + 13/4*t^2 - 39/8*t + 9/4
+-39/8*tbar^3 + 13/4*tbar^2 - 39/8*tbar + 9/4 -39/8*t^3 + 13/4*t^2 - 39/8*t + 9/4
+t + 3
+ValueError
+2 (u, 1)
+u + 6
+4 4 6 4 9 0
+ValueError
+TypeError
+OverflowError
+OverflowError
+TypeError
+a^2 + 3*a - 18
+[(3, 1), (-6, 1)]
+12 v0 + v11 (r0,) (s0, s1, s2)
+(zz0, zz1) zz1
+abc (xv, yv)
+ValueError
+ValueError
+ValueError
+AttributeError
+SyntaxError
+SyntaxError
+SyntaxError
+True
+True
+{1, 4, 5} {2, 4, 5} {1, 2}
+IndexError
+IndexError
+[{1, 2, 5}, {1, 3, 5}]
+[(2 : 3 : 1)]
+[(1 : 2 : 1)]

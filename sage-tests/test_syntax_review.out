@@ -1,0 +1,100 @@
+[(1 : -5 : 1)]
+[(2 : 3 : 1)]
+[(1 : 2 : 1)]
+[(1 : -2 : 1)]
+[(0 : -1 : 1)]
+[(0 : 1 : 1)]
+[(-3 : 9 : 1)]
+[(-1 : -2 : 1)]
+[(2 : -11 : 1)]
+ValueError
+ValueError
+(w0, w1)
+(fg0, fg1)
+True
+TypeError
+ry
+{3/2}
+(rq0, rq1)
+TypeError
+AttributeError
+\left({Q}_{0}, {Q}_{1}\right)
+h_{1}
+\left(\alpha_{0}, \alpha_{1}\right)
+\mathit{seq}_{11}^{2}
+\left({G}_{0}, {G}_{1}\right)
+ValueError
+True
+(Rational Field, Rational Field, Rational Field)
+1/2
+(4, 0, 9)
+TypeError
+(True, True, True)
+(True, True, True)
+(True, True, True)
+t + 3
+t + 3
+True
+2
+t + 1
+0
+t^2 + t
+t^2 + t
+t^2 + t
+TypeError
+ValueError
+ValueError
+t
+Principal ideal (2) of Integer Ring
+Ideal (2, v) of Univariate Polynomial Ring in v over Integer Ring
+((2, v), v)
+NotImplementedError
+Principal ideal (1) of Rational Field
+(True, True, True)
+(Principal ideal (0) of Rational Field, Rational Field)
+(3/2, 0)
+t + 1
+ValueError
+ValueError
+TypeError
+Ambient free module of rank 2 over the integral domain Multivariate Polynomial Ring in a, b over Rational Field
+(0, 0)
+(True, False, False, True)
+[
+(1, 0),
+(0, 1)
+]
+True
+SyntaxError
+SyntaxError
+SyntaxError
+IndentationError
+IndentationError
+True
+(True, True, True)
+(False, False, False)
+(True, True)
+(True, True, False)
+(False, True, False)
+(True, (4, 0), True)
+TypeError
+TypeError
+(False, False)
+(True, False)
+(2*v + 1, 1)
+(y, True, 0)
+[-y, y, y, -y, y^2]
+-2*y
+[-x, 2*y]
+(True, False)
+SyntaxError
+8
+6
+8
+24
+('x 2', 7, 300.000000000000)
+SyntaxError
+{G}^{2}
+a_{b_{1}}^{2}
+{s}^{2} + \sin\left({J}\right)
+a_{s} + {J} + \mathit{ss}

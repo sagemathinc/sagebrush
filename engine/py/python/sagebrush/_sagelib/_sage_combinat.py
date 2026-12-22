@@ -1302,6 +1302,47 @@ class Subsets(_FiniteFamily):
             for c in _it.combinations(self._elts, k):
                 yield Set_object_enumerated(c)
 
+    def __getitem__(self, i):
+        size = int(self.cardinality())
+        if isinstance(i, slice):
+            import _capacity, _memguard
+            indices = range(*i.indices(size))
+            # Each returned set holds at most k (or n) elements.
+            width = len(self._elts) if self._k is None else self._k
+            need = len(indices) * (256 + 64 * width)
+            limit = _capacity.heap_figure() // 4
+            if need > limit:
+                raise _memguard.memory_guard("A slice of subsets", need, limit, "one enumeration")
+            return [self[j] for j in indices]
+        i = int(_Z(i))
+        if i < 0:
+            i += size
+        if not 0 <= i < size:
+            raise IndexError("index out of range")
+        # Skip whole size classes, then the combinations with each
+        # possible next element. No enumeration up to the requested rank.
+        n, k = len(self._elts), self._k
+        if k is None:
+            k, size = 0, 1
+            while i >= size:
+                i -= size
+                size = size * (n - k) // (k + 1)
+                k += 1
+        chosen = []
+        for v in self._elts:
+            if not k:
+                break
+            with_v = size * k // n
+            if i < with_v:
+                chosen.append(v)
+                k -= 1
+                size = with_v
+            else:
+                i -= with_v
+                size -= with_v
+            n -= 1
+        return Set_object_enumerated(chosen)
+
     def list(self):
         return list(self)
 

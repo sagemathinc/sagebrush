@@ -14,6 +14,18 @@ const cli = (...args: string[]) => execFileSync(process.execPath, [__dirname + "
 const floor: Record<string, number> = JSON.parse(readFileSync(__dirname + "/../../test/doctest-coverage.json", "utf8"));
 const modules = Object.keys(floor);
 
+test("Sage doctests distinguish comments from empty input", () => {
+  const out = cli("-c", String.raw`
+import _pyjs_doctest as D
+from types import SimpleNamespace
+ns = D._fresh(True, None)
+for src in ["", "# note", "  # note\n# more", "# note\n2^3"]:
+    got, err = D._run_example(SimpleNamespace(source=src, sage=True, flags={}), ns)
+    print(err.split(":")[0] if err else repr(got))
+`);
+  assert.equal(out, "SyntaxError\n''\n''\n'8\\n'\n");
+});
+
 for (const m of modules) {
   test(`doctests of ${m}`, () => {
     let out: string;

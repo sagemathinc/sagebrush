@@ -1,0 +1,91 @@
+(q0, q1, q2) q2
+True
+True
+(a,) (a,) (a,)
+(b, c) (d, e) (f0,)
+[x, 2]
+[x*y, 2*x, 3*y]
+[2*x]
+[x + 1, 2]
+[x*y + x - y, 2*x + 1, 3*y + 1]
+[2*x^2 - y, x*y - 1, y^2 - 2*x]
+(0 : 1 : 0) (0 : 1 : 1)
+False False False
+True True False
+(0 : 1 : 0) (0 : 0 : 1)
+TypeError
+False False False False
+False False True
+4*x True
+[u, u]
+[y]
+2 1
+Principal ideal (3) of Integer Ring
+(3,) (0,)
+(t,)
+[x] [x]
+True
+False True True False
+True True True False
+0 1 1 0
+ZeroDivisionError
+ZeroDivisionError
+True True True True True
+TypeError
+(0 : 1 : 1) (4 : 2 : 1) (0 : 1 : 0) (0 : 1 : 1)
+TypeError
+(4 : 2 : 1) (4 : 2 : 1)
+TypeError
+ValueError
+ValueError
+ValueError
+ValueError
+TypeError
+ValueError
+AttributeError
+ValueError
+ValueError
+SyntaxError
+SyntaxError
+SyntaxError
+x
+[x]
+1 8 10
+[1, 3, 5]
+[x - y, x]
+[4*x + 1] [x + 1/4] False True
+[-x + 1] [x - 1] True False
+[4*x + 1] [4*x + 1] False True
+[-x + 1] [x - 1] True False
+[-3*x + 1] [x + 2] False True
+[-x + 1] [x - 1] True False
+[1]
+[x, y + 1]
+(0 : 1 : 0) (0 : 1 : 0)
+ZeroDivisionError
+2 (0, 0)
+(0, ybar)
+SyntaxError
+SyntaxError
+y
+x
+SyntaxError
+16
+freshq freshr
+ValueError
+TypeError
+TypeError
+Principal ideal (3) of Integer Ring Principal ideal (3) of Integer Ring
+TypeError
+ValueError
+ValueError
+3
+[x + y, 2*y]
+[x - y - 1, 4*y + 1]
+[x + 3*y, 2*y, 4] -y
+(1/4 : -9/8 : 1) (1/4 : -9/8 : 1)
+True False
+6
+306.000000000000 2x
+SyntaxError
+NameError

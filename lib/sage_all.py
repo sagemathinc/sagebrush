@@ -375,6 +375,17 @@ def timeit(stmt, number=0, repeat=3, globals=None, **kwds):
             break
 
 
+_implicit_level = False
+
+
+def implicit_multiplication(level=None):
+    """Get or set implicit multiplication for subsequently preparsed sage_eval input."""
+    global _implicit_level
+    if level is None:
+        return _implicit_level
+    _implicit_level = 5 if level is True else level
+
+
 def sage_eval(source, locals=None, cmds="", preparse=True):
     """The value of the Sage expression source (a string), with the names
     in locals; cmds (statements) run first, and their assignments update
@@ -406,6 +417,9 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     def comp(code, mode):
         if not preparse:
             return compile(code, "<sage_eval>", mode)
+        if _implicit_level:
+            from _sagebrush_lib.preparse import _implicit_products
+            code = _implicit_products(code, _implicit_level)
         if hasattr(_b, "__pyjs_compile_sage__"):
             return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
         from _sagebrush_lib.preparse import preparse as _preparse
@@ -430,6 +444,7 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
 
 
 __all__.append("sage_eval")
+__all__.append("implicit_multiplication")
 from _sage_expr import LatexExpr
 __all__.append("LatexExpr")
 

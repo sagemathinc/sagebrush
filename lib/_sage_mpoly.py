@@ -274,7 +274,7 @@ class _Dom:
             return self.base(c)
         if self.generic:
             return c
-        if c.denominator == 1:
+        if self.base is _sa().ZZ and c.denominator == 1:
             return _sa().Integer(c.numerator)
         return _sa().Rational._from_coprime_ints(c.numerator, c.denominator)
 
@@ -323,7 +323,7 @@ class _Dom:
             return not any(v[1:]) and v[0] < 0
         if self.generic and type(c).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return c._is_real() and c.real() < 0
-        return not self.generic and c < 0
+        return (not self.generic or _ring_kind(self.base) == "real") and c < 0
 
     def _ext(self):
         import _sage_ff
@@ -710,9 +710,15 @@ class MPolynomialRing_(_ParentMethods):
         if isinstance(gens, (MPolynomial, _sage_poly.Polynomial, _sage_ff.Polynomial_ff,
                              _sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, list, tuple, int, _F)):
             return self.ideal(gens)
-        return NotImplemented
+        # Other scalars must coerce into the base ring.
+        from _sage_frac import _ring_mul
+        return _ring_mul(self, gens)
 
     __mul__ = __rmul__
+
+    def __pow__(self, n):
+        from _sage_frac import _ring_pow
+        return _ring_pow(self, n)
 
     def __contains__(self, x):
         if isinstance(x, MPolynomial):
@@ -1038,36 +1044,53 @@ def _lift_named(R, names, base, terms, balanced):
                 t[gen] -= power
             if balanced and 2 * v > p:
                 v -= p
-            d[key] = d.get(key, _F(0)) + v
+            d[key] = R._dom._add(d.get(key, R._dom.zero), R._dom._conv(v))
     return MPolynomial(R, d)
 
 
 def _map_vars(f, R, convert=False):
-    """f in the ring R, matching variables by name.  convert (R(f), a
-    conversion, not a coercion): by position instead when not all of f's
-    ring's names are R's and it has no more generators (ZZ['z', 'x'](x) is
-    z, as in Sage; arithmetic and == still match names)."""
+    """Map variables by name in arithmetic. Explicit conversions may
+    instead use positions or lift finite-field coefficients."""
     S = f._ring
     _admit_conversion(len(f._d), R, S._n)
     # the target's names by position, once: linear in the two arities (a
     # list search per name was quadratic: adding zero ideals over rings of
     # 24000 variables took 11 s, the review's HARD-38C-1)
     pos = {n: i for i, n in enumerate(R._names)}
-    # An explicit conversion can lift prime-field residues to QQ. Mixed
-    # arithmetic (convert=False) must not acquire that coercion.
     coeff = S._dom._out
-    if convert and R._base is _sa().QQ and (S._dom.p is not None or S._dom._ext()):
-        if S._n > R._n:
-            # Contraction is by name if the first target variable occurs
-            # in the source ring. Otherwise only scalars can lift.
-            if R._names and R._names[0] in S._names:
+    numeric = convert and R._dom.generic and _algebraic_target(R._base)
+    contract = convert and S._n > R._n and not R._dom.generic
+    if contract:
+        # Contraction needs the first target name in the source. QQ
+        # can also take a scalar directly, with its unsigned lift.
+        if R._names and R._names[0] in S._names:
+            if S._dom.p is not None or (R._base is _sa().QQ and S._dom._ext()):
                 return _lift_named(R, S._names, S._base, f._d.items(), S._dom.balanced)
-            if not f.is_constant() or S._dom._ext():
-                raise TypeError(_NO_MAPPING)
-        elif S._dom._ext() and f._d:
-            raise TypeError("unable to convert %s to a rational" % f._leading()[1])
+        elif R._base is not _sa().QQ or not f.is_constant() or S._dom._ext():
+            raise TypeError(_NO_MAPPING)
+    if convert and not R._dom.generic and S._dom.p is not None:
         coeff = int
-    if convert and not all(n in pos for n in S._names) and S._n <= R._n:
+    elif convert and R._base is _sa().QQ and S._dom._ext() and f._d:
+        raise TypeError("unable to convert %s to a rational" % f._leading()[1])
+
+    # AA, QQbar and inexact targets use positions at equal arity.
+    # Otherwise they take all source names, or an ordered suffix of
+    # them when the remaining variables occur only in coefficients.
+    positional = False
+    if numeric:
+        positional = S._n == R._n
+        if not positional and not all(n in pos for n in S._names):
+            start, end = S._n, R._n
+            while start and pos.get(S._names[start - 1], end) < end:
+                start -= 1
+                end = pos[S._names[start]]
+            if any(any(e[:start]) for e in f._d):
+                if start == 1:
+                    raise TypeError("cannot convert nonconstant polynomial")
+                raise TypeError("unable to convert non-constant polynomial %s to %s" % (f, R._base))
+    elif convert and S._n <= R._n:
+        positional = not all(n in pos for n in S._names)
+    if positional:
         d = {}
         for e, c in f._d.items():
             t = tuple(e) + (0,) * (R._n - S._n)
@@ -1077,6 +1100,8 @@ def _map_vars(f, R, convert=False):
     for k, name in enumerate(S._names):
         if name not in pos:
             if any(e[k] for e in f._d):
+                if contract:
+                    raise TypeError(_NO_MAPPING)
                 raise TypeError("cannot convert %r into %r: no variable %s" % (f, R, name))
             idx.append(None)
         else:
@@ -1529,6 +1554,29 @@ class MPolynomial:
                 d[tuple(t)] = c
         return self._new(d)
 
+    def __getitem__(self, key):
+        if isinstance(key, MPolynomial):
+            return self.monomial_coefficient(key)
+        if not isinstance(key, (tuple, list)):
+            # Read at most one exponent past the arity, even for an iterator.
+            from itertools import islice
+            try:
+                key = tuple(islice(iter(key), self._ring._n + 1))
+            except TypeError:
+                raise TypeError("x must have length self.ngens()")
+        if len(key) != self._ring._n:
+            raise TypeError("x must have length self.ngens()")
+        if any(isinstance(v, (str, bytes)) for v in key):
+            raise TypeError("an integer is required")
+        e = tuple(int(v) for v in key)
+        if any(v < 0 for v in e):
+            raise OverflowError("can't convert negative value to unsigned long")
+        # Sage converts an exponent to a signed C int.
+        if any(v.bit_length() > 31 for v in e):
+            raise OverflowError("value too large to convert to int")
+        dom = self._ring._dom
+        return dom._out(self._d.get(e, dom.zero))
+
     def monomial_coefficient(self, mon):
         """The coefficient (in the base ring) of the monomial mon.
 
@@ -1833,6 +1881,13 @@ class MPolynomial:
     def __eq__(self, o):
         if isinstance(o, MFraction):
             return o == self
+        if isinstance(o, MPolynomial) and self._ring is not o._ring:
+            # Explicit conversion can lift residues, but equality needs
+            # a common coefficient ring. ZZ maps into every characteristic.
+            A, B = self._ring, o._ring
+            if (A._base is not B._base and A._base is not _sa().ZZ and B._base is not _sa().ZZ
+                    and A.characteristic() != B.characteristic()):
+                return False
         o2 = self._coerce(o)
         if o2 is None:
             return NotImplemented if not isinstance(o, (int, _F)) else False
@@ -2633,7 +2688,7 @@ def _integer_reducer(e, c, lead):
     return choice
 
 
-def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
+def _divide(f, G, quotients=True, head=None, defer=None, centered=False, *, normal=False, occupied=0):
     """(quotients, remainder): the division of f by the list G (the
     largest remaining term from a heap). An optional permutation head
     sets divisor priority until the first irreducible term."""
@@ -2647,6 +2702,25 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
     # ZZ list reduction permits a centered coefficient remainder. Ordinary
     # polynomial division (including divides) still requires exact division.
     zz = R._base is _sa().ZZ
+    modulus = None
+    if zz and normal and not quotients:
+        # Use the smallest applicable leading coefficient, comparing
+        # its remainder with the one from the constant below.
+        G.sort(key=lambda g: (not g.is_constant(), abs(g._leading()[1])))
+        if G and G[0].is_constant():
+            modulus = int(G.pop(0)._leading()[1])
+    if zz and not quotients:
+        import _capacity, _memguard
+        limit = _capacity.heap_figure() // 4
+        entry = 256 + 32 * R._n
+
+        def check_space(terms, bits):
+            needed = occupied + entry * terms + bits // 8
+            if needed > limit:
+                raise _memguard.memory_guard("Integer polynomial division", needed, limit, "remainder terms")
+
+        bits = sum(int(c).bit_length() for c in f._d.values())
+        check_space(len(f._d), bits)
     if head is None and not zz and G and all(isinstance(g, MPolynomial) and g._ring is R and g._d for g in G):
         # the engine (the same rule: the first divisor dividing the term)
         e = _engine_try(R, "divrem", R._order._name, f, *G)
@@ -2671,6 +2745,20 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
         c = p.get(e)
         if c is None:
             continue
+        if modulus and 2 * abs(c) > modulus:
+            residue = int(c) % modulus
+            if 2 * residue > modulus:
+                residue -= modulus
+            # Only use the constant if its residue is already reduced.
+            # In (2*y, 4), 3*y becomes -y. In (x+y, 2), reduce 3*x
+            # by x+y first: -3*y gives y, while reducing x gives -y.
+            if not any(abs(lc) < 2 * abs(residue) and _divides_e(le, e) for le, lc in lead):
+                del p[e]
+                bits -= int(c).bit_length()
+                if residue:
+                    r[e] = _F(residue)
+                    bits += residue.bit_length()
+                continue
         if centered:
             choice = _integer_reducer(e, int(c), lead)
             if choice is None:
@@ -2682,13 +2770,25 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
             # Once a term enters the remainder, only the tail remains.
             for j in (head if head is not None and not r else range(len(lead))):
                 le, lc = lead[j]
-                if _divides_e(le, e) and (not zz or int(c) % int(lc) == 0):
-                    q = (int(c) // int(lc)) if zz else dom._mul(c, inv[j])
-                    break
+                if not _divides_e(le, e):
+                    continue
+                if zz:
+                    q, rem = divmod(int(c), int(lc))
+                    if rem:
+                        if not normal or 2 * abs(c) <= abs(lc):
+                            continue
+                        if 2 * rem > lc:
+                            q += 1
+                else:
+                    q = dom._mul(c, inv[j])
+                break
             else:
                 r[e] = p.pop(e)
                 continue
         m = tuple(x - y for x, y in zip(e, le))
+        if zz and not quotients:
+            # Charge even cancelled terms still queued in the heap.
+            check_space(len(heap) + len(r) + len(gterms[j]), bits + q.bit_length() * len(gterms[j]))
         if not r and defer and j in defer:
             weights[j] += defer.pop(j)
             head.sort(key=lambda i: (weights[i], i))
@@ -2697,15 +2797,20 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False):
         for ge, gc in gterms[j]:
             t = tuple(x + y for x, y in zip(ge, m))
             old = p.get(t)
+            if zz and not quotients:
+                bits -= int(old or 0).bit_length()
+                check_space(len(heap) + len(r) + 1, bits + max(int(old or 0).bit_length(), q.bit_length() + int(gc).bit_length()) + 1)
             v = dom._sub(old if old is not None else zero, dom._mul(q, gc))
+            if zz and not quotients:
+                bits += int(v).bit_length()
             if (v if generic else v != 0):
                 if old is None:
                     heapq.heappush(heap, (neg(t), t))
                 p[t] = v
             elif old is not None:
                 del p[t]
-        if centered and e in p:
-            # Its magnitude is already minimal among all eligible divisors.
+        if zz and (centered or normal) and e in p:
+            # Keep the chosen coefficient remainder for this monomial.
             r[e] = p.pop(e)
     return ([MPolynomial(R, q) for q in qs] if quotients else None), MPolynomial(R, r)
 
@@ -4306,6 +4411,76 @@ def _groebner_int(F, R):
     return _reduce_basis([MPolynomial(R, {e: _F(c) for e, c in g.items()}) for g in G], R)
 
 
+def _strong_basis(F, R):
+    """Buchberger over ZZ. In addition to cancelling leading terms
+    (S-polynomials), generate their coefficient gcd at the common
+    monomial (G-polynomials). Never divide out non-unit content."""
+    import _capacity, _memguard
+    limit = _capacity.heap_figure() // 4
+    if any(f.is_constant() and f._d and abs(f._leading()[1]) == 1 for f in F):
+        return [R.one()]
+    G = []
+    size = 0
+
+    def insert(f):
+        nonlocal size
+        if not f._d:
+            return
+        h = _divide(f, G, False, occupied=size)[1] if G else f
+        if not h._d:
+            return
+        size += sum(256 + 32 * R._n + int(c).bit_length() // 8 for c in h._d.values())
+        if size > limit:
+            raise _memguard.memory_guard("Integer Groebner basis", size, limit, "basis polynomials")
+        G.append(_normalize_unit(h))
+
+    # Reduce small leading monomials first. For example y+1 eliminates
+    # the tail of x-y-1 before division of a high power of x can expand it.
+    for f in sorted((g for g in F if g._d), key=lambda g: R._key(g._leading()[0])):
+        insert(f)
+    # Visit each new pair once, without storing a quadratic pair queue.
+    j = 1
+    while j < len(G):
+        g = G[j]
+        b, v = g._leading()
+        v = int(v)
+        for i in range(j):
+            f = G[i]
+            a, u = f._leading()
+            u = int(u)
+            d = math.gcd(u, v)
+            need_gcd = d != min(u, v)
+            cancel = not (len(f._d) == len(g._d) == 1 or (d == 1 and _is_coprime(a, b)))
+            if not (need_gcd or cancel):
+                continue
+            m = _lcm_e(a, b)
+            left = R.monomial(*(x - y for x, y in zip(m, a))) * f
+            right = R.monomial(*(x - y for x, y in zip(m, b))) * g
+            if need_gcd:
+                _, r, s = _sa().xgcd(u, v)
+                insert(left * r + right * s)
+            if cancel:
+                insert(left * (v // d) - right * (u // d))
+        j += 1
+
+    # Keep only minimal leading terms, including coefficient divisibility.
+    minimal = []
+    for g in sorted(G, key=lambda h: (R._key(h._leading()[0]), h._leading()[1])):
+        e, c = g._leading()
+        if not any(_divides_e(a, e) and int(c) % int(u) == 0 for a, u in (h._leading() for h in minimal)):
+            minimal.append(g)
+    # With an integer in the ideal, print the other generators with
+    # coefficients in the standard residue system modulo that integer.
+    modulus = int(minimal[0]._leading()[1]) if minimal and minimal[0].is_constant() else None
+    out = []
+    for i, g in enumerate(minimal):
+        h = _divide(g, minimal[:i] + minimal[i + 1:], False, normal=True, occupied=size)[1]
+        if modulus and i:
+            h = MPolynomial(R, {e: _F(int(c) % modulus) for e, c in h._d.items()})
+        out.append(h)
+    return out[::-1]
+
+
 def groebner_basis(F, R):
     """A reduced Groebner basis of the ideal generated by F (over a field):
     Buchberger's algorithm, normal selection strategy, the Gebauer-Moeller
@@ -4553,7 +4728,7 @@ class MPolynomialIdeal:
         return R
 
     def groebner_basis(self, algorithm=None, deg_bound=None, mult_bound=None, prot=False, *args, **kwds):
-        """The reduced Groebner basis (over a field; for ZZ, over QQ), by
+        """The reduced Groebner basis over a field or a strong basis over ZZ, by
         decreasing leading monomial as Sage lists it.
 
         EXAMPLES::
@@ -4606,10 +4781,10 @@ class MPolynomialIdeal:
         # review's G2; a proven one serves both)
         from _sage_lang import proof
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
-            S = self._field_ring()
-            G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
-            if S is not self._ring:
-                G = [MPolynomial(self._ring, _primitive_int(g)._d) for g in G]
+            if self._ring._base is _sa().ZZ:
+                G = _strong_basis(self._gens, self._ring)
+            else:
+                G = groebner_basis(self._gens, self._ring)
             self._gb = PolynomialSequence(self._ring, G)
             self._gb_proven = bool(proof.polynomial())
         return self._gb
@@ -4622,6 +4797,8 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, y).basis_is_groebner()
             True
         """
+        if self._ring._base is _sa().ZZ:
+            raise ValueError("Coefficient ring must be a field for function 'basis_is_groebner'.")
         G = self._groebner()
         lms = [g._leading()[0] for g in G]
         mine = [g._leading()[0] for g in self._gens if g._d]
@@ -4639,9 +4816,7 @@ class MPolynomialIdeal:
         """
         R = self._ring
         f = R(f)
-        self._over_field("reduce")
-        G = self._groebner()
-        return _divide(f, list(G))[1]
+        return _divide(f, self._groebner(), False, normal=True)[1]
 
     def change_ring(self, base):
         """The ideal generated by the same polynomials in another ring: a
@@ -4668,12 +4843,9 @@ class MPolynomialIdeal:
         return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in g._d.items()}) for g in self._gens])
 
     def _over_field(self, what):
-        """Normal forms, membership, equality and elimination need a basis
-        over the coefficient ring: over ZZ the basis over QQ answers for the
-        ideal over QQ (x was in (2 x) over ZZ, and (2 x) == (x): the
-        systematic review's GB-F4).  Refused until bases over ZZ exist."""
+        """Field algorithms cannot use the strong basis over ZZ directly."""
         if self._ring._base is _sa().ZZ:
-            raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented; change_ring(QQ) gives the ideal over QQ)" % what)
+            raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented for this operation; change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
 
@@ -4682,6 +4854,10 @@ class MPolynomialIdeal:
             f = self._ring(f)
         except (TypeError, ValueError):
             return False
+        # Membership requires only exact leading-term division. A
+        # canonical choice of residue representatives is unnecessary.
+        if self._ring._base is _sa().ZZ:
+            return not _divide(f, self._groebner(), False)[1]._d
         return not self.reduce(f)._d
 
     def __eq__(self, o):
@@ -5960,7 +6136,7 @@ class QuotientRing_:
             raise ValueError("the number of names must equal the number of generators")
         # (the elements are printed as polynomials in these names)
         self._show = MPolynomialRing_(R._base, names, R._order)
-        I.groebner_basis()  # (refused here over ZZ: no bases over ZZ yet)
+        I.groebner_basis()
 
     def __repr__(self):
         return "Quotient of %r by the ideal (%s)" % (self._R, ", ".join(repr(g) for g in self._I._gens))

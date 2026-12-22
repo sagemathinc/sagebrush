@@ -160,5 +160,75 @@
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.__getitem__ :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage 10.10 raises OverflowError for an exponent outside the signed C int range."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (Groebner bases over ZZ are not implemented for this operation; change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "This operation requires a basis over a field."
+ },
+ "lib/_sage_mpoly.py :: _divide :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
+ "lib/_sage_mpoly.py :: _divide.check_space :: if needed > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
+ "lib/_sage_mpoly.py :: _divide.check_space :: raise _memguard.memory_guard(\"Integer polynomial division\", needed, limit, \"remainder terms\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
+ },
+ "lib/_sage_mpoly.py :: _strong_basis :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
+ },
+ "lib/_sage_mpoly.py :: _strong_basis.insert :: if size > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
+ },
+ "lib/_sage_mpoly.py :: _strong_basis.insert :: raise _memguard.memory_guard(\"Integer Groebner basis\", size, limit, \"basis polynomials\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "multivariate polynomials",
+  "reason": "Charge the integer basis terms to a quarter of the heap figure."
  }
 }

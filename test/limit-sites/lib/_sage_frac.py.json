@@ -108,5 +108,18 @@
   "class": "3",
   "owner": "finite fields + configuration",
   "row": "inv-2"
+ },
+ "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if self._R is _sa().QQ and name in (\"is_prime\", \"is_maximal\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_frac.py :: _PolynomialIdeal.__contains__ :: raise NotImplementedError(\"membership in a multigenerator ideal over ZZ\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_frac.py :: _ring_pow :: raise NotImplementedError(\"free modules over %r are not supported\" % self) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The ambient free module implementation supports integral domains."
  }
 }

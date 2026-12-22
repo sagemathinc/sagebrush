@@ -180,7 +180,10 @@ export function parseEllipsis(code: string): string {
       stack[depth++] = i;
     } else if (c === 41 || c === 93 || c === 125) {
       // ) ] }
-      if (depth > 0) close[stack[--depth]] = i;
+      if (depth > 0) {
+        const open = stack[--depth];
+        if (code[open] === (c === 41 ? "(" : c === 93 ? "[" : "{")) close[open] = i;
+      }
     } else if (c === 46 && code.charCodeAt(i + 1) === 46) inner[i] = depth ? stack[depth - 1] + 1 : 0;
   }
   // the blocks rewritten, by their open bracket: [start, end), as the `..`
@@ -206,7 +209,7 @@ export function parseEllipsis(code: string): string {
   // inside it already made
   blocks.sort((a, b) => a[0] - b[0]);
   // (a made block's text, as parts: strings and the made blocks inside it, so a block's text is not copied into each
-  // block around it; and whether a block around it would change it: a , , or a ; left in it.  One starts with ( and
+  // block around it; and whether a block around it would change it: a , , left in it.  One starts with ( and
   // ends with ), so no .., , , or trailing , runs across its edges)
   type Made = { parts: (string | Made)[]; residue: boolean };
   const made = new Map<number, Made>();
@@ -233,34 +236,26 @@ export function parseEllipsis(code: string): string {
     out.push(code.slice(at, hi));
     return out;
   };
-  const RESIDUE = /,\s*,|;/;
+  const RESIDUE = /,\s*,/;
   for (let k = blocks.length - 1; k >= 0; k--) {
     const [s, e] = blocks[k];
     const head = `(ellipsis_${code[s] === "[" ? "range" : "iter"}(`;
     if (k + 1 >= blocks.length || blocks[k + 1][0] >= e) {
       // (no block made inside it, the common case: its own text)
-      let args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
+      const args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
       made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
       continue;
     }
     const ps = pieces(s + 1, e - 1, k + 1);
     if (ps.some((p) => typeof p !== "string" && p.residue)) {
       // (the rewrite of the whole text, a block inside included, as it was)
-      let args = ps.map((p) => (typeof p === "string" ? p : flat(p))).join("").replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
+      const args = ps.map((p) => (typeof p === "string" ? p : flat(p))).join("").replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
       made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
       continue;
     }
     // (the same rewrite, of the block's own text only: the made blocks in it have nothing it would change)
     const own = ps.map((p) => (typeof p === "string" ? p.replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",") : p));
     own[own.length - 1] = (own[own.length - 1] as string).replace(/,\s*$/, "");
-    for (let i = 0; i < own.length; i += 2) {
-      if ((own[i] as string).includes(";")) {
-        own[i] = (own[i] as string).replace(/;\s*/, ", step=");
-        break;
-      }
-    }
     // a trailing step=... keeps working: [1..3, step=0.5]
     const residue = own.some((p, i) => (i % 2 === 0 ? RESIDUE.test(p as string) : (p as Made).residue));
     made.set(s, { parts: [head, ...own, "))"], residue });
@@ -270,7 +265,7 @@ export function parseEllipsis(code: string): string {
 
 // A number not preceded by an identifier character (of any script: xʹ2 is a
 // name) or a dot.
-const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
+const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
@@ -282,12 +277,14 @@ export function preparseNumbers(code: string): string {
     // (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0 and
     // 1e400j to infj before Sage sees it)
     // (one whose underscores Python refuses, 1__2j or 1_j, stays: its SyntaxError, as Sage's)
-    if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     if (/^0[xXoObB]/.test(num)) return all;
+    if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     // (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
     // underscores Python refuses, 1__0.5, stays, for its SyntaxError)
     if (/[.eE]/.test(num)) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `RealNumber('${num}')`;
-    return num;
+    if (/__|_$/.test(num)) return num;
+    const integer = num.replace(/^0+(?=[\d_])/, "");
+    return integer.startsWith("_") ? `Integer(${integer})` : integer;
   });
 }
 
@@ -310,14 +307,15 @@ function generator(stmt: string): string {
   const m = GENS.exec(stmt);
   if (!m) return stmt;
   const [, indent, name, gens, all] = m;
-  const names = gens.split(",").map((g) => g.trim()).filter(Boolean);
+  const names = gens.split(",").map((g) => g.trim());
+  if (names.includes("")) return stmt;
   // (the generators' printed names are as written: the reactive notebook's
   // page-order scoping binds aʹ2 to a generator still called a)
   const shown = (n: string) => n.replace(/ʹ\d+$/, "");
   const tuple = `(${names.map((n) => `'${shown(n)}'`).join(", ")},)`;
   let rhs = all.trimEnd();
   if (rhs.endsWith("[[]]")) rhs = rhs.slice(0, -4) + `[[${names.map((n) => `'${shown(n)}'`).join(", ")}]]`;
-  else if (rhs.endsWith("[]")) rhs = rhs.slice(0, -2) + `[${tuple}]`;
+  else if (/\[\s*\]$/.test(rhs)) rhs = rhs.slice(0, rhs.lastIndexOf("[")) + `[${tuple}]`;
   else if (rhs.endsWith("()")) rhs = rhs.slice(0, -1) + `names=${tuple})`;
   else if (rhs.endsWith(")")) rhs = rhs.slice(0, -1) + `, names=${tuple})`;
   return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})`;
@@ -389,9 +387,10 @@ function definition(stmt: string): string {
 
 function expression(code: string): string {
   let L = parseEllipsis(code);
-  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(); before the numbers, which
+  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), I.1(x=2); before the numbers, which
   // would read .0 as a float
-  L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])/g, "$1.gen($2)");
+  // Protect the index as raw syntax. R.01 is invalid, unlike R.gen(01).
+  L = L.replace(/((?<![\p{L}\p{N}_])[\p{L}_][\p{L}\p{N}_]*|[)\]])\.(\d+)(?![\p{L}\p{N}_])/gu, "$1.gen($2r)");
   return preparseNumbers(L);
 }
 

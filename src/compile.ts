@@ -563,7 +563,18 @@ function firstStatementEnd(src: string, opts: CompileOptions): { toks: any[]; en
 
 function checkSingle(src: string, filename: string, opts: CompileOptions): void {
   const body: any[] = parse(src, filename, "exec", opts).body;
-  if (body.length < 2) return;
+  // Interactive input needs a statement, even when exec accepts the empty module.
+  if (!body.length) {
+    const lines = src.split(/\r\n?|\n/);
+    const tail = lines.pop()!;
+    const n = lines.length + (tail ? 1 : 0);
+    // A form feed resets the indentation column to zero.
+    if (/^[ \t\f]*[ \t]$/.test(tail))
+      throw new PySyntaxError("unexpected indent", filename, n, tail, tail.length, n, -1, "IndentationError");
+    const text = tail || (n ? lines[n - 1] + "\n" : "");
+    throw new PySyntaxError("invalid syntax", filename, n, text, 0, n, 0);
+  }
+  if (body.length === 1) return;
   const { toks, end } = firstStatementEnd(src, opts);
   if (end < 0) return;
   const second = toks.slice(end + 1).find((x) => x.t !== TK.NL && x.t !== TK.DEDENT && x.t !== TK.NEWLINE);

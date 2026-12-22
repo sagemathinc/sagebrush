@@ -1,13 +1,13 @@
 {
+ "lib/_sage_modular.py :: EllipticCurvePoint._compare :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for points on different curves, Sage's comparison message (ECTORS-ENG-2); refuses nothing for size"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
   "reason": "Sage's own TypeError for a rational multiplier of a torsion element (its message)"
- },
- "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for points on different curves, Sage's comparison message (ECTORS-ENG-2); refuses nothing for size"
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: def _gens_saturated(self, r, height_limit=None, max_prime=None, proof=None): #0": {
   "class": "3",
@@ -153,6 +153,11 @@
   "class": "none",
   "owner": "curves over QQ",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.point :: raise NotImplementedError(\"unchecked non-projective coordinates\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unchecked non-projective points are not represented."
  },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.point_search :: raise NotImplementedError(\"point_search requires an integral model\") #0": {
   "class": "coverage",
