@@ -3831,7 +3831,8 @@ function objectBytes(x: any): Uint8Array {
   }
   return Uint8Array.from(out);
 }
-function toBytes(x: any, encoding: any = undefined, errors: any = undefined, array = false, reserve?: (n: number) => void, tn?: string): Uint8Array {
+// (extend: bytearray.extend's source, a buffer or an iterable, never a count, its refusal "can't extend")
+function toBytes(x: any, encoding: any = undefined, errors: any = undefined, array = false, reserve?: (n: number) => void, tn?: string, extend = false): Uint8Array {
   [encoding, errors] = codecArgs(array, encoding, errors);
   if (x !== undefined && typeof x !== "string" && isinstance(x, T.str)) x = unbox(x);
   if (typeof x !== "string") {
@@ -3868,9 +3869,6 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
       throw e;
     }
   }
-  const buf = O.bufferOf(x);
-  if (buf !== undefined) return buf.slice();
-  // (bytes() consults __bytes__ before this, bytesFromDunder; bytearray() never does)
   // an object with __index__ is a count, and so is each item, as in CPython:
   // the special method resolved as any other (a staticmethod or classmethod
   // too), each item converted as it is fetched (bytes of Sage's Rational 4/2
@@ -3886,25 +3884,38 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
     if (O.isPyInt(r)) return r;
     return { bad: r };
   };
-  if (typeof x === "object" && x !== null && O.lookupSpecial(x, "__index__") !== undefined) {
-    // (a TypeError from __index__ is "cannot convert", as in CPython)
+  // (a count first, before the buffer, as CPython's bytes_new and bytearray_init: bytes(np.array(3)) is three zero
+  // bytes; a TypeError from __index__, or a non-int it returns, is no count, and the buffer and iteration follow;
+  // never for bytearray.extend)
+  if (!extend && typeof x === "object" && x !== null && O.lookupSpecial(x, "__index__") !== undefined) {
     let n: any;
     try {
       n = index(x);
     } catch (e: any) {
-      if (isinstance(e, T.TypeError)) raise(T.TypeError, `cannot convert '${typeName(x)}' object to bytes`);
-      throw e;
+      if (!isinstance(toPyExc(e), T.TypeError)) throw e;
     }
-    if (n === undefined || (typeof n === "object" && "bad" in n)) raise(T.TypeError, `cannot convert '${typeName(x)}' object to bytes`);
-    return toBytes(n, undefined, undefined, array, reserve, typeName(x));
+    if (n !== undefined && !(typeof n === "object" && "bad" in n)) return toBytes(n, undefined, undefined, array, reserve, typeName(x));
   }
-  // (an object neither a buffer, a count nor iterable: "cannot convert", as CPython's, not iter()'s own TypeError)
+  // (a Python-level exporter (PEP 688) through its __buffer__(0), a bytes subclass's own too, the view released after
+  // with __release_buffer__; then the runtime's own buffers)
+  if (lookupType(typeOf(x), "__buffer__") !== undefined) {
+    const view = O.lookupSpecial(x, "__buffer__")(x, 0);
+    if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+    const got = (O.bufferViewOf(view) ?? raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous")).slice();
+    if (lookupType(typeOf(x), "__release_buffer__") !== undefined) O.lookupSpecial(x, "__release_buffer__")(x, view);
+    return got;
+  }
+  const buf = O.bufferOf(x);
+  if (buf !== undefined) return buf.slice();
+  // (bytes() consults __bytes__ before this, bytesFromDunder; bytearray() never does)
+  // (an object whose iterator can't be had for a TypeError, whatever raised it: "cannot convert", as CPython's
+  // (bytearray.extend's "can't extend"), not iter()'s own TypeError)
   let it: any;
   try {
     it = O.iter(x);
   } catch (e: any) {
-    if (isinstance(toPyExc(e), T.TypeError) && lookupType(typeOf(x), "__iter__") === undefined && lookupType(typeOf(x), "__getitem__") === undefined)
-      raise(T.TypeError, `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
+    if (isinstance(toPyExc(e), T.TypeError))
+      raise(T.TypeError, extend ? `can't extend bytearray with ${typeName(x)}` : `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
     throw e;
   }
   const out: number[] = [];
@@ -3926,17 +3937,24 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
 // (a bytearray is refused) and is returned as it is, a subclass's bytes copied by its own constructor (subclassable).
 // bytearray(x) never consults it)
 function bytesFromDunder(x: any, enc: any, errors: any): PyBytes | undefined {
-  if (x === undefined || enc !== undefined || errors !== undefined || typeof x !== "object" || x === null) return undefined;
+  if (x === undefined || enc !== undefined || errors !== undefined || (typeof x !== "object" && typeof x !== "function") || x === null) return undefined;
   const f = O.lookupSpecial(x, "__bytes__");
   if (f === undefined) return undefined;
   const r = f(x);
   if (!(r instanceof PyBytes) || r instanceof PyByteArray) raise(T.TypeError, `__bytes__ returned non-bytes (type ${typeName(r)})`);
+  bytesBorrowed = r;
   return r;
 }
+// (the object bytes() last returned from __bytes__, someone else's: a subclass's constructor copies it rather than
+// re-typing it, as bytes_subtype_new)
+let bytesBorrowed: any = undefined;
 const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => bytesFromDunder(x, enc, errors) ?? new PyBytes(toBytes(x, enc, errors)));
 const bytearray = builtinType("bytearray", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyByteArray(toBytes(x, enc, errors, true)));
 bindClass(PyBytes, bytesType);
 bindClass(PyByteArray, bytearray);
+// bytes.__bytes__, as CPython's: the object itself when it is exactly bytes, else a plain bytes copy (super().__bytes__()
+// in a subclass's override)
+method(bytesType, "__bytes__", (b: PyBytes) => (typeOf(b) === bytesType ? b : new PyBytes(b.a.slice(0, b.n))));
 for (const bt of [bytesType, bytearray]) {
   method(bt, "decode", (b: PyBytes, encoding: any = "utf-8", errors: any = "strict") => decode(b, encoding, errors), sig(["self", "encoding", "errors"]));
   method(bt, "hex", (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
@@ -4114,7 +4132,7 @@ method(bytearray, "extend", (b: PyByteArray, x: any) => {
       && lookupDunder(x, "__iter__") === undefined && lookupDunder(x, "__getitem__") === undefined)) {
     raise(T.TypeError, `can't extend bytearray with ${typeName(x)}`);
   }
-  const add = toBytes(x, undefined, undefined, true);
+  const add = toBytes(x, undefined, undefined, true, undefined, undefined, true);
   // (only a real re-size is refused while exported: extending by nothing
   // is not one, CORR-185-1)
   if (add.length === 0) return null;
@@ -5087,7 +5105,7 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, copyOf?: (o: any) => any) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
@@ -5100,12 +5118,18 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
     // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
     // fields instead)
     if (copyReturnedArg && args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
+    else if (copyOf !== undefined) o = copyOf(o);
     Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
   allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args), args), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values), [...pos.slice(1), ...values]));
 }
-subclassable(bytesType, PyBytes, ["a", "n"]);
+// (a subclass's bytes from __bytes__ are a new object holding a copy, never the one __bytes__ returned re-typed)
+subclassable(bytesType, PyBytes, ["a", "n"], false, (o: any) => {
+  if (o !== bytesBorrowed) return o;
+  bytesBorrowed = undefined;
+  return new PyBytes(o.a.slice(0, o.n));
+});
 subclassable(bytearray, PyByteArray, ["a", "n"]);
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's
 // (its __new__ gave the filled bytearray, so __new__(bytearray, b"xy") had 2)
