@@ -14,7 +14,6 @@ import math
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -27,8 +26,6 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
-                     sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
@@ -1663,6 +1660,10 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "vecops":
+            from .vecops import ENTRIES
+        elif module == "gl":
+            from .gl import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -2507,7 +2508,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
-BUILTINS["gl"] = gl
+BUILTINS["gl"] = _lazy("gl", "gl")
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2774,25 +2775,25 @@ BUILTINS["names<-"] = names_assign
 BUILTINS["array"] = array_
 BUILTINS["dim<-"] = dim_assign_
 BUILTINS["is.array"] = is_array_
-# vector operations (vecops.py)
-BUILTINS["which"] = which
-BUILTINS["which.max"] = which_max
-BUILTINS["which.min"] = which_min
-BUILTINS["range"] = range_
-BUILTINS["cumsum"] = cumsum
-BUILTINS["cumprod"] = cumprod
-BUILTINS["cummax"] = cummax
-BUILTINS["cummin"] = cummin
-BUILTINS["diff"] = diff
-BUILTINS["unique"] = unique
-BUILTINS["duplicated"] = duplicated
-BUILTINS["any"] = any_
-BUILTINS["all"] = all_
-BUILTINS["%in%"] = in_
-BUILTINS["match"] = match
-BUILTINS["sort"] = sort
-BUILTINS["order"] = order
-BUILTINS["rank"] = rank
+# vector operations (vecops.py, imported at the first call of one)
+BUILTINS["which"] = _lazy("vecops", "which")
+BUILTINS["which.max"] = _lazy("vecops", "which.max")
+BUILTINS["which.min"] = _lazy("vecops", "which.min")
+BUILTINS["range"] = _lazy("vecops", "range")
+BUILTINS["cumsum"] = _lazy("vecops", "cumsum")
+BUILTINS["cumprod"] = _lazy("vecops", "cumprod")
+BUILTINS["cummax"] = _lazy("vecops", "cummax")
+BUILTINS["cummin"] = _lazy("vecops", "cummin")
+BUILTINS["diff"] = _lazy("vecops", "diff")
+BUILTINS["unique"] = _lazy("vecops", "unique")
+BUILTINS["duplicated"] = _lazy("vecops", "duplicated")
+BUILTINS["any"] = _lazy("vecops", "any")
+BUILTINS["all"] = _lazy("vecops", "all")
+BUILTINS["%in%"] = _lazy("vecops", "%in%")
+BUILTINS["match"] = _lazy("vecops", "match")
+BUILTINS["sort"] = _lazy("vecops", "sort")
+BUILTINS["order"] = _lazy("vecops", "order")
+BUILTINS["rank"] = _lazy("vecops", "rank")
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
