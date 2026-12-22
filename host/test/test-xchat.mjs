@@ -155,6 +155,19 @@ try {
 
   const s1 = await tool(a, "chat_search", { query: "quokka" });
   ok(s1.text.includes(b) && s1.text.includes(c) && !/left out/.test(s1.text), "chat_search: finds it in the host's other chats, all of them (the host is the boundary: no per-chat hiding)", s1.text);
+  // (an open model's key, from the shortest a model takes (8 characters) to one short of 16: masked in another chat's
+  //  title and its texts, by each tool)
+  for (const key of ["k7Qp-2xZ", "Vn3_wT8sLr5-Hd1"]) {
+    const n = key.length;
+    const added = await client.call("models.add", { provider: "endpoint", model: `short-${n}`, base: "http://127.0.0.1:9/v1", key });
+    const d = await mk(`uses ${key} now`);
+    await client.call("chat.send", { conversation: d, id: `k${n}`, text: `the quince key is ${key} here` });
+    await finished(d, 1);
+    const [l, r, s] = [await tool(a, "chat_list", {}), await tool(a, "chat_read", { conversation: d }), await tool(a, "chat_search", { query: "quince" })].map((x) => x.text);
+    ok(added.result?.model && l.includes('"uses [key] now"') && !l.includes(key), `chat_list: a model's key of ${n} characters in a title is masked`, l);
+    ok(r.includes('"uses [key] now"') && r.includes("> the quince key is [key] here") && r.includes("stub reply to: the quince key is [key] here") && !r.includes(key), `chat_read: a model's key of ${n} characters in a title and in the messages is masked`, r);
+    ok(s.includes('"uses [key] now"') && s.includes("> the quince key is [key] here") && !s.includes(key), `chat_search: a model's key of ${n} characters in a title and in a snippet is masked`, s);
+  }
   ok((await client.call("xchat.private", { conversation: c, private: true })).error?.code === -32601, "there's no per-chat Private verb");
   const ps = await client.call("xchat.search", { query: "quokka" });
   ok(ps.result.hits.some((h) => h.conversation === c) && ps.result.hits.some((h) => h.conversation === b), "the person's own search: every chat");
