@@ -580,6 +580,9 @@ class SeriesGroupBy(_GroupBy):
     def _pd_apply(self, func):
         from ._pd_series import Series
         s = self._pd_obj
+        if not self._pd_groups.positions:
+            # (no groups: func is not called, and the result keeps the column's dtype)
+            return s._pd_col.take([])
         out = []
         for p in self._pd_groups.positions:
             out.append(_extracted(func(Series._pd_new(s._pd_col.take(p), s._pd_index._pd_take(p), s.name))))

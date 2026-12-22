@@ -76,4 +76,13 @@ for op in ("sum", "min", "max", "count"):
 w = pd.Series([1, None, 2, None], dtype=object)
 for op in ("sum", "min", "max", "count"):
     case("object.missing.%s" % op, lambda: getattr(w.groupby([0, 1, 0, 0]), op)())
+# (no groups: the function is never called, and the column's dtype stays)
+z = e.iloc[:0]
+for fn in (np.sum, np.mean, len, lambda x: 1):
+    for c in ("f", "f32", "i8", "o"):
+        case("empty.%s" % c, lambda: str(z.groupby("k")[c].agg(fn).dtype))
+    case("empty.list", lambda: str(z.groupby("k")["i8"].agg([fn]).dtypes.iloc[0]))
+    case("empty.dict", lambda: str(z.groupby("k").agg({"f32": fn}).dtypes.iloc[0]))
+    case("empty.named", lambda: str(z.groupby("k").agg(y=("i8", fn)).dtypes.iloc[0]))
+case("empty.no-key", lambda: str(e["i8"].groupby(pd.Series([None] * 4)).agg(np.sum).dtype))
 case("mean.overflow", lambda: pd.Series([1e308, 1e308, 1.0, nan]).groupby([0, 0, 0, 1]).mean())

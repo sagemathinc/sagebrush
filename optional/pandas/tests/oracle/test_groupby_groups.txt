@@ -232,5 +232,63 @@ option display.max_colwidth 50
 ['0    2.0', '1    NaN', 'dtype: object']
 == object.missing.count
 ['0    2', '1    0', 'dtype: int64']
+== empty.f
+'float64'
+== empty.f32
+'float32'
+== empty.i8
+'int8'
+== empty.o
+'object'
+== empty.list
+'int8'
+== empty.dict
+'float32'
+== empty.named
+'int8'
+== empty.f
+'float64'
+== empty.f32
+'float32'
+== empty.i8
+'int8'
+== empty.o
+'object'
+== empty.list
+'int8'
+== empty.dict
+'float32'
+== empty.named
+'int8'
+== empty.f
+'float64'
+== empty.f32
+'float32'
+== empty.i8
+'int8'
+== empty.o
+'object'
+== empty.list
+'int8'
+== empty.dict
+'float32'
+== empty.named
+'int8'
+== empty.f
+'float64'
+== empty.f32
+'float32'
+== empty.i8
+'int8'
+== empty.o
+'object'
+== empty.list
+'int8'
+== empty.dict
+'float32'
+== empty.named
+'int8'
+== empty.no-key
+'int8'
 == mean.overflow
 ['0   NaN', '1   NaN', 'dtype: float64']
