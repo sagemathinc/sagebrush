@@ -99,12 +99,17 @@ const STARTS: Record<string, string[]> = {
   // (Sprig's start, last: design/sprig-mvp.md §6.1)
   sprig: ["--sprig", "-c", "1"],
 };
+// (groups no start fetches that are compiled ahead all the same: each with a program whose run imports its modules.
+// rill-vectors: without it the first sort() of a session took 90 ms longer, most of it compiling vecops.py)
+const LATER: Record<string, string[]> = {
+  "rill-vectors": ["--rill", "-c", "sort(1); gl(1, 1)"],
+};
 // (the library modules recorded without their docstrings, by path prefix: front ends whose functions' __doc__
 // nothing reads, each opting in apart; shared modules keep theirs, as the docs index reads them; src/compile.ts)
 const NO_DOCSTRINGS = ["_rill/"];
 const recDir = mkdtempSync(join(tmpdir(), "sagebrush-precompile-"));
 const recordings: Record<string, any> = {};
-await Promise.all(Object.entries(STARTS).map(async ([mode, args]) => {
+await Promise.all(Object.entries({ ...STARTS, ...LATER }).map(async ([mode, args]) => {
   const out = join(recDir, mode + ".json");
   const p = Bun.spawn(["node", join(here, "..", "build", "cli", "pyjs.cjs"), ...args], { env: { ...process.env, SAGEBRUSH_PRECOMPILE_OUT: out, SAGEBRUSH_NO_COMPILE_CACHE: "1", SAGEBRUSH_PRECOMPILE_NODOC: NO_DOCSTRINGS.join(",") }, stdout: "ignore", stderr: "pipe" });
   if ((await p.exited) !== 0) throw new Error(`precompiling the library (${mode}): ${(await new Response(p.stderr).text()).slice(0, 500)}`);
@@ -115,7 +120,9 @@ rmSync(recDir, { recursive: true, force: true });
 const { libChunks } = await import("./lib-chunks.mts");
 const { libFiles } = await import("../scripts/build-id.mjs");
 const { readPackages } = await import("../scripts/packages.mjs");
-const { manifest: libManifest, chunks: libChunkFiles } = libChunks(libFiles(join(here, "..")), recordings, buildId, readPackages(join(here, "..")));
+const later = Object.fromEntries(Object.keys(LATER).map((g) => [g, recordings[g]]));
+for (const g of Object.keys(LATER)) delete recordings[g];
+const { manifest: libManifest, chunks: libChunkFiles } = libChunks(libFiles(join(here, "..")), recordings, buildId, readPackages(join(here, "..")), later);
 rmSync(join(here, "dist", "lib"), { recursive: true, force: true });
 mkdirSync(join(here, "dist", "lib"), { recursive: true });
 for (const [f, bytes] of libChunkFiles) writeFileSync(join(here, "dist", f), bytes);
