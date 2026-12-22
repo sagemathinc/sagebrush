@@ -1618,7 +1618,8 @@ def _geometry(sess, name):
     b, l, t, r = p["mai"].data
     if not outer:
         # (as fractions of the 7-inch page, which is how R has them, so pin and plt round as R's)
-        (l, r), (b, t) = ((e * (1 / 7) / side for e in pair) for pair, side in (((l, r), w), ((b, t), h)))
+        l, r = (e * (1 / 7) / w for e in (l, r))
+        b, t = (e * (1 / 7) / h for e in (b, t))
         plt = (l, 1 - r, b, 1 - t)
         return _dv(*plt) if name == "plt" else _dv((plt[1] - plt[0]) * w / (1 / 7), (plt[3] - plt[2]) * h / (1 / 7))
     if name == "plt":
@@ -1728,7 +1729,9 @@ def _sync_margins(sess):
     line = mex * cex * _LINE_UNITS
     for lines, inches in (("mar", "mai"), ("oma", "omi")):
         if sess.graphics_units[lines] == "lines":
-            p[inches] = _dv(*[e * (line * (1 / _UNITS_PER_IN)) for e in p[lines].data])
+            # (Inf once the device units overflow, though the inches wouldn't, R 4.5.3)
+            p[inches] = _dv(*[e * (line * (1 / _UNITS_PER_IN)) if math.isfinite(e * line) else e * line
+                              for e in p[lines].data])
         else:
             p[lines] = _dv(*[_ratio(e * _UNITS_PER_IN, line) for e in p[inches].data])
 
