@@ -19,7 +19,7 @@
 // such a name the cell assigns (`exist = 7`) is its variable from there on, and
 // only its uses before that count; not a string that is an argument of isfield,
 // strcmp, fprintf and the like, unless the cell uses eval, evalin or evalc.
-import { lex, matlabToPython } from "./matlab";
+import { lex, markOctaveUpdates, matlabToPython, octaveName } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
 
@@ -29,7 +29,7 @@ const DYNAMIC = new Set(["eval", "evalin", "evalc", "assignin", "exist", "clear"
 const FIELD_ONLY = new Set(["isfield", "isprop", "ismethod", "strcmp", "strcmpi", "strncmp", "strncmpi"]);
 // (the functions whose arguments may be patterns selecting workspace names: who x*, clear -regexp ^x)
 const SELECTS = new Set(["who", "whos", "clear", "clearvars", "save", "load"]);
-const OPENERS = new Set(["if", "for", "parfor", "while", "switch", "try"]);
+const OPENERS = new Set(["if", "for", "parfor", "while", "do", "switch", "try"]);
 
 interface Occ {
   tok: number; // its index in the tokens
@@ -141,13 +141,13 @@ function reachesWorkspace(toks: Tok[]): boolean {
  * a name refuses when any cell after its second definition does, even one that never names it (Codex round 1 on
  * #9253). A cell that does not lex is not this function's to refuse.
  */
-export function matlabNamesInWorkspace(source: string, name: string, rebound = false): boolean {
+export function matlabNamesInWorkspace(source: string, name: string, rebound = false, octave = false): boolean {
   // (a cell that names the variable to save, load, clear, exist, ... in a string or a command's word reaches it by
   // that spelling, which a rename does not change: save('out.mat','x') after x's second definition would write the
   // first one. The notebook's analysis finds no read of x there, so this is checked for every cell after the second
   // definition, Codex train review on #12855)
   try {
-    const toks = lex(source);
+    const toks = lex(source, octave);
     const named = word(name);
     if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
     // (a variable the cell assigns, exist = 7, is no lookup: callsLookup, the Codex review of #10359)
@@ -159,9 +159,9 @@ export function matlabNamesInWorkspace(source: string, name: string, rebound = f
   }
 }
 
-export function matlabReachesWorkspace(source: string): boolean {
+export function matlabReachesWorkspace(source: string, octave = false): boolean {
   try {
-    return reachesWorkspace(lex(source));
+    return reachesWorkspace(lex(source, octave));
   } catch {
     return false;
   }
@@ -231,7 +231,7 @@ function callsLookup(toks: Tok[]): boolean {
       pending = [];
     }
     else if (t.t === "kw" && d <= 0 && OPENERS.has(t.v)) blk++;
-    else if (t.t === "kw" && d <= 0 && t.v === "end") blk--;
+    else if (t.t === "kw" && d <= 0 && (t.v === "end" || t.v === "until")) blk--;
     else if ((t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v) && !assigned.has(t.v)) {
       const atStmt = !prev || prev.t === "nl" || isOp(prev, ";") || isOp(prev, ",");
       if (!inFns && t.t === "id" && d <= 0 && blk <= 0 && atStmt && isOp(toks[k + 1], "=")) pending.push(t.v);
@@ -294,9 +294,9 @@ function rebindsFieldOnly(toks: Tok[]): boolean {
 }
 
 /** Whether a MATLAB cell may make a FIELD_ONLY name its own (rebindsFieldOnly); renameMatlabCell's `rebound` for the others. */
-export function matlabRebindsFieldOnly(source: string): boolean {
+export function matlabRebindsFieldOnly(source: string, octave = false): boolean {
   try {
-    return rebindsFieldOnly(lex(source));
+    return rebindsFieldOnly(lex(source, octave));
   } catch {
     return true;
   }
@@ -400,7 +400,7 @@ function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; local
         if (fnBlock < 0) fnBlock = blocks.length - 1;
         argsNext = true;
       } else if (OPENERS.has(t.v)) blocks.push(t.v);
-      else if (t.v === "end") {
+      else if (t.v === "end" || t.v === "until") {
         // (another arguments block may follow one)
         argsNext = blocks.pop() === "arguments";
         if (fnBlock >= blocks.length) fnBlock = -1;
@@ -419,10 +419,10 @@ function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; local
     // (a name-value argument's name, f(x=3) or f(a, x=3): a label, not the variable (audit B1303))
     const forVar = (prev?.t === "kw" && (prev.v === "for" || prev.v === "parfor")) || (isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor"));
     // (but parfor (x = 1:n, m)'s loop variable is the variable)
-    if (depth > 0 && !forVar && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
+    if (depth > 0 && !forVar && !t.update && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
     const inBlock = blocks.length > 0;
     const catchVar = prev?.t === "kw" && prev.v === "catch";
-    if (forVar || catchVar) { out.push({ tok: k, store: true, partial: true, stmt }); continue; }
+    if (forVar || catchVar || t.update) { out.push({ tok: k, store: true, partial: true, stmt }); continue; }
     if (startsStmt && isOp(toks[k + 1], "=")) { out.push({ tok: k, store: true, partial: inBlock, stmt }); continue; }
     if (startsStmt && indexedStore(k + 1, stmt[1])) { out.push({ tok: k, store: true, partial: true, stmt }); continue; }
     // ([a, x] = ... and [a, x(2)] = ...: one of the outputs, at the bracket's own level)
@@ -462,10 +462,11 @@ function fnName(toks: Tok[], k: number): string | undefined {
  * Mʹ2 = M; end; ` (the previous name unbound leaves the new one unbound, as
  * MATLAB's M would be).
  */
-export function renameMatlabCell(source: string, name: string, to: string, opts: { from?: "all" | "definition"; before?: string; rebound?: boolean } = {}): string | null {
+export function renameMatlabCell(source: string, name: string, to: string, opts: { from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean } = {}): string | null {
   let toks: Tok[];
   try {
-    toks = lex(source);
+    toks = lex(source, opts.octave);
+    if (opts.octave) markOctaveUpdates(toks);
   } catch {
     return null;
   }
@@ -478,15 +479,22 @@ export function renameMatlabCell(source: string, name: string, to: string, opts:
     const first = occ.find((o) => o.store);
     // (the analysis says the cell defines it: a store this cannot find is refused)
     if (!first) return null;
-    if (first.partial) {
+    // An update in the first assignment (x = 2*++x) needs a working
+    // copy too. Every use in that statement sees the same variable.
+    if (first.partial || occ.some(o => o.stmt === first.stmt && toks[o.tok].update)) {
       // (a block comment must start its line: nothing can go before it)
       if (/^[ \t]*[%#]\{[ \t]*\r?$/.test(source.split("\n")[0])) return null;
-      // (nor can the initialization's exist be the cell's own: a local function or a variable exist it defines, where
-      // the cell's own code runs; a function nested in a local one is that function's own; audit B1303)
-      const localFns: string[] = [];
-      const exists = occurrences(toks, "exist", { lookups: false, localFns });
-      if (exists === null || exists.some((o) => o.store) || localFns.includes("exist")) return null;
-      prefix = `if exist('${old}', 'var'), ${to} = ${old}; end; `;
+      if (opts.octave) {
+        // A function handle bypasses workspace variables, even exist
+        // and builtin. Only the generated lookup uses the runtime spelling.
+        prefix = `if (@builtin)('exist', '${octaveName(old)}', 'var'), ${to} = ${old}; end; `;
+      } else {
+        // The initialization's exist cannot be the cell's own variable or local function.
+        const localFns: string[] = [];
+        const exists = occurrences(toks, "exist", { lookups: false, localFns });
+        if (exists === null || exists.some((o) => o.store) || localFns.includes("exist")) return null;
+        prefix = `if exist('${old}', 'var'), ${to} = ${old}; end; `;
+      }
       for (const o of occ) target.set(o, to);
     } else {
       for (const o of occ) {
@@ -507,7 +515,7 @@ export function renameMatlabCell(source: string, name: string, to: string, opts:
   const result = lines.join("\n");
   // (and still MATLAB the translator takes: a rewrite that is not is refused, never returned broken)
   try {
-    matlabToPython(result, "<cell>", { cell: true });
+    matlabToPython(result, "<cell>", { cell: true, octaveUpdates: opts.octave ? new Set() : undefined });
   } catch {
     return null;
   }

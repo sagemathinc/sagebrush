@@ -1058,7 +1058,7 @@ fn squarefree_with<'b>(b: &'b Budget, f: &[BigInt]) -> FResult<Vec<(Held<'b>, u3
 /// unit over Q: 2x + 2 is irreducible, the second review's R2-POL-F5).
 /// Within the default limits.
 pub fn try_is_irreducible(f: &[BigInt]) -> Result<bool, FactorLimit> {
-    // (a constant or zero is not irreducible; factor(0) panicked: Astra's review)
+    // (a constant or zero is not irreducible; factor(0) panicked: found in the correctness review)
     if f.len() < 2 || f.iter().all(|c| c.is_zero()) {
         return Ok(false);
     }

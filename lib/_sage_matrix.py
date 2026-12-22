@@ -948,13 +948,16 @@ def _read_key(k):
     return k
 
 
-def _select(k, n, err="matrix index out of range"):
+def _select(k, n, err="matrix index out of range", count=None):
     """The rows (or columns) of n that an index k selects, and whether k
     was a single index: an integer (negative from the end), a slice, or a
     list or tuple of integers."""
     import operator
+    # Vector inherits list here, but it is a value, not a list of indices.
+    if isinstance(k, Vector):
+        raise TypeError("index must be an integer")
     if isinstance(k, slice):
-        return list(range(n))[k], False
+        return range(n)[k], False
 
     def one(i):
         # (a bool is the integer 0 or 1, as in Sage: CORR-552-2)
@@ -965,19 +968,122 @@ def _select(k, n, err="matrix index out of range"):
             raise IndexError(err)
         return i % n if n else i
     if isinstance(k, (list, tuple)):
-        if type(k) in (list, tuple):
+        if count is None and type(k) in (list, tuple):
             return [one(i) for i in k], False
         # a subclass's len() may not be its length: read at most len(k) + 1
         # items, the length the block's shape was checked with, and refuse
         # a list that yields more or fewer (the hardening review's HARD-552-1: one that
         # claimed 1 and yielded 4.3 million indices passed the shape check)
         import itertools
-        m = len(k)
+        m = len(k) if count is None else count
         out = [one(i) for i in itertools.islice(iter(k), m + 1)]
         if len(out) != m:
             raise ValueError("an index list yielded %s items but has length %d" % ("more" if len(out) > m else len(out), m))
         return out, False
     return [one(k)], True
+
+
+def _set_matrix_entries(M, ij, v, entry):
+    """Assign through the destination's entry conversion, for Matrix and FFMatrix."""
+    if getattr(M, "_immutable", False):
+        raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+    pair = isinstance(ij, tuple)
+    if pair:
+        if len(ij) != 2:
+            raise IndexError("a matrix index is a row and a column")
+        i, j = ij
+    else:
+        i, j = ij, slice(None)
+    # Ordinary entry writes need no block allocation or field size estimate.
+    if isinstance(i, int) and isinstance(j, int):
+        if not -M.nrows() <= i < M.nrows() or not -M.ncols() <= j < M.ncols():
+            raise IndexError("index out of range")
+        M._rows[i][j] = entry(v)
+        return
+
+    import _sage_ffmat as ff
+    # Repeated indices can select a block larger than the matrix itself.
+    nr, nc = _shape(_count(i, M.nrows()), _count(j, M.ncols()))
+    if not nr and isinstance(j, (list, tuple)):
+        _admit_plain_vector(nc)  # the column indices alone, absent from a zero-row block
+    charge = None
+    if isinstance(M, ff.FFMatrix):
+        ff._admit_size(M._base, nr, nc)
+        charge = ff._entry_charge(M._base)
+    rs, r1 = _select(i, M.nrows(), "index out of range", nr)
+    cs, c1 = _select(j, M.ncols(), "index out of range", nc)
+    if len(rs) != nr or len(cs) != nc:
+        raise ValueError("matrix indices changed during assignment")
+    if r1 and c1:
+        M._rows[rs[0]][cs[0]] = entry(v)
+        return
+    if not rs or not cs:
+        return
+
+    if isinstance(v, (Matrix, ff.FFMatrix)):
+        if v.nrows() != nr:
+            raise IndexError("value does not have the right number of rows")
+        if v.ncols() != nc:
+            raise IndexError("value does not have the right number of columns")
+        # A[::-1] = A reads the original rows throughout.
+        values = [row[:] for row in v._rows] if v is M else v._rows
+    elif isinstance(v, (Vector, ff.FFVector)) or (not pair and r1 and isinstance(v, (list, tuple))):
+        # A vector needs a scalar index, even if a slice selects only one row.
+        if r1:
+            if len(v) != nc:
+                raise IndexError("value does not have the right number of columns")
+            values = [v]
+        elif c1:
+            if len(v) != nr:
+                raise IndexError("value does not have the right number of rows")
+            values = [[v[a]] for a in range(nr)]
+        else:
+            raise IndexError("value does not have the right dimensions")
+    elif isinstance(v, (list, tuple)):
+        # A[i, :] takes a list of rows, unlike A[i]. Check all widths first.
+        if len(v) != nr:
+            raise IndexError("value does not have the right number of rows")
+        if any(len(v[a]) != nc for a in range(nr)):
+            raise IndexError("value does not have the right number of columns")
+        values = v
+    else:
+        x = entry(v)
+        if charge is not None:
+            cells = [x] * nc
+            for i in rs:
+                charge.row(cells)
+        for i in rs:
+            row = M._rows[i]
+            for j in cs:
+                row[j] = x
+        return
+    # Variable-size field elements need a second check on the actual
+    # entries. Admit the whole block (or the convertible prefix) before
+    # writing so a later row cannot leave a partially charged matrix.
+    if charge is not None:
+        pending, error = [], None
+        for a in range(nr):
+            cells = []
+            try:
+                for b in range(nc):
+                    cells.append(entry(values[a][b]))
+            except (TypeError, ValueError, ArithmeticError, SyntaxError) as e:
+                error = e
+            pending.append(charge.row(cells))
+            if error is not None:
+                break
+        for i, cells in zip(rs, pending):
+            for j, x in zip(cs, cells):
+                M._rows[i][j] = x
+        if error is not None:
+            raise error
+        return
+    # With dimensions checked, convert in write order. A conversion error
+    # leaves earlier entries set, as in Sage.
+    for a, i in enumerate(rs):
+        row, src = M._rows[i], values[a]
+        for b, j in enumerate(cs):
+            row[j] = entry(src[b])
 
 
 def _no_generalized(m, other):
@@ -987,6 +1093,20 @@ def _no_generalized(m, other):
     if other is not None:
         import _sage_matrix_more
         _sage_matrix_more.refuse_generalized(m)
+
+
+def _set_column(M, j, values):
+    if len(values) != M.nrows():
+        raise ValueError("list of new entries must be of length %d (not %d)" % (M.nrows(), len(values)))
+    if not 0 <= j < M.ncols():
+        raise ValueError("column number must be between 0 and %d (inclusive), not %s" % (M.ncols() - 1, j))
+    for i in range(M.nrows()):
+        try:
+            M[i, j] = values[i]
+        except TypeError:
+            from sage_all import parent
+            raise TypeError("Cannot set column with %s elements over %s, use change_ring first."
+                            % (parent(values[i]), M.base_ring())) from None
 
 
 class Matrix:
@@ -1319,10 +1439,20 @@ class Matrix:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
 
+    def set_column(self, col, v):
+        """Replace column col by the entries of v.
+
+        EXAMPLES::
+
+            sage: M = matrix(ZZ, 2); M.set_column(col=0, v=[4, -2]); M.column(0)
+            (4, -2)
+        """
+        _set_column(self, col, v)
+
     def __setitem__(self, ij, v):
         """M[i, j] = x, M[i] = row, and a block: rows and columns selected
-        as by M[...], given a matrix of the block's shape, a vector for a
-        single row or column, or a scalar for every entry (as in Sage).
+        as by M[...], given a matrix or list of rows of the block's shape,
+        a vector for a row or column, or a scalar for every entry.
         Entries are converted to the base ring.
 
         EXAMPLES::
@@ -1340,56 +1470,29 @@ class Matrix:
             ...
             IndexError: value does not have the right number of rows
         """
-        if getattr(self, "_immutable", False):
-            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
-        if isinstance(ij, tuple):
-            if len(ij) != 2:
-                raise IndexError("a matrix index is a row and a column")
-            _shape(_count(ij[0], self.nrows()), _count(ij[1], self.ncols()))
-            rs, r1 = _select(ij[0], self.nrows(), "index out of range")
-            cs, c1 = _select(ij[1], self.ncols(), "index out of range")
-        else:
-            _shape(_count(ij, self.nrows()), self.ncols())
-            rs, r1 = _select(ij, self.nrows(), "index out of range")
-            cs, c1 = list(range(self.ncols())), False
-            if r1 and isinstance(v, (list, tuple)):
-                v = Vector(v)
-        if r1 and c1:
-            self._rows[rs[0]][cs[0]] = self._entry(v)
-            return
-        if not rs or not cs:
-            return  # (no entry selected: nothing is converted, as in Sage)
-        if isinstance(v, Matrix):
-            if v.nrows() != len(rs):
-                raise IndexError("value does not have the right number of rows")
-            if v.ncols() != len(cs):
-                raise IndexError("value does not have the right number of columns")
-            vals = [[self._entry(v._rows[a][b]) for b in range(len(cs))] for a in range(len(rs))]
-        elif isinstance(v, Vector) and (r1 or c1 or len(rs) == 1 or len(cs) == 1):
-            # a vector fills a single row or a single column
-            if len(rs) == 1:
-                if len(v) != len(cs):
-                    raise IndexError("value does not have the right number of columns")
-                vals = [[self._entry(x) for x in v]]
-            else:
-                if len(v) != len(rs):
-                    raise IndexError("value does not have the right number of rows")
-                vals = [[self._entry(x)] for x in v]
-        elif isinstance(v, (list, tuple, Vector)):
-            raise TypeError("a block of a matrix takes a matrix, a vector for one row or column, or a scalar")
-        else:
-            x = self._entry(v)
-            vals = [[x] * len(cs) for _ in rs]
-        for a, i in enumerate(rs):
-            row = self._rows[i]
-            for b, j in enumerate(cs):
-                row[j] = vals[a][b]
+        _set_matrix_entries(self, ij, v, self._entry)
 
     def _entry(self, x):
-        """x as an entry: converted to the base ring for ZZ and QQ (1.5
-        is 3/2 in QQ; 'a' or a symbolic x is a TypeError, as in Sage)."""
+        """Convert x to the base ring for SR, ZZ and QQ. In QQ, 1.5 is 3/2
+        and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
+        if self._base is sa.SR:
+            # Preserve the object itself, including a mutable matrix's identity.
+            from _sage_ffmat import FFMatrix
+            if isinstance(x, (Matrix, FFMatrix)):
+                if isinstance(x, FFMatrix) and x.base_ring().characteristic():
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                from _sage_expr import _ObjectExpression
+                return _ObjectExpression(x)
+            return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
+            if isinstance(x, str):
+                return _norm(self._base(x))
+            if self._base is sa.QQ and type(x) is list and len(x) == 1 and x[0] is not None:
+                return self._entry(x[0])
+            if isinstance(x, sa._Expr):
+                # Recover the real before QQ chooses a rational or ZZ checks integrality.
+                x = x.pyobject()
             if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
                 x = int(x.lift())  # (GF(5)(2) is 2 here, as in Sage)
             try:
@@ -4938,8 +5041,25 @@ class _FloatParent:
     def __str__(self):
         return self._name
 
+    def characteristic(self):
+        return 0
+
 
 _PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
+
+
+def _float_field(P):
+    """Whether P is a floating-point field a Python float joins as itself:
+    RDF, CDF, or a real or complex field of at most 53 bits (Sage's common
+    parent with a float is P there; above 53 bits it is RDF, and intervals,
+    p-adics and polynomial rings are not fields of floats)."""
+    name = str(P)
+    if name in ("Real Double Field", "Complex Double Field"):
+        return True
+    if name.startswith(("Real Field with ", "Complex Field with ")):
+        prec = getattr(P, "precision", None) or getattr(P, "prec", None)
+        return callable(prec) and int(prec()) <= 53
+    return False
 
 
 def _entry_parent(b):
@@ -5062,6 +5182,31 @@ def block_matrix(*args, **kwds):
         [---+---]
         [1 0|0 1]
         [0 1|1 0]
+
+    A Python float joins blocks over one floating-point field (RDF, CDF, or a
+    real or complex field of at most 53 bits) when that field's entry comes
+    first; other mixtures are refused rather than built in a ring that would
+    round them or hold the wrong entries (Sage builds them in its common
+    parent)::
+
+        sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
+        sage: xR, A = PolynomialRing(RR, 'x').gen(), identity_matrix(ZZ, 2)
+        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
+        ....:           [matrix(RealField(100), [[1]]), float(2)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
+        ....:     try:
+        ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
+        ....:     except TypeError:
+        ....:         print("refused")
+        refused
+        refused
+        refused
+        refused
+        refused
+        sage: try:  # sagebrush only
+        ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
+        ....: except TypeError:
+        ....:     print("refused")
+        refused
     """
     sa = _sa()
     args = list(args)
@@ -5232,17 +5377,29 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    if base is None and any(_field_base(P) for P in (_entry_parent(b) for r in grid for b in r) if P is not None):
+    parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
+    fields = [P for P in parents if _field_base(P)]
+    # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
+    # CC, CDF, RealField(10), ...), with only integers and rationals besides, P's entry first: Sage's
+    # common parent is P, as before #19187.  Anything else, other fields, a symbolic entry, the
+    # float first, a complex beside a real P, takes the search below, which refuses it)
+    floats = [P for P in parents if isinstance(P, _FloatParent)]
+    others = [P for P in parents if not isinstance(P, _FloatParent) and P is not _sa().ZZ and P is not _sa().QQ]
+    one_float_field = bool(floats) and bool(others) and all(P == others[0] for P in others) and (
+        _float_field(others[0])
+        and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
+        and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
+    if base is None and one_float_field:
+        base = others[0]
+    elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
         # so far and the one that does not fit)
-        for b in (b for r in grid for b in r):
-            P = _entry_parent(b)
-            if P is None:
-                continue
+        positive = any(int(P.characteristic()) for P in fields)
+        for P in parents:
             j = P if base is None else _join_parent(base, P)
             if j is None:
-                if str(P) == "Symbolic Ring" and int(base.characteristic()):
+                if "Symbolic Ring" in (str(P), str(base)) and positive:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
@@ -6560,6 +6717,10 @@ class ComplexField_(_ParentMethods):
     _is_generic_field = True
     _numeric = True
 
+    def __contains__(self, x):
+        from _sage_real import _complex_contains
+        return _complex_contains(self, x)
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 
@@ -6569,7 +6730,7 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):
         return "Complex Field with 53 bits of precision"
