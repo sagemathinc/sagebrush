@@ -121,6 +121,7 @@
   "test_strings_hunt_b3625.py",
   "test_sum_order_audit_b1429.py",
   "test_take_along_axis.py",
+  "test_text_casts_tile_layout.py",
   "test_textio.py",
   "test_tile.py",
   "test_tri_indices.py",

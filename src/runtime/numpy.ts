@@ -1336,9 +1336,10 @@ function fill(out: NDArray, x: any) {
       for (const it of seqItems(v)) put(it);
       return;
     }
-    // A NumPy string scalar supplies its stored text to the bool and
-    // inexact casts. int() and a plain Python str still see trailing NULs.
-    if (!dt.isInt && v instanceof Obj.PrimBox && Obj.typeOf(v) === strScalar && v.$v.endsWith("\0")) {
+    // A NumPy string scalar supplies its stored text, without trailing NULs, to
+    // the bool, unsigned and inexact casts, and to a signed one when it is the
+    // whole input. In a list int() sees the NULs, as it does a plain Python str's.
+    if ((!dt.isInt || dt.kind === "u" || !isSeq(x)) && v instanceof Obj.PrimBox && Obj.typeOf(v) === strScalar && v.$v.endsWith("\0")) {
       v = strScalarOf(stripNuls(v.$v));
     }
     if (dt.kind === "b") {
@@ -1346,6 +1347,8 @@ function fill(out: NDArray, x: any) {
       return;
     }
     if (strLike(v) || v instanceof Obj.PyBytes) {
+      // (complex() takes no bytes: NumPy reads them as UTF-8 text)
+      if (cplx && v instanceof Obj.PyBytes) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
       v = Obj.callObj(cplx ? T.complex : dt.isInt ? T.int : T.float, [v]);
       if (dt === D.float32) floatCastOverflow(dt, toNum(v));
     }

@@ -6701,8 +6701,7 @@ def tile(A, reps):
     except TypeError:
         reps = (reps,)
     if isinstance(A, ndarray) and reps.count(1) == len(reps):
-        # Keep the fresh tile C-contiguous for writable flat indexing.
-        return array(A, copy=True, order="C", ndmin=len(reps))
+        return array(A, copy=True, ndmin=len(reps))
     A = asarray(A)
     if A.size and reps and _builtins.min(reps) < 0:
         raise ValueError("negative dimensions are not allowed")
