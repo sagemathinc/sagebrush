@@ -15207,7 +15207,7 @@ def _vector_subspace(V, gens, pos):
     gens = [g for g in gens if any(x != 0 for x in g.v)]
     if isinstance(V, _MSubspace):
         check = [g for g in gens if _space_of(g) is not V]
-        _ffm_admit(len(check) * V.d * V.n, A.F, "sub< ... >", "sub< ... >")
+        _matrix_admit(len(check) * V.d * V.n, A.F, "sub< ... >", "sub< ... >")
         if any(not V._reduce(g.v) for g in check):
             raise MagmaError("sub< ... > with generators outside the given space is not supported yet", "sub< ... >", True, pos)
     rows = []
