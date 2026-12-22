@@ -40,6 +40,7 @@
   "test_datelike_align.py",
   "test_datetime.py",
   "test_datetime_align.py",
+  "test_datetime_guess.py",
   "test_describe.py",
   "test_dict_series_labels.py",
   "test_diff_ints.py",
