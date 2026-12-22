@@ -94,6 +94,13 @@ try {
   /** The chats as this browser keeps them (the page's store). */
   const stored = () => ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); return s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }; })()`);
 
+  // A hidden pane can still contain the previous chat's tab nodes.
+  const visibleFile = () => ev(`(() => {
+    const pane = document.getElementById('artifacts');
+    const tab = pane.querySelector('.tab.on[data-tab]');
+    return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
+      tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
+  })()`);
   // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
   for (const [ui, query] of [["next", "&ui=next"], ["classic", ""]]) {
@@ -103,7 +110,8 @@ try {
     await say("plot a Fourier series", `!!document.querySelector('#artifacts [data-tab]') && document.querySelector('#stop').hidden`);
     const a = await stored();
     const first = a?.threads.find((t) => t.id === a.current);
-    ok(`SM-${ui}-file-tab`, !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
+    const file = await visibleFile();
+    ok(`SM-${ui}-file-tab`, !!file && !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
     // (a second chat)
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`!document.querySelector('#artifacts [data-tab]') || !document.body.classList.contains('has-artifact')`, 5000);
@@ -115,15 +123,15 @@ try {
     await until(`!!document.querySelector('#artifacts [data-tab]') && !!document.querySelector('#threads [data-thread="${first.id}"].on')`, 5000);
     await sleep(500); // (the chats' save)
     const back = await stored();
-    ok(`SM-${ui}-switch-back`, back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
+    ok(`SM-${ui}-switch-back`, !!file && await visibleFile() === file && back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
     // (a reload: the chats, their replies and files, and the UI chosen, all kept; the next UI without its query, remembered)
     await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
     await sleep(500);
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-    await sleep(500);
+    // Workspace opening can finish after the editor appears. The layout mounts just before renderAll().
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
     const r = await stored();
     const same = JSON.stringify(r.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort()) === JSON.stringify(back.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort());
-    ok(`SM-${ui}-reload`, same && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
+    ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
     ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
