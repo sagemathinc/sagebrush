@@ -58,7 +58,8 @@ def _pairs(rows, cols):
     if len(cols) == 1:
         return [(i, cols[0]) for i in rows]
     if len(rows) != len(cols):
-        raise ValueError("shape mismatch: objects cannot be broadcast to a single shape")
+        raise IndexError("shape mismatch: indexing arrays could not be broadcast together with shapes (%d,) (%d,)"
+                         % (len(rows), len(cols)))
     return list(zip(rows, cols))
 
 
@@ -545,6 +546,13 @@ class _Sparse:
             raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().")
         return self.nnz != 0
 
+    def __iter__(self):
+        if self.format == "csc":
+            yield from self.tocsr()
+            return
+        for i in range(self.shape[0]):
+            yield self[i].tocsr() if self.format == "csr" and self.ndim == 2 else self[i]
+
     def __len__(self):
         raise TypeError("sparse array length is ambiguous; use getnnz() or shape[0]")
 
@@ -700,6 +708,10 @@ class _Sparse:
                 r = range(*k.indices(n))
                 shape.append(len(r))
             elif np.isscalar(k):
+                if not hasattr(k, "__index__"):
+                    if not isinstance(k, str) and int(k) == k:
+                        raise ValueError("Inexact indices into sparse matrices are not allowed")
+                    raise IndexError("Index dimension must be 1 or 2. Got 0")
                 i = _index(n, k)
                 r = range(i, i + 1)
                 if self._matrix:
@@ -717,7 +729,7 @@ class _Sparse:
                     bad = max(r) if max(r) >= n else min(r)
                     if self.format != "lil":
                         raise IndexError("index (%d) out of range" % bad)
-                    raise ValueError("%s index %d out of bounds" % ("column" if axes else "row", bad))
+                    raise IndexError("%s index (%d) out of bounds" % ("column" if axes else "row", bad))
                 r = [i % n for i in r]
                 shape.append(len(r))
             else:
@@ -767,6 +779,11 @@ class _Sparse:
             if i in rows and j in cols:
                 x, y = rows.index(i), cols.index(j)
                 entries.append((x, y, v) if len(shape) == 2 else (0, y if last else x, v))
+        if self.format in ("csr", "csc") and len(shape) == self.ndim:
+            # Slices keep each row's (or column's) storage order, and repeated entries.
+            major = 1 if self.format == "csc" else 0
+            return _new(self.format, self._matrix, shape, self.dtype, sorted(entries, key=lambda e: e[major]),
+                        self._index, raw=True)
         return _new("coo" if len(shape) != self.ndim else self.format, self._matrix,
                     shape, self.dtype, entries, self._index)
 
@@ -858,7 +875,11 @@ class _Sparse:
             if single:
                 if issparse(value):
                     value = value.toarray()
+                if isinstance(value, (list, tuple)):
+                    value = np.asarray(value, dtype=self.dtype)
                 if isinstance(value, np.ndarray):
+                    if value.size != 1:
+                        raise ValueError("Trying to assign a sequence to an item")
                     value = value.item()
                 if self.dtype.kind in "iu" and isinstance(value, (complex, np.complexfloating)):
                     value = int(value)
@@ -954,7 +975,7 @@ class _Sparse:
         elif self.format == "dok":
             if issparse(value) or not updates:
                 for i, j in list(self._dict):
-                    if contains(i, j):
+                    if contains(i, j) and (i, j) not in updates:
                         del self._dict[i, j]
             for pos, v in updates.items():
                 if v == 0:
