@@ -59,6 +59,12 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
     let big = vec![gfp(1, "1000000:1", 32003)];
     let small = vec![gfp(2, "2,0:1;0,1:-1", 32003), gfp(2, "0,2:1;0,0:-2", 32003)];
     let small_basis = lex(&small).unwrap().unwrap();
+    // Sage 10.10 over GF(32003): [x^2 - y, y^2 - 2].
+    assert_eq!(small_basis, ["2,0:1;0,1:32002", "0,2:1;0,0:32001"]);
+    // Both million-dimensional walks reserve about 10 TB for dense rows.
+    // Give the ledger 128 TiB to avoid falling back to F4. Stop fires
+    // before the walk builds more than a few rows.
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(1 << 47, 0, None)]));
     let setup_checks = stop_after_setup(&big);
     // A Stop in each loop of the setup (the staircase of a million
     // monomials, the border, the normal forms, the multiplication map), at
@@ -84,6 +90,7 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
     // machine fast enough to build the entire matrix within 250 ms.
     let wide = [gfp(2, "2,0:1", 32003), gfp(2, "0,500000:1", 32003)];
     stop_after_setup(&wide);
+    sagebrush_ledger::hooks::set_fake_rows(None);
     let counts = hooks::counts();
     hooks::reset();
     for phase in ["fglm.preprocess", "fglm.columns", "fglm.pivots", "fglm.index", "fglm.rows"] {
@@ -93,6 +100,22 @@ fn fglm_stops_in_its_setup_and_walk_and_recovers() {
     // instance of the same family after Stop (the walk stores dense vectors).
     let short = [gfp(2, "2,0:1", 32003), gfp(2, "0,16:1", 32003)];
     assert_eq!(lex(&short).unwrap().unwrap(), ["2,0:1", "0,16:1"]);
+
+    // At the default budget FGLM declines in the staircase. The next
+    // check is in target-order F4, which has no phase name.
+    hooks::reset();
+    hooks::trace();
+    assert_eq!(lex(&big).unwrap().unwrap(), ["1000000:1"]);
+    let last = *hooks::traced("fglm.staircase").last().unwrap();
+    hooks::reset();
+    hooks::trace();
+    hooks::arm_at(last + 1);
+    assert!(lex(&big).is_err());
+    assert_eq!(hooks::stopped_in(), "");
+    assert_eq!(hooks::traced("fglm.staircase").last(), Some(&last));
+    sagebrush_interrupt::clear();
+    hooks::reset();
+    assert_eq!(lex(&big).unwrap().unwrap(), ["1000000:1"]);
     assert_eq!(lex(&small).unwrap().unwrap(), small_basis);
     assert_eq!(small_basis.len(), 2);
 }

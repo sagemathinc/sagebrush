@@ -94,7 +94,7 @@ for (const v of vectors) {
   check(threw === 5, `iteration and size on the overlay's maps throw: ${threw} of 5`);
 }
 
-// astra's probe: a mkdir whose gone check misses after it has already changed the overlay: the overlay discarded,
+// the correctness review's probe: a mkdir whose gone check misses after it has already changed the overlay: the overlay discarded,
 // the base untouched, and the op run again succeeds (no "already there")
 {
   const S = new SyncIndex(), stats = { reads: 0 };

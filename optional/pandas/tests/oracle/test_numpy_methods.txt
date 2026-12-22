@@ -1,0 +1,978 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== np.sum skips NaN
+('float64', np.float64(1.0))
+== np.argmax skips NaN
+('int64', np.int64(0))
+== np.any skips NaN
+('bool', np.False_)
+== np.cumsum is a Series
+('Series', [0, 1], [nan, 1.0], 'float64', None)
+== np.cumsum of a frame
+('DataFrame', [0], [0, 1], [[1], [2]], ['int64', 'int64'])
+== np.sum keepdims refused
+!! ValueError: the 'keepdims' parameter is not supported in the pandas implementation of sum()
+== np.mean skips NaN
+('float64', np.float64(1.0))
+== np.max skips NaN
+('float64', np.float64(1.0))
+== np.sum of a frame
+('float64', np.float64(1.0))
+== np.round is a Series
+('Series', [0], [1.3], 'float64', None)
+== sum
+('float64', np.float64(4.0))
+== prod
+('float64', np.float64(3.0))
+== max
+('float64', np.float64(3.0))
+== min
+('float64', np.float64(1.0))
+== mean
+('float64', np.float64(2.0))
+== std
+('float64', np.float64(1.0))
+== std ddof=1
+('float64', np.float64(1.4142135623730951))
+== var
+('float64', np.float64(1.0))
+== var correction=1
+('float64', np.float64(2.0))
+== var ddof=1 correction=1
+!! ValueError: ddof and correction can't be provided simultaneously.
+== var correction=None
+!! TypeError: '<=' not supported between instances of 'float' and 'NoneType'
+== std correction=0
+('float64', np.float64(1.0))
+== any
+('bool', np.True_)
+== all
+('bool', np.True_)
+== argmax
+('int64', np.int64(2))
+== argmin
+('int64', np.int64(0))
+== cumsum
+('Series', ['a', 'b', 'c'], [1.0, nan, 4.0], 'float64', 'v')
+== cumprod
+('Series', ['a', 'b', 'c'], [1.0, nan, 3.0], 'float64', 'v')
+== round
+('Series', [0, 1, 2], [0.5, 1.5, 2.68], 'float64', 'r')
+== around
+('Series', [0, 1], [0.0, 2.0], 'float64', None)
+== sum dtype=None out=None
+('float64', np.float64(4.0))
+== sum keepdims=False
+('float64', np.float64(4.0))
+== sum axis=0
+('float64', np.float64(4.0))
+== sum dtype=float
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of sum()
+== sum initial=0
+!! ValueError: the 'initial' parameter is not supported in the pandas implementation of sum()
+== sum where=True
+!! TypeError: sum() got an unexpected keyword argument 'where'
+== prod keepdims=True
+!! ValueError: the 'keepdims' parameter is not supported in the pandas implementation of prod()
+== max keepdims=True
+!! ValueError: the 'keepdims' parameter is not supported in the pandas implementation of max()
+== max initial=0
+!! TypeError: max() got an unexpected keyword argument 'initial'
+== mean dtype=float
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of mean()
+== mean where=True
+!! TypeError: mean() got an unexpected keyword argument 'where'
+== std keepdims=True
+!! ValueError: the 'keepdims' parameter is not supported in the pandas implementation of std()
+== std mean=2
+!! TypeError: std() got an unexpected keyword argument 'mean'
+== any keepdims=True
+!! ValueError: the 'keepdims' parameter is not supported in the pandas implementation of any()
+== any where=True
+!! TypeError: any() got an unexpected keyword argument 'where'
+== cumsum dtype=float
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumsum()
+== argmax keepdims=True (the array's)
+('ndarray', [1], 'int64')
+== argmax keepdims=False (the array's)
+('int64', np.int64(1))
+== frame sum
+('float64', np.float64(11.0))
+== frame sum axis=0
+('Series', ['a', 'b'], [7.0, 4.0], 'float64', None)
+== frame prod
+('float64', np.float64(30.0))
+== frame mean
+('float64', np.float64(2.2))
+== frame std
+('float64', np.float64(1.0295630140987))
+== frame var axis=0
+('Series', ['a', 'b'], [1.5555555555555554, 0.25], 'float64', None)
+== frame max
+('float64', np.float64(4.0))
+== frame any
+('bool', np.True_)
+== frame all
+('bool', np.True_)
+== frame cumsum
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 3, 7], [1.5, nan, 4.0]], ['int64', 'float64'])
+== frame cumprod
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 2, 8], [1.5, nan, 3.75]], ['int64', 'float64'])
+== frame round
+('DataFrame', [0, 1], ['a', 'b'], [[1.2, 2.5], [1, 2]], ['float64', 'int64'])
+== frame argmax (the array's)
+('int64', np.int64(3))
+== int64 prod
+('int64', np.int64(6))
+== int64 prod skipna=False
+('int64', np.int64(6))
+== int64 prod min_count=1
+('int64', np.int64(6))
+== int64 prod min_count=3
+('int64', np.int64(6))
+== int64 std
+('float64', np.float64(1.0))
+== int64 std ddof=0
+('float64', np.float64(0.816496580927726))
+== int64 std ddof=2
+('float64', np.float64(1.4142135623730951))
+== int64 std skipna=False
+('float64', np.float64(1.0))
+== int64 var
+('float64', np.float64(1.0))
+== int64 var ddof=0
+('float64', np.float64(0.6666666666666666))
+== int64 var ddof=2
+('float64', np.float64(2.0))
+== int64 var skipna=False
+('float64', np.float64(1.0))
+== int64 cumsum
+('Series', [10, 20, 30], [3, 4, 6], 'int64', 'n')
+== int64 cumsum skipna=False
+('Series', [10, 20, 30], [3, 4, 6], 'int64', 'n')
+== int64 cumprod
+('Series', [10, 20, 30], [3, 3, 6], 'int64', 'n')
+== int64 cumprod skipna=False
+('Series', [10, 20, 30], [3, 3, 6], 'int64', 'n')
+== int64 argmax
+('int64', np.int64(0))
+== int64 argmax skipna=False
+('int64', np.int64(0))
+== int64 argmin
+('int64', np.int64(1))
+== int64 argmin skipna=False
+('int64', np.int64(1))
+== int64 round
+('Series', [10, 20, 30], [3, 1, 2], 'int64', 'n')
+== int64 round 1
+('Series', [10, 20, 30], [3, 1, 2], 'int64', 'n')
+== int64 round -1
+('Series', [10, 20, 30], [0, 0, 0], 'int64', 'n')
+== int8 prod
+('int64', np.int64(20000))
+== int8 prod skipna=False
+('int64', np.int64(20000))
+== int8 prod min_count=1
+('int64', np.int64(20000))
+== int8 prod min_count=3
+('int64', np.int64(20000))
+== int8 std
+('float64', np.float64(56.58032638058332))
+== int8 std ddof=0
+('float64', np.float64(46.197643037521104))
+== int8 std ddof=2
+('float64', np.float64(80.01666493091714))
+== int8 std skipna=False
+('float64', np.float64(56.58032638058332))
+== int8 var
+('float64', np.float64(3201.333333333333))
+== int8 var ddof=0
+('float64', np.float64(2134.222222222222))
+== int8 var ddof=2
+('float64', np.float64(6402.666666666666))
+== int8 var skipna=False
+('float64', np.float64(3201.333333333333))
+== int8 cumsum
+('Series', [0, 1, 2], [100, 200, 202], 'int64', None)
+== int8 cumsum skipna=False
+('Series', [0, 1, 2], [100, 200, 202], 'int64', None)
+== int8 cumprod
+('Series', [0, 1, 2], [100, 10000, 20000], 'int64', None)
+== int8 cumprod skipna=False
+('Series', [0, 1, 2], [100, 10000, 20000], 'int64', None)
+== int8 argmax
+('int64', np.int64(0))
+== int8 argmax skipna=False
+('int64', np.int64(0))
+== int8 argmin
+('int64', np.int64(2))
+== int8 argmin skipna=False
+('int64', np.int64(2))
+== int8 round
+('Series', [0, 1, 2], [100, 100, 2], 'int8', None)
+== int8 round 1
+('Series', [0, 1, 2], [100, 100, 2], 'int8', None)
+== int8 round -1
+('Series', [0, 1, 2], [100, 100, 0], 'int8', None)
+== uint8 prod
+('uint64', np.uint64(750))
+== uint8 prod skipna=False
+('uint64', np.uint64(750))
+== uint8 prod min_count=1
+('uint64', np.uint64(750))
+== uint8 prod min_count=3
+('float', nan)
+== uint8 std
+('float64', np.float64(174.65537495307723))
+== uint8 std ddof=0
+('float64', np.float64(123.5))
+== uint8 std ddof=2
+('float64', np.float64(nan))
+== uint8 std skipna=False
+('float64', np.float64(174.65537495307723))
+== uint8 var
+('float64', np.float64(30504.5))
+== uint8 var ddof=0
+('float64', np.float64(15252.25))
+== uint8 var ddof=2
+('float64', np.float64(nan))
+== uint8 var skipna=False
+('float64', np.float64(30504.5))
+== uint8 argmax
+('int64', np.int64(0))
+== uint8 argmax skipna=False
+('int64', np.int64(0))
+== uint8 argmin
+('int64', np.int64(1))
+== uint8 argmin skipna=False
+('int64', np.int64(1))
+== uint8 round
+('Series', [0, 1], [250, 3], 'uint8', None)
+== uint8 round 1
+('Series', [0, 1], [250, 3], 'uint8', None)
+== uint8 round -1
+('Series', [0, 1], [250, 0], 'uint8', None)
+== float64 prod
+('float64', np.float64(3.75))
+== float64 prod skipna=False
+('float64', np.float64(nan))
+== float64 prod min_count=1
+('float64', np.float64(3.75))
+== float64 prod min_count=3
+('float64', np.float64(nan))
+== float64 std
+('float64', np.float64(0.7071067811865476))
+== float64 std ddof=0
+('float64', np.float64(0.5))
+== float64 std ddof=2
+('float64', np.float64(nan))
+== float64 std skipna=False
+('float64', np.float64(nan))
+== float64 var
+('float64', np.float64(0.5))
+== float64 var ddof=0
+('float64', np.float64(0.25))
+== float64 var ddof=2
+('float64', np.float64(nan))
+== float64 var skipna=False
+('float64', np.float64(nan))
+== float64 cumsum
+('Series', [0, 1, 2], [1.5, nan, 4.0], 'float64', None)
+== float64 cumsum skipna=False
+('Series', [0, 1, 2], [1.5, nan, nan], 'float64', None)
+== float64 cumprod
+('Series', [0, 1, 2], [1.5, nan, 3.75], 'float64', None)
+== float64 cumprod skipna=False
+('Series', [0, 1, 2], [1.5, nan, nan], 'float64', None)
+== float64 argmax
+('int64', np.int64(2))
+== float64 argmax skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== float64 argmin
+('int64', np.int64(0))
+== float64 argmin skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== float64 round
+('Series', [0, 1, 2], [2.0, nan, 2.0], 'float64', None)
+== float64 round 1
+('Series', [0, 1, 2], [1.5, nan, 2.5], 'float64', None)
+== float64 round -1
+('Series', [0, 1, 2], [0.0, nan, 0.0], 'float64', None)
+== float32 prod
+('float32', np.float32(3.375))
+== float32 prod skipna=False
+('float32', np.float32(nan))
+== float32 prod min_count=1
+('float32', np.float32(3.375))
+== float32 prod min_count=3
+('float32', np.float32(nan))
+== float32 std
+('float32', np.float32(0.53033006))
+== float32 std ddof=0
+('float32', np.float32(0.375))
+== float32 std ddof=2
+('float32', np.float32(nan))
+== float32 std skipna=False
+('float32', np.float32(nan))
+== float32 var
+('float32', np.float32(0.28125))
+== float32 var ddof=0
+('float32', np.float32(0.140625))
+== float32 var ddof=2
+('float32', np.float32(nan))
+== float32 var skipna=False
+('float32', np.float32(nan))
+== float32 cumsum
+('Series', [0, 1, 2], [1.5, nan, 3.75], 'float32', None)
+== float32 cumsum skipna=False
+('Series', [0, 1, 2], [1.5, nan, nan], 'float32', None)
+== float32 cumprod
+('Series', [0, 1, 2], [1.5, nan, 3.375], 'float32', None)
+== float32 cumprod skipna=False
+('Series', [0, 1, 2], [1.5, nan, nan], 'float32', None)
+== float32 argmax
+('int64', np.int64(2))
+== float32 argmax skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== float32 argmin
+('int64', np.int64(0))
+== float32 argmin skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== float32 round
+('Series', [0, 1, 2], [2.0, nan, 2.0], 'float32', None)
+== float32 round 1
+('Series', [0, 1, 2], [1.5, nan, 2.200000047683716], 'float32', None)
+== float32 round -1
+('Series', [0, 1, 2], [0.0, nan, 0.0], 'float32', None)
+== bool prod
+('int64', np.int64(0))
+== bool prod skipna=False
+('int64', np.int64(0))
+== bool prod min_count=1
+('int64', np.int64(0))
+== bool prod min_count=3
+('int64', np.int64(0))
+== bool std
+('float64', np.float64(0.5773502691896258))
+== bool std ddof=0
+('float64', np.float64(0.4714045207910317))
+== bool std ddof=2
+('float64', np.float64(0.816496580927726))
+== bool std skipna=False
+('float64', np.float64(0.5773502691896258))
+== bool var
+('float64', np.float64(0.33333333333333337))
+== bool var ddof=0
+('float64', np.float64(0.22222222222222224))
+== bool var ddof=2
+('float64', np.float64(0.6666666666666667))
+== bool var skipna=False
+('float64', np.float64(0.33333333333333337))
+== bool cumsum
+('Series', [0, 1, 2], [1, 1, 2], 'int64', None)
+== bool cumsum skipna=False
+('Series', [0, 1, 2], [1, 1, 2], 'int64', None)
+== bool cumprod
+('Series', [0, 1, 2], [1, 0, 0], 'int64', None)
+== bool cumprod skipna=False
+('Series', [0, 1, 2], [1, 0, 0], 'int64', None)
+== bool argmax
+('int64', np.int64(0))
+== bool argmax skipna=False
+('int64', np.int64(0))
+== bool argmin
+('int64', np.int64(1))
+== bool argmin skipna=False
+('int64', np.int64(1))
+== bool round
+('Series', [0, 1, 2], [True, False, True], 'bool', None)
+== bool round 1
+('Series', [0, 1, 2], [True, False, True], 'bool', None)
+== bool round -1
+('Series', [0, 1, 2], [True, False, True], 'bool', None)
+== all-nan prod
+('float64', np.float64(1.0))
+== all-nan prod skipna=False
+('float64', np.float64(nan))
+== all-nan prod min_count=1
+('float64', np.float64(nan))
+== all-nan prod min_count=3
+('float64', np.float64(nan))
+== all-nan std
+('float64', np.float64(nan))
+== all-nan std ddof=0
+('float64', np.float64(nan))
+== all-nan std ddof=2
+('float64', np.float64(nan))
+== all-nan std skipna=False
+('float64', np.float64(nan))
+== all-nan var
+('float64', np.float64(nan))
+== all-nan var ddof=0
+('float64', np.float64(nan))
+== all-nan var ddof=2
+('float64', np.float64(nan))
+== all-nan var skipna=False
+('float64', np.float64(nan))
+== all-nan cumsum
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan cumsum skipna=False
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan cumprod
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan cumprod skipna=False
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan argmax
+!! ValueError: Encountered all NA values
+== all-nan argmax skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== all-nan argmin
+!! ValueError: Encountered all NA values
+== all-nan argmin skipna=False
+!! ValueError: Encountered an NA value with skipna=False
+== all-nan round
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan round 1
+('Series', [0, 1], [nan, nan], 'float64', None)
+== all-nan round -1
+('Series', [0, 1], [nan, nan], 'float64', None)
+== empty prod
+('float64', np.float64(1.0))
+== empty prod skipna=False
+('float64', np.float64(1.0))
+== empty prod min_count=1
+('float64', np.float64(nan))
+== empty prod min_count=3
+('float64', np.float64(nan))
+== empty std
+('float', nan)
+== empty std ddof=0
+('float', nan)
+== empty std ddof=2
+('float', nan)
+== empty std skipna=False
+('float', nan)
+== empty var
+('float', nan)
+== empty var ddof=0
+('float', nan)
+== empty var ddof=2
+('float', nan)
+== empty var skipna=False
+('float', nan)
+== empty cumsum
+('Series', [], [], 'float64', None)
+== empty cumsum skipna=False
+('Series', [], [], 'float64', None)
+== empty cumprod
+('Series', [], [], 'float64', None)
+== empty cumprod skipna=False
+('Series', [], [], 'float64', None)
+== empty argmax
+!! ValueError: attempt to get argmax of an empty sequence
+== empty argmax skipna=False
+!! ValueError: attempt to get argmax of an empty sequence
+== empty argmin
+!! ValueError: attempt to get argmin of an empty sequence
+== empty argmin skipna=False
+!! ValueError: attempt to get argmin of an empty sequence
+== empty round
+('Series', [], [], 'float64', None)
+== empty round 1
+('Series', [], [], 'float64', None)
+== empty round -1
+('Series', [], [], 'float64', None)
+== one prod
+('float64', np.float64(4.0))
+== one prod skipna=False
+('float64', np.float64(4.0))
+== one prod min_count=1
+('float64', np.float64(4.0))
+== one prod min_count=3
+('float64', np.float64(nan))
+== one std
+('float64', np.float64(nan))
+== one std ddof=0
+('float64', np.float64(0.0))
+== one std ddof=2
+('float64', np.float64(nan))
+== one std skipna=False
+('float64', np.float64(nan))
+== one var
+('float64', np.float64(nan))
+== one var ddof=0
+('float64', np.float64(0.0))
+== one var ddof=2
+('float64', np.float64(nan))
+== one var skipna=False
+('float64', np.float64(nan))
+== one cumsum
+('Series', [0], [4.0], 'float64', None)
+== one cumsum skipna=False
+('Series', [0], [4.0], 'float64', None)
+== one cumprod
+('Series', [0], [4.0], 'float64', None)
+== one cumprod skipna=False
+('Series', [0], [4.0], 'float64', None)
+== one argmax
+('int64', np.int64(0))
+== one argmax skipna=False
+('int64', np.int64(0))
+== one argmin
+('int64', np.int64(0))
+== one argmin skipna=False
+('int64', np.int64(0))
+== one round
+('Series', [0], [4.0], 'float64', None)
+== one round 1
+('Series', [0], [4.0], 'float64', None)
+== one round -1
+('Series', [0], [0.0], 'float64', None)
+== str prod
+!! TypeError: Cannot perform reduction 'prod' with string dtype
+== str prod skipna=False
+!! TypeError: Cannot perform reduction 'prod' with string dtype
+== str prod min_count=1
+!! TypeError: Cannot perform reduction 'prod' with string dtype
+== str prod min_count=3
+!! TypeError: Cannot perform reduction 'prod' with string dtype
+== str std
+!! TypeError: Cannot perform reduction 'std' with string dtype
+== str std ddof=0
+!! TypeError: Cannot perform reduction 'std' with string dtype
+== str std ddof=2
+!! TypeError: Cannot perform reduction 'std' with string dtype
+== str std skipna=False
+!! TypeError: Cannot perform reduction 'std' with string dtype
+== str var
+!! TypeError: Cannot perform reduction 'var' with string dtype
+== str var ddof=0
+!! TypeError: Cannot perform reduction 'var' with string dtype
+== str var ddof=2
+!! TypeError: Cannot perform reduction 'var' with string dtype
+== str var skipna=False
+!! TypeError: Cannot perform reduction 'var' with string dtype
+== str cumprod
+!! TypeError: operation 'cumprod' not supported for dtype 'str'
+== str cumprod skipna=False
+!! TypeError: operation 'cumprod' not supported for dtype 'str'
+== str argmax
+('int64', np.int64(1))
+== str argmax skipna=False
+('int64', np.int64(1))
+== str argmin
+('int64', np.int64(0))
+== str argmin skipna=False
+('int64', np.int64(0))
+== str round
+('Series', [0, 1, 2], ['a', 'c', 'b'], 'str', None)
+== str round 1
+('Series', [0, 1, 2], ['a', 'c', 'b'], 'str', None)
+== str round -1
+('Series', [0, 1, 2], ['a', 'c', 'b'], 'str', None)
+== wide prod
+('int64', np.int64(0))
+== wide prod skipna=False
+('int64', np.int64(0))
+== wide prod min_count=1
+('int64', np.int64(0))
+== wide prod min_count=3
+('float', nan)
+== wide std
+('float64', np.float64(0.0))
+== wide std ddof=0
+('float64', np.float64(0.0))
+== wide std ddof=2
+('float64', np.float64(nan))
+== wide std skipna=False
+('float64', np.float64(0.0))
+== wide var
+('float64', np.float64(0.0))
+== wide var ddof=0
+('float64', np.float64(0.0))
+== wide var ddof=2
+('float64', np.float64(nan))
+== wide var skipna=False
+('float64', np.float64(0.0))
+== wide cumsum
+('Series', [0, 1], [1099511627776, 2199023255552], 'int64', None)
+== wide cumsum skipna=False
+('Series', [0, 1], [1099511627776, 2199023255552], 'int64', None)
+== wide cumprod
+('Series', [0, 1], [1099511627776, 0], 'int64', None)
+== wide cumprod skipna=False
+('Series', [0, 1], [1099511627776, 0], 'int64', None)
+== wide argmax
+('int64', np.int64(0))
+== wide argmax skipna=False
+('int64', np.int64(0))
+== wide argmin
+('int64', np.int64(0))
+== wide argmin skipna=False
+('int64', np.int64(0))
+== wide round
+('Series', [0, 1], [1099511627776, 1099511627776], 'int64', None)
+== wide round 1
+('Series', [0, 1], [1099511627776, 1099511627776], 'int64', None)
+== wide round -1
+('Series', [0, 1], [1099511627780, 1099511627780], 'int64', None)
+== halves prod
+('float64', np.float64(-1.0031249999999998))
+== halves prod skipna=False
+('float64', np.float64(-1.0031249999999998))
+== halves prod min_count=1
+('float64', np.float64(-1.0031249999999998))
+== halves prod min_count=3
+('float64', np.float64(-1.0031249999999998))
+== halves std
+('float64', np.float64(1.3598981273119932))
+== halves std ddof=0
+('float64', np.float64(1.1777063248110708))
+== halves std ddof=2
+('float64', np.float64(1.66552825704039))
+== halves std skipna=False
+('float64', np.float64(1.3598981273119932))
+== halves var
+('float64', np.float64(1.8493229166666663))
+== halves var ddof=0
+('float64', np.float64(1.3869921874999998))
+== halves var ddof=2
+('float64', np.float64(2.7739843749999995))
+== halves var skipna=False
+('float64', np.float64(1.8493229166666663))
+== halves cumsum
+('Series', [0, 1, 2, 3], [-0.5, 0.0, 1.5, 4.175], 'float64', None)
+== halves cumsum skipna=False
+('Series', [0, 1, 2, 3], [-0.5, 0.0, 1.5, 4.175], 'float64', None)
+== halves cumprod
+('Series', [0, 1, 2, 3], [-0.5, -0.25, -0.375, -1.0031249999999998], 'float64', None)
+== halves cumprod skipna=False
+('Series', [0, 1, 2, 3], [-0.5, -0.25, -0.375, -1.0031249999999998], 'float64', None)
+== halves argmax
+('int64', np.int64(3))
+== halves argmax skipna=False
+('int64', np.int64(3))
+== halves argmin
+('int64', np.int64(0))
+== halves argmin skipna=False
+('int64', np.int64(0))
+== halves round
+('Series', [0, 1, 2, 3], [-0.0, 0.0, 2.0, 3.0], 'float64', None)
+== halves round 1
+('Series', [0, 1, 2, 3], [-0.5, 0.5, 1.5, 2.7], 'float64', None)
+== halves round -1
+('Series', [0, 1, 2, 3], [-0.0, 0.0, 0.0, 0.0], 'float64', None)
+== argmax tie
+('int64', np.int64(1))
+== product
+('int64', np.int64(6))
+== frame numbers prod
+('Series', ['a', 'b'], [8.0, 3.75], 'float64', None)
+== frame numbers prod numeric_only
+('Series', ['a', 'b'], [8.0, 3.75], 'float64', None)
+== frame numbers prod axis=None
+('float64', np.float64(30.0))
+== frame numbers std
+('Series', ['a', 'b'], [1.5275252316519465, 0.7071067811865476], 'float64', None)
+== frame numbers std numeric_only
+('Series', ['a', 'b'], [1.5275252316519465, 0.7071067811865476], 'float64', None)
+== frame numbers std axis=None
+('float64', np.float64(1.1510864433221337))
+== frame numbers var
+('Series', ['a', 'b'], [2.333333333333333, 0.5], 'float64', None)
+== frame numbers var numeric_only
+('Series', ['a', 'b'], [2.333333333333333, 0.5], 'float64', None)
+== frame numbers var axis=None
+('float64', np.float64(1.325))
+== frame numbers cumsum
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 3, 7], [1.5, nan, 4.0]], ['int64', 'float64'])
+== frame numbers cumprod
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 2, 8], [1.5, nan, 3.75]], ['int64', 'float64'])
+== frame numbers round
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 2, 4], [2.0, nan, 2.0]], ['int64', 'float64'])
+== frame numbers round 1
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 2, 4], [1.5, nan, 2.5]], ['int64', 'float64'])
+== frame mixed prod
+!! TypeError: Cannot perform reduction 'prod' with string dtype
+== frame mixed prod numeric_only
+('Series', ['a'], [2], 'int64', None)
+== frame mixed std
+!! TypeError: Cannot perform reduction 'std' with string dtype
+== frame mixed std numeric_only
+('Series', ['a'], [0.7071067811865476], 'float64', None)
+== frame mixed var
+!! TypeError: Cannot perform reduction 'var' with string dtype
+== frame mixed var numeric_only
+('Series', ['a'], [0.5], 'float64', None)
+== frame mixed cumprod
+!! TypeError: operation 'cumprod' not supported for dtype 'str'
+== frame mixed round
+('DataFrame', [0, 1], ['a', 's'], [[1, 2], ['x', 'y']], ['int64', 'str'])
+== frame mixed round 1
+('DataFrame', [0, 1], ['a', 's'], [[1, 2], ['x', 'y']], ['int64', 'str'])
+== frame int32 prod
+('Series', ['a'], [2], 'int64', None)
+== frame int32 prod numeric_only
+('Series', ['a'], [2], 'int64', None)
+== frame int32 prod axis=None
+('int64', np.int64(2))
+== frame int32 std
+('Series', ['a'], [0.7071067811865476], 'float64', None)
+== frame int32 std numeric_only
+('Series', ['a'], [0.7071067811865476], 'float64', None)
+== frame int32 std axis=None
+('float64', np.float64(0.7071067811865476))
+== frame int32 var
+('Series', ['a'], [0.5], 'float64', None)
+== frame int32 var numeric_only
+('Series', ['a'], [0.5], 'float64', None)
+== frame int32 var axis=None
+('float64', np.float64(0.5))
+== frame int32 cumsum
+('DataFrame', [0, 1], ['a'], [[1, 3]], ['int64'])
+== frame int32 cumprod
+('DataFrame', [0, 1], ['a'], [[1, 2]], ['int64'])
+== frame int32 round
+('DataFrame', [0, 1], ['a'], [[1, 2]], ['int32'])
+== frame int32 round 1
+('DataFrame', [0, 1], ['a'], [[1, 2]], ['int32'])
+== frame bool prod
+('Series', ['a'], [1], 'int64', None)
+== frame bool prod numeric_only
+('Series', ['a'], [1], 'int64', None)
+== frame bool prod axis=None
+('int64', np.int64(1))
+== frame bool std
+('Series', ['a'], [0.0], 'float64', None)
+== frame bool std numeric_only
+('Series', ['a'], [0.0], 'float64', None)
+== frame bool std axis=None
+('float64', np.float64(0.0))
+== frame bool var
+('Series', ['a'], [0.0], 'float64', None)
+== frame bool var numeric_only
+('Series', ['a'], [0.0], 'float64', None)
+== frame bool var axis=None
+('float64', np.float64(0.0))
+== frame bool cumsum
+('DataFrame', [0, 1], ['a'], [[1, 2]], ['int64'])
+== frame bool cumprod
+('DataFrame', [0, 1], ['a'], [[1, 1]], ['int64'])
+== frame bool round
+('DataFrame', [0, 1], ['a'], [[True, True]], ['bool'])
+== frame bool round 1
+('DataFrame', [0, 1], ['a'], [[True, True]], ['bool'])
+== frame float32 prod
+('Series', ['a'], [3.125], 'float32', None)
+== frame float32 prod numeric_only
+('Series', ['a'], [3.125], 'float32', None)
+== frame float32 prod axis=None
+('float32', np.float32(3.125))
+== frame float32 std
+('Series', ['a'], [0.8838834762573242], 'float32', None)
+== frame float32 std numeric_only
+('Series', ['a'], [0.8838834762573242], 'float32', None)
+== frame float32 std axis=None
+('float32', np.float32(0.8838835))
+== frame float32 var
+('Series', ['a'], [0.78125], 'float32', None)
+== frame float32 var numeric_only
+('Series', ['a'], [0.78125], 'float32', None)
+== frame float32 var axis=None
+('float32', np.float32(0.78125))
+== frame float32 cumsum
+('DataFrame', [0, 1], ['a'], [[1.25, 3.75]], ['float32'])
+== frame float32 cumprod
+('DataFrame', [0, 1], ['a'], [[1.25, 3.125]], ['float32'])
+== frame float32 round
+('DataFrame', [0, 1], ['a'], [[1.0, 2.0]], ['float32'])
+== frame float32 round 1
+('DataFrame', [0, 1], ['a'], [[1.2000000476837158, 2.5]], ['float32'])
+== frame no rows prod
+('Series', ['a'], [1.0], 'float64', None)
+== frame no rows prod numeric_only
+('Series', ['a'], [1.0], 'float64', None)
+== frame no rows prod axis=None
+('float64', np.float64(1.0))
+== frame no rows std
+('Series', ['a'], [nan], 'float64', None)
+== frame no rows std numeric_only
+('Series', ['a'], [nan], 'float64', None)
+== frame no rows std axis=None
+('float', nan)
+== frame no rows var
+('Series', ['a'], [nan], 'float64', None)
+== frame no rows var numeric_only
+('Series', ['a'], [nan], 'float64', None)
+== frame no rows var axis=None
+('float', nan)
+== frame no rows cumsum
+('DataFrame', [], ['a'], [[]], ['float64'])
+== frame no rows cumprod
+('DataFrame', [], ['a'], [[]], ['float64'])
+== frame no rows round
+('DataFrame', [], ['a'], [[]], ['float64'])
+== frame no rows round 1
+('DataFrame', [], ['a'], [[]], ['float64'])
+== frame prod min_count=3
+('Series', ['a', 'b'], [8.0, nan], 'float64', None)
+== frame std ddof=0
+('Series', ['a', 'b'], [1.247219128924647, 0.5], 'float64', None)
+== frame any axis=None
+('bool', np.False_)
+== frame all axis=None
+('bool', np.True_)
+== frame any axis=None skipna=False
+('bool', np.True_)
+== empty frame any axis=None
+('bool', np.False_)
+== empty frame all axis=None
+('bool', np.True_)
+== frame any bool_only axis=None
+('bool', np.False_)
+== review prod over both axes, row by row
+('float64', np.float64(1.0))
+== review prod over both axes, reversed
+('float64', np.float64(1.0))
+== review var over both axes, row by row
+('float64', np.float64(inf))
+== review ptp keeps NaN
+('float64', np.float64(nan))
+== review round int 1.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== review round float 1.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== review round int True
+('Series', [0, 1], [1, 2], 'int64', None)
+== review round float True
+('Series', [0], [1.2], 'float64', None)
+== review round str 1.5
+('Series', [0], ['a'], 'str', None)
+== review frame round True
+!! TypeError: decimals must be an integer, a dict-like or a Series
+== review frame round 1.5
+!! TypeError: decimals must be an integer, a dict-like or a Series
+== review np.round frame True (the array's)
+('ndarray', [[1.2]], 'float64')
+== review frame round np.int64
+('DataFrame', [0], ['a'], [[1.2]], ['float64'])
+== review argmax NaN then -inf
+('int64', np.int64(1))
+== review argmin NaN then inf
+('int64', np.int64(1))
+== review argmax -inf, NaN, -inf
+('int64', np.int64(0))
+== review var ddof=-1 all NaN
+('float64', np.float64(0.0))
+== review std ddof=-1 all NaN
+('float64', np.float64(0.0))
+== review var ddof=-1 all NaN float32
+('float32', np.float32(0.0))
+== review uint8+int64 frame prod
+('Series', ['a', 'b'], [6.0, 12.0], 'float64', None)
+== review int8+int64 frame prod
+('Series', ['a', 'b'], [6, 12], 'int64', None)
+== review uint8+int64 frame sum
+('Series', ['a', 'b'], [5.0, 7.0], 'float64', None)
+== review int8+int64 frame sum
+('Series', ['a', 'b'], [5, 7], 'int64', None)
+== review uint8+int64 frame min
+('Series', ['a', 'b'], [2, 3], 'int64', None)
+== review int8+int64 frame min
+('Series', ['a', 'b'], [2, 3], 'int64', None)
+== review uint8+int64 frame max
+('Series', ['a', 'b'], [3, 4], 'int64', None)
+== review int8+int64 frame max
+('Series', ['a', 'b'], [3, 4], 'int64', None)
+== review uint8+int64 frame mean
+('Series', ['a', 'b'], [2.5, 3.5], 'float64', None)
+== review int8+int64 frame mean
+('Series', ['a', 'b'], [2.5, 3.5], 'float64', None)
+== review uint8+int64 frame std
+('Series', ['a', 'b'], [0.5, 0.5], 'float64', None)
+== review int8+int64 frame std
+('Series', ['a', 'b'], [0.5, 0.5], 'float64', None)
+== review uint8+uint16 frame min
+('Series', ['a', 'b'], [2, 3], 'uint16', None)
+== review uint8+uint16 frame max
+('Series', ['a', 'b'], [3, 4], 'uint16', None)
+== review prod skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review prod skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review prod skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review std skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review std skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review std skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review var skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review var skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review var skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review cumsum skipna=None
+('Series', [0, 1, 2], [nan, 1.0, 3.0], 'float64', None)
+== review cumsum skipna=1
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumsum()
+== review cumsum skipna='x'
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumsum()
+== review cumprod skipna=None
+('Series', [0, 1, 2], [nan, 1.0, 2.0], 'float64', None)
+== review cumprod skipna=1
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumprod()
+== review cumprod skipna='x'
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumprod()
+== review argmax skipna=None
+('int64', np.int64(2))
+== review argmax skipna=1
+('int64', np.int64(2))
+== review argmax skipna='x'
+('int64', np.int64(2))
+== review argmin skipna=None
+('int64', np.int64(1))
+== review argmin skipna=1
+('int64', np.int64(1))
+== review argmin skipna='x'
+('int64', np.int64(1))
+== review sum keepdims=array(False)
+('float64', np.float64(4.0))
+== review prod keepdims=array(False)
+('float64', np.float64(3.0))
+== review mean keepdims=array(False)
+('float64', np.float64(2.0))
+== review std keepdims=array(False)
+('float64', np.float64(1.0))
+== review var keepdims=array(False)
+('float64', np.float64(1.0))
+== review min keepdims=array(False)
+('float64', np.float64(1.0))
+== review max keepdims=array(False)
+('float64', np.float64(3.0))
+== review argmin out (pandas names argmax)
+!! ValueError: the 'out' parameter is not supported in the pandas implementation of argmax()
+== review argmin unknown keyword
+!! TypeError: argmax() got an unexpected keyword argument 'foo'
+== review frame prod skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review frame cumsum skipna=None
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 3, 7], [1.5, nan, 4.0]], ['int64', 'float64'])

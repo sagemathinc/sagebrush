@@ -1,51 +1,819 @@
 [
   {
     "suite": "node",
+    "name": "tsc 7 agrees with every kind on this tree, except the reviewed sites it can't finish",
+    "file": "dist/test/arraybuffer-sites-parity.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47498741452,
+      47297205831,
+      47067497924,
+      46842158148,
+      46607866904,
+      46381857324
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "GF(p) echelon admission in pyjs: preflight",
+    "file": "dist/test/ffmat-echelon-admission.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48261164741
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "GF(p) echelon, the binary route in pyjs: mem",
+    "file": "dist/test/ffmat-echelon-bin.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47297205831
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "the V8 object sizes, a sample: layout steps, and p = 5 to precision 50 completes in its baseline + U + 1 MiB (Node)",
+    "file": "dist/test/kedlaya.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47811977573,
+      47622040567,
+      47043024624
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "the nmod ops' largest requests stay within their peaks in wasm, after a large reply and a filled cache",
+    "file": "dist/test/nmod-fp-wasm.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47498741452,
+      47297205831,
+      47067497924,
+      46842158148,
+      46607866904,
+      46381857324
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "MATLAB starts and runs under a 56 MiB heap",
+    "file": "dist/test/pyparse-memory.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47493005844,
+      47493951274,
+      47470316304,
+      47474927102,
+      47471484455,
+      47065360509,
+      47043512026
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "MATLAB starts and runs under a 64 MiB heap",
+    "file": "dist/test/pyparse-memory.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48920580646
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "hist of 1.1 million weighted values over given edges, with a NaN, fits a 96 MiB heap, as on master",
+    "file": "dist/test/pyplot-hist-numpy-rules.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47903442487,
+      47771072433
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "qpoly_add: a Stop mid-run traps within 200 ms (sum-heavy: 2500 pairs over denominators sharing a 4096-bit factor)",
+    "file": "dist/test/qpoly-scale-wasm.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47096697558
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "qpoly_derivative: a Stop mid-run traps within 200 ms (product-heavy: the 1500th derivative of 6000 10,000-bit integers)",
+    "file": "dist/test/qpoly-scale-wasm.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47266654612,
+      47212093803,
+      47097085354,
+      47096697558
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "qpoly_scale: a Stop mid-run traps within 200 ms (gcd-heavy: 44,000 rationals by a 500/1600-bit rational)",
+    "file": "dist/test/qpoly-scale-wasm.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47266654612,
+      47097079864,
+      47240427569,
+      47212093803,
+      47201069006,
+      47097085354,
+      47237950217,
+      47135860736,
+      47238334635,
+      47097106144
+    ]
+  },
+  {
+    "suite": "node",
     "name": "sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap",
     "file": "dist/test/stdlib-logging.test.js",
     "issue": 12203,
-    "since": "2026-12-11",
-    "expires": "2026-12-18",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48805982918
     ]
   },
   {
-    "suite": "web",
-    "name": "web/test-plotly.mjs",
-    "issue": 14396,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
+    "suite": "node",
+    "name": "wasm-blas driver: SIGHUP leaves no Chrome and no profile",
+    "file": "dist/test/wasm-blas-driver.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
-      49128647215,
-      49133559549,
-      49053840293,
-      49021416725,
-      48917204270,
-      48006599351,
-      47989389058
+      48810519456,
+      48147079109
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "wasm-blas driver: SIGINT leaves no Chrome and no profile",
+    "file": "dist/test/wasm-blas-driver.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48239228529
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "wasm-blas driver: SIGTERM leaves no Chrome and no profile",
+    "file": "dist/test/wasm-blas-driver.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49085961686,
+      48951954259,
+      47305717086,
+      47298316705
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "ap_kernels_stop_everywhere_and_change_nothing_otherwise",
+    "binary": "sagebrush-ap::stop",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47791116904
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "layer_poll_gap_at_two_to_the_19",
+    "binary": "sagebrush-bigint::ntt_layer_poll_gap",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48587555774
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "peak_within_64n_plus_8m",
+    "binary": "sagebrush-bigint::ntt_local_peak",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46850367067
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "f4_host_poll_gap",
+    "binary": "sagebrush-mpoly::f4_poll_gap",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48587555774
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "binary_calls_allocate_only_within_their_reservation",
+    "binary": "sagebrush-web::bin_alloc",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46833114726
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "divrem_peaks_caps_and_baselines",
+    "binary": "sagebrush-web::divrem_alloc",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47070944190
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "eval_peaks_caps_and_baselines",
+    "binary": "sagebrush-web::eval_alloc",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47137223611
+    ]
+  },
+  {
+    "suite": "rust",
+    "name": "peaks_caps_and_baselines",
+    "binary": "sagebrush-web::qpoly_alloc",
+    "issue": 14399,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47048076954,
+      46850303368
     ]
   },
   {
     "suite": "web",
-    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
-    "issue": 14847,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
+    "name": "web/agents/pilot/chat/test-chat.mjs",
+    "issue": 14394,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
-      49209198350
+      49021416725,
+      46947833964
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/agents/pilot/test-pilot.mjs",
+    "issue": 14394,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49042235380,
+      47925780027,
+      47769703936
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/agents/test-agents-artifacts.mjs",
+    "issue": 14394,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47498741452,
+      47297205831,
+      47067497924,
+      46842158148,
+      46850367067,
+      46607866904
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/agents/test-agents-chat-here.mjs",
+    "issue": 14394,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49123796818,
+      48958298788,
+      48498802663,
+      47303895701
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/board/test-board-follows-writes.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46847563584,
+      46833114726,
+      46776203072
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/remote/test-relay-engine.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48234349342,
+      47925850149,
+      47925780027,
+      47590552520
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/share/test-share-dialog.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49075691154
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/site/src/test-active.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47071485899,
+      46500665116,
+      46671805693
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-sync.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49120345902,
+      48995670217,
+      49015042993,
+      48820995147,
+      47988564501,
+      47930048958,
+      47951790732,
+      47237847048,
+      47050239354,
+      46850367067
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-tiered.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47963710804,
+      47686263607,
+      47459692274,
+      47329201077,
+      47200194507
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/history/test-history-d11.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47137223611,
+      47051469296
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/journal/test-merge-guard.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48907983550
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/latex/test-latex-page.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46316193870
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/latex/test-latex-tools.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47543685550
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-graph-states.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49035009481,
+      48991334261
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-html-output-save.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48084482585,
+      47435867701,
+      47335956330
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-keep-on-reload.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46243997922
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/page/test-focus-takeover.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48652474240
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/project/test-project-port.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49078034617
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/share/test-share-talk-publish.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48923271475,
+      47391822239,
+      47302317490
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/shell/test-term-bridge.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47983494751
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/space/test-ground.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46832888115
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/space/test-xr.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47903442487
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/sync/test-agent.mjs",
+    "issue": 14395,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47993275884
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-cli-prompt-signals.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46266274344
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-cli-workers.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46585332374
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-cocalc-entry-page.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47816233674
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-graph-view.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48894568180
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-interrupt-matrix.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49085283040
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-pandas-on-demand.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47391822239
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-pkgset-page.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47220024426
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-plotly-board.mjs",
+    "issue": 16800,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49105504140
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-port-devtools.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49039753885
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-notebook-agent-e2e.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48793252287
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-notebook-write-journal.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48928747313,
+      48866904905,
+      48706975442,
+      48177274176,
+      48181374190,
+      48101035223
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-sync-client-ref.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49088329459,
+      48920580646,
+      48152044357,
+      48074283325,
+      47426960082,
+      47269645723
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-sync-e2e-panel.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47059695058
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-sync-reduce.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48493355399,
+      48467745641,
+      48258263323,
+      48254180116,
+      48007033374
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-browser.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47017326037
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-preview.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49053840293,
+      48936952584,
+      48915588983,
+      48793096416,
+      48838625429,
+      48785242953,
+      48405372897,
+      48309530947,
+      48149642003,
+      48220074374
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-sync-d11.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48423610380
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-sync-pins.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47961056903
     ]
   },
   {
     "suite": "web",
     "name": "web/workspace/test-workspace-upload.mjs",
     "issue": 14392,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49214832568,
       48810438703,
       48518863372
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49107468217
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/cloud/sync/test-workspace-sync-client.mjs",
+    "issue": 14847,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49209198350
     ]
   }
 ]

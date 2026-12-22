@@ -7,11 +7,15 @@
 //! reservation.  The counters are per thread, so a measurement sees only
 //! its own thread's allocations.
 
-use sagebrush_web::bin_ops::{call_bin, reservation};
+use sagebrush_web::bin_ops::{call_bin, irreducible_reservation, powmod_reservation, reservation, IRRED_MAX_LEN, POWMOD_MAX_EXP, POWMOD_MAX_LEN};
 use sagebrush_web::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN};
 use sagebrush_wire as wire;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::sync::Mutex;
+
+// The ledger (memory total, outstanding bytes) is process-wide; tests that read it run one at a time.
+static LEDGER: Mutex<()> = Mutex::new(());
 
 struct Counting;
 
@@ -149,6 +153,7 @@ fn is_ok(r: &[u8]) -> bool {
 
 #[test]
 fn binary_calls_allocate_only_within_their_reservation() {
+    let _ledger = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
     // a large total: nothing below is refused for memory except where set
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
     let mut s = 0x2545f4914f6cdd1du64;
@@ -224,6 +229,65 @@ fn binary_calls_allocate_only_within_their_reservation() {
     let r = req("nmod_poly_mul", 101, &[&small, &small]);
     assert!(is_ok(&measured(&r).2));
     sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
+}
+
+/// The composite ops: the first allocation is the decode, after the
+/// reservation, and the peak (the reply included) is within the reservation,
+/// from tiny inputs to the caps.
+#[test]
+fn powmod_and_irreducibility_allocate_only_within_their_reservations() {
+    let _ledger = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    sagebrush_web::sb_set_memory_total((1u64 << 34) as f64, 0, 0);
+    let mut s = 0x9e3779b97f4a7c15u64;
+    let held = sagebrush_web::sb_outstanding_bytes();
+    let cases: Vec<(u64, usize, Vec<u64>, usize)> = vec![
+        (P, 1, vec![5], 1),
+        (101, 13, vec![12345], 7),
+        (P, 3, vec![7], 2),
+        (101, 117, vec![u64::MAX; 4], 59),
+        (NTT_P, 2 * 2048 - 1, vec![P], 2048),
+        (101, 10, vec![u64::MAX; POWMOD_MAX_EXP], 9),
+        (P, 1000, vec![3], 999),
+        (NTT_P, 3000, vec![P], 2048),
+        (P, POWMOD_MAX_LEN, vec![3], POWMOD_MAX_LEN),
+        (NTT_P, POWMOD_MAX_LEN, vec![2], POWMOD_MAX_LEN),
+    ];
+    for (p, la, e, lf) in &cases {
+        let a = rand_poly(&mut s, *la, *p);
+        let f = rand_poly(&mut s, *lf, *p);
+        let r = frame("nmod_poly_powmod", &[u641(&[*p]), u641(&a), u641(e), u641(&f)]);
+        let (g, first, out) = measured(&r);
+        let bound = powmod_reservation(*la, e.len(), *lf).unwrap() as usize;
+        eprintln!("powmod p={p} {la}/{}/{lf}: growth {g} <= reservation {bound}", e.len());
+        assert!(is_ok(&out), "powmod {la}/{lf}: {:?}", wire::parse_reply(&out));
+        assert_eq!(first, 8 * la, "powmod {la}/{lf}: the first allocation is the decode");
+        assert!(g <= bound, "powmod {la}/{lf}: growth {g} > reservation {bound}");
+        assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "powmod: the reservation is released");
+    }
+    // irreducibility: x^31 + x^3 + 1 (all 31 steps), random polynomials over
+    // large primes, and the cap over GF(2) (one squaring per step; a random
+    // f fails a gcd check well before the end)
+    let mut tri = vec![0u64; 32];
+    tri[0] = 1;
+    tri[3] = 1;
+    tri[31] = 1;
+    let mut irr: Vec<(u64, Vec<u64>)> = vec![(2, tri), (P, rand_poly(&mut s, 300, P)), (NTT_P, rand_poly(&mut s, 600, NTT_P))];
+    let mut big = rand_poly(&mut s, IRRED_MAX_LEN, 2);
+    big[0] = 1;
+    irr.push((2, big));
+    for (p, f) in &irr {
+        let mut f = f.clone();
+        if f[0] == 0 {
+            f[0] = 1;
+        }
+        let (g, first, out) = measured(&req("nmod_poly_is_irreducible", *p, &[&f]));
+        let bound = irreducible_reservation(f.len()).unwrap() as usize;
+        eprintln!("is_irreducible p={p} {}: growth {g} <= reservation {bound}", f.len());
+        assert!(is_ok(&out), "is_irreducible {}: {:?}", f.len(), wire::parse_reply(&out));
+        assert_eq!(first, 8 * f.len(), "is_irreducible {}: the first allocation is the decode", f.len());
+        assert!(g <= bound, "is_irreducible {}: growth {g} > reservation {bound}", f.len());
+        assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "is_irreducible: the reservation is released");
+    }
 }
 
 /// The control: a measurement on this thread is exact while another thread allocates and frees throughout.

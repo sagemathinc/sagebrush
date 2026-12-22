@@ -307,7 +307,7 @@ const slotOf = (v: unknown): number => {
 };
 
 // Field checks through step 1's item codec, so the widths can't drift from it. A field that is
-// present is checked exactly as supplied (an explicit null is refused, never replaced: astra2's
+// present is checked exactly as supplied (an explicit null is refused, never replaced: the correctness review's
 // CORR-CLOUD14-2); only an absent one takes a placeholder, and the caller then ignores it.
 function itemFields(q: string, f: Record<string, unknown>, placeholders: { label?: string; description?: string; points_c?: number }) {
   const pick = (k: "label" | "description" | "points_c") => {
@@ -812,7 +812,7 @@ export class G2 {
     if (this.exec("SELECT 1 FROM specs WHERE bundle_sha = ?", bundle).toArray().length) return { ok: { rev: 0 } }; // (a put won meanwhile)
     const o = this.exec("SELECT attempts, outcome FROM spec_outcomes WHERE bundle_sha = ?", bundle).toArray()[0] as { attempts: number; outcome: number } | undefined;
     // (invalid_spec is terminal for the epoch: a later report from an older, still-running
-    // hydration never replaces it, so the bundle is never re-read: astra2's CORR-CLOUD14-1)
+    // hydration never replaces it, so the bundle is never re-read: the correctness review's CORR-CLOUD14-1)
     if (o && OUTCOMES[o.outcome] === "invalid_spec") return { ok: { rev: 0 } };
     const attempts = (o?.attempts ?? 0) + 1;
     const vals = [OUTCOMES.indexOf(kind), reason, this.limitsVersion, attempts, nextTry(kind, attempts, this.now), this.now];

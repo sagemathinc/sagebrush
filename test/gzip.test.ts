@@ -43,6 +43,9 @@ cases = [("gzip.compress", 31, blob, gzip.compress(blob)), ("gzip.compress level
 c = zlib.compressobj(6, zlib.DEFLATED, 31)
 s = c.compress(blob[:1000]) + c.flush(zlib.Z_SYNC_FLUSH) + c.compress(blob[1000:]) + c.flush(zlib.Z_FULL_FLUSH) + c.flush()
 cases.append(("compressobj flushes", 31, blob, s))
+for wbits in (15, -15):
+    c = zlib.compressobj(6, zlib.DEFLATED, wbits, zdict=blob[-300:])
+    cases.append(("compressobj zdict %d" % wbits, wbits, blob, c.compress(blob) + c.flush()))
 b = io.BytesIO()
 with gzip.GzipFile(fileobj=b, mode="wb", filename="x.json") as f:
     f.write(blob[:5000])
@@ -52,15 +55,63 @@ for name, wbits, data, stream in cases:
     print(name, wbits, data.hex(), stream.hex(), sep="|")
 `;
   const lines = execFileSync(process.execPath, [CLI, "-c", make], { encoding: "utf8", maxBuffer: 1 << 28 }).trim().split("\n");
-  assert.equal(lines.length, 8);
+  assert.equal(lines.length, 10);
   const check = String.raw`
 import gzip, sys, zlib
 for line in sys.stdin.read().split("\n"):
     name, wbits, data, stream = line.split("|")
     data, stream, wbits = bytes.fromhex(data), bytes.fromhex(stream), int(wbits)
-    got = gzip.decompress(stream) if wbits == 31 else zlib.decompress(stream, wbits)
+    if "zdict" in name:
+        d = zlib.decompressobj(wbits, zdict=data[-300:])
+        got = d.decompress(stream) + d.flush()
+    else:
+        got = gzip.decompress(stream) if wbits == 31 else zlib.decompress(stream, wbits)
     print(name, got == data)
 `;
   const out = execFileSync("python3", ["-I", "-c", check], { input: lines.join("\n"), encoding: "utf8", maxBuffer: 1 << 28 });
   for (const row of out.trim().split("\n")) assert.match(row, / True$/, row);
+});
+
+// (Sagebrush's Compress is a Python class, so it can be subclassed and given attributes, which CPython's can't: its
+// copies keep the subclass, and a deep copy deep-copies the attributes, as the generic copies did before copy())
+test("Compress copies keep a subclass, and deepcopy doesn't share attributes", () => {
+  const prog = String.raw`
+import copy, zlib
+class Buffered(type(zlib.compressobj())):
+    def marker(self): return 1
+b = Buffered(); h = b.compress(b"ab")
+for f in (copy.copy, copy.deepcopy, lambda o: o.copy()):
+    d = f(b); print(type(d).__name__, d.marker(), zlib.decompress(h + d.compress(b"c") + d.flush()))
+c = zlib.compressobj(); c.events = []; d = copy.deepcopy(c); d.events.append("copy"); print(c.events, d.events)
+c.box = [c]; d = copy.deepcopy(c); print(d.box[0] is d)
+e = copy.copy(c); e.events.append("shallow"); print(c.events)
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", prog], { encoding: "utf8" });
+  assert.equal(out, "Buffered 1 b'abc'\nBuffered 1 b'abc'\nBuffered 1 b'abc'\n[] ['copy']\nTrue\n['shallow']\n");
+});
+
+// (the copies are the generic copies' reconstruction: a subclass's slots and __getnewargs__ are kept, as on master,
+// and only the pending bytes are made the copy's own)
+test("Compress copies keep a subclass's slots and constructor arguments", () => {
+  const prog = String.raw`
+import copy, zlib
+class Tagged(type(zlib.compressobj())):
+    __slots__ = ("tag",)
+c = Tagged(); c.tag = ["kept"]; h = c.compress(b"ab")
+s = copy.copy(c); d = copy.deepcopy(c); o = c.copy()
+print(s.tag is c.tag, d.tag == ["kept"] and d.tag is not c.tag, o.tag is c.tag, s._pending is c._pending, d._pending is c._pending)
+print(zlib.decompress(h + s.compress(b"s") + s.flush()), zlib.decompress(h + d.compress(b"d") + d.flush()), zlib.decompress(h + c.flush()))
+class Named(type(zlib.compressobj())):
+    def __new__(cls, tag):
+        return super().__new__(cls)
+    def __init__(self, tag):
+        super().__init__()
+        self.tag = tag
+    def __getnewargs__(self):
+        return (self.tag,)
+n = Named("kept")
+print(copy.copy(n).tag, copy.deepcopy(n).tag, n.copy().tag, type(copy.deepcopy(n)).__name__)
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", prog], { encoding: "utf8" });
+  assert.equal(out, "True True True False False\nb'abs' b'abd' b'ab'\nkept kept kept Named\n");
 });

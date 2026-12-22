@@ -162,7 +162,7 @@ async function keptNotDeleted() {
   check(r.listed.some(([, why]) => why === "conflict") && listed?.count >= 1, `listed in the Sync panel (${J(listed)})`);
 }
 
-// ---- the rebuild's named traces, driven phase by phase (D6 r3-r5; astra's A3 and A4; astra's (a) and (b))
+// ---- the rebuild's named traces, driven phase by phase (D6 r3-r5; the correctness review's A3 and A4; the correctness review's (a) and (b))
 
 /** A rebuild pass run by hand: stage at `serverNext`, the server's `log` reduced into the staging index (own echoes
  * staged when they match their records), then capture, done, view and retire.  Returns what done said. */
@@ -186,7 +186,7 @@ async function pass(w, ns, serverNext, log, opts = {}) {
 const obligateNow = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
 
 async function traceA4() {
-  // (astra's trace: scanned is 10; a remote rename /a to /b of Y applied here as seq 11, origin server; the newer
+  // (the correctness review's trace: scanned is 10; a remote rename /a to /b of Y applied here as seq 11, origin server; the newer
   // staging log has Y at /c; W0 = 10, W1 = 11.  The replay passes over seq 11, Y gets no journal record, nothing
   // renames /c back to /b: Y ends at /c)
   const { w, ns, ob, op, echo, apply } = await setup();
@@ -216,7 +216,7 @@ async function traceA4() {
 }
 
 async function traceA3() {
-  // (astra's A3: scanned = 10, an unrelated rename Y logged at 11, not yet scanned; W0 = W1 = 11.  Y is in the
+  // (the correctness review's A3: scanned = 10, an unrelated rename Y logged at 11, not yet scanned; W0 = W1 = 11.  Y is in the
   // journal and reaches the server once)
   const { w, ns, ob, op, echo, apply } = await setup();
   const Yfid = hex(16);
@@ -244,7 +244,7 @@ async function traceA3() {
 }
 
 async function nCasRestartPins() {
-  // (astra's (a): after an n compare-and-swap restart, the new pass's journal again holds the replaced identities'
+  // (the correctness review's (a): after an n compare-and-swap restart, the new pass's journal again holds the replaced identities'
   // pins and their gone rows: nothing lost when the failed pass is discarded)
   const { w, ns, ob } = await setup();
   const f = await w.create("/pinned.txt", { content: "pinned bytes" });
@@ -270,7 +270,7 @@ async function nCasRestartPins() {
 }
 
 async function drainOrder() {
-  // (astra's (b), C3's order: the committed journal drains before any record the scanner makes for ops after W1)
+  // (the correctness review's (b), C3's order: the committed journal drains before any record the scanner makes for ops after W1)
   const { w, ns, ob } = await setup();
   await w.mkdir("/j1");
   await w.mkdir("/j2");
@@ -389,7 +389,7 @@ async function bigMove(wide) {
 }
 
 async function journalCursorReplaced() {
-  // (astra's CORR-PR65-IMPL-1, their repro: an earlier journal's drain position (in its gone phase, or mid-round)
+  // (the correctness review's CORR-PR65-IMPL-1, their repro: an earlier journal's drain position (in its gone phase, or mid-round)
   // left when a rebuild installs a new journal; the new journal is walked from its own start, never declared drained
   // with its present records unsent; also across a reload (a new Outbox))
   for (const stale of [{ round: 0, key: "", progress: false, gone: true }, { round: 0, key: "zzzz", progress: true, gone: false }, { round: 3, key: "", progress: false, gone: false }]) {

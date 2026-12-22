@@ -172,11 +172,12 @@ function timeTravel(id) {
   const saving = t.store.save(docOf("v2"));
   t.store.detachHistory(); await settle();
   ok(!h.listeners.size && !!t.store.inflight && !r.closed, "switch during save: stop listening but wait for the notebook");
-  save.release(); await saving; await settle(); await r.queue.done;
+  items.push({ ...items[0], time: "after-switch", wall: 125 });
+  save.release(); await saving; await settle(); await r.queue.done; await settle();
   const segments = [...t.w.project.disk].filter(([p]) => p.includes("/seg-"));
   const bytes = segments[0]?.[1].bytes;
   const ids = bytes && JSON.parse(gunzipSync(bytes).toString()).envs.map((e) => e.time);
-  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal both versions after the write lands", ids);
+  ok(r.closed && segments.length === 1 && ids.join() === "v1,v2", "switch during save: seal only pre-switch versions after the write lands", ids);
   t.store.close();
 }
 {
@@ -260,6 +261,25 @@ function timeTravel(id) {
   const kept = await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"));
   ok(!all(t.dialogRoot).some((x) => x.className === "sb-offer" && /Unsaved work/.test(textOf(x))) && kept?.kind === "draft" && kept.handled?.how === "copy" && /Kept copies \(1\)/.test(textOf(t.dialogRoot)), "the offer goes; the draft itself stays, marked saved as a copy, listed under Kept copies", kept?.handled);
   live.close(); t.store.close();
+}
+// #16606 review: an entry the user's tab marked as its own (placeholder: false) is theirs even when its text quotes a
+// refusal exactly; its offer's Save as copy creates the copy and marks it handled (it was refused as a placeholder)
+{
+  const Bus = channelBus(), kv = memKv();
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" });
+  await crashed.startSession();
+  const quote = { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it." }] };
+  await crashed.writeDraft(quote, "x", 3);
+  const t = await openEntry({ kv, Bus });
+  await tick(400); await settle();
+  ok(/Unsaved work on this notebook/.test(textOf(t.dialogRoot)) && (await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1")))?.placeholder === false, "a user draft quoting a refusal exactly (placeholder: false) is offered");
+  await click(t.dialogRoot, "Save as copy");
+  await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  const kept = await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"));
+  ok(copies.length === 1 && /couldn't be read from the project/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)) && kept?.handled?.how === "copy",
+    "…and its Save as copy makes the copy and marks the entry saved as a copy", { copies, handled: kept?.handled, text: textOf(t.dialogRoot) });
+  t.store.close();
 }
 // Discard drops a crashed tab's draft
 {
@@ -728,7 +748,8 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   const before = offerRows(b.root).length;
   await w.writeDraft(docOf("second"), "s", 2);
   const drafts = await b.drafts.offers();
-  await w.writeDraft({ cells: [{ id: "cocalc-refused", type: "markdown", code: "**Can't open lab1.ipynb: missing.**" }] }, "s", 3);
+  const code = "**Can't open hw/lab1.ipynb: it couldn't be read from the project.**\n\nThe file is left as it is: nothing here is saved to it.";
+  await kv.put(w.key, { kind: "draft", editGen: 3, time: Date.now(), doc: { name: "lab1", mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code }] } });
   b.emit({ drafts }); await settle();
   ok(before === 1 && drafts.length === 1 && !offerRows(b.root).length && !buttons(b.root).length, "a refresh that finds a placeholder removes the row and its Save as copy");
   b.off();

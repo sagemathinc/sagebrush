@@ -18,10 +18,23 @@ let modulePromise: Promise<WebAssembly.Module> | undefined;
 // (a failed load isn't kept: the next call fetches the module again)
 const compileOnce = () => (modulePromise ??= load().catch((e) => { modulePromise = undefined; throw e; }));
 
+// The site's build (web/build.ts CLOUD_CORE_DEFINE) defines the module's sha256: the page then fetches the pinned
+// module the build copied beside its bundle, named by its hash (a deploy's new bytes are never an old cache entry), and
+// compiles it only if its bytes are those.  Without the define (Bun running this file from the checkout: the tests)
+// it reads the checkout's wasm/, as built or fetched there.
+declare const __SB_CLOUD_CORE_HASH__: string | undefined;
+const PINNED: string | null = typeof __SB_CLOUD_CORE_HASH__ === "string" ? __SB_CLOUD_CORE_HASH__ : null;
+
 async function load() {
-  const res = await fetch(new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url));
+  const url = PINNED ? new URL(`sagebrush-cloud-core.wasm?h=${PINNED.slice(0, 16)}`, import.meta.url) : new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url);
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`cloud-core wasm: HTTP ${res.status}`);
-  return WebAssembly.compile(await res.arrayBuffer());
+  const bytes = await res.arrayBuffer();
+  if (PINNED) {
+    const got = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (got !== PINNED) throw new Error(`cloud-core wasm: sha256 ${got}, not the build's ${PINNED}`);
+  }
+  return WebAssembly.compile(bytes);
 }
 
 async function instance() {
@@ -98,14 +111,21 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
     },
     async edit(base, changes, fetch, opts) {
       const args: Bytes[] = [];
-      // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch)
+      // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch.  A final delete
+      //  of a path this batch wrote first goes with an empty write of that path just before it: the core then knows the
+      //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
+      //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).map(({ bytes, ...c }) => {
+      const wroteBefore = new Set(changes.filter((c, i) => c.bytes !== null && last.get(c.path) !== i).map((c) => c.path));
+      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ bytes, ...c }) => {
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);
+          return [{ ...c, write: true }];
         }
-        return { ...c, write: bytes !== null };
+        if (!wroteBefore.has(c.path)) return [{ ...c, write: false }];
+        args.push(new Uint8Array(0));
+        return [{ ...c, mode: undefined, write: true }, { ...c, write: false }];
       });
       const { meta, bytes } = await call<Staged>({ op: "edit", base: base?.id, changes: rows, ...opts }, fetch, args);
       meta.objects.forEach((o, i) => { o.bytes = bytes[i]; });

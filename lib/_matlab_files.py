@@ -84,8 +84,24 @@ def _translate(p):
         return None, None
     with open(p) as fh:
         src = fh.read()
-    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing)
-    return host("matlab_path_file", src, p, p), src.split("\n")
+    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing; and
+    # "1" when the file has a private folder now, whose functions its lookups then see first: code with none passes
+    # no private folder at each lookup, as before)
+    return host("matlab_path_file", src, p, p, "1" if has_private(p) else ""), src.split("\n")
+
+
+def private_of(p):
+    """the private folder the code of file p sees: the one beside it, or its own folder in a private folder"""
+    d = _os.path.dirname(p)
+    return d if _os.path.basename(d) == "private" else _os.path.join(d, "private")
+
+
+def has_private(p):
+    """whether file p has a private folder now"""
+    try:
+        return bool(p) and _os.path.isdir(private_of(p))
+    except (OSError, ValueError):
+        return False
 
 
 def load(name):
@@ -153,6 +169,40 @@ def function_file(p):
             _m._file_lines[v.name] = lines
             return v
     return None
+
+
+def load_private(folder, name):
+    """the function in name.m of the private folder `folder`, or None: MATLAB's private functions, seen only by the
+    code of the folder just above it (and by the folder's own files), before the current folder and the path"""
+    p = _os.path.join(folder, name + ".m")
+    try:
+        if not _os.path.isfile(p):
+            return None
+        py, lines = _translate(p)
+    except (OSError, ValueError):
+        return None
+    if py is None:
+        return None
+    head, _, body = py.partition("\n")
+    if not head.startswith("#function"):
+        raise _m._err("%s: a script or class file in a private folder is not supported in Sagebrush yet: make it a "
+                      "function file." % p)
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
+    # (its lines by file, for its functions' frames (_m.pframe): never by function name, where the path's functions of
+    # the name keep theirs, Codex round 1 on #18631)
+    _m._private_lines[p] = lines
+    ns = {"__name__": "_matlab_private_" + name}
+    exec(body, ns)
+    fns = [v for v in ns.values() if type(v) is _m.Function]
+    if not fns:
+        return None
+    # (the file read, its time and text and its functions: rehash keeps it while unchanged, reads it again and clears
+    # its main function's persistents when changed, as for the path's files)
+    _m._path_loaded[(folder, name)] = (p, mt, "function", tuple(f.name for f in fns))
+    return fns[0]
 
 
 def _script(name, p, py, fnames):

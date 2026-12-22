@@ -246,6 +246,20 @@ f1.info.append(b"first")
 f2 = ImageFont.load_default_imagefont()
 print("font objects", f2.info, f1 is f2, f1.getbbox("ab") == f2.getbbox("ab"))
 
+# vertices at the edge of a C int: the polygon fill's and wide lines' int arithmetic wraps as C's
+for pts in [[(2**31 - 1, 3), (1, 1), (2, 6)], [(-2**31, 2), (5, 0), (6, 6)], [(2**31 - 1, 0), (-2**31, 7), (3, 3)],
+            [(2**31 - 1, 2**31 - 1), (0, 0), (7, 1)], [(3000000000, 2), (1, 5), (4, 0)]]:
+    draw("polygon edge %r" % (pts,), "RGB", (8, 7), lambda d: d.polygon(pts, fill=(200, 100, 50, 128)), "white", "RGBA")
+    draw("polygon wide edge %r" % (pts,), "L", (8, 7), lambda d: d.polygon(pts, outline=255, width=3))
+    draw("line wide edge %r" % (pts[:2],), "L", (8, 7), lambda d: d.line(pts[:2], fill=255, width=4))
+
+for w in [-2**31, -2**31 + 1, 2**31 - 1, -1, -2]:
+    draw("line width %d at the int's edge" % w, "L", (3, 3), lambda d: d.line([(-2**31, 0), (0, 1)], fill=255, width=w))
+    draw("line width %d" % w, "L", (6, 5), lambda d: d.line([(0, 0), (5, 4), (1, 4)], fill=255, width=w))
+    draw("polygon width %d" % w, "L", (6, 5), lambda d: d.polygon([(0, 0), (5, 1), (2, 4)], outline=255, width=w))
+draw("polygon horizontal edge at the int's edge", "RGB", (3, 3),
+     lambda d: d.polygon([(0, 1), (2**31 - 1, 1), (1, 2), (2, 1), (2, 2)], fill=(255, 0, 0, 128)), 0, "RGBA")
+
 # coordinates from buffers (read as C floats), the ink checks' order, an LA tuple's long long gray
 from array import array
 import struct as _struct

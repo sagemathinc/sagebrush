@@ -37,6 +37,8 @@ pub fn clear_transform_caches() {
 
 #[cfg(not(feature = "num-backend"))]
 mod dashu_impl;
+#[cfg(all(not(feature = "num-backend"), target_pointer_width = "64"))]
+mod short;
 #[cfg(not(feature = "num-backend"))]
 pub mod hgcd;
 
@@ -282,7 +284,7 @@ pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
 
 /// x^2 by the squaring kernel (no comparison of the operands, as `&x * &x` also gets).
 #[cfg(not(feature = "num-backend"))]
-#[inline]
+#[inline(always)]
 pub fn square(x: &BigInt) -> BigInt {
     BigInt(dashu_impl::sqr_ibig(&x.0))
 }

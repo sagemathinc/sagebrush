@@ -27,21 +27,22 @@ def _pil_f32(v):
 
 
 def _pil_round_up_f(f):
-    # (ROUND_UP of a float: away from zero, f + 0.5F in float)
-    return int(math.floor(_pil_f32(f + 0.5))) if f >= 0.0 else -int(math.floor(_pil_f32(abs(f) + 0.5)))
+    # (ROUND_UP of a float: away from zero; f + 0.5F in float, fabs(f) + 0.5F in double, as C promotes them;
+    # then C's (int) cast)
+    return _pil_cint(math.floor(_pil_f32(f + 0.5)) if f >= 0.0 else -math.floor(abs(f) + 0.5))
 
 
 def _pil_round_down_f(f):
-    return int(math.ceil(_pil_f32(f - 0.5))) if f >= 0.0 else -int(math.ceil(_pil_f32(abs(f) - 0.5)))
+    return _pil_cint(math.ceil(_pil_f32(f - 0.5)) if f >= 0.0 else -math.ceil(abs(f) - 0.5))
 
 
 def _pil_round_up_d(f):
     # (ROUND_UP of a double)
-    return int(math.floor(f + 0.5)) if f >= 0.0 else -int(math.floor(abs(f) + 0.5))
+    return _pil_cint(math.floor(f + 0.5) if f >= 0.0 else -math.floor(abs(f) + 0.5))
 
 
 def _pil_round_down_d(f):
-    return int(math.ceil(f - 0.5)) if f >= 0.0 else -int(math.ceil(abs(f) - 0.5))
+    return _pil_cint(math.ceil(f - 0.5) if f >= 0.0 else -math.ceil(abs(f) - 0.5))
 
 
 def _pil_roundf(f):
@@ -174,7 +175,7 @@ def _pil_add_edge(x0, y0, x1, y1):
         e.dx = 0.0
     else:
         # (((float)(x1 - x0)) / (y1 - y0): the int divisor converted to float first)
-        e.dx = _pil_f32(_pil_f32(float(x1 - x0)) / _pil_f32(float(y1 - y0)))
+        e.dx = _pil_f32(_pil_f32(float(_pil_wrap32(x1 - x0))) / _pil_f32(float(_pil_wrap32(y1 - y0))))
         e.d = 1 if y0 == e.ymin else -1
     e.x0 = x0
     e.y0 = y0
@@ -183,7 +184,7 @@ def _pil_add_edge(x0, y0, x1, y1):
 
 def _pil_edge_x(e, y):
     # ((y - e->y0) * e->dx + e->x0, in float: each int converted to float before its operation)
-    return _pil_f32(_pil_f32(_pil_f32(float(y - e.y0)) * e.dx) + _pil_f32(float(e.x0)))
+    return _pil_f32(_pil_f32(_pil_f32(float(_pil_wrap32(y - e.y0))) * e.dx) + _pil_f32(float(e.x0)))
 
 
 class _PilCanvas:
@@ -398,7 +399,7 @@ class _PilCanvas:
                     if xmax < xmin:
                         continue
                 self.hline(xmin, e.ymin, xmax, mask)
-                x_pos = xmax + 1
+                x_pos = _pil_wrap32(xmax + 1)
         return x_pos
 
     def polygon_generic(self, edges, mask=None):
@@ -465,7 +466,7 @@ class _PilCanvas:
                         if x_end < x_start:
                             continue
                     self.hline(x_start, ymin, x_end, mask)
-                    x_pos = x_end + 1
+                    x_pos = _pil_wrap32(x_end + 1)
                 self._horizontal_lines(edges, x_pos, ymin, mask)
             else:
                 for i in range(1, j, 2):
@@ -474,21 +475,22 @@ class _PilCanvas:
 
     def wide_line(self, x0, y0, x1, y1, width, mask=None):
         # (ImagingDrawWideLine)
-        dx = x1 - x0
-        dy = y1 - y0
+        W = _pil_wrap32
+        dx = W(x1 - x0)
+        dy = W(y1 - y0)
         if dx == 0 and dy == 0:
             self.point(x0, y0)
             return
         big = math.hypot(dx, dy)
-        small = (width - 1) / 2.0
+        small = W(width - 1) / 2.0
         ratio_max = _pil_round_up_d(small) / big
         ratio_min = _pil_round_down_d(small) / big
         dxmin = _pil_round_down_d(ratio_min * dy)
         dxmax = _pil_round_down_d(ratio_max * dy)
         dymin = _pil_round_down_d(ratio_min * dx)
         dymax = _pil_round_down_d(ratio_max * dx)
-        v = [(x0 - dxmin, y0 + dymax), (x1 - dxmin, y1 + dymax), (x1 + dxmax, y1 - dymin),
-             (x0 + dxmax, y0 - dymin)]
+        v = [(W(x0 - dxmin), W(y0 + dymax)), (W(x1 - dxmin), W(y1 + dymax)), (W(x1 + dxmax), W(y1 - dymin)),
+             (W(x0 + dxmax), W(y0 - dymin))]
         edges = [_pil_add_edge(v[i][0], v[i][1], v[(i + 1) % 4][0], v[(i + 1) % 4][1]) for i in range(4)]
         self.polygon_generic(edges, mask)
 

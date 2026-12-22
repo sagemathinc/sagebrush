@@ -1,0 +1,54 @@
+Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field in u of size 7^2 True
+(0 : 1 : 1) (0 : 1 : 0) True True
+True True False
+True 5 [55, 2475]
+TypeError
+(0, 0, 0, 1, 1)
+TypeError
+(0, 0, 0, 1, 1)
+TypeError
+((0 : 0 : 1),)
+(0 : 1 : 1) [16, 288] True
+2 1 [1, 5, 13] () 0 []
+True True
+5 7 [7, 35, 112] (7,) 1 [7]
+True True
+13 8 [8, 160, 2216] (2, 4) 2 [4, 2]
+True True
+17 19 [19, 323, 4864] (19,) 1 [19]
+True True
+4 9 [9, 9, 81] (3, 3) 2 [3, 3]
+True True
+8 4 [4, 56, 508] (4,) 1 [4]
+True True
+9 16 [16, 64, 784] (4, 4) 2 [4, 4]
+True True
+49 55 [55, 2475, 117040] (55,) 1 [55]
+True True
+125 115 [115, 15755, 1955920] (115,) 1 [115]
+True True
+False False
+False False
+True True
+124.360597954793 4375549551631075/35184372088832 4084313070445033/4503599627370496
+62.1802989773965 4375549551631075/70368744177664 4084313070445033/2251799813685248
+(0, 0, 0, 5, -50) 13600 216/17
+(0, 0, 0, 5, 50) 13600 216/17
+0 True False True (0,)
+1 False False True (1,)
+-1 False False True (1,)
+-7 True True True (7,)
+4 False False True (4,)
+19 True True True (19,)
+25 False False True (25,)
+25 (3, 9) 9 True True - [9, 3]
+8 (4,) 4 True True True [4]
+9 (4, 4) 4 True True True [4, 4]
+49 (55,) 55 True True True [55]
+16 (16,) 16 True True True [16]
+9 (2, 2) 2 True True True [2, 2]
+4 (3, 3) 3 True True True [3, 3]
+(0 : 1 : 0) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 0)
+TypeError
+(0 : 1 : 0) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 1) (0 : 1 : 0)
+TypeError

@@ -170,7 +170,7 @@ show("from_file custom", lambda: repr(ZoneInfo.from_file(Repr(data))) if data el
 show("from_file read fails", lambda: ZoneInfo.from_file(5))
 
 
-# (astra's CORR-1D0-1: a copy of a copy; _unpickle's uncached result reduces too)
+# (the correctness review's CORR-1D0-1: a copy of a copy; _unpickle's uncached result reduces too)
 c = copy.copy(ZoneInfo.no_cache("UTC"))
 show("copy of no_cache", lambda: (repr(c), c.__reduce__()[1], repr(copy.copy(c)), copy.copy(c) is c))
 show("copy of cached", lambda: copy.copy(copy.copy(ZoneInfo("UTC"))) is ZoneInfo("UTC"))
@@ -194,7 +194,7 @@ Z2.clear_cache()
 show("subclass after clear", lambda: Z2("UTC") is Z2("UTC"))
 
 
-# (astra's CORR-1D0-2: a subclass's own weak cache, asked with get(key))
+# (the correctness review's CORR-1D0-2: a subclass's own weak cache, asked with get(key))
 class OneArgCache(dict):
     calls = []
 

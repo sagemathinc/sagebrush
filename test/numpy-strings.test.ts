@@ -82,7 +82,7 @@ test("np.dtypes is reachable after only `import numpy as np`", () => {
 });
 
 // A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
-// (NumPy writes through its flatiter; grader's U30)
+// (NumPy writes through its flatiter; the test review's U30)
 test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {
   const got = run([
     "import numpy as np",

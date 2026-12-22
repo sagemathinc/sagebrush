@@ -3,6 +3,7 @@
 (PSF License; see cdn/LICENSE-CPython.txt), under the C module's names, so queue.Empty and queue.SimpleQueue are
 _queue's, as in CPython. One thread runs here: a wait on an empty queue sleeps its timeout out, then raises Empty;
 one without a timeout, which only another thread could end, is a RuntimeError, never a hang."""
+import _pyjs_types
 import types
 from collections import deque
 
@@ -13,13 +14,37 @@ class Empty(Exception):
     "Exception raised by Queue.get(block=0)/get_nowait()."
 
 
+def _tname(o):
+    # (%T: the type's fully qualified name, without builtins or __main__: its own __module__ and __qualname__, as
+    # type's descriptors give them, not a metaclass's; a __module__ that isn't a str leaves the qualname alone)
+    t = type(o)
+    m = type.__getattribute__(t, "__module__")
+    q = type.__getattribute__(t, "__qualname__")
+    return q if not isinstance(m, str) or m in ("builtins", "__main__") else m + "." + q
+
+
+def _special(obj, name):
+    # (obj's special method, as CPython's _PyObject_LookupSpecial: its type's MRO, bound by its type's __get__)
+    found, a = _pyjs_types.lookup(type(obj), name)
+    if not found:
+        return _MISSING
+    found, get = _pyjs_types.lookup(type(a), "__get__")
+    return get(a, obj, type(obj)) if found else a
+
+
+_MISSING = object()
+
+
 def _timeout_seconds(timeout):
     # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout to nanoseconds, rounded up: a
     # float, or an int by __index__; a NaN, then nanoseconds out of PyTime_t's [-2**63, 2**63), then negative ones
     # refused, so a float above -1e-9 is a timeout of 0. A float or int (by its type, not its __class__) is its own
-    # value, whatever a subclass overrides (__index__, __float__, its arithmetic); only another type's __index__ is
-    # called, and an int subclass it returns is its own value too)
-    if issubclass(type(timeout), float):
+    # value, whatever a subclass overrides (__index__, __float__, its arithmetic). Another type's __index__ is found
+    # as a special method; one that is missing, raises TypeError or returns a non-int is the TypeError, with no
+    # context; a strict int subclass returned is its own value, with CPython's DeprecationWarning at get's caller,
+    # naming the type by type's own __name__, not a metaclass's)
+    tp = type(timeout)
+    if issubclass(tp, float):
         timeout = float.__float__(timeout)
         if timeout != timeout:
             raise ValueError("Invalid value NaN (not a number)")
@@ -29,16 +54,25 @@ def _timeout_seconds(timeout):
         if ns <= -1.0:
             raise ValueError("'timeout' must be a non-negative number")
         return timeout
-    if issubclass(type(timeout), int):
+    if issubclass(tp, int):
         timeout = int.__index__(timeout)
     else:
-        try:
-            timeout = timeout.__index__()
-        except AttributeError:
-            raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
-        if issubclass(type(timeout), int):
-            timeout = int.__index__(timeout)
-    ns = timeout * 1000000000 if isinstance(timeout, int) else timeout * 1e9
+        f = _special(timeout, "__index__")
+        v = _MISSING
+        if f is not _MISSING:
+            try:
+                v = f()
+            except TypeError:
+                pass
+        if v is _MISSING or not issubclass(type(v), int):
+            raise TypeError(f"'{_tname(timeout)}' object cannot be interpreted as an integer or float")
+        if type(v) is not int:
+            import warnings
+            warnings.warn("__index__ returned non-int (type %s).  The ability to return an instance of a strict "
+                          "subclass of int is deprecated, and may be removed in a future version of Python."
+                          % type.__dict__["__name__"].__get__(type(v)), DeprecationWarning, stacklevel=3)
+        timeout = int.__index__(v)
+    ns = timeout * 1000000000
     if not -2 ** 63 <= ns < 2 ** 63:
         raise OverflowError("timestamp out of range for C PyTime_t")
     if ns < 0:

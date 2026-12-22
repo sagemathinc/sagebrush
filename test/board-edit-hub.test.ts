@@ -307,7 +307,7 @@ test("board open --edit hub: CORR-BOARD-A1-2, a snapshot's records must be exact
     const item = (id: string) => good.findIndex((r: any) => r.type === "item" && r.id === id);
     const edge = good.findIndex((r: any) => r.type === "edge");
     const variants: [string, any[]][] = [
-      // (astra's probe: a second doc record with another title; the decoder takes the first, a Map the last)
+      // (the correctness review's probe: a second doc record with another title; the decoder takes the first, a Map the last)
       ["a second doc record", [...good, { ...doc, title: "other" }]],
       ["a key twice", [...good, { ...good[item("m")], text: "again" }]],
       ["no doc record", good.filter((r: any) => r.type !== "doc")],

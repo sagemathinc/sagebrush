@@ -35,3 +35,12 @@ r[0] = 99
 print(b[0, 0], repr(b), np.ascontiguousarray(a) is a, repr(np.ascontiguousarray(5)), np.ascontiguousarray([1, 2], dtype=float).dtype)
 f = np.asfortranarray(a)
 print(f.strides, repr(f), np.asfortranarray(a.T) is not None, repr(np.ascontiguousarray(a[:, ::2])))
+# a list of arrays of different ranks (or an array beside a scalar or a list) is an inhomogeneous shape, never
+# broadcast or stacked; arrays of one rank stack (PR #8516)
+for v in ([np.array([2.]), np.array(3.)], [np.array(3.), np.array([2.])], [[2.], np.array(3.)], [np.array([2.]), 3.0],
+          [np.array([[2.]]), np.array([3.])], [np.array([1., 2.]), [3., 4.]], [np.array(1.), 2.0], [np.zeros((1, 2)), [[1, 2]]]):
+    for kw in ({}, {"dtype": float}):
+        try:
+            print(repr(np.array(v, **kw)))
+        except ValueError as e:
+            print("ValueError", e)

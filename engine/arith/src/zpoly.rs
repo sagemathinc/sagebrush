@@ -1,10 +1,9 @@
 //! Polynomials over Z, as coefficient vectors with the constant term
 //! first and no trailing zeros.
 //!
-//! - [`mul`]: schoolbook for short factors, otherwise Kronecker
-//!   substitution (pack the coefficients into one integer at 2^b, multiply
-//!   the integers, unpack with signed digits), so long products run at the
-//!   speed of big-integer multiplication.
+//! - [`mul`]: schoolbook for short factors, NTT for small coefficients,
+//!   multimodular NTT with signed CRT for large products, and Kronecker
+//!   substitution for the remaining shapes.
 //! - [`gcd`]: modular (Brown, "On Euclid's algorithm and the computation of
 //!   polynomial greatest common divisors", JACM 18 (1971); von zur Gathen
 //!   and Gerhard, section 6.7): monic gcds modulo primes scaled by the gcd
@@ -24,6 +23,8 @@ use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_work};
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, BigUint, Sign};
+
+mod short_crt;
 
 pub type ZPoly = Vec<BigInt>;
 
@@ -296,7 +297,7 @@ pub fn mul(a: &[BigInt], b: &[BigInt]) -> ZPoly {
     }
     let bound = max_bits(a) + max_bits(b) + log2_ceil(a.len().min(b.len())) + 1;
     if bound > 184 && a.len().min(b.len()) >= 16 {
-        return mul_multimodular(a, b, bound);
+        return short_crt::mul(a, b, bound).unwrap_or_else(|| mul_multimodular(a, b, bound));
     }
     if bound <= 184 && max_bits(a) <= 62 && max_bits(b) <= 62 {
         let x: Vec<i64> = a.iter().map(|c| c.to_i64().unwrap()).collect();

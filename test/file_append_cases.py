@@ -645,3 +645,108 @@ def text_negative_seek():
     h.close()
     return r, got(p)
 show("append a: write, seek(-1), a 'wb' writer, close", text_negative_seek)
+def bom_twice(enc):
+    # (an a+ appender of a missing file, in an encoding with a byte-order mark: nothing written early, so it holds its
+    # whole file; two truncate() calls after a read both cut at the read-ahead, keeping everything)
+    p = P("bt" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("abcdef"); f.seek(0); f.read(1); r = (f.truncate(), f.truncate())
+    return r, got(p)
+def bom_readline(enc):
+    # (the same, a truncate() after a readline(): cut where CPython's read-ahead stopped, its first 8192 bytes)
+    p = P("br" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("item\n" * 2000); f.seek(0); f.readline(); r = f.truncate()
+    b = got(p)
+    return r, len(b), b[-12:]
+for enc in ("utf-16", "utf-8-sig", "utf-32"):
+    show("append a+ %s, a missing file: write, seek(0), read(1), truncate() twice" % enc, lambda: bom_twice(enc))
+    show("append a+ %s, a missing file: write 2000 lines, seek(0), readline(), truncate()" % enc, lambda: bom_readline(enc))
+def bom_on_disk(enc):
+    # (an a+ appender of a file another writer left holding only its byte-order mark: it doesn't hold its whole file,
+    # so a truncate() after a read cuts nothing, and a second one neither; the text is compared without the second
+    # byte-order mark this appender writes on a nonempty file, where CPython's writes none, #16822, which is not lost text)
+    p = P("bd" + enc)
+    with open(p, "w", encoding=enc) as f:
+        f.write("")
+    with open(p, "a+", encoding=enc) as f:
+        f.write("abcdef"); f.seek(0); f.read(1); r = (f.truncate(), f.truncate())
+    return r, open(p, encoding=enc).read().lstrip("﻿")
+def crlf_partial(enc):
+    # (an a+ appender of a missing file holding "\r\n": a read that stops inside it, a readline(), then truncate(),
+    # which keeps the whole file)
+    p = P("cp" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("head\r\n" + "x" * 9000 + "\r\n"); f.seek(0); f.read(5); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-16", "utf-8-sig", "utf-32"):
+    show("append a+ %s, a file holding only its mark: write, seek(0), read(1), truncate() twice; the text kept" % enc, lambda: bom_on_disk(enc))
+    show("append a+ %s, a missing file: write a CRLF record, seek(0), read(5), readline(), truncate(); bytes kept" % enc, lambda: crlf_partial(enc))
+def crlf_records(enc):
+    # (an a+ appender of a missing file holding CRLF records: a whole readline() then truncate() cuts where CPython's
+    # read-ahead stopped, as for any appender holding its whole file)
+    p = P("cr" + enc)
+    with open(p, "a+", encoding=enc) as f:
+        f.write("record\r\n" * 5000); f.seek(0); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    show("append a+ %s, a missing file: 5000 CRLF records, seek(0), readline(), truncate(); bytes kept" % enc, lambda: crlf_records(enc))
+def crlf_sized(enc, text, n):
+    # (an a+ appender of a missing file: a sized read across whole CRLF pairs, then readline(), then truncate(): cut
+    # where CPython's read-ahead stops after its own translated reads, here the whole file)
+    p = P("cs" + enc + str(n))
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0); f.read(n); f.readline(); r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    show("append a+ %s, a missing file: 'ID\\r\\nDATA\\r\\n' + 9000 x, read(8), readline(), truncate(); bytes kept" % enc,
+         lambda: crlf_sized(enc, "ID\r\nDATA\r\n" + "x" * 9000 + "\r\n", 8))
+    show("append a+ %s, a missing file: 2048 'foo\\r\\n' + 9000 x, read(8192), readline(), truncate(); bytes kept" % enc,
+         lambda: crlf_sized(enc, "foo\r\n" * 2048 + "x" * 9000 + "\r\n", 8192))
+def cr_reads(enc, text, ops):
+    # (an a+ appender of a missing file holding bare "\r" or mixed newlines: truncate() after reads cuts where
+    # CPython's read-ahead stops after its own translated reads (#16886: the reads themselves still return the "\r")
+    p = P("cr2" + enc + str(len(text)) + ops)
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0)
+        for op in ops.split(","):
+            if op == "line":
+                f.readline()
+            else:
+                f.read(int(op))
+        r = f.truncate()
+    return r, len(got(p))
+for enc in ("utf-8", "utf-16"):
+    for label, text, ops in (("'item\\r' * 2000, read(8192)", "item\r" * 2000, "8192"),
+                             ("'item\\r' * 2000, read(5)", "item\r" * 2000, "5"),
+                             ("'item\\r' * 2000, readline()", "item\r" * 2000, "line"),
+                             ("'head\\r\\n' + 9000 x, read(5)", "head\r\n" + "x" * 9000 + "\r\n", "5"),
+                             ("'one\\r' + 8186 x + '\\r\\nend\\n', readline()", "one\r" + "x" * 8186 + "\r\nend\n", "line")):
+        show("append a+ %s, a missing file: %s, truncate(); bytes kept" % (enc, label), lambda: cr_reads(enc, text, ops))
+def keeps_cpython(enc, text, ops, k):
+    # (an a+ appender of a missing file where the reads' CPython position is not followed exactly (a hinted readlines(),
+    # a seek after reads of a text holding a "\r", a cut inside a character): truncate() keeps at least CPython's
+    # bytes, k, here CPython's own file, and never fewer; the full file's first k bytes are what CPython keeps)
+    p = P("kc" + enc + ops.replace(",", "_").replace("(", "").replace(")", ""))
+    with open(p, "a+", encoding=enc) as f:
+        f.write(text); f.seek(0)
+        for op in ops.split(","):
+            if op.startswith("lines"):
+                f.readlines(*([int(op[5:])] if op[5:] else []))
+            elif op == "line":
+                f.readline()
+            elif op == "seektell":
+                f.seek(f.tell())
+            elif op == "seek0":
+                f.seek(0)
+            else:
+                f.read(int(op))
+        f.truncate()
+    full = open(p, "rb").read()
+    return len(full) >= k, full[:k] == (text.encode(enc) if enc != "utf-16" else text.encode("utf-16"))[:k]
+for enc, cases in (("utf-8", (("'one\\r' + 9000 x + '\\r\\n', readlines(1024)", "one\r" + "x" * 9000 + "\r\n", "lines1024", 9006),
+                                ("'a\\r\\nb\\r' + 9000 x + '\\n', read(4), seek(tell()), readline()", "a\r\nb\r" + "x" * 9000 + "\n", "4,seektell,line", 9006),
+                                ("'\u00e9\\r' * 12000, readlines(), seek(0), read(9999)", "\u00e9\r" * 12000, "lines,seek0,9999", 18191),
+                                ("'ab\\r' + '\u00e9' * 5000 + '\\n', read(3)", "ab\r" + "\u00e9" * 5000 + "\n", "3", 8192))),):
+    for label, text, ops, k in cases:
+        show("append a+ %s, a missing file: %s, truncate(): keeps at least CPython's bytes" % (enc, label), lambda: keeps_cpython(enc, text, ops, k))
