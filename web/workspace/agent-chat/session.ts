@@ -66,6 +66,7 @@ export class ChatSession {
   readonly cards: PermissionCards;
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
+  private readonly atEnd = new Map<string, () => void>(); // what stopThen does as a thread's turn ends
 
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
@@ -242,14 +243,16 @@ export class ChatSession {
     return true;
   }
 
-  private startLocal(thread: Thread, prompt: string, agent?: string) {
+  private startLocal(thread: Thread, entry: UserEntry) {
     const turn_id = `turn-${id()}`;
     // (the agent that runs it: its chat's own, as the message goes out; never the chat shown now)
-    const local = this.host.localAgent?.(thread.id) ?? agent ?? null;
-    const turn = this.host.demo!(prompt, (d) => {
+    const local = this.host.localAgent?.(thread.id) ?? entry.agent ?? null;
+    const turn = this.host.demo!(entry.text, (d) => {
       this.emit(thread, turn_id, d);
-      // (a real agent's local turn is marked as its own, as a paired one is)
-      if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
+      // (marked with the message it answers; a real agent's local turn as its own too, as a paired one is)
+      const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id);
+      if (t && !t.answers) t.answers = entry.id;
+      if (t && local && !t.agent) t.agent = local;
     }, thread.id);
     this.local.set(thread.id, { turn, turn_id });
     this.host.changed(false);
@@ -259,8 +262,10 @@ export class ChatSession {
     });
   }
 
-  /** The next queued message, once a turn has ended. */
+  /** The next queued message, once a turn has ended (after what stopThen waits to do, if anything). */
   next(thread: Thread) {
+    const then = this.atEnd.get(thread.id);
+    if (then) { this.atEnd.delete(thread.id); then(); }
     const entry = this.queues.get(thread.id)?.shift();
     if (entry) {
       entry.mode = "sent";
@@ -275,7 +280,7 @@ export class ChatSession {
     if (this.host.demo && this.host.inPage?.(thread)) {
       const now = this.host.localAgent?.(thread.id);
       if (now) entry.agent = now;
-      this.startLocal(thread, entry.text, entry.agent);
+      this.startLocal(thread, entry);
     } else if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
@@ -291,13 +296,41 @@ export class ChatSession {
       //  the message and its turn are the new agent's, never the one it was queued under)
       const now = this.host.localAgent?.(thread.id);
       if (now) entry.agent = now;
-      this.startLocal(thread, entry.text, entry.agent);
+      this.startLocal(thread, entry);
     } else {
       // (a chat a real agent was in never goes to the demo: the message waits, pending, until it's connected again)
       entry.mode = "queued";
       this.queues.set(thread.id, [entry, ...(this.queues.get(thread.id) ?? [])]);
       this.save();
     }
+  }
+
+  /** Whether a failed or interrupted turn's message can be sent again now (Retry): nothing running or away in its chat,
+   *  and its agent in this page (an open model, an agent in browser, the scripted demo); never the paired agent's,
+   *  which keeps its own log of the conversation. */
+  canRetry(thread: Thread): boolean {
+    if (this.isRunning(thread) || this.isAway(thread) || !this.host.demo) return false;
+    return !!this.host.inPage?.(thread) || (!this.live() && this.host.mayDemo(thread));
+  }
+  /** Retry: the person's message `entry` sent again, as a new turn (never a second copy of the message), to the chat's
+   *  agent in this page, as it is now. False when it can't now. */
+  retry(thread: Thread, entry: UserEntry): boolean {
+    if (!this.canRetry(thread)) return false;
+    this.startLocal(thread, entry);
+    this.save();
+    return true;
+  }
+
+  /** The thread's running turn stopped, and `then` done as it ends, before a message waiting in the queue starts; at once
+   *  if nothing runs. False if the turn hasn't ended in `ms`: `then` isn't done, now or later. */
+  stopThen(thread: Thread, then: () => void, ms = 10_000): Promise<boolean> {
+    if (!this.isRunning(thread)) { then(); return Promise.resolve(true); }
+    return new Promise((done) => {
+      const f = () => { clearTimeout(timer); then(); done(true); };
+      const timer = setTimeout(() => { if (this.atEnd.get(thread.id) === f) this.atEnd.delete(thread.id); done(false); }, ms);
+      this.atEnd.set(thread.id, f);
+      this.interrupt(thread);
+    });
   }
 
   interrupt(thread: Thread) {

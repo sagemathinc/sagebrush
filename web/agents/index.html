@@ -511,6 +511,23 @@
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
   .status .speed, .status .cost { white-space: nowrap; }
   /* ==== end of the next UI's chat view ==== */
+  /* ==== the next UI's chat polish (page landing N6a, page/chat-polish.ts): a code block in the person's own message, the
+     copy button over code blocks, Retry, Pi's mark ==== */
+  /* (a code block in the person's own message: a box of its own inside the bubble (lighter than the bubble's grey),
+     scrolling sideways within it rather than running past the bubble) */
+  body.ui-next .user pre { background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.07); padding: 8px 12px; border-radius: 8px; overflow-x: auto; max-width: 100%; box-sizing: border-box; line-height: 1.45; margin: 6px 0; }
+  body.ui-next .user .bubble { min-width: 0; max-width: 85%; box-sizing: border-box; }
+  body.ui-next .user pre code { background: none; padding: 0; border-radius: 0; }
+  .copy-code { position: fixed; z-index: 60; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; opacity: .85; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .copy-code:hover { opacity: 1; }
+  .copy-code[hidden] { display: none; }
+  .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .retry-row button.retry:hover { border-color: #b5b0a0; }
+  .status.retried { color: var(--muted); }
+  .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
+  .pi-mark { vertical-align: -0.12em; }
+  /* ==== end of the next UI's chat polish ==== */
 </style>
 </head>
 <body class="agents-host">

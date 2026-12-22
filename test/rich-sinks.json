@@ -191,7 +191,19 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${/^Codex/.test(name) ? \"codex\" : /^Claude/.test(name) ? \"claude\" : \"\"}\">✳</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}`; #0": {
+  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },

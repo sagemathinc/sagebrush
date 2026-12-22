@@ -2,6 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
 const cls = (v: unknown, xs: readonly string[]) => (typeof v === "string" && xs.includes(v) ? v : "other");
@@ -17,6 +18,10 @@ export interface TurnHooks {
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
    *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */
   next?: boolean;
+  /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
+   *  model…" too) */
+  retryable?(turn: Turn): { other: boolean } | null;
+  retry?(turn: Turn, other: boolean): void;
 }
 
 /** A steer's line under the person's message: what the agent said happened to it. */
@@ -84,7 +89,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.detail ? `<details class="att-detail" data-k="att:${esc(a.id)}"${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
           (open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
-            : `<div class="att-state">${a.state === "approved" ? "Allowed" : a.state === "denied" ? "Denied" : "No answer"}</div>`) +
+            : `<div class="att-state">${esc(a.state === "approved" ? a.allowed || "Allowed" : a.state === "denied" ? a.denied || "Denied" : "No answer")}</div>`) +
           `</div>`,
       );
     } else if (p.kind === "steer") {
@@ -96,7 +101,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
-  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message))}</div>`);
+  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   const status =
     turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`
@@ -107,6 +112,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
         : turn.usage
           ? turnMeta(turn, !!h.next)
           : "";
+  // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
+  const failed = turn.outcome === "error" || turn.outcome === "interrupted";
+  const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
+  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
@@ -116,7 +125,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;
   const effort = typeof turn.info?.effort === "string" && /^[a-z0-9]{1,16}$/.test(turn.info.effort) ? turn.info.effort : undefined;
   const info = [model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
-  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${/^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : ""}">✳</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
+  // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
+  const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}${retryLine}`;
   if (h.next) keepDetails(div, `${thread.id}|${turn.turn_id}`);
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
@@ -128,6 +139,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (e.isTrusted) h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
 
@@ -170,7 +182,7 @@ export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); }
 /** A card's buttons: a web card's three (for this turn, this request, Deny), two, or Deny alone, as it was admitted;
  *  any other card's Allow and Deny. Deny is set apart (att-deny), so on a phone it stands alone below the others. */
 function attButtons(a: Attention): string {
-  const deny = `<button class="att-deny" data-approve="0">Deny</button>`;
+  const deny = `<button class="att-deny" data-approve="0">${esc(a.deny || "Deny")}</button>`;
   if (a.buttons === "deny") return deny;
   const allow = `<button class="primary" data-approve="1">${esc(a.allow || "Allow")}</button>`;
   // (the primary style on Allow this request: the narrowest grant is the default-looking answer)
