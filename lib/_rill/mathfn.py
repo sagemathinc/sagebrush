@@ -168,7 +168,7 @@ def _log2(e):
 
 
 def _exp(e):
-    return math.exp(e) if e < 709.8 else (INF if e > 710 else _exp_edge(e))
+    return math.exp(e) if e < 709.7 else (INF if e > 710 else _exp_edge(e))
 
 
 def _exp_edge(e):

@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "exp-edge-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n"
+  },
+  {
+   "id": "exp-edge-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1.654984e+308 1.739837e+308 1.792823e+308 1.797693e+308           Inf\n [6]           Inf           Inf           Inf           Inf           Inf\n[11]           Inf  0.000000e+00            NA  0.000000e+00 4.940656e-324\n"
+  },
+  {
+   "id": "exp-edge-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a        b \n     Inf 2.718282 \n     [,1]     [,2]\n[1,]  Inf 2.718282\n[1]      Inf 2.718282\n[1] 2.718282      Inf\n"
+  },
+  {
+   "id": "exp-edge-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+0i\n[1] 9.784015e+307+1.52377e+308i\n[1] 1.589162e+308+8.681634e+307i\n"
+  },
+  {
+   "id": "exp-edge-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] 1.739837e+308           Inf\n[1] 1\n[1] Inf\n[1] 1.797681e+308\n"
+  },
+  {
+   "id": "exp-edge-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1e+308\n[1] 1\n[1] 3.989423e+307\n[1] Inf\n[1] 1\n[1] 0.9995841\n[1] 0.5\n"
+  },
+  {
+   "id": "exp-edge-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.01783901\n[1] 3.744697e-131\n[1] 1.850768e-25\n[1] 1\n[1] 36.7368\n"
+  }
+ ],
+ "file": "rill-tests/arith/test_8364.R",
+ "format": "rill-out",
+ "v": 1
+}
