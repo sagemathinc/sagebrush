@@ -27,6 +27,11 @@ the first of three steps (QR, then the symmetric eigenproblem, then the SVD), so
 - `orgqr` forms Q's first columns, `ormqr` applies Q or Q'.
 - `run` is the entry point's four jobs: factor; factor and form Q; factor and apply Q'; apply Q.
 
+**Provenance.** The code was written from the published algorithms named here and LAPACK's documented storage and sign
+conventions. LAPACK's source was not opened for it. The signs, tau and storage were then checked against LAPACK's results
+through NumPy and SciPy. The older TypeScript loops for modes `"r"` and `"raw"`, which follow dgeqr2 and dlarfg, were in
+the repository already and were read.
+
 **The boundary**: one new export, `nd_qr`, with the descriptor checks of `nd_solve` and `nd_potrf`
 (`check_qr` in `boundary.rs`). `src/runtime/nd.ts` lays out the operands (`ndQr`), and `src/runtime/numpy_linalg.ts`
 admits the memory first, as for the LU.
