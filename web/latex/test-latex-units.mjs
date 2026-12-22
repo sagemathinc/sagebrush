@@ -1450,6 +1450,43 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("cite-note-tie-stays-a-non-breaking-space", t === "See [1, p.\u00a05].", JSON.stringify(t));
     }
   }
+  // (xspace's \xspace: a space unless the next token is one its documentation excepts; it was an unknown command, a grey
+  //  chip after every such macro (943 of them in one corpus paper); the expected line is pdflatex's for this source, its
+  //  ~ a no-break space)
+  {
+    const r = new Engine().update("\\documentclass{article}\n\\usepackage{xspace}\n\\newcommand\\sam{SAM\\xspace}\n\\begin{document}\nA \\sam is. A \\sam, B. (\\sam) C \\sam. D \\sam! E \\sam? F \\sam; G \\sam: H \\sam' I \\sam/ J \\sam- K \\sam~L. M {\\sam} N. P \\sam\\ Q. R \\sam\\sam S. T \\sam\\textbf{U} V \\sam$x$.\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/[ \n]+/g, " ").trim();
+    check("xspace-as-the-package-spaces", t === "A SAM is. A SAM, B. (SAM) C SAM. D SAM! E SAM? F SAM; G SAM: H SAM\u2019 I SAM/ J SAM- K SAM\u00a0L. M SAM N. P SAM Q. R SAM SAM S. T SAM U V SAM x." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+  }
+  // (Codex round 1 of #19575, each line pdflatex's, spaces compared as they are: \xspace is xspace's only with the package,
+  //  never over a document's own; a following \verb is left to its reader; a brace, an expanded macro or conditional, a
+  //  \let alias and an active character are judged as the package judges them)
+  {
+    const P = "\\usepackage{xspace}\\newcommand\\sam{SAM\\xspace}";
+    for (const [name, pre, b, want] of [
+      ["xspace-own-definition-without-the-package", "\\newcommand{\\xspace}{XYZ}", "A\\xspace B.", "AXYZB."],
+      ["xspace-undefined-without-the-package", "", "\\ifdefined\\xspace YES\\else NO\\fi.", "NO."],
+      ["xspace-before-verb", P, "\\sam\\verb+%+ after.", "SAM % after."],
+      ["xspace-before-a-brace", P, "\\sam{}s. \\sam{word}.", "SAMs. SAMword."],
+      ["xspace-before-a-macro-and-a-conditional", P + "\\def\\stopper{.}", "\\sam\\stopper{} \\iftrue\\sam\\fi.", "SAM. SAM."],
+      ["xspace-before-a-let-alias", P + "\\let\\bang=!", "\\sam\\bang", "SAM!"],
+    ]) {
+      const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true });
+      const t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/^\s+|\s+$/g, "");
+      check(name, t === want && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+    }
+  }
+  // (Codex's final round of #19575: a command with an optional argument or a robust one stops the package's look ahead
+  //  (its first step is unexpandable in LaTeX), so the space comes even when its text begins with a group; a plain
+  //  \newcommand's group still takes none. pdflatex's line, exactly)
+  {
+    const pre = "\\usepackage{xspace}\\newcommand\\sam{SAM\\xspace}\\newcommand{\\version}[1][2]{{\\bfseries v#1}}\\DeclareRobustCommand{\\tool}{{\\itshape tool}\\xspace}\\newcommand\\plain{{\\bfseries P}}";
+    const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\nUse \\sam\\version[3] now. The \\sam\\tool is ready. X \\sam\\version{} y. Z \\sam\\plain.\n\\end{document}\n", { cold: true });
+    const t = r.chunks.join("").replace(/<[^>]+>/g, "").trim();
+    check("xspace-before-optional-argument-and-robust-commands", t === "Use SAM v3 now. The SAM tool is ready. X SAM v2 y. Z SAMP." && !r.problems.length, [t, r.problems.map((p) => p.name)]);
+    const r2 = new Engine().update("\\documentclass{article}\n\\usepackage{xspace}\\newcommand\\sam{SAM\\xspace}\\DeclareRobustCommand{\\tool}[1]{{\\itshape #1}}\n\\begin{document}\nThe \\sam\\tool{x} works.\n\\end{document}\n", { cold: true });
+    const t2 = r2.chunks.join("").replace(/<[^>]+>/g, "").trim();
+    check("xspace-before-a-robust-command-with-an-argument", t2 === "The SAM x works." && !r2.problems.length, [t2, r2.problems.map((p) => p.name)]);
+  }
   // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after, either one empty and left
   //  out; a single note is the one after; under natbib \cite takes two as well; a class that loads natbib (revtex4-2) the
   //  same. Each line pdflatex's, natbib's numbers; before, the second note was read as the key: "[?, see]p. 5]k.")

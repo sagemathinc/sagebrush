@@ -659,6 +659,8 @@ export class Machine extends CoreMachine {
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
+      // (xspace's \xspace, the core's \sb@xspace, defined by the package, never over a document's own)
+      if (list.includes("xspace") && this.getS("m:xspace") === undefined) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
