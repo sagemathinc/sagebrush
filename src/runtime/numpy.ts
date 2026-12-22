@@ -625,7 +625,7 @@ function loop1(shape: number[], st: number[], off: number, f: (p: number, k: num
   }
 }
 
-function loop2(shape: number[], s1: number[], o1: number, s2: number[], o2: number, f: (p1: number, p2: number, k: number) => void) {
+export function loop2(shape: number[], s1: number[], o1: number, s2: number[], o2: number, f: (p1: number, p2: number, k: number) => void) {
   const nd = shape.length;
   if (nd === 0) return f(o1, o2, 0);
   if (prod(shape) === 0) return;
@@ -1226,7 +1226,7 @@ function checkPyInt(dt: DType, v: number) {
 // an integer (an __index__ or __int__ object's integer, before any float)
 // within the dtype (NumPy's OverflowError) and one a double holds exactly
 // (else refused); a float through castNum (finite, truncated, in range)
-function admitWide(v: any, dt: DType): number {
+export function admitWide(v: any, dt: DType): number {
   if (typeof v === "boolean") return +v;
   if (typeof v === "number") {
     if (!Number.isInteger(v)) return castNum(dt, v);
