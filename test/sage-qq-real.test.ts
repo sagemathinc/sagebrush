@@ -103,11 +103,15 @@ test("x + 0 and x * 1 with an int keep a literal in Sage only for a Python int; 
 
 test("an ambiguous x + 0 keeps its mark through RR, copies and RealNumber, and every conversion that reads a literal's digits refuses it (CORR-28E-3)", async () => {
   const head = "import sage_all as S, copy\nb = S.RealNumber('1e-20') + 0\n";
-  for (const c of ["S.QQ(S.RR(b))", "S.QQ(copy.copy(b))", "S.QQ(S.RealNumber(b))", "S.QQ(-b)", "S.RealField(100)(b)", "S.Rational(S.RealField(100)(b))", "S.RIF(b)", "S.RealField(30)(b)"]) {
+  for (const c of ["S.QQ(S.RR(b))", "S.QQ(copy.copy(b))", "S.QQ(S.RealNumber(b))", "S.QQ(-b)", "S.RealField(100)(b)", "S.Rational(S.RealField(100)(b))", "S.RealField(30)(b)"]) {
     const code = head + `try:\n    ${c}\nexcept NotImplementedError as e:\n    raise ValueError(str(e).split(' x + 0 or x * 1 for a decimal literal x ')[0])`;
     const got = await run(code, null);
     assert.ok(got === "ValueError: QQ of" || got === "ValueError: converting", c + " -> " + got);
   }
+  // (an interval field reads a literal's 53-bit value at every precision, as Sage 10.10, never its digits: nothing is
+  // ambiguous, so x + 0 converts, to the value's point)
+  for (const F of ["S.RIF", "S.RealIntervalField(100)"])
+    assert.equal(await run(head + `raise ValueError(str(${F}(b).endpoints() == ${F}(float(b)).endpoints()) + ' ' + str(${F}(b).endpoints() == ${F}(S.RealNumber('1e-20')).endpoints()))`, null), "ValueError: True True", F);
   // (a plain value converts: float(b); and arithmetic at 53 bits goes on,
   // where digits and value agree: sum([RR(1e308)] * 4) starts from int 0)
   assert.equal(await run(head + "raise ValueError(str(S.QQ(float(b))))", null), "ValueError: 1/99999999999999997962");
