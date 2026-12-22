@@ -248,7 +248,8 @@ const VAR = "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
 const SELF = "    runs-on: [self-hosted, sagebrush-cloud-private]";
 // (a job's block: from its two-space name to the next one)
 // (searched below jobs: only, so a trigger of the same name (on: push:) is never taken for the job)
-const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|      .*|)\\n)*?(?=  [A-Za-z0-9_-]+:\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
+// (up to the next job, or a comment above it; each line matched one way only, or a miss would take for ever)
+const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|)\\n)*?(?=  (?:[A-Za-z0-9_-]+:|#.*)\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
 const inJob = (text, j, f) => { const at = text.indexOf("\njobs:\n"), b = jobOf(text, j); return text.slice(0, at) + text.slice(at).replace(b, f(b)); };
 const runsTo = (to) => (b) => b.replace(/\n    runs-on: .*\n/, `\n${to}\n`);
 test("runner policy: the real workflows are clean; the allowed jobs use the variable, every other job a fixed ubuntu image", () => {
