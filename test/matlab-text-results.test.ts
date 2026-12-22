@@ -26,7 +26,7 @@ function run(code: string): string {
 /** each expression's value (a line of text, or an error's message) against what is expected, all in one run */
 function values(rows: [string, string][]): void {
   const code = rows.map(([e]) => `try, v = ${e}; if isstring(v), v = char(v); end; if ischar(v), v = strjoin(cellstr(strcat({'|'}, num2cell2(v), {'|'})), ''); else, v = mat2str(v); end; catch err, v = err.message; end; disp(strrep(v, newline, '~'))`);
-  const helper = "function c = num2cell2(v)\nc = cell(size(v, 1), 1);\nfor k = 1:size(v, 1), c{k} = v(k, :); end\nend";
+  const helper = "function c = num2cell2(v)\nc = cell(size(v, 1), 1);\nfor k = 1:size(v, 1), c{k} = v(k, :); end\nend\nfunction s = gap()\ns = \"a\"; s(3) = \"c\"; s = s(2);\nend";
   const out = run(code.join("\n") + "\n" + helper).split("\n").slice(0, -1);
   assert.deepEqual(rows.map(([e], k) => [e, out[k]]), rows);
 }
@@ -92,6 +92,8 @@ test("char: codes are integers from 0 to 65535, a character matrix gives its row
     ["char(int8([65 66]))", "|AB|"],
     ["char(NaN)", "char of NaN is not supported in Sagebrush yet."],
     ["char([\"a\";['b';'c']])", "|a||b||c|"],
+    ["char(gap())", "char of a missing string is not supported in Sagebrush yet."],
+    ["char('a', gap())", "char of a missing string is not supported in Sagebrush yet."],
     ["char([\"a\";'';'b'])", "|a|| ||b|"],
     ["size([\"a\", '', \"b\"])", "[1 3]"],
     ["size([\"a\", [], \"b\"])", "[1 2]"],
