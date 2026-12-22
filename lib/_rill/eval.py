@@ -334,8 +334,6 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = {}
-        # (the value a print.default() of the user's NextMethod() shows: its print method isn't looked for again)
-        self.printed_default = None
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -2318,8 +2316,6 @@ def _user_attrs_checked(sess, f, name, args, e):
         method = builtin_method(sess, name, e, args)
         if method is not None:
             return method
-    elif name == "print":
-        sess.printed_default = marked[0]
     if name not in USER_OK:
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)

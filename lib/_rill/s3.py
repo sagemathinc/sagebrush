@@ -351,15 +351,16 @@ def target_method(sess, name, lv, x, value, written):
     return _entered(sess, name, lv, found, values_call(found[1], shown), actuals)
 
 
-def print_method(sess, v):
-    """Autoprint and print of a list's element: the user's print method for v is called on it, True; or False."""
+def print_method(sess, v, given=()):
+    """Autoprint and print of a list's element: the user's print method for v (a _Method to enter), or None.  given:
+    print's other arguments, which it passes on (print(list(f), digits = 6) calls print.foo(x, digits = 6))."""
     found = _users(sess, "print", v)
     if found is None:
-        return False
-    f, method, classes = found
-    sess.evaluate(_Method(f, Lang(sym(method), [(None, sym("x"))]), [(None, _forced(sym("x"), sess.frame, v))],
-                          "print", classes, sess.frame))
-    return True
+        return None
+    x = sym("x")
+    call = values_call(found[1], [(None, x)] + [(t, _Literal(a)) for t, a in given])
+    actuals = [(None, _forced(x, sess.frame, v))] + [(t, _forced(a, sess.frame, a)) for t, a in given]
+    return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",))
 
 
 def once(method):

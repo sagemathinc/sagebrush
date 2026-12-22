@@ -29,8 +29,8 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .eval import NESTED_TOO_DEEPLY, NotSupported, RError, Shortened, condition_message, stop
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -923,7 +923,7 @@ def print_(sess, call, args):
             return done[0]
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
-    method = Lang(sym("print.default"), call.args)
+    method = Lang(sym("print.default"), written_args(call))
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     for name, a in _print_control_order(args):
@@ -982,7 +982,35 @@ def print_(sess, call, args):
             and set(v.attrs) <= {"dim", "dimnames", "names"}
             and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
         raise NotSupported("print(quote = FALSE) of this kind of value")
-    print_value(sess, v, digits, width, max_print, gap, quote=quote)
+    if isinstance(v, RList) and _holds_users_class(v):
+        # (its elements' print methods run in the evaluator's own loop, however deep they print lists of their own)
+        from .eval import Callback, _DefaultCall
+        given = [(name, a) for name, a in args if name != "x"]
+        steps = _print_steps(sess, v, digits, width, max_print, gap, quote, own=False, given=given)
+        return Callback(_print_run(sess, v, steps), preserve_visibility=True, frame_call=call,
+                        frame_names=("print.default",) if type(call) is _DefaultCall else ("print", "print.default"))
+    print_value(sess, v, digits, width, max_print, gap, quote=quote, own=False)
+    sess.visible = False
+    return v
+
+
+def _holds_users_class(v):
+    """Whether an element of list v, or of a list in it, has a class of the user's own."""
+    stack = [v]
+    while stack:
+        for e in stack.pop().data:
+            if _users_class(e):
+                return True
+            if isinstance(e, RList):
+                stack.append(e)
+    return False
+
+
+def _print_run(sess, v, steps):
+    try:
+        yield from steps
+    except RecursionError:
+        raise RError(NESTED_TOO_DEEPLY) from None
     sess.visible = False
     return v
 
@@ -1044,14 +1072,29 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
+def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True, own=True):
+    """Print v, as print(v) does; own: by the user's print method for its class, if there is one."""
+    steps = _print_steps(sess, v, digits, width, max_print, gap, quote, own)
+    try:
+        for method in steps:
+            sess.evaluate(method)
+    except RecursionError:
+        raise RError(NESTED_TOO_DEEPLY) from None
+    finally:
+        steps.close()
+
+
+def _print_steps(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True, own=True, given=()):
+    """print_value's work, as a generator of the user's print methods to run (_Method), for v (own) and for the
+    elements of a list, which get print's other arguments, given."""
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
     if sess.s3_methods:
         from .dispatch import print_method
         if print_method(sess, v):
             return
-    if isinstance(v, (RVector, RList)) and v.attrs and _print_default_attrs(sess, v, digits, width, max_print):
+    if isinstance(v, (RVector, RList)) and v.attrs and (
+            yield from _print_default_attrs(sess, v, digits, width, max_print, own, given)):
         return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
@@ -1135,7 +1178,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts)
+        yield from _print_list(sess, v, opts, digits, width, given)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1189,7 +1232,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
 SHOWN_ATTRS = ("names", "dim", "dimnames")
 
 
-def _print_default_attrs(sess, v, digits, width, max_print):
+def _print_default_attrs(sess, v, digits, width, max_print, own, given):
     """print.default of a value with attributes of the user's (attrs.py), or with no class and attributes beyond its
     names, dim and dimnames that no print of Rill's handles (unclass() of a factor): the value with just those, then
     each other attribute as attr(,"name") and its value, in order (R 4.5.3).  False: not such a value."""
@@ -1200,10 +1243,11 @@ def _print_default_attrs(sess, v, digits, width, max_print):
     if not user_marked(v):
         if "class" in v.attrs or "dim" in v.attrs or isinstance(v, RVector) and v.attrs.get("origin") is not None:
             return False
-    default, sess.printed_default = v is sess.printed_default, None
-    if not default:
+    if own:
         from .s3 import print_method
-        if print_method(sess, v):
+        method = print_method(sess, v, given)
+        if method is not None:
+            yield method
             return True
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
@@ -1215,7 +1259,8 @@ def _print_default_attrs(sess, v, digits, width, max_print):
             # (R escapes the name in its attr(,"...") line)
             raise NotSupported("printing an attribute whose name needs escaping")
     shown = {k: a for k, a in v.attrs.items() if k in SHOWN_ATTRS} or None
-    print_value(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown), digits, width)
+    yield from _print_steps(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown),
+                            digits, width, given=given)
     for k in extra:
         sess.write_out('attr(,"%s")\n' % k)
         print_value(sess, v.attrs[k], digits, width)
@@ -1320,7 +1365,7 @@ def _print_factor(sess, v, opts):
             raise NotSupported("printing a factor whose levels are wider than the line")
 
 
-def _print_list(sess, v, opts):
+def _print_list(sess, v, opts, digits, width, given):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
@@ -1353,7 +1398,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, write, opts)
+        yield from _write_list(sess, v, write, opts, digits, width, given)
 
 
 def _printable_list_leaf(v):
@@ -1394,7 +1439,7 @@ def _users_class(v):
     return isinstance(v, (RVector, RList)) and bool(v.attrs) and "class" in v.attrs and user_marked(v)
 
 
-def _write_list(sess, v, write, opts):
+def _write_list(sess, v, write, opts, digits, width, given):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1408,7 +1453,7 @@ def _write_list(sess, v, write, opts):
         write(tag + "\n")
         e = x.data[i]
         if _users_class(e):
-            print_value(sess, e)
+            yield from _print_steps(sess, e, digits, width, given=given)
             write("\n")
             continue
         if isinstance(e, RList) and e.data:
