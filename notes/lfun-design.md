@@ -87,6 +87,59 @@ This is Dokchitser's method for one gamma factor; the inverse Mellin transform o
 
 No PARI, Sage or lcalc source has been read.
 
-## As built
+## As built (first PR)
 
-(to fill in)
+**Engine:** `engine/ap/src/lfun.rs`.
+- **Jets:** complex-ball truncated power series in $\epsilon$, with `+ - *`, exp and the reciprocal.
+- **$\Gamma(s)$ and $1/\Gamma(s)$:** Stirling's series after a shift. The remainder uses DLMF 5.11(ii) times $2^K$ for $\operatorname{Re} z > 0$, and Cauchy's estimate on $|\epsilon| = 1/2$ for the jet coefficients. At a pole the regular part is used.
+- **$\Gamma(s,x)$:** the alternating series of DLMF 8.7.1 for the first four $n$. After that, stepping $\Gamma(s,(n+1)b) = \Gamma(s,nb) - \int_{nb}^{(n+1)b}$, where the integral comes from the recurrence $c_{m+1} = ((s-1-x-m)c_m - c_{m-1})/(x(m+1))$, bounded by Cauchy on $|\delta| = x/2$.
+- **Tables:** $n^s$ and $\log n$ are built multiplicatively from the primes.
+- **Tail of the $n$ sum:** bounded by an integral, with $|a_n| \le 2n$.
+- **`l_values`:**
+  - evaluates $\Lambda$ with $t = 1$ and $t = 9/8$; the two must overlap for the root number used (Dokchitser's check);
+  - with no root number given, it is the one of $\pm 1$ that passes;
+  - the precision rises in rungs until the target is met.
+- **Web call:** `ec_lfun`.
+
+**Python:**
+- `sagebrush.ap.lfun`;
+- `_sage_ec.lseries_values` (asks for more $a_n$ when needed);
+- `E.lseries()(s)` at any $s$ (the old $s = 1$ path unchanged);
+- `E.lseries().dokchitser()` with `derivative(s, k)` and `check_functional_equation()`.
+
+`analytic_rank` is unchanged (still the $G_r$ series): moving it is the next PR, once the evaluator is fast enough.
+
+**Tests:**
+- $\Gamma$ jets against the recurrence, reflection and special values, and the regular part at the poles 0 and $-1$;
+- $\Gamma(s,x)$ against $\Gamma(s+1,x) = s\Gamma(s,x) + x^s e^{-x}$ at complex $s$, and $\Gamma(0,x) = E_1(x)$;
+- $L(11a1,1)$ and $L'(37a1,1)$ against `lcert.rs`;
+- two-$t$ agreement at a complex $s$, and a wrong root number failing the check;
+- $L''(389a1,1)$ against Sage's documented value, with $L$ and $L'$ containing 0;
+- 5077a1's $L'''(1)$ nonzero, with the lower derivatives containing 0;
+- a wrong conductor failing the check;
+- the stepping against the direct series (two methods) at $s = 1, 2, 1/4 + 9i, -1$ with jets to order 3;
+- doctests on the wasm build, including the functional equation at $s = 0.3 + 4i$.
+
+**Timings,** single runs on a spot VM (n2-standard-16), native, 53-bit target. PARI 2.15.4 `lfun` on the same VM, as a black box, timings only:
+
+| curve | $L(1)$ | $L^{(0..3)}(1)$ | $L(1+5i)$ | PARI `lfun(E,1)` | PARI `lfun(E,1,3)` |
+|---|---|---|---|---|---|
+| 11a1 | 26 ms | 193 ms | 42 ms | 2.1 ms | 1.8 ms |
+| 37a1 | 29 ms | 72 ms | 65 ms | 2.2 ms | 1.8 ms |
+| 389a1 | 71 ms | 164 ms | 152 ms | 1.1 ms | 1.5 ms |
+| 5077a1 | 260 ms | 491 ms | 414 ms | 2.0 ms | 2.1 ms |
+
+That is 13–250× PARI, and each value includes the second evaluation for the check.
+
+**On the user path (wasm, CLI):**
+- $L(2)$: 0.14–1.0 s;
+- $L''(1)$: 0.13–1.2 s.
+
+The first version, with a series for each $n$, was 3.5–8× slower than this.
+
+**Next rounds:**
+1. Fixed-width (two- or three-limb) balls in place of BigInt balls: the arithmetic is the cost now.
+2. The check only once per curve, with later calls passing the root number.
+3. Fewer terms with complex $t$ for large $|\operatorname{Im} s|$.
+4. `analytic_rank` on the balls.
+5. Zeros to height 60, with Turing's method.
