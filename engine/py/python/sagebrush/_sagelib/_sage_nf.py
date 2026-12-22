@@ -349,7 +349,7 @@ class NumberFieldHomomorphism:
         return self._codomain
 
     def im_gens(self):
-        return (self._im,)
+        return [self._im]
 
     def __call__(self, x):
         x = self._domain(x)
@@ -363,6 +363,8 @@ class NumberFieldHomomorphism:
         return hash((id(self._domain), id(self._codomain), repr(self._im)))
 
     def __repr__(self):
+        if self._domain is self._codomain:
+            return "Ring endomorphism of %r\n  Defn: %s |--> %r" % (self._domain, self._domain._name, self._im)
         return "Ring morphism:\n  From: %r\n  To:   %r\n  Defn: %s |--> %r" % (
             self._domain, self._codomain, self._domain._name, self._im)
 
@@ -847,14 +849,40 @@ class NumberField_absolute(_ParentMethods):
             Traceback (most recent call last):
             ...
             ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+
+        A field of characteristic 0 has no map to a finite field; the images
+        come as a list; an endomorphism prints as one::
+
+            sage: K.hom([3], GF(7))
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+            sage: K.hom([GF(7)(3)])
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+            sage: K.hom(-a)
+            Traceback (most recent call last):
+            ...
+            ValueError: number of images must equal number of generators
+            sage: s = K.hom([-a], K); s.im_gens(), s(a + 1)
+            ([-a], -a + 1)
+            sage: s
+            Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+              Defn: a |--> -a
         """
-        if not isinstance(im_gens, (list, tuple)):
-            im_gens = [im_gens]
-        if len(im_gens) != 1:
+        if not isinstance(im_gens, (list, tuple)) or len(im_gens) != 1:
             raise ValueError("number of images must equal number of generators")
         r = im_gens[0]
         if codomain is None:
             codomain = r.parent()
+        if not isinstance(codomain, NumberField_absolute):
+            # (a field of characteristic 0 has no map to one of positive characteristic: Sage's ValueError;
+            # maps to other rings of characteristic 0 are not implemented here)
+            char = getattr(codomain, "characteristic", None)
+            if char is not None and char() != 0:
+                raise ValueError("relations do not all (canonically) map to 0 under map determined by images of generators")
+            raise NotImplementedError("maps from a number field to %r are not available in sagebrush yet" % (codomain,))
         r = codomain(r)
         if check and _horner(self._uf, r, codomain) != 0:
             raise ValueError("relations do not all (canonically) map to 0 under map determined by images of generators")
