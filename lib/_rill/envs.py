@@ -1073,7 +1073,7 @@ def _caller(sess, frame):
 
 def nargs(sess, call, args):
     frame = sess.frame
-    if frame is None:
+    if frame is None or frame.left:
         return RVector("integer", [None])
     if not isinstance(frame, _Frame):
         raise NotSupported("nargs() in an environment that isn't a function's")
@@ -1161,7 +1161,8 @@ def _as_list_value(x, args):
 def eapply(sess, call, args):
     from .apply import _args, _condition, _force, _invoke, _target
     # (frame_call: an error a promise raises without a call is under eapply()'s, as R names it)
-    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call)
+    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call,
+                    depth=1)
 
 
 def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):

@@ -443,7 +443,7 @@ def _reduce(sess, call, vals):
 
 
 def Reduce(sess, call, args):
-    return Callback(_reduce(sess, call, dict(args)))
+    return Callback(_reduce(sess, call, dict(args)), depth=1)
 
 
 def _filter(sess, call, vals):
@@ -470,7 +470,8 @@ def _filter(sess, call, vals):
 
 
 def Filter(sess, call, args):
-    return Callback(_filter(sess, call, dict(args)))
+    # (Filter, unlist and lapply, R 4.5.3)
+    return Callback(_filter(sess, call, dict(args)), depth=3)
 
 
 def _apply(sess, call, vals, extra):
@@ -531,7 +532,7 @@ def _apply(sess, call, vals, extra):
 
 def apply(sess, call, args):
     vals, extra = _args(args, ("X", "MARGIN", "FUN", "simplify"))
-    return Callback(_apply(sess, call, vals, extra), frame_call=call, frame_names=())
+    return Callback(_apply(sess, call, vals, extra), frame_call=call, frame_names=(), depth=1)
 
 
 def ifelse(sess, call):

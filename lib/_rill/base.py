@@ -1728,6 +1728,8 @@ def _lazy(module, name):
             from .searchpath import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
+        elif module == "sysframes":
+            from .sysframes import ENTRIES
         elif module == "helpstub":
             from .helpstub import ENTRIES
         elif module == "datasets":
@@ -1965,6 +1967,10 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+# (function-call frames: sysframes.py)
+sys_nframe_ = _lazy("sysframes", "sys.nframe")
+Tailcall_ = _lazy("sysframes", "Tailcall")
+Exec_ = _lazy("sysframes", "Exec")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -2238,6 +2244,9 @@ FORMALS["topenv"] = Closure("envir", "matchThisEnv")
 FORMALS["parent.frame"] = Closure("n")
 FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
 FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
+FORMALS["sys.nframe"] = Closure()
+FORMALS["Tailcall"] = Closure("FUN", DOTS)
+FORMALS["Exec"] = Closure("expr", "envir")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
@@ -2336,6 +2345,9 @@ BUILTINS["parent.frame"] = parent_frame_
 BUILTINS["nargs"] = nargs_
 BUILTINS["as.list"] = as_list_
 BUILTINS["eapply"] = eapply_
+BUILTINS["sys.nframe"] = sys_nframe_
+BUILTINS["Tailcall"] = Tailcall_
+BUILTINS["Exec"] = Exec_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")

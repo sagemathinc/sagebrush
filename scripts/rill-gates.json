@@ -542,6 +542,10 @@
    "decision": "internal",
    "why": "words a memory refusal (Sagebrush's sentence)"
   },
+  "host:sys.nframe": {
+   "decision": "internal",
+   "why": "the name of R's function sys.nframe(), in strings only: the host's sys module isn't used"
+  },
   "host:sys.stderr.write": {
    "decision": "internal",
    "why": "the session's error output (R's stderr), as print and errors write it"
@@ -1473,6 +1477,18 @@
   "builtin:nargs": {
    "decision": "internal",
    "why": "counts the current R call's arguments: no host effect"
+  },
+  "builtin:sys.nframe": {
+   "decision": "internal",
+   "why": "counts the R function calls running (sysframes.py): no host effect"
+  },
+  "builtin:Tailcall": {
+   "decision": "internal",
+   "why": "calls an R function or a builtin through the evaluator, which gates it as any call: no host effect of its own"
+  },
+  "builtin:Exec": {
+   "decision": "internal",
+   "why": "evaluates an R call through the evaluator, which gates it as any call: no host effect of its own"
   },
   "builtin:as.list": {
    "decision": "internal",

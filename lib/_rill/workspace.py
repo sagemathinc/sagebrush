@@ -86,11 +86,13 @@ def _name_arg(sess, call, args):
     error is R's warning, and the name is ignored when envir is given (R 4.5.3: ls(stop("bad"), envir =
     globalenv()) is character(0) with "'stop("bad")' converted to character string").  Returns args with the
     name's value, or without it."""
-    from .eval import Callback, _Promise
+    from .eval import UNFORCED, Callback, _Promise
     from .values import Lang, sym
     a = _arg(args, "name")
     if not isinstance(a, _Promise):
         return args
+    if a.value is not UNFORCED:
+        return [(f, a.value if f == "name" else x) for f, x in args]
     v = yield Callback.in_environment(Lang(sym("tryCatch"), [(None, a.expr), ("error", _caught(sess))]),
                                       envs._env(a.env))
     if v is not _FAILED:

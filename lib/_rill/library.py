@@ -295,7 +295,7 @@ def suppress_startup(sess, call, args):
         from .parse import parse
         _HANDLERS_CALL.append(parse(_HANDLERS)[0])
     return Callback(_suppress(sess, call, args), preserve_visibility=True, frame_call=_HANDLERS_CALL[0],
-                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"))
+                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"), depth=2)
 
 
 ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup}

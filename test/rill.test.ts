@@ -5869,6 +5869,64 @@ test("as.environment(-1) inside tryCatch(), try(), local() and suppressWarnings(
   }
 });
 
+// A loop of tail calls keeps no frame but the running one once its arguments are forced; arguments never forced are
+// bounded by the memory allowance.  What asks about the function a tail call has replaced, an error in R 4.5.3, is
+// refused, never answered.
+test("tail calls: a loop's frames are let go, and match.arg(), Recall() and match.call() in an argument are refused", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem, eval as ev
+from _rill.parse import parse
+r = {}
+def run(name, src):
+    out = io.StringIO()
+    s = ev.Session(out.write, out.write)
+    try:
+        for e in parse(src):
+            v = s.evaluate(e)
+        r[name] = v.data[0]
+    except ev.NotSupported:
+        r[name] = "refused"
+    except Exception as e:
+        r[name] = "refused for memory" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__
+def frames(s):
+    """The frames reachable from the running one through its variables' promises and its parents."""
+    seen, todo = [], [s.frame]
+    while todo:
+        f = todo.pop()
+        if hasattr(f, "bindings") and not any(f is g for g in seen):
+            seen.append(f)
+            todo += [f.parent] + [v.env for v in f.bindings.values() if isinstance(v, ev._Promise)]
+    return len(seen)
+held = []
+from _rill import base
+base.BUILTINS["interactive"], real = (lambda s, c, a: (held.append(frames(s)), real(s, c, a))[1]), base.BUILTINS["interactive"]
+run("forced", 'f <- function(n, x) if (n <= 0) { interactive(); "done" } else { length(x); Tailcall(f, n - 1, x) }\\nf(500, 1)')
+run("exec", 'f <- function(n) if (n <= 0) { interactive(); "done" } else { e <- new.env(); Exec(quote(f(n - 1)), e) }\\nf(500)')
+base.BUILTINS["interactive"] = real
+r["frames held"] = max(held) < 5
+f = "g <- function(t) t\\nf <- function(type = c('aa', 'bb')) %s\\nf('b')"
+run("match.arg", f % "Tailcall(g, match.arg(type))")
+run("match.arg Exec", f % "Exec(quote(g(match.arg(type))))")
+run("match.arg builtin", f % "Tailcall(paste, match.arg(type), 'x')")
+f = "g <- function(v) v + 1\\nf <- function(n) if (n == 0) 0 else %s\\nf(3)"
+run("Recall", f % "Tailcall(g, Recall(n - 1))")
+run("Recall Exec", f % "Exec(quote(Recall(n - 1)))")
+run("match.call", "f <- function() Tailcall(c, match.call())\\nf()")
+real = mem._allowance
+mem._allowance = lambda: (0, None)
+run("never forced", "f <- function(n, u) if (n <= 0) 'done' else Tailcall(f, n - 1, u + 1)\\nf(3000, 0)")
+mem._allowance = real
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    forced: "done", exec: "done", "frames held": true, "match.arg": "refused", "match.arg Exec": "refused",
+    "match.arg builtin": "refused", Recall: "refused", "Recall Exec": "refused", "match.call": "refused",
+    "never forced": "refused for memory",
+  });
+});
+
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
 // refused and leave nothing reserved; the same calls on 5 bindings are admitted

@@ -29,7 +29,7 @@ CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
                           "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"Exec", "Tailcall", "all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
@@ -68,7 +68,7 @@ LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
-               "curve", "data", "local", "delayedAssign",
+               "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
@@ -77,8 +77,9 @@ EMPTY_DOT = object()
 
 class _Frame:
     """A closure invocation. The lexical parent can outlive its invocation.  unformal: the formals rm() took out,
-    which, bound again, are new bindings in R's order of the frame's names (envs.order)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal")
+    which, bound again, are new bindings in R's order of the frame's names (envs.order).  left: a tail call has
+    taken the invocation's place (_invocation), so an error in a promise of it names no call of its own."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal", "left")
 
     def __init__(self, closure, call, via_recall):
         self.parent = closure.enclosing
@@ -90,6 +91,7 @@ class _Frame:
         self.call = call
         self.via_recall = via_recall
         self.unformal = None
+        self.left = False
 
 
 class EnvFrame:
@@ -98,6 +100,7 @@ class EnvFrame:
     size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
     of a hashed one's names then depends on)."""
     __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+    left = False
 
     def __init__(self, parent, size):
         self.parent = parent
@@ -116,9 +119,14 @@ class EnvFrame:
 _PAST_GLOBAL = object()
 
 
+# (a forced promise's environment, let go)
+_RELEASED = object()
+
+
 class _Promise:
-    """An expression in its original environment, forced at most once successfully."""
-    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+    """An expression in its original environment, forced at most once successfully.  Once it is, env is released
+    where only missing() could still ask for it, whose answer absent keeps (Session._release)."""
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted", "absent")
 
     def __init__(self, expr, env):
         self.expr = expr
@@ -158,6 +166,18 @@ class _InEnvironment:
         self.returns = returns
 
 
+class _Invocation:
+    """target, a function a builtin has found, called by call; with tail, Tailcall()'s or Exec()'s call, made from
+    frame in place of the builtin and, at the end of a function's body, of that function (Session._invocation)."""
+    __slots__ = ("target", "call", "frame", "tail")
+
+    def __init__(self, target, call, frame=None, tail=False):
+        self.target = target
+        self.call = call
+        self.frame = frame
+        self.tail = tail
+
+
 class _Catching:
     """expr evaluated with an R error in it caught (a builtin's own handler, no R function: try()): the evaluator
     returns a Caught for the error instead of raising it (Callback.catching)."""
@@ -192,14 +212,16 @@ class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
     a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
-    function's name by default, an empty tuple for hidden frames)."""
-    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
+    function's name by default, an empty tuple for hidden frames).  depth: the number of R's frames what it yields
+    runs under, where frame_names doesn't tell (sysframes.py)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names", "depth")
 
-    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
+    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None, depth=None):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
         self.frame_call = frame_call
         self.frame_names = frame_names
+        self.depth = depth
 
     @staticmethod
     def call(target, args, shown=None, values=False):
@@ -325,6 +347,7 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        self.tail_calls = 0
         # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
         self._bodies = []
         # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
@@ -512,6 +535,8 @@ class Session:
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
                             mode, expr, val = self._enter(e, konts, False)
+                        elif isinstance(e, _Invocation):
+                            mode, expr, val = self._invocation(e, konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
@@ -533,6 +558,7 @@ class Session:
                     if kind == "promise":
                         _, promise, self.frame = k
                         promise.value, promise.forcing = val, False
+                        self._release(promise)
                     elif kind == "environment":
                         self.frame, self.scopes, self.data_columns = k[1:4]
                     elif kind == "closure":
@@ -558,6 +584,8 @@ class Session:
                         continue
                     elif kind == "return_value":
                         self.depth -= 1
+                        if self.frame is not None and self.frame.left:
+                            raise RError("no function to return from, jumping to top level", self._context_call())
                         raise _ReturnJump(self.frame, val, self.visible)
                     elif kind == "error_handler":
                         _, expr = k
@@ -566,7 +594,7 @@ class Session:
                         konts.append(("catch_error", val))
                         mode = "eval"
                         continue
-                    elif kind == "catch_error":
+                    elif kind in ("catch_error", "handler"):
                         pass
                     elif kind == "catching":
                         self.depth -= 1
@@ -576,7 +604,7 @@ class Session:
                         if index >= len(e.args):
                             val, self.visible = NULL, index == 1
                         else:
-                            konts.append(("branch",))
+                            konts.append(("if_branch",))
                             expr, mode = _control_arg(e, index), "eval"
                             continue
                     elif kind == "switch":
@@ -587,7 +615,7 @@ class Session:
                             expr, mode = branch, "eval"
                             continue
                         val, self.visible = NULL, False
-                    elif kind == "branch":
+                    elif kind in ("branch", "if_branch"):
                         pass  # The selected expression determines the result's visibility.
                     elif kind == "for_sequence":
                         _, e = k
@@ -824,6 +852,57 @@ class Session:
         self.frame = frame
         return "eval", definition[1][1], None
 
+    def _invocation(self, e, konts):
+        """Call e.target (_Invocation).  A tail call that is all its function has left to do, as the value of its
+        body, of a { there or of an if's branch, with no exit expressions, takes the function's place: its frame
+        goes, and the call runs from where the function was called, its arguments still the function's (R 4.5.3:
+        f <- function(n) if (n == 0) sys.nframe() else Tailcall(f, n - 1); f(5) is 1, and return(Tailcall(f, n - 1))
+        is an ordinary call: 6)."""
+        target, call = e.target, e.call
+        if not e.tail:
+            return self._invoke(target, call, konts)
+        konts.pop()[1].steps.close()
+        size = len(konts) + 1
+        i = len(konts) - 1
+        while i >= 0 and (konts[i][0] == "if_branch" or konts[i][0] == "brace" and konts[i][2] == len(konts[i][1].args)):
+            i -= 1
+        back = self.frame
+        ends = i >= 0 and konts[i][0] == "closure" and not konts[i][1].exits
+        if ends:
+            _, left, back = konts[i]
+            left.left = True
+            self.tail_calls += 1
+            if self.tail_calls % 1024 == 0:
+                # (arguments never forced keep every frame they came from, as R's do: the memory allowance bounds
+                # them, read here since no step of such a loop asks for enough itself)
+                from .mem import SMALL_BYTES, reserve
+                with reserve(0, "list", extra_bytes=SMALL_BYTES + 1):
+                    pass
+            del konts[i:]
+        if e.frame is not back and not (ends and konts and konts[-1][0] == "environment"):
+            # (the frame to go on in; one that is already there does for a chain of tail calls)
+            konts.append(("environment", back, self.scopes, self.data_columns, UNFORCED))
+        self.frame = e.frame
+        self.depth += len(konts) - size
+        if target is None:
+            return "eval", call, None
+        if ends and isinstance(target, RBuiltin) and target.name != "ifelse" and not self._r_closure(target.name):
+            # (R names a primitive's call there by the primitive: "Error in .Primitive("sum")("a") : ...")
+            shown = Lang(Lang(sym(".Primitive"), [(None, chr_([target.name]))]), call.args)
+            return self._enter_builtin(target.name, _AliasCall(target.name, call.args, "<Anonymous>", shown), konts)
+        return self._invoke(target, call, konts)
+
+    def _release(self, promise):
+        """Let go of a forced promise's environment, which would keep every frame of a loop of tail calls: each one's
+        arguments are promises of the one before.  A symbol's is kept while its function may still run, missing()
+        following it there; that of a frame a tail call has replaced, or of no function, has its answer recorded."""
+        env = promise.env
+        if isinstance(promise.expr, Sym):
+            if env is None or not (env.left or isinstance(env, EnvFrame)):
+                return
+            promise.absent = self._leads_to_missing(promise.expr.name, env)
+        promise.env = _RELEASED
+
     def _promise(self, arg):
         return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(arg, self.frame)
 
@@ -864,8 +943,10 @@ class Session:
             return expanded
 
     def _is_missing(self, name, frame):
-        if name in frame.missing:
-            return True
+        return name in frame.missing or self._leads_to_missing(name, frame)
+
+    def _leads_to_missing(self, name, frame):
+        """Whether name in frame is, through promises of symbols, an argument no call gave (missing())."""
         seen = set()
         while frame is not None and (frame, name) not in seen:
             seen.add((frame, name))
@@ -884,6 +965,8 @@ class Session:
                 return False
             if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
                 return False
+            if value.env is _RELEASED:
+                return value.absent
             name, frame = value.expr.name, value.env
         return frame is not None
 
@@ -912,12 +995,16 @@ class Session:
             if self.frame is None:
                 raise RError("'Recall' called from outside a closure", call)
             frame = self.frame
+            if frame.left:
+                raise NotSupported("Recall() in an argument of Tailcall() or Exec()")
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
         if name == "match.arg":
             # (a closure in R: an error or call-less warning while its arguments are forced names its call)
             return self._resume(Callback(self._match_arg(call), frame_call=call, frame_names=("match.arg",)), None,
                                 konts)
         if name == "match.call":
+            if self.frame is not None and self.frame.left:
+                raise NotSupported("match.call() in an argument of Tailcall() or Exec()")
             return self._resume(Callback(self._match_call(call)), None, konts)
         if name == "on.exit":
             if isinstance(self.frame, EnvFrame):
@@ -986,7 +1073,7 @@ class Session:
         else:
             frame = self.frame
             formal = args["arg"]
-            if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym):
+            if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left:
                 raise NotSupported("match.arg() without choices outside a function's own formal")
             defaults = dict(frame.closure.definition.args[0][1].items)
             default = defaults.get(formal.name, MISSING)
@@ -1123,6 +1210,7 @@ class Session:
         if handler is _CATCH:
             return "return", None, Caught(signal.message, signal.call)
         if handler is not None:
+            konts.append(("handler",))
             return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message, signal.call))]), None
         raise signal
 
@@ -1145,7 +1233,7 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if err.call is None and self.frame is not None and not self.frame.left:
             err.call = self.frame.call
         frames = []
         for k in konts:
@@ -1227,7 +1315,7 @@ class Session:
             c = self._callback_call()
         if c is not None:
             return c
-        return self.frame.call if self.frame is not None else None
+        return self.frame.call if self.frame is not None and not self.frame.left else None
 
     def _context_call(self, explicit=False):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
@@ -1244,12 +1332,13 @@ class Session:
                     # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
                     # for a callback has a function value, not an expression, and isn't named)
                     c = k[1].call
-                    if explicit and not isinstance(c.fn, (Sym, Lang)):
+                    # (a string: Tailcall("g", 1)'s call, "g"(1))
+                    if explicit and not isinstance(c.fn, (Sym, Lang, RVector)):
                         # warning() in lapply's FUN names FUN(X[[i]], ...).
                         if isinstance(c, ShownCall) and c.shown is not None:
                             return c.shown
                         raise NotSupported("warning() inside a callback without a recorded call")
-                    return c if isinstance(c.fn, (Sym, Lang)) else None
+                    return c if isinstance(c.fn, (Sym, Lang, RVector)) else None
                 if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
                     # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through

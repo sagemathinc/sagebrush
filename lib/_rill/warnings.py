@@ -60,7 +60,8 @@ def suppress_warnings(sess, call, args):
     if not _HANDLER:
         from .parse import parse
         _HANDLER.append(parse("withCallingHandlers(expr, warning = function(w) if (inherits(w, classes)) NULL)")[0])
-    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=_HANDLER[0], frame_names=())
+    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=_HANDLER[0], frame_names=(),
+                    depth=2)
 
 
 def warnings(sess, call, args):
