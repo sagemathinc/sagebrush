@@ -416,7 +416,7 @@ for (const [spec, reason] of [
   check([exp.notices, statuses(exp), exp.versions.map((x) => x.agent ?? null)], [[], Array(7).fill("verified"), [
     "before the change by “Opus <b>”, an agent in this browser, for Ann",
     "changed by “Opus <b>”, an agent in this browser, for Ann",
-    "changed by “Opus <b>”, an agent on host lab (0123456789ab), for you",
+    "changed by “Opus <b>”, an agent on host lab (0123456789ab)",
     null, null, null,
     "changed by “Qwen', an agent on host x (00000000), for 'Bob”, an agent in this browser, for Ann"]], "#21555 an agent's versions carry its line; an invalid author is left out, the segment read");
   check([authorProblem(A), authorProblem({ ...A, actor: "chat" }), authorProblem({ ...A, person: "" }),

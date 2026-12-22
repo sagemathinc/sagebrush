@@ -385,15 +385,15 @@ for (const writes of [undefined, true]) {
   const u = lines(panel(nameless));
   check([u.includes("No input recorded."), u.some((l) => /name not recorded · verified/.test(l)), u.some((l) => /null/.test(l))], [true, true, false], "no input; a version without a name");
 }
-// #21555: an agent's version shows the reader's line for it, as plain text, in place of the account's name
+// #21555: an agent's version shows the reader's line for it, as plain text, after the account's name (#22200)
 {
-  const agent = "changed by <b>Opus</b>, an agent in this browser, for Ann";
+  const agent = "changed by <b>Opus</b>, an agent in this browser, for Bob"; // (a person other than the account)
   // (the fake DOM refuses innerHTML: the line is text)
   const result = { manifest: {}, integrity: { state: "intact" }, notices: [], segments: [], journal: [],
     versions: [{ at: 1000, author: { account_id: "a", name: "Ann" }, status: "verified", agent },
       { at: 1000, author: { account_id: "a", name: "Ann" }, status: "verified" }] };
   const u = lines(panel(result));
-  check([u.some((l) => l.includes(" · " + agent + " · verified")), u.some((l) => / · Ann · verified$/.test(l))],
-    [true, true], "#21555 an agent's version said as the agent's, as text; another as before");
+  check([u.some((l) => l.includes(" · Ann · " + agent + " · verified")), u.some((l) => / · Ann · verified$/.test(l))],
+    [true, true], "#21555 an agent's version: the account, then the agent's line, as text; another as before");
 }
 console.log("history view:", checks, "checks passed");
