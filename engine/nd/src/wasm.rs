@@ -252,7 +252,8 @@ pub unsafe extern "C" fn nd_potrf(desc: u32) -> u32 {
 /// Householder QR on one thread ([`crate::qr`]): the descriptor's op factors A (R on and above the diagonal, the
 /// reflectors below it, tau; LAPACK's dgeqrf), and forms Q's first columns in C (dorgqr) or overwrites C by Q'C, or
 /// overwrites C by Q C from factors already there (dormqr). The report: [status, kernel name address, kernel name
-/// length], status 1 done, 3 not computed (A, or a C to be multiplied, has an Inf or NaN; nothing else written).
+/// length], status 1 done, 3 not computed (the A to factor, or the C to multiply, has an Inf or NaN; nothing else
+/// written). The factors an op 8 is given aren't checked: a NaN in them reaches C, with status 1.
 /// Returns 1, or 0 if the job was refused, having written nothing.
 ///
 /// Checked here, before any pointer is read or slice made ([`check_qr`]): as [`nd_solve`]'s rules, for the five

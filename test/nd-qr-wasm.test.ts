@@ -103,6 +103,14 @@ test("nd_qr refuses every bad layout before writing anything (engine/nd/src/boun
     assert.equal(ex.nd_qr(BASE), 0, `${name}: not refused`);
     assert.deepEqual(new Uint8Array(memory.buffer).slice(ARENA, L.hi), before, `${name}: memory written`);
   }
+  // (Q wider than A is tall, with room for it: refused for that alone; the same regions pass for Q'C)
+  const W = layout(3, m, n, m + 1);
+  assert.ok(W.hi <= memory.buffer.byteLength);
+  const all = new Uint8Array(memory.buffer).slice(ARENA, W.hi);
+  u32.set(W.words, BASE / 4);
+  assert.equal(ex.nd_qr(BASE), 0, "Q of m + 1 columns");
+  assert.deepEqual(new Uint8Array(memory.buffer).slice(ARENA, W.hi), all, "Q of m + 1 columns: memory written");
+  assert.equal(job(5, m, n, m + 1, seeded(m * n, 7), seeded(m * (m + 1), 8)).status, 1);
   u32.set(L.words, BASE / 4);
   for (const desc of [0, BASE + 2, memory.buffer.byteLength - 16]) assert.equal(ex.nd_qr(desc), 0, `the descriptor at ${desc}`);
   assert.equal(ex.nd_qr(BASE), 1, "the control");

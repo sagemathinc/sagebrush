@@ -560,6 +560,11 @@ mod tests {
                 assert!(i == j || !with(&[(i, g[j])]), "region {i} placed on region {j}");
             }
         }
+        // (Q of 11 columns with room for them: refused for its width alone, as Q'C with 11 columns shows)
+        let grow = 3 * 8 * g[9];
+        let wide = [(3, g[3] + grow), (4, g[4] + grow), (12, g[12] + grow), (7, 11)];
+        assert!(!with(&wide), "more columns of Q than rows, with room");
+        assert!(with(&[&wide[..], &[(13, 5)]].concat()), "11 columns multiplied");
         // (the controls: every op, Q'C and Q C with any number of columns, no C at all, an empty matrix)
         assert!(with(&[(13, 5)]) && with(&[(13, 8)]) && with(&[(13, 5), (7, 1)]) && with(&[(13, 1), (7, 0)]));
         assert!(with(&[(5, 0), (6, 0), (7, 0)]));

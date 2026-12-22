@@ -187,7 +187,8 @@ pub fn ormqr(kern: Kernel, trans: bool, a: &[f64], m: usize, k: usize, lda: usiz
 }
 
 /// `nd_qr`'s ops ([`crate::boundary::QR_DESC_WORDS`]): 1 [`geqrf`]; 3 then [`orgqr`]; 5 then [`ormqr`] with Q'; 8
-/// [`ormqr`] with Q alone. Returns false, having written nothing, where a matrix it reads isn't finite.
+/// [`ormqr`] with Q alone. Returns false, having written nothing, where the A to factor (1, 3, 5) or the C to multiply
+/// (5, 8) isn't finite. Op 8 takes A and tau as they are, unchecked: a NaN there reaches C, reported as done.
 #[allow(clippy::too_many_arguments)]
 pub fn run(kern: Kernel, op: u32, a: &mut [f64], m: usize, n: usize, lda: usize, tau: &mut [f64], c: &mut [f64], nc: usize, ldc: usize, work: &mut [f64]) -> Result<bool, Refused> {
     let k = m.min(n);
@@ -298,7 +299,7 @@ pub(crate) mod tests {
     }
 
     /// The test matrices, by name (m x n, column-major).
-    const KINDS: [&str; 12] = ["random", "graded", "deficient", "hilbert", "vandermonde", "columns 1e300 1e-300", "rows 1e150 1e-150", "huge", "tiny", "subnormal", "zero columns", "upper"];
+    const KINDS: [&str; 13] = ["random", "graded", "deficient", "hilbert", "vandermonde", "columns 1e300 1e-300", "rows 1e150 1e-150", "huge", "columns 2^1015 1e-300", "tiny", "subnormal", "zero columns", "upper"];
     fn matrix(kind: &str, m: usize, n: usize) -> Vec<f64> {
         let mut a = seeded(m * n, &mut (1000 * m as u32 + n as u32));
         let r = n.div_ceil(2).min(7);
@@ -316,6 +317,8 @@ pub(crate) mod tests {
                     "rows 1e150 1e-150" => v * if i % 2 == 0 { 1e150 } else { 1e-150 },
                     // (entries near 2^1015: a column's norm of up to 4096 of them is still finite)
                     "huge" => ldexp(v, 1016),
+                    // (past the 2^1000 where the scaling starts: scaled to 1, the small columns would be lost)
+                    "columns 2^1015 1e-300" => if j % 2 == 0 { ldexp(v, 1015) } else { v * 1e-300 },
                     "tiny" => v * 1e-300,
                     "subnormal" => v * 1e-310,
                     "zero columns" if j % 3 == 1 => 0.0,
