@@ -1631,7 +1631,7 @@ cases = [
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
     ("count-effect", 'readLines(cat("effect"), "bad")'),
     ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
-    ("output", 'f <- file("unused"); writeLines("x", f)'),
+    ("update-mode", 'f <- file("unused", "r+")'),
     ("path-output", 'writeLines("x", "file://unused")'),
 ]
 for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
