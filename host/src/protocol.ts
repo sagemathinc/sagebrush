@@ -1,5 +1,6 @@
-// The host's wire protocol, in one place: how a browser or a peer host and this host agree on a version, the method
-// names each landing slice owns, and the bound contexts that every wrapped key is sealed under.
+// The host's wire protocol, in one place: how a client (a browser, the terminal client, the app) or a peer host and
+// this host agree on a version, the method names each landing slice owns, and the bound contexts that every wrapped
+// key is sealed under.
 // (The landing plan for the sb-host prototype: P0, "Foundations". Later slices add their methods' types in this file,
 // each in its own PR, so the protocol has one owner and one reviewer's view.)
 //
