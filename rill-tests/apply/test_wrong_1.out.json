@@ -161,6 +161,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "  a b a...2 c..x....y..\n1 1 3     2           x\n2 2 3     4           y\n  X1.2 X3.4\n1    1    3\n2    2    4\n"
+  },
+  {
+   "id": "print-right-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n  \n1 a  \n2 bbb\n  n   x    longname f    l    s  \n1 a    1.5 q        u    TRUE  NA\n2 bbb 22.0 <NA>     <NA>   NA 1.5\n    n    x longname    f    l   s\n1   a  1.5        q    u TRUE  NA\n2 bbb 22.0     <NA> <NA>   NA 1.5\n  n   x  longname f    l    s \n1 a    2 q        u    TRUE NA\n2 bbb 22 <NA>     <NA>   NA  2\n"
+  },
+  {
+   "id": "print-right-data-frame-wide-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Sepal.Length Sepal.Width Petal.Length Petal.Width Species\n1 5.1          3.5         1.4          0.2         setosa \n2 4.9          3.0         1.4          0.2         setosa \n3 4.7          3.2         1.3          0.2         setosa \n[1] Sepal.Length Sepal.Width  Petal.Length Petal.Width  Species     \n<0 rows> (or 0-length row.names)\ndata frame with 0 columns and 0 rows\n  Sepal.Length Sepal.Width\n1 5.1          3.5        \n2 4.9          3.0        \n  Petal.Length Petal.Width\n1 1.4          0.2        \n2 1.4          0.2        \n  Species\n1 setosa \n2 setosa \n"
+  },
+  {
+   "id": "print-right-data-frame-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         e   \nr1       é中 \nlong row a\\nb\n"
+  },
+  {
+   "id": "print-right-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  \"a\"\n[2,] \"bb\"\n     [,1]       [,2]\n[1,] \"abcdefgh\"   NA\n        A columnB\nr     \"a\"      NA\nrow2 \"bb\"     \"d\"\n   C\nR       x\n  r   \"a\"\n  s \"bbb\"\n"
+  },
+  {
+   "id": "print-right-matrix-wraps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]       [,2]       [,3]       [,4]       [,5]       [,6]      \n[1,] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"\n     [,7]       [,8]       [,9]       [,10]      [,11]      [,12]     \n[1,] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"\n     [,13]      [,14]     \n[1,] \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n"
+  },
+  {
+   "id": "print-right-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   \"a\" \"bbb\"\n [1]   \"January\"  \"February\"     \"March\"     \"April\"       \"May\"      \"June\"\n [7]      \"July\"    \"August\" \"September\"   \"October\"  \"November\"  \"December\"\n  x   y \n\"a\"  NA \n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

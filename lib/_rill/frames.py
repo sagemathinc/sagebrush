@@ -280,20 +280,27 @@ def _date_attrs(col, n):
     return attrs
 
 
-def _cells(col, opts):
+def _cells(col, opts, right=True):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
-    or level (R 4.5.3)."""
+    or level.  Without right a number keeps its column's layout, a missing one too, left-justified as one string: the
+    NA of c(1.5, 22, NA) is "  NA" (R 4.5.3)."""
     f = _factors()
     if f.is_factor(col):
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
-    if col.type == "character":
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
-    if _is_date_column(col):
+        strs = f.labels_of(col)
+    elif col.type == "character":
+        strs = col.data
+    elif _is_date_column(col):
         # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
         from . import dates
-        return ["<NA>" if s is None else s for s in dates.as_character(col).data]
-    return fmt.format_elements(col, False, opts)
+        strs = dates.as_character(col).data
+    else:
+        cells = fmt.format_elements(col, False, opts)
+        if not right:
+            w = max(map(len, cells), default=0)
+            cells = [s.rjust(w) for s in cells]
+        return cells
+    return ["<NA>" if s is None else fmt.escape_string(s, "") for s in strs]
 
 
 def print_head(df, limit):
@@ -314,8 +321,9 @@ def print_head(df, limit):
         return make_df(cols, list(df.attrs["names"].data), rn), n - shown
 
 
-def print_df(df, write, opts, omitted=0):
-    """print() of a data frame (print_head's rows, with omitted the rows it left out)."""
+def print_df(df, write, opts, omitted=0, right=True):
+    """print() of a data frame (print_head's rows, with omitted the rows it left out), its cells right-justified
+    under their names, or left-justified without right (_cells)."""
     k = len(df.data)
     n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
@@ -331,7 +339,7 @@ def print_df(df, write, opts, omitted=0):
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
-        cells = _cells(col, opts)
+        cells = _cells(col, opts, right)
         w = max([fmt.width(nm)] + [fmt.width(s) for s in cells])
         cols.append((nm, cells, w))
     # (columns in blocks narrower than the line, each block under the row names, as R wraps a wide frame: a block
@@ -343,9 +351,9 @@ def print_df(df, write, opts, omitted=0):
             used += 1 + cols[j][2]
             j += 1
         block = cols[i:j]
-        write(" " * rw + "".join(" " + fmt._pad(nm, w, False) for nm, _, w in block) + "\n")
+        write(" " * rw + "".join(" " + fmt._pad(nm, w, not right) for nm, _, w in block) + "\n")
         for r in range(n):
-            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, False) for _, cells, w in block) + "\n")
+            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, not right) for _, cells, w in block) + "\n")
         i = j
     if omitted:
         write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d rows ]\n" % omitted)

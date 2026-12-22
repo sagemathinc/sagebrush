@@ -922,7 +922,9 @@ def print_(sess, call, args):
         if done:
             return done[0]
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
-    v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
+    # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
+    # FALSE, R 4.5.3)
+    v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
@@ -963,7 +965,8 @@ def print_(sess, call, args):
                 raise _print_error("invalid 'quote' argument", method)
         elif name == "right":
             from .strings import _trim_value
-            if _trim_value(a) is None:
+            right = _trim_value(a)
+            if right is None:
                 raise _print_error("invalid 'right' argument", method)
         elif name == "print.gap" and a is not NULL and not (_is_table_class(v) and not v.data):
             gap, warning = _digits_integer(a)
@@ -975,14 +978,25 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    if not quote and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+    if quote and not date and (table or isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs):
+        # (R quotes a factor's labels and levels, a data frame's cells, and a table's and a summary's numbers)
+        raise NotSupported("print(quote = TRUE) of this kind of value")
+    if quote is False and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
             # <0 x 0 matrix>, then attr(,"names") and character(0))
             isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}
             and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
         raise NotSupported("print(quote = FALSE) of this kind of value")
-    print_value(sess, v, digits, width, max_print, gap, quote=quote)
+    if right and not frames.is_df(v) and not (v is NULL or isinstance(v, RVector) and (
+            # (only strings are justified; those with a class, more than two extents or other attributes aren't fitted)
+            v.type != "character" and set(v.attrs or ()) <= {"names", "dim", "dimnames"}
+            or set(v.attrs or ()) <= {"names"} or "dim" in v.attrs and len(v.attrs["dim"].data) == 2
+            and set(v.attrs) <= {"dim", "dimnames"})):
+        raise NotSupported("print(right = TRUE) of this kind of value")
+    if right is False and table:
+        raise NotSupported("print(right = FALSE) of a table")
+    print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
     sess.visible = False
     return v
 
@@ -1044,7 +1058,7 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
+def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, right=None):
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
     if sess.s3_methods:
@@ -1093,7 +1107,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
             raise NotSupported("printing dates or time differences longer than max.print")
         from . import dates
-        dates.print_value(v, sess.write_out, opts, quote)
+        dates.print_value(v, sess.write_out, opts, quote is not False)
         return
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
@@ -1118,8 +1132,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         v, omitted = frames.print_head(v, sess.options["max.print"])
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts, omitted)
+            frames.print_df(v, sess.write_out, opts, omitted, right is not False)
         return
+    quote = quote is not False
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings
         print_warnings(sess, v)
@@ -1179,7 +1194,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
     with _print_reservation(v):
-        if fmt.print_value(v, sess.write_out, opts) is None:
+        if fmt.print_value(v, sess.write_out, opts, right=bool(right)) is None:
             raise NotSupported("printing this value")
 
 

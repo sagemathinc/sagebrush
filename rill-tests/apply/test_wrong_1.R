@@ -70,3 +70,20 @@ names(mapply(data.frame, 1:2, 3:4, MoreArgs = list(5, 1:2), SIMPLIFY = FALSE)[[2
 names(apply(matrix(1:4, 2), 1, data.frame, simplify = FALSE)[[1]])
 #-- forwarded-dots-data-frame-names
 f <- function(...) data.frame(...); a <- 1:2; f(a, b = 3, a * 2, c("x", "y")); do.call(f, list(1:2, 3:4))
+#-- print-right-data-frame
+print(data.frame(n = c("a", "bbb")), right = FALSE)
+d <- data.frame(n = c("a", "bbb"), x = c(1.5, 22), longname = c("q", NA), f = factor(c("u", NA)), l = c(TRUE, NA), s = c(NA, 1.5))
+print(d, right = FALSE); print(d, right = TRUE); print(d, right = 0, digits = 1)
+#-- print-right-data-frame-wide-empty
+print(head(iris, 3), right = FALSE); print(iris[0, ], right = FALSE); print(data.frame(), right = FALSE)
+options(width = 30); print(head(iris, 2), right = FALSE)
+#-- print-right-data-frame-escapes
+print(data.frame(e = c("\u00e9\u4e2d", "a\nb"), row.names = c("r1", "long row")), right = FALSE)
+#-- print-right-matrix
+print(matrix(c("a", "bb"), 2), right = TRUE); print(matrix(c("abcdefgh", NA), 1), right = TRUE)
+print(matrix(c("a", "bb", NA, "d"), 2, dimnames = list(c("r", "row2"), c("A", "columnB"))), right = TRUE)
+print(matrix(c("a", "bbb"), 2, dimnames = list(R = c("r", "s"), C = "x")), right = TRUE)
+#-- print-right-matrix-wraps
+print(matrix(rep(c("abcdefgh", "z"), 14), 2), right = TRUE); print(matrix(1:4, 2), right = TRUE)
+#-- print-right-vector
+print(c("a", "bbb"), right = TRUE); print(month.name, right = TRUE); print(c(x = "a", y = NA), right = TRUE)

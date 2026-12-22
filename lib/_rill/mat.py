@@ -1670,9 +1670,10 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, right=False):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
-    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
+    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  Strings and the names above
+    them are left-justified, or right-justified with right, where a [,j] stays left-justified (R 4.5.3)."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1698,8 +1699,9 @@ def print_matrix(x, write, opts, quote=True):
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
     # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
-                         titles=titles, strict=True)
+    left = x.type == "character"
+    return print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
+                         left_head=left and cn is None, titles=titles, strict=True)
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,

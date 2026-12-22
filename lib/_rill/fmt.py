@@ -258,8 +258,9 @@ def names_of(v):
     return v.attrs.get("names") if v.attrs else None
 
 
-def print_value(v, write, opts=DEFAULT, quote=True):
-    """print(v) for an atomic vector or NULL (strings unquoted with quote False); None for what Rill doesn't
+def print_value(v, write, opts=DEFAULT, quote=True, right=False):
+    """print(v) for an atomic vector or NULL (strings unquoted with quote False, and right-justified with right, R
+    4.5.3: print(c("a", "bb"), right = TRUE) is [1]  "a" "bb"); None for what Rill doesn't
     print yet (the caller says so)."""
     if v is NULL:
         write("NULL\n")
@@ -270,7 +271,7 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
         from .mat import dims, print_matrix
         if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
-            return print_matrix(v, write, opts)
+            return print_matrix(v, write, opts, right=right)
         if set(v.attrs) <= {"dim", "dimnames"}:
             from .arrays import print_array
             return print_array(v, write, opts, quote)
@@ -291,7 +292,7 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     w = max(width(s) for s in strs)
     labw = len("[%d]" % n)
     per = max(1, (opts.width - labw) // (w + 1))
-    left = v.type == "character"
+    left = v.type == "character" and not right
     for i in range(0, n, per):
         lab = ("[%d]" % (i + 1)).rjust(labw)
         write(lab + "".join(" " + _pad(s, w, left) for s in strs[i:i + per]) + "\n")
