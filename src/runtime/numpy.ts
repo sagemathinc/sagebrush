@@ -9805,7 +9805,29 @@ newBuiltinModule("_numpy", (m) => {
     const a = asArray(obj, null, null, null, info);
     return tuple([a, info.bytes]);
   });
-  function stackOperands(arrays: (ObjArray | StrArray | NDArray)[]) {
+  function decodeOperand(a: ObjArray, width: number) {
+    const out = strEmpty(a.shape, strDtype(width));
+    for (let i = 0; i < a.size; i++) out.data[i] = Ty.decode(a.data[i], "ascii");
+    return out;
+  }
+  function stackOperands(arrays: (ObjArray | StrArray | NDArray)[], target: ObjDType | StrDType | DType | null = null) {
+    // A specified destination casts each discovered operand independently.
+    // A temporary bytes array already holds its Python objects. Forget its
+    // byte width when it becomes a real object array, before concatenating.
+    if (target !== null) return arrays.map((a) => {
+      if (target instanceof ObjDType) {
+        if (isO(a)) byteWidths.delete(a);
+        return asArray(a, target);
+      }
+      const width = isO(a) ? byteWidths.get(a) : undefined;
+      if (target instanceof StrDType) {
+        if (!isO(a)) return asArray(a, target);
+        if (width !== undefined) return asArray(decodeOperand(a, width), target);
+        if (!target.n) raise(T.TypeError, "cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.");
+      } else if (a instanceof NDArray && sameKind(a.dt, target)) return asArray(a, target);
+      const source = width === undefined ? F.repr(a.dt) : `dtype('S${width}')`;
+      return raise(T.TypeError, `Cannot cast array data from ${source} to ${F.repr(target)} according to the rule 'same_kind'`);
+    });
     if (!arrays.some((a) => isO(a) && byteWidths.has(a)) || arrays.some((a) => isO(a) && !byteWidths.has(a))) return arrays;
     // No object input: bytes can only escape into a Unicode result.
     if (!arrays.some(isS)) {
@@ -9813,12 +9835,7 @@ newBuiltinModule("_numpy", (m) => {
       for (const a of arrays) width = Math.max(width, isO(a) ? byteWidths.get(a)! : defaultLen((a as NDArray).dt));
       refuseFlexible("S" + width, true);
     }
-    return arrays.map((a) => {
-      if (!isO(a)) return a;
-      const out = strEmpty(a.shape, strDtype(byteWidths.get(a)!));
-      for (let i = 0; i < a.size; i++) out.data[i] = Ty.decode(a.data[i], "ascii");
-      return out;
-    });
+    return arrays.map((a) => isO(a) ? decodeOperand(a, byteWidths.get(a)!) : a);
   }
   fn("_stack_operands", stackOperands);
   const conj = (a: NDArray) => {

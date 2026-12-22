@@ -198,6 +198,45 @@ check("np.size([[b'USD',amount]],axis=1)", 2)
 check("np.array_equal([b'1',2],[b'1',b'2'])", True)
 check("np.array_equiv([[b'1',2]],[b'1',b'2'])", True)
 
+# An object destination must win before promotion across operands.
+mixed = [[b'USD'], [1], ['paid']]
+objects = [('bytes', b'USD'), ('int', 1), ('str', 'paid')]
+strings = [('str_', 'USD'), ('str_', '1'), ('str_', 'paid')]
+both = "TypeError: concatenate() only takes `out` or `dtype` as an argument, but both were provided."
+
+
+def joined(a, out=None):
+    return (a.shape, out is None or a is out, [(type(x).__name__, x) for x in a.flat])
+
+
+check("joined(np.concatenate(mixed,dtype=object))", ((3,), True, objects))
+dest = np.empty(3, object)
+check("joined(np.concatenate(mixed,out=dest),dest)", ((3,), True, objects))
+check("joined(np.concatenate(mixed,out=dest,dtype=object),dest)", both)
+text_dest = np.empty(3, 'U4')
+check("joined(np.concatenate(mixed,out=text_dest),text_dest)", ((3,), True, strings))
+check("joined(np.stack(mixed,dtype=object))", ((3, 1), True, objects))
+stack_dest = np.empty((1, 3), object)
+check("joined(np.stack(mixed,axis=1,out=stack_dest),stack_dest)", ((1, 3), True, objects))
+check("joined(np.stack(mixed,axis=1,out=stack_dest,dtype=object),stack_dest)", both)
+check("joined(np.hstack(mixed,dtype='O'))", ((3,), True, objects))
+check("joined(np.vstack(mixed,dtype=np.dtype('O')))", ((3, 1), True, objects))
+check(r"joined(np.concatenate([[b'\xff'],[1],['paid']],axis=None,dtype=np.object_))",
+      ((3,), True, [('bytes', b'\xff'), ('int', 1), ('str', 'paid')]))
+check("joined(np.concatenate([[b'x',1],[b'y']],dtype=object))",
+      ((3,), True, [('bytes', b'x'), ('bytes', b'1'), ('bytes', b'y')]))
+check("joined(np.stack(mixed,out=dest),dest)", "ValueError: Output array has wrong dimensionality")
+check("joined(np.concatenate(mixed,out=np.empty(2,object)))", "ValueError: Output array is the wrong shape")
+check("joined(np.concatenate(mixed,axis=None,out=np.empty(2,object)))", "ValueError: Output array is the wrong size")
+check("joined(np.stack([[1],[1,2]],out=dest,dtype=object))", "ValueError: all input arrays must have the same shape")
+check("joined(np.concatenate(mixed,out=np.empty(3,int)))",
+      "TypeError: Cannot cast array data from dtype('S3') to dtype('int64') according to the rule 'same_kind'")
+check("joined(np.stack([1.25,2],dtype=int))",
+      "TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'same_kind'")
+check("joined(np.stack([1,2],dtype=float))", ((2,), True, [('float64', 1.0), ('float64', 2.0)]))
+check("joined(np.concatenate([[1],[False]],dtype='U4'))", ((2,), True, [('str_', '1'), ('str_', 'Fals')]))
+check("joined(np.concatenate([[None],[1]],dtype=str))", "TypeError: cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
+
 string_field = "TypeError: StringDType is not currently supported for structured dtype fields."
 check("np.dtype([('x','T')])", string_field)
 check("np.dtype([('x',b'T')])", string_field)

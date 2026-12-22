@@ -5177,11 +5177,29 @@ def atleast_3d(*arys):
     return res[0] if len(res) == 1 else res
 
 
+def _join_operands(arrays, dtype, out=None):
+    if out is not None and not isinstance(out, ndarray):
+        raise TypeError("'out' must be an array")
+    if dtype is not None:
+        dtype = _np_dtype(dtype)
+        if out is not None:
+            raise TypeError("concatenate() only takes `out` or `dtype` as an argument, but both were provided.")
+    return _np._stack_operands(arrays, out.dtype if out is not None else dtype)
+
+
 def concatenate(arrays, axis=0, out=None, dtype=None):
+    if dtype is not None or out is not None:
+        arrays = _join_operands([_np._operand_array(a) for a in arrays], dtype, out)
+    return _concatenate(arrays, axis, out)
+
+
+def _concatenate(arrays, axis, out):
     # (each as given: a Python number stays one, which doesn't promote with strings)
     r = _np.concatenate(list(arrays), _axis_arg(axis))
-    if dtype is not None:
-        r = r.astype(dtype)
+    if out is not None and out.shape != r.shape:
+        if axis is None:
+            raise ValueError("Output array must be 1D" if out.ndim != 1 else "Output array is the wrong size")
+        raise ValueError("Output array has wrong dimensionality" if out.ndim != r.ndim else "Output array is the wrong shape")
     return _out(r, out)
 
 
@@ -5789,7 +5807,7 @@ mgrid = _Grid(False)
 ogrid = _Grid(True)
 
 
-def stack(arrays, axis=0, out=None):
+def stack(arrays, axis=0, out=None, *, dtype=None):
     arrs = [_np._operand_array(a) for a in arrays]
     if not arrs:
         raise ValueError("need at least one array to stack")
@@ -5797,8 +5815,8 @@ def stack(arrays, axis=0, out=None):
         if a.shape != arrs[0].shape:
             raise ValueError("all input arrays must have the same shape")
     ax = _normalize_axis_index(axis, arrs[0].ndim + 1)
-    arrs = _np._stack_operands(arrs)
-    return concatenate([expand_dims(a, ax) for a in arrs], axis=ax)
+    arrs = _join_operands(arrs, dtype, out)
+    return _concatenate([expand_dims(a, ax) for a in arrs], ax, out)
 
 
 def vstack(tup, *, dtype=None):
@@ -5807,7 +5825,9 @@ def vstack(tup, *, dtype=None):
         r = _np._stack_f64(tup, True)
         if r is not None:
             return r
-    return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
+    else:
+        tup = _join_operands([_np._operand_array(a) for a in tup], dtype)
+    return concatenate([atleast_2d(a) for a in tup], axis=0)
 
 
 row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
@@ -5819,9 +5839,11 @@ def hstack(tup, *, dtype=None):
         r = _np._stack_f64(tup, False)
         if r is not None:
             return r
+    else:
+        tup = _join_operands([_np._operand_array(a) for a in tup], dtype)
     arrs = [atleast_1d(a) for a in tup]
     # (no arrays: concatenate's own ValueError, as NumPy's)
-    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype)
+    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1)
 
 
 def dstack(tup):

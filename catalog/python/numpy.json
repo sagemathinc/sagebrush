@@ -999,7 +999,7 @@
   {
     "name": "numpy.stack",
     "kind": "function",
-    "signature": "(arrays, axis=0)",
+    "signature": "(arrays, axis=0, out=None, *, dtype=None)",
     "summary": "Arrays joined along a new axis.",
     "examples": [
       {
@@ -1008,7 +1008,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments dtype, casting, which NumPy 2.5.1 has (a TypeError).",
+      "Does not accept the argument casting, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
