@@ -22,6 +22,11 @@ def _is_symbolic(other, include_i=False):
     return module is not None and isinstance(other, module.Expression) and (include_i or other is not module.I)
 
 
+class _EnclosureAtom:
+    """The mark of _sage_expr_enclosure's symbolic atoms, for tests that don't load it."""
+    __slots__ = ()
+
+
 class _Enclosure:
     """Use one common parent for both operands, in either order.
 
@@ -108,7 +113,7 @@ class _Enclosure:
         return b._div(a)
 
     def _relation(self, op, other):
-        from _sage_expr import _EnclosureExpression
+        from _sage_expr_enclosure import _EnclosureExpression
         return _EnclosureExpression(self)._rel(op, other)
 
     def __eq__(self, other):
