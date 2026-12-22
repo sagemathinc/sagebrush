@@ -498,9 +498,11 @@ assert _R("-inf").exp() == 0 and _R("nan").exp().is_NaN() and _R("+inf").sin().i
 import warnings as _w
 with _w.catch_warnings(record=True) as _ws:
     _w.simplefilter("always")
-    numerical_integral(sin(100000 * var("x")), 0, 1, eps_abs=1e-10, eps_rel=1e-10)
-    assert any("tolerance was not met" in str(w.message) for w in _ws)
-assert numerical_integral(lambda t, c: c * t, 0, 1, params=[3])[0] == 1.5
+    # Sage 10.10 returns the last QAG estimate without warning even when the tolerance is unmet.
+    _value, _err = numerical_integral(sin(100000 * var("x")), 0, 1, eps_abs=1e-10, eps_rel=1e-10)
+    assert not _ws
+    assert abs(_value - (-0.0003661339562170771)) < 1e-15 and abs(_err - 0.6030334146550822) < 1e-15
+assert abs(numerical_integral(lambda t, c: c[0] * t, 0, 1, params=[3])[0] - 1.5) < 1e-15
 print("numerics ok")
 
 # Systematic review, extended areas (EXT-F1..F22)
@@ -743,7 +745,7 @@ assert _K != _M and not (_K.gen() == _M.gen()) and _K(1) == _L(1) and _K(QQ(2) /
 print("nf parents ok")
 _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _x, _y = _R.gens(); _sy, _sx = _S.gens(); _f = 2 * _x * _x * _y + 3 * _x * _x + _x * _y
 assert _f.coefficient(_sx**2) == 2 * _y + 3; raises(TypeError, _f.monomial_coefficient, _sx**2 * _sy)  # R2-MUL-F6; monomial_coefficient as Sage
-_D = PolynomialRing(QQ, names=("x", "x")); _da, _db = _D.gens(); _g = 7 * _x**5 + 11 * _x**3
+_D = PolynomialRing(QQ, names=("x", "z")); _da, _db = _D.gens(); _g = 7 * _x**5 + 11 * _x**3  # (a foreign ring; duplicate names now raise ValueError, as in Sage)
 raises(TypeError, _g.coefficient, _da**2 * _db**3); raises(TypeError, _g.monomial_coefficient, _da**2 * _db**3)  # CORR-F61-1
 _h = 2 * _x**2 * _y + 3 * _x**2 + 5; raises(ValueError, _h.monomial_coefficient, _R(0))  # as Sage: mon must not be equal to 0
 assert (_h.monomial_coefficient(_R(1)), _h.monomial_coefficient(2 * _x**2), _h.monomial_coefficient(_x**2 * _y), _R(0).monomial_coefficient(_x)) == (5, 3, 2, 0)

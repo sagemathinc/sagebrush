@@ -159,25 +159,70 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
  },
+ "lib/_matlab_data.py :: fillmissing_ :: if isinstance(maxgap, _m.ValueObj) != timed and maxgap is not None: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: if isinstance(maxgap, _m.ValueObj): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
  "lib/_matlab_data.py :: fillmissing_ :: if key not in (\"endvalues\", \"maxgap\", \"samplepoints\", \"missinglocations\") or not args: #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: if timed and maxgap is not None: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
  },
  "lib/_matlab_data.py :: fillmissing_ :: maxgap = _scalar(val) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
  },
+ "lib/_matlab_data.py :: fillmissing_ :: maxgap = float(maxgap.a[0]) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: maxgap = val #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
  "lib/_matlab_data.py :: fillmissing_ :: out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
  },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a duration when the sample points are datetime or duration values, and numeric \" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a duration when the sample points are datetime or duration values, and numeric \" #1": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
  "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a positive numeric scalar.\") #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a positive scalar duration.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"fillmissing: a calendarDuration MaxGap is not supported in Sagebrush.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
  },
  "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"fillmissing: the name-value arguments are 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations'.\") #0": {
   "class": "none",

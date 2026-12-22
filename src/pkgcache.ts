@@ -177,7 +177,7 @@ async function withCacheLock<T>(dir: string, f: () => T): Promise<T> {
 // evict the least recently used that no live process uses until this one
 // fits within both caps, then rename it into place.  If it can't fit (every
 // candidate is in use), it is not kept, and this run uses it from memory
-// (daybreak3's LIMIT-PR68-2).  True if kept.
+// (the hardening review's LIMIT-PR68-2).  True if kept.
 function admit(dir: string, h: string, tmp: string, size: number): boolean {
   const cap = caps();
   const live = new Set<string>();
