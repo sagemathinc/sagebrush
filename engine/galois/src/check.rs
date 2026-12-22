@@ -94,8 +94,12 @@ pub fn check(f: &[BigInt], cert: &Certificate) -> R<()> {
     if n == 1 {
         return Ok(());
     }
+    let t0 = std::time::Instant::now();
     irreducible(&g)?;
+    eprintln!("[check] irreducible {:.3}s", t0.elapsed().as_secs_f64());
+    let t0 = std::time::Instant::now();
     let disc = discriminant(&g);
+    eprintln!("[check] disc {:.3}s", t0.elapsed().as_secs_f64());
     ensure!(!disc.is_zero(), "the polynomial is not squarefree");
     let even = is_square(&disc);
     match &cert.kind {
@@ -1254,8 +1258,12 @@ fn check_orbit(roots: &Roots, ggens: &[Perm], kgens: &[Perm], o: &OrbitProof) ->
     ensure!(o.g.iter().chain(&o.q).all(|p| p.len() <= m), "a coefficient polynomial has degree >= m");
     let bytes = ((o.h.len() + o.g.iter().chain(&o.q).map(|p| p.len()).sum::<usize>()) as u64).saturating_mul(16);
     let _r = sagebrush_ledger::reserve("a Galois certificate's residues", bytes).map_err(|e| e.to_string())?;
+    let t0 = std::time::Instant::now();
     identify(roots, &b, o)?;
+    eprintln!("[check] identify {:.3}s", t0.elapsed().as_secs_f64());
+    let t0 = std::time::Instant::now();
     identity(g, o)?;
+    eprintln!("[check] identity {:.3}s", t0.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -1381,6 +1389,7 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
     }
     big_l += 1;
     ensure!(big_l <= MAX_PRECISION_BITS, "the bound ({} bits) is too large to check", big_l);
+    eprintln!("[check] L = {} bits, m = {}", big_l, m);
     // the coefficients as limbs, once
     let limbs = |p: &[BigInt]| -> Vec<(bool, Vec<u64>)> {
         p.iter()

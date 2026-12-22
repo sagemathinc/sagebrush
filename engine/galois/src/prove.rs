@@ -128,7 +128,10 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         } else {
             match orbit_proof(inp.g, roots, rec, &ggens, &kgens, &c) {
                 Ok(o) => cert::StepProof::Orbit(o),
-                Err(_) if rec.index <= VALUE_INDEX_FALLBACK => value(),
+                Err(e) if rec.index <= VALUE_INDEX_FALLBACK => {
+                    trace(|| format!("cert: {} > {}: {}; by the integral value", h.label(), groups[j - 1].label(), e));
+                    value()
+                }
                 Err(e) => return Err(format!("{} > {}: {}", h.label(), groups[j - 1].label(), e)),
             }
         };
@@ -307,14 +310,17 @@ fn val(zq: &Zq, x: &Elt) -> u32 {
 }
 
 /// A Tschirnhausen transformation T and a precision J at which the checker
-/// can tell the theta_S, S in B, apart: J = 1 if they differ mod p.
+/// can tell the theta_S, S in B, apart: J = 1 if they differ mod p, else
+/// J = 2 max_S e_S + 1 with e_S = sum_S' v(theta_S - theta_S') (the checker's
+/// Hensel condition), the least such J over a few T.
 fn choose_t(roots: &Roots, b: &[u64]) -> Result<(Vec<BigInt>, u32), String> {
     let fq = &roots.fq;
     let n = roots.r0.len();
     let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
     let mut candidates: Vec<Vec<BigInt>> = vec![identity_t()];
-    for a in 0..24u64 {
-        let deg = 1 + (a % 4) as usize;
+    // degrees 2, 3, 5, ... (low degrees keep relations of structured roots)
+    for a in 0..24usize {
+        let deg = [2usize, 3, 5, 7, 11, 13][a % 6].min(n - 1).max(1);
         let mut t = vec![BigInt::zero()];
         for jj in 1..=deg {
             rng ^= rng << 13;
@@ -353,38 +359,47 @@ fn choose_t(roots: &Roots, b: &[u64]) -> Result<(Vec<BigInt>, u32), String> {
             return Ok((t.clone(), 1));
         }
     }
-    // p-adically, with T = x: J = 2 max_S e_S + 1, e_S = sum_S' v(theta_S - theta_S')
-    for k0 in [12u32, 32, 96] {
+    // p-adically: the T with the least J among the first few that separate
+    let mut best: Option<(u32, Vec<BigInt>)> = None;
+    for k0 in [16u32, 48] {
         let (zq, rts) = roots.lifted_with(k0, None);
-        let th: Vec<Elt> = b
-            .iter()
-            .map(|&s| {
-                let mut acc = zq.zero();
-                for i in 0..n {
-                    if s >> i & 1 == 1 {
-                        acc = zq.add(&acc, &rts[i]);
+        for t in candidates.iter().take(8) {
+            let tr: Vec<Elt> = rts.iter().map(|r| zq.eval(t, r)).collect();
+            let th: Vec<Elt> = b
+                .iter()
+                .map(|&s| {
+                    let mut acc = zq.zero();
+                    for i in 0..n {
+                        if s >> i & 1 == 1 {
+                            acc = zq.add(&acc, &tr[i]);
+                        }
                     }
+                    acc
+                })
+                .collect();
+            let mut e = vec![0u32; b.len()];
+            let mut ok = true;
+            'pairs: for x in 0..b.len() {
+                sagebrush_interrupt::check();
+                for y in x + 1..b.len() {
+                    let v = val(&zq, &zq.sub(&th[x], &th[y]));
+                    if v >= k0 {
+                        ok = false;
+                        break 'pairs;
+                    }
+                    e[x] += v;
+                    e[y] += v;
                 }
-                acc
-            })
-            .collect();
-        let mut e = vec![0u32; b.len()];
-        let mut ok = true;
-        'pairs: for x in 0..b.len() {
-            sagebrush_interrupt::check();
-            for y in x + 1..b.len() {
-                let v = val(&zq, &zq.sub(&th[x], &th[y]));
-                if v >= k0 {
-                    ok = false;
-                    break 'pairs;
+            }
+            if ok {
+                let j = 2 * *e.iter().max().unwrap_or(&0) + 1;
+                if best.as_ref().map_or(true, |(bj, _)| j < *bj) {
+                    best = Some((j, t.clone()));
                 }
-                e[x] += v;
-                e[y] += v;
             }
         }
-        if ok {
-            let emax = *e.iter().max().unwrap_or(&0);
-            return Ok((identity_t(), 2 * emax + 1));
+        if let Some((j, t)) = best {
+            return Ok((t, j));
         }
     }
     Err("the sums over the sets could not be told apart".into())
@@ -533,7 +548,10 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     let word = (kk as f64 * lp / 64.0).ceil() as u64 + 2;
     let bytes = (n as u64 + 2) * (m as u64 + 1) * 8 * word * 3 + (n as u64) * dd as u64 * 8 * word * 4;
     let _r = sagebrush_ledger::reserve("a Galois certificate", bytes).map_err(|e| e.to_string())?;
+    let t0 = clock();
     let (zq, rts) = roots.lifted_with(kk, None);
+    trace(|| format!("cert: roots at p^{} in {:.3}s", kk, clock() - t0));
+    let mut tsplit = [0f64; 4];
     let pk = zq.pk.clone();
     let trs: Vec<Elt> = rts.iter().map(|r| zq.eval(&t, r)).collect();
     let tr: Vec<BigInt> = basis_traces(&roots.fq.m, 2 * dd).into_iter().map(|x| x.mod_floor(&pk)).collect();
@@ -576,9 +594,12 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
         }
         let ins: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 1).map(|i| &rts[i]).collect();
         let outs: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 0).map(|i| &rts[i]).collect();
+        let ta = clock();
         let gp = from_roots(&zq, &ins);
         let qp = from_roots(&zq, &outs);
         let cs: Vec<&Elt> = gp[..k].iter().chain(qp[..n - k].iter()).collect();
+        tsplit[0] += clock() - ta;
+        let ta = clock();
         // power sums over the orbit, then h_O
         let mut pw = theta.clone();
         let mut sums = vec![BigInt::zero(); d + 1];
@@ -631,9 +652,12 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
             })
             .collect();
         let a: Vec<Vec<BigInt>> = cs.iter().map(|ct| us.iter().map(|u| div_small(&trace_dot(ct, u), ratio, p, &pk)).collect()).collect();
+        tsplit[1] += clock() - ta;
         leaves.push((ho, a));
     }
+    let ta = clock();
     let (h, nums) = combine(leaves, &pk);
+    trace(|| format!("cert: factors {:.3}s, orbit data {:.3}s, tree {:.3}s", tsplit[0], tsplit[1], clock() - ta));
     if std::env::var_os("SAGEBRUSH_GALOIS_CERT_DEBUG").is_some() {
         // naive: prod (y - theta_S) over B in Z_q[y]
         let mut hp: Vec<Elt> = vec![zq.scalar(&BigInt::one())];
