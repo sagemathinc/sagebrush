@@ -540,6 +540,26 @@ try {
   const forced = await ev(`(() => { const r = ${rangeEl(0)}; const t = getComputedStyle(r.querySelector('.track')), f = getComputedStyle(r.querySelector('.fill')), page = getComputedStyle(r.closest('.sbnb') ?? document.body); return { track: t.backgroundColor, fill: f.backgroundColor, page: page.backgroundColor, adjust: t.forcedColorAdjust }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
   ok(forced.adjust === "none" && forced.track !== forced.fill && forced.track !== "rgba(0, 0, 0, 0)" && forced.fill !== "rgba(0, 0, 0, 0)" && forced.track !== forced.page && forced.fill !== forced.page, "under forced colors a range's track and fill stay visible: " + JSON.stringify(forced));
+  // (a rerun shows its figure and what it returns in its own area, in place of the first run's; one run inside another
+  // interact's function gives the output back to that one's area; a key on a range's end between two steps moves it to the
+  // step it is drawn from, also at the track's end)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "fg", code: "import ipywidgets as w\nimport matplotlib.pyplot as plt\nfrom IPython.display import HTML\nt = w.IntSlider(2, 0, 10)\ndef pic(x):\n    plt.plot([0, x])\n    return HTML('<b>v%d</b>' % x)\nf = w.interact(pic, x=t)" }, { id: "fs", code: "t.value = 3" }, { id: "ne", code: "def g(y):\n    print('before')\n    t.value = y\n    print('after', y)\nw.interact(g, y=(4, 6))\nx4 = w.FloatRangeSlider(min=0, max=1, step=.1, value=(.27, .97))\nx4" }, { id: "rd", code: "0" }])}), 1)`);
+  for (const i of [0, 1]) { await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${i}]).then(() => 1)`); await until(idleAll); }
+  const areaOf = (i) => ev(`(() => { const o = sagebrush.notebook.cells()[${i}].out, a = o.querySelector('.iout'); return { b: a?.querySelector('b')?.textContent ?? null, figures: a ? a.querySelectorAll('svg, img').length : 0, text: a?.innerText.trim(), outside: [...o.childNodes].filter((n) => !n.classList?.contains('interact')).map((n) => n.textContent).join('').trim() }; })()`);
+  const fig = await areaOf(0), setter = await ev("sagebrush.notebook.cells()[1].out.childNodes.length");
+  ok(fig.b === "v3" && fig.figures === 1 && setter === 0, "a widget set from Python redraws its interact's figure and returned value in its area: " + JSON.stringify([fig, setter]));
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[2]).then(() => 1)"); await until(idleAll);
+  const inner1 = await areaOf(0), outer1 = await areaOf(2);
+  ok(inner1.b === "v5" && outer1.text === "before\nafter 5" && outer1.outside === "", "an interact run inside another's function: each one's output in its own area: " + JSON.stringify([inner1, outer1]));
+  const endAfter = [];
+  for (const [end, k] of [[1, "ArrowRight"], [0, "ArrowRight"]]) {
+    await ev(`(sagebrush.notebook.cells()[2].out.querySelectorAll('.range2 input')[${end}].focus(), 1)`);
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code: k, windowsVirtualKeyCode: 39 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: 39 });
+    await sleep(150); await until(idleAll);
+    endAfter.push(await ev("sagebrush.notebook.cells()[2].out.querySelector('.range2').parentElement.querySelector('output').textContent"));
+  }
+  ok(JSON.stringify(endAfter) === JSON.stringify(["0.27 – 1", "0.3 – 1"]), "a key moves a range's end from between two steps to the next one, the track's end too: " + JSON.stringify(endAfter));
   // (boxes: an HBox's controls in a row, a VBox's in a column, a GridBox's in its grid, nested as given; a GridBox's
   // columns only in their plain forms)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bx", code: "import ipywidgets as w\nfruit = w.Dropdown(options=['apple', 'banana'], description='fruit')\nsize = w.RadioButtons(options=['small', 'large'], description='size')\nspeed = w.ToggleButtons(options=['slow', 'fast'], description='speed')\ncity = w.Select(options=['Paris', 'Lima'], rows=2, description='city')\ng = [w.ToggleButton(description=str(i)) for i in range(6)]\nbad = w.GridBox([w.Checkbox(description='q')], layout=w.Layout(grid_template_columns='url(x) 1fr'))\nw.VBox([w.HBox([fruit, size, speed, city]), w.VBox([w.IntSlider(description='a'), w.IntSlider(description='b')]), w.GridBox(g, layout=w.Layout(grid_template_columns='repeat(3, 100px)')), bad])", outputs: [] }])}), 1)`);

@@ -662,7 +662,26 @@ def _binding(f):
             [p.name for p in ps if p.kind in kinds and p.default is inspect.Parameter.empty])
 
 
+def _show_call(f, args, kwargs):
+    # f called: what it returns and the figures it leaves open shown, or its error, as ipywidgets' interact
+    try:
+        result = f(*args, **kwargs)
+        if result is not None:
+            from _graphics import host_display
+            if not host_display(result):
+                print(result)
+        import sys
+        pyplot = sys.modules.get("matplotlib.pyplot")
+        if pyplot is not None and hasattr(pyplot, "_flush_figures"):
+            pyplot._flush_figures()
+    except Exception as err:
+        import traceback
+        traceback.print_exception(err)
+
+
 class _Interact:
+    drawn = False  # (the host draws its controls, and so has an area for its output)
+
     def __init__(self, f, controls, positional=()):
         self.f, self.controls, self.positional = f, controls, list(positional)
 
@@ -695,19 +714,7 @@ class _Interact:
             traceback.print_exception(err)
             return
         args = [kwargs.pop(name) for name in self.positional if name in kwargs]
-        try:
-            result = self.f(*args, **kwargs)
-            if result is not None:  # as ipywidgets' interact: show what it returns
-                from _graphics import host_display
-                if not host_display(result):
-                    print(result)
-            import sys
-            pyplot = sys.modules.get("matplotlib.pyplot")
-            if pyplot is not None and hasattr(pyplot, "_flush_figures"):
-                pyplot._flush_figures()
-        except Exception as err:
-            import traceback
-            traceback.print_exception(err)
+        _show_call(self.f, args, kwargs)
 
 
 class fixed:
@@ -825,6 +832,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     # defaults, as Sage does on the command line
     host = getattr(builtins, "__pyjs_host__", None)
     if host is not None and host("interact", json.dumps(spec)):
+        it.drawn = True
         builtins.__pyjs_host__("target", iid)
         try:
             it.run({})

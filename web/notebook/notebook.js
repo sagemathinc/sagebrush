@@ -1002,6 +1002,7 @@ export function createNotebook(root, opts = {}) {
         k.ran = new Set();
         k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
+        for (const r of k.parked?.values() ?? []) dropParked(r);
         k.parked?.clear();
         k.lastCellRun?.clear();
         k.reactive?.restarted();
@@ -1087,6 +1088,13 @@ export function createNotebook(root, opts = {}) {
     if (n.classList?.contains("cell")) return true;
     const owner = n.sbBufferOf;
     return !!owner && findInteract(owner.el?.dataset.key) === owner;
+  }
+  // (a result kept for its notebook, never to be shown: the interacts in it forgotten too)
+  function dropParked(r) {
+    if (!r) return;
+    const box = document.createDocumentFragment();
+    box.append(...r.nodes);
+    forgetInteracts(box);
   }
   // Output moved onto the page (a run that ended while its notebook wasn't shown, execCell's done and showParked):
   // the interacts it drew off the page kept now, so that they work; never in place of one the page shows.
@@ -1245,7 +1253,7 @@ export function createNotebook(root, opts = {}) {
       if (c.kind === "html") {
         // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
         const d = v.appendChild(h("div", "html"));
-        if (it.remote) d.textContent = String(c.value ?? "");
+        if (it.remote || c.plain === true) d.textContent = String(c.value ?? "");
         else {
           d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
           // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
@@ -1412,6 +1420,19 @@ export function createNotebook(root, opts = {}) {
           hi.setAttribute("aria-valuetext", fmt(b));
           paint();
           return [a, b];
+        };
+        // (from an end between two steps, a key first goes to the step it is drawn from, the browser's own for it: a key
+        // towards that one would skip it, or, at the end of the track, do nothing)
+        wrap.onkeydown = (e) => {
+          const inp = e.target, up = ["ArrowRight", "ArrowUp", "PageUp", "End"].includes(e.key);
+          if (!exact.has(inp) || !(up || ["ArrowLeft", "ArrowDown", "PageDown", "Home"].includes(e.key)) || e.ctrlKey || e.altKey || e.metaKey) return;
+          const step = inp.value, x = val(inp);
+          inp.value = up ? c.max : c.min;
+          const last = inp.value === step;
+          inp.value = step;
+          if (!(last || e.key.startsWith("Arrow")) || !(up ? +step > x : +step < x)) return;
+          e.preventDefault();
+          inp.oninput();
         };
         lo.oninput = () => { exact.delete(lo); if (val(lo) > val(hi)) place(lo, val(hi)); set(read()); };
         hi.oninput = () => { exact.delete(hi); if (val(hi) < val(lo)) place(hi, val(lo)); set(read()); };
@@ -2120,6 +2141,7 @@ export function createNotebook(root, opts = {}) {
         if (i >= 0) below = new Set(all.slice(i + 1).map((c) => c.id));
       }
       (k.lastCellRun ??= new Map()).set(cell.id, executed.token);
+      dropParked(k.parked?.get(cell.id));
       k.parked?.delete(cell.id);
     };
     counted.execs = (counted.execs || 0) + 1;
@@ -3759,6 +3781,7 @@ export function createNotebook(root, opts = {}) {
     function release() {
       result.pending = false;
       if (k.parked?.get(cell.id) !== result) return;
+      dropParked(result);
       k.parked.delete(cell.id);
       if (currentRun(k, cell.id, result.executed)) forgetRun(k, cell.id);
     }
@@ -3848,7 +3871,10 @@ export function createNotebook(root, opts = {}) {
           } else if (kernel?.parked?.get(cell.id) === result) {
             kernel.parked.delete(cell.id);
             if (c) showResult(c, result);
-            else if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            else {
+              dropParked(result);
+              if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            }
           }
           // A save queued behind this write must take a fresh snapshot, including edits
           // made while the write was in flight. Leave the editor's autosave pending.
@@ -4215,10 +4241,11 @@ export function createNotebook(root, opts = {}) {
       // A later save may already have replaced this output. Trust the loaded record then.
       const c = cellById(id);
       if (!acceptsRun(c, r.executed, r.before)) {
+        dropParked(r);
         if (!c?.execs) forgetRun(kernel, id);
         continue;
       }
-      if (r.rev !== undefined && r.rev !== shown.synced?.rev) continue;
+      if (r.rev !== undefined && r.rev !== shown.synced?.rev) { dropParked(r); continue; }
       showResult(c, r);
     }
   }

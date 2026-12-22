@@ -211,7 +211,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let current: number | null = null;
   // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
   let failedGroups: string[] = [];
+  // (the interact whose area the output goes to, else null; one run inside another's (a widget set in its function)
+  // goes back to the outer one's when it ends)
   let target: number | null = null;
+  let targets: number[] = [];
+  const untarget = () => { target = null; targets = []; };
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
   // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
@@ -384,7 +388,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     },
     target(t: number | null) {
       flush();
-      target = t ?? null;
+      if (t == null) targets.pop();
+      else targets.push(t);
+      target = targets.at(-1) ?? null;
     },
     clear_output() {
       flush();
@@ -536,7 +542,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     } catch (e) {
       const exc = R.toPyExc(e);
       flush();
-      target = null;
+      untarget();
       // exit() can't leave a notebook: it just ends the cell.  An exit with
       // a failure's status is the cell failing: sys.exit(1), and Magma's
       // errors in a cell (lib/_magma.py raises SystemExit(1) once it has
@@ -688,7 +694,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     current = id;
     // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
     listingEpoch.n++;
-    target = null;
+    untarget();
     used.item = 0;
     used.cut = false;
     used.displays = 0;
@@ -843,7 +849,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     for (const one of updatesHeld.values()) post({ id, update: one });
     updatesHeld.clear();
     updatesAt.clear();
-    target = null;
+    untarget();
     const more = opts.runs?.end() ?? {};
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)

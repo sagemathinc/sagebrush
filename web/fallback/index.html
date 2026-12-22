@@ -1013,9 +1013,10 @@ def handlers(changed):
                 out += [getattr(o, "f", None) for o in getattr(x, "_linked", [])]
     return [h for h in out if h is not None]
 
-def moved(iid, values_json, changed):
+async def moved(iid, values_json, changed):
     # (a control moved on the page: its function run again; and the globals it may have changed reported, so the cells
-    #  reading them rerun: every global rebound, and every global a moved widget's handler names (an in-place change too))
+    #  reading them rerun: every global rebound, and every global a moved widget's handler names (an in-place change too).
+    #  A coroutine, as run is, so that a handler's first import of a package can load it)
     before = {k: id(v) for k, v in G.items()}
     import _interact, ipywidgets as w
     # Observers, links and interact functions can write other widgets, even ones with no view.
@@ -1329,7 +1330,7 @@ def vectorize(signature=None, **kwargs):
       args.destroy();
       try {
         H.set("__changed", names);
-        const res = py.runPython("moved(*__args, __changed)", { globals: H });
+        const res = await py.runPythonAsync("await moved(*__args, __changed)", { globals: H });
         if (res == null) {
           output({ t: "out", id, target, text: "KeyboardInterrupt\n", err: true });
           return { interrupted: true };

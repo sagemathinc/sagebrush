@@ -136,24 +136,21 @@ def interact(f=None, **controls):
         if busy[0] or not current:
             return
         import builtins
-        host = getattr(builtins, "__pyjs_host__", None)
         kw = dict(current)
         for n, w in given.items():
             kw[n] = w.value
         current.update(kw)
-        if host is not None:
-            host("target", iid)
-            host("clear_output")  # (as ipywidgets' interactive: each run's output replaces the last's)
+        # (where no controls are drawn (a Jupyter kernel), it has no area of its own: shown below what the cell printed)
+        shown = _interact._interacts.get(iid)
+        if shown is None or not shown.drawn:
+            return _interact._show_call(f, (), kw)
+        host = builtins.__pyjs_host__
+        host("target", iid)
         try:
-            result = f(**kw)
-            if result is not None:
-                print(result)
-        except Exception as err:
-            import traceback
-            traceback.print_exception(err)
+            host("clear_output")  # (as ipywidgets' interactive: each run's output replaces the last's)
+            _interact._show_call(f, (), kw)
         finally:
-            if host is not None:
-                host("target", None)
+            host("target", None)
 
     for n, w in given.items():
         w._view(iid, n, last)
@@ -1322,8 +1319,7 @@ class Label(_Widget):
 
     def _control(self):
         if self.description:
-            import html
-            return _Shown({"kind": "html", "value": html.escape(str(self.value))}, label=self.description)
+            return _Shown({"kind": "html", "plain": True, "value": str(self.value)}, label=self.description)
         return _interact._TextControl(self.value)
 
 

@@ -292,6 +292,14 @@ def record_order(**kw):
       return [!!before && reader.out.firstChild === before, reader.out.textContent.trim(), nb.cells()[2].out.textContent.trim()];
     })()`);
     ok(J(unchanged) === '[true,"1","8"]', "CPython 7: moving b reruns only its reader: " + J(unchanged));
+    // (a handler's import of a package not loaded yet loads it, as a cell's does)
+    const clicked = await (async () => {
+      await run("import ipywidgets as w, importlib\nb = w.Button(description='go')\ndef go(_):\n    print(importlib.import_module('s' + 'ix').__name__, 'loaded')\nb.on_click(go)\nb");
+      await ev(`(${cell}.querySelector('.interact button:not(.play)').click(), 1)`);
+      await until(`/loaded|Error/.test(${cell}.textContent)`, 60000);
+      return ev(`${cell}.querySelector(".iout").textContent.trim()`);
+    })();
+    ok(clicked === "six loaded", "CPython: a button's handler imports a package not loaded yet: " + clicked.slice(-200));
     // ipywidgets 8.1.8 values. Put a's reader last so its new output also tells us when
     // to check that an unchanged b kept its original output node.
     const readers = async (label, setup, expected, { interact = false, initialB = 2 } = {}) => {
