@@ -1,9 +1,13 @@
 # CPython 3.14.10 / NumPy 2.5.1. Run directly to recheck the reference
 # column, or with --sagebrush to require the named refusals instead.
 import sys
+import warnings
+from decimal import Decimal
+from fractions import Fraction
 import numpy as np
 
 sys.tracebacklimit = 0
+warnings.simplefilter("error")
 count = 0
 failed = 0
 
@@ -14,10 +18,15 @@ def check(expr, reference, refusal=None):
     expected = "NotImplementedError: " + refusal if refusal and "--sagebrush" in sys.argv else reference
     try:
         result = eval(expr)
-        got = (result if isinstance(result, np.dtype) else result.dtype).str
+        if isinstance(result, np.dtype):
+            got = result.str
+        elif isinstance(result, np.ndarray):
+            got = (result.dtype.str, result.tolist()) if isinstance(reference, tuple) else result.dtype.str
+        else:
+            got = result
     except Exception as e:
         got = type(e).__name__ + ": " + str(e)
-    if got != expected:
+    if type(got) is not type(expected) or got != expected:
         failed += 1
         print(expr, "expected", expected, "got", got)
 
@@ -104,6 +113,99 @@ check("np.dtype('float_')", "TypeError: data type 'float_' not understood")
 check("np.dtype('complex_')", "TypeError: data type 'complex_' not understood")
 check("np.dtype('i4', metadata=None)", "TypeError: dtype() argument 4 must be dict, not None")
 check("np.dtype({'names':['a'], 'formats':['i4'], 'itemsize':3})", "ValueError: NumPy dtype descriptor requires 4 bytes, cannot override to smaller itemsize of 3")
+
+
+# Check contents as well as discovery. A too-short U dtype only loses
+# data on a later assignment, even if all initial strings fit.
+def assigned():
+    a = np.array([np.uint8(1), np.int8(-1), b'x', 'a'])
+    a[0] = 'abcdef'
+    return a
+
+
+class B(bytes):
+    pass
+
+
+check("assigned()", ("<U6", ['abcdef', '-1', 'x', 'a']))
+check("np.array([b'x',np.uint8(1),np.int8(-1),'a'])", ("<U4", ['x', '1', '-1', 'a']))
+check(r"np.array([b'\xff','b',None])", ("|O", [b'\xff', 'b', None]))
+check(r"np.array([b'\xff','b'])", "UnicodeDecodeError: 'ascii' codec can't decode byte 0xff in position 0: ordinal not in range(128)")
+check("np.array([b'x',Decimal('1.25')])", ("|O", [b'x', Decimal('1.25')]))
+check("np.array([b'x',Fraction(1,2)])", ("|O", [b'x', Fraction(1, 2)]))
+check("np.array([Fraction(1,2),b'x'])", ("|O", [Fraction(1, 2), b'x']))
+check("np.full(2,[b'1',b'2'],object)", ("|O", [b'1', b'2']))
+check("np.full(2,[b'1',b'2'],str)", ("<U1", ['1', '2']))
+check("np.full_like(np.array([None,None]),[b'a',b'b'])", ("|O", [b'a', b'b']))
+check("np.full(2,[b'1',2],object)", ("|O", [b'1', b'2']))
+check("np.stack([[b'a'],[None]])", ("|O", [[b'a'], [None]]))
+check("np.stack([[b'a'],['b']])", ("<U1", [['a'], ['b']]))
+check("np.stack([[b'a'],[b'b']])", "|S1", flexible("S1"))
+check("np.stack([[b'a'],[b'b',b'c']])", "ValueError: all input arrays must have the same shape")
+check(r"np.stack([[b'\xff'],['a'],[None]])", ("|O", [[b'\xff'], ['a'], [None]]))
+check("np.shape([b'abc'])", (1,))
+check("np.ndim(b'abc')", 0)
+check("np.size([b'a'])", 1)
+check("np.array_equal([b'a'],[b'a'])", True)
+check("np.array_equiv(b'abc',b'def')", False)
+check("np.isin(np.array([b'x'],object),[b'x'])", ("|b1", [True]))
+check("np.array_equal([b'a',1],[b'a',b'1'])", True)
+check("np.array([b'',np.int8(-1),np.uint8(2)])", "|S4", flexible("S4"))
+check("np.array([np.int8(-1),np.uint8(2),b''])", "|S6", flexible("S6"))
+check("np.array([B(b'12')])", ("|i1", [12]))
+check("np.array([B(b'x'),'a'])", ("<U4", ['x', 'a']))
+check("np.array([B(b'x')])", "ValueError: invalid literal for int() with base 10: b'x'")
+check("np.array([B(b'128')])", "OverflowError: Python integer 128 out of bounds for int8")
+
+string_field = "TypeError: StringDType is not currently supported for structured dtype fields."
+check("np.dtype([('x','T')])", string_field)
+check("np.dtype([('x',b'T')])", string_field)
+check("np.dtype([('x','T',())])", string_field)
+check("np.dtype([('x','T',2)])", "|V32", record)
+check("np.dtype(dict(names=['x'],formats=['T']))", "|V16", record)
+check("np.dtype({'a':('O',0),'b':('V0',1)})", "TypeError: Cannot create a NumPy dtype with overlapping object fields")
+check("np.dtype({'a':('O',0),'b':('V0',0)})", "|V8", record)
+for n, error in (("2**31", "ValueError: integer won't fit into a C int"),
+                 ("2**63", "OverflowError: Python int too large to convert to C long")):
+    check("np.dtype({'x':('i4'," + n + ")})", error)
+    check(f"np.dtype(dict(names=['x'],formats=['i4'],offsets=[{n}]))", error)
+    check(f"np.dtype(dict(names=['x'],formats=['i4'],itemsize={n}))", error)
+check("np.dtype(dict(names=['x'],formats=['i4'],offsets=[True]))", "TypeError: an integer is required")
+check("np.dtype(dict(names=['x'],formats=['i4'],itemsize=True))", "TypeError: an integer is required")
+check("np.dtype({'x':('i4',True)})", "|V5", record)
+check("np.dtype(('S',True))", "ValueError: invalid itemsize in generic type tuple")
+check("np.dtype({0:('i4',0)})", "ValueError: field names must be strings")
+for key in ("offsets", "titles"):
+    check(f"np.dtype(dict(names=['x'],formats=['i4'],{key}=None))", "ValueError: 'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
+check("np.dtype([(('','x'),'i4')])", "|V4", record)
+check("np.dtype([(('t',''),'i4')])", "ValueError: title already used as a name or title.")
+check("np.dtype({'x':('i4',0,'t'),'t':('i4',0,'t')})", "|V4", record)
+check("np.dtype(('i8','O'))", "ValueError: dtypes of the form (old_dtype, new_dtype) containing the object dtype are not supported")
+check("np.dtype(('i4',[]))", "ValueError: mismatch in size of old and new data-descriptor")
+subarray = "subarray dtype is not supported yet"
+check("np.dtype(('V',('i4',1)))", "|V4", subarray)
+check("np.dtype(('i4',(2**30,0)))", "|V0", subarray)
+check("np.dtype(('i4',range(2,4)))", "|V24", subarray)
+check("np.dtype(('S',np.array(3)))", "|S3", subarray)
+check("np.dtype(('i4',(np.int64(2),np.int64(3))))", "|V24", subarray)
+check("np.dtype(('i4',(0,2**31)))", "ValueError: invalid shape in fixed-type tuple: dimension does not fit into a C int.")
+check("np.dtype(('i4',(2**30,)))", "ValueError: invalid shape in fixed-type tuple: dtype size in bytes must fit into a C int.")
+check("np.dtype('i4,wrong,!')", 'ValueError: format number 3 of "i4,wrong,!" is not recognized')
+check("np.dtype('i4,m8[foo]')", 'TypeError: Invalid datetime unit in metadata string "[foo]"')
+check("np.dtype(np.str_('S7'))", "|S7", flexible("S7"))
+check("np.dtype(np.str_('i4,i4'))", "|V8", record)
+check("np.dtype(b'i4,i4')", "|V8", record)
+check("np.dtype([('a',b'S2'),('b','bad')])", "TypeError: data type 'bad' not understood")
+check("np.dtype([('a','O+8'),('b','Q9z')])", bad)
+
+# Pin sizes even for refused formats. Use each one as a field and
+# request one byte too little, so validation must report the exact size.
+for fmt, size in (("('S',np.array(3))", 3), ("('V',('i4',1))", 4), ("('i4',range(2,4))", 24),
+                  ("np.str_('S7')", 7), ("b'i4,i4'", 8)):
+    check(f"np.dtype(dict(names=['x'],formats=[{fmt}],itemsize={size-1}))",
+          f"ValueError: NumPy dtype descriptor requires {size} bytes, cannot override to smaller itemsize of {size-1}")
+check("np.dtype(dict(names=['x'],formats=[('i4',(2**30,0))],itemsize=0))", "|V0", record)
+
 print(count, "rows,", failed, "failed")
 if failed:
     sys.exit(1)

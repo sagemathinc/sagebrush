@@ -6,12 +6,45 @@ No dtype or array is constructed for an unsupported format.
 import operator
 import re
 
-from _numpy import dtype, shape_dims, _scalar_layout
+from _numpy import shape_dims, _scalar_layout, _dtype_spelling
+from numpy import bool_
+
+
+def _c_int(value):
+    if isinstance(value, (bool, bool_)):
+        raise TypeError("an integer is required")
+    n = operator.index(value)
+    if not -2**63 <= n < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2**31 <= n < 2**31:
+        raise ValueError("integer won't fit into a C int")
+    return n
+
+
+def _object_field(spec):
+    # An object can acquire a single field that is itself object.
+    if isinstance(spec, (dict, list)):
+        fields = list(_fields(spec))
+        if len(fields) == 1:
+            fmt = fields[0][1]
+            return not isinstance(fmt, (tuple, list, dict)) and layout(fmt)[2]
+    return False
+
+
+def _string_dtype(spec):
+    if isinstance(spec, tuple) and len(spec) == 2 and isinstance(spec[1], tuple) and not spec[1]:
+        spec = spec[0]
+    spec = _dtype_spelling(spec)
+    return isinstance(spec, str) and re.fullmatch(r'[<>=|]?T', spec)
 
 
 def _subarray(base, shape, align):
     size, alignment, objects = layout(base, align)
-    if isinstance(shape, (str, dict, type, dtype)) or shape is None or (isinstance(shape, list) and shape and isinstance(shape[0], tuple)):
+    # A second descriptor takes precedence over a shape, including
+    # empty field lists and nested descriptor tuples. Integers are sizes.
+    dimensions = isinstance(shape, tuple) and all(hasattr(type(d), '__index__') for d in shape)
+    descriptor = not hasattr(type(shape), '__index__') or isinstance(shape, bool_)
+    if descriptor and not dimensions and not (_string_dtype(base) or _string_dtype(shape)):
         try:
             other = layout(shape, align)
         except (TypeError, ValueError):
@@ -19,11 +52,17 @@ def _subarray(base, shape, align):
         else:
             if size and size != other[0]:
                 raise ValueError("mismatch in size of old and new data-descriptor")
-            return other
+            if size and (objects or other[2]) and not (objects and _object_field(shape)):
+                raise ValueError("dtypes of the form (old_dtype, new_dtype) containing the object dtype are not supported")
+            return other[0], alignment, objects
     if not size:
-        if not isinstance(shape, int) or shape < 0 or shape * alignment >= 2**31:
-            raise ValueError("invalid itemsize in generic type tuple")
-        return shape * alignment, alignment, objects
+        try:
+            length = _c_int(shape)
+            if length < 0 or length * alignment >= 2**31:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("invalid itemsize in generic type tuple") from None
+        return length * alignment, alignment, objects
     try:
         dims = shape_dims(shape)
     except (TypeError, ValueError, OverflowError):
@@ -35,8 +74,8 @@ def _subarray(base, shape, align):
         if d >= 2**31:
             raise ValueError("invalid shape in fixed-type tuple: dimension does not fit into a C int.")
         size *= d
-        if size >= 2**31:
-            raise ValueError("invalid shape in fixed-type tuple: dtype size in bytes must fit into a C int.")
+    if size >= 2**31:
+        raise ValueError("invalid shape in fixed-type tuple: dtype size in bytes must fit into a C int.")
     return size, alignment, objects
 
 
@@ -85,7 +124,8 @@ def _formats(text):
 
 def _fields(spec):
     if isinstance(spec, str):
-        yield from _formats(spec)
+        # Finish parsing every format before resolving any field dtype.
+        yield from list(_formats(spec))
     elif isinstance(spec, list):
         for entry in spec:
             if not isinstance(entry, tuple) or len(entry) < 2:
@@ -100,24 +140,31 @@ def _fields(spec):
                 title, name = name
                 if not isinstance(name, str):
                     raise TypeError("Field name must be a str")
-                if title == '':
-                    raise TypeError("Field titles must be non-empty strings")
+                if not name:
+                    if not isinstance(title, str) or not title:
+                        raise TypeError("Field titles must be non-empty strings")
+                    name = title
             elif not isinstance(name, str):
                 raise TypeError("First element of field tuple is neither a tuple nor str")
             yield name, (fmt, entry[2]) if len(entry) == 3 else fmt, None, title
     elif 'names' in spec and 'formats' in spec:
-        names, formats = list(spec['names']), list(spec['formats'])
-        if any(len(spec[key]) != len(names) for key in ('formats', 'offsets', 'titles') if key in spec):
-            raise ValueError("'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
+        names, formats = list(spec['names']), spec['formats']
+        for key in ('formats', 'offsets', 'titles'):
+            if key in spec and (not hasattr(spec[key], '__len__') or len(spec[key]) != len(names)):
+                raise ValueError("'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
         for i, name in enumerate(names):
             if not isinstance(name, str):
                 raise ValueError("field names must be strings")
-            offset = operator.index(spec['offsets'][i]) if 'offsets' in spec else None
+            offset = spec['offsets'][i] if 'offsets' in spec else None
             yield name, formats[i], offset, spec['titles'][i] if 'titles' in spec else None
     else:
         for name, entry in spec.items():
             if not isinstance(entry, tuple) or len(entry) not in (2, 3):
                 raise ValueError("entry not a 2- or 3- tuple")
+            if len(entry) == 3 and entry[2] == name:
+                continue  # title alias in dtype.fields
+            if not isinstance(name, str):
+                raise ValueError("field names must be strings")
             offset = int(entry[1])
             if offset < 0:
                 raise ValueError("invalid offset.")
@@ -125,6 +172,7 @@ def _fields(spec):
 
 
 def layout(spec, align=False):
+    spec = _dtype_spelling(spec)
     if isinstance(spec, tuple):
         if len(spec) != 2:
             raise TypeError(f"Tuple must have size 2, but has size {len(spec)}")
@@ -145,11 +193,13 @@ def layout(spec, align=False):
     end, alignment = 0, 1
     for i, (name, fmt, offset, title) in enumerate(_fields(spec)):
         size, unit, has_object = layout(fmt, align)
+        if isinstance(spec, list) and _string_dtype(fmt):
+            raise TypeError("StringDType is not currently supported for structured dtype fields.")
         objects |= has_object
-        if not name and not named:
+        if not name and not isinstance(spec, dict):
             name = f'f{i}'
-        if name in used:
-            if named:
+        if name in used or (isinstance(spec, list) and isinstance(title, str) and title in used):
+            if isinstance(spec, dict):
                 raise ValueError("name already used as a name or title")
             raise ValueError(f"field '{name}' occurs more than once")
         used.add(name)
@@ -160,13 +210,15 @@ def layout(spec, align=False):
         if not align:
             unit = 1
         alignment = max(unit, alignment)
-        if offset is None:
+        if isinstance(spec, dict) and (not named or 'offsets' in spec):
+            offset = _c_int(offset)
+        else:
             offset = end + (-end % unit)
-        elif offset < 0:
+        if offset < 0:
             raise ValueError(f"offset {offset} cannot be negative")
         elif offset % unit:
             raise ValueError(f"offset {offset} for NumPy dtype with fields is not divisible by the field alignment {unit} with align=True")
-        if isinstance(spec, dict) and size:
+        if isinstance(spec, dict):
             intervals.append((offset, offset + size, has_object))
         end = max(end, offset + size)
     if objects and intervals:
@@ -181,7 +233,7 @@ def layout(spec, align=False):
             last_end = max(last_end, stop)
     end += -end % alignment
     if named and 'itemsize' in spec:
-        size = operator.index(spec['itemsize'])
+        size = _c_int(spec['itemsize'])
         if size < end:
             raise ValueError(f"NumPy dtype descriptor requires {end} bytes, cannot override to smaller itemsize of {size}")
         if size % alignment:

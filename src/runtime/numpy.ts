@@ -135,6 +135,19 @@ function constructorArgs(name: string, params: string[], pos: any[], names: stri
   return args;
 }
 
+// Interpret text before looking for a scalar's dtype attribute (np.str_).
+function dtypeSpelling(x: any): any {
+  if (strLike(x)) return Obj.unbox(x);
+  if (x instanceof Obj.PyBytes && !(x instanceof Obj.PyByteArray)) {
+    try {
+      return Ty.decode(x, "ascii");
+    } catch (e) {
+      if (Obj.isinstance(e, T.UnicodeDecodeError)) raise(T.TypeError, "data type not understood");
+      throw e;
+    }
+  }
+  return x;
+}
 
 // The size and alignment of valid spellings the scalar reader cannot
 // store. Use the same checks for a standalone dtype and a record field.
@@ -152,12 +165,18 @@ function extraLayout(x: string): [number, number, string] | undefined {
   if (x === "bytes" || x === "bytes_") return [0, 1, "S"];
   if (x === "void") return [0, 1, "V"];
   if (/^((bytes|void|str|object|u?int)0|bool8)$/.test(x)) raise(T.TypeError, `Alias '${x}' was removed in NumPy 2.0. Use a name without a digit at the end.`);
-  if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) return [8, 8, "M"];
+  if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as|generic)\])?$/.test(x)) return [8, 8, "M"];
+  const metadata = /^(?:M8?|m8?|datetime64|timedelta64)(\[([^\]]*)\])$/.exec(s);
+  if (metadata) {
+    const [, text, unit] = metadata;
+    if (/^\d*$/.test(unit)) raise(T.TypeError, `Invalid datetime metadata string "${text}"${unit ? " at position " + (unit.length + 1) : ""}`);
+    raise(T.TypeError, `Invalid datetime unit in metadata string "${text}"`);
+  }
   // Type codes only after an order prefix, never a name like '>int32'.
   if (s === "b") return [1, 1, s];
   if (/^[hH]$/.test(s) || x === "ushort") return [2, 2, s];
   if (/^[iI]$/.test(s) || x === "uintc") return [4, 4, s];
-  if (/^([LQnNpP]|O[48]?)$/.test(s) || x === "ulong" || x === "ulonglong") return [8, 8, s];
+  if (/^([LQnNpP]|O(?:[ \t-\r]*\+?0*[48])?)$/.test(s) || x === "ulong" || x === "ulonglong") return [8, 8, s];
   if (s === "T") return [16, 8, s];
   const code = /^([iufcb])[ \t-\r]*\+?(\d+)$/.exec(s);
   if (code && ALIASES[code[1] + Number(code[2])]) {
@@ -202,6 +221,7 @@ function refuseCompound(x: any, align = false): never {
 }
 
 export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false): DType {
+  x = dtypeSpelling(x);
   if (x === null || x === undefined) {
     if (dflt) return dflt;
     return D.float64;
@@ -1043,7 +1063,7 @@ function nestedTooDeep(): never {
 // an element is converted once, by fill, through that dtype's protocol
 // alone, as NumPy's: no other numeric protocol called here first, the correctness review
 // CORR-76A-1)
-function discover(x: any, depth: number, shape: number[] & { leaf?: number }, kinds: { dt: DType | null; bytes?: number }, shapeOnly = false) {
+function discover(x: any, depth: number, shape: number[] & { leaf?: number }, kinds: { dt: DType | null; bytes?: boolean }, shapeOnly = false) {
   if (x instanceof NDArray) {
     const s = x.shape;
     if (depth + s.length > MAX_DIMS) nestedTooDeep();
@@ -1083,12 +1103,17 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   if (w === null) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
     if (strLike(x)) throw STRS;
-    // Defer until discovery ends: a later str promotes bytes to Unicode,
-    // a plain object to object, and ragged data still gets its shape error.
     if (x instanceof Obj.PyBytes && !(x instanceof Obj.PyByteArray)) {
-      kinds.bytes = Math.max(kinds.bytes ?? 1, x.n);
+      if (Obj.typeOf(x) === T.bytes) {
+        // Keep checking shapes and array protocols before converting.
+        kinds.bytes = true;
+        return;
+      }
+      // A bytes subclass contributes int8, with conversion only at fill.
+      kinds.dt = kinds.dt ? promote(kinds.dt, D.int8) : D.int8;
       return;
     }
+    if (kinds.bytes) throw OBJS;
     const f = Ty.floatCallSafe(x);
     if (f === undefined) throw OBJS;
     kinds.dt = kinds.dt ? promote(kinds.dt, D.float64) : D.float64;
@@ -1146,6 +1171,9 @@ function fill(out: NDArray, x: any) {
     if (isSeq(v)) {
       for (const it of seqItems(v)) put(it);
       return;
+    }
+    if (v instanceof Obj.PyBytes && !(v instanceof Obj.PyByteArray) && Obj.typeOf(v) !== T.bytes) {
+      v = Obj.callObj(dt.isInt ? T.int : dt.cplx ? T.complex : T.float, [dt.cplx ? Ty.decode(v, "ascii") : v]);
     }
     if (cplx) {
       const c = toC(v);
@@ -1517,8 +1545,12 @@ function flatDtype(x: any): DType | null | undefined {
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
+  return readArray(x, dtype, copyKw, strOK);
+}
+function readArray(x: any, dtype: any, copyKw: any, strOK: boolean, operands?: WeakMap<ObjArray, number>): NDArray {
   const shape: number[] & { leaf?: number } = [];
-  const kinds: { dt: DType | null; bytes?: number } = { dt: null };
+  const kinds: { dt: DType | null; bytes?: boolean } = { dt: null };
+  dtype = dtypeSpelling(dtype);
   const given = dtype !== null && dtype !== undefined;
   if (given && compoundSpec(dtype)) refuseCompound(dtype);
   if (x instanceof ObjArray) objRefuse();
@@ -1549,9 +1581,11 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(firstNonNumber(x))}'`);
   };
   const strs = (): NDArray => {
-    if (!strOK) strRefuse();
+    if (!strOK && !kinds.bytes) strRefuse();
     try {
-      return strFromPy(x, dtype, true) as any;
+      const r = strFromPy(x, dtype, true, operands, copyKw);
+      if (!strOK) strRefuse();
+      return r as any;
     } catch (e) {
       if (e === OBJS) return objs();
       throw e;
@@ -1578,12 +1612,9 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     // arrays' shapes kept, as NumPy's)
     if (strOK && !given && holdsObjArray(y)) return objFromPy(y, true) as any;
     if (y instanceof NDArray) return asarray(y, dtype);
-    return fromPy(y, dtype, undefined, strOK);
+    return readArray(y, dtype, undefined, strOK, operands);
   }
-  if (kinds.bytes !== undefined) {
-    if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
-    refuseFlexible("S" + Math.max(kinds.bytes, kinds.dt ? defaultLen(kinds.dt) : 0), true);
-  }
+  if (kinds.bytes) return strs();
   const dt = given ? toDtype(dtype) : (kinds.dt ?? D.float64);
   const out = empty(shape, dt);
   fill(out, x);
@@ -6909,12 +6940,21 @@ function numToStr(a: NDArray, sd: StrDType): StrArray {
 // where a number counts as its type's string length (np.array(['a', 1]) is
 // '<U21'), but a Python number's own length with dtype=str (np.array([1,
 // 2], dtype=str) is '<U1'). A numeric dtype: the strings are parsed (astype)
-function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
+function strFromPy(x: any, dtype: any, objOK = false, operands?: WeakMap<ObjArray, number>, copyKw?: any): StrArray | NDArray | ObjArray {
   const sd = dtype === null || dtype === undefined ? null : strSpec(dtype);
   const sized = sd !== null && sd.n > 0, given = sd !== null;
   const shape: number[] & { leaf?: number } = [];
-  const vals: string[] = [];
-  let len = 0;
+  const vals: (string | Obj.PyBytes)[] = [];
+  let len = 0, unicode = given, bytes = false;
+  // Numeric promotion stops at the first text value. Thereafter a
+  // number widens the text by its own dtype, independently of its peers.
+  let numeric: DType | null = null;
+  const numberWidth = (dt: DType) => {
+    if (!unicode && !bytes) {
+      numeric = numeric ? promote(numeric, dt) : dt;
+      len = defaultLen(numeric);
+    } else len = Math.max(len, defaultLen(dt));
+  };
   const leafAt = (d: number) => {
     if (shape.length > d) inhomogeneous(d, shape);
     shape.leaf ??= d;
@@ -6928,15 +6968,17 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       for (let i = 0; i < v.ndim; i++) setDim(shape, d + i, v.shape[i]);
       leafAt(d + v.ndim);
       if (v instanceof StrArray) {
+        unicode = true;
         len = Math.max(len, v.dt.n);
         loop1(v.shape, v.strides, v.offset, (p) => vals.push(v.data[p]));
       } else {
-        len = Math.max(len, defaultLen(v.dt));
+        numberWidth(v.dt);
         loop1(v.shape, v.strides, v.offset, (p) => vals.push(numStr(v.dt, v.data, p)));
       }
       return;
     }
     if (isSeq(v)) {
+      if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
       setDim(shape, d, items.length);
       for (const it of items) walk(it, d + 1);
@@ -6944,14 +6986,19 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     }
     leafAt(d);
     if (strLike(v)) {
+      unicode = true;
       vals.push(strText(v));
       len = Math.max(len, cpLen(Obj.unbox(v) as string));
       return;
     }
     // (a bytes among strings, or for a string dtype: its ASCII text, as NumPy's; np.array(['a', b'ab']) is '<U2')
     if (v instanceof Obj.PyBytes) {
-      vals.push(Ty.decode(v, "ascii"));
-      len = Math.max(len, v.n);
+      // Keep the original until a later object can no longer win.
+      vals.push(v);
+      if (Obj.typeOf(v) === T.bytes || v instanceof Obj.PyByteArray) {
+        bytes = true;
+        len = Math.max(len, v.n);
+      } else numberWidth(D.int8);
       return;
     }
     const w = pyScalar(v);
@@ -6971,11 +7018,28 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     if (objOK && dtype === null && pyIntPastWide(w)) throw OBJS;
     const s = F.str(v);
     vals.push(s);
-    len = Math.max(len, w.dt ? defaultLen(w.dt) : given ? cpLen(s) : w.kind === "i" ? defaultLen(pyIntDtype(w)) : ({ b: 5, f: 32, c: 64 } as Record<string, number>)[w.kind]);
+    if (given && !w.dt) len = Math.max(len, cpLen(s));
+    else numberWidth(pyIntDtype(w));
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
+  if (bytes && !unicode && dtype === null) {
+    if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
+    if (!operands) refuseFlexible("S" + n, true);
+    // Internal operands only. Store the Python bytes a fixed-width
+    // array would yield, including the conversion of numeric peers.
+    const a = objEmpty(shape);
+    operands.set(a, n);
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i];
+      const b = typeof v === "string" ? Ty.encode(v, "ascii") : v;
+      let end = Math.min(n, b.n);
+      while (end && !b.a[end - 1]) end--;
+      a.data[i] = end === b.n && Obj.typeOf(b) === T.bytes ? b : new Obj.PyBytes(b.a.slice(0, end));
+    }
+    return a;
+  }
+  const out = new StrArray(strDtype(n), vals.map((s) => strStore(typeof s === "string" ? s : Ty.decode(s, "ascii"), n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -7972,9 +8036,11 @@ newBuiltinModule("_numpy", (m) => {
 
   // dtype
   fn("_scalar_layout", scalarLayout);
+  fn("_dtype_spelling", dtypeSpelling);
   const makeDtype = (pos: any[], names: string[] = [], values: any[] = []) => dtypeScope(() => {
-    const [x, align = false, copy = false, metadata] = pos.length === 1 && !names.length ? pos :
+    const [spec, align = false, copy = false, metadata] = pos.length === 1 && !names.length ? pos :
       constructorArgs("dtype", ["dtype", "align", "copy", "metadata"], pos, names, values);
+    const x = dtypeSpelling(spec);
     const aligned = O.truth(align);
     if (metadata !== undefined && !(metadata instanceof Obj.PyDict)) raise(T.TypeError, `dtype() argument 4 must be dict, not ${metadata === null ? "None" : typeName(metadata)}`);
     if (aligned && compoundSpec(x)) refuseCompound(x, true);
@@ -8369,6 +8435,15 @@ newBuiltinModule("_numpy", (m) => {
     assign(out, a);
     return out;
   }
+  const asArray = (obj: any, dtype: any = null, operands?: WeakMap<ObjArray, number>) => dtypeScope(() => {
+    if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
+    if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
+    // (with a dtype, a new array, as NumPy's for a string array)
+    if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
+    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
+    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
+    return readArray(obj, dtype, undefined, true, operands);
+  });
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
     const c = orderedCopy(a, a.dt, "K");
@@ -8389,15 +8464,26 @@ newBuiltinModule("_numpy", (m) => {
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   }));
-  fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
-    if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
-    if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
-    // (with a dtype, a new array, as NumPy's for a string array)
-    if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
-    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
-    if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
-    return fromPy(obj, dtype, undefined, true);
-  }));
+  fn("asarray", (obj: any, dtype: any = null) => asArray(obj, dtype));
+  // Private temporary operands never escape as an inferred array.
+  // Keep their widths until stack has validated shapes and axis.
+  const byteWidths = new WeakMap<ObjArray, number>();
+  fn("_operand_array", (obj: any) => asArray(obj, null, byteWidths));
+  fn("_stack_operands", (arrays: (ObjArray | StrArray | NDArray)[]) => {
+    if (!arrays.some((a) => isO(a) && byteWidths.has(a)) || arrays.some((a) => isO(a) && !byteWidths.has(a))) return arrays;
+    // No object input: bytes can only escape into a Unicode result.
+    if (!arrays.some(isS)) {
+      let width = 1;
+      for (const a of arrays) width = Math.max(width, isO(a) ? byteWidths.get(a)! : defaultLen((a as NDArray).dt));
+      refuseFlexible("S" + width, true);
+    }
+    return arrays.map((a) => {
+      if (!isO(a)) return a;
+      const out = strEmpty(a.shape, strDtype(byteWidths.get(a)!));
+      for (let i = 0; i < a.size; i++) out.data[i] = Ty.decode(a.data[i], "ascii");
+      return out;
+    });
+  });
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;
     const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
@@ -9028,7 +9114,13 @@ newBuiltinModule("_numpy", (m) => {
     return v;
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
-  fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));
+  fn("shape_dims", (s: any) => {
+    if (!Array.isArray(s) && isSeq(s)) {
+      if (seqLen(s) > MAX_DIMS) tooManyDims(seqLen(s));
+      s = seqItems(s);
+    }
+    return tuple(shapeBig(s).map((b) => O.normBig(b)));
+  });
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)

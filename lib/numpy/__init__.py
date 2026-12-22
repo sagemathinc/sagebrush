@@ -1106,7 +1106,7 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
         # NumPy's copyto does, then cast)
-        fill_value = asarray(fill_value)
+        fill_value = _np._operand_array(fill_value) if dtype.kind in "OU" else asarray(fill_value)
     v = fill_value
     many = isinstance(v, ndarray) and v.ndim > 0
 
@@ -4398,15 +4398,15 @@ def corrcoef(x, y=None, rowvar=True):
 # ------------------------------------------------------------------ shapes
 
 def shape(a):
-    return asarray(a).shape
+    return _np._operand_array(a).shape
 
 
 def ndim(a):
-    return asarray(a).ndim
+    return _np._operand_array(a).ndim
 
 
 def size(a, axis=None):
-    a = asarray(a)
+    a = _np._operand_array(a)
     return a.size if axis is None else a.shape[axis]
 
 
@@ -4832,13 +4832,14 @@ ogrid = _Grid(True)
 
 
 def stack(arrays, axis=0, out=None):
-    arrs = [asarray(a) for a in arrays]
+    arrs = [_np._operand_array(a) for a in arrays]
     if not arrs:
         raise ValueError("need at least one array to stack")
     for a in arrs:
         if a.shape != arrs[0].shape:
             raise ValueError("all input arrays must have the same shape")
     ax = _normalize_axis_index(axis, arrs[0].ndim + 1)
+    arrs = _np._stack_operands(arrs)
     return concatenate([expand_dims(a, ax) for a in arrs], axis=ax)
 
 
@@ -5468,8 +5469,8 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
 
 
 def isin(element, test_elements, assume_unique=False, invert=False):
-    e = asarray(element)
-    t = set(asarray(test_elements).ravel().tolist())
+    e = _np._operand_array(element)
+    t = set(_np._operand_array(test_elements).ravel().tolist())
     r = array([v in t for v in e.ravel().tolist()], dtype=bool_).reshape(e.shape)
     return ~r if invert else r
 
@@ -6655,7 +6656,7 @@ def allclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
 
 
 def array_equal(a1, a2, equal_nan=False):
-    a1, a2 = asarray(a1), asarray(a2)
+    a1, a2 = _np._operand_array(a1), _np._operand_array(a2)
     if a1.shape != a2.shape:
         return False
     if not equal_nan:
@@ -6671,7 +6672,7 @@ def array_equal(a1, a2, equal_nan=False):
 
 def array_equiv(a1, a2):
     try:
-        return _builtins.bool(all(asarray(a1) == asarray(a2)))
+        return _builtins.bool(all(_np._operand_array(a1) == _np._operand_array(a2)))
     except ValueError:
         return False
 
