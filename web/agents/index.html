@@ -613,6 +613,11 @@
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
+  /* (Files' notice at its top: My files' files only in this browser, its Unlock (page/files.ts myFilesNotice); the prototype's) */
+  .ft-notice { margin: 6px 6px 2px; padding: 8px 10px; border: 1px solid #e8d38a; background: #fff8e1; border-radius: 8px; font-size: 12.5px; line-height: 1.35; }
+  .ft-notice-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .ft-notice button { font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg, #fff); cursor: pointer; }
+  .ft-notice button.primary { background: var(--accent2, #1a73e8); border-color: var(--accent2, #1a73e8); color: #fff; } .ft-notice button:disabled { opacity: .5; cursor: default; }
   .ft-toast { position: fixed; left: 12px; bottom: 64px; z-index: 40; max-width: min(420px, 90vw); display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
   .ft-toast[hidden] { display: none; }
   .ft-toast .ft-undo { border: 0; background: none; color: #9fd09a; font: inherit; font-weight: 650; cursor: pointer; padding: 0 2px; }

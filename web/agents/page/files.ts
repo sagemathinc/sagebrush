@@ -18,6 +18,7 @@ import { placeIOOf } from "../../workspace/place-io";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
+import { myFiles, myFilesView, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -44,7 +45,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -257,6 +258,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   return {
     text: () => latest(),
     flush: () => (alive && open && latest() !== savedText ? write() : inflight),
+    // (text shown that the file doesn't have: a save refused or failed, or one not made yet)
+    unsaved: () => alive && open && rev >= 0 && latest() !== savedText,
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,
@@ -367,7 +370,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
+  //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
+  //  Offline it stays usable (local first): only its line says offline)
+  const places = (): TreePlace[] => locations().map((loc) => {
+    const mine = loc.id === "browser" ? myFilesView() : null;
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine ? "connected" : loc.status() === "online" ? "connected" : "offline", line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind };
+  });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
@@ -405,8 +414,69 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   tree.mount(box);
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
+  // (My files: its line, and its notice at the top of Files)
+  onMyFiles(() => { tree?.redraw(); myFilesNotice(); });
+  myFilesNotice();
   tree.refresh();
   // (the pane's file changed: the highlight follows)
   let shownKey = "";
   hooks.paneShown.push((a) => { const f = fileOf(a); const key = f ? `${f.place}\u0000${f.path}` : ""; if (key !== shownKey) { shownKey = key; tree?.redraw(); } });
+}
+
+// ---- My files' notice at the top of Files (page/my-files.ts): the files that were only in this browser before it became
+//      My files' copy, "N files are stored only in this browser. [Move them to Cloud] [Not now]" (the prototype's); Not now
+//      hides it for this tab, and it's back on the next visit until they're moved (they're never dropped, and nothing of
+//      theirs is uploaded without this); My files not unlocked yet, [Unlock]; another account's copy, said.
+const NOT_NOW = "sagebrush-myfiles-notnow";
+const J = JSON.stringify;
+let noticeBox: HTMLElement | null = null, noticeBusy = false, noticeKey = "";
+function myFilesNotice() {
+  const v = myFilesView(), m = myFiles();
+  if (!tree || noticeBusy) return;
+  // (drawn again only when what it says changes: a button being reached with the keyboard keeps its focus)
+  let notNowKey = "";
+  try { notNowKey = sessionStorage.getItem(NOT_NOW) ?? ""; } catch {}
+  const key = J([v?.state, v?.held, v?.state === "locked" ? v.pending : 0, !!m, notNowKey]);
+  if (key === noticeKey) return;
+  noticeKey = key;
+  const el = (tag: string, props: Record<string, unknown>): HTMLElement => Object.assign(document.createElement(tag), props);
+  const button = (text: string, title?: string, primary?: boolean) => Object.assign(document.createElement("button"), { type: "button" as const, textContent: text, ...(title ? { title } : {}), ...(primary ? { className: "primary" } : {}) });
+  const box = (noticeBox ??= el("div", { className: "ft-notice", role: "status" }));
+  const acts = (...b: HTMLElement[]) => { const r = el("div", { className: "ft-notice-acts" }); r.append(...b); return r; };
+  let notNow = false;
+  // (as many as were there then: one held back since is said)
+  try { notNow = !!v && v.held <= Number(sessionStorage.getItem(NOT_NOW) ?? 0); } catch {}
+  if (v && m && v.held > 0 && !notNow) {
+    const n = v.held;
+    const move = button("Move them to Cloud", "Into My files, where they are now, then uploaded", true);
+    const later = button("Not now", "They stay in this browser, not in Cloud; asked again next time");
+    move.onclick = async () => {
+      noticeBusy = true;
+      noticeKey = "";
+      box.replaceChildren(el("span", { textContent: `Moving ${n} file${n === 1 ? "" : "s"} to Cloud…` }));
+      try {
+        const moved = await m.moveHeld();
+        treeToast(`Moved ${moved} file${moved === 1 ? "" : "s"} into My files: ${moved === 1 ? "it's" : "they're"} uploading to Cloud. Where Cloud had a file of the same name, both are kept.`, { ms: 8000 });
+      } catch (e) {
+        treeToast(`Not moved: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was lost; try again.`, { ms: 8000 });
+      } finally { noticeBusy = false; noticeKey = ""; myFilesNotice(); }
+    };
+    later.onclick = () => { try { sessionStorage.setItem(NOT_NOW, String(n)); } catch {} myFilesNotice(); };
+    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? " is" : "s are"} stored only in this browser.` }), acts(move, later));
+    tree.notice(box);
+    return;
+  }
+  if (v && m && v.state === "locked") {
+    const unlock = button("Unlock", undefined, true);
+    unlock.onclick = () => void m.unlock();
+    box.replaceChildren(el("span", { textContent: `My files isn't syncing yet: unlock it with your passphrase.${v.pending ? ` ${v.pending} change${v.pending === 1 ? " is" : "s are"} kept here until then.` : ""}` }), acts(unlock));
+    tree.notice(box);
+    return;
+  }
+  if (v && v.state === "other-account") {
+    box.replaceChildren(el("span", { textContent: "This browser holds another account's My files. Nothing here is synced for you, and nothing of it is lost: sign in as that account to sync it." }));
+    tree.notice(box);
+    return;
+  }
+  tree.notice(null);
 }

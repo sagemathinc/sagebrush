@@ -3,6 +3,7 @@
 // itself is the notebook page's and the board's (web/workspace/account.ts); only its place differs: here its menu opens
 // upward (index.html's shell block).
 import { mountAccount } from "../../workspace/account";
+import { setAccount } from "./my-files";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -10,8 +11,26 @@ export function mountSideAccount() {
   const slot = document.getElementById("acctslot");
   if (mounted || !slot) return;
   mounted = true;
-  void mountAccount(slot).ready.then((a) => { signedInName = a.state === "in" ? a.name : null; }, () => {});
+  // (signed in: My files for that account, where the site has it (page/my-files.ts). The account not read (offline, or
+  //  the lookup failed): read again when the browser is back online, and every so often (at most RETRY_MAX_MS apart), so
+  //  My files starts once it can, with what was made here meanwhile)
+  let wait = RETRY_MS;
+  const read = () => {
+    const m = mountAccount(slot);
+    void m.ready.then((a) => {
+      signedInName = a.state === "in" ? a.name : null;
+      if (a.state === "in" && a.id) setAccount(a.id);
+      if (a.state !== "none") return;
+      let t: ReturnType<typeof setTimeout> | null = null;
+      const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); m.destroy(); read(); };
+      addEventListener("online", again);
+      t = setTimeout(again, wait);
+      wait = Math.min(wait * 2, RETRY_MAX_MS);
+    }, () => {});
+  };
+  read();
 }
+const RETRY_MS = 5_000, RETRY_MAX_MS = 120_000;
 /** The signed-in person's name as the account shows it, or null (not signed in, or not known yet): who an agent's
  *  changes are for, in history (S6). */
 export const personName = () => signedInName;

@@ -42,6 +42,8 @@ import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
+import { readMyFiles } from "./my-files-bind";
+import { filesLocked, lockedFor, setFilesBound, LOCKED_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
@@ -217,7 +219,7 @@ function newestPast(pr: IDBObjectStore, fid: string, keep: number): Promise<numb
 export const PRUNE_STEP = 1;
 export const LIMITS: Limits = { maxFileBytes: 200 * 2 ** 20, maxBoardBytes: 64 * 2 ** 20, maxEntries: 100_000, maxFolderEntries: 10_000, maxVersions: 20, maxVersionAgeMs: 30 * 864e5, maxVersionBytes: 2 ** 30 };
 
-export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy";
+export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy" | "locked";
 /** The kinds of document whose saves go through the journal once it is active (plan-sync-slice2-client r4 §1a). */
 export const JOURNAL_KINDS = ["notebooks", "boards"] as const;
 const journalWriters = new Set<string>();
@@ -878,11 +880,19 @@ export class Workspace {
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
-  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"). */
+  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"); "locked" when it is an
+   * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
     let ws: IDBDatabase, made: Workspace | undefined, early = false;
     const info: OpenInfo = { fresh: false };
     try { ws = await openWorkspaceDb(opts.name, () => (made ? made.closedElsewhere() : (early = true)), undefined, info); } catch (e) { throw new WorkspaceError("storage", `this browser's storage can't be opened: ${(e as Error)?.message ?? e}`); }
+    const bound = await readMyFiles({ ws }), owner = bound && bound !== "unreadable" ? bound.account : null;
+    if (opts.name === undefined && bound !== "unreadable") setFilesBound(owner);
+    // (a binding that can't be read: the account last known for it)
+    if (owner !== null ? lockedFor(owner) : bound === "unreadable" && opts.name === undefined && filesLocked()) {
+      ws.close();
+      throw new WorkspaceError("locked", LOCKED_WHY);
+    }
     const main = await openMainDb(opts.mainName ?? "sagebrush");
     const device = await inTx(ws, "meta", "readwrite", async (tx) => {
       const st = tx.objectStore("meta");

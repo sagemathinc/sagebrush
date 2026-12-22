@@ -10,19 +10,20 @@ export { CloudError };
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
+import { MyFiles, type MyFilesHost } from "./my-files.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
 const UNENCRYPTED = (CORE as unknown) === mockCore;
 
-const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
+const askPassphrase = ({ creating, again }: { creating: boolean; again?: string }, words: { make: string; open: string } = { make: "Create a cloud drive", open: "Open your cloud drive" }): Promise<string | null> =>
   new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "pick";
     const form = document.createElement("form");
     form.method = "dialog";
     const title = document.createElement("b");
-    title.textContent = creating ? "Create a cloud drive" : "Open your cloud drive";
+    title.textContent = creating ? words.make : words.open;
     dialog.setAttribute("aria-label", title.textContent);
     const copy = document.createElement("p");
     copy.textContent = PASSPHRASE_COPY;
@@ -226,4 +227,19 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
+ *  browser's workspace as its copy. Started here, in the Cloud chunk, so the core and the sync load only where it's
+ *  used; the page shows its view (page/my-files.ts). */
+export function bootMyFiles(ws: Workspace, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string }): MyFiles {
+  const host: MyFilesHost = {
+    ws, account: o.account, core: CORE, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
+    askPassphrase: (q) => askPassphrase(q, { make: "Choose a passphrase for My files", open: "Unlock My files" }),
+    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}),
+    session: (() => { try { return sessionStorage; } catch { return null; } })(),
+  };
+  const m = new MyFiles(host);
+  void m.start().catch((e) => console.warn("my files:", e));
+  return m;
 }
