@@ -471,7 +471,7 @@ export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step:
 /** The page's (the history's classes are in its own bundle): the notebook `ref`'s TimeTravel, the page's own when it
  * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
  * this browser is refused, nothing written. */
-export const NB_HISTORY_HOOK: { open?: (ref: string) => Promise<AuthoredHistory | null> } = {};
+export const NB_HISTORY_HOOK: { open?: (ref: string, main: IDBDatabase) => Promise<AuthoredHistory | null> } = {};
 /** A notebook's journal store as an agent's write with no tab holding the notebook makes it (S6c): the page's (its
  * classes are in its history bundle), a fresh one for each write, over the workspace's notebooks database `main` (the
  * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
@@ -1222,7 +1222,7 @@ export class Workspace {
     }
     if (purge) {
       // (history's stores too where this database has them (web/history/tokens.ts): the next workspace's lineage starts empty)
-      if (this.main) for (const st of ["files", "notebooks", ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
+      if (this.main) for (const st of ["files", "notebooks", ...(this.main.objectStoreNames.contains("pendingHistory") ? ["pendingHistory"] : []), ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
       // (then the notebooks' history database, every row but its fence (2c-1d-iii §6): unknown while it can't be had,
       // so the marker stays, writers stay refused, and the next open tries again)
       const h = await this.purgeHistoryPage();
@@ -1712,7 +1712,7 @@ export class Workspace {
     const ref = e.ref, record = async () => { const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any; return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r; };
     const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
     const once = async (write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> => {
-        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref).catch(() => null) : null;
+        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref, this.main!).catch(() => null) : null;
         if (!h) throw new WorkspaceError("storage", `${e.path}: TimeTravel isn't available in this page, so an agent's change to it can't be kept in its history: nothing was written`);
         try {
           // (the state before: refused here, nothing written, if it can't be kept, or if the write would be refused

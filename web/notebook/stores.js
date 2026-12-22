@@ -64,13 +64,16 @@ export function setSaveGate(f) { saveGate = f; }
 export const FENCE = "__sagebrush-workspace__";
 /** A notebook write's scope: with history's stores when this database has them (web/history/tokens.ts; in layer 1 only
  * the tests' databases do, layer 4 upgrades the rest), so its change token is written in the same transaction. */
-export const notebookScope = (db) => (HIST_STORES.every((s) => db.objectStoreNames.contains(s)) ? ["notebooks", ...HIST_STORES] : "notebooks");
+export const notebookScope = (db) => ["notebooks", ...(db.objectStoreNames.contains("pendingHistory") ? ["pendingHistory"] : []),
+  ...(HIST_STORES.every((s) => db.objectStoreNames.contains(s)) ? HIST_STORES : [])];
+const pendingRange = (id, through = Infinity) => IDBKeyRange.bound([id, 0], [id, through]);
 /** Delete a notebook's record, with its history token in the same transaction (web/history/tokens.ts): every delete of
  * a notebook's record goes through here.  Resolves when committed; rejects, nothing deleted, if anything fails. */
 export function deleteNotebookRecord(db, id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(notebookScope(db), "readwrite");
     tx.objectStore("notebooks").delete(id);
+    if (tx.objectStoreNames.contains("pendingHistory")) tx.objectStore("pendingHistory").delete(pendingRange(id));
     noteToken(tx, { ident: id, rev: 0, kind: "notebook", chain: null }).catch(() => { try { tx.abort(); } catch {} });
     tx.oncomplete = () => resolve(undefined);
     tx.onerror = () => reject(tx.error);
@@ -410,25 +413,34 @@ export function ownedByWorkspace(name, id) {
 // (why a write is refused now by the page: its gate)
 const refusal = () => saveGate?.() || null;
 
-function open(name, stores, onVersionChange) {
+function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
-      const r = indexedDB.open(name);
-      r.onupgradeneeded = () => { // only when it is created
+      let blocked = false;
+      const r = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+      r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };
       r.onsuccess = () => {
         const db = r.result;
+        if (blocked) return db.close();
+        // Older notebook databases may already have independent token
+        // stores. Upgrade from their actual version without replacing them.
+        if (stores.pendingHistory && !db.objectStoreNames.contains("pendingHistory")) {
+          db.close();
+          resolve(open(name, stores, onVersionChange, db.version + 1));
+          return;
+        }
         db.onversionchange = () => { db.close(); onVersionChange?.(); };
         resolve(db);
       };
       r.onerror = () => resolve(null);
-      r.onblocked = () => resolve(null);
+      r.onblocked = () => { blocked = true; resolve(null); };
     } catch { resolve(null); }
   });
 }
 /** @param {string} [name] @param {{ onVersionChange?: () => void }} [opts] */
-export const openDb = (name = "sagebrush", { onVersionChange } = {}) => open(name, { notebooks: { keyPath: "id" }, files: null }, onVersionChange);
+export const openDb = (name = "sagebrush", { onVersionChange } = {}) => open(name, { notebooks: { keyPath: "id" }, files: null, pendingHistory: { keyPath: ["nb", "rev"] } }, onVersionChange);
 /** @param {{ onVersionChange?: () => void }} [opts] */
 export const openHistoryDb = ({ onVersionChange } = {}) => open("sagebrush-history", { history: { keyPath: ["nb", "time"] } }, onVersionChange);
 // "sagebrush-board-history": "history", boards' TimeTravel (web/board/history.ts), by [board id, patch id]: apart from notebooks'.
@@ -473,6 +485,7 @@ export function idb(db, store, mode, f) {
     const r = f(tx.objectStore(store));
     tx.oncomplete = () => resolve(r?.result);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted"));
   });
 }
 
@@ -505,15 +518,20 @@ function getChannel() {
   return channel;
 }
 
+const retiredConnections = new WeakSet();
 export class IdbStore {
   /** @param db an IndexedDB database from openDb(); @param id the notebook's id; @param initial its document if it is new;
    * `opts.journal`: the journal's store (web/notebook/journal.js), whose every save carries the journal's {j, hash}
    * and is written only in the phase "journal" (plan-sync-slice2-client r4 §1a, r9 §3.1a's T2) */
   constructor(db, id, initial = null, opts = {}) {
     this.db = db; this.id = admitId(id); this.initial = initial; this.journal = !!opts.journal;
-    /** (set by the page while its classic history loads: a committed save handed to it before its own edit, with the
-     *  base it was made from and its autosave id; page/session.ts) @type {((rec: any, base: any, autosaveId?: any) => void) | null} */
-    this.pendingHistorySave = null;
+    /** @type {null | (() => Promise<void>)} */
+    this.onHistoryCommit = null;
+    // An editor may have been handed a pre-workspace connection directly.
+    // Let the schema upgrade proceed and refuse writes from the old editor.
+    if (db?.objectStoreNames && !db.objectStoreNames.contains("pendingHistory") && !db.onversionchange) {
+      db.onversionchange = () => { retiredConnections.add(db); db.close(); };
+    }
   }
   /** The stored record (undefined if none), the store bound to the fence read with it. */
   async loadRecord() {
@@ -563,6 +581,7 @@ export class IdbStore {
    * record's: the versions its value was merged with (its base's proof). */
   async save(doc, opts = {}) {
     if (!this.db) return "not saved: this browser has no storage";
+    if (retiredConnections.has(this.db)) return "not saved: notebook storage changed, reload this page";
     // (a journal store writes nothing without the journal's word; any other store, nothing with it)
     const jw = opts.journal;
     if (this.journal !== !!jw || (jw && !((jw.keep === true || (Number.isSafeInteger(jw.j) && jw.j >= 0)) && typeof jw.hash === "string" && [undefined, false, true, "too-large"].includes(jw.unjournaled) && (!jw.markOnly || (jw.keep === true && jw.unjournaled === true)) && [jw.at, jw.from].every((a) => a === undefined || (Array.isArray(a) && a.length >= 1 && a.length <= 64 && a.every((t) => typeof t === "string" && t.length <= 200) && typeof jw.proof === "string"))))) return "not saved: this notebook's save didn't come through sync's journal: reload this page";
@@ -603,6 +622,12 @@ export class IdbStore {
         const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
         if (!rec) result = { conflict: get.result };
         else {
+          // The record and its full replay input survive or abort together.
+          if (!jw && opts.autosaveId && opts.base) {
+            tx.objectStore("pendingHistory").put({
+              nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: opts.base, doc: rec,
+            });
+          }
           st.put(rec);
           result = { rec };
           // (history's change token, in this transaction (web/history/tokens.ts): with no chain, the router resolves a
@@ -626,20 +651,21 @@ export class IdbStore {
     if (out.refused) return `not saved: ${out.refused}`;
     if (out.marked) return { marked: true };
     if (out.conflict) return { conflict: out.conflict };
-    // A ready peer can keep this committed revision before its own edit
-    // when the saving page is still loading its classic history.
-    const pending = !!(this.pendingHistorySave && opts.base && !jw);
-    if (pending) try { this.pendingHistorySave(out.rec, opts.base, opts.autosaveId); } catch (e) { console.warn("history:", e); }
-    getChannel()?.postMessage({ from: tabId, id: this.id, doc: out.rec, ...(pending ? { pending: opts.base, autosaveId: opts.autosaveId } : {}) });
+    getChannel()?.postMessage({ from: tabId, id: this.id, doc: out.rec });
     // (and to this tab's other stores of the notebook: a write through the workspace (an agent paired with this page,
     // workspace.write) reaches the notebook shown here as another tab's would; never the store that saved it)
     // (each on its own: one that throws is said and the rest still told; the save, already committed, still succeeds)
     for (const f of channelSubs) if (f.store !== this) try { f({ from: tabId, id: this.id, doc: out.rec }); } catch (e) { console.warn("notebook store:", e); }
+    // History is a second database. Failure leaves the pending entry for
+    // the next writer without changing the outcome of this record save.
+    if (!jw && opts.autosaveId && this.onHistoryCommit) {
+      try { await this.onHistoryCommit(); } catch (e) { console.warn("history: queued for retry", e); }
+    }
     return { saved: "saved in this browser", rev: out.rec.rev };
   }
   subscribe(f) {
     if (!getChannel()) return () => {};
-    const g = (m) => { if (m.id === this.id) f(m.doc, m.pending, m.autosaveId); };
+    const g = (m) => { if (m.id === this.id) f(m.doc); };
     g.store = this;
     channelSubs.add(g);
     return () => channelSubs.delete(g);
@@ -737,6 +763,22 @@ export class IdbPatchStore {
     if (this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
     const why = refusal() || (await primaryRefusal(this.db, this.fence)) || fenceRefusal((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence, this.fence, this.phase);
     if (why) throw new Error(`not done: ${why}`);
+  }
+  // Read a single revision at a time. A queue of notebooks with outputs
+  // and attachments can be much larger than the editor's working set.
+  async pending(main, through) {
+    return idb(main, "pendingHistory", "readonly", st => st.get(pendingRange(this.id, through)));
+  }
+  // A crash after the history commit leaves an already-kept id. Delete
+  // only the same entry: a recreated notebook can reuse a revision.
+  async acknowledge(main, entry) {
+    await new Promise((resolve, reject) => {
+      const tx = main.transaction("pendingHistory", "readwrite");
+      const st = tx.objectStore("pendingHistory"), key = [this.id, entry.rev], r = st.get(key);
+      r.onsuccess = () => { if (r.result?.autosaveId === entry.autosaveId) st.delete(key); };
+      tx.oncomplete = () => resolve(undefined);
+      tx.onabort = () => reject(tx.error ?? new Error("history acknowledgement stopped"));
+    });
   }
   range() { return IDBKeyRange.bound([this.id, ""], [this.id, "\uffff"]); }
   /** The latest version's id stored here (any tab's; the journal's own patches, which aren't versions, passed
