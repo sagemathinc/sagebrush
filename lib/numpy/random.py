@@ -539,7 +539,7 @@ class RandomState:
         pop = _np.asarray(a)
         if replace and p is None and size is not None:
             if type(pop) is _np.ndarray and pop.ndim == 1 and pop.dtype.kind in "biufU" and len(pop):
-                size = _size(size)
+                size = _choice_size(size)
                 r = _r.choice_take(self._g, pop, size, False)
                 if r is not None:
                     return r
@@ -569,9 +569,17 @@ class RandomState:
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
+def _choice_size(size):
+    # (NumPy's choice multiplies the dimensions as C longs before it reads them: an int past 64 bits is refused there)
+    for d in size if isinstance(size, (list, tuple)) else (size,):
+        if isinstance(d, int) and not -2 ** 63 <= d < 2 ** 64:
+            raise OverflowError("Python int too large to convert to C long")
+    return _size(size)
+
+
 def _choice_shape(size, message):
     # (without replacement, NumPy checks the count's sign, in words of its own, before it makes an array)
-    shape = () if size is None else _size(size)
+    shape = () if size is None else _choice_size(size)
     if any(d < 0 for d in shape):
         raise ValueError(message if message and _math.prod(shape) < 0 else "negative dimensions are not allowed")
     return shape
@@ -1516,7 +1524,7 @@ class Generator:
         pop = _np.asarray(a)
         # (a positive Python int of draws with replacement from a non-empty 1-D array, along its axis: the indices
         # integers draws, the same stream, gathered at once, before the general checks below, which pass for it)
-        if replace and p is None and type(size) is int and size > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+        if replace and p is None and type(size) is int and 0 < size < 2 ** 63 and type(pop) is _np.ndarray and pop.ndim == 1 \
                 and type(axis) is int and (axis == 0 or axis == -1) and pop.shape[0] > 0:
             r = _r.choice_take(self._g, pop, [size], True)
             if r is not None:

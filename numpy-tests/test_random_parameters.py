@@ -66,3 +66,8 @@ for mk in (lambda: np.arange(12).reshape(4, 3), lambda: np.zeros((3, 0)), lambda
 t("array size", lambda r: (r.random(np.array([2, 2])), r.choice(5, np.array([2, 2]), False)))
 for f in (lambda r, s: r.random(s), lambda r, s: r.normal(size=s), lambda r, s: r.normal([1.], size=s), lambda r, s: r.poisson(3., s), lambda r, s: r.choice(5, s), lambda r, s: r.choice(3, s, p=[.2, .3, .5])):
     t("numpy float size", lambda r: f(r, np.float64(3)))
+for s in (2**64, (0, 2**64), (2**64, 0), (1, 10**400), -2**63 - 1, (2**63, 2**64), 2**63, (0, 2**63)):
+    for kw in ({}, {"p": [.2, .3, .5]}):
+        for a in (3, [1.5, 2, 3]): t(f"choice huge size {str(s)[:30]} {kw}", lambda r: r.choice(a, s, **kw))
+    if s != 2**63 and s != (0, 2**63):  # (NumPy has other words for these two without replacement)
+        t(f"choice huge size {str(s)[:30]} nr", lambda r: r.choice(3, s, False))
