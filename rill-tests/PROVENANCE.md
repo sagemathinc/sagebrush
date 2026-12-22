@@ -1,0 +1,21 @@
+# Clean-room log
+
+Rill is written from R's documentation and from R's observed behaviour. R, and the GPL packages, are run as black
+boxes and their source is never read (`design/rill.md`, "clean room"). `PROVENANCE.json` records the oracle that made
+the recorded outputs. This file records the times text of R's own code was seen anyway, and what was done.
+
+An entry says how it was seen, how much, and whether anything was used. It never quotes the text.
+
+| When | How it was seen | What was seen | What was done |
+|---|---|---|---|
+| Reviews of #2313, #2320, #2321 | Automated reviews cited R source files | Citations and links in the review text | Links not opened; each finding restated as observed behaviour before anyone fixed it; reviewers told to use documentation and the oracle only |
+| Before #3549 | A scratch model of `pretty()` written from memory of R's internals | The model | Deleted, never committed; the function was given to another author, who worked from documentation and the oracle |
+| Dec 22, 2026 | Three probes of list and Date code printed `conditionCall()`; a fourth converted a function to text | Lines of R's own code | Outputs deleted, not used; probes now run through a guard that withholds such output |
+| Dec 22, 2026 | Five error probes of dplyr verbs printed rlang backtraces | Calls made by R's own code | Outputs deleted, not used; the probes print `conditionMessage()` only |
+| Dec 22, 2026 | Error headers of failed `do.call(strsplit, ...)`, `Map(strtoi, ...)` and `mapply(strrep, ...)` | The start of three argument lists, no body | Not used; the recordings and case files of both branches were checked and hold no such text |
+
+## Rules for probes
+
+- Catch the error and print only `class(e)` and `conditionMessage(e)`.
+- No `traceback()`, `sys.call()`, `conditionCall()`, printed condition objects, or printed functions of R's own. A function passed to `do.call()`, `Map()` or `mapply()` is named by a string or wrapped, because the error header shows it.
+- If such text appears anyway: don't use it, delete the output, and add a row here.
