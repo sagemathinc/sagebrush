@@ -24,7 +24,7 @@
 //
 // There is no verb that empties Trash or removes contents for good: only a
 // person does that, from the file browser (§2.4, §8.2).
-import { docValue } from "./notebook-form";
+import { docValue, hasRawAttachments } from "./notebook-form";
 import { BRANCHES, BRANCH_KEY, BRANCH_HASH_KEY, BRANCH_LIMITS, BRANCH_NAME, branchCopy, branchRefusal, BranchStop, BRANCH_REVIEW_KEY, BRANCH_RUNS_KEY, mergeRun, type BranchAt, type BranchCanon, type BranchRecord, type BranchReview, type BranchRun, type BranchRuns, type BranchSource } from "./branch-rules";
 import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept";
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
@@ -471,7 +471,7 @@ export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step:
 /** The page's (the history's classes are in its own bundle): the notebook `ref`'s TimeTravel, the page's own when it
  * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
  * this browser is refused, nothing written. */
-export const NB_HISTORY_HOOK: { open?: (ref: string) => Promise<AuthoredHistory | null> } = {};
+export const NB_HISTORY_HOOK: { open?: (ref: string, main: IDBDatabase) => Promise<AuthoredHistory | null> } = {};
 /** A notebook's journal store as an agent's write with no tab holding the notebook makes it (S6c): the page's (its
  * classes are in its history bundle), a fresh one for each write, over the workspace's notebooks database `main` (the
  * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
@@ -1222,7 +1222,7 @@ export class Workspace {
     }
     if (purge) {
       // (history's stores too where this database has them (web/history/tokens.ts): the next workspace's lineage starts empty)
-      if (this.main) for (const st of ["files", "notebooks", ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
+      if (this.main) for (const st of ["files", "notebooks", ...(this.main.objectStoreNames.contains("pendingHistory") ? ["pendingHistory"] : []), ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
       // (then the notebooks' history database, every row but its fence (2c-1d-iii §6): unknown while it can't be had,
       // so the marker stays, writers stay refused, and the next open tries again)
       const h = await this.purgeHistoryPage();
@@ -1712,7 +1712,7 @@ export class Workspace {
     const ref = e.ref, record = async () => { const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any; return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r; };
     const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
     const once = async (write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> => {
-        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref).catch(() => null) : null;
+        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref, this.main!).catch(() => null) : null;
         if (!h) throw new WorkspaceError("storage", `${e.path}: TimeTravel isn't available in this page, so an agent's change to it can't be kept in its history: nothing was written`);
         try {
           // (the state before: refused here, nothing written, if it can't be kept, or if the write would be refused
@@ -1749,10 +1749,8 @@ export class Workspace {
   private nbWriteRoom() {
     if (this.nbWrites.size >= NB_WRITES_MAX) throw new WorkspaceError("busy", `too many notebook writes are under way in this page (${NB_WRITES_MAX}): nothing changed (try again shortly)`);
   }
-  /** `opts.author` (an agent's write, S6): made only by the tab that holds the notebook, its TimeTravel keeping the
-   * version before it (refused there if TimeTravel isn't recording it now) and its result, with the author
-   * (web/page/handover.ts); with no holder, refused, nothing written (until a headless writer's load can make it:
-   * a follow-up). */
+  /** An authored write uses the editor that holds the notebook, or a private
+   * journal writer when no editor has it open. Both require a recorded base. */
   private async writeJournaledOnce(p: string, want: any, key: string, withMode: boolean, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, ref: string): Promise<{ entry: Entry; rev: number; late?: string }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit), base = opts.base;
     const lock = NB_WRITER_LOCK + ref, locks = (globalThis as any).navigator?.locks;
@@ -1832,6 +1830,10 @@ export class Workspace {
     const testStage = typeof __SB_TEST_HOOKS__ !== "undefined" && __SB_TEST_HOOKS__ ? async (stage: string) => { const f = (globalThis as any).__sbTestHeadless; if (typeof f === "function") await f(stage, ref); } : async (_stage: string) => {};
     const headless = async (): Promise<{ entry: Entry; rev: number; late?: string } | null> => {
       const author = opts.author!, meta = { author, step: "after" as const };
+      // Check both documents. Even a replacement that omits the attachment
+      // would let recovery strip it from the original before reporting conflict.
+      const refuseRaw = () => new WorkspaceError("busy", `${path(p)}: the notebook journal cannot preserve raw cell attachments. Nothing was written.`);
+      if (hasRawAttachments(want)) throw refuseRaw();
       const make = NB_JOURNAL_HOOK.store;
       if (!make || !this.main) throw new WorkspaceError("busy", `${path(p)}: no tab of this browser has it open, and this page can't write it itself: open it, then ask again. Nothing was written`);
       await testStage("acquire");
@@ -1844,7 +1846,21 @@ export class Workspace {
         const before = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
         if (!before) throw new WorkspaceError("missing", `${path(p)} isn't there`);
         if (base !== undefined && before.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, before);
-        try { await testStage("load"); await store.load(); } catch (x) { throw new WorkspaceError("busy", `${path(p)}: couldn't open the notebook to write it (${String((x as Error)?.message ?? x).slice(0, 200)}). Nothing was written`); }
+        // Recovery may create a record if none exists. Revalidate ownership and keep
+        // Empty Trash out until all recovery writes finish, including history writes.
+        try {
+          await testStage("load");
+          await this.lockedFor(p, async () => {
+            await target();
+            const current = await store.loadRecord();
+            if (!current) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+            if (hasRawAttachments(current)) throw refuseRaw();
+            await heldFor([store, store.patches], () => store.load());
+          }, undefined, collect);
+        } catch (x) {
+          if (x instanceof WorkspaceError) throw x;
+          throw new WorkspaceError("busy", `${path(p)}: couldn't open the notebook to write it (${String((x as Error)?.message ?? x).slice(0, 200)}). Nothing was written`);
+        }
         const rec = await store.loadRecord();
         if (!rec) throw new WorkspaceError("missing", `${path(p)} isn't there`);
         const valueOf = (r: any) => docValue({ ...r, cells: withCellIds(ref, Array.isArray(r.cells) ? r.cells : []) }, true);
@@ -1855,12 +1871,11 @@ export class Workspace {
           const mode = want.mode ?? rec.mode ?? e.mode;
           const doc = { ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], baseRev: rec.rev };
           if (store.history?.fitsCommit && !store.history.fitsCommit(doc, rec, meta)) throw new WorkspaceError("limit", `${path(p)}: this change with its author is too large for TimeTravel to keep and sync as one version. Nothing was written`);
-          const mark = store.authorNext(doc, meta);
-          return { saved: await heldFor([store, store.patches], () => store.save(doc, { lockHeld: true })), mark };
+          return heldFor([store, store.patches], () => store.saveHeadless(doc, rec, meta));
         }, undefined, collect);
-        if (typeof out.saved === "string") throw new WorkspaceError("storage", `not saved: ${out.saved.slice(0, 300)}`);
-        if (out.saved?.conflict) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, out.saved.conflict);
-        if (!out.mark.time) late = "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version";
+        if (typeof out === "string") throw new WorkspaceError("storage", `not saved: ${out.slice(0, 300)}`);
+        if (out?.conflict) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, out.conflict);
+        if (!out.time) late = "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version";
       } finally {
         await store.release();
       }
@@ -1877,6 +1892,9 @@ export class Workspace {
         if (ok) return ok;
         throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: its record no longer matches it (read it again)`);
       }
+      // Only the direct store can keep these bytes. Decide under the actual writer
+      // protocol, before even offering the document to the editor holding the lock.
+      if (hasRawAttachments(want)) throw new WorkspaceError("busy", `${path(p)}: the open editor's journal cannot preserve raw cell attachments. Close the notebook and retry. Nothing was written.`);
       const m = await ask();
       if (m.t === "conflict") throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, m.current ?? null);
       if (m.t === "failed") throw new WorkspaceError("storage", `not saved: ${typeof m.why === "string" ? m.why.slice(0, 300) : "the tab that has it open couldn't save it"}`);

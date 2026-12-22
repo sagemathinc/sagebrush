@@ -9,9 +9,8 @@
 // it, as "Open as a notebook" does a MyST file). A code cell's outputs from its last run follow it, summarized, in an
 // HTML comment that is read only: written back, it's dropped, never a cell.
 //
-// Written back (notebookFromText), the cells are matched to the file's as it is, in order: a cell with the same kind
-// and text keeps its id, metadata and (a code cell) its outputs; a changed one between two kept ones keeps its id and
-// metadata (its outputs dropped: its code changed); the rest are new. The notebook's own metadata (its kernel) stays.
+// The separator identifies the source cell. Text, position and attachment names never select an owner.
+import { withCellIds } from "../../notebook/nbformat.js";
 import { fromFile, toIpynb, cellId } from "../../notebook/ipynb.js";
 import { fromMyst } from "../../notebook/myst.js";
 
@@ -19,10 +18,10 @@ const FRONT = "---\njupytext:\n  text_representation:\n    format_name: myst\n--
 const HEAD = "<!-- sagebrush-notebook";
 const OUT = "<!-- sagebrush-output";
 /** The first line of a notebook's text: what it is, and how it's written back. */
-export const headLine = (name: string, lang: string) => `${HEAD} ${name}: Markdown cells are plain Markdown; a code cell is a \`\`\`{code-cell} ${lang} fence; "+++" starts a Markdown cell. Write and edit it in this form, never as .ipynb JSON. The sagebrush-output comments are the last run's outputs, read only. -->`;
+export const headLine = (name: string, lang: string) => `${HEAD} ${name}: Markdown cells are plain Markdown; a code cell is a \`\`\`{code-cell} ${lang} fence; Keep each +++ id= line with its cell. Use +++ for new Markdown cells. Write and edit it in this form, never as .ipynb JSON. The sagebrush-output comments are the last run's outputs, read only. -->`;
 const OUT_MAX = 1500;
 
-type Cell = { id: string; type?: "markdown" | "raw"; code: string; outputs?: any[]; n?: number | null; ms?: number; metadata?: any; attachments?: any };
+type Cell = { marker?: string; id: string; type?: "markdown" | "raw"; code: string; outputs?: any[]; n?: number | null; ms?: number; metadata?: any; attachments?: any };
 type Doc = { name: string; mode: string; cells: Cell[]; metadata?: any; nbformat_minor?: number };
 
 const LANG: Record<string, string> = { python: "python", sage: "sage", magma: "magma", matlab: "matlab", r: "r", cpython: "python", gnur: "r" };
@@ -57,15 +56,15 @@ export class NotebookTextError extends Error {}
 
 // (a Markdown or raw cell's lines that the plain form would read as its own structure: a cell fence ({code-cell} or
 //  {raw-cell}), a line starting "+++" (with or without its JSON), or a line starting "<!-- sagebrush-" (read-only
-//  comments); in a code cell, only the last (its fence holds the rest). Escaped on the way out with one more backslash
+//  comments); in a code cell, marker lines and comments. Escaped on the way out with one more backslash
 //  where it can't be mistaken (after a fence's backticks, so the fence still pairs as a Markdown code block; before "+++"
 //  and "<!--"), and the escape taken back as the text is read: a line already escaped gets one more, so the round trip
 //  is exact.)
 const FENCE_ESC = /^( {0,3}(?:`{3,}|~{3,}))(\\*)(\{(?:code-cell|raw-cell)\}.*)$/;
 const LINE_ESC = /^(\\*)(\+\+\+.*|<!-- sagebrush-.*)$/;
-const CODE_ESC = /^(\\*)(<!-- sagebrush-.*)$/;
+const CODE_ESC = /^(\\*)(\+\+\+[ \t]*id.*|<!-- sagebrush-.*)$/;
 function escapeLines(code: string, inCode = false): string {
-  return code.split("\n").map((l) => {
+  return code.replace(/\r\n?/g, "\n").split("\n").map((l) => {
     const f = inCode ? null : FENCE_ESC.exec(l);
     if (f) return `${f[1]}\\${f[2]}${f[3]}`;
     const m = (inCode ? CODE_ESC : LINE_ESC).exec(l);
@@ -84,16 +83,35 @@ function unescapeLines(code: string, inCode = false): string {
  *  and with Windows line ends read as "\n" (nor those). */
 const cellKey = (c: { type?: string; code: string }) => `${c.type ?? "code"}\u0000${c.code.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "")}`;
 
+// Older notebooks may lack IDs. fromFile generates random ones at import,
+// so assign the same stable fallbacks on read and on revision-checked write.
+function readDoc(name: string, text: string): Doc {
+  const doc = fromFile(name, text) as Doc;
+  const raw = JSON.parse(text);
+  const cells = raw.cells ?? raw.worksheets.flatMap((w: Doc) => w.cells ?? []);
+  const ids = withCellIds(name, cells);
+  doc.cells.forEach((cell, i) => {
+    cell.id = ids[i].id;
+    // Include even nonstandard code attachments in the ownership check.
+    if (ids[i].attachments) cell.attachments = ids[i].attachments;
+  });
+  return doc;
+}
+
 /** A notebook's .ipynb text as the plain text an agent reads (null: not a notebook this can read). */
 export function notebookText(name: string, ipynb: string): string | null {
   let doc: Doc;
-  try { doc = fromFile(name, ipynb) as Doc; } catch { return null; }
+  try { doc = readDoc(name, ipynb); } catch { return null; }
+  return renderNotebook(name, doc);
+}
+
+function renderNotebook(name: string, doc: Doc): string {
   const lang = LANG[doc.mode] ?? "python";
   const out: string[] = [headLine(name, lang), ""];
   const comments = outputComments(doc.cells);
   doc.cells.forEach((c, i) => {
-    // (a blank Markdown cell: "+++ {}", which keeps it a cell; a "+++" before any other that follows a cell)
-    if (c.type === "markdown") { if (!c.code.trim()) out.push("+++ {}", ""); else if (i > 0) out.push("+++", ""); out.push(escapeLines(c.code), ""); return; }
+    out.push(`+++ id=${c.id}`, "");
+    if (c.type === "markdown") { if (!c.code.trim()) out.push("+++ {}", ""); out.push(escapeLines(c.code), ""); return; }
     const body = escapeLines(c.code, c.type !== "raw");
     const f = fenceFor(body);
     out.push(`${f}{${c.type === "raw" ? "raw-cell" : "code-cell"}}${c.type === "raw" ? "" : " " + lang}`, ...(body ? [body] : []), f, "");
@@ -148,6 +166,23 @@ function parseCells(name: string, text: string, mark: boolean): { cells: Cell[];
   const split = splitReadOnly(text, mark);
   const body = split.keep.replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
+  // Use the separators recognized by MyST, so a marker belongs to the
+  // following cell even when its body is a code or raw fence.
+  const { seps, tail }: { seps: string[]; tail: string } = d.metadata.sagebrush.myst;
+  // MyST supplies a placeholder cell without a separator for an empty body.
+  const markerLine = /^\+\+\+[ \t]*id\b/;
+  d.cells.forEach((cell, i) => {
+    let inFence = false;
+    for (const line of (seps[i] ?? "").split("\n")) {
+      if (/^ {0,3}(`{3,}|~{3,})\{(?:code-cell|raw-cell)\}/.test(line)) inFence = true;
+      if (!markerLine.test(line)) continue;
+      const match = /^\+\+\+ id=([a-zA-Z0-9_-]{1,64})[ \t]*$/.exec(line);
+      if (!match || cell.marker || inFence) refuse();
+      cell.marker = match[1];
+    }
+    if (!cell.type && cell.code.split("\n").some(line => markerLine.test(line))) refuse();
+  });
+  if (tail.split("\n").some(line => markerLine.test(line))) refuse();
   // (marked: each output comment that follows a code cell directly (the next thing after its fence, as read gives it)
   //  is that cell's; the marks taken out, wherever they are, and a Markdown cell of nothing but marks is none)
   const refs: (string | null)[] = d.cells.map(() => null);
@@ -177,7 +212,7 @@ function parseCells(name: string, text: string, mark: boolean): { cells: Cell[];
   // (an empty text's one blank Markdown cell is none; a "+++ {}" one, written for a blank cell, is kept)
   const keepIt = (c: Cell, i: number) => !(d.cells.length === 1 && i === 0 && c.type === "markdown" && !c.code && !c.metadata);
   return {
-    cells: d.cells.filter(keepIt).map((c) => ({ id: c.id, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) })),
+    cells: d.cells.filter(keepIt).map((c) => ({ id: c.id, marker: c.marker, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) })),
     refs: refs.filter((_, i) => keepIt(d.cells[i], i)),
   };
 }
@@ -190,7 +225,7 @@ function outputRefs(name: string, text: string, cells: Cell[]): (string | null)[
   } catch { /* (as none) */ }
   return cells.map(() => null);
 }
-/** An edit may drop comments. If it changes their order, each must still follow its original code, once. */
+/** An edit may drop comments. If it changes their order, each must still follow its original marker, once. */
 export function preservesOutputComments(name: string, before: string, after: string): boolean {
   const old = readOnlyBlocks(before), next = readOnlyBlocks(after);
   let j = 0;
@@ -204,12 +239,13 @@ export function preservesOutputComments(name: string, before: string, after: str
   const owners = new Map<string, string>();
   const prev = cellsOfText(name, before), cells = cellsOfText(name, after);
   outputRefs(name, before, prev).forEach((ref, i) => {
-    if (ref !== null) owners.set(ref, cellKey(prev[i]));
+    const marker = prev[i].marker;
+    if (ref !== null && marker) owners.set(ref, marker);
   });
   let matched = 0;
   for (const [i, ref] of outputRefs(name, after, cells).entries()) {
     if (ref === null) continue;
-    if (owners.get(ref) !== cellKey(cells[i])) return false;
+    if (!cells[i].marker || owners.get(ref) !== cells[i].marker) return false;
     owners.delete(ref);
     matched++;
   }
@@ -234,164 +270,103 @@ function outputComments(cells: Cell[]): (string | null)[] {
  *  text the plain form can't hold, say), the notebook mustn't be read or written in this form, or cells would be lost. */
 export function roundTrips(name: string, ipynb: string): boolean {
   let doc: Doc;
-  try { doc = fromFile(name, ipynb) as Doc; } catch { return false; }
-  const text = notebookText(name, ipynb);
-  if (text === null) return false;
+  try { doc = readDoc(name, ipynb); } catch { return false; }
+  const text = renderNotebook(name, doc);
   let back: Cell[];
   try { back = cellsOfText(name, text); } catch { return false; }
-  return sameCells(doc.cells, back);
+  return doc.cells.length === back.length && doc.cells.every((c, i) => c.id === back[i].marker && cellKey(c) === cellKey(back[i]));
 }
-/** Whether two lists of cells are the same cells: each one's kind and text, in order. */
-export const sameCells = (a: { type?: string; code: string }[], b: { type?: string; code: string }[]) => a.length === b.length && a.every((c, i) => cellKey(c) === cellKey(b[i]));
+/** Whether two lists of cells are the same cells: each one's marker, kind and text, in order. */
+export const sameCells = (a: { type?: string; code: string; marker?: string }[], b: { type?: string; code: string; marker?: string }[]) => a.length === b.length && a.every((c, i) => c.marker === b[i].marker && cellKey(c) === cellKey(b[i]));
 /** A notebook's cells from its .ipynb text (null: not a notebook). */
 export function cellsOfIpynb(name: string, ipynb: string): Cell[] | null {
-  try { return (fromFile(name, ipynb) as Doc).cells; } catch { return null; }
+  try { return readDoc(name, ipynb).cells; } catch { return null; }
 }
 
-/** Attachments belong to Markdown cells. A link can identify a cell across moved code, but the
- *  same filename in two cells may refer to completely different bytes. For a complete permutation
- *  use the original texts. Otherwise pair surviving occurrences in order so a renumbered caption
- *  cannot claim the next figure's identity. Leave insertions/deletions to the ordinary matcher. */
-function attachmentKeys(prev: Cell[], cells: Cell[]): Map<Cell, string> {
-  const keys = new Map<Cell, string>();
-  const names = new Set(prev.flatMap(c => Object.keys(c.attachments ?? {})));
-  if (!names.size) return keys;
-  const groups = (list: Cell[]) => {
-    const byLinks = new Map<string, Cell[]>();
-    for (const c of list) {
-      if (c.type !== "markdown") continue;
-      const links = [...c.code.matchAll(/\(attachment:([^)\n]+)\)/g)].map(m => m[1]).filter(name => names.has(name));
-      if (!links.length) continue;
-      const signature = JSON.stringify([...new Set(links)].sort());
-      if (!byLinks.has(signature)) byLinks.set(signature, []);
-      byLinks.get(signature)!.push(c);
-    }
-    return byLinks;
-  };
-  const current = groups(cells);
-  for (const [signature, old] of groups(prev)) {
-    const next = current.get(signature);
-    if (!next || old.length !== next.length) continue;
-    const before = old.map(cellKey).sort(), after = next.map(cellKey).sort();
-    if (before.every((text, i) => text === after[i])) continue;
-    old.forEach((c, i) => {
-      const id = `attachment:${signature}:${i}`;
-      keys.set(c, id);
-      keys.set(next[i], id);
-    });
-  }
-  return keys;
+/** Notebook Markdown uses both Markdown links and HTML images (including pasted HiDPI images).
+ *  Include missing names: checking only names the old file knows would let dangling references pass. */
+function attachmentRefs(c: Cell): string[] {
+  if (c.type !== "markdown") return [];
+  const refs = new Set<string>();
+  for (const m of c.code.matchAll(/(?:\(\s*|<|\]:\s*|\bsrc\s*=\s*["']?\s*)attachment:([^\s)"'<>]+)/gi)) refs.add(m[1]);
+  return [...refs].sort();
 }
 
-/** The .ipynb text of the plain text `text`, the file's cells as it is now (`old`, its .ipynb text; null: a new
- *  notebook) matched to keep their ids, metadata and outputs. */
+function refuse(): never {
+  throw new NotebookTextError("cannot verify notebook cell ownership or attachment bytes. Keep the +++ id= lines with their original cells, once each. Omit markers only for new cells");
+}
+
+function matchCells(prev: Cell[], cells: Cell[]) {
+  const remaining = new Map(prev.map((cell, j) => [cell.id, j]));
+  const source = new Map<number, number>();
+  cells.forEach((cell, i) => {
+    if (!cell.marker) return;
+    const j = remaining.get(cell.marker);
+    if (j === undefined || prev[j].type !== cell.type) refuse();
+    remaining.delete(cell.marker);
+    source.set(i, j);
+  });
+  // An unchanged copy without its vanished marker likely lost the separator.
+  // A copy of a cell that still has its marker is a legitimate new cell.
+  const deleted = new Set<string>();
+  for (const j of remaining.values()) deleted.add(cellKey(prev[j]));
+  for (const cell of cells) if (!cell.marker && deleted.has(cellKey(cell))) refuse();
+  return source;
+}
+
+/** Convert the proposed notebook text only if its cells have a verifiable source. */
 export function notebookFromText(name: string, text: string, old: string | null): string {
-  let was: Doc | null = null;
-  if (old && old.trim()) { try { was = fromFile(name, old) as Doc; } catch { was = null; } }
+  const was = old?.trim() ? readDoc(name, old) : null;
   const cells = cellsOfText(name, text);
   const prev = was?.cells ?? [];
-  const attachments = attachmentKeys(prev, cells);
-  const key = (c: Cell) => attachments.get(c) ?? cellKey(c);
-  // (which old cell each new one is. A code cell is the same as an old one only when its code is the same AND it is
-  //  surely that cell: the output comment read gave it follows it, unchanged; with no comment after it, only an old
-  //  cell that never ran (no outputs, no count). Never a guess from the code alone: the same code once more (an
-  //  appended copy), a cell taken out between two others, a comment moved or dropped leave a cell new, with no output,
-  //  never another cell's. Then the most cells the same, in order; where several ways match as many, the one that
-  //  moves cells least)
-  const refs = outputRefs(name, text, cells);
-  const n = cells.length, m = prev.length;
-  const prevOut = outputComments(prev);
-  const eq = (i: number, j: number) => {
-    const c = cells[i], p = prev[j];
-    if (key(c) !== key(p)) return false;
-    if (c.type) return true;
-    return refs[i] === prevOut[j];
-  };
-  let pre = 0;
-  while (pre < n && pre < m && eq(pre, pre)) pre++;
-  const pairs: [number, number][] = [];
-  for (let k = 0; k < pre; k++) pairs.push([k, k]);
-  {
-    const ni = n - pre, mj = m - pre;
-    // (C: cells matched from (i, j) on; K: their total move, the lesser for as many)
-    const C: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    const K: number[][] = Array.from({ length: ni + 1 }, () => new Array(mj + 1).fill(0));
-    const same = (i: number, j: number) => eq(pre + i, pre + j);
-    const better = (c1: number, k1: number, c2: number, k2: number) => c1 > c2 || (c1 === c2 && k1 < k2);
-    for (let i = ni - 1; i >= 0; i--) for (let j = mj - 1; j >= 0; j--) {
-      let c = C[i + 1][j], k = K[i + 1][j];
-      if (better(C[i][j + 1], K[i][j + 1], c, k)) { c = C[i][j + 1]; k = K[i][j + 1]; }
-      if (same(i, j) && better(C[i + 1][j + 1] + 1, K[i + 1][j + 1] + Math.abs(i - j), c, k)) { c = C[i + 1][j + 1] + 1; k = K[i + 1][j + 1] + Math.abs(i - j); }
-      C[i][j] = c; K[i][j] = k;
+  const refs = outputRefs(name, text, cells), prevOut = outputComments(prev);
+  const source = matchCells(prev, cells);
+  const out: Cell[] = cells.map((cell, i) => {
+    const j = source.get(i);
+    if (j === undefined) return { ...cell, id: cellId() };
+    const p = prev[j], unchanged = cellKey(cell) === cellKey(p);
+    const c: Cell = { ...cell, id: p.id, metadata: p.metadata, attachments: p.attachments };
+    // Restore source bytes lost to the text format (line endings and exterior blank lines).
+    if (unchanged) c.code = p.code;
+    if (!c.type && unchanged && refs[i] === prevOut[j]) {
+      c.outputs = p.outputs;
+      c.n = p.n;
+      c.ms = p.ms;
     }
-    for (let i = 0, j = 0; i < ni && j < mj; ) {
-      if (same(i, j) && C[i][j] === C[i + 1][j + 1] + 1 && K[i][j] === K[i + 1][j + 1] + Math.abs(i - j)) { pairs.push([pre + i, pre + j]); i++; j++; }
-      else if (C[i][j] === C[i + 1][j] && K[i][j] === K[i + 1][j]) i++;
-      else j++;
-    }
-  }
-  const out: Cell[] = cells.map((c) => ({ ...c, id: cellId(), ...(c.type ? {} : { outputs: [], n: null }) }));
-  const used = new Set<number>(), kept = new Set<number>();
-  const keep = (i: number, j: number, same: boolean) => {
-    const p = prev[j], c = out[i];
-    used.add(j);
-    kept.add(i);
-    c.id = p.id;
-    if (p.metadata && !c.metadata) c.metadata = p.metadata;
-    if (c.type === "markdown" && p.attachments) c.attachments = p.attachments;
-    // (the same cell: its text as it was, byte for byte, and a code cell's outputs)
-    if (same && cellKey(c) === cellKey(p)) c.code = p.code;
-    if (same && !c.type) { c.outputs = p.outputs ?? []; c.n = p.n ?? null; if (p.ms != null) c.ms = p.ms; }
-  };
-  for (const [i, j] of pairs) keep(i, j, true);
-  // A move can cross an ordered pair. Recover exact matches left on both sides, without using
-  // crossing pairs as anchors for changed cells. A repeated key without a unique match is ambiguous.
-  const unmatched = (list: Cell[], comments: (string | null)[], taken: Set<number>) => {
-    const byKey = new Map<string, number>();
-    list.forEach((cell, index) => {
-      if (taken.has(index)) return;
-      const id = JSON.stringify([key(cell), comments[index]]);
-      byKey.set(id, byKey.has(id) ? -1 : index);
-    });
-    return byKey;
-  };
-  if (pairs.length < Math.min(n, m)) {
-    const old = unmatched(prev, prevOut, used);
-    for (const [id, i] of unmatched(cells, refs, kept)) {
-      const j = old.get(id);
-      if (i >= 0 && j !== undefined && j >= 0) keep(i, j, true);
-    }
-  }
-  // (between two kept cells, a changed cell of the same kind takes the old one's place: its id and metadata)
-  const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]];
-  for (let k = 0; k + 1 < anchors.length; k++) {
-    const [i0, j0] = anchors[k], [i1, j1] = anchors[k + 1];
-    // (only where as many cells stand between them as before (each one changed in place): never a cell taken out's id
-    //  and metadata given to the one after it)
-    if (i1 - i0 !== j1 - j0) {
-      // A caption edit plus an insertion can still identify the Markdown cell by its attachment link.
-      // Require one owner and one destination within the gap, even if the insertion precedes the caption.
-      const owners = new Map<string, number>();
-      for (let j = j0 + 1; j < j1; j++) {
-        const p = prev[j];
-        if (used.has(j) || p.type !== "markdown") continue;
-        for (const name of Object.keys(p.attachments ?? {})) {
-          const link = `(attachment:${name})`;
-          if (p.code.includes(link)) owners.set(link, owners.has(link) ? -1 : j);
-        }
-      }
-      const targets = new Map<number, number>();
-      for (let i = i0 + 1; i < i1; i++) {
-        if (kept.has(i) || out[i].type !== "markdown") continue;
-        for (const [link, j] of owners) if (j >= 0 && out[i].code.includes(link)) {
-          targets.set(j, targets.has(j) && targets.get(j) !== i ? -1 : i);
-        }
-      }
-      for (const [j, i] of targets) if (i >= 0 && ![...targets].some(([other, dest]) => other !== j && dest === i)) keep(i, j, false);
-      continue;
-    }
-    for (let i = i0 + 1, j = j0 + 1; i < i1 && j < j1; i++, j++) if (!kept.has(i) && (out[i].type ?? "code") === (prev[j].type ?? "code") && !used.has(j)) keep(i, j, false);
-  }
+    return c;
+  });
   const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
-  return toIpynb(doc);
+  const serialized = toIpynb(doc);
+  // Check the actual serialized cells against the source plan, before either file tool can write.
+  // Every inherited ID is single-use. No execution state travels without its code and comment.
+  const saved = (fromFile(name, serialized) as Doc).cells;
+  const matched = new Set<number>();
+  const ids = new Set<string>(), oldIds = new Set(prev.map(c => c.id));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const outputs = (c: Cell) => (c.outputs ?? []).map(o => o.output_type === "stream" ? { ...o, text: textOf(o.text) } : o);
+  if (saved.length !== doc.cells.length) refuse();
+
+  saved.forEach((c, i) => {
+    if (!out.length) return; // The format supplies one blank cell for an empty document.
+    const j = source.get(i), p = j === undefined ? undefined : prev[j];
+    if (ids.has(c.id) || c.code !== out[i].code || c.type !== cells[i].type) refuse();
+    ids.add(c.id);
+    if (p && j !== undefined) {
+      if (matched.has(j)) refuse();
+      matched.add(j);
+      if (c.id !== p.id || c.type !== p.type || !same(c.metadata ?? {}, p.metadata ?? {})) refuse();
+    } else if (oldIds.has(c.id) || !same(c.metadata?.tags, cells[i].metadata?.tags)) refuse();
+    const links = attachmentRefs(c);
+    if (links.length && !p) refuse();
+    for (const link of links) {
+      const data = c.attachments?.[link];
+      if (!Object.hasOwn(c.attachments ?? {}, link) || !data || typeof data !== "object" || !Object.keys(data).length) refuse();
+    }
+    if (!same(c.attachments ?? null, p?.attachments ?? null)) refuse();
+    if (!c.type) {
+      const run = p && j !== undefined && cellKey(c) === cellKey(p) && refs[i] === prevOut[j] ? p : undefined;
+      if (c.n !== (run?.n ?? null) || c.ms !== run?.ms || !same(outputs(c), run ? outputs(run) : [])) refuse();
+    }
+  });
+  return serialized;
 }

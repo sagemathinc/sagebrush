@@ -2297,7 +2297,7 @@ let historyQueue = [];
 function startHistory(id) { return session.startHistory(id); }
 // (a version of what was typed here, from the document it was typed on (`base`, notebook.js): never the page's document
 // over the history's head)
-nb.on("change", (doc, base) => (nb.store?.journaled ? null : !base ? console.warn("history: a change with no base, not recorded") : nbHistory ? nbHistory.record(doc, base) : historyQueue.push({ doc, base })));
+nb.on("change", (doc, base, meta) => (nb.store?.journaled || nb.store?.onHistoryCommit ? null : !base ? console.warn("history: a change with no base, not recorded") : nbHistory ? nbHistory.record(doc, base, meta) : historyQueue.push({ doc, base, meta })));
 function ttShow(open) {
   if (open === !ttEl.hidden) return;
   // the same place in the notebook, going in and coming back
@@ -2466,7 +2466,7 @@ async function recompute(plan, what) {
 $("#ttclear").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "history not cleared: this notebook is open for editing in another tab of this browser"; return; }
   if (!nbHistory || !confirm(`Forget every past version of "${docName()}"? The notebook itself stays as it is.`)) return;
-  await nbHistory.clear(nb.snapshot());
+  await nbHistory.clear(nb.snapshot(), nb.store?.onHistoryCommit ? nb.store.db : null);
   journal.historyCleared(current.id);
   ttRefresh(true);
   announce("History cleared");
