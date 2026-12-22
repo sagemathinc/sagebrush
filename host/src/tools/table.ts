@@ -14,8 +14,11 @@ export type ToolSpec = {
   description: string;
   inputSchema: Record<string, unknown>;
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
-  /** what the tool reaches beyond the conversation ("chats": other conversations; "gh": GitHub through the host's gh):
-   *  a strict allowlist (open models, P8a) leaves tagged tools out unless the person turns that group on */
+  /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
+   *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),
+   *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "run" (runs a
+   *  program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
+   *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: readonly string[];
 };
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -61,6 +64,8 @@ export class ToolTable {
   names() { return [...this.tools.keys()]; }
   /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
   uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
+  /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it. */
+  withUses() { return [...this.tools.values()].map(({ name, description, inputSchema, uses }) => ({ name, description, inputSchema, uses: Array.isArray(uses) ? [...uses] : null })); }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 

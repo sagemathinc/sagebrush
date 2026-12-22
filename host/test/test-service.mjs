@@ -3,6 +3,7 @@
 //   bun host/test/test-service.mjs
 // ci: checks.1 order=67 runner=bun
 import { DEFAULT_NAME, PASS_ENV, expand, launchdLabel, launchdPlist, plistPath, serviceOwner, systemdQuote, systemdUnit, takeOpts, unitPath } from "../src/release/service.ts";
+import * as svc from "../src/release/service.ts";
 import { join } from "node:path";
 import { check } from "./kit.mjs";
 
@@ -60,4 +61,27 @@ ok(expand("work/x") === "/home/u/projects/work/x" && expand("/abs") === "/abs", 
 process.env.SB_CALLER_CWD = "relative/nope";
 ok(expand("w") === join(process.cwd(), "w"), "SB_CALLER_CWD that isn't absolute is ignored");
 if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CALLER_CWD = was;
+// (the same host folder however it's spelled: a symlink to it, a relative path with .., another case where the file
+//  system ignores case; a genuinely different folder is still another one)
+{
+  const { mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync } = await import("node:fs");
+  const same = svc.sameFolder ?? (() => undefined);
+  const t = mkdtempSync("/tmp/sbsvc-"), real = join(t, "real", "host"), link = join(t, "link"), other = join(t, "other");
+  mkdirSync(real, { recursive: true }); mkdirSync(other, { recursive: true });
+  symlinkSync(real, link);
+  ok(same(link, real) === true && same(real, link) === true, "the same folder through a directory symlink", { link, real });
+  ok(same(join(link, "new"), join(real, "new")) === true, "a folder not there yet, under a symlinked spelling of its parent: the same one");
+  process.env.SB_CALLER_CWD = other;
+  ok(same(expand("../real/host"), link) === true && same(expand("../link"), real) === true, "the same folder through a relative path with .. (from the caller's folder)", expand("../real/host"));
+  ok(same(real, other) === false && same(link, other) === false && same(join(t, "nowhere"), real) === false && same(join(t, "a"), join(t, "b")) === false, "a genuinely different folder (there or not): another one");
+  const upper = join(t, "Case");
+  mkdirSync(upper);
+  if (existsSync(join(t, "case"))) ok(same(upper, join(t, "case")) === true, "the same folder in another case, where the file system ignores case");
+  else {
+    mkdirSync(join(t, "case"));
+    ok(same(upper, join(t, "case")) === false, "another case where the file system tells case apart (Linux): another folder");
+  }
+  if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CALLER_CWD = was;
+  rmSync(t, { recursive: true, force: true });
+}
 done();

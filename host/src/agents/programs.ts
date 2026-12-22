@@ -18,6 +18,9 @@ export type AgentKind = "claude" | "codex";
 export const AGENT_KINDS: readonly AgentKind[] = ["claude", "codex"];
 const NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
 export const agentName = (k: AgentKind) => NAMES[k];
+/** What a conversation runs on: one of the programs, or "open" (an open model on Pi's loop, in this process: openmodel/). */
+export type ChatAgent = AgentKind | "open";
+export const CHAT_AGENTS: readonly ChatAgent[] = [...AGENT_KINDS, "open"];
 /** The oldest version on the PATH this host works with; an older one is left alone and the pinned one installed. */
 export const MIN_VERSION: Record<AgentKind, string> = { claude: "2.1.300", codex: "0.170.0" };
 
