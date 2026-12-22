@@ -1977,9 +1977,10 @@ def galois_group(f, proof=None):
     TransitiveGroup.  G.proven tells whether the result is proven
     (proof=None builds a certificate when the descent through the
     transitive groups took a step and the certificate costs at most a few
-    times the descent's own work, and leaves the result unproven if it
-    cannot or would cost more; proof=True always builds one, however long it
-    takes, raising an error when it cannot;
+    times the descent's own work; if it cannot or would cost more, the
+    result is proven by the descent's own cheap proofs of its steps where
+    it made them, else left unproven; proof=True always builds one, however
+    long it takes, raising an error when it cannot;
     proof=False proves nothing beyond the cycle types).  A certificate is checked by an independent checker that
     re-derives every claim from the polynomial (exact arithmetic only);
     G.certificate is a summary of it, or None.  G.galois_log() says how the

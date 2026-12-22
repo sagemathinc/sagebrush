@@ -60,6 +60,9 @@ pub(crate) struct ChainInput<'a> {
     pub steps: &'a [StepRecord],
     pub fin: usize,
     pub rejected: &'a [Rejected],
+    /// steps of at most this index are proven by their integral values,
+    /// whatever their cost (a fallback; 0: by the cost rule below)
+    pub value_up_to: u128,
 }
 
 thread_local! {
@@ -175,7 +178,8 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         let value_bits = rec.index as f64 * (rec.inv.log2_bound(lt) + 1.0);
         // (its check lifts the roots to that precision in a ring of degree D)
         let dd = roots.fq.degree() as f64;
-        let proof = if rec.index <= VALUE_INDEX && value_bits * dd * dd <= VALUE_WORK && !FORCE_ORBIT.with(|f| f.get()) {
+        let by_value = (rec.index <= VALUE_INDEX && value_bits * dd * dd <= VALUE_WORK && !FORCE_ORBIT.with(|f| f.get())) || rec.index <= inp.value_up_to;
+        let proof = if by_value {
             value()
         } else {
             match orbit_proof(inp.g, &lifts, rec, &ggens, &kgens, &c) {
@@ -611,13 +615,14 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
         return Err("the orbit of sets is invariant under the larger group".into());
     }
     let (t, j) = choose_t(roots, &b)?;
-    // a bound for the coefficients of h, G and Q (with |r_i| <= 2^lr)
+    // a bound for the coefficients of h, G and Q (with |r_i| <= 2^lr), in
+    // log2: |theta_S| <= 2^ltheta, which can be far beyond a float's range
     let lr = roots.log2_root.max(0.0) + 1e-6;
     let lt = tsch_log2(&t, roots.log2_root);
     let ltheta = (k as f64).log2() + lt;
-    let per = (1.0 + ltheta.exp2()).log2();
+    let per = log2_one_plus_exp2(ltheta);
     let lcoef = (m as f64).log2() + n as f64 * (1.0 + lr) + (m as f64) * per;
-    let full = lcoef.ceil() as u64 + 64;
+    let full = bound_bits(lcoef)? + 64;
     // the coefficients are usually far below the bound: first at a fraction
     // of it, kept if they are small enough to be trusted (the checker
     // decides anyway)
@@ -625,7 +630,7 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
     // (|e_t| of j roots is at most 2^j max(1, prod |r|) <= 2^j ||f||_2, Landau)
     let norm2 = g.iter().map(|c| c * c).fold(BigInt::zero(), |a, b| a + b).bits() / 2 + 1;
     let et = (k.max(n - k) as f64 * (lr + 1.0)).min((n as u64 + norm2) as f64);
-    let extra = et.ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
+    let extra = bound_bits(et)? + 64 - (m as u64).leading_zeros() as u64 + 16;
     let mut kbits = (full * 45 / 100).max(256).min(full);
     // (the memory of the first trial, before lifting the roots for it: a
     // certificate that cannot fit is refused before that work)
@@ -657,6 +662,28 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
         let q = nums.split_off(k);
         let set: Vec<u8> = (0..n as u8).filter(|&i| s0 >> i & 1 == 1).collect();
         return Ok(cert::OrbitProof { set, tschirnhausen: t, h, g: nums, q, precision: j });
+    }
+}
+
+/// log2(1 + 2^x), without overflow for large x (2^x past f64's range).
+fn log2_one_plus_exp2(x: f64) -> f64 {
+    if x > 0.0 {
+        x + (-x).exp2().ln_1p() / std::f64::consts::LN_2
+    } else {
+        x.exp2().ln_1p() / std::f64::consts::LN_2
+    }
+}
+
+/// The largest bound, in bits, that a factorization certificate is built
+/// for (p^k of 2^31 bits is 256 MB a number: the memory refuses far below).
+const MAX_BOUND_BITS: f64 = 2147483648.0;
+
+/// ceil(x) for a bound in bits, or Err past MAX_BOUND_BITS (or not finite).
+fn bound_bits(x: f64) -> Result<u64, String> {
+    if x.is_finite() && x <= MAX_BOUND_BITS {
+        Ok(x.max(0.0).ceil() as u64)
+    } else {
+        Err(format!("the coefficients of the factorization certificate could need 2^{:.0} bits", x.log2()))
     }
 }
 
@@ -847,4 +874,21 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
         }
     }
     Ok(Data::Done(h, nums))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// log2(1 + 2^x) stays finite where 2^x is not (x past 1024), and the
+    /// bounds past MAX_BOUND_BITS are refused, not wrapped.
+    #[test]
+    fn bounds_in_log2_do_not_overflow() {
+        assert!((log2_one_plus_exp2(0.0) - 1.0).abs() < 1e-12);
+        assert!((log2_one_plus_exp2(5000.0) - 5000.0).abs() < 1e-9);
+        assert!(log2_one_plus_exp2(-5000.0) >= 0.0 && log2_one_plus_exp2(-5000.0) < 1e-9);
+        assert!((log2_one_plus_exp2(10.0) - (1025f64).log2()).abs() < 1e-12);
+        assert_eq!(bound_bits(4144.2), Ok(4145));
+        assert!(bound_bits(f64::INFINITY).is_err() && bound_bits(f64::NAN).is_err() && bound_bits(3e9).is_err());
+    }
 }

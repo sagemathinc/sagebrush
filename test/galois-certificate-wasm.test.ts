@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // engine/galois's certificates through the real WebAssembly ABI (sb_alloc,
@@ -9,8 +9,10 @@ import { join } from "node:path";
 // clock, a thread or anything else wasm32-unknown-unknown lacks would trap
 // here; the default's budget counts meter units, no clock either.  M23 (Huang, Jackson, Lee, Poonen, Pries, Zhang, arXiv:2608.08538,
 // Example 1.1): the step A23 > M23 of index 1.3e15, by the 253 heptads.
+const ENGINE = join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm");
+
 function instance() {
-  const bytes = readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm"));
+  const bytes = readFileSync(ENGINE);
   return new WebAssembly.Instance(new WebAssembly.Module(bytes), { sagebrush: { interrupted: () => 0 } }).exports as any;
 }
 
@@ -27,10 +29,13 @@ function call(e: any, request: string): string {
 const M23 =
   "-3150159884154,19169943578802,-46185312415788,53599151839311,-28142323927002,1949980486716,3961650395556,-1023887308293,-194398310718,35123826654,3700476348,10550424369,290615166,-1333395744,-42732528,67672923,1545462,-1808490,18400,26151,-1150,-184,0,1";
 
-test("galois_group in wasm: proof=true certifies M23 and a small group", (t) => {
+// (skipped only when there is no engine build at all; an engine that answers
+// with an error, or without a certificate, fails)
+test("galois_group in wasm: proof=true certifies M23 and a small group", { skip: existsSync(ENGINE) ? false : "no engine build (wasm/sagebrush-engine.wasm)" }, () => {
   const e = instance();
   const small = JSON.parse(call(e, '{"fn":"galois_group","f":"-2,0,0,0,0,0,0,0,1","proof":true}'));
-  if (!small.ok || !("certificate" in small.ok)) return t.skip("this engine build predates the certificates (rebuilt at merge)");
+  assert.ok(small.ok, `the proof request failed: ${JSON.stringify(small).slice(0, 300)}`);
+  assert.ok("certificate" in small.ok && typeof small.ok.certificate === "string", `no certificate in the reply: ${JSON.stringify(small.ok).slice(0, 300)}`);
   assert.equal(small.ok.proven, true);
   assert.match(small.ok.certificate, /^8T\d+: /);
   // (and by default: a small certificate is within the budget)

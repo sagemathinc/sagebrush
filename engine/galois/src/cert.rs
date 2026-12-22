@@ -16,11 +16,16 @@
 //!
 //! The upper-bound step for a huge index (A23 > M23: 1.3e15 cosets) is the
 //! factorization certificate [`OrbitProof`]: for a K-orbit B of k-sets that
-//! is not G-invariant, the polynomial h(y) = prod_{S in B} (y - theta_S),
-//! theta_S = sum_{i in S} T(r_i), and the factorization of f over
-//! Q[y]/(h) into a factor of degree k and its cofactor, all with integer
-//! coefficients: then Gal(f) permutes B, so Gal(f) <= Stab_G(B) = K.  See
-//! `check.rs` for the proof that the checker carries out.
+//! is not G-invariant, a monic h in Z[y] of degree |B| and the factorization
+//! of f over Q[y]/(h) into a factor of degree k and its cofactor, all with
+//! integer coefficients, whose roots alpha_S match the sets S in B: the
+//! factor at alpha_S has the roots r_i, i in S.  Then Gal(f) permutes B, so
+//! Gal(f) <= Stab_G(B) = K.  The generator builds h = prod_{S in B} (y -
+//! theta_S), theta_S = sum_{i in S} T(r_i); the checker proves what the
+//! inclusion needs and no more: each alpha_S is congruent to theta_S modulo
+//! p^(J - e_S), not equal to it (T only tells the roots apart p-adically,
+//! and a T with the same residues mod p^J passes too).  See `check.rs` for
+//! the proof that the checker carries out.
 
 use sagebrush_bigint::BigInt;
 
@@ -78,8 +83,10 @@ pub enum StepProof {
 
 /// The factorization certificate of a step G > K (see the module docs).
 /// With D = h' and G_k = Q_{n-k} = D implicit, the claim is that h divides
-/// D^2 f_i - sum_{a+b=i} G_a Q_b for every i, and that the roots of h are
-/// the theta_S, S in B, with G(theta_S, x) / D(theta_S) = prod_{i in S} (x - r_i).
+/// D^2 f_i - sum_{a+b=i} G_a Q_b for every i (exactly, over Z), and that
+/// the roots of h are the Hensel lifts alpha_S of the theta_S mod p^J, one
+/// for each S in B, with G(alpha_S, x) / D(alpha_S) = prod_{i in S} (x - r_i).
+/// (Not that alpha_S = theta_S: see the module docs.)
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrbitProof {
     /// S_0 (points from 0): B is its orbit under K
@@ -132,6 +139,7 @@ impl Certificate {
     /// A one-line description: the kind of each step and witness.
     pub fn summary(&self) -> String {
         match &self.kind {
+            Kind::Unique { primes } if primes.is_empty() => format!("{}T{}: the only transitive group of degree {}", self.n, self.k, self.n),
             Kind::Unique { primes } => format!("{}T{}: the only candidate left by the cycle types mod {} primes", self.n, self.k, primes.len()),
             Kind::Chain(c) => {
                 let steps: Vec<String> = c

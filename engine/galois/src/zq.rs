@@ -52,9 +52,12 @@ impl Zq {
         if d == 1 {
             return vec![self.red(&a[0] * &b[0])];
         }
-        // (large degree and precision: one product of packed big integers)
+        // (large degree and precision: one product of packed big integers,
+        // of residues: an operand with a sign or not reduced is reduced first)
         let mut c = if d >= 6 && self.pk.bits() >= 256 {
-            crate::kron::mul_raw(a, b, self.pk.bits())
+            let residue = |v: &Elt| -> Option<Elt> { v.iter().any(|c| c.is_negative() || *c >= self.pk).then(|| v.iter().map(|c| self.red(c.clone())).collect()) };
+            let (ra, rb) = (residue(a), residue(b));
+            crate::kron::mul_raw(ra.as_ref().unwrap_or(a), rb.as_ref().unwrap_or(b), self.pk.bits())
         } else {
             let w = crate::meter::limbs_of(self.pk.bits());
             crate::meter::products((d * d) as u64, w, w);
@@ -217,5 +220,75 @@ impl Small {
     }
     pub fn to_big(&self, a: &SElt) -> Elt {
         a.iter().map(|&c| BigInt::from(c)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The product reduced by the definition: schoolbook over Z, then mod M
+    /// and mod p^k.
+    fn reference(z: &Zq, a: &Elt, b: &Elt) -> Elt {
+        let d = z.degree();
+        let mut c = vec![BigInt::zero(); 2 * d - 1];
+        for i in 0..d {
+            for j in 0..d {
+                c[i + j] += &a[i] * &b[j];
+            }
+        }
+        for i in (d..2 * d - 1).rev() {
+            let q = std::mem::take(&mut c[i]);
+            for j in 0..d {
+                c[i - d + j] -= &q * &z.m[j];
+            }
+        }
+        c.truncate(d);
+        c.into_iter().map(|x| x.mod_floor(&z.pk)).collect()
+    }
+
+    fn ring(p: u64, k: u32, m: &[i64]) -> Zq {
+        Zq { p, k, pk: BigInt::from(p).pow(k), m: m.iter().map(|&c| BigInt::from(c)).collect() }
+    }
+
+    /// (-1) * 1 at p = 3, k = 162, D = 7 (the packed path: D >= 6, 257 bits)
+    /// is p^k - 1, not 1: the packing once dropped the sign.
+    #[test]
+    fn a_negative_operand_keeps_its_sign() {
+        let z = ring(3, 162, &[1, 0, 1, 2, 0, 0, 2, 1]);
+        assert!(z.pk.bits() >= 256 && z.degree() >= 6);
+        let mut a = z.zero();
+        a[0] = BigInt::from(-1);
+        let one = z.scalar(&BigInt::one());
+        let c = z.mul(&a, &one);
+        assert_eq!(c[0], &z.pk - BigInt::one());
+        assert_eq!(c, reference(&z, &a, &one));
+    }
+
+    /// Random signed and unreduced operands, on the packed path (D = 7, 257
+    /// and 600 bits) and the schoolbook one (D = 3): equal to the reference.
+    #[test]
+    fn packed_products_match_the_definition_on_signed_operands() {
+        let mut s = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = |words: usize| -> BigInt {
+            let mut x = BigInt::zero();
+            for _ in 0..words {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                x = (x << 64u32) + BigInt::from(s);
+            }
+            if s & 2 == 2 { -x } else { x }
+        };
+        for (p, k, m) in [(3u64, 162u32, vec![1i64, 0, 1, 2, 0, 0, 2, 1]), (5, 259, vec![2, 1, 0, 0, 0, 0, 0, 1]), (7, 20, vec![3, 1, 0, 1])] {
+            let z = ring(p, k, &m);
+            let words = (z.pk.bits() / 64 + 2) as usize;
+            for trial in 0..25 {
+                // (residues, signed residues, and values past p^k)
+                let a: Elt = (0..z.degree()).map(|_| match trial % 3 { 0 => rnd(words).mod_floor(&z.pk), 1 => rnd(words) % &z.pk, _ => rnd(words) }).collect();
+                let b: Elt = (0..z.degree()).map(|_| rnd(words) % &z.pk).collect();
+                assert_eq!(z.mul(&a, &b), reference(&z, &a, &b), "p {} k {} trial {}", p, k, trial);
+            }
+        }
     }
 }

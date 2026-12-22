@@ -61,6 +61,7 @@ fn main() {
             if when_cheap {
                 let (tw, gw) = time(Proof::WhenCheap);
                 let wp = match &gw {
+                    Ok(g) if g.proven && g.certificate.is_none() && g.log.iter().any(|l| l.starts_with("proven by the descent")) => "yes (the descent's step proofs)".to_string(),
                     Ok(g) if g.proven => "yes".to_string(),
                     Ok(g) if g.log.iter().any(|l| l.starts_with("certificate skipped")) => "no (over the budget)".to_string(),
                     Ok(_) => "no".to_string(),

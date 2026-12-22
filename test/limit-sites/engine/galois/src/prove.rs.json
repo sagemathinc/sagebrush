@@ -1,4 +1,9 @@
 {
+ "engine/galois/src/prove.rs :: bound_bits :: if x.is_finite() && x <= MAX_BOUND_BITS { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "the range check of a float bound in bits before it becomes an integer (past 2^31 bits, numbers of 256 MB: the memory ledger's reservation refuses far below): an overflow guard, not a limit; the step is then proven by its integral value"
+ },
  "engine/galois/src/prove.rs :: chain :: for (mi, (j, _)) in fin.maximal.iter().enumerate() { #0": {
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
@@ -18,6 +23,11 @@
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/src/prove.rs :: log2_one_plus_exp2 :: const MAX_BOUND_BITS: f64 = 2147483648.0; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "the range check of a float bound in bits before it becomes an integer (past 2^31 bits, numbers of 256 MB: the memory ledger's reservation refuses far below): an overflow guard, not a limit; the step is then proven by its integral value"
  },
  "engine/galois/src/prove.rs :: orbit_proof :: let _r = sagebrush_ledger::reserve(\"an orbit of sets\", most.saturating_mul(40).min(u64::MAX as u128) as u64).map_err(|e| e.to_string())?; #0": {
   "class": "none",

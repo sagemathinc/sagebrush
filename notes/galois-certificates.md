@@ -3,9 +3,13 @@
 **What it does.** `galois_group_with(f, Proof::Always)` returns Gal(f) = nTk with a
 certificate (`src/cert.rs`) that an independent checker (`src/check.rs`) has accepted.
 `Proof::WhenCheap` (the default) builds one whenever the descent took a step, within a work
-budget (below), and leaves the result unproven if it cannot or would cost more (the descent's
-own per-step proofs are retired: the checker re-derives the same integrality and separation
-for small steps).
+budget (below). If it cannot, or would cost more, the descent's own proofs of its steps decide,
+as before certificates: each cheap step's value an integer at a precision of index times its
+bits, and unlike those at the other cosets. Only a result with no such proof (a huge step, or
+an expensive one) is left unproven, so the default proves everything it proved before.
+`Proof::Always` always returns a checked certificate (1T1's is trivial); if the first fails, it
+is built again with every step whose cosets the descent enumerated proven by its integral
+value, the checker's form of the descent's own proof.
 Before this, a step of huge index (A23 > M23: 1.3e15 cosets) rested on 48 bits of p-adic
 evidence and `Proof::Always` refused it.
 
@@ -20,13 +24,18 @@ take a K-orbit B of k-sets of roots that G does not preserve (tables for degrees
 for M23 < A23, the 68 sublines PG(1,4) for PSL(2,16):4 < A17). With
 theta_S = sum_{i in S} T(r_i):
 
-- h(y) = prod_{S in B} (y - theta_S), and G(y, x), Q(y, x) with integer coefficients such that
-  for each root alpha of h, G(alpha, x)/h'(alpha) = prod_{i in S}(x - r_i) and
-  Q(alpha, x)/h'(alpha) is its cofactor in f.
+- h(y) = prod_{S in B} (y - theta_S) as the generator builds it, and G(y, x), Q(y, x) with
+  integer coefficients such that for each root alpha_S of h, G(alpha_S, x)/h'(alpha_S) =
+  prod_{i in S}(x - r_i) and Q(alpha_S, x)/h'(alpha_S) is its cofactor in f.
 - The checker proves (I) h divides h'^2 f_i - sum_{a+b=i} G_a Q_b for every i, modulo word
   primes whose product exceeds a bound on these polynomials at the complex roots of h (a
   norm argument over the deg h conjugates; about 4000 bits for M23), and (II) p-adically, at
-  low precision, that the roots of h are the theta_S (Hensel) with the right factors.
+  low precision, that the roots of h are the Hensel lifts alpha_S of the theta_S, one for each
+  S in B, with the right factors.
+- It does not prove that alpha_S = theta_S, or h = prod (y - theta_S): that would need about
+  as much precision as building h. T only tells the roots of h apart mod p^J, and a T with the
+  same residues mod p^J (its constant term plus p, at J = 1) passes as well; the inclusion
+  below needs no more.
 - Then every root alpha of h gives a k-set S_alpha, Galois-equivariantly, so Gal(f)
   permutes B: Gal(f) <= Stab_G(B) = K.
 
@@ -59,13 +68,22 @@ the engine's meter units (sagebrush-arith's tally), not time, so a row meets the
 on every target, wasm included: the generator and checker charge each product of big integers
 by a model of its cost (schoolbook, then n^1.5, then transforms), each word product mod p and
 each butterfly, and poll the budget between primes, orbits and cosets. Over it, the answer
-stays and is unproven, with "certificate skipped: over the WhenCheap budget" in its log;
-`Proof::Always` has no budget. The units track time only roughly: on the rows over the budget
-the certificate's units are 7-44 times the descent's and its time 3-28 times (M23: 12x and
-7x), up to 2.9x apart because the descent's factorizations mod p are charged in the
-polynomial crate's lighter units. So M23 and its transforms, 23T1, 23T2, 19T2 and six
-degree-12 rows are proven under `Proof::Always` but not by default: 16 of the 1118 test rows
-(bench/galois-certificates).
+stays, with "certificate skipped: over the WhenCheap budget" in its log, proven by the
+descent's own step proofs if it made them and else unproven; `Proof::Always` has no budget.
+The units track time only roughly: on the rows over the budget the certificate's units are
+7-44 times the descent's and its time 3-28 times (M23: 12x and 7x), up to 2.9x apart because
+the descent's factorizations mod p are charged in the polynomial crate's lighter units.
+
+On the 1118 test rows (`engine/galois/tests/data`), against the base before certificates:
+
+| mode | proven here | proven before | lost |
+|---|---:|---:|---:|
+| `Proof::Always` | 1118 | 1073 (45 errors: steps of huge index) | 0 |
+| `Proof::WhenCheap` | 1109 | 982 | 0 |
+| `Proof::Never` | 667 | 667 | 0 |
+
+The 9 left unproven by default (proven under `Proof::Always`) are M23 (2 rows), 23T1 (3), 23T2
+(2) and 19T2 (2): over the budget, with steps the descent can't prove cheaply.
 
 **Sources.** Stauduhar (1973); Geissler and Klueners (2000); Fieker and Klueners (2014);
 Soicher and McKay (1985). Test polynomials: arXiv:2608.08538 (M23), Bosman (2007,

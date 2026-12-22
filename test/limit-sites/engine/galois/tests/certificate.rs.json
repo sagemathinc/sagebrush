@@ -24,6 +24,11 @@
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
  },
+ "engine/galois/tests/certificate.rs :: when_cheap_keeps_the_descents_own_proofs :: assert!(g.log.iter().any(|l| l.starts_with(\"certificate skipped: over the WhenCheap budget\")), \"{:?}\", g.log); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's work, in meter units), its tests and logs: over it the same group, proven by the descent's own step proofs if it made them, else unproven; nothing is refused, and proof=True has no budget"
+ },
  "engine/galois/tests/certificate.rs :: when_cheap_skips_a_certificate_over_its_budget :: assert!(g.log.iter().any(|l| l.starts_with(\"certificate skipped: over the WhenCheap budget\")), \"{:?}\", g.log); #0": {
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",

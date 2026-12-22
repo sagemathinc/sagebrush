@@ -38,7 +38,10 @@
 //!   they are the m roots of h, h is squarefree; and the roots of
 //!   G(alpha_S, x) are the r_i, i in S: for i outside the root set,
 //!   v(G(alpha_S, r_i)) = e_S (the r_i are distinct mod p), so i is in it iff
-//!   v(G(theta_S, r_i)) >= J - e_S.
+//!   v(G(theta_S, r_i)) >= J - e_S.  (This does not prove alpha_S =
+//!   theta_S, nor that h = prod (y - theta_S), which would need far more
+//!   precision: T only tells the roots of h apart, and any T with the same
+//!   residues mod p^J does as well.  The inclusion needs no more.)
 //!   Then for every root alpha of h, f~ = g_alpha q_alpha with g_alpha =
 //!   G(alpha, x) / D(alpha) monic of degree k; sigma in Gal maps the roots of
 //!   g_alpha to those of g_sigma(alpha), so Gal(f) permutes {S_alpha} = B and
@@ -464,10 +467,10 @@ fn cycle_type(g: &[BigInt], l: u64) -> Option<Vec<usize>> {
 fn irreducible_mod(mu: &[u64], p: u64) -> bool {
     let fl = Fl::new(p);
     let mu = Fl::trim(mu.to_vec());
-    let d = mu.len() - 1;
-    if d == 0 || mu[d] != 1 {
+    if mu.len() < 2 || mu[mu.len() - 1] != 1 {
         return false;
     }
+    let d = mu.len() - 1;
     if d == 1 {
         return true;
     }
@@ -776,7 +779,9 @@ impl Coef for Big {
     fn mul_q(&self, x: &[BigInt], y: &[BigInt], mu: &[BigInt]) -> Vec<BigInt> {
         let d = mu.len();
         let bits = self.pk.bits();
-        let mut c: Vec<BigInt> = if d >= 6 && bits >= 256 {
+        // (packed only when both are residues: in [0, p^J), no sign)
+        let residues = |v: &[BigInt]| v.iter().all(|c| !c.is_negative() && *c < self.pk);
+        let mut c: Vec<BigInt> = if d >= 6 && bits >= 256 && residues(x) && residues(y) {
             packed_product(x, y, bits)
         } else {
             let mut c = vec![BigInt::zero(); 2 * d - 1];
@@ -807,8 +812,10 @@ impl Coef for Big {
 }
 
 /// x y for vectors of nonnegative integers below 2^bits (as polynomials),
-/// by Kronecker substitution into whole 64-bit words.
+/// by Kronecker substitution into whole 64-bit words.  (Callers check: a sign
+/// or a wider coefficient would be lost in the packing.)
 fn packed_product(x: &[BigInt], y: &[BigInt], bits: u64) -> Vec<BigInt> {
+    debug_assert!(x.iter().chain(y).all(|c| !c.is_negative() && c.bits() <= bits));
     let out = x.len() + y.len() - 1;
     let lenbits = 64 - (x.len().min(y.len()) as u64).leading_zeros() as u64;
     let slot = (2 * bits + lenbits + 1).div_ceil(64) as usize;
@@ -977,9 +984,13 @@ impl<'a> Roots<'a> {
     fn new(g: &'a [BigInt], num: &'a Numbering) -> R<Roots<'a>> {
         let n = g.len() - 1;
         ensure!(is_prime_u64(num.p), "{} is not a prime", num.p);
-        ensure!(irreducible_mod(&num.modulus, num.p), "the modulus of F_q is not irreducible mod {}", num.p);
+        // (monic of exact degree D >= 1, as written: no trailing zeros, which
+        // would make the roots' coordinates disagree with the degree)
+        ensure!(num.modulus.len() >= 2, "the modulus of F_q has {} coefficients: no degree", num.modulus.len());
         let d = num.modulus.len() - 1;
+        ensure!(num.modulus[d] == 1, "the modulus of F_q is not monic of degree {} (its leading coefficient is {})", d, num.modulus[d]);
         ensure!(num.modulus.iter().all(|&c| c < num.p), "the modulus is not reduced mod p");
+        ensure!(irreducible_mod(&num.modulus, num.p), "the modulus of F_q is not irreducible mod {}", num.p);
         ensure!(num.roots.len() == n, "{} roots for degree {}", num.roots.len(), n);
         let fq = Fq { fl: Fl::new(num.p), mu: num.modulus.clone() };
         let mut index: HashMap<Vec<u64>, usize> = HashMap::new();
@@ -1534,7 +1545,8 @@ fn check_orbit(roots: &Roots, ggens: &[Perm], kgens: &[Perm], o: &OrbitProof) ->
     Ok(())
 }
 
-/// (II): the roots of h are the theta_S, S in B, with the right factors.
+/// (II): the roots of h match B: each is the Hensel lift of one theta_S mod
+/// p^J, with the right factor.
 fn identify(roots: &Roots, b: &[u64], o: &OrbitProof) -> R<()> {
     ensure!(o.precision >= 1, "a bad precision");
     // the roots and their T and powers to x^k, the m theta_S, theta's m + 1
@@ -2014,4 +2026,64 @@ fn values_in<A: Coef>(roots: &Roots, zq: &Zq<A>, f: &Poly, fixed: &[&Perm], tsch
         ensure!(!integral, "a conjugate fixed by the Frobenius has an integral value");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The checker's products in Z_q / p^J against the definition, on random
+    /// signed and unreduced operands, on the packed path (D = 7, 257 bits)
+    /// and the schoolbook one: a sign or a wide value is never packed.
+    #[test]
+    fn products_keep_signs_on_the_packed_path() {
+        let mut s = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = |words: usize| -> BigInt {
+            let mut x = BigInt::zero();
+            for _ in 0..words {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                x = (x << 64u32) + BigInt::from(s);
+            }
+            if s & 2 == 2 {
+                -x
+            } else {
+                x
+            }
+        };
+        for (p, j, mu) in [(3u64, 162u32, vec![1i64, 0, 1, 2, 0, 0, 2]), (7, 20, vec![3, 1, 0])] {
+            let a = big_ring(p, j);
+            let mu: Vec<BigInt> = mu.iter().map(|&c| BigInt::from(c)).collect();
+            let d = mu.len();
+            let words = (a.pk.bits() / 64 + 2) as usize;
+            for trial in 0..25 {
+                let x: Vec<BigInt> = (0..d).map(|_| if trial % 3 == 0 { rnd(words).mod_floor(&a.pk) } else { rnd(words) % &a.pk }).collect();
+                let y: Vec<BigInt> = (0..d).map(|_| if trial % 2 == 0 { rnd(words) } else { rnd(words).mod_floor(&a.pk) }).collect();
+                let mut c = vec![BigInt::zero(); 2 * d - 1];
+                for u in 0..d {
+                    for v in 0..d {
+                        c[u + v] += &x[u] * &y[v];
+                    }
+                }
+                for i in (d..2 * d - 1).rev() {
+                    let t = std::mem::take(&mut c[i]);
+                    for jj in 0..d {
+                        c[i - d + jj] -= &t * &mu[jj];
+                    }
+                }
+                c.truncate(d);
+                let want: Vec<BigInt> = c.into_iter().map(|v| v.mod_floor(&a.pk)).collect();
+                assert_eq!(a.mul_q(&x, &y, &mu), want, "p {} trial {}", p, trial);
+            }
+        }
+        // (the case found: -1 times 1)
+        let a = big_ring(3, 162);
+        let mu: Vec<BigInt> = [1i64, 0, 1, 2, 0, 0, 2].iter().map(|&c| BigInt::from(c)).collect();
+        let mut x = vec![BigInt::zero(); 7];
+        x[0] = BigInt::from(-1);
+        let mut y = vec![BigInt::zero(); 7];
+        y[0] = BigInt::one();
+        assert_eq!(a.mul_q(&x, &y, &mu)[0], &a.pk - BigInt::one());
+    }
 }

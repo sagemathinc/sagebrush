@@ -146,6 +146,12 @@ fn certified(f: &[BigInt], name: &str) -> Certificate {
     c
 }
 
+/// The same, the group given by its label nTk.
+fn certified_as(f: &[BigInt], label: &str) -> Certificate {
+    let (n, k) = label.split_once('T').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
+    certified(f, &tables::transitive_groups(n)[k - 1].name)
+}
+
 fn chain(c: &mut Certificate) -> &mut Chain {
     match &mut c.kind {
         Kind::Chain(ch) => ch,
@@ -544,7 +550,10 @@ fn a_numbering_prime_above_two_to_the_62() {
 /// irreducibility fallback) polynomial crates, nothing else.
 #[test]
 fn the_checker_does_not_use_the_solver() {
+    // (the checker's code: its unit tests, at the end, aside)
     let src = include_str!("../src/check.rs");
+    let src = src.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+    assert!(src.len() + 4000 > include_str!("../src/check.rs").len() / 2 && src.contains("fn identity("), "the split kept the checker");
     for line in src.lines().map(str::trim) {
         if let Some(path) = line.strip_prefix("use ") {
             let ok = ["crate::cert::", "crate::tables::", "num_integer::", "num_traits::", "sagebrush_bigint::", "sagebrush_group::", "std::"].iter().any(|p| path.starts_with(p));
@@ -563,5 +572,104 @@ fn the_checker_does_not_use_the_solver() {
         let rest = &src[i..];
         let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
         assert!(["sagebrush_bigint", "sagebrush_group", "sagebrush_poly", "sagebrush_interrupt", "sagebrush_ledger"].contains(&name.as_str()), "check.rs uses {}", name);
+    }
+}
+
+// ------------------------------------------------------------------ regressions
+
+/// x^n - a for a huge a: the roots near 2^1024 put the orbit certificate's
+/// bound (2^(log2 |theta|)) past a float's range, and its precision past
+/// u64 once wrapped (a wrong h, refused; with overflow checks, a panic).
+/// The bound is computed in log2 now; both are proven by a checked
+/// certificate, as their steps were proven before certificates.
+#[test]
+fn huge_coefficients_are_proven() {
+    let big = |n: usize, e: u32| -> Vec<BigInt> {
+        let mut f = vec![BigInt::zero(); n + 1];
+        f[0] = -BigInt::from(2).pow(e);
+        f[n] = BigInt::one();
+        f
+    };
+    certified_as(&big(10, 2051), "10T5");
+    certified_as(&big(8, 8193), "8T8");
+    // and by default, as before certificates
+    let g = galois_group_with(&big(10, 2051), Proof::WhenCheap).unwrap();
+    assert_eq!(g.label(), "10T5");
+    assert!(g.proven, "{:?}", g.log);
+}
+
+/// A numbering's modulus must be monic of its exact degree, and the roots
+/// must have that many coordinates: anything else is refused, never a panic
+/// or an acceptance (x^2 - 2 at p = 7, its roots 3 and 4).
+#[test]
+fn malformed_moduli_are_refused() {
+    let f = z(&[-2, 0, 1]);
+    let cert = |modulus: Vec<u64>, roots: Vec<Vec<u64>>| Certificate {
+        n: 2,
+        k: 1,
+        kind: Kind::Chain(Chain { numbering: sagebrush_galois::cert::Numbering { p: 7, modulus, roots }, alternating: false, steps: vec![], witnesses: vec![] }),
+    };
+    check::check(&f, &cert(vec![0, 1], vec![vec![3], vec![4]])).unwrap();
+    for (modulus, roots) in [(vec![], vec![vec![3], vec![4]]), (vec![0, 0], vec![vec![3], vec![4]]), (vec![0, 1, 0], vec![vec![3, 0], vec![4, 0]]), (vec![0, 1, 0], vec![vec![3], vec![4]]), (vec![0, 2], vec![vec![3], vec![4]]), (vec![0, 1], vec![vec![3, 0], vec![4, 0]])] {
+        let what = format!("the modulus {:?} with the roots {:?}", modulus, roots);
+        refused(&f, &cert(modulus, roots), &what);
+    }
+}
+
+/// What the orbit certificate proves: the roots of h are matched with the
+/// sets S by Hensel lifts of theta_S = sum_{i in S} T(r_i) mod p^J, not
+/// h = prod (y - theta_S).  So T is only an aid to tell the roots apart: x^10
+/// - 2's first orbit has J = 1, and T + p passes (the same residues), while
+/// T + 1 (sums shifted by k) is refused.
+#[test]
+fn the_tschirnhausen_map_only_tells_the_roots_apart() {
+    let f = radical(10, 2);
+    let c = certified_as(&f, "10T5");
+    let mut c2 = c.clone();
+    let p = chain(&mut c2).numbering.p;
+    let (si, o) = chain(&mut c2).steps.iter().enumerate().find_map(|(i, s)| match &s.proof {
+        StepProof::Orbit(o) => Some((i, o.clone())),
+        _ => None,
+    }).expect("an orbit step");
+    assert_eq!(o.precision, 1);
+    for (shift, ok) in [(BigInt::from(p), true), (BigInt::one(), false)] {
+        let mut m = c.clone();
+        if let StepProof::Orbit(o) = &mut chain(&mut m).steps[si].proof {
+            o.tschirnhausen[0] += &shift;
+        }
+        assert_eq!(check::check(&f, &m).is_ok(), ok, "T + {}", shift);
+    }
+}
+
+/// Proof::WhenCheap keeps every proof the descent had before certificates:
+/// x^12 - 3's certificate is over the budget, and the descent proves each of
+/// its steps itself (each value an integer at its precision), so 12T13 is
+/// proven, without a certificate; M23's huge step has no such proof.
+#[test]
+fn when_cheap_keeps_the_descents_own_proofs() {
+    let mut f = vec![BigInt::zero(); 13];
+    f[0] = BigInt::from(-3);
+    f[12] = BigInt::one();
+    let g = galois_group_with(&f, Proof::WhenCheap).unwrap();
+    assert_eq!(g.label(), "12T13");
+    assert!(g.proven && g.certificate.is_none(), "{:?}", g.log);
+    assert!(g.log.iter().any(|l| l.starts_with("certificate skipped: over the WhenCheap budget")), "{:?}", g.log);
+    assert!(g.log.iter().any(|l| l.starts_with("proven by the descent")), "{:?}", g.log);
+    // Proof::Always gives its certificate
+    let a = galois_group_with(&f, Proof::Always).unwrap();
+    assert!(a.proven && a.certificate.is_some(), "{:?}", a.log);
+}
+
+/// Proof::Always returns a checked certificate whatever the degree: 1T1 and
+/// 2T1 (no Frobenius needed) included.
+#[test]
+fn always_certifies_degrees_one_and_two() {
+    for (f, label) in [(z(&[-2, 1]), "1T1"), (z(&[-2, 0, 1]), "2T1")] {
+        let g = galois_group_with(&f, Proof::Always).unwrap();
+        assert_eq!(g.label(), label);
+        let c = g.certificate.unwrap_or_else(|| panic!("{}: no certificate", label));
+        assert!(g.proven);
+        check::check(&f, &c).unwrap();
+        assert_eq!(c.summary(), format!("{}: the only transitive group of degree {}", label, &label[..1]));
     }
 }

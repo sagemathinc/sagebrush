@@ -72,35 +72,42 @@ a work budget: 4 times the descent's own work in the engine's meter units, and a
 units (about 0.1 s here). The units are counted, not timed, so WebAssembly meets the same
 budget: by default the first M23 polynomial stops at 243332988 units of a 60833247-unit
 descent, natively and in the engine module alike. Over the budget the same group is returned,
-unproven, its log saying "certificate skipped: over the WhenCheap budget (...)"; `proof=True`
-has no budget. Of the 1118 test rows of `engine/galois/tests/data`, 1102 are proven by default;
-the other 16 are over the budget, with the same groups: M23 (2 rows), 23T1 (3), 23T2 (2), 19T2
-(2), 12T13 (2), 12T39 (2), 12T37, 12T38 and 12T79. A skipped certificate still costs its work
-up to the budget: the default takes 2.4-4.3 times the unproven time on these rows (the units
-run ahead of the time, relative to the descent's, by up to 2.9 times: see
-notes/galois-certificates.md).
+its log saying "certificate skipped: over the WhenCheap budget (...)", proven by the descent's
+own step proofs where it made them (each cheap step's value an integer at its precision, as
+before certificates), else unproven; `proof=True` has no budget. Of the 1118 test rows of
+`engine/galois/tests/data`, 1109 are proven by default (982 before certificates, none lost);
+the other 9 are over the budget with no such step proofs: M23 (2 rows), 23T1 (3), 23T2 (2) and
+19T2 (2). A skipped certificate still costs its work up to the budget: the default takes
+2.7-5.2 times the unproven time on these rows (the units run ahead of the time, relative to
+the descent's, by up to 2.9 times: see notes/galois-certificates.md).
 
 The same machine and method with `--when-cheap 1`, Dec 22 2026: the M23 rows, three transforms of
-the first (f(x + 5) and the Tschirnhausen transforms by y^2 + y and y^2 - 3y + 1), and the rows
-of `prime-degree-magma.txt` that the default leaves unproven, with its 17T2 rows. The other 42
-rows there are proven by default in the time of `proof=True` (up to 2.1 times unproven). The 17T2
-rows' `proof=True` fell from 17.7 s and 24.4 s to 9.6 s and 8.2 s with this change: the orbit
-certificate of their step 17T7 > 17T6 would need 2 GB, and is now refused before its roots are
-lifted (17 s), not after; the step is proven by its integral value instead.
+the first (f(x + 5) and the Tschirnhausen transforms by y^2 + y and y^2 - 3y + 1), the rows of
+`prime-degree-magma.txt` that the default leaves unproven, with its 17T2 rows, and three rows
+with large coefficients or an expensive certificate. The other 42 rows of
+`prime-degree-magma.txt` are proven by default in up to 2.6 times the unproven time (`proof=True`:
+up to 2.1 times). The default computes the descent's own step proofs where they are cheap, as
+before certificates, so it can take longer than `proof=True` (the second 17T2 row; x^10 - 2^2051).
+The 17T2 rows' `proof=True` fell from 17.7 s and 24.4 s to 9.6 s and 8.2 s with this change: the
+orbit certificate of their step 17T7 > 17T6 would need 2 GB, and is now refused before its roots
+are lifted (17 s), not after; the step is proven by its integral value instead.
 
 | row | group | unproven (s) | proof=True (s) | ratio | default (s) | default / unproven | proven by default |
 |---|---|---:|---:|---:|---:|---:|---|
-| M(23) paper-ex1.1 | 23T5 | 0.136 | 1.231 | 9.0 | 0.468 | 3.4 | no (over the budget) |
-| M(23) paper-ex3.4 | 23T5 | 0.134 | 1.181 | 8.8 | 0.477 | 3.6 | no (over the budget) |
-| M(23) f(x + 5) | 23T5 | 0.138 | 1.676 | 12.1 | 0.442 | 3.2 | no (over the budget) |
-| M(23) Tschirnhausen y^2 + y | 23T5 | 0.138 | 2.579 | 18.7 | 0.541 | 3.9 | no (over the budget) |
-| M(23) Tschirnhausen y^2 - 3y + 1 | 23T5 | 0.142 | 2.649 | 18.6 | 0.548 | 3.8 | no (over the budget) |
-| 17T2 magma | 17T2 | 4.906 | 9.575 | 2.0 | 9.565 | 1.9 | yes |
-| 17T2 magma | 17T2 | 2.894 | 8.189 | 2.8 | 8.213 | 2.8 | yes |
-| 19T2 magma | 19T2 | 0.077 | 0.646 | 8.4 | 0.328 | 4.3 | no (over the budget) |
-| 19T2 magma | 19T2 | 0.078 | 0.531 | 6.8 | 0.224 | 2.9 | no (over the budget) |
-| 23T1 magma | 23T1 | 0.324 | 1.295 | 4.0 | 0.808 | 2.5 | no (over the budget) |
-| 23T1 magma | 23T1 | 0.342 | 1.406 | 4.1 | 0.850 | 2.5 | no (over the budget) |
-| 23T1 magma | 23T1 | 0.341 | 1.468 | 4.3 | 0.812 | 2.4 | no (over the budget) |
-| 23T2 magma | 23T2 | 0.226 | 1.555 | 6.9 | 0.626 | 2.8 | no (over the budget) |
-| 23T2 magma | 23T2 | 0.283 | 1.822 | 6.4 | 0.772 | 2.7 | no (over the budget) |
+| M(23) paper-ex1.1 | 23T5 | 0.137 | 1.236 | 9.0 | 0.469 | 3.4 | no (over the budget) |
+| M(23) paper-ex3.4 | 23T5 | 0.134 | 1.183 | 8.8 | 0.476 | 3.5 | no (over the budget) |
+| M(23) f(x + 5) | 23T5 | 0.138 | 1.678 | 12.1 | 0.442 | 3.2 | no (over the budget) |
+| M(23) Tschirnhausen y^2 + y | 23T5 | 0.139 | 2.599 | 18.7 | 0.536 | 3.9 | no (over the budget) |
+| M(23) Tschirnhausen y^2 - 3y + 1 | 23T5 | 0.143 | 2.693 | 18.8 | 0.546 | 3.8 | no (over the budget) |
+| 17T2 magma | 17T2 | 4.894 | 9.558 | 2.0 | 9.860 | 2.0 | yes |
+| 17T2 magma | 17T2 | 2.869 | 8.170 | 2.8 | 11.121 | 3.9 | yes |
+| 19T2 magma | 19T2 | 0.076 | 0.644 | 8.4 | 0.389 | 5.1 | no (over the budget) |
+| 19T2 magma | 19T2 | 0.079 | 0.527 | 6.7 | 0.406 | 5.2 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.332 | 1.285 | 3.9 | 0.933 | 2.8 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.345 | 1.406 | 4.1 | 1.015 | 2.9 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.348 | 1.478 | 4.3 | 1.000 | 2.9 | no (over the budget) |
+| 23T2 magma | 23T2 | 0.227 | 1.545 | 6.8 | 0.626 | 2.8 | no (over the budget) |
+| 23T2 magma | 23T2 | 0.282 | 1.816 | 6.4 | 0.772 | 2.7 | no (over the budget) |
+| x^10 - 2^2051 | 10T5 | 0.251 | 0.618 | 2.5 | 1.255 | 5.0 | yes |
+| x^8 - 2^8193 | 8T8 | 0.102 | 0.385 | 3.8 | 0.659 | 6.4 | yes |
+| x^12 - 3 | 12T13 | 0.019 | 0.204 | 10.6 | 0.231 | 11.9 | yes (the descent's step proofs) |
