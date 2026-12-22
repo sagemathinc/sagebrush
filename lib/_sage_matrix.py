@@ -54,14 +54,18 @@ def _sr_rational(x):
     return x
 
 
-def _sr_rational_form(x):
-    """Return a rational function and substitutions to restore its powers."""
+def _sr_rational_form(x, names=None, replace=None, restore=None):
+    """Return a rational function and substitutions to restore its powers.
+
+    Entries reduced together share names (the variables of all of them),
+    replace and restore, so that a power is the same symbol in each."""
     # Polynomial factoring cannot clear coefficients in e.g. sqrt(x)/2 + 1.
     # Replace nonintegral powers by independent symbols, keeping reciprocals
     # on the denominator side. In particular sqrt(x) and x are independent
     # during reduction, even though they combine when the symbols go back.
-    names = set(x._names())
-    replace, restore = {}, {}
+    names = set(x._names()) if names is None else names
+    replace = {} if replace is None else replace
+    restore = {} if restore is None else restore
     i = 0
     pending = [x]
     while pending:
@@ -96,37 +100,139 @@ def _sr_rational_form(x):
             while "_den%d" % i in names:
                 i += 1
             symbol = _sa().SR.var("_den%d" % i)
-            i += 1
+            names.add("_den%d" % i)
             replace[atom] = symbol
             restore[symbol] = atom
         replace[t] = 1 / replace[atom] if inverse else replace[atom]
     return x.subs(replace), restore
 
 
-def _sr_denominator(x):
-    """Reduce one entry before combining it with the matrix denominator."""
+class _SRFractions:
+    """Rational forms as reduced fractions over one polynomial ring over QQ.
+
+    A value is (c, {p: n}): c * product of p^n, with c a rational number, the
+    p distinct primitive irreducible polynomials and the n nonzero integers.
+    A common factor of a numerator and a denominator is one key, so nothing
+    is left to cancel, and a least common multiple has the larger exponents."""
+
+    def __init__(self, forms):
+        atoms, pending = {}, list(forms)
+        while pending:
+            t = pending.pop()
+            op = t._op()[0]
+            if op in ("add", "mul"):
+                pending.extend(t.operands())
+            elif op == "pow" and isinstance(_sr_rational(t.operands()[1]), int):
+                pending.append(t.operands()[0])
+            elif op == "complex":
+                atoms[_sa().I._s] = _sa().I
+            elif not isinstance(_sr_rational(t), (int, _F)):
+                atoms[t._s] = t
+        self.atoms = [atoms[k] for k in sorted(atoms)]
+        self.ring = _sa().PolynomialRing(_sa().QQ, max(len(atoms), 1), "g")
+        self.gens = dict(zip([t._s for t in self.atoms], self.ring.gens()))
+        self.unit = self.gens.get(_sa().I._s)
+
+    def value(self, t):
+        """The reduced fraction of the rational form t."""
+        c = _sr_rational(t)
+        if isinstance(c, (int, _F)):
+            return _F(c), {}
+        if t._s in self.gens:
+            return _F(1), {self.gens[t._s]: 1}
+        op = t._op()[0]
+        if op == "complex":
+            re, im = _sr_rational(t.real_part()), _sr_rational(t.imag_part())
+            return self._sum([(_F(re), {}), (_F(im), {self.unit: 1})])
+        if op == "pow":
+            c, powers = self.value(t.operands()[0])
+            n = _sr_rational(t.operands()[1])
+            if not c and n < 0:
+                raise ZeroDivisionError("division by zero")
+            return c ** n, {p: k * n for p, k in powers.items()}
+        values = [self.value(u) for u in t.operands()]
+        if op == "add":
+            return self._sum(values)
+        c, powers = _F(1), {}
+        for d, other in values:
+            c *= d
+            for p, n in other.items():
+                powers[p] = powers.get(p, 0) + n
+        return c, {p: n for p, n in powers.items() if n and c}
+
+    def _sum(self, values):
+        # Take out the least power of each factor, add the polynomials that
+        # are left, and factor their sum.
+        values = [v for v in values if v[0]]
+        bases = {p for v in values for p in v[1]}
+        powers = {p: min(v[1].get(p, 0) for v in values) for p in bases}
+        total = self.ring(0)
+        for c, other in values:
+            term = self.ring(c)
+            for p, n in powers.items():
+                term *= p ** (other.get(p, 0) - n)
+            total += term
+        if total == 0:
+            return _F(0), {}
+        content = _F(total.content())
+        if total.lc() < 0:
+            content = -content
+        total = total / content
+        if not total.is_constant():
+            for p, n in total.factor():
+                if p.lc() < 0:
+                    p, content = -p, -content if n % 2 else content
+                powers[p] = powers.get(p, 0) + n
+        return content, {p: n for p, n in powers.items() if n}
+
+    def denominator(self, value):
+        """The denominator of a value: an integer and {p: n} with n > 0. (I
+        is a unit.)"""
+        c, powers = value
+        return c.denominator, {p: -n for p, n in powers.items() if n < 0 and p != self.unit}
+
+    def expression(self, denominator, restore):
+        """A denominator as an integer times a product of powers in SR."""
+        content, powers = denominator
+        d = _sa().SR(content)
+        for p, n in powers.items():
+            q = _sa().SR(0)
+            for exponents, c in p.dict().items():
+                term = _sa().SR(c)
+                for t, k in zip(self.atoms, exponents):
+                    term *= t ** k
+                q += term
+            if n == 1 and content != 1 and len(powers) == 1:
+                q = (q * content).expand()
+                d = _sa().SR(1)
+            d *= q.subs(restore) ** n
+        return d
+
+
+def _sr_associated(a, b, integral=False):
+    """Whether a/b is a nonzero rational number (an integer if integral)."""
+    if a._s == b._s:
+        return True
+    t = _sr_rational_form(a / b)[0]
+    fractions = _SRFractions([t])
+    c, powers = fractions.value(t)
+    if set(powers) - {fractions.unit}:
+        return False
+    return c.denominator == 1 if integral else True
+
+
+def _sr_written_denominator(x, den):
+    """The denominator den of x in the form that Sage prints when the terms
+    of x have polynomial denominators. The caller compares the values."""
     fraction, restore = _sr_rational_form(x)
-    factored = fraction.factor()
-    den = factored.denominator()
-    dens = [t.denominator() for t in fraction.operands()] if fraction._op()[0] == "add" else [den]
-    if any(str(d.simplify_rational().denominator()) != "1" for d in dens):
-        # factor() also leaves such a sum inside a power, product or term:
-        # 1/(1/x - 1), 1/(y/x - 1) - 1.
-        fraction = fraction.simplify_rational()
-        factored = fraction.factor()
-        den = factored.denominator()
-        if den._op()[0] == "add" and str(den).startswith("-"):
-            den = (-den).expand()  # x - 1, not -x + 1
+    factored = fraction.factor().denominator()
+    if _sr_associated(factored.subs(restore), den, integral=True):
+        den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
             raw = _sr_lcm(raw, term.denominator(), entry=True)
-        if factored._op()[0] == "add":
-            # factor() leaves some sums uncombined, e.g. 1/x - 1. Their
-            # terms are polynomials after multiplying by the denominators.
-            numerator = sum((t * raw).simplify_rational() for t in fraction.operands())
-            den = (numerator.expand() / raw).factor().denominator()
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1:
@@ -312,6 +418,40 @@ def _sr_lcm(d, den, entry=False, initial=None):
             cofactor = cofactor.expand()
         return scalar * (cofactor * v)
     return scalar * (u * v / gcd)
+
+
+def _sr_common_denominator(entries):
+    """The least common denominator of symbolic entries.
+
+    Its value is computed first: the reduced denominators over a polynomial
+    ring and their least common multiple. A form read off the entries as they
+    are written is printed when it has that value, up to a rational factor;
+    otherwise the factored one is."""
+    names = {n for x in entries for n in x._names()}
+    replace, restore = {}, {}
+    forms = [_sr_rational_form(x, names, replace, restore)[0] for x in entries]
+    fractions = _SRFractions(forms)
+    # sqrt(x) and x are independent generators, so the maximum of exponents
+    # is not the least multiple of roots: they keep Sage's rule in _sr_lcm.
+    roots = any(t._op()[0] == "pow" for t in restore.values())
+    one = d = _sa().SR(1)
+    initial = None
+    content, powers = 1, {}
+    for x, form in zip(entries, forms):
+        n, factors = value = fractions.denominator(fractions.value(form))
+        den = fractions.expression(value, restore)
+        written = _sr_written_denominator(x, den) if factors else den
+        if _sr_associated(written, den, integral=True):
+            den = written
+        content = _math.lcm(content, n)
+        for p, k in factors.items():
+            powers[p] = max(k, powers.get(p, 0))
+        written = _sr_lcm(d, den, initial=initial)
+        least = fractions.expression((content, powers), restore)
+        d = written if roots or _sr_associated(written, least) else least
+        if initial is None and d._s != one._s:
+            initial = d
+    return d
 
 
 def _is_sr_scalar(x):
@@ -2759,21 +2899,19 @@ class Matrix:
         return S.adjugate(self)
 
     def denominator(self):
-        """The least common denominator of the entries."""
+        """The least common denominator of the entries.
+
+        EXAMPLES::
+
+            sage: matrix(SR, [[1/(1/x - 1) + 1/(x - 1), 1/(x - 1)]]).denominator()
+            x - 1
+            sage: matrix(SR, [[exp(x)/(exp(-x) + 1)]]).denominator()
+            e^(-x) + 1
+        """
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
         if self._base is _sa().SR:
-            one = d = _sa().SR(1)
-            initial = None
-            for row in self._rows:
-                for x in row:
-                    if isinstance(x, int):
-                        continue
-                    den = _sr_denominator(_sa().SR(x))
-                    d = _sr_lcm(d, den, initial=initial)
-                    if initial is None and d._s != one._s:
-                        initial = d
-            return d
+            return _sr_common_denominator([_sa().SR(x) for row in self._rows for x in row if not isinstance(x, int)])
         if self._base is not _sa().QQ:
             raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")
         d = 1
