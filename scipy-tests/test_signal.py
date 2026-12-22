@@ -360,6 +360,20 @@ show("data-unicode-2d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.
 show("data-left-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), np.array(["0"]), R)))
 show("data-right-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, np.array(["2"]))))
 
+# A wrong width argument: its error comes after the widths' own warning or error
+for name, w in (("short", np.ones(5)), ("short-max", (None, np.ones(5)))):
+    show("width-%s-warns" % name, lambda: find_peaks([0, 2, 0], width=w, rel_height=0))
+    show("width-%s-rel_height" % name, lambda: find_peaks([0, 2, 0], width=w, rel_height=-1))
+    show("width-%s-prominence" % name, lambda: find_peaks([0, 2, 0], width=w, prominence=5))
+
+# Strings as x or peaks
+show("x-strings", lambda: find_peaks(np.array(["0", "2", "0"]), height=0))
+show("x-not-numbers", lambda: find_peaks(np.array(["a", "b", "c"])))
+show("peaks-strings", lambda: peak_prominences(y, ["2"]))
+show("peaks-strings-array", lambda: peak_widths(y, np.array(["2"])))
+show("peaks-string", lambda: peak_prominences(y, "2"))
+show("peaks-bytes", lambda: peak_prominences(y, [b"2"]))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")

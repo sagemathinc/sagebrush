@@ -38,7 +38,7 @@ def _arg_peaks_as_expected(value):
     value = np.asarray(value)
     if value.size == 0:
         value = np.array([], dtype=np.intp)
-    if not np.can_cast(value.dtype, np.intp, "safe"):
+    if value.dtype.kind == "U" or not np.can_cast(value.dtype, np.intp, "safe"):
         raise TypeError("cannot safely cast `peaks` to dtype('intp')")
     value = value.astype(np.intp)
     if value.ndim != 1:
@@ -468,10 +468,11 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
         select(_select_by_property(properties["prominences"], pmin, pmax))
 
     if width is not None:
-        wmin, wmax = _unpack_condition_args(width, x, peaks)
+        # (before width's own checks: their errors come after the widths' warning or error)
         properties.update(zip(["widths", "width_heights", "left_ips", "right_ips"],
                               _peak_widths(x, peaks, rel_height, properties["prominences"],
                                            properties["left_bases"], properties["right_bases"])))
+        wmin, wmax = _unpack_condition_args(width, x, peaks)
         select(_select_by_property(properties["widths"], wmin, wmax))
 
     return peaks, properties
