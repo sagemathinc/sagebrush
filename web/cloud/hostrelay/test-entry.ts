@@ -3,7 +3,9 @@
 // x-test-limits (JSON: the object's limits for this test, merged in), x-test-accounts (HOST_RELAY_ACCOUNTS changed, for
 // the Worker and the object), x-test-unbound (the relay inert), x-test-purge-before-host-insert ("admin|self ACCOUNT
 // RID": the account's deletion, run to its end just before the object's next relay_token_hosts write), /__held?host=
-// (the held messages an object keeps) and /__purge?account= (the account's purge).
+// (the held messages an object keeps), /__sids?host= (its sockets whose attachment names a session), x-test-revoke-client
+// ("first|second TOKENID": that token revoked, to its end at this object, while the object's first or second look at a
+// connecting client's token is on its way) and /__purge?account= (the account's purge).
 import { handleShare, bindPurge, scheduled, type D1, type ShareEnv } from "../share/server.ts";
 import { handleHostRelay, purgeHostRelay, type HostRelayServerEnv } from "./server.ts";
 import { HostRelay, HOST_RELAY_LIMITS } from "./relay.ts";
@@ -12,6 +14,27 @@ export class TestHostRelay extends HostRelay {
   async fetch(req: Request): Promise<Response> {
     // (/__held: how many held messages the object keeps in its storage)
     if (new URL(req.url).pathname === "/__held") return new Response(String((await this.ctx.storage.list({ prefix: "h:" })).size));
+    if (new URL(req.url).pathname === "/__sids") return new Response(String(this.ctx.getWebSockets().filter((w) => (this.att(w) as { sid?: string }).sid !== undefined).length));
+    const rc = req.headers.get("x-test-revoke-client");
+    if (rc) {
+      const [when, token] = rc.split(" ");
+      const env = this.env as unknown as ShareEnv & { SHARE_DB: D1 };
+      const db = env.SHARE_DB;
+      const self = this as unknown as { env: object };
+      const sees = (sql: string, a: unknown[]) => (when === "first" ? /FROM relay_tokens WHERE hash = /.test(sql) : /FROM relay_tokens WHERE id = /.test(sql) && a[0] === token);
+      self.env = { ...env, SHARE_DB: { batch: (st: Parameters<D1["batch"]>[0]) => db.batch(st), prepare(sql: string) {
+        const st = db.prepare(sql);
+        return { bind: (...a: unknown[]) => { const b = st.bind(...a); return { all: () => b.all(), run: () => b.run(), first: async () => {
+          const r = await b.first();
+          if (!sees(sql, a)) return r;
+          self.env = env;
+          await db.prepare("UPDATE relay_tokens SET revoked = 1 WHERE id = ?1").bind(token).run();
+          await hook.revoked(token);
+          return r;
+        } }; } } as unknown as ReturnType<D1["prepare"]>;
+      } } };
+      const hook = this;
+    }
     const l = req.headers.get("x-test-limits");
     if (l) this.L = { ...HOST_RELAY_LIMITS, ...JSON.parse(l) };
     // (x-test-accounts: HOST_RELAY_ACCOUNTS as changed by a deploy, for this object from now on)
@@ -46,7 +69,7 @@ const waiting: (() => void)[] = [];
 export default {
   async fetch(req: Request, env: HostRelayServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(req.url);
-    if (url.pathname === "/__held") { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch("https://relay/__held", { headers: { "x-hr-id": id } }); }
+    if (url.pathname === "/__held" || url.pathname === "/__sids") { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id } }); }
     if (url.pathname === "/__purge") { await purgeHostRelay(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }
     let e: HostRelayServerEnv = {
       ...env,
@@ -77,7 +100,8 @@ export default {
     // (the limits and accounts for this test reach the object as headers the Worker passes on: wrap the namespace's fetch)
     const limits = req.headers.get("x-test-limits");
     const purgeAt = req.headers.get("x-test-purge-before-host-insert");
-    const pass: Record<string, string> = { ...(limits ? { "x-test-limits": limits } : {}), ...(accounts !== null ? { "x-test-accounts": accounts } : {}), ...(purgeAt ? { "x-test-purge-before-host-insert": purgeAt } : {}) };
+    const revokeAt = req.headers.get("x-test-revoke-client");
+    const pass: Record<string, string> = { ...(limits ? { "x-test-limits": limits } : {}), ...(accounts !== null ? { "x-test-accounts": accounts } : {}), ...(purgeAt ? { "x-test-purge-before-host-insert": purgeAt } : {}), ...(revokeAt ? { "x-test-revoke-client": revokeAt } : {}) };
     if (Object.keys(pass).length && e.HOST_RELAY) {
       const ns = e.HOST_RELAY;
       e = { ...e, HOST_RELAY: { idFromName: (n: string) => ns.idFromName(n), get: (id: DurableObjectId) => { const stub = ns.get(id); return { fetch: (u: string, init?: RequestInit) => stub.fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), ...pass } }) }; } } as unknown as DurableObjectNamespace };

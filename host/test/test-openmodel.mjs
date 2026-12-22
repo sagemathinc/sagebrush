@@ -5,7 +5,7 @@
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
@@ -171,6 +171,39 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const ok22 = await tools.call("edit", { path: "open.ipynb", old_string: "# Title", new_string: "# Title\n\n```python\nexample()\n```", expected_revision: rev22 }, sig);
   const v22 = JSON.parse(readFileSync(join(cwd, "open.ipynb"), "utf8"));
   ok(e22.isError && /merge or drop cells/.test(e22.text) && same22 && !ok22.isError && v22.cells.length === 2 && v22.cells[1].outputs?.[0]?.text?.join("") === "4\n", "(r2.2) an edit leaving a ``` fence open in Markdown (it would take in the code cell after it) is refused, the notebook unchanged; with the fence closed it's made, the code cell and its output kept", { e22, same22, ok22, cells: v22.cells.length });
+  // (18) two cells with the same code: an edit of one, or a whole write, never gives one the other's id and output
+  const cell = (id, n) => ({ cell_type: "code", id, metadata: { tags: [id] }, execution_count: n, outputs: [{ output_type: "stream", name: "stdout", text: [`${n}\n`] }], source: ["print(next(it))"] });
+  const twins = JSON.stringify({ cells: [{ cell_type: "markdown", id: "head", metadata: {}, source: ["# First"] }, cell("one", 1), cell("two", 2)], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  const form = "# First\n\n```{code-cell} python\nprint(next(it))", turned = form.replace("print(", 'print("first", ');
+  const got18 = [];
+  for (const how of ["edit", "write", "write the second", "edit between"]) {
+    writeFileSync(join(cwd, "twins.ipynb"), twins);
+    const r18 = await tools.call("read", { path: "twins.ipynb" }, sig), rev18 = /revision (sha256:[0-9a-f]+)/.exec(r18.text)?.[1];
+    const plain = notebookText("twins.ipynb", twins), second = plain.lastIndexOf("```{code-cell}");
+    const args = how === "edit" ? ["edit", { old_string: form, new_string: turned }]
+      : how === "write" ? ["write", { content: plain.replace(form, turned) }]
+      : how === "write the second" ? ["write", { content: plain.slice(0, second) + plain.slice(second).replace("print(next(it))", "print('second')") }]
+      : ["edit", { old_string: "# First\n", new_string: "# First\n\n```{code-cell} python\nprint(next(it))\n```\n" }];
+    const e = await tools.call(args[0], { path: "twins.ipynb", expected_revision: rev18, ...args[1] }, sig);
+    got18.push([how, e.isError ? e.text : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.filter((c) => c.cell_type === "code").map((c) => `${c.id === "one" || c.id === "two" ? c.id : "new"}:${c.execution_count}:${(c.outputs ?? []).map((o) => o.text.join("").trim()).join()}:${c.metadata.tags ?? ""}`).join(" ")]);
+  }
+  ok(JSON.stringify(got18) === JSON.stringify([["edit", "one:null::one two:2:2:two"], ["write", "one:null::one two:2:2:two"], ["write the second", "one:1:1:one two:null::two"], ["edit between", "new:null:: one:1:1:one two:2:2:two"]]), "(18) of two cells with the same code, the one an edit (or a whole write) leaves alone keeps its own id, metadata, count and output; the other, never", got18);
+  // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is
+  {
+    const md = (id, t) => ({ cell_type: "markdown", id, metadata: {}, source: [t] });
+    const setup = { cell_type: "code", id: "setup", metadata: {}, execution_count: 1, outputs: [], source: ["it = iter([1, 2])"] };
+    const book = JSON.stringify({ cells: [md("title", "# Old title"), setup, md("h1", "# First"), { ...cell("one", 1), execution_count: 2 }, md("h2", "# Second"), { ...cell("two", 2), execution_count: 3 }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const plain = notebookText("twins.ipynb", book), a1 = plain.indexOf("# First"), a2 = plain.indexOf("# Second"), noOut = (t) => t.replace(/<!-- sagebrush-output[^]*?-->\n*/g, "");
+    const got19 = [];
+    for (const [how, t] of [["first kept", plain.slice(0, a2)], ["second kept", plain.slice(0, a1) + plain.slice(a2)], ["first kept, no outputs written", noOut(plain.slice(0, a2))], ["second kept, no outputs written", noOut(plain.slice(0, a1) + plain.slice(a2))], ["second kept under the first's heading", (plain.slice(0, a1) + plain.slice(a2)).replace("# Second", "# First")]]) {
+      writeFileSync(join(cwd, "twins.ipynb"), book);
+      const r19 = await tools.call("read", { path: "twins.ipynb" }, sig), rev19 = /revision (sha256:[0-9a-f]+)/.exec(r19.text)?.[1];
+      const w19 = await tools.call("write", { path: "twins.ipynb", content: t.replace("# Old title", "# New title"), expected_revision: rev19 }, sig);
+      const c = w19.isError ? null : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.at(-1);
+      got19.push([how, c ? `${c.id}:${c.execution_count}:${c.outputs[0]?.text.join("").trim()}:${c.metadata.tags}` : w19.text]);
+    }
+    ok(JSON.stringify(got19) === JSON.stringify([["first kept", "one:2:1:one"], ["second kept", "two:3:2:two"], ["first kept, no outputs written", "one:2:1:one"], ["second kept, no outputs written", "two:3:2:two"], ["second kept under the first's heading", "two:3:2:two"]]), "(19) a whole write that drops one of two cells with the same code and renames the title: the cell kept keeps its own id, tag, count and output (told by its outputs written after it, else by its heading)", got19);
+  }
   // (17) a long output keeps its last lines
   const r17 = await tools.call("run", { command: 'seq 1 100000; echo "last line"; exit 3' }, sig);
   ok(/last line\n\[exit 3\]/.test(r17.text) && /characters cut/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));
@@ -558,6 +591,84 @@ H.stop();
   ok(await until(() => finished(L).length === 1), "(a strict-mode turn)");
   ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run") && !existsSync(join(home, "escape.txt")) && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error" && /strict mode/.test(e.body)) && logs.some((l) => /\[open models\] strict on this host/.test(l)), "strict mode: no run offered, a write outside the working folder refused, and the start says so");
   S.stop();
+}
+
+// ================= a file watch follows the same reach as the model's own file reading
+{
+  // (a host working in the home folder, as it does by default: its strict models' folder is one of their own in it)
+  const was = { HOME: process.env.HOME, PATH: process.env.PATH }, H2 = join(home, "person");
+  mkdirSync(H2, { recursive: true });
+  chmodSync(join(STUBS, "gh"), 0o755);
+  Object.assign(process.env, { HOME: H2, PATH: `${STUBS}:${was.PATH}`, GH_STUB_STATE: join(home, "gh-state.json"), GH_STUB_LOG: join(home, "gh.log") });
+  const prs = (head) => writeFileSync(process.env.GH_STUB_STATE, JSON.stringify({ prs: { 7: { state: "OPEN", headRefOid: head, statusCheckRollup: [], comments: [], labels: [], title: "A PR", url: "https://github.com/acme/app/pull/7" } } }));
+  prs("aaaaaaa1111111");
+  const opts = { dir: join(H2, ".state"), name: "watching", work: H2, home: H2, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  let W = startHost(opts);
+  const box = join(H2, "sagebrush-open-models"), rc = join(H2, ".profile"), top = join(H2, "notes.log");
+  const wm = W.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY, ghReads: true });
+  const chat = (agent = "open") => { const c = W.chats.create(agent, "w"); if (agent === "open") W.chats.set(c.id, { model: wm.id }); return c.id; };
+  const hostSaid = (id) => W.chats.get(id).after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params.text).join("\n");
+  const idle = (id) => until(() => !W.chats.isRunning(id), 15_000);
+  const step = async (id) => { await idle(id); W.watches.tick(); await new Promise((r) => setTimeout(r, 200)); };
+  // (a wake goes a few seconds after it's held)
+  const said = (id, re) => until(async () => { await step(id); return re.test(hostSaid(id)); }, 20_000);
+  try {
+    writeFileSync(rc, "a\n"); writeFileSync(top, "a\n"); writeFileSync(join(box, "log.txt"), "a\n"); symlinkSync(rc, join(box, "link.txt"));
+    // (the model asks for each, through its own tool call)
+    const asks = [{ path: "/.profile" }, { path: "~/.profile" }, { path: rc }, { path: "../.profile" }, { path: "/notes.log" }, { path: "link.txt" }, { path: "log.txt" }].map((a) => ({ name: "watch", args: { kind: "file", ...a } }));
+    script = (b) => { const n = b.messages.filter((x) => x.role === "tool").length; return b.messages.some((x) => /^watch them/.test(textOf(x.content))) && n < asks.length ? { call: asks[n] } : { text: "ok" }; };
+    const id = chat();
+    W.chats.send(id, { id: "w1", text: "watch them" });
+    ok(await until(() => finished(W.chats.get(id)).length === 1, 20_000), "(a strict model with GitHub reads on asks to watch files)");
+    const got = seen.at(-1).body.messages.filter((x) => x.role === "tool").map((x) => textOf(x.content)), tool = seen.at(-1).body.tools.find((x) => x.function?.name === "watch").function;
+    ok(got.length === 7 && got.slice(0, 6).every((x) => /Not watching: strict mode/.test(x)) && /^Watching: /.test(got[6]) && W.watches.list(id).length === 1, "a strict model with GitHub reads on: files its read tool can't read (a home dotfile, one beside its folder, a link out) aren't watched; one in its own folder is", got);
+    ok(/in your working folder, its path as read takes it/.test(tool.description) && tool.parameters.properties.kind.enum.includes("file"), "…and it's told where its file watches work", tool.description);
+    appendFileSync(join(box, "log.txt"), "line of its own\n"); W.watches.tick();
+    ok(await said(id, /"line of its own"/), "…a new line in it: said");
+    ok(/^Not watching: strict mode/.test((await W.tools.call(id, "watch", { kind: "file", path: "/.profile" })).text), "…the tool itself refuses the others, whatever the model was told");
+    ok(/^Watching: /.test((await W.tools.call(id, "watch", { kind: "pr", repo: "acme/app", number: 7 })).text), "GitHub reads on: a PR watch armed");
+    await until(() => W.watches.overview().every((x) => x.kind !== "pr" || x.checked), 10_000);
+    // (a PR's read is kept until the next poll, minutes away: another chat's new watch on it has it read afresh, for both)
+    prs("bbbbbbb2222222"); await W.tools.call(chat(), "watch", { kind: "pr", repo: "acme/app", number: 7 });
+    ok(await said(id, /acme\/app#7 "A PR": its head moved/), "…and it says what happens", hostSaid(id));
+
+    // (run on: as before; then off again)
+    W.models.set(wm.id, { run: true });
+    const id2 = chat();
+    const on = [await W.tools.call(id2, "watch", { kind: "file", path: "/.profile" }), await W.tools.call(id2, "watch", { kind: "file", path: "/sagebrush-open-models/log.txt" }), await W.tools.call(id2, "watch", { kind: "file", path: "../gh-state.json" })].map((r) => r.text);
+    ok(on.slice(0, 2).every((x) => /^Watching: /.test(x)) && /^Not watching/.test(on[2]), "run on: any file in the agents' folder is watched, as before; one outside it isn't", on);
+    appendFileSync(rc, "with run on\n"); W.watches.tick();
+    ok(await said(id2, /"with run on"/), "…its new lines said");
+    W.models.set(wm.id, { run: false });
+    appendFileSync(rc, "UNSAID after\n"); W.watches.tick();
+    ok(await said(id2, /new lines in "\/\.profile": what it saw isn't sent: the model this conversation uses now can't read that file/) && !/UNSAID/.test(hostSaid(id2)), "run off again: the watch ends with a plain note, no line of the file", hostSaid(id2));
+
+    // (Claude Code: as before; then the conversation goes to a strict model)
+    const id3 = chat("claude");
+    ok(/^Watching: /.test((await W.tools.call(id3, "watch", { kind: "file", path: "/.profile" })).text), "Claude Code: a file watch in the agents' folder, as before");
+    appendFileSync(rc, "for claude\n"); W.watches.tick();
+    ok(await said(id3, /"for claude"/), "…its new lines said");
+    await idle(id3);
+    appendFileSync(rc, "UNSAID held\n"); W.watches.tick(); // (held for a few seconds, before it goes)
+    W.chats.set(id3, { agent: "open", model: wm.id });
+    ok(await said(id3, /what it saw isn't sent/) && !/UNSAID/.test(hostSaid(id3)) && W.watches.list(id3).every((w) => w.state === "ended"), "…the conversation then on a strict model, a wake held: its text isn't sent, and the watch ends", hostSaid(id3));
+
+    // (over a restart: a watch and a held wake from before it)
+    W.models.set(wm.id, { run: true });
+    const id4 = chat();
+    await W.tools.call(id4, "watch", { kind: "file", path: "/.profile" });
+    appendFileSync(rc, "UNSAID before\n"); W.watches.tick();
+    ok(W.watches.held().some((h) => h.conversation === id4), "(a wake held as the host stops)");
+    W.models.set(wm.id, { run: false }); W.stop();
+    W = startHost(opts);
+    appendFileSync(rc, "UNSAID since\n");
+    ok(await said(id4, /what it saw isn't sent/) && !/UNSAID/.test(hostSaid(id4)) && !readFileSync(join(opts.dir, "watches", "watches.json"), "utf8").includes("UNSAID"), "a watch and a held wake, the model strict when the host starts again: no line of the file", hostSaid(id4));
+
+    // (the switch the watch tool comes with, turned off)
+    W.models.set(wm.id, { ghReads: false });
+    appendFileSync(join(box, "log.txt"), "UNSAID own\n");
+    ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+  } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 }
 server.stop(true);
 done();

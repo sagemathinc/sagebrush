@@ -1,0 +1,112 @@
+# Watches, sensors and what can wake an agent (P7)
+
+An agent on a host can be woken by the host, not only by the person: a watch fires, a sensor's script prints a wake line, a schedule comes due. This page says what each is, what the person controls, and what the host promises.
+
+## Watches (`src/watches/watches.ts`)
+
+A watch is data, never a command. An agent sets one with the `watch` tool. It belongs to the calling conversation, taken from the tool endpoint's token, never from the call.
+
+| kind | what it watches | polled |
+|---|---|---|
+| `pr {repo, number, events?, comment_regex?, label?}` | `head` moved; `checks` all finished at the head, none still running (the failing ones named); `closed` (merged or closed, then it ends); `comment` (matching); `label` added | every 60 s |
+| `repo {repo, events, label?, title_regex?, base?, branch?}` | a new `issue`; a new `pr` (into base); a new `release` (never a draft); a `push` to a branch (default: the repo's default) | every 3 min |
+| `time {at? \| in_minutes? \| every_minutes?, note}` | a reminder, once or repeating every whole number of minutes (on its grid: a host that was down fires once, not once per missed slot) | every 5 s |
+| `file {path, regex?}` | new whole lines appended to a file in the agents' folder (`app.log` and `/app.log` are the same file, at its top; at most 12 wakes an hour; more lines wait, and go as soon as a wake is free) | every 5 s |
+
+- **GitHub goes through the shared checks module** (`checks/checks.ts`, `ghJson`). The host's own gh runs with a fixed argv the host built, behind the same sign-in check, time limit, output cap and concurrency as memory's checks. A read is kept until just before the next poll, so however many watches name one PR or repo, gh is asked once per poll.
+- **The first look is the baseline:** only what happens after a watch is set wakes anyone. It's read fresh (never an older read another watch made), and checks already finished at the head are part of it. A PR that isn't open says so at once, and the watch ends, whatever events it asked for.
+- **Lists:** a repo's issues, PRs and releases are read 100 at a time; a page with nothing already seen says that more may have been missed. Past five at once, labels and releases are counted ("and 3 more"), as issues and PRs are past eight.
+- **Stopped or paused while reading:** what was read is dropped; nothing is said or written. A watch added while paused reads nothing until the person resumes.
+- **Files:**
+  - only under the agents' folder, never the host's own folder;
+  - only a plain file: a pipe, a device or a folder is refused, and never opened;
+  - opened without following a link and without blocking, then checked to still be the same file (device and inode) the path names, and, by what this process actually opened (`/proc/self/fd`; without /proc, the path resolved again, with the same device and inode), inside the agents' folder and not the host's own, so a link swapped in for the file or for a folder along its path is refused, not read;
+  - only whole lines are read; a line still being written waits (a single line longer than one 64 KB read is taken as it is, so a file without newlines can't stall the watch);
+  - another file at the path (rotated: a different device or inode), or the file cut shorter, is read from its start;
+  - a regex is matched against the whole line; only what's quoted is cut;
+  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
+- **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
+- **A watch's life:** 7 days by default, at most 30; `until_hours` counts from when it's set. Without it, a repeating reminder lives 7 days from its first time, and a single one until it's fired. Reaching its end wakes it once with "expired", and only that, even if it was due too; a file watch's lines still waiting go with it.
+- **A failed read** is said on that watch only ("last checked … failed"); other watches of the same repo go on.
+- **Limits:** 200 live watches in a conversation; ended watches are kept a week for the person's view, at most 500.
+- **Not built:** a watch on a command (an agent runs commands with its own tools) or on another agent's turn.
+
+## Wakes
+
+- **What a wake is:** a message from the host in the conversation (`chats.ts` `wake`, author `host`).
+  - It's given to the agent as the host's, never as the person's words, and starts a turn of its own.
+  - It's held first, on disk, and taken out only once it's in the conversation (written at once), so a host that stops, restarts or is killed sends it later, and never twice: wakes on their way are marked so before they go, and after a crash go again alone, as the same message, which the conversation takes once.
+  - If a turn is running or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
+  - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
+  - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
+  - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
+- **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
+- **Untrusted text:** anything a wake quotes (titles, comments, file lines, check names) is untrusted. It's quoted on one line, with control, separator and invisible characters (bidi controls, zero-width characters, tags) removed, and the message says it's data, not instructions. Links are GitHub's own only.
+- **A conversation that's gone** (its folder removed): its watches end.
+
+## What the person controls
+
+- **The pause** (`sensor.pause`): every wake on the host is held and listed, and nothing is checked; on resume, the held wakes go out and what's due is checked once.
+- **The wake budget** (`watches/budget.ts`, `sensor.budget`):
+  - 50 wakes a day plus 25 for each conversation with something live, or the person's own number, or +50 for 24 hours;
+  - a conversation may use 3× its share while the host's budget has room;
+  - past either limit, wakes are held, with the reason shown, and sent once there's room;
+  - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count);
+  - never dropped.
+- **Ending:** the person can end any watch (`sensor.end`). An agent can end only its own conversation's (`unwatch`).
+- **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.
+- **The backstop:** 2,000 watches and sensors on a host together, against a runaway agent. It's not a quota.
+
+## Sensors (`src/sensors/sensors.ts`, `schedule.ts`)
+
+A sensor is the agent on a schedule. Things that execute are written only through attributed verbs.
+
+- **The agent proposes** with `sensor_propose`, for the calling conversation. The tool is tagged `uses: ["run"]`: an open model is offered it only where the person allows that model to run things. The person's approval of a sensor doesn't stand in for that allowance.
+- **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other).
+  - A title or purpose with a control or invisible character (bidi controls, zero-width characters) is refused.
+  - A script or prompt with them is proposed, but they're counted and marked by line and column in `sensor.pending`, and the agent is told so.
+- **Only the host's approved copy ever runs:**
+  - it's kept in `<host>/sensors/approved/<id>.<sha>.json`, under the host's own folder, with a MAC from the host's keys;
+  - it's checked against the approved sha and the MAC before every run;
+  - a copy that changed doesn't run: the sensor is paused, the agent is told, and the person approves it again;
+  - a changed version is a new proposal, and the approved one keeps running until the person approves the change.
+
+| kind | what runs |
+|---|---|
+| `script {title, purpose, language: sh \| python \| node, script, schedule, timeout_seconds?}` | the program, by the system's interpreter, in a folder of its own (see the run details below) |
+| `prompt {title, prompt, schedule}` | the prompt, sent as the host's message on its schedule (a paid turn each time, so at most every 5 minutes) |
+
+- **What a script can do:** a script runs as this host's user, with that user's access to files; the environment carries no secrets. The approved-copy check keeps agents' file tools from changing what runs, and isolation profiles (later) are what confine a script.
+- **A script's run:**
+  - the interpreter is `sh`, `python3` or `node` from the system's folders (`/usr/local/bin:/usr/bin:/bin`), never one found earlier on a PATH or in the agents' folder; with no `node` there, a node script fails and says so (no other runtime stands in: bun would load `.env` and `bunfig.toml` files);
+  - Python runs isolated (`-I`: no user site, no `PYTHON*` variables, not the script's folder on its path); a node script is a `.cjs` file, so no `package.json` decides how it loads;
+  - it runs in a fresh folder of its own under the system's temp folder (0700, removed after the run; any left by a stopped host are removed at start), which is its cwd and its `HOME`, outside both the host's and the agents' folders: no startup file, user site, `.env`, `package.json` or `node_modules` an agent wrote is found from there, and a relative path from it doesn't reach the host's files. The trade-off: a script doesn't see the user's own home settings (a CLI's sign-in in `~/.config`, say); it reaches the agents' folder through `SB_WORK`, and keeps state in `SB_SENSOR_STATE`;
+  - a node script loads node's own modules (`node:fs`, `fs`, ...) and files by their path only: a module by name is never looked for in the folders above (a preload the host writes pins it, for `require` and `import`, with `module.registerHooks`: a node older than 22.15 doesn't have it, so node scripts aren't run there, and the run says why);
+  - a fresh environment of six variables: `HOME`, `PATH` (the system's), `LANG`, `SB_SENSOR_STATE` (a JSON file it may keep state in), `SB_SENSOR_ID` and `SB_WORK` (the agents' folder); never the host's own secrets;
+  - its own process group, killed whole at its timeout (default 60 s, at most 300) and when the host stops, a restart for an upgrade or a rollback included (a run the host's stop ends isn't recorded, and never counts as a failure; a stopped host writes nothing more);
+  - the run ends when the script exits (what it printed is read for half a second more) or at its timeout, whichever comes first. A process the script starts in a session of its own (`setsid`) leaves the group and can outlive the timeout; it no longer holds a run slot or the run. A cgroup or systemd scope that ends it too comes with isolation profiles;
+  - its output read as UTF-8 (a character split between writes stays whole), and capped by keeping its end: the last wake line and the last stderr line are what's read; its stderr's last line is quoted wherever it's shown;
+  - a run that can't be set up (its folder or files can't be written) is a failed run like any other;
+  - its wake carries the title of the version that ran, even if a new one was approved meanwhile;
+  - it wakes its agent by printing `{"wake": true, "summary": "...", "data": {...}}` (the last such line wins). The summary and data are quoted to the agent as untrusted data.
+- **A prompt** is sent whole (8,000 characters at most, each line kept).
+- **Schedules:** `{kind: "interval", minutes}`, `{kind: "daily", times, timezone}`, `{kind: "monthly", dates, times, timezone}`, optionally with days and a window. The next run is the day's earliest slot after now; a time clocks skip when they spring forward runs as the gap ends, and a time they repeat runs the first time. A prompt never runs less than 5 minutes after its last slot, and a script 1 minute, even where a day's end or a clock change puts two slots closer.
+- **Missed runs:** a run missed while the host was down, or while wakes were paused, runs once when it's back.
+- **Owed runs:** a run whose time came is marked owed, with its next time, on disk before it waits for a slot (if that can't be written, it waits for the next tick: a run never happens twice). Nothing starts while the person pauses; owed runs start on resume, and after a restart. A run owed under a version since replaced is dropped: the new version runs on its own schedule.
+- **Never silent:** 3 failed runs in a row wake once with the error; 10 pause it and wake again.
+- **The person** resumes it (`sensor.resume`), runs it now (`sensor.run`), turns a proposal down (`sensor.reject`) or ends it (`sensor.end`).
+- **Limits:** at most 4 scripts run at once, and the rest wait their turn. Each sensor keeps its last 50 runs (`sensor_log`). A conversation may have 50 proposals waiting, and propose at most 100 a day (turned-down ones count; kept with the sensors, so a restart doesn't reset it). Ended sensors are kept a week from when they ended, at most 200, still named.
+- **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
+- **Not built yet:** fresh runs, where a wake starts a short fresh session of the agent instead of waking the conversation's.
+
+## Kept
+
+- **Files:**
+  - `<host>/watches/watches.json`: the watches, the pause, held wakes;
+  - `<host>/watches/budget.json`: the wake budget;
+  - `<host>/sensors/sensors.json`: the sensors and their runs;
+  - `<host>/sensors/approved/<id>.<sha>.json`: each sensor's approved copy (0600). A new approval writes its copy first and then the state that names it, so a crash between leaves the approved one running; copies no sensor names, and run files a stopped host left, are removed at start.
+
+  The three state files are versioned; one that isn't one is refused at start and left as it is.
+- **Adding, ending and the pause** are written before they apply. A sensor's next run is written before a run starts, so a host stopped mid-run doesn't run it again.
+- **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again.

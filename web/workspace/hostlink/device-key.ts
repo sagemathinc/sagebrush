@@ -6,7 +6,7 @@
 //   doesn't protect against someone with this computer's disk, as the Dec 19 encryption decision says.)
 // - A browser without WebCrypto X25519 gets no key and no fallback: no JavaScript-library key, nothing in
 //   localStorage. x25519Available() says so, and deviceKey() fails with a plain message.
-// - Master's Noise core (fleet/channel/noise-core.mjs, reviewed) is synchronous: its key is {raw, dh(peer)}. WebCrypto's
+// - Master's Noise core (the fleet channel's noise-core.mjs, reviewed) is synchronous: its key is {raw, dh(peer)}. WebCrypto's
 //   X25519 is asynchronous. So a handshake first works out, with WebCrypto, the two shared secrets the initiator's
 //   static key takes part in (with the host's static key, known from the pairing link, and with the host's ephemeral
 //   key, the first 32 bytes of message 2), and hands the core a key that gives back exactly those: noiseKey(peers).
