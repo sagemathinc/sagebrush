@@ -11,7 +11,7 @@
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,6 +235,26 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.equal(label.pr_light, "false");
     assert.deepEqual(label, pr(files, { CI_PR_LABELS: "full-ci" }));
     n += 7;
+  }
+  // (a Rust change compiles on its own pull request, test-only ones included, whichever switches are on: the jobs named here,
+  // not derived from another run, so one missing from every mode fails too.  Light and fast together, the switch files as
+  // checked in, is what an ordinary pull request into master runs)
+  const RUST = ["engine-nd-neon", "engine-rust", "engine-wasm", "interrupt-matrix"];
+  const on = join(dir, "pr-ci-fast");
+  writeFileSync(on, "true\n");
+  const checkedIn = (f) => (existsSync(join(root, ".github", f)) ? readFileSync(join(root, ".github", f), "utf8").split("\n")[0].trim() : "");
+  const modes = { off: {}, light: { CI_PR_LIGHT: "true" }, fast: { CI_PR_FAST_FILE: on, GITHUB_BASE_REF: "master" },
+    both: { CI_PR_LIGHT: "true", CI_PR_FAST_FILE: on, GITHUB_BASE_REF: "master" },
+    "checked in": { CI_PR_LIGHT: checkedIn("pr-ci-light"), CI_PR_FAST_FILE: join(root, ".github", "pr-ci-fast"), GITHUB_BASE_REF: "master" } };
+  for (const [mode, env] of Object.entries(modes)) {
+    for (const f of ["engine/ap/tests/stop.rs", "engine/poly/src/lib.rs", "engine/ap/Cargo.toml", "engine/Cargo.lock"]) {
+      const run = runSet(pr([f], env), PR);
+      assert.deepEqual(RUST.filter((j) => run.has(j)), RUST, `${f}: ${mode}, a pull request runs the engine's Rust jobs`);
+      n += 1;
+    }
+    const prose = runSet(pr(["design/x.md"], env), PR);
+    assert.deepEqual(RUST.filter((j) => prose.has(j)), [], `design/x.md: ${mode}, no Rust job`);
+    n += 1;
   }
   // (a change to the CPython package's own Python only: engine-cpython runs, light or not, whether wasm-modules builds
   // (the pins pending) or is skipped (the pins current, no module to rebuild); #10121)
