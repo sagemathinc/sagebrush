@@ -1393,6 +1393,52 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const DEEP = "\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}\n\\begin{enumerate}[label=T\\arabic*)]\n\\item\\label{t1} a\n \\begin{enumerate}\n \\item\\label{t2} b\n  \\begin{enumerate}\n  \\item\\label{t3} c\n   \\begin{enumerate}\n   \\item\\label{t4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}[ref=Q\\arabic*]\n\\item\\label{q1} a\n \\begin{enumerate}\n \\item\\label{q2} b\n  \\begin{enumerate}\n  \\item\\label{q3} c\n   \\begin{enumerate}\n   \\item\\label{q4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}[label=T\\arabic*)]\n\\item\\label{m1} a\n \\begin{enumerate}[label=S\\alph*)]\n \\item\\label{m2} b\n  \\begin{enumerate}\n  \\item\\label{m3} c\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\n\\begin{enumerate}\n\\item\\label{p1} a\n \\begin{enumerate}\n \\item\\label{p2} b\n  \\begin{enumerate}\n  \\item\\label{p3} c\n   \\begin{enumerate}\n   \\item\\label{p4} d\n   \\end{enumerate}\n  \\end{enumerate}\n \\end{enumerate}\n\\end{enumerate}\nRefs: \\ref{t1}; \\ref{t2}; \\ref{t3}; \\ref{t4}; \\ref{q1}; \\ref{q2}; \\ref{q3}; \\ref{q4}; \\ref{m1}; \\ref{m2}; \\ref{m3}; \\ref{p1}; \\ref{p2}; \\ref{p3}; \\ref{p4}.\n\\end{document}\n";
   const deep = new Engine().update(DEEP, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").match(/Refs: [^\n]*/)?.[0].replace(/\s+/g, " ").trim();
   check("enumitem-refs-deep", deep === "Refs: T1); T1)a; T1)(a)i; T1)(a)iA; Q1; Q1a; Q1(a)i; Q1(a)iA; T1); Sa); T1)(Sa))i; 1; 1a; 1(a)i; 1(a)iA.", deep);
+  // (a rule as wide as the line, a length of the document's own, a sum of lengths: pdflatex's \the\wd of each; the text is
+  //  345pt wide there, 100% here)
+  {
+    const css = (pre, b, cls = "article") => { const r = new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }); return [...r.chunks.join("").matchAll(/style="(?:display:inline-block;position:relative;)?(?:width|bottom|height):([^;"]+)/g)].map((m) => m[1]).join(" ") + (r.problems.length ? " " + r.problems.map((p) => p.name).join() : ""); };
+    const N = "\\newlength{\\tw}\\setlength{\\tw}{200pt}", U = "\\rule{\\tw}{1pt}", bad = [];
+    for (const [pre, b, want, cls] of [
+      ["", "\\rule{\\linewidth}{1ex}\\rule{\\textwidth}{0.4pt}\\rule{\\columnwidth}{1pt}\\rule{0.5\\linewidth}{1pt}", "100.00% 100.00% 100.00% 50.00%"],
+      ["", "\\begin{frame}\\rule{\\linewidth}{1ex}\\end{frame}", "100.00%", "beamer"],
+      [N, U + "\\rule{.5\\tw}{1pt}\\hspace{\\tw}\\raisebox{.1\\tw}{a}\\makebox[\\tw]{a}", "200.00pt 100.00pt 200.00pt 20.00pt 200.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.8\\textwidth}", U + "\\rule{.5\\tw}{1pt}", "80.00% 40.00%"],
+      ["\\newlength{\\ta}\\newlength{\\tb}\\setlength{\\ta}{2cm}\\setlength{\\tb}{3\\ta}\\addtolength{\\tb}{1cm}\\addtolength{\\tb}{-\\ta}", "\\rule{\\tb}{1pt}", "142.26pt"],
+      ["\\newlength{\\tw}", U, "0.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{10pt}", "{\\setlength{\\tw}{20pt}" + U + "}" + U, "20.00pt 10.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{10pt plus 2pt}", U, "10.00pt"],
+      ["\\usepackage{calc}\\newlength{\\tw}\\setlength{\\tw}{\\textwidth-2cm}", U + "\\rule{\\linewidth-1cm}{1pt}", "calc(100.00% + -56.91pt) calc(100.00% + -28.45pt) calc"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{\\dimexpr\\textwidth-2cm\\relax}", U, "calc(100.00% + -56.91pt)"],
+      ["\\usepackage{tabularx}" + N, "\\begin{tabularx}{\\tw}{XX}a & b\\end{tabularx}", "200.00pt 50.00% 50.00%"],
+      [N, "\\begin{minipage}{\\tw}a\\end{minipage}\\parbox{.5\\tw}{a}", "200.00pt 100.00pt"],
+      ["\\usepackage{graphicx}" + N, "\\includegraphics[width=\\textwidth]{a}\\includegraphics[width=\\tw]{a}", "100.00% 200.00pt"],
+      // (a length measured from text, and one of LaTeX's the preview doesn't keep: said)
+      ["\\newlength{\\tw}", "\\settowidth{\\tw}{abc}" + U, "0 settowidth"],
+      ["", "\\rule{\\parindent}{1pt}", "0 parindent"],
+      // (a share of the line less some of LaTeX's own lengths, set or not; pandoc's columns; a term over a number)
+      ["\\usepackage{calc}", "\\parbox{0.3\\textwidth-2\\tabcolsep}{a}\\parbox{\\dimexpr0.48\\textwidth-\\fboxsep-\\fboxrule\\relax}{a}{\\setlength{\\tabcolsep}{4pt}\\rule{\\tabcolsep}{1pt}}\\rule{\\tabcolsep}{1pt}", "calc(30.00% + -12.00pt) calc(48.00% + -3.40pt) 4.00pt 6.00pt calc"],
+      ["\\usepackage{calc,array}", "\\begin{tabular}{@{}p{(\\columnwidth - 2\\tabcolsep) * \\real{0.5000}}@{}}a\\end{tabular}\\rule{\\linewidth/4}{1pt}\\rule{2cm*3}{1pt}", "calc(50.00% + -6.00pt) 25.00% 170.72pt calc"],
+      ["", "\\parbox{0.3\\textwidth-\\parindent}{a}", "30.00%"],
+      // (in the box it sized, a length is as wide as the box; \linewidth there is the box's)
+      ["\\newlength{\\tw}\\setlength{\\tw}{.5\\textwidth}", "\\begin{minipage}{\\tw}" + U + "\\rule{\\linewidth}{1pt}\\setlength{\\tw}{.5\\linewidth}" + U + "\\end{minipage}" + U, "50.00% 100.00% 100.00% 50.00% 50.00%"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.4\\textwidth}", "\\begin{tabular}{p{\\tw}}" + U + "\\end{tabular}\\parbox{.5\\tw}{\\rule{.25\\tw}{1pt}}", "40.00% 100.00% 20.00% 50.00%"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.25\\textwidth}", "\\begin{frame}\\begin{columns}\\column{.5\\textwidth}" + U + "\\end{columns}\\end{frame}", "50.00% 50.00%", "beamer"],
+      // (TeX's assignments, \newdimen, a length in \kern and \hskip; a group's end; a length made in a group is made everywhere)
+      ["\\newlength{\\tw}\\tw=5cm", "\\parbox{\\tw}{a}\\tw 40pt " + U + "\\kern.5\\tw\\hskip\\tw b", "142.26pt 40.00pt 20.00pt 40.00pt"],
+      ["\\newdimen\\tw\\tw=30pt", U, "30.00pt"],
+      ["\\newdimen\\tw\\tw=\\textwidth\\advance\\tw by -2cm", U + "\\divide\\tw by 2" + U + "\\multiply\\tw 2" + U + "\\advance\\tw 1pt" + U, "calc(100.00% + -56.91pt) calc(50.00% + -28.45pt) calc(100.00% + -56.91pt) calc(100.00% + -55.91pt)"],
+      ["", "\\count255=3\\advance\\count255 by 2 \\ifnum\\count255=5 \\rule{5pt}{1pt}\\fi\\advance\\parindent by 5pt\\rule{1pt}{1pt}", "5.00pt 1.00pt"],
+      [N, "\\begingroup\\setlength{\\tw}{20pt}" + U + "\\endgroup" + U, "20.00pt 200.00pt"],
+      ["", "{\\newlength{\\tw}\\setlength{\\tw}{5pt}}\\setlength{\\tw}{7pt}" + U, "7.00pt"],
+      // (one that can't be read: \setlength said, not \settowidth)
+      ["\\newlength{\\tw}\\setlength{\\tw}{\\parindent}", U, "0 setlength"],
+    ]) { const got = css(pre, b, cls); if (got !== want) bad.push([pre + b, got, want]); }
+    check("lengths-named-relative-and-summed", !bad.length, bad);
+    const t0 = performance.now(); css("\\newlength{\\tw}", "\\setlength{\\tw}{" + "1".repeat(200000) + "}\\rule{" + "(".repeat(200000) + "1pt}{1pt}\\rule{" + "1".repeat(200000) + "\\tw}{1pt}");
+    check("lengths-long-input-bounded", performance.now() - t0 < 4000, performance.now() - t0);
+    const c = new Engine().update("\\documentclass{article}\n\\usepackage{xcolor}\n\\begin{document}\n\\textcolor{red}{a}\\colorbox{red!50}{b}\\textcolor{blue!50!red}{c}\\textcolor{purple}{d}\n\\end{document}\n", { cold: true }).chunks.join("");
+    check("xcolor-base-colours", ["#f00", "rgb(255,128,128)", "rgb(128,0,128)", "#bf0040"].every((x) => c.includes(x)), c);
+  }
   // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after, either one empty and left
   //  out; a single note is the one after; under natbib \cite takes two as well; a class that loads natbib (revtex4-2) the
   //  same. Each line pdflatex's, natbib's numbers; before, the second note was read as the key: "[?, see]p. 5]k.")

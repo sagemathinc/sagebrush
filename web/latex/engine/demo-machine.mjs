@@ -561,6 +561,8 @@ export class Machine extends CoreMachine {
     // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
     // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
     P.prim("relax", function () { this.emit(this.csTok("relax")); });
+    // (\advance, \multiply and \divide of anything but a counter, a length: the renderer's, which keeps the lengths)
+    for (const nm of ["advance", "multiply", "divide"]) { const f = core(nm); P.prim(nm, function (t) { const u = this.skipSpacesX(); if (u === null) return; const m = isCs(u) ? this.mean(u) : { type: "count" }; if (m?.type !== "count" && !(m?.type === "prim" && m.name === "count")) { this.emit(t); this.emit(u); } else { this.back(u); f.call(this, t); } }); }
     // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
     // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an

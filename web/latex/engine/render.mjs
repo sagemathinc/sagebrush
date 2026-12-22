@@ -144,13 +144,14 @@ function texCount(t) {
   const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
   const v = sum(); return Number.isFinite(v) ? v : NaN;
 }
+const PT = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3 };
 function cssDim(s) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
   if (!m) return null;
   let v = parseFloat(m[1]); const u = m[2] || "pt";
   if (!Number.isFinite(v)) return null;
   if (u.startsWith("\\")) { if (u === "\\textheight") return Math.max(-100, Math.min(100, v * 60)).toFixed(2) + "vh"; return Math.max(-100, Math.min(100, v * 100)).toFixed(2) + "%"; }
-  const pt = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3 }[u];
+  const pt = PT[u];
   v = Math.max(-2000, Math.min(2000, v * pt));
   return (u === "em" || u === "ex") ? (parseFloat(m[1]).toFixed(3) + u) : v.toFixed(2) + "pt";
 }
@@ -158,11 +159,11 @@ function cssDim(s) {
 //  nothing in the preview: a share of the frame's width)
 // (a column's width as TeX reads it: a sign, a decimal comma, a bare \textwidth (1 of it), a bare number (that share of the
 //  line, the short form's own))
-const colWidth = (t) => {
+const colWidth = (t, dim = cssDim) => {
   const m = /^\s*([-+\s]*)/.exec(String(t)), neg = (m[1].match(/-/g) ?? []).length % 2 === 1;
   const s = String(t).slice(m[0].length).trim().replace(/^(\d*),(\d)/, "$1.$2"), u = /^\\(?:textwidth|linewidth|columnwidth|hsize)\b/.test(s) ? "1" + s : s;
   if (neg) return "0%";
-  return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : cssDim(u) || "100%";
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : dim(u) || "100%";
 };
 // (beamer's column alignments: the last of t, T, b, c in the options)
 const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
@@ -535,6 +536,11 @@ const NOOP = new Set(["sb@zpt", "relax", "protect", "makeatletter", "makeatother
   "flushbottom", "raggedbottom", "strut", "unskip", "hss", "hfilneg", "break", "filbreak", "goodbreak", "noindent@", "centerline@", "displaystyle", "textstyle", "boldmath", "unboldmath",
   "thicklines@", "listoffigures", "listoftables", "FloatBarrier", "vss", "smallskipamount", "ifhmode", "fi", "else",
   ]);
+// (a document's lengths, kept in the context, so a \setlength ends with its group: the sum of a length's parts, pt, em, ex,
+//  and the outermost line's and the page height's shares; bad: one the preview can't measure, with the command to say)
+const addLen = (x, y, k) => { const o = { ...x }; for (const u of Object.keys(y)) o[u] = (o[u] || 0) + k * y[u]; return o; };
+// (LaTeX's own lengths a width is often reckoned with, as the standard classes set them)
+const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 } });
 // LaTeX's length registers: in a valid document one is only ever an argument (a width, a skip) or after \setlength and
 // the like, never typeset (TeX stops with "You can't use \dimen in horizontal mode"). One met in the text is a command's
 // argument the preview didn't read (\resizebox{\textwidth}{!}, subfigure's width): that command is said; the length
@@ -571,8 +577,8 @@ const CREF = { section: ["section", "sections"], subsection: ["section", "sectio
   equation: ["eq.", "eqs."], figure: ["fig.", "figs."], table: ["table", "tables"], item: ["item", "items"], footnote: ["footnote", "footnotes"] };
 const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "figs.": "Figures" };
 const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
-  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1], addtolength: [0, 2], settowidth: [0, 2],
-  settoheight: [0, 2], settodepth: [0, 2], newlength: [0, 1], hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
+  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1],
+  hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
   DeclareGraphicsRule: [0, 4], lstdefinelanguage: [1, 1], lstdefinestyle: [0, 2], geometry: [0, 1], usetikzlibrary: [0, 1], pgfplotsset: [0, 1],
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
   fancyhf: [0, 1], linespread: [0, 1], setstretch: [0, 1], enlargethispage: [0, 1], includeonly: [0, 1], newsavebox: [0, 1], allowdisplaybreaks: [1, 0], restylefloat: [0, 1],
@@ -589,6 +595,7 @@ const fnsym = (k) => FNSYM[k - 1] ?? String(k);
 class Renderer {
   constructor(opts) {
     this.opts = opts || {};
+    this.lenNames = new Set();   // (the lengths the document makes, \newlength: named everywhere, wherever made)
     this.images = this.opts.images || {}; this.imageRefs = new Set(); this.inputMisses = [];
     // (the packages and class the document loads, "pkg:x" and "cls:x": a chunk draws its package's commands only where
     //  loaded() says so, the machine's packageCommands rule on the renderer's side)
@@ -948,7 +955,7 @@ class Renderer {
       if (!base) { flow.text(Object.hasOwn(SPACING_ACCENTS, name) ? SPACING_ACCENTS[name] : "", st); return j; }
       flow.text((base + ACCENTS[name]).normalize("NFC"), st); return j;
     }
-    if (LENGTHS.has(name)) return this.lengthAssign(nodes, i);
+    if (LENGTHS.has(name) || this.lenNames.has("\\" + name)) return this.lengthAssign(nodes, i, ctx);
     if (NOOP.has(name)) return i;
     if (Object.hasOwn(GOBBLE, name)) { let j = i; const [no, nm] = GOBBLE[name]; [, j] = this.star(nodes, j); for (let k = 0; k < no; k++) [, j] = this.opt(nodes, j); for (let k = 0; k < nm; k++) [, j] = this.arg(nodes, j); return j; }
     if (Object.hasOwn(this.macros, "\\" + name)) { flow.html(this.math(this.mathStr([n]), false), st); return i; }
@@ -1168,13 +1175,13 @@ class Renderer {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
+        const [w, j2] = this.arg(n.kids, j); const width = this.dim(w, ctx) || "100%"; c2.boxw = this.boxw(w, ctx);
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.walk(n.kids.slice(j2 + 1), c2, flow); flow.close(b); return;
       }
       case "figure": case "figure*": case "table": case "table*": case "wrapfigure": case "wraptable": {
         let kids = n.kids; let cls = "float";
-        if (env.startsWith("wrap")) { const [, j0] = this.opt(kids, -1); const [side, j1] = this.arg(kids, j0); const [w, j2] = this.arg(kids, j1); cls += " wrap-" + (/[lLiI]/.test(this.str(side)) ? "l" : "r"); kids = kids.slice(j2 + 1); c2.wrapW = cssDim(this.str(w)); }
+        if (env.startsWith("wrap")) { const [, j0] = this.opt(kids, -1); const [side, j1] = this.arg(kids, j0); const [w, j2] = this.arg(kids, j1); cls += " wrap-" + (/[lLiI]/.test(this.str(side)) ? "l" : "r"); kids = kids.slice(j2 + 1); c2.wrapW = this.dim(w, ctx); c2.boxw = this.boxw(w, ctx); }
         else { const [, j] = this.opt(kids, -1); kids = kids.slice(j + 1); }
         const save = this.floatKind; this.floatKind = env.startsWith("table") || env === "wraptable" ? "table" : "figure";
         c2.st.al = "c";
@@ -1226,7 +1233,8 @@ class Renderer {
   //  centres its lines)
   column(kids, po, w, spec, act, ctx, flow) {
     const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
-    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="width:' + colWidth(this.str(w)) + '"');
+    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="width:' + colWidth(this.str(w), (x) => this.dim(x, ctx)) + '"');
+    ctx.boxw = this.boxw(w, ctx);
     if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
     else this.walk(kids, ctx, flow);
     flow.close(bc);
@@ -1406,7 +1414,7 @@ class Renderer {
     if (n.env === "tabular*" || n.env === "tabularx") {
       let wa; [wa, j] = this.arg(kids, j);
       const t = this.str(wa).trim().replace(/^\+\s*/, ""), m = /^(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)\s*$/.exec(t);
-      if (n.env === "tabularx") tw = m ? Math.min(1000, m[1] === "" ? 100 : parseFloat(m[1]) * 100).toFixed(2) + "%" : cssDim(t);
+      if (n.env === "tabularx") tw = m ? Math.min(1000, m[1] === "" ? 100 : parseFloat(m[1]) * 100).toFixed(2) + "%" : this.dim(t, ctx);
     }
     let o; [o, j] = this.opt(kids, j); void o;
     const [specN, j2] = this.arg(kids, j);
@@ -1422,7 +1430,7 @@ class Renderer {
       const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
       if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
       if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X" }; slots.push(c); cols.push(c); continue; }
-      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")) }; slots.push(c); cols.push(c); p = q; continue; }
+      if ("pmb".includes(ch) && q > 0) { const pw = s.slice(p + 2, q).trim(), c = { col: true, al: "l", w: this.dim(pw, ctx), bw: this.boxw(pw, ctx) }; slots.push(c); cols.push(c); p = q; continue; }
       if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
       if ((ch === ">" || ch === "<" || ch === "!") && q > 0) { p = q; continue; }
     }
@@ -1497,8 +1505,8 @@ class Renderer {
           }
           al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
           content = [{ t: "g", kids: a3 }].concat(cell.slice(q3 + 1));
-          const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
-          mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
+          const pm = /[pmb]\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(sp);
+          mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? this.dim(pm[1], ctx) : null, bw: pm ? this.boxw(pm[1], ctx) : undefined };
         }
         // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
         //  replaces the first column's)
@@ -1506,7 +1514,7 @@ class Renderer {
         if (ci === 0) h += sepsLead(!!mc);
         const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
         const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
-        const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
+        const w = mc ? mc.w : col.w, bw = mc ? mc.bw : col.bw, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
@@ -1515,7 +1523,7 @@ class Renderer {
           + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, cctx) + mcTrail.map(atText).join("") + "</td>";
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, bw ? Object.assign({}, cctx, { boxw: bw }) : cctx) + mcTrail.map(atText).join("") + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
@@ -1870,11 +1878,11 @@ class Renderer {
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
     this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
     const flow = new Flow(false);
-    // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
+    // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs, and the document's lengths))
     // (a page break in the body ends its page: the title's notes and the footnotes set so far go there, as LaTeX sets them
     //  at the page's foot)
     flow.onBreak = (f) => this.flushFootnotes(f);
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens }, flow);
     // (the AMS classes' author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.meta.info?.length) flow.block(this.authorInfoHtml());
     this.flushFootnotes(flow);
@@ -1917,6 +1925,13 @@ const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with o
 };
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
 const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
+const setTo = function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i), [, j2] = this.arg(nodes, j); this.setLen(ctx, this.str(a).trim(), { bad: "settowidth" }); return j2; };
+const arith = function (nodes, i, ctx) {
+  let k = i + 1; while (this.isSp(nodes[k])) k++;
+  const nm = this.csName(nodes[k]);
+  return nm && (LENGTHS.has(nm) || this.lenNames.has("\\" + nm)) ? this.lengthAssign(nodes, k, ctx, this.csName(nodes[i])) : i;
+};
+const newLen = function (nodes, i) { const [a, j] = this.arg(nodes, i); this.lenNames.add(this.str(a).trim()); return j; };
 const CMDS = {
   textbf: st1((s) => { s.b = true; }), textit: st1((s) => { s.i = true; }), textsl: st1((s) => { s.sl = true; }), textsc: st1((s) => { s.sc = true; }),
   texttt: st1((s) => { s.f = "tt"; }), textsf: st1((s) => { s.f = "sf"; }), textrm: st1((s) => { s.f = ""; }), textup: st1((s) => { s.i = false; s.sl = false; }),
@@ -1931,7 +1946,7 @@ const CMDS = {
   centering: decl((s) => { s.al = "c"; }), raggedright: decl((s) => { s.al = "l"; }), raggedleft: decl((s) => { s.al = "r"; }),
   textsuperscript: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html("<sup>" + this.inline(a, this.innerCtx(ctx)) + "</sup>", ctx.st); return j; },
   textsubscript: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html("<sub>" + this.inline(a, this.innerCtx(ctx)) + "</sub>", ctx.st); return j; },
-  "\\": function (nodes, i, ctx, flow) { let [, j] = this.star(nodes, i); const [o, j2] = this.opt(nodes, j); flow.html("<br>" + (o ? '<span class="vsp" style="height:' + (cssDim(this.str(o)) || "0") + '"></span>' : ""), ctx.st); return o ? j2 : j; },
+  "\\": function (nodes, i, ctx, flow) { let [, j] = this.star(nodes, i); const [o, j2] = this.opt(nodes, j); flow.html("<br>" + (o ? '<span class="vsp" style="height:' + (this.dim(o, ctx) || "0") + '"></span>' : ""), ctx.st); return o ? j2 : j; },
   newline: function (nodes, i, ctx, flow) { flow.html("<br>", ctx.st); return i; },
   linebreak: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<br>", ctx.st); return j; },
   noindent: function (nodes, i, ctx, flow) { flow.par(); flow.noindent = true; return i; },
@@ -1976,11 +1991,11 @@ const CMDS = {
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
   //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
     if (g) this.groupTarget(g.target);
-    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; }
     return i;
   },
   appendix: function (nodes, i) { this.appendix = true; if (this.book) this.ctr.chapter = 0; else if (this.cls !== "beamer") this.ctr.section = 0; return i; },
@@ -2027,17 +2042,17 @@ const CMDS = {
   parbox: function (nodes, i, ctx, flow) {
     let j = i, o, pos = "c", h = null, ipos = null;
     [o, j] = this.opt(nodes, j); if (o) pos = this.str(o).trim()[0] || "c";
-    [o, j] = this.opt(nodes, j); if (o) h = cssDim(this.str(o));
+    [o, j] = this.opt(nodes, j); if (o) h = this.dim(o, ctx);
     [o, j] = this.opt(nodes, j); if (o) ipos = this.str(o).trim()[0] || null;
     const [w, j2] = this.arg(nodes, j); const [a, j3] = this.arg(nodes, j2);
-    const width = cssDim(this.str(w)) || "auto";
-    const f = new Flow(false); this.walk(a, Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { al: "" }) }), f);
+    const width = this.dim(w, ctx) || "auto";
+    const f = new Flow(false); this.walk(a, Object.assign({}, ctx, { boxw: this.boxw(w, ctx), st: Object.assign({}, ctx.st, { al: "" }) }), f);
     const inner = f.finish().join("");
     const ip = ipos || pos;
     flow.html('<span class="parbox va-' + esc(pos === "m" ? "c" : pos) + '" style="width:' + width + (h ? ";height:" + h : "") + '"><span class="pbin ip-' + esc(ip === "m" ? "c" : ip) + '">' + inner + "</span></span>", ctx.st);
     return j3;
   },
-  raisebox: function (nodes, i, ctx, flow) { const [d, j] = this.arg(nodes, i); let j2 = j, o; [o, j2] = this.opt(nodes, j2); [o, j2] = this.opt(nodes, j2); void o; const [a, j3] = this.arg(nodes, j2); flow.html('<span style="display:inline-block;position:relative;bottom:' + (cssDim(this.str(d)) || "0") + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j3; },
+  raisebox: function (nodes, i, ctx, flow) { const [d, j] = this.arg(nodes, i); let j2 = j, o; [o, j2] = this.opt(nodes, j2); [o, j2] = this.opt(nodes, j2); void o; const [a, j3] = this.arg(nodes, j2); flow.html('<span style="display:inline-block;position:relative;bottom:' + (this.dim(d, ctx) || "0") + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j3; },
   phantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   hphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom hph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   vphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom vph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
@@ -2046,11 +2061,11 @@ const CMDS = {
   rlap: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-rlap"><span>' + this.inline(a, this.innerCtx(ctx)) + "</span></span>", ctx.st); return j; },
   marginpar: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
   todo: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar todo">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
-  hspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const w = cssDim(this.str(a)); this.unknownLength(a, w); flow.html('<span class="hsp" style="width:' + (w || "0") + '"></span>', ctx.st); return j; },
-  vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = cssDim(this.str(a)); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
-  vskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.block('<div class="vsp" style="height:' + (cssDim(d) || "0") + '"></div>'); return j; },
-  hskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.html('<span class="hsp" style="width:' + (cssDim(d) || "0") + '"></span>', ctx.st); return j; },
-  kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, false); flow.html('<span class="hsp" style="width:' + (cssDim(d) || "0") + '"></span>', ctx.st); return j; },
+  hspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const w = this.dim(a, ctx); this.unknownLength(a, w); flow.html('<span class="hsp" style="width:' + (w || "0") + '"></span>', ctx.st); return j; },
+  vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = this.dim(a, ctx); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
+  vskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.block('<div class="vsp" style="height:' + (this.dim(d, ctx) || "0") + '"></div>'); return j; },
+  hskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i); flow.html('<span class="hsp" style="width:' + (this.dim(d, ctx) || "0") + '"></span>', ctx.st); return j; },
+  kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, false); flow.html('<span class="hsp" style="width:' + (this.dim(d, ctx) || "0") + '"></span>', ctx.st); return j; },
   bigskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:1em"></div>'); return i; },
   medskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:.5em"></div>'); return i; },
   smallskip: function (nodes, i, ctx, flow) { flow.block('<div class="vsp" style="height:.25em"></div>'); return i; },
@@ -2093,7 +2108,11 @@ const CMDS = {
     if (flow.runs) flow.pgAfter = true; else flow.pageBreak();
     return j;
   },
-  rule: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [w, j1] = this.arg(nodes, j0); const [h, j2] = this.arg(nodes, j1); flow.html('<span class="rule" style="width:' + (cssDim(this.str(w)) || "0") + ";height:" + (cssDim(this.str(h)) || "0") + '"></span>', ctx.st); return j2; },
+  rule: function (nodes, i, ctx, flow) {
+    const [, j0] = this.opt(nodes, i), [w, j1] = this.arg(nodes, j0), [h, j2] = this.arg(nodes, j1), cw = this.dim(w, ctx), ch = this.dim(h, ctx);
+    this.unknownLength(w, cw); this.unknownLength(h, ch);
+    flow.html('<span class="rule" style="width:' + (cw || "0") + ";height:" + (ch || "0") + '"></span>', ctx.st); return j2;
+  },
   symbol: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const c = this.charCode(this.str(a)); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j; },
   char: function (nodes, i, ctx, flow) { let s = "", j = i + 1; while (j < nodes.length && nodes[j].t === "x" && !isCs(nodes[j].v) && catOf(nodes[j].v) !== CAT.SPACE && /["'`0-9A-Fa-f]/.test(String.fromCodePoint(codeOf(nodes[j].v)))) { s += String.fromCodePoint(codeOf(nodes[j].v)); j++; } if (this.isSp(nodes[j])) j++; const c = this.charCode(s); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j - 1; },
   color: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); if (c) ctx.st.color = c; return j; },
@@ -2119,7 +2138,16 @@ const CMDS = {
     if (sink.length && /^\\[A-Za-z]+$/.test(cs)) (this.opCites ??= Object.create(null))[cs.slice(1)] = sink;
     return j2;
   },
-  setlength: function (nodes, i) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); if (this.str(a).trim() === "\\unitlength") { const v = dimPt(this.str(b)); if (v) this.unitlength = v; } return j2; },
+  setlength: function (nodes, i, ctx) {
+    const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), nm = this.str(a).trim();
+    if (nm === "\\unitlength") { const v = dimPt(this.str(b)); if (v) this.unitlength = v; }
+    else this.setLen(ctx, nm, this.str(b));
+    return j2;
+  },
+  settowidth: setTo, settoheight: setTo, settodepth: setTo,
+  advance: arith, multiply: arith, divide: arith,
+  newlength: newLen, newdimen: newLen, newskip: newLen,
+  addtolength: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), nm = this.str(a).trim(); this.setLen(ctx, nm, this.str(b), nm); return j2; },
   linethickness: function (nodes, i) { const [, j] = this.arg(nodes, i); return j; },
   thicklines: function (nodes, i) { return i; }, thinlines: function (nodes, i) { return i; },
   includegraphics: function (nodes, i, ctx, flow) {
@@ -2127,8 +2155,8 @@ const CMDS = {
     const name = this.str(a).trim(); const opts = o ? this.str(o) : "";
     let style = "";
     const wm = /width\s*=\s*([^,]+)/.exec(opts); const hm = /height\s*=\s*([^,]+)/.exec(opts); const sm = /scale\s*=\s*([0-9.]+)/.exec(opts);
-    if (wm) { const d = cssDim(wm[1]); if (d) style += "width:" + d + ";"; }
-    else if (hm) { const d = cssDim(hm[1]); if (d) style += "height:" + (d.endsWith("vh") ? (parseFloat(d) / 2).toFixed(1) + "vh" : d) + ";"; }
+    if (wm) { const d = this.dim(wm[1], ctx); if (d) style += "width:" + d + ";"; }
+    else if (hm) { const d = this.dim(hm[1], ctx); if (d) style += "height:" + (d.endsWith("vh") ? (parseFloat(d) / 2).toFixed(1) + "vh" : d) + ";"; }
     else if (sm) style += "width:" + Math.min(100, parseFloat(sm[1]) * 50).toFixed(0) + "%;";
     // (the site: the page resolves each name as written, and gives a blob: URL or a reason; recorded for it here)
     if (this.imageRefs.size < 256) this.imageRefs.add(name);
@@ -2154,7 +2182,7 @@ const CMDS = {
 };
 Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
   let j = i, o, w = null, pos = "c";
-  [o, j] = this.opt(nodes, j); if (o) w = cssDim(this.str(o));
+  [o, j] = this.opt(nodes, j); if (o) w = this.dim(o, ctx);
   if (o) { const [p, j2] = this.opt(nodes, j); if (p) { pos = this.str(p).trim()[0] || "c"; j = j2; } }
   const [a, j3] = this.arg(nodes, j);
   const al = pos === "l" ? "left" : pos === "r" ? "right" : pos === "s" ? "justify" : "center";
@@ -2164,11 +2192,12 @@ Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
 // (a length register met in the text: an assignment, \textwidth=10pt or \parskip 4pt plus 1pt or \textwidth=\linewidth,
 //  read whole and shown as nothing, as TeX shows nothing; a register alone, a command's argument the preview didn't
 //  read, shows nothing too)
-Renderer.prototype.lengthAssign = function (nodes, i) {
+// (op: \advance's, \multiply's and \divide's, "by" and an amount or a number after the length)
+Renderer.prototype.lengthAssign = function (nodes, i, ctx, op) {
   // (TeX's <dimen>/<glue> read as TeX reads them: a number, then one unit keyword (so \textwidth=10pt\relax B keeps the
   //  B: the machine drops \relax), or a register, with "plus"/"minus" parts for glue)
   const ch = (k) => { const n = nodes[k]; return n && n.t === "x" && !isCs(n.v) ? String.fromCodePoint(codeOf(n.v)) : null; };
-  const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v)); };
+  const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && (LENGTHS.has(this.I.name(n.v)) || this.lenNames.has("\\" + this.I.name(n.v))); };
   const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
   const word = (k, w) => { for (let q = 0; q < w.length; q++) if ((ch(k + q) || "").toLowerCase() !== w[q]) return -1; return k + w.length; };
   // (one amount from k: [index after it, or -1]; \dimexpr and \glueexpr read by their grammar, as the machine drops the
@@ -2208,15 +2237,19 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
     }
   };
   let j = sp(i + 1);
-  const eq = ch(j) === "="; if (eq) j++;
-  let e = amount(j);
+  const eq = !op && ch(j) === "="; if (eq) j++;
+  if (op) { const w = word(j, "by"); if (w >= 0) j = w; }
+  const times = op && op !== "advance";
+  let e = times ? num(j) : amount(j);
   // (plus and minus parts after a dimen; a \glueexpr is a whole glue, its stretch its own, so none after it)
   if (e >= 0 && !glue0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
   // (an expression ended by its \relax is read exactly (the expander passes it on); one with no \relax after it, read
   //  by the grammar to where it stops, is said, as where TeX ends it may differ. Said once every amount is read)
   if (expr0 && open && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
   if (deep) this.problem("expansion", "\\" + this.I.name(nodes[i].v) + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
-  if (e < 0) return eq ? j - 1 : i;
+  const own = "\\" + this.I.name(nodes[i].v);
+  if (e < 0) { if (this.lenNames.has(own)) { this.problem("command", own.slice(1)); this.setLen(ctx, own, { bad: own.slice(1) }); } return eq ? j - 1 : i; }
+  const v = this.str(nodes.slice(j, e)); this.setLen(ctx, own, times ? own + (op === "divide" ? "/" : "*") + v : v, op === "advance");
   return e - 1;
 };
 // (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
@@ -2225,8 +2258,59 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
 //  cssDim knows, said; a written amount it can't read stays as before)
 Renderer.prototype.unknownLength = function (a, css) {
   if (css) return;
-  const m = /^\s*[-+]?\s*(?:[0-9.]+\s*)?\\([A-Za-z]+)\s*$/.exec(this.str(a));
+  const m = /^\s*[-+]?\s*(?:[0-9.]+\s*)?\\([A-Za-z@]+)\s*$/.exec(typeof a === "string" ? a : this.str(a));
   if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
+};
+// (a length of the document's own, or one of LENS, set to v: its text, or { bad }; added to it with plus. Others as before)
+Renderer.prototype.setLen = function (ctx, nm, v, plus) {
+  if (!this.lenNames.has(nm) && !LENS[nm]) return;
+  const x = typeof v === "string" ? this.len(v, ctx) : v, y = plus && this.lenOf(nm, ctx);
+  ctx.lens = Object.assign(Object.create(null), ctx.lens, { [nm]: y?.bad ? y : x ? (y ? addLen(y, x, 1) : x) : { bad: this.badLen(v, ctx) ?? "setlength" } });
+};
+Renderer.prototype.lenOf = function (nm, ctx) { return ctx?.lens?.[nm] ?? (this.lenNames.has(nm) ? {} : LENS[nm]); };
+// (the command to say for a length measured from text and the like, which the preview doesn't measure, used in s)
+Renderer.prototype.badLen = function (s, ctx) { for (const m of s.match(/\\[A-Za-z@]+/g) ?? []) { const b = this.lenOf(m, ctx)?.bad; if (b) return b; } };
+// (a length as its parts: a number and a unit, or a share of a length, \linewidth, 0.5\linewidth, \mywidth, and sums of
+//  these, calc's and \dimexpr's, a term times or over a number, in parentheses; a stretch dropped; null for what isn't
+//  read. \linewidth is the box's it is in (ctx.boxw, its share of the outermost line), so a length set to a share of the
+//  line and used in a box of that width is as wide as the box, not that share of it)
+Renderer.prototype.len = function (s, ctx) {
+  if (s.length > 200) return null;
+  const t = s.replace(/\\(?:dimexpr|glueexpr|relax)(?![A-Za-z@])/g, " ").replace(/(\s|\d|pt)(?:plus|minus)\b[^]*$/, "$1").replace(/\\real\s*\{([^{}]*)\}/g, "$1").match(/\d+\.?\d*|\.\d+|\\[A-Za-z@]+|[A-Za-z]+|\S/g) ?? [];
+  let k = 0;
+  const is = (re) => re.test(t[k] ?? "") && t[k++];
+  const sum = () => { let v = term(), o; while (v && (o = is(/^[-+]$/))) { const r = term(); v = r && addLen(v, r, o === "-" ? -1 : 1); } return v; };
+  const term = () => { let v = atom(), o; while (v && (o = is(/^[*/]$/))) { const n = parseFloat(t[k++]), q = o === "/" ? 1 / n : n; v = Number.isFinite(q) ? addLen({}, v, q) : null; } return v; };
+  const atom = () => {
+    let g = 1, o; while ((o = is(/^[-+]$/))) if (o === "-") g = -g;
+    if (is(/^\($/)) { const v = sum(); return v && is(/^\)$/) ? addLen({}, v, g) : null; }
+    const n = is(/^[.\d]/), u = t[k++] ?? "";
+    if (n) g *= parseFloat(n);
+    if (u[0] !== "\\") return !n || !Object.hasOwn(PT, u) ? null : u === "em" || u === "ex" ? { [u]: g } : { pt: g * PT[u] };
+    const x = /^\\(?:textwidth|linewidth|columnwidth|hsize)$/.test(u) ? { line: ctx?.boxw ?? 1 } : u === "\\textheight" ? { page: 1 } : this.lenOf(u, ctx);
+    return x && !x.bad ? addLen({}, x, g) : null;
+  };
+  const v = sum();
+  return k === t.length ? v : null;
+};
+// (a length for CSS: cssDim's of its text or, of a named one or a sum, its parts')
+Renderer.prototype.dim = function (a, ctx) {
+  const s = typeof a === "string" ? a : this.str(a);
+  if (/^\s*-?[\d.]+\s*(?:[a-z]+|\\(?:textwidth|linewidth|columnwidth|hsize|textheight))\s*$/.test(s)) return cssDim(s);
+  const x = this.len(s, ctx);
+  if (!x) {
+    const b = this.badLen(s, ctx); if (b) this.problem("command", b);
+    // (half of a length that isn't known isn't half a point; a known one's share, less something not read, is kept)
+    return /^\s*[-+]?[\d.]+\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
+  }
+  if (x.line) x.line /= ctx?.boxw ?? 1;
+  const parts = Object.entries(x).filter(([, v]) => v).map(([u, v]) => cssDim(v.toFixed(5) + ({ line: "\\linewidth", page: "\\textheight" }[u] ?? u)));
+  return parts.length > 1 ? "calc(" + parts.join(" + ") + ")" : parts[0] ?? "0.00pt";
+};
+// (the share of the outermost line a box of width w is, for the lengths used in it; a fixed width against article's 345pt)
+Renderer.prototype.boxw = function (a, ctx) {
+  const s = typeof a === "string" ? a : this.str(a), x = this.len(/^\s*[\d.]+\s*$/.test(s) ? s + "\\linewidth" : s, ctx);
+  return x ? Math.max(0.01, (x.line || 0) + ((x.pt || 0) + 10 * (x.em || 0)) / 345) : ctx.boxw;
 };
 // (a TeX <dimen>, or with glue a <glue>, read from the nodes after i as TeX reads it: a sign, a number and a unit (true
 //  allowed; fil, fill, filll in a stretch or shrink), or a number and a length register (.5\baselineskip), then for glue
@@ -2237,7 +2321,7 @@ Renderer.prototype.unknownLength = function (a, css) {
 Renderer.prototype.dimen = function (nodes, i, glue = true) {
   const ch = (k) => { const n = nodes[k]; return n && n.t === "x" && !isCs(n.v) && catOf(n.v) !== CAT.SPACE ? String.fromCodePoint(codeOf(n.v)) : ""; };
   const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
-  const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v)) ? this.I.name(n.v) : null; };
+  const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && (LENGTHS.has(this.I.name(n.v)) || this.lenNames.has("\\" + this.I.name(n.v))) ? this.I.name(n.v) : null; };
   const kw = (k, w) => { k = sp(k); for (const c of w) { if (ch(k).toLowerCase() !== c) return -1; k++; } return k; };
   const UNITS = ["pt", "pc", "in", "bp", "cm", "mm", "dd", "cc", "sp", "em", "ex", "mu", "px"], FIL = ["filll", "fill", "fil"];
   // (one amount from k: {end: the index after it, css, reg}, or null)
@@ -2247,7 +2331,7 @@ Renderer.prototype.dimen = function (nodes, i, glue = true) {
     let num = ""; while (/[0-9.,]/.test(ch(k)) && num.length < 40) { num += ch(k) === "," ? "." : ch(k); k++; }
     if (/\d/.test(num) && this.csName(nodes[k]) === "sb@zpt") return { end: k + 1, css: (neg ? "-" : "") + num + "pt", reg: null };
     const r = reg(sp(k));
-    if (r) return { end: sp(k) + 1, css: "", reg: r };
+    if (r) { const own = "\\" + r; return this.lenNames.has(own) || LENS[own] ? { end: sp(k) + 1, css: (neg ? "-" : "") + num + own, reg: null } : { end: sp(k) + 1, css: "", reg: r }; }
     if (!/\d/.test(num)) return null;
     const t = kw(k, "true"); if (t >= 0) k = t;
     for (const u of fil ? FIL.concat(UNITS) : UNITS) { const e = kw(k, u); if (e >= 0) return { end: e, css: (neg ? "-" : "") + num + u, reg: null }; }
