@@ -380,7 +380,7 @@ async function browser() {
     await row("/bad/09-Improving_DL.ipynb");
     await wait("window.__sagebrushMystBook().then((c) => c?.book === '/bad')", 20000, "the book capability for /bad");
     await sleep(2500);
-    // (and the other way (grader's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
+    // (and the other way (the test review's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
     //  folder), the last notebook's (/bad's, MyST) metadata still there: that early answer isn't kept for plain, which
     //  gets no book and no book line)
     await b.ev(`(window.sagebrush.shareTest.beforeAttach = () => { window.sagebrush.shareTest.beforeAttach = null; window.__earlyPlain = window.__sagebrushMystBook(); }, true)`);

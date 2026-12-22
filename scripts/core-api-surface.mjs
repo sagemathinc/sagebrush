@@ -98,7 +98,7 @@ const INTROSPECT = String.raw`
 import sys, json, types
 mods = json.loads(MODS)
 # (a registry package's submodules: recorded only when its sagebrush.json declares them, python.modules, or when
-# they are already recorded, so that nothing recorded is removed; @sagebrush's ruling, Nov 9: an internal module the
+# they are already recorded, so that nothing recorded is removed; the coordinator's ruling, Nov 9: an internal module the
 # introspection reaches is not a contract)
 pkg_roots, keep = json.loads(PKG_MODS), set(json.loads(KEEP))
 def undeclared(sub):
@@ -310,7 +310,7 @@ export function readChanges(text) {
   for (const c of list) {
     const ok = c && typeof c.name === "string" && typeof c.old === "string" && typeof c.new === "string" && c.old !== c.new && typeof c.reason === "string" && c.reason && Number.isInteger(c.pr);
     // (a reviewed removal, upstream's: new "(absent)", old the removed entry's kind in parentheses, and the upstream
-    // release that removed it; @sagebrush's ruling on P3b-1, Nov 7)
+    // release that removed it; the coordinator's ruling on P3b-1, Nov 7)
     const removal = c?.new === "(absent)";
     const okRemoval = !removal || (/^\([a-z]+\)$/.test(c.old) && typeof c.upstream === "string" && c.upstream !== "");
     // (a reviewed kind change: "kind": true, exactly, with old and new each an entry kind)
@@ -423,7 +423,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
   };
   // (a removed name or member: a problem, unless a reviewed removal names exactly it and its kind)
   // (applied, it is recorded in the surface's own "removed" section, {name: {kind, level}}, kept from then on: the
-  // ledger the --check compares core-api-changes.json's removal entries with, exactly; @sagebrush's ruling on #830)
+  // ledger the --check compares core-api-changes.json's removal entries with, exactly; the coordinator's ruling on #830)
   out.removed = { ...(recorded?.removed ?? {}) };
   const removed = (where, r) => {
     if (changes.some((c) => c.new === "(absent)" && c.name === where && c.old === `(${r?.kind})`)) {
@@ -474,7 +474,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
 // Everything --check reports, for a recorded surface, the generated one, the
 // reviewed changes and src/pkgset.ts's constants (the CLI's --check is this)
 // (the removals ledger: core-api-changes.json's "(absent)" entries are exactly the surface's recorded removals, each
-// with its old kind, and none of them is in the surface now; a wrong name or kind fails, grader's R1/R2 on #830)
+// with its old kind, and none of them is in the surface now; a wrong name or kind fails, the test review's R1/R2 on #830)
 export function ledgerErrors(recorded, changes) {
   const errs = [];
   const rec = recorded?.removed ?? {};

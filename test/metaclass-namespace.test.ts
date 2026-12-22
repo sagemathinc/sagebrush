@@ -15,7 +15,7 @@ test("a metaclass is given the class body's own namespace, as CPython's", () => 
 
 // A class namespace's dict takes str keys only, and refuses any other
 // before its __hash__ or __eq__ runs or the dict's own state changes
-// (daybreak2's HARD-E4A-1)
+// (the hardening review's HARD-E4A-1)
 test("a class namespace's dict refuses a non-str key before touching it", () => {
   const code = [
     "calls = []",

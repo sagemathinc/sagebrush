@@ -494,7 +494,7 @@ def _tex_svg(tex):
     def render(ts, style, nested=True):
         # (a group's contents: {...}, a style, a script, an accent.  There a
         # fraction cannot see its neighbours, so it is always grouped:
-        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, astra's
+        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, the correctness review's
         # CORR-578-1; a fraction's own parts are judged by _tex_simple)
         style = dict(style, nested=nested)
         sub = list(ts)
@@ -560,7 +560,7 @@ def _tex_svg(tex):
                     out.append(render(group(), style) + mark)
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
-                    # read as another expression (astra's CORR-578-1:
+                    # read as another expression (the correctness review's CORR-578-1:
                     # \\frac{x+1}{y+1} was drawn x + 1/y + 1)
                     na, nb = group(), group()
                     a, b = render(na, style, False), render(nb, style, False)
@@ -572,7 +572,7 @@ def _tex_svg(tex):
                     # (and the whole fraction grouped when a factor or a
                     # script is next to it: 2\\frac{1}{3} is 2(1/3), not 21/3)
                     # (spacing skipped on both sides: 1/\\,\\frac{a}{b} is
-                    # 1/(a/b), astra's CORR-578-1)
+                    # 1/(a/b), the correctness review's CORR-578-1)
                     rest = [t for t in toks[pos[0]:] if not t.isspace() and t not in _TEX_SPACING]
                     import re
                     before = re.sub(r"<[^>]*>", "", "".join(out)).rstrip("\u200b\u2009\u2005\u2003\u00a0 ")
@@ -4284,23 +4284,25 @@ def save_svg(svg, filename):
 
 
 def save_figure(svg, filename, dpi=None, transparent=False):
-    """Sage's Graphics.save: an SVG file, or a PNG (the SVG drawn by
-    Sagebrush's PNG module, lib/_png.py: dpi pixels per inch, 100 SVG units
-    to the inch, default 100, on white unless transparent).  The other
-    formats Sage writes (.eps, .pdf, .pgf, .ps, .sobj) are NotImplementedError;
-    any other extension is Sage's ValueError."""
+    """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
+    Unknown extensions raise ValueError."""
+    if filename is None:
+        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
     name = filename if hasattr(filename, "write") else str(filename)
     ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
     if ext == "svg":
         return save_svg(svg, filename)
-    if ext == "png":
-        png = svg_png(svg, dpi, transparent)
-        with open(name, "wb") as f:
-            f.write(png)
-        return
-    if ext in ("eps", "pdf", "pgf", "ps", "sobj"):
+    if ext == "pdf":
+        from _pdf import figure_pdf
+        data = figure_pdf(svg, transparent)
+    elif ext == "png":
+        data = svg_png(svg, dpi, transparent)
+    elif ext in ("eps", "pgf", "ps", "sobj"):
         raise NotImplementedError("saving a picture as .%s is not implemented in Sagebrush: use .svg or .png" % ext)
-    raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    else:
+        raise ValueError("allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!")
+    with open(name, "wb") as f:
+        f.write(data)
 
 
 # ------------------------------------------------------------------ sampling

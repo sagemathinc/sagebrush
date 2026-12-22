@@ -604,7 +604,7 @@ try {
   await ev(`([...document.querySelectorAll(".sbag-bar button")].find((b) => b.textContent === "Revoke")?.click(), true)`);
   ok(await until(`!document.querySelector(".sbag-bar")`), "Revoke: the bar goes");
 
-  // (grader's rows on #935 r2) the code page's File ▸ Connect an agent…: the menu closes, Cancel gives the focus back to
+  // (the test review's rows on #935 r2) the code page's File ▸ Connect an agent…: the menu closes, Cancel gives the focus back to
   // File; with the chunk's fetch failing, the code page's status line says so
   const fileBtn = `document.querySelector(".code-menu-wrap > button")`;
   ok(await go(`?code=${encodeURIComponent(pyFid)}`) && await until(`!!document.querySelector('.code-filemenu [data-f="c-agent"]')`), "(the code page)");

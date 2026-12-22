@@ -195,7 +195,7 @@ export class WorkerKernel {
    *   or the course's, never a document's; omitted or null for the defaults.  Every worker this kernel
    *   starts, restarts too, is given the same value first ({init}), and runs nothing before it is valid;
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
-   *   settings given wrongly are never the defaults (astra CORR-FF93-1)
+   *   settings given wrongly are never the defaults (the correctness review CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
    *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
    *   (web/notebook/kernel-live.js), else every live-data request is unavailable
@@ -289,7 +289,7 @@ export class WorkerKernel {
     // (a barrier: every run, interact, question and check waits for onStart,
     // e.g. the notebook's package set resolved, and durable if pinned (index.html);
     // if it fails, what waits is stopped, and the next one starts a new
-    // worker: nothing ever runs in one whose start failed, astra's CORR-PR68-3)
+    // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
@@ -314,7 +314,7 @@ export class WorkerKernel {
       this.interrupted.clear();
       // (X1: the languages' entries of an interpreter that never started are
       // gone, so the next user action asks again; nothing asks by itself,
-      // astra2's X1-CODE-START)
+      // the correctness review's X1-CODE-START)
       this.modeState.clear();
       this.modeClaims.clear();
       for (const p of pending) p.stopped(message);
@@ -557,7 +557,7 @@ export class WorkerKernel {
   warm(mode) {
     if (!this.worker) return Promise.resolve(null);
     // (a worker whose start failed is replaced first, so the entry is the new
-    // interpreter's, astra2's X1-CODE-START)
+    // interpreter's, the correctness review's X1-CODE-START)
     this.retryStart();
     const r = this.modeEntry(mode);
     if (!r || !r.fresh) return Promise.resolve(null);

@@ -39,8 +39,8 @@ const CLI = process.env.CLI ?? join(root, "build", "cli", "pyjs.cjs");
 const TEX_S = Number(process.env.SCOREBOARD_TEX_S ?? 300), CLI_S = Number(process.env.SCOREBOARD_CLI_S ?? 120);
 const BAR = { text: 0.85, struct: 0.9, visual: 0.8 };
 
-const run = (cmd, args, cwd, secs) => new Promise((res) => {
-  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true });
+const run = (cmd, args, cwd, secs, env) => new Promise((res) => {
+  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
   let out = "";
   p.stdout.on("data", (b) => { if (out.length < 4 << 20) out += b; }); p.stderr.on("data", (b) => { if (out.length < 4 << 20) out += b; });
   const k = setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} }, secs * 1000);
@@ -107,7 +107,63 @@ function sourceCounts(dir, main) {
 // (and a command KaTeX doesn't know, which it draws in red inside the formula: <span ... style="color:#cc0000;">\name)
 //  in any of its forms: mord, mord text, mtight in a sub/superscript, mathbf and the like)
 const RED_CMD = /<span class="mord[^"]*" style="color:#cc0000;">[^<]*<\/span>/g, RED_OPEN = /<span class="mord[^"]*" style="color:#cc0000;">/;
-const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " "));
+// (and inside a drawn formula, its parts run together as the PDF's text has them: pdftotext gives x_j as "xj", u_\varepsilon
+//  as "uε", \mathrm{SL}_2 as "sl2"; KaTeX's HTML puts the base and the script in spans of their own, which htmlText
+//  would part with spaces and tokens() would then drop as one-letter words, so every subscripted variable counted as
+//  missing. Within each katex-html, tags go without a space, except where KaTeX draws one (mspace) and around a
+//  fraction's line, whose halves the PDF has on lines of their own)
+function katexWords(html) {
+  let out = "", i = 0;
+  for (let k; (k = html.indexOf('<span class="katex-html"', i)) >= 0; ) {
+    out += html.slice(i, k);
+    // (the formula's spans as a tree, then read as pdftotext reads the page)
+    const root = { cls: "", style: "", kids: [] }, stack = [root]; let j = k;
+    for (const re = /<span\b([^>]*)>|<\/span>|[^<]+|<[^>]*>/g; ; ) {
+      re.lastIndex = j; const m = re.exec(html); if (!m) { j = html.length; break; }
+      j = re.lastIndex;
+      if (m[0].startsWith("<span")) {
+        const n = { cls: /class="([^"]*)"/.exec(m[1])?.[1] ?? "", style: /style="([^"]*)"/.exec(m[1])?.[1] ?? "", kids: [] };
+        stack.at(-1).kids.push(n); stack.push(n);
+      } else if (m[0] === "</span>") { stack.pop(); if (stack.length === 1) break; }
+      else if (!m[0].startsWith("<")) stack.at(-1).kids.push(m[0]);
+    }
+    out += " " + mathRead(root, "split") + " "; i = j;
+  }
+  return out + html.slice(i);
+}
+// (rows: a vlist's rows, each a span with a top: in its style; read top to bottom, as pdftotext does)
+const topOf = (n) => parseFloat(/top:\s*(-?[\d.]+)em/.exec(n.style)?.[1] ?? "0");
+function mathRows(n, out = []) {
+  for (const c of n.kids) if (typeof c !== "string") { if (/\btop:/.test(c.style)) out.push(c); else mathRows(c, out); }
+  return out;
+}
+// mode: "split" (rows part words: a fraction's halves, a matrix's cells, a large operator's limits, a \substack),
+// "join" (a base's own decoration: \overline, an accent: one word with it)
+function mathRead(n, mode) {
+  if (typeof n === "string") return n;
+  const c = n.cls;
+  // (KaTeX's spaces part words; a negative one (\!) doesn't)
+  if (/\bmspace\b/.test(c)) return /margin-right:\s*-/.test(n.style) ? "" : " ";
+  if (/\b(frac-line|arraycolsep)\b/.test(c)) return " ";
+  // (a base's scripts: one word with the base, superscript before subscript as the page reads them, then a word
+  //  break after; on a large operator (\int_0^1, \sum_{i=1}^n), the limits are words of their own)
+  if (/\bmsupsub\b/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, "join")).join(n.big ? " " : "") + " ";
+  }
+  if (/\bvlist\b/.test(c) && !/\bvlist-[a-z]/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, mode)).join(mode === "join" ? "" : " ");
+  }
+  const m = /\b(overline|underline|accent)\b/.test(c) ? "join" : /\b(mtable|op-limits)\b/.test(c) ? "split" : mode;
+  let s = "", prev = null;
+  for (const k of n.kids) {
+    if (typeof k !== "string" && /\bmsupsub\b/.test(k.cls)) k.big = typeof prev === "object" && prev !== null && /\b(op-symbol|large-op)\b/.test(prev.cls);
+    s += mathRead(k, m); prev = k;
+  }
+  return s;
+}
+const scoreText = (html) => htmlText(katexWords(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " ")));
 // the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
 // command in red is not drawn; null with none
 const mathScore = (html) => {
@@ -150,12 +206,17 @@ async function one(d) {
     const cwd = join(tdir, dirname(d.main)), file = basename(d.main), pdf = file.replace(/\.tex$/i, ".pdf");
     // (only the output PDF a previous run left beside the main file; an asset of the same name elsewhere is kept)
     rmSync(join(cwd, pdf), { force: true });
-    const tex = await run("latexmk", [d.engine === "xelatex" ? "-xelatex" : "-pdf", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S);
+    // (the archive's own files, themes in a subfolder too, found as a TeX distribution finds them: TEXINPUTS searches its root
+    //  recursively, then the defaults. -norc: a third-party archive's latexmkrc is Perl, never run here (one sets
+    //  --shell-escape); -pvc- as well, so continuous preview, which never exits, can't start)
+    const tex = await run("latexmk", ["-norc", d.engine === "xelatex" ? "-xelatex" : "-pdf", "-pvc-", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S, { TEXINPUTS: tdir + "//:" });
     // (usable: a PDF made by this run, which didn't time out; a nonzero exit with a PDF is kept and counted apart)
     r.tex = { ms: tex.ms, rc: tex.rc, timeout: tex.timeout, pdf: !tex.timeout && existsSync(join(cwd, pdf)) };
     let pdfText = "", pdfImages = 0;
     if (r.tex.pdf) {
       pdfText = spawnSync("pdftotext", ["-enc", "UTF-8", pdf, "-"], { cwd, encoding: "utf8", maxBuffer: 256 << 20 }).stdout ?? "";
+      // (kept beside the preview's HTML, so a run can be scored again without TeX)
+      writeFileSync(join(OUT, "docs", d.id + ".pdf.txt"), pdfText);
       r.tex.pages = Number(/Pages:\s+(\d+)/.exec(spawnSync("pdfinfo", [pdf], { cwd, encoding: "utf8" }).stdout ?? "")?.[1] ?? 0);
       pdfImages = Math.max(0, (spawnSync("pdfimages", ["-list", pdf], { cwd, encoding: "utf8", maxBuffer: 64 << 20 }).stdout ?? "").split("\n").filter((l) => /^\s*\d+\s+\d+\s+image\b/.test(l)).length);
     }
@@ -280,6 +341,16 @@ if (process.argv.includes("--self-test")) {
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
+  // (a formula's words as pdftotext reads the page, checked on KaTeX's own HTML: the narrow on #18179's first head)
+  const katex = (await import("katex").catch(() => null))?.default;
+  if (katex) {
+    const bag = (t) => [...tokens(t).entries()].flatMap(([w, k]) => Array(k).fill(w)).sort().join(" ");
+    for (const [tex, want, display] of [["u_\\varepsilon", "uε"], ["x_j+w_m", "xj wm"], ["\\mathrm{SL}_2", "sl2"], ["\\int_0^1 f(x)\\,dx", "1 dx 0", true], ["x_1^2", "x21"],
+      ["\\sum_{\\substack{i=1\\\\j=2}} a", "1 2"], ["a^2b^2", "a2 b2"], ["\\overline{x}_j", "xj"], ["S\\!L_2", "sl2"], ["\\frac{dx}{dt}", "dx dt"], ["\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}", "1 0 0 1"]]) {
+      const got = bag(scoreText(katex.renderToString(tex, { output: "htmlAndMathml", displayMode: !!display, throwOnError: false })));
+      ok(got === bag(want), `formula words: ${tex} reads as "${want}"`, got);
+    }
+  } else console.error("(the formula-word rows need katex installed: skipped)");
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
   const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
   for (const cls of ["mord mtight", "mord text mtight", "mord mathbf"]) { const k = '<span class="katex"><span class="katex-html"><span class="mfrac"><span class="' + cls + '" style="color:#cc0000;">\\mathdollar</span></span></span></span>'; ok(mathScore(k).score === 0 && !scoreText(k).includes("mathdollar"), "a red command inside a fraction, subscript or bold (" + cls + ") isn't drawn", mathScore(k)); }

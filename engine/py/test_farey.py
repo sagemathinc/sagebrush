@@ -18,4 +18,20 @@ for sign in (0, 1, -1):
     for i, k in enumerate(f["basis"]):
         a, b, m = f["paths"][k]
         assert m == 1 and f["terms"][a:b] == [(i, 1)]
+
+# Sage 10.10, ModularSymbols(n, 2, sign) with Python floats. The wrappers
+# also demand an exact prime index even where hecke_matrix truncates.
+for func, args, error, message in [
+    (farey_space, (11, 1.5), TypeError, "cannot convert non-integral float to integer"),
+    (farey_coordinates, (11, float("inf")), OverflowError, "cannot convert float infinity to integer"),
+    (farey_space, (11, float("nan")), ValueError, "cannot convert float NaN to integer"),
+    (farey_space, (-11, 0), ArithmeticError, "Congruence groups only defined for positive levels."),
+    (farey_hecke, (11, 1, 2.5), TypeError, "cannot convert non-integral float to integer"),
+]:
+    try:
+        func(*args)
+    except error as exc:
+        assert str(exc) == message, str(exc)
+    else:
+        raise AssertionError(args)
 print("Farey spaces, coordinates and Hecke matrices passed")

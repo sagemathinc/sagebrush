@@ -2,7 +2,7 @@
 // the format of CoCalc's Jupyter documents (cocalc-ai: jupyter/redux/sync.ts,
 // primary keys type and id, string column input):
 //
-//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab"}
+//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab" | "ir" | "cpython" | "gnur" | "octave"}
 //   {type: "cell", id, pos, input, cell_type: "code" | "markdown" | "raw"}
 //
 // Outputs are not kept: only what was typed.  Each change is a patch with its
@@ -96,8 +96,11 @@ export function mergeTextAt({ base, local, remote, sel }) {
   const [s, e] = sel;
   return { text, sel: s === e ? [mapPos(d, s, true), mapPos(d, s, true)] : [mapPos(d, s, false), mapPos(d, e, true)] };
 }
-const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir" };
-const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r" };
+// (one kernel name per mode, both ways: a fallback runtime's mode (CPython, GNU R, GNU Octave) has its own, so a
+// journaled notebook in it reads back in it; without one it was kept as Python, and the store refused its first save,
+// #18342)
+const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir", cpython: "cpython", gnur: "gnur", octave: "octave" };
+const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r", cpython: "cpython", gnur: "gnur", octave: "octave" };
 
 function cellRecord(c, i) {
   // (a Markdown cell's attachments are part of its content: restored with it)

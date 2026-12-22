@@ -27,7 +27,7 @@ both profile extractions, the release namespace/import conversion and independen
 
 Notation: q = ⌊terms / batch⌋. W = `Usize.max` (2^32 − 1 or 2^64 − 1, symbolic; every statement holds for both).
 
-**Kept from cx1's notes.**
+**Kept from the Codex review's notes.**
 - The batch > 0 precondition: every value statement assumes it, statement 2 now carries it inside the iff, and
   statement 5 gives batch = 0 separately.
 - The exact ORDER of the checked intermediate operations: the division first, then the addition `q + 1`, then

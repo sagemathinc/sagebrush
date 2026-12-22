@@ -7,7 +7,7 @@
 //   pyjs -i program.py        run, then stay interactive
 //   pyjs --emit program.py    print the generated JavaScript
 
-import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
+import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
 import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
@@ -417,10 +417,22 @@ function promptBanner(mode: ReplMode): string {
   return `${VERSION} (${mode === "magma" ? "Magma" : "MATLAB"})\nType ${mode === "magma" ? "quit;" : "exit"} or Ctrl-D to leave.\n`;
 }
 
+/** whether a MATLAB program file has a private folder (beside it, or its own folder is one), whose functions its
+ * lookups see first (lib/_matlab.py _prog_pv) */
+function hasPrivateFolder(file: string): boolean {
+  if (!/\.m$/.test(file)) return false;
+  try {
+    const dir = dirname(resolve(file));
+    return basename(dir) === "private" || statSync(join(dir, "private")).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** MATLAB source as Python, or null after reporting a syntax error. */
 function matlabSource(src: string, file: string, asFile = false): string | null {
   try {
-    return matlabToPython(src, file, { file: asFile });
+    return matlabToPython(src, file, { file: asFile, privateFolder: hasPrivateFolder(file) });
   } catch (e) {
     if (!(e instanceof MatlabSyntaxError)) throw e;
     process.stderr.write(matlabSyntaxMessage(e, src, file));

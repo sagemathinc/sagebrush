@@ -25,6 +25,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export const registerOctaveNames = () => import(${J(join(here, "octave-names.js"))});`,
     `export { FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
@@ -72,6 +73,13 @@ try {
   check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
+  const missing = r.octaveMissing;
+  check(missing.state === "failed" && /GNU Octave: renaming scoped identifiers is unavailable/.test(missing.out) && missing.forgetError,
+    "Octave without the lexer: scoped code and a scoped forget alone fail clearly", missing);
+  check(J(missing.sent) === J(["disp(1)"]), "Octave without the lexer: only the plain cell reaches the runtime", missing);
+  check(r?.octave === "k__sb2__ = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(k__sb2__)", "Octave: only identifiers change across transpose, comments and strings", r?.octave);
+  check(J(r.octaveScoped) === J({ k__sb2__: "k" }) && J(r.octaveForget) === J(["old__sb10__", "x"]),
+    "Octave: scoped output and forgotten names use the same spelling", r);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -109,9 +117,25 @@ try {
   const rf = r?.restartFallbacks;
   check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
   check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
+  const reason = "R (webR) stopped with an error: unreachable. The R session was restarted; run the cells again.";
+  const title = "The R session was restarted after an error. Run the cells you need again.";
+  const stopped = "Stopped: the runtime restarted after an error in an earlier cell";
+  check(J(r.ordinary) === J(["ValueError: boom", "", 0, "1"]), "R: ordinary failure leaves no restart tooltip and keeps variables", r.ordinary);
+  check(J(r.trap.stopped) === J([[reason, title], [stopped, title]]) && r.trap.restarts === 1 && /NameError/.test(r.trap.fresh),
+    "R: trap and queued cell explain the restart in their timing tooltips, with a fresh session afterwards", r.trap);
+  check(J(r.lateTrap.stopped) === J([reason, stopped]) && r.lateTrap.restarts === 1 && /NameError/.test(r.lateTrap.fresh),
+    "R: a trap after the Tab deadline is explained on the asking cell and stops the queue", r.lateTrap);
+  check(J(r.remove) === J(["", "", reason, 1]), "R: a standalone removal reports a trap only on its surviving owner", r.remove);
+  check(r.clearedState === "not run", "R: clearing outputs cannot make a cancelled registration look successful", r.clearedState);
+  check(r.reactiveTrap[0] === reason && !r.reactiveTrap[1].length && /NameError/.test(r.reactiveTrap[2]),
+    "R: a run trap cancels a directly queued reactive run, with a fresh session afterwards", r.reactiveTrap);
+  check(r.otherDoc === "", "R: a completion trap never writes to another document with the same cell id", r.otherDoc);
+  check(/did not stop when interrupted/.test(r.rStop.title), "R: a real Stop retains the interrupt explanation", r.rStop);
+
   check(errors.length === 0, "no page errors", errors);
   // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
   const page = readFileSync(join(web, "index.html"), "utf8");
+  check(page.includes('import "./notebook/octave-names.js"'), "the notebook page registers Octave renaming");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
   const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
@@ -119,7 +143,7 @@ try {
     /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
     "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
-  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
+  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(m\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {

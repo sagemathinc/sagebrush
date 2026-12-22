@@ -9,7 +9,10 @@
 // The build refuses a catalog over its caps (§3): the service worker repeats the same checks at runtime.
 export const OFFLINE_CAPS = Object.freeze({
   files: 600,
-  stored: 64 * 1024 * 1024,
+  // 72 MiB (was 64 MiB, plan-b8-offline §3). Re-based Dec 19 2026 (coordinator ruling, SIZE): master's catalog reached
+  // 67,154,080 stored bytes at 92a1da7e (#19034's train, mainly #18759's growth of every compiled .pre), 45,216 over
+  // 64 MiB, through ordinary library growth with no single outlier; this leaves about 8.3 MB of headroom.
+  stored: 72 * 1024 * 1024,
   transfer: 16 * 1024 * 1024,
   maxEntry: 16 * 1024 * 1024,
   inventoryRaw: 8192,

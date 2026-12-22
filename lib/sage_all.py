@@ -22,6 +22,7 @@ __all__ = [
     # permutation groups (Sagebrush's engine)
     "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
+    "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
     "Newforms", "newform_orbits",
@@ -30,7 +31,7 @@ __all__ = [
     # number fields, integer matrices (engine/classgroup)
     "NumberField", "QuadraticField", "CyclotomicField",
     # finite fields and Z/nZ
-    "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
+    "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "ComplexDoubleElement", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
     "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
@@ -49,20 +50,21 @@ __all__ = [
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
+    "IntegerListsLex", "attrcall",
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
     "ellipsis_range", "ellipsis_iter", "RealNumber", "symbolic_expression",
     # symbolic expressions (the Rust engine, engine/sym)
-    "var", "x", "SR", "I", "oo", "infinity", "Infinity", "euler_gamma", "function",
+    "var", "x", "SR", "I", "i", "oo", "infinity", "Infinity", "euler_gamma", "function",
     "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "arcsin", "arccos", "arctan",
     "arccot", "arcsec", "arccsc", "atan2", "arctan2", "sinh", "cosh", "tanh", "coth", "sech", "csch",
     "arcsinh", "arccosh", "arctanh", "asinh", "acosh", "atanh", "exp", "log", "ln", "floor", "ceil",
     "ceiling", "gamma", "erf", "sgn", "sign", "heaviside", "dirac_delta", "laplace", "inverse_laplace", "real", "imag", "real_part", "imag_part", "conjugate", "arg",
     "psi", "log_gamma", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi", "erfinv", "exp_integral_e1", "Ei",
     "exp_integral_ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec", "legendre_P", "gen_legendre_P",
-    "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral",
+    "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral", "integral_numerical", "max_symbolic",
     "desolve", "desolve_rk4",
     "taylor", "limit", "lim", "solve", "expand",
     "simplify", "find_root", "find_local_minimum", "find_local_maximum", "latex",
@@ -98,10 +100,11 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         psi, log_gamma, zeta, zetaderiv, hurwitz_zeta, beta, erfc, erfi, erfinv, exp_integral_e1,
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
                         gen_legendre_P,
-                        derivative, integrate, integral, integrate_steps, numerical_integral, desolve,
+                        derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
+i = I
 
 
 def show(obj, *more, **options):
@@ -427,6 +430,8 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
 
 
 __all__.append("sage_eval")
+from _sage_expr import LatexExpr
+__all__.append("LatexExpr")
 
 
 def VectorSpace(base, n):
@@ -1656,7 +1661,7 @@ def _real_qq(x):
         return QQ(mp.exact_rational())
     if _real_kind(x) in ("float", "rdf"):
         # (the double itself, whatever a subclass's __float__ or
-        # as_integer_ratio say: astra's CORR-28E-1)
+        # as_integer_ratio say: the correctness review's CORR-28E-1)
         f = float.__float__(x)
         if not math.isfinite(f):
             raise ValueError("cannot convert NaN or infinity to rational number")
@@ -1793,7 +1798,7 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
     lit = None
     if literal and rnd == "RNDN":
         # (checked first: an integral value must not slip past them,
-        # astra's CORR-28E-3a)
+        # the correctness review's CORR-28E-3a)
         if getattr(x, "_lit_ambiguous", None) is not None:
             raise NotImplementedError("QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal "
                                       "when 0 or 1 is a Python int and not when it is an Integer, which are one type here; "
@@ -2071,11 +2076,11 @@ def _integral_real(x):
         if r is None or r.denominator != 1:
             raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
         return int(r.numerator)
-    # (the double itself: a subclass's __float__ is not consulted, astra's
+    # (the double itself: a subclass's __float__ is not consulted, the correctness review's
     # CORR-28E-1)
     f = float.__float__(x)
     # __int__ is called once, as Sage does, and its answer must be the
-    # double's own integral value (astra's CORR-28E-1)
+    # double's own integral value (the correctness review's CORR-28E-1)
     n = int(x)
     if not (_math.isfinite(f) and f.is_integer()) or n != int(f):
         raise TypeError("cannot convert non-integral float to integer")
@@ -2394,13 +2399,40 @@ def _nf_element_is_prime(K, a):
     return True
 
 
+def _integer_exactly(n):
+    """n as a Python int when it is exactly an integer, else TypeError (as
+    Sage's ZZ conversion): never truncated, so is_prime and factor never prove
+    or factor a different number than they were given (a Decimal is a
+    TypeError in Sage's is_prime and factor)."""
+    if isinstance(n, int):
+        return int(n)
+    if hasattr(n, "parent") and not isinstance(n, (_Expr, _Fraction)):
+        # (an element of another ring, a constant polynomial, a p-adic, a
+        # residue class or a real or complex field's element (RR(12), a unit),
+        # is never its integer representative: Sage asks the element's own
+        # ring, which this path does not model)
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    import decimal
+    if isinstance(n, decimal.Decimal) or (isinstance(n, float) and not n.is_integer()):
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    if isinstance(n, float):
+        return int(n)
+    if isinstance(n, _Fraction):
+        # (a rational is an integer when its denominator is 1: factor(QQ(7)) is 7)
+        if n.denominator != 1:
+            raise TypeError("unable to convert %r to an integer" % (n,))
+        return int(n.numerator)
+    return int(ZZ(n))
+
+
 def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
     proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
-    when n - 1 factors far enough (_pocklington); otherwise it is
-    NotImplementedError (no ECPP or APR-CL yet).
+    when n - 1 factors far enough (_pocklington), and otherwise by Miller's
+    test under GRH, proved (see _erh.ERH_THEOREM), which either proves it or
+    raises a resource error.
 
     EXAMPLES::
 
@@ -2434,10 +2466,8 @@ def is_prime(n, proof=None):
         TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
-        sage: is_prime(n, proof=True)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
+        sage: is_prime(n, proof=True)  # Pocklington can't (n - 1 = 174 p q); Miller's test under GRH does
+        True
     """
     if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
         # (Sage's: a Decimal, or an instance of a subclass, is no integer,
@@ -2457,7 +2487,7 @@ def is_prime(n, proof=None):
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
             return False
-    n = int(n)
+    n = _integer_exactly(n)
     if n < 2:
         return False
     for p in _SMALL:
@@ -2470,11 +2500,13 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
+        # (Pocklington's criterion first: unconditional, and fast when n - 1 factors far enough; otherwise
+        # Miller's test under GRH, the engine's, which proves the prime or raises a resource error)
         r = _pocklington(n)
-        if r is None:
-            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
-                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
-        return r
+        if r is not None:
+            return r
+        from _sagebrush_lib._engine import call
+        return call("is_prime_proven", n=hex(n)[2:])
     return True
 
 
@@ -2557,7 +2589,7 @@ def next_prime(n, proof=None):
     while not is_prime(n):
         n += 2
     # (the numbers skipped are proven composite; the answer is proven too
-    # when asked, or NotImplementedError: the systematic review's ASR-F1)
+    # when asked, or a resource error: the systematic review's ASR-F1)
     if proof:
         is_prime(n, proof=True)
     return n
@@ -3065,8 +3097,7 @@ class Factorization(list):
 def factor(n, proof=None, **kwds):
     """The prime factorization of a nonzero integer (or Rational), or of a
     polynomial.  Prime factors above 3.3e24 are primes by BPSW, not proven;
-    with proof=True each must be proven (see is_prime), else
-    NotImplementedError.
+    with proof=True each must be proven (see is_prime).
 
     EXAMPLES::
 
@@ -3104,7 +3135,7 @@ def factor(n, proof=None, **kwds):
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
         return Factorization(pairs, num.unit)
-    n = int(n)
+    n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
     unit = -1 if n < 0 else 1
@@ -3121,8 +3152,7 @@ def factor(n, proof=None, **kwds):
             out[p] = out.get(p, 0) + e
     else:
         _factor_into(n, out)
-    # every factor prime (BPSW; proven with proof=True, else
-    # NotImplementedError): a composite is never reported as a prime
+    # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime
     # factor, whatever produced it (a factor proven composite here would be
     # an engine bug: Arnault's strong pseudoprime to fixed bases)
     for p in out:
@@ -4959,7 +4989,7 @@ def prod(x, z=None, recursion_cutoff=5):
         True
     """
     cutoff = _operator.index(recursion_cutoff)
-    # (a Py_ssize_t, as Sage's, before x is looked at: astra's CORR-663-2)
+    # (a Py_ssize_t, as Sage's, before x is looked at: the correctness review's CORR-663-2)
     if not -9223372036854775808 <= cutoff <= 9223372036854775807:
         raise OverflowError("Python int too large to convert to C ssize_t")
     # (an x with its own prod(), else its own mul(), gives the product
@@ -4975,7 +5005,7 @@ def prod(x, z=None, recursion_cutoff=5):
         pass
     # (sized as Sage tells it: len(x), through the type's length protocol,
     # before x is iterated; a TypeError from it streams, any other error
-    # is raised; astra's CORR-663-1)
+    # is raised; the correctness review's CORR-663-1)
     try:
         len(x)
     except TypeError:
@@ -5104,13 +5134,13 @@ def continued_fraction(x, nterms=20):
     return _ContinuedFraction(out)
 
 
-# limits of an infinite continued fraction (daybreak2's HARD-1D1-1..3):
+# limits of an infinite continued fraction (the hardening review's HARD-1D1-1..3):
 # indices of convergents and slices, quadratic period length, and digits of
 # a certified enclosure
 _CF_MAX_INDEX = 100000
 _CF_MAX_PERIOD = 100000
 _CF_MAX_DIGITS = 100000
-# sizes, not just counts (daybreak2's HARD-58E-1): a convergent's numerator
+# sizes, not just counts (the hardening review's HARD-58E-1): a convergent's numerator
 # or denominator, all the convergents of a slice together, and a quadratic
 # irrational's discriminant (its period states and quotients grow with it)
 _CF_MAX_BITS = 10**6
@@ -5879,9 +5909,12 @@ def attached_files():
     return sorted(_attached)
 
 
-def save(obj, filename=None, *args, **kwds):
-    """Save an object to a file (Sage's .sobj): not available in Sagebrush
-    yet.
+_no_filename = object()
+
+
+def save(obj, filename=_no_filename, *args, **kwds):
+    """Save a 2D graphic or graphics array. Sage's .sobj files are not
+    available in Sagebrush yet.
 
     EXAMPLES::
 
@@ -5890,10 +5923,57 @@ def save(obj, filename=None, *args, **kwds):
         ...
         NotImplementedError: save() (Sage's .sobj files) is not available in Sagebrush yet
     """
+    if filename is _no_filename:
+        raise TypeError("save() takes at least 2 positional arguments (1 given)")
+    p = _sys0.modules.get("sage_plot")
+    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+        return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 
 
-__all__ += ["load", "attach", "detach", "attached_files", "save"]
+def restore(vars=None):
+    """Restore Sage's default bindings, keeping user-defined names unless
+    explicitly listed. Accept a list or a space- or comma-separated string.
+
+    EXAMPLES::
+
+        sage: i = 7
+        sage: restore('i')
+        sage: i is I
+        True
+    """
+    import sys
+    from _sage_lazy import _restore
+    _restore(sys._getframe(1).f_globals, vars)
+
+
+def reset(vars=None, attached=False):
+    """Restore the given names as with restore(). Without names, also
+    clear user variables and assumptions, optionally detaching files.
+
+    EXAMPLES::
+
+        sage: for i in range(3):
+        ....:     pass
+        sage: reset('i')
+        sage: i
+        I
+    """
+    import sys
+    from _sage_lazy import _restore
+    ns = sys._getframe(1).f_globals
+    if vars is None:
+        keep = {"quit", "exit", "sage_mode", "DIR", "DATA", "base64"}
+        for name in list(ns):
+            if not name.startswith("_") and name not in keep:
+                del ns[name]
+        forget()
+        if attached:
+            _attached.clear()
+    _restore(ns, vars)
+
+
+__all__ += ["load", "attach", "detach", "attached_files", "save", "restore", "reset"]
 
 
 def _install_displayhook():

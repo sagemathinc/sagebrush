@@ -95,7 +95,7 @@ test("as a browser, with no pinned data or pinned data Date disagrees with: loca
   }
 });
 
-// (astra's CORR-09B-3: a TZ rule, or a zone file's footer, evaluated as glibc
+// (the correctness review's CORR-09B-3: a TZ rule, or a zone file's footer, evaluated as glibc
 // does from year -5,000,000 to 5,000,000 (matched to 5,880,000, where glibc's
 // day count overflows); past that refused, naming the years)
 for (const tz of ["EST5EDT,M3.2.0,M11.1.0", "Australia/Sydney", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0"])
@@ -124,11 +124,11 @@ test("time_tzname_after_failure_case.py under TZ=Australia/Lord_Howe: %Z refuses
 
 // (TZ in its forms, glibc's readings of odd ones included: a rule, a path,
 // with and without ":", a name with no file (read as a rule: "Foo"), an empty
-// TZ, a TZDIR, which holds anything (astra's files: New York's name with
+// TZ, a TZDIR, which holds anything (the correctness review's files: New York's name with
 // UTC's data, UTC's name with New York's), written out as the system's or not)
 for (const tz of [":America/New_York", "America/New_York", "EST5EDT,M3.2.0/2,M11.1.0/2", "/usr/share/zoneinfo/America/New_York",
   ":/usr/share/zoneinfo/America/New_York", "UTC+05", "", "Foo/Bar", ":", "XYZ", "<+05>-5", "ABC25",
-  // (astra's CORR-09B-1/2: an offset's digits as glibc reads them, past 9 of
+  // (the correctness review's CORR-09B-1/2: an offset's digits as glibc reads them, past 9 of
   // them and past 16 bits; a quoted name ASCII only)
   "ABC0000000005", "ABC4294967301", "ABC65541", "ABC18446744073709551621", "ABC5:0000000003", "<ÉÉÉ>5", "<A_B>5", "<AB1>5"])
   test(`time_tz_forms_cases.py: CPython's output under TZ=${JSON.stringify(tz)}`, () => same("time_tz_forms_cases.py", tz));
@@ -148,7 +148,7 @@ test("time_tz_forms_cases.py under a TZDIR of its own: CPython's output", () => 
 // (a TZ naming a special file: glibc's open or read of a FIFO would block
 // (CPython's import hangs), /dev/zero reads without end; here the zone file
 // is opened without blocking, fstat'ed, and anything but a regular file or a
-// directory is refused at once, naming it: daybreak2's HARD-CA7-1. Only
+// directory is refused at once, naming it: the hardening review's HARD-CA7-1. Only
 // Sagebrush runs, with a deadline. A directory reads as glibc reads one, as
 // no file: CPython's output)
 test("time_tz_forms_cases.py under TZ naming a FIFO or /dev/zero: refused at once, never blocking", () => {
