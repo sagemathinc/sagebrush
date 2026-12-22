@@ -129,6 +129,19 @@ const RANGE: Record<string, [number, number]> = Obj.table({
 
 // Python type objects that name dtypes (float -> float64, np.float64 -> float64, ...).
 const typeDtypes = new Map<any, DType>();
+// (a value's class as its dtype: a NumPy scalar type's, or that of the one a class made in Python derives from)
+const subclassDtypes = new WeakMap<any, DType | null>();
+function scalarDt(t: any): DType | undefined {
+  const d = typeDtypes.get(t);
+  if (d !== undefined || t === undefined || t.$heap !== true) return d;
+  let r = subclassDtypes.get(t);
+  if (r === undefined) {
+    r = null;
+    for (const c of t.$mro) if (typeDtypes.has(c)) { r = typeDtypes.get(c)!; break; }
+    subclassDtypes.set(t, r);
+  }
+  return r ?? undefined;
+}
 
 export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false): DType {
   if (x === null || x === undefined) {
@@ -239,9 +252,9 @@ function pyScalar(x: any, exactWide = false): Weak | null {
     return { kind: "i", v: n, dt: null, inexact: !Number.isFinite(n) || BigInt(n) !== x, big: x };
   }
   if (x instanceof Obj.FloatBox) return { kind: "f", v: x.v, dt: null };
-  if (x instanceof PyComplex) return { kind: "c", v: x.re, im: x.im, dt: typeDtypes.get(Obj.typeOf(x)) ?? null, cw: (x as any).$cw };
+  if (x instanceof PyComplex) return { kind: "c", v: x.re, im: x.im, dt: scalarDt(Obj.typeOf(x)) ?? null, cw: (x as any).$cw };
   if (x instanceof Obj.PrimBox) {
-    const dt = typeDtypes.get(Obj.typeOf(x)) ?? null; // a NumPy scalar keeps its dtype
+    const dt = scalarDt(Obj.typeOf(x)) ?? null; // a NumPy scalar keeps its dtype
     const s = pyScalar(x.$v);
     // (an int64 or uint64 scalar holds its Python int exactly; one a double
     // does not hold enters no array, refused, never rounded)
@@ -254,7 +267,7 @@ function pyScalar(x: any, exactWide = false): Weak | null {
   if (x !== null && typeof x === "object" && x.$npscalar !== undefined) {
     // np.bool_ / np.complex128 (not float/int subclasses)
     const s = pyScalar(x.$npscalar);
-    if (s) s.dt = typeDtypes.get(Obj.typeOf(x)) ?? null;
+    if (s) s.dt = scalarDt(Obj.typeOf(x)) ?? null;
     return s;
   }
   return null;
@@ -779,7 +792,7 @@ function checkMatmulDims(a: NDArray, b: NDArray) {
 function imatmul(a: any, o: any, check: any): any {
   if (isO(a)) return matmul(a, o);
   // The Python wrapper has already dispatched __array_ufunc__, including its None refusal.
-  if (matmulDefers(o)) return NotImplemented;
+  if (matmulDefers(o) && Obj.lookupType(Obj.typeOf(o), "_pyjs_inplace_operand") === undefined) return NotImplemented;
   // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
   // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
   // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
@@ -2110,7 +2123,7 @@ function shapeBig(s: any): bigint[] {
 function indexIntp(x: any): bigint {
   const v = Obj.unbox(x);
   let b: bigint;
-  if (typeof v === "boolean" || typeDtypes.get(Obj.typeOf(x)) === D.bool) raise(T.TypeError, "an integer is required");
+  if (typeof v === "boolean" || scalarDt(Obj.typeOf(x)) === D.bool) raise(T.TypeError, "an integer is required");
   // (an array's __index__ only where it has no dimensions, as NumPy's)
   if (x instanceof NDArray && x.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
   if (typeof v === "number" && Number.isInteger(v)) b = BigInt(v);
@@ -2245,7 +2258,7 @@ class BoolIndex {
 function boolScalarIndex(k: any): boolean | undefined {
   if (typeof k === "boolean") return k;
   if (k instanceof NDArray) return k.dt.kind === "b" && k.ndim === 0 ? !!k.data[k.offset] : undefined;
-  if (k instanceof Obj.PrimBox) return typeDtypes.get(Obj.typeOf(k))?.kind === "b" ? !!Obj.unbox(k) : undefined;
+  if (k instanceof Obj.PrimBox) return scalarDt(Obj.typeOf(k))?.kind === "b" ? !!Obj.unbox(k) : undefined;
   if (k !== null && typeof k === "object" && typeof k.$npscalar === "boolean") return k.$npscalar;
   return undefined;
 }
@@ -2273,7 +2286,7 @@ function scalarIndex(k: any): number | bigint {
   if (v !== undefined) {
     const w = BigInt(v);
     if (w >= I64MIN && w <= I64MAX) return v;
-    if ((isIntLike(k) || typeDtypes.get(Obj.typeOf(k)) === D.uint64) && w <= U64MAX && w > 0n) raise(T.OverflowError, "Python int too large to convert to C long");
+    if ((isIntLike(k) || scalarDt(Obj.typeOf(k)) === D.uint64) && w <= U64MAX && w > 0n) raise(T.OverflowError, "Python int too large to convert to C long");
   }
   return raise(T.IndexError, BAD_INDEX);
 }
@@ -2558,7 +2571,7 @@ function itemIndex(v: any, n: number, axis: number | null): number {
   let x: number | bigint = v;
   // (a plain int, the common index, as it is)
   if (typeof v !== "number" || !Number.isInteger(v)) {
-    if (typeof Obj.unbox(v) === "boolean" || typeDtypes.get(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "an integer is required");
+    if (typeof Obj.unbox(v) === "boolean" || scalarDt(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "an integer is required");
     x = O.index(v);
     if (typeof x === "bigint" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, "Python int too large to convert to C long");
   }
@@ -9178,8 +9191,15 @@ function objSetitem(a: ObjArray, key: any, value: any) {
     return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v));
   };
   const r = resolveIndex(NO(a), key, (shape) => (skip = fancyValueCheck(a.shape, key, shape, valueShape(value, conv))));
-  // (one element set to a value: the value itself, a list or an array too, as NumPy's)
+  // (one element set to a value: the value itself, a list or an array too, as NumPy's; through an Ellipsis, a view's
+  // assignment, a 0-d array's element)
   if ("view" in r && r.view.ndim === 0) {
+    if ((value instanceof NDArray || value instanceof StrArray) && value.shape.length === 0
+        && (key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t === true && key.includes(Obj.Ellipsis)))) {
+      src = toObj(value as any);
+      a.data[r.view.offset] = src.data[src.offset];
+      return;
+    }
     a.data[r.view.offset] = value instanceof ObjArray && value.ndim === 0 ? value.data[value.offset] : value;
     return;
   }
@@ -9517,8 +9537,13 @@ class FlatIter {
     return tuple(coords.map(intOf));
   }
 
+  // (a loop's next element, without a StopIteration made to end it)
+  $next(): any {
+    return this.index < this.base.size ? this.scalar(this.index++) : Obj.DONE;
+  }
+
   scalar(i: number) {
-    const a = this.base, p = flatPos(a, i);
+    const a = this.base, p = a.shape.length === 1 ? a.offset + i * a.strides[0] : flatPos(a, i);
     return isO(a) ? a.data[p] : isS(a) ? strScalarOf(a.data[p]) : pyScalarOf(a.dt, a.data, p);
   }
 
@@ -10037,6 +10062,17 @@ newBuiltinModule("_numpy", (m) => {
     }
     return typeof f === "number" ? f : f instanceof Obj.FloatBox ? f.v : Number(f);
   };
+  // (a class whose reflected operators take an array but which an in-place operator writes from, as pandas' DataFrame,
+  // whose __array_ufunc__ NumPy asks there)
+  const inplaceDefers = (o: any): boolean => priorityDefers(o) && Obj.lookupType(Obj.typeOf(o), "_pyjs_inplace_operand") === undefined;
+  // (a 0-d array and an object that is no sequence and has none of the array protocols: the object loop, as for a
+  // NumPy scalar)
+  const lone0 = (a: NDArray, o: any): boolean => {
+    if (a.ndim !== 0 || isS(a) || o === null || typeof o !== "object" && typeof o !== "function" || o instanceof Obj.FloatBox || o instanceof NDArray) return false;
+    const t = Obj.typeOf(o), has = (n: string) => Obj.lookupType(t, n) !== undefined;
+    return !["__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__"].some(has)
+      && !(has("__len__") && has("__getitem__"));
+  };
   // (a 0-d array and one object that is no array: the object loop is one call of Python's operator, the object's
   // reflected method)
   // (one of a priority below an array's leaves the result unwrapped)
@@ -10061,7 +10097,7 @@ newBuiltinModule("_numpy", (m) => {
       o = sageArray(o) ?? unflat(o);
       if (isO(a) || isO(o)) objRefuse();
       if (op === "add" && isS(a)) return strAdd(a, o);
-      if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
+      if (!isOperand(o)) return (stdNumber(o) && !isS(a)) || lone0(a, o) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       const w = f === null && a.ndim === 0 ? wide0(op, a, o) : undefined;
       if (w !== undefined) return w;
@@ -10073,7 +10109,7 @@ newBuiltinModule("_numpy", (m) => {
       o = sageArray(o) ?? unflat(o);
       if (isO(a) || isO(o)) objRefuse();
       if (op === "add" && isS(a)) return strAdd(o, a);
-      if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
+      if (!isOperand(o)) return (stdNumber(o) && !isS(a)) || lone0(a, o) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
       const w = a.ndim === 0 ? wide0(op, o, a) : undefined;
       if (w !== undefined) return w;
       return operatorResult(binaryK(pick(o, a), o, a));
@@ -10082,7 +10118,7 @@ newBuiltinModule("_numpy", (m) => {
       const au = overrideOf(o, true);
       if (au === DEFER) return NotImplemented;
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
-      if (priorityDefers(o)) return NotImplemented;
+      if (inplaceDefers(o)) return NotImplemented;
       o = sageArray(o) ?? unflat(o);
       if (isO(a) || isO(o)) objRefuse();
       if (op === "add" && isS(a)) {
@@ -10134,11 +10170,11 @@ newBuiltinModule("_numpy", (m) => {
   M("__divmod__", (a: NDArray, o: any) => {
     const au = overrideOf(o, true);
     // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
-    if (au !== undefined && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
-    if (au === null || au === DEFER || priorityDefers(o)) return NotImplemented;
+    if (au !== undefined && au !== true && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
+    if (au === null || au === DEFER || priorityDefers(o) || !isOperand(unflat(o))) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
   });
-  M("__rdivmod__", (a: NDArray, o: any) => tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]));
+  M("__rdivmod__", (a: NDArray, o: any) => !isOperand(unflat(o)) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
   // Keep Python numbers weak for promotion. Discover the dtype of
@@ -10889,7 +10925,7 @@ newBuiltinModule("_numpy", (m) => {
       // (operator.index: an int, an __index__ object, a 0-d integer array)
       if (v instanceof NDArray && v.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
       // (a NumPy bool no index, a Python bool one, as NumPy's)
-      if (typeDtypes.get(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "'numpy.bool' object cannot be interpreted as an integer");
+      if (scalarDt(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "'numpy.bool' object cannot be interpreted as an integer");
       const b = BigInt(O.index(v));
       if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
       return b;

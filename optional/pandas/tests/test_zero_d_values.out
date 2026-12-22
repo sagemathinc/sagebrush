@@ -1,0 +1,171 @@
+v*df DataFrame 
+     a     b
+0  0.5  0.75
+1  1.0  1.25
+2  1.5  1.75
+df*v DataFrame 
+     a     b
+0  0.5  0.75
+1  1.0  1.25
+2  1.5  1.75
+v<df DataFrame 
+       a     b
+0  False  True
+1   True  True
+2   True  True
+v+s Series int64
+0    11
+1    21
+2    31
+dtype: int64
+s[v] int64 int64
+20
+iloc int64 int64
+20
+loc int64 int64
+20
+df.iloc Series float64
+a    2.0
+b    2.5
+Name: 1, dtype: float64
+df.loc float64 float64
+2.5
+Index[v] int64 int64
+2
+fillna Series float64
+0    1.0
+1    0.5
+2    3.0
+dtype: float64
+df.fillna DataFrame 
+     a
+0  1.0
+1  0.5
+2  3.0
+assign DataFrame 
+   a    b    z
+0  1  1.5  0.5
+1  2  2.5  0.5
+2  3  3.5  0.5
+Series Series float64
+1    0.5
+2    0.5
+dtype: float64
+DataFrame DataFrame 
+   a  b
+0  1  1
+1  2  1
+take Series int64
+1    20
+dtype: int64
+isna bool 
+False
+sample int 
+1
+v&b Series bool
+0     True
+1    False
+2     True
+dtype: bool
+b|v Series bool
+0    True
+1    True
+2    True
+dtype: bool
+i&v Series int64
+0    1
+1    0
+2    1
+dtype: int64
+yes&i Series bool
+0     True
+1    False
+2     True
+dtype: bool
+int^i Series int64
+0    2
+1    1
+2    0
+dtype: int64
+arr&b Series bool
+0     True
+1    False
+2    False
+dtype: bool
+b|arr Series bool
+0    True
+1    True
+2    True
+dtype: bool
+arr&i Series int64
+0    1
+1    0
+2    2
+dtype: int64
+arr|b Series bool
+0     True
+1    False
+2     True
+dtype: bool
+arr*df DataFrame 
+    a   b
+0   0   4
+1   4  15
+2  12  30
+row+df DataFrame 
+   a  b
+0  2  6
+1  3  7
+2  4  8
+arr@df Series int64
+a    14
+b    32
+dtype: int64
+arr2@df DataFrame 
+    a   b
+0   8  17
+1  26  62
+arr&df DataFrame 
+   a  b
+0  0  0
+1  2  1
+2  0  4
+arr<df DataFrame 
+       a     b
+0   True  True
+1  False  True
+2  False  True
+Series [0, 0, 0] [1, 1, 1]
+Series [2, 2, 2] [5, 5, 5]
+0     1
+1     5
+2    30
+dtype: int64
+   a    b  c
+0  1  1.5  1
+1  9  2.5  1
+2  3  3.5  1
+iadd [[1, 5], [4, 8], [7, 11]]
+isub [[-1, -3], [0, -2], [1, -1]]
+imul [[0, 4], [4, 15], [12, 30]]
+itruediv [[0.5, 0.375], [1.25, 0.7], [1.5, 0.9166666666666666]]
+ifloordiv [[0, 0], [1, 0], [1, 0]]
+imod [[0, 1], [0, 3], [1, 5]]
+ipow [[0, 1], [4, 243], [64, 15625]]
+iand [[0, 0], [2, 1], [0, 4]]
+ior [[1, 5], [2, 7], [7, 7]]
+ixor [[1, 5], [0, 6], [7, 3]]
+imatmul [ 5 11]
+DataFrame [[True, False], [False, False]]
+DataFrame [[True, False], [True, True]]
+DataFrame [[False, False], [True, True]]
+DataFrame [[True, False], [False, True]]
+DataFrame [[True, True], [False, True]]
+DataFrame [[False, True], [False, False]]
+ValueError Unable to coerce to Series, length must be 2: given 1
+ValueError Unable to coerce to Series, length must be 2: given 1
+ValueError Unable to coerce to Series, length must be 2: given 1
+DataFrame [[True, False], [False, True]]
+DataFrame [[True, True], [True, True]]
+DataFrame [[False, True], [True, False]]
+[True, True]

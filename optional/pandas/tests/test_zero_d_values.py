@@ -48,3 +48,23 @@ u = df.copy()
 u["c"] = one
 u.loc[1, "a"] = np.array(9)
 print(t, u, sep="\n")
+
+# (an array's in-place operator with a frame writes into the array; a mask's length checked; np.bool_ with an Index)
+import operator
+for op in "iadd isub imul itruediv ifloordiv imod ipow iand ior ixor".split():
+    a = np.arange(6).reshape(3, 2) + (0.5 if op == "itruediv" else 0)
+    k = a
+    getattr(operator, op)(a, pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}))
+    print(op, k.tolist())
+k = a = np.array([1, 2])
+a @= pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+print("imatmul", k)
+frame = pd.DataFrame({"a": [True, False], "b": [False, True]})
+for mask in (np.array([True, False]), np.array([[True, True], [False, True]]), np.array([True]), np.array([True, False])[..., 0]):
+    for f in (lambda: mask & frame, lambda: frame | mask, lambda: mask ^ frame):
+        try:
+            r = f()
+            print(type(r).__name__, np.asarray(r).tolist())
+        except Exception as e:
+            print(type(e).__name__, e)
+print(np.asarray(np.bool_(True) | pd.Index([True, False])).tolist())

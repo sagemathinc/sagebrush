@@ -60,6 +60,11 @@ little_endian = True
 _NO_HOOK = frozenset()  # (filled in once the scalar types are defined)
 
 
+def _scalar_type(t):
+    # (the NumPy scalar type t is, or derives from)
+    return t if t in _PLAIN else next((c for c in t.__mro__ if c in _PLAIN), t)
+
+
 class generic:
     """Base of NumPy's scalar types."""
     __slots__ = ()
@@ -70,12 +75,13 @@ class generic:
 
     @property
     def dtype(self):
-        return dtype(type(self).__name__ if type(self).__name__ != "bool_" else "bool")
+        name = _scalar_type(type(self)).__name__
+        return dtype(name if name != "bool_" else "bool")
 
     def item(self, *args):
         if args:
             return array(self).item(*args)
-        return _PLAIN[type(self)](self)
+        return _PLAIN[_scalar_type(type(self))](self)
 
     @property
     def nbytes(self):
@@ -336,6 +342,9 @@ def _binop(name, rev=False, py=None):
     def f(self, other):
         if type(other) in _NO_HOOK:
             return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
+        if not rev and type(other) not in (_builtins.list, _builtins.tuple, _builtins.range) \
+                and isinstance(other, (_builtins.list, _builtins.tuple)) and hasattr(type(other), "__array_priority__"):
+            return NotImplemented  # (its reflected method's, as NumPy's scalar defers)
         if py is not None and isinstance(other, (_builtins.list, _builtins.tuple, _builtins.range)):
             # (a list, tuple or range as NumPy's scalar takes it: converted and broadcast, the scalar's 0-d array's operator,
             # so np.int64(2) == [2, 3] is array([True, False]) and a ufunc's 0-d result compares as its array did)
@@ -659,6 +668,9 @@ class bool(int, generic):
     def __or__(self, o):
         return _np.binary("logical_or", self, o) if isinstance(o, (_builtins.bool, bool_)) else _bool_bits("or", self, o)
 
+    def __xor__(self, o):
+        return _bool_bits("xor", self, o)
+
     def __invert__(self):
         return bool_(not self)
 
@@ -667,14 +679,15 @@ class bool(int, generic):
 
 
 def _bool_bits(op, x, o):
-    # (an object with __array__ and no reflected method of its own: its array)
+    # (an object with __array__ whose class has no reflected method: its array)
     t = type(o)
-    if hasattr(t, "__array__") and not isinstance(o, (ndarray, generic)) and not hasattr(t, "__r%s__" % op):
+    if hasattr(t, "__array__") and not isinstance(o, (ndarray, generic)) \
+            and not _builtins.any("__r%s__" % op in c.__dict__ for c in t.__mro__):
         o = asarray(o)
-    return (_bool_and if op == "and" else _bool_or)(x, o)
+    return _BOOL_BITS[op](x, o)
 
 
-_bool_and, _bool_or = _binop("bitwise_and", py="__and__"), _binop("bitwise_or", py="__or__")
+_BOOL_BITS = {op: _binop("bitwise_" + op, py="__%s__" % op) for op in ("and", "or", "xor")}
 bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 
 
@@ -867,7 +880,7 @@ def _self_part(self):
 
 
 def _zero_part(self):
-    return type(self)(0)
+    return _scalar_type(type(self))(0)
 
 
 _part_re, _part_im = complex.real.__get__, complex.imag.__get__
@@ -889,13 +902,17 @@ def _c_imag(self):
 
 
 def _c_conjugate(self):
-    return type(self)(complex.conjugate(self))
+    return _scalar_type(type(self))(complex.conjugate(self))
+
+
+def _f_conjugate(self):
+    return self if type(self) in _PLAIN else _scalar_type(type(self))(self)
 
 
 for _cls in (float64, float32, bool_) + _builtins.tuple(_g[_n] for _n in _INT_NAMES):
     _cls.real = property(_self_part)
     _cls.imag = property(_zero_part)
-    _cls.conjugate = _self_part
+    _cls.conjugate = _f_conjugate
 for _cls in (complex128, complex64):
     _cls.real = property(_c_real)
     _cls.imag = property(_c_imag)
@@ -933,19 +950,19 @@ def _scalar_round(self, ndigits=None):
     """round() of a NumPy scalar: a Python int without ndigits, else the
     scalar rounded as np.round rounds it, of its own type"""
     if ndigits is None:
-        return _builtins.round(_PLAIN[type(self)](self))
+        return _builtins.round(_plain(self))
     d = _round_digits(ndigits)
-    name = _INT_TYPES.get(type(self))
+    name = _INT_TYPES.get(_scalar_type(type(self)))
     if name is not None:
         # (exactly: Sagebrush's int64 arrays hold doubles, its scalars hold ints)
         if d >= 0:
-            return type(self)(int(self))
+            return _scalar_type(type(self))(int(self))
         # NumPy's integer rounding: through doubles, x / 10**-d rounded to
         # even, times 10**-d, then converted back to the type
         f = _round_scale(-d)
         q = float(int(self)) / f
         r = (float(_builtins.round(q)) if _math.isfinite(q) else q) * f
-        return type(self)(_c_double_to_int(r, name))
+        return _scalar_type(type(self))(_c_double_to_int(r, name))
     return _around0(self, d)
 
 
@@ -1420,7 +1437,12 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
 
 
 def _new_like(make, a, dtype, order, subok, shape, device, *args):
+    if dtype is None and shape is None and device is None and order == "K" and subok is True and not args \
+            and type(a) is ndarray and a.ndim == 1 and a.dtype.kind in "biufc":
+        return make(a.shape, dtype=a.dtype)
     a = asarray(a)
+    if args and isinstance(args[0], _np.flatiter):
+        args = (asarray(args[0]),)
     dt = a.dtype if dtype is None else _creation_dtype(dtype)
     order = _array_order(order)
     _c_int(subok)
@@ -5470,6 +5492,9 @@ def _quantile_virtual_index(method, n, q):
 
 
 def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
+    if qa.dtype.kind == "c":
+        raise TypeError("ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any "
+                        "supported types according to the casting rule ''safe''")
     # (NumPy's _quantile, step for step, so the result's dtype and bits are NumPy's: the virtual index (n-1)*q in q's
     # own dtype (a float32 q gives a float32 index, #1866), gamma its fractional part in that dtype (a Python float when
     # q was a Python int or float: weak, so float32 data stays float32), method="midpoint"'s gamma 0 where the index is
@@ -6751,7 +6776,7 @@ def tile(A, reps):
     A = asarray(A)
     if A.size and reps and _builtins.min(reps) < 0:
         raise ValueError("negative dimensions are not allowed")
-    reps = tuple(map(_index, reps))
+    reps = tuple(_index(int(r) if isinstance(_scalar_arg(r), bool_) else r) for r in reps)
     nd = _builtins.max(len(reps), A.ndim)
     A = A.reshape((1,) * (nd - A.ndim) + A.shape)
     reps = (1,) * (nd - len(reps)) + reps
@@ -7364,6 +7389,9 @@ def intersect1d(a, b, assume_unique=False):
 
 
 def union1d(a, b):
+    if _builtins.any(isinstance(x, ndarray) and x.dtype.kind == "O" for x in (a, b)):
+        # (with an object array, the other's integers past 2**53 stay exact too)
+        a, b = asarray(a, dtype=object), asarray(b, dtype=object)
     return unique(concatenate((a, b), axis=None))
 
 
@@ -7693,7 +7721,7 @@ def _interp_array(v, dt, one_d):
             if v.dtype.kind not in ("biufc" if dt is complex128 else "biuf"):
                 raise TypeError("Cannot cast array data from %r to %r according to the rule 'safe'" % (v.dtype, dtype(dt)))
             # (a bool's every nonzero byte 1, as NumPy's cast reads it)
-            v = (v != 0).astype(dt) if v.dtype.kind == "b" else v.astype(dt)
+            v = asarray(v != 0).astype(dt) if v.dtype.kind == "b" else v.astype(dt)
         return v
     a = _interp_asarray(v, dt)
     if one_d and a.ndim != 1:
@@ -7795,7 +7823,7 @@ def _interp_float64(v, dt):
     """np.asarray(v, dtype=dt) as interp's periodic branch converts x, xp and fp: a bool array's every nonzero byte
     1, as NumPy's cast reads it"""
     if isinstance(v, ndarray) and v.dtype.kind == "b":
-        return (v != 0).astype(dt)
+        return asarray(v != 0).astype(dt)
     return _interp_asarray(v, dt)
 
 
@@ -7918,6 +7946,8 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     import bisect
     a = asarray(a).ravel()
     bins = _scalar_arg(bins)
+    if isinstance(bins, bool_) or (isinstance(bins, generic) and not isinstance(bins, integer)):
+        raise TypeError("`bins` must be an integer, a string, or an array")
     if isinstance(bins, int):
         if range is None:
             lo, hi = (float(_amin0(a)), float(_amax0(a))) if a.size else (0.0, 1.0)
@@ -8027,7 +8057,7 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
 
 def bincount(x, weights=None, minlength=0):
     xs = asarray(x).tolist()
-    minlength = _scalar_arg(minlength)
+    minlength = _index(_scalar_arg(minlength))
     n = _builtins.max((_builtins.max(xs) + 1) if xs else 0, minlength)
     if weights is None:
         res = [0] * n
@@ -8171,12 +8201,13 @@ def _matmul_axes(a, b, axes, out):
         if len(axes[i]) != core[i]:
             raise exceptions.AxisError("matmul: operand %d has %d core dimensions, but %d dimensions are specified by axes "
                                        "tuple." % (i, core[i], len(axes[i])))
-    n = _builtins.max(a.ndim - core[0], b.ndim - core[1]) + core[2]
+    target = None if out is Ellipsis or _ufunc_out(out) is None else out[0] if isinstance(out, tuple) else out
+    # (the result's axes count in out's dimensions where there is one)
+    n = target.ndim if isinstance(target, ndarray) else _builtins.max(a.ndim - core[0], b.ndim - core[1]) + core[2]
     axes = [tuple(_normalize_axis_index(x, nd) for x in ax) for ax, nd in zip(axes, (a.ndim, b.ndim, n))]
     last = [tuple(range(-c, 0)) for c in core]
     a, b = moveaxis(a, axes[0], last[0]), moveaxis(b, axes[1], last[1])
-    if out is not Ellipsis and _ufunc_out(out) is not None:
-        target = out[0] if isinstance(out, tuple) else out
+    if target is not None:
         _matmul_into(a, b, moveaxis(target, axes[2], last[2]))
         return target
     r = asarray(_np.matmul(a, b))
@@ -10576,8 +10607,8 @@ for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
         # (exact, past 2**53 too, where a 0-d int64 array (doubles here) can't hold the value: the value itself, and
         # a zero of its type)
         _cls.real = property(lambda self: self)
-        _cls.imag = property(lambda self: type(self)(0))
-        _cls.conj = _cls.conjugate = lambda self: self
+        _cls.imag = property(_zero_part)
+        _cls.conj = _cls.conjugate = _f_conjugate
         _attrs = ("T", "nbytes", "itemsize")
     else:
         # (a float or complex scalar's real, imag and conjugate: NumPy's, of its own type, above)

@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, empty, loop2, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -716,6 +716,11 @@ newBuiltinModule("_nprandom", (m) => {
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
   fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean) => {
+    if (size === null && name === "int64" && typeof low === "number" && typeof high === "number") {
+      // (one draw in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
+    }
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
     const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
     const adjust = endpoint ? 0n : 1n;
@@ -743,6 +748,8 @@ newBuiltinModule("_nprandom", (m) => {
       if (size === null) return O.normBig(exact(lo, rng));
       if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
         const start = Number(lo), r = Number(rng);
+        // (32 bits: the int64 fill's numbers, made by its kernel)
+        if (bits === 32) return cast(fill(size, "int64", () => start + draw(r), g, lemire ? 4 : 3, start, r), dt);
         return fill(size, name, () => start + draw(r), g, bits < 32 ? -1 : lemire ? 4 : 3, start, r);
       }
       return fill(size, name, () => admitWide(exact(lo, rng), dt));

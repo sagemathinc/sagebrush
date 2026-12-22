@@ -828,6 +828,8 @@ class DataFrame(object):
 
     # (pandas': an array's operator with a frame is the frame's reflected one)
     __array_priority__ = 1000
+    # (but an array's in-place operator writes into the array)
+    _pyjs_inplace_operand = True
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
@@ -2073,22 +2075,28 @@ class DataFrame(object):
         r = np.matmul(other, np.asarray(self))
         return Series(r, index=self.columns) if r.ndim == 1 else DataFrame(r, columns=self.columns)
 
-    def _pd_rbits(self, other, op):
+    def _pd_bits(self, other, op):
         from ._pd_series import bits
         values, other = np.asarray(self), unzero(other)
         kind = np.asarray(other).dtype.kind
         if not isinstance(other, (np.ndarray, np.generic)) or kind not in "biu" or values.dtype.kind not in "biu":
             return NotImplemented
+        if np.ndim(other) == 1 and len(other) != len(self.columns):
+            raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (len(self.columns), len(other)))
+        if np.ndim(other) == 2 and other.shape != self.shape:
+            raise ValueError("Unable to coerce to DataFrame, shape must be %s: given %s" % (self.shape, other.shape))
         return DataFrame(bits(values, other, kind, op), index=self.index, columns=self.columns)
 
-    def __rand__(self, other):
-        return self._pd_rbits(other, "and")
+    def __and__(self, other):
+        return self._pd_bits(other, "and")
 
-    def __ror__(self, other):
-        return self._pd_rbits(other, "or")
+    def __or__(self, other):
+        return self._pd_bits(other, "or")
 
-    def __rxor__(self, other):
-        return self._pd_rbits(other, "xor")
+    def __xor__(self, other):
+        return self._pd_bits(other, "xor")
+
+    __rand__, __ror__, __rxor__ = __and__, __or__, __xor__
 
     def __divmod__(self, other):
         # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
