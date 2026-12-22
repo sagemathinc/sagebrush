@@ -4001,7 +4001,7 @@ def crt(a, b, m=None, n=None):
             if rem:
                 raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
             x += M * delta * s
-            M = abs(M * mi // g)
+            M = M.lcm(mi) if _poly_like(M) else abs(M * mi // g)
             x %= M
         return x
     # (integers, as Sage: from the first congruence as given, each next one

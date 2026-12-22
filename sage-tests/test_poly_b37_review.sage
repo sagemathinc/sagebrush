@@ -213,6 +213,16 @@ show('S.lagrange_polynomial([(0,1/2),(0,2)],algorithm="pari")', lambda: S.lagran
 show('S.lagrange_polynomial([(1,2),(0,3),(0,2)],algorithm="pari")', lambda: S.lagrange_polynomial([(1,2),(0,3),(0,2)],algorithm="pari"))
 show('Zmod(6)["x"].lagrange_polynomial([(0,1)])', lambda: Zmod(6)["x"].lagrange_polynomial([(0,1)]))
 show('Zmod(5)["x"].lagrange_polynomial([(0,1)])', lambda: Zmod(5)["x"].lagrange_polynomial([(0,1)]))
+show('crt(x,R(2),x,x+1)', lambda: crt(x,R(2),x,x+1))
+show('crt(R(1),x,x+1,x^2+1)', lambda: crt(R(1),x,x+1,x^2+1))
+show('crt(Fx(1),g,g+1,2*g+1)', lambda: crt(Fx(1),g,g+1,2*g+1))
+show('CRT_list([Fx(1),Fx(2),Fx(1)],[g,2*g+1,g+3])', lambda: CRT_list([Fx(1),Fx(2),Fx(1)],[g,2*g+1,g+3]))
+show('CRT_list([Fx(1),Fx(2),Fx(3)],[g,2*g+1,g+3])', lambda: CRT_list([Fx(1),Fx(2),Fx(3)],[g,2*g+1,g+3]))
+show('CRT_list([R(1),R(2)],[x,x+1])', lambda: CRT_list([R(1),R(2)],[x,x+1]))
+show('xgcd([g,2*g+1])', lambda: xgcd([g,2*g+1]))
+show('xgcd(Fx(0),2*g+1)', lambda: xgcd(Fx(0),2*g+1))
+show('xgcd(2,x)', lambda: xgcd(2,x))
+show('S.lagrange_polynomial([(0,1),(2,GF(5)(4))])', lambda: S.lagrange_polynomial([(0,1),(2,GF(5)(4))]))
 show('GF(5)["x"].lagrange_polynomial([(0,"a")])', lambda: GF(5)["x"].lagrange_polynomial([(0,"a")]))
 
 # Coercions, truncation and roots, more

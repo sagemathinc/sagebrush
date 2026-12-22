@@ -452,8 +452,14 @@ def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
     neville = algorithm == "neville"
     what = "Interpolating %d points%s" % (n, " by Neville's algorithm" if neville else "")
     _coeffs_admit(2 * (n * (n + 1) if neville else 2 * n), what)
-    xs = [B(p[0]) for p in pts]
-    ys = [B(p[1]) for p in pts]
+
+    def conv(c):
+        # (an explicit conversion: a residue to characteristic 0 by its lift)
+        if hasattr(c, "lift") and type(c).__name__.startswith("IntegerMod") and not B.characteristic():
+            c = c.lift()
+        return B(c)
+    xs = [conv(p[0]) for p in pts]
+    ys = [conv(p[1]) for p in pts]
 
     def slots(c):
         # (by the coefficient, not the ring: previous_row's polynomials may
