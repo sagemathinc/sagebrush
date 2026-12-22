@@ -573,9 +573,7 @@ _UNITS = {"n-1/1;": 2, "z0/1;1/1;": 1, "z0/1;-1/1;": -1}     # log u = q I pi/2
 _UNIT = r"P\{(n-1/1;|z0/1;-?1/1;)\}\{"
 _UNIT_RE = _re.compile(_UNIT)
 _UNIT_POWER_RE = _re.compile(_UNIT + r"(z[^{}]*)\}")
-_UNIT_ROOT_RE = _re.compile(r"P\{(z0/1;-?1/1;)\}\{(n[^{}]*)\}")
-_UNIT_NESTED_RE = _re.compile(r"P\{" + _UNIT + r"([nz][^{}]*)\}\}\{([nz][^{}]*)\}")
-_UNIT_ABS_RE = _re.compile(r"F3:abs1\{" + _UNIT + r"(z[^{}]*)\}\}")
+_UNIT_ROOT_RE = _re.compile(r"P\{(n-1/1;|z0/1;-?1/1;)\}\{(n[^{}]*)\}")
 
 
 def _zero_power(x):
@@ -598,7 +596,9 @@ def _zero_power(x):
     else:
         from _sage_real import _certified_n
         try:
-            v = _certified_n(x, 53)
+            # (not at 53 bits, where a part past the doubles is refused:
+            # 1 + I*exp(1000))
+            v = _certified_n(x, 64)
         except (NotImplementedError, TypeError):
             return None
         if v is None:
@@ -654,19 +654,134 @@ def _unit_exponential(u, x):
 
 
 def _unit_roots(e):
-    """e with each root of I or -I as one of -1, so that equal roots of
-    unity in products are the same expression: sqrt(I) is (-1)^(1/4)."""
+    """e with each rational power of -1, I or -I in radicals where the engine
+    knows them, else as a power of -1, so that equal roots of unity in
+    products are the same expression: sqrt(I) is (1 + I)/sqrt(2)."""
     rules = []
     for m in _UNIT_ROOT_RE.finditer(e._s):
         a = Expression(m[2])._gaussian_parts()[0]
-        rules.extend((m[0], _one("pow", "n-1/1;", _to_s(_principal(a * _UNITS[m[1]]) / 2))._s))
-    return _one("subs", e._s, *rules) if rules else e
+        t = _principal(a * _UNITS[m[1]]) / 2
+        v = cos(pi * t) + Expression("z0/1;1/1;") * sin(pi * t)
+        if "F" in v._s:
+            v = _one("pow", "n-1/1;", _to_s(t))
+        rules.extend((m[0], v._s))
+    return _one("subs", e._s, *rules).expand() if rules else e
 
 
-def _settled(e, constants=False, given=()):
+def _polar(s):
+    """(a, b) with s = e^(pi (a + I b/2)), b in (-2, 2], for a constant built
+    from 1, -1, I and -I by powers to Gaussian rationals, products, abs and
+    conjugate; None for any other.  Exact: z^w is e^(w log z) with the
+    principal logarithm pi (a + I b/2) of z."""
+    if s == "n1/1;":
+        return _Fraction(0), _Fraction(0)
+    if s in _UNITS:
+        return _Fraction(0), _Fraction(_UNITS[s])
+    op = Expression(s)._op()
+    if op[0] == "pow" and op[2].startswith(("n", "z")):
+        z = _polar(op[1])
+        if z is None:
+            return None
+        c, d = Expression(op[2])._gaussian_parts()
+        return z[0] * c - z[1] * d / 2, _principal(2 * z[0] * d + z[1] * c)
+    if op[0] == "mul":
+        zs = [_polar(t) for t in op[1:]]
+        if None in zs:
+            return None
+        return sum(z[0] for z in zs), _principal(sum(z[1] for z in zs))
+    if op[0] in ("fun:abs", "fun:conjugate"):
+        z = _polar(op[1])
+        return z and (z[0], _principal(-z[1]) if op[0] == "fun:conjugate" else _Fraction(0))
+    return None
+
+
+def _nested_units(s, rules):
+    """Collect in rules the value of each largest part of s that _polar
+    knows and that is not a plain power of -1, I or -I."""
+    if s in rules or not _UNIT_POWER_RE.search(s) or _UNIT_POWER_RE.fullmatch(s):
+        return
+    op = Expression(s)._op()
+    if op[0] in ("pow", "fun:abs", "fun:conjugate"):
+        z, r = _polar(s), None
+        if z is None and op[0] == "pow":
+            # ((r z)^w = r^w z^w for a rational r > 0)
+            b = Expression(op[1])._op()
+            if b[0] == "mul" and b[1].startswith("n") and not b[1].startswith("n-"):
+                r = _one("pow", b[1], op[2])
+                z = _polar(_one("pow", _one("div", op[1], b[1])._s, op[2])._s)
+        if z is not None:
+            v = _one("pow", "n-1/1;", _to_s(z[1] / 2)) * exp(pi * z[0])
+            rules[s] = (v if r is None else r * v)._s
+            return
+    for t in op[1:]:
+        _nested_units(t, rules)
+
+
+def _free_held(e, held):
+    """e, with symbols for the held powers of 0 and 1 (held: symbol to
+    power), as Sage builds it from the powers themselves: a power that is a
+    factor, a term of a sum or raised to an integer is evaluated (an
+    undefined one stays as a term); one inside a call or another power
+    stays."""
+    def value(t):
+        return _zero_power(Expression(_HELD_RE.fullmatch(held[t])[2])) if held[t].startswith("P{n0") else _expr(1)
+
+    def walk(s):
+        if not any(t in s for t in held) or s in held:
+            return s
+        op = Expression(s)._op()
+        kids = [walk(t) for t in op[1:]]
+        if op[0] == "pow" and kids[0] in held and _re.fullmatch(r"n-?[0-9]+/1;", kids[1]):
+            kids[0] = value(kids[0])._s
+        elif op[0] in ("add", "mul"):
+            for i, t in enumerate(kids):
+                if t in held:
+                    try:
+                        kids[i] = value(t)._s
+                    except ValueError:
+                        if op[0] == "mul":
+                            raise
+        if kids == op[1:]:
+            return s
+        if op[0] in ("add", "mul"):
+            r = kids[0]
+            for t in kids[1:]:
+                r = _one(op[0], r, t)._s
+            return r
+        if op[0] == "pow":
+            return _one("pow", *kids)._s
+        return _one("subs", s, *[t for pair in zip(op[1:], kids) if pair[0] != pair[1] for t in pair])._s
+
+    return Expression(walk(e._s))
+
+
+def _subs_held(s, pairs):
+    """The substitution of pairs in s, where s or a pair has a held power of
+    0 or 1: what was there stays, and what the substitution forms is
+    evaluated (x^(1+I) + f(0^(1+I)) at x = 0 is f(0^(I + 1)))."""
+    held, names = {}, {}
+    text = [s] + pairs
+    for t in text:
+        for m in _HELD_RE.finditer(t):
+            if m[0] not in names:
+                names[m[0]] = _sym_s("_held%d_" % len(names))
+                held[names[m[0]]] = m[0]
+    if names:
+        back = [t for k, v in names.items() for t in (k, v)]
+        text = [_one("subs", t, *back)._s if _HELD_RE.search(t) else t for t in text]
+    r = _one("subs", *text)
+    if r._s == text[0]:
+        return Expression(s)
+    r = _settled(r)
+    if held:
+        r = _free_held(r, held)
+        r = _one("subs", r._s, *[t for pair in held.items() for t in pair])
+    return r
+
+
+def _settled(e, constants=False):
     """e with its powers of 0 and 1 to a Gaussian rational evaluated
-    (ValueError where one is undefined), but not those of the expressions
-    given.  With constants, for a decision or an approximation, also 0^c for
+    (ValueError where one is undefined).  With constants, for a decision or an approximation, also 0^c for
     a constant c (0^pi stays in SR), and the powers of -1, I and -I as
     u^(a+bi) = u^a e^(-b arg u): an enclosure of the power itself cannot
     tell that a part of it is exactly 0.
@@ -683,33 +798,21 @@ def _settled(e, constants=False, given=()):
     s = e._s
     if "P{n0/1;}{" not in s and "P{n1/1;}{z" not in s and not (constants and _UNIT_RE.search(s)):
         return e
-    if constants:
-        # (|u^(a+bi)| = e^(-b arg u), and (u^z)^w = e^(w log(u^z)) with the
-        # principal logarithm of u^z)
-        rules = []
-        for m in _UNIT_ABS_RE.finditer(s):
-            b = Expression(m[2])._gaussian_parts()[1]
-            rules.extend((m[0], exp(pi * (-b * _UNITS[m[1]] / 2))._s))
-        for m in _UNIT_NESTED_RE.finditer(s):
-            a, b = Expression(m[2])._gaussian_parts()
-            c, d = Expression(m[3])._gaussian_parts()
-            q = _UNITS[m[1]]
-            re, im = -b * q, _principal(a * q)     # log(u^z) in units of pi/2
-            v = _one("pow", "n-1/1;", _to_s(_principal(re * d + im * c) / 2)) * exp(pi * ((re * c - im * d) / 2))
-            rules.extend((m[0], v._s))
+    if constants and _UNIT_POWER_RE.search(s):
+        rules = {}
+        _nested_units(s, rules)
         if rules:
-            e = _one("subs", s, *rules)
+            e = _one("subs", s, *[t for pair in rules.items() for t in pair])
             s = e._s
     rules = []
     for m in _HELD_RE.finditer(s):
-        if given and s.count(m[0]) <= sum(t.count(m[0]) for t in given):
-            continue
         v = _zero_power(Expression(m[2])) if m[1] == "n0/1;" else _expr(1)
         rules.extend((m[0], v._s))
     if rules:
         e = _one("subs", s, *rules)
         s = e._s
     if constants:
+        before = s
         rules = []
         for m in _UNIT_RE.finditer(s):
             end = _exponent_end(s, m.end())
@@ -731,6 +834,9 @@ def _settled(e, constants=False, given=()):
             at = end
         if rules:
             e = _one("subs", s, *rules)
+        if e._s != before:
+            # (a value can form another such power: (0^pi)^(1+I) is 0^(1+I))
+            return _settled(e, True)
     return e
 
 
@@ -1901,7 +2007,8 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
-        self = _simplified_powers(self, True)
+        settled = _simplified_powers(self, True)
+        self = _unit_roots(settled) if _UNIT_ROOT_RE.search(settled._s) else settled
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -2069,11 +2176,9 @@ class Expression:
             if _nonzero_proved(Expression(pairs[i + 1])):
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
-        result = _one("subs", self._s, *(pairs + extra))
-        if result._s != self._s:
-            # (x^(1+I) at x = 0 is 0, x^I there undefined; what was there
-            # before, 0^I inside a call, stays)
-            result = _settled(result, given=[self._s] + pairs[1::2])
+        # (x^(1+I) at x = 0 is 0, x^I there undefined; what was there before,
+        # 0^I inside a call, stays)
+        result = _subs_held(self._s, pairs + extra)
         return _reduce_maxima(result) if "F4:@max" in result._s else result
 
     substitute = subs

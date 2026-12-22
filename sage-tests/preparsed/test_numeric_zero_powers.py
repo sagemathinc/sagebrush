@@ -1,10 +1,10 @@
 # Generated from ../test_numeric_zero_powers.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_8 = Integer(8); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_11 = Integer(11); _sage_const_3p00000000000000000000 = RealNumber('3.00000000000000000000'); _sage_const_0p500000000000000000000 = RealNumber('0.500000000000000000000'); _sage_const_1000000p50000000000000 = RealNumber('1000000.50000000000000'); _sage_const_1p0000000000000000000e30 = RealNumber('1.0000000000000000000e30'); _sage_const_1p0000000000000000000en30 = RealNumber('1.0000000000000000000e-30'); _sage_const_1p0000000000000000000e4000 = RealNumber('1.0000000000000000000e4000'); _sage_const_10 = Integer(10); _sage_const_54 = Integer(54); _sage_const_113 = Integer(113); _sage_const_250 = Integer(250); _sage_const_1001 = Integer(1001); _sage_const_99 = Integer(99); _sage_const_13 = Integer(13); _sage_const_300 = Integer(300); _sage_const_200 = Integer(200); _sage_const_22 = Integer(22); _sage_const_15 = Integer(15); _sage_const_80 = Integer(80); _sage_const_500 = Integer(500); _sage_const_3000 = Integer(3000); _sage_const_20 = Integer(20); _sage_const_52 = Integer(52); _sage_const_1p6 = RealNumber('1.6'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_2p2 = RealNumber('2.2'); _sage_const_0p28 = RealNumber('0.28'); _sage_const_68 = Integer(68); _sage_const_4p1 = RealNumber('4.1'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_1p2 = RealNumber('1.2'); _sage_const_1p09 = RealNumber('1.09'); _sage_const_6 = Integer(6); _sage_const_53 = Integer(53); _sage_const_64 = Integer(64); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_1e15 = RealNumber('1e15'); _sage_const_9 = Integer(9); _sage_const_12 = Integer(12); _sage_const_7001 = Integer(7001); _sage_const_1en310 = RealNumber('1e-310')# Powers of 0 and of units to complex exponents, digamma at any precision,
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_8 = Integer(8); _sage_const_4 = Integer(4); _sage_const_7 = Integer(7); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_11 = Integer(11); _sage_const_3p00000000000000000000 = RealNumber('3.00000000000000000000'); _sage_const_0p500000000000000000000 = RealNumber('0.500000000000000000000'); _sage_const_1000000p50000000000000 = RealNumber('1000000.50000000000000'); _sage_const_1p0000000000000000000e30 = RealNumber('1.0000000000000000000e30'); _sage_const_1p0000000000000000000en30 = RealNumber('1.0000000000000000000e-30'); _sage_const_1p0000000000000000000e4000 = RealNumber('1.0000000000000000000e4000'); _sage_const_10 = Integer(10); _sage_const_54 = Integer(54); _sage_const_113 = Integer(113); _sage_const_250 = Integer(250); _sage_const_1001 = Integer(1001); _sage_const_99 = Integer(99); _sage_const_13 = Integer(13); _sage_const_300 = Integer(300); _sage_const_200 = Integer(200); _sage_const_22 = Integer(22); _sage_const_15 = Integer(15); _sage_const_80 = Integer(80); _sage_const_500 = Integer(500); _sage_const_3000 = Integer(3000); _sage_const_20 = Integer(20); _sage_const_52 = Integer(52); _sage_const_1p6 = RealNumber('1.6'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_2p2 = RealNumber('2.2'); _sage_const_0p28 = RealNumber('0.28'); _sage_const_68 = Integer(68); _sage_const_4p1 = RealNumber('4.1'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_1p2 = RealNumber('1.2'); _sage_const_1p09 = RealNumber('1.09'); _sage_const_6 = Integer(6); _sage_const_53 = Integer(53); _sage_const_64 = Integer(64); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_1e15 = RealNumber('1e15'); _sage_const_9 = Integer(9); _sage_const_12 = Integer(12); _sage_const_7001 = Integer(7001); _sage_const_1en310 = RealNumber('1e-310'); _sage_const_1000 = Integer(1000)# Powers of 0 and of units to complex exponents, digamma at any precision,
 # sums in a coarse real field and embedded quadratic fields, recorded with
 # Sage 10.10.  Rows where Sage's own answer is wrong are left out: see
 # test_numeric_zero_powers.deviations.md.
 import sys
-sys.tracebacklimit = _sage_const_0
+sys.tracebacklimit = _sage_const_0 
 x = var('x')
 
 def check(f):
@@ -153,3 +153,44 @@ for p in (_sage_const_2 , _sage_const_10 , _sage_const_20 , _sage_const_53 , _sa
 check(lambda: (psi(RealField(_sage_const_20 )(_sage_const_2 )).str(), psi(_sage_const_1p0 ), psi(_sage_const_2p0 ), psi(-_sage_const_0p5 ), psi(_sage_const_0p1 ), psi(-_sage_const_1e15 -_sage_const_0p5 ), psi(CC(-_sage_const_0p5 )), psi(SR(-_sage_const_0p5 ))))
 check(lambda: [psi(RR(k)/_sage_const_7 ).exact_rational() for k in (-_sage_const_20 , -_sage_const_9 , _sage_const_1 , _sage_const_5 , _sage_const_12 , _sage_const_100 , _sage_const_7001 )])
 check(lambda: (psi(RR(_sage_const_0 )), psi(RR(-_sage_const_2 )), psi(RR(_sage_const_1en310 )), psi(RR('1e400'))))
+
+# 13. A number field element and a polynomial meet in a polynomial ring over
+# the field, never at x = the generator.
+a, b, c = QuadraticField(_sage_const_2 ,'a').gen(), QuadraticField(_sage_const_8 ,'b').gen(), NumberField(X**_sage_const_3 -_sage_const_2 ,'c').gen()
+KX, LX, ZX = polygen(a.parent(),'X'), polygen(b.parent(),'X'), polygen(ZZ,'X')
+check(lambda: (X*(a+b), (X+a)*(X+b), X*a, a*X, X+a, a-X, X-a, (X**_sage_const_2 +_sage_const_1 )/a, a/X, X == a, (a+X**_sage_const_2 )*b, (X**_sage_const_2 +_sage_const_1 )-b))
+check(lambda: (ZX*a, polygen(QQ,'a')*a, KX*b, KX+b, b*KX, b-KX, KX-b, KX/b, X*c, c-X, CyclotomicField(_sage_const_5 ).gen()*X + _sage_const_1 , sum([X,a,_sage_const_1 ])))
+check(lambda: [parent(t) is KX.parent() for t in (X*a, X*a*b, KX*b, KX*LX, X.parent()(_sage_const_3 )*a, X.parent()(_sage_const_3 )+a, a*X.parent()(_sage_const_0 ), KX+LX.parent()(_sage_const_0 ))])
+check(lambda: ((KX+a)*(LX-b), (KX+a)-(LX+b/_sage_const_2 ), KX+a == LX+b/_sage_const_2 , KX+a == LX+b, LX+b/_sage_const_2  == KX+a, hash(KX+a) == hash(LX+b/_sage_const_2 )))
+check(lambda: KX*c)
+check(lambda: a.parent()(X+_sage_const_1 ))
+
+# 14. Directed coarse reals minus a CC: rounded as CC - real, then negated.
+for p in (_sage_const_3 , _sage_const_20 , _sage_const_52 , _sage_const_53 ):
+    for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+        R = RealField(p, rnd=rnd)
+        for u, v in ((R(_sage_const_1 ), CC(_sage_const_1 /_sage_const_7 )), (R(_sage_const_1 /_sage_const_3 ), CC(_sage_const_1 /_sage_const_7 ,_sage_const_2 /_sage_const_3 )), (-R(_sage_const_1 /_sage_const_3 ), CC(_sage_const_1 /_sage_const_7 ,-_sage_const_2 /_sage_const_3 ))):
+            check(lambda: ((u-v).real().exact_rational(), (u-v).imag().exact_rational(), u-v == -(v-u)))
+
+# 15. psi past the largest number: rounded in the field's direction.
+for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+    R = RealField(_sage_const_20 , rnd=rnd)
+    q = R(_sage_const_0 ).nextabove()
+    check(lambda: [(psi(k*q).is_infinity(), psi(k*q) == R(oo).nextbelow(), psi(k*q) == R(-oo).nextabove()) for k in (_sage_const_1 ,_sage_const_2 ,_sage_const_3 ,_sage_const_5 ,-_sage_const_1 ,-_sage_const_2 ,-_sage_const_3 ,-_sage_const_5 )])
+
+# 16. Substitution keeps a power of 0 or 1 that was there and evaluates one it forms.
+y = var('y'); h = _sage_const_0 **(_sage_const_1 +I)
+for g in (lambda: (x**I+x*sin(_sage_const_0 **I)).subs(x=_sage_const_0 ), lambda: (x**I+sin(_sage_const_0 **I)).subs(x=_sage_const_0 ), lambda: f(x**I).subs(x=_sage_const_0 ), lambda: (x**I*f(_sage_const_0 **I)).subs(x=_sage_const_0 ), lambda: (x*y).subs(x=_sage_const_0 **I), lambda: (_sage_const_2 *x).subs(x=_sage_const_0 **I), lambda: (x**y).subs(x=_sage_const_0 ,y=I)):
+    check(g)
+check(lambda: ((x**(_sage_const_1 +I)+f(h)).subs(x=_sage_const_0 ), (sin(x**(_sage_const_1 +I))+x*sin(h)).subs(x=_sage_const_0 ), (x+sin(_sage_const_0 **I)).subs(x=_sage_const_0 ), f(x**(_sage_const_1 +I)).subs(x=_sage_const_0 ), (f(_sage_const_0 **I)+x).subs(x=f(_sage_const_0 **I)), (f(_sage_const_1 **I)+x**I).subs(x=_sage_const_1 )))
+check(lambda: ((x*y).subs(x=h), (x+y).subs(x=h,y=h), (x**_sage_const_2 ).subs(x=h), sqrt(x).subs(x=h), (f(h)+x).subs({f(h): _sage_const_3 }), f(h,x).subs({h: x}), (x**y+f(h)).subs(x=_sage_const_0 ,y=_sage_const_1 +I), (f(x)*f(h)).subs(x=h)))
+
+# 17. Nested powers of 0, and exponents past the doubles.
+for z in (lambda: (_sage_const_0 **pi)**(_sage_const_1 +I), lambda: (h)**(_sage_const_1 +I), lambda: (_sage_const_0 **pi)**pi, lambda: ((_sage_const_0 **pi)**pi)**(_sage_const_2 +I), lambda: ((_sage_const_0 **pi)**(_sage_const_1 +I)+_sage_const_1 )**_sage_const_2  - _sage_const_1 , lambda: (_sage_const_0 **pi)**I, lambda: (_sage_const_0 **pi)**(-_sage_const_1 ), lambda: _sage_const_0 **(_sage_const_1 +I*exp(_sage_const_1000 )), lambda: _sage_const_0 **(exp(_sage_const_1000 )*(_sage_const_1 +I)), lambda: _sage_const_0 **(exp(-_sage_const_1000 )+I), lambda: _sage_const_0 **(-_sage_const_1 +I*exp(_sage_const_1000 )), lambda: _sage_const_0 **(I*exp(_sage_const_1000 ))):
+    check(lambda: (bool(z() == _sage_const_0 ), z().is_zero(), bool(N(z()) == _sage_const_0 )))
+
+# 18. Roots of unity in radicals, and powers of an absolute value.
+r2 = sqrt(_sage_const_2 )
+for u, v in ((I**(_sage_const_1 /_sage_const_2 +I), (_sage_const_1 +I)/r2*e**(-pi/_sage_const_2 )), ((-_sage_const_1 )**(_sage_const_1 /_sage_const_3 +I), (_sage_const_1 +I*sqrt(_sage_const_3 ))/_sage_const_2 *e**(-pi)), (I**(_sage_const_1 /_sage_const_3 +I), (sqrt(_sage_const_3 )+I)/_sage_const_2 *e**(-pi/_sage_const_2 )), ((-I)**(_sage_const_1 /_sage_const_2 +I), (_sage_const_1 -I)/r2*e**(pi/_sage_const_2 )), ((-_sage_const_1 )**(_sage_const_3 /_sage_const_4 +I), (I-_sage_const_1 )/r2*e**(-pi)), (I**(_sage_const_1 /_sage_const_2 +I)+_sage_const_1 , (_sage_const_1 +I)/r2*e**(-pi/_sage_const_2 )+_sage_const_1 ), (I**(_sage_const_1 /_sage_const_2 +I)*x, x*(_sage_const_1 +I)/r2*e**(-pi/_sage_const_2 )), (sqrt(I), (_sage_const_1 +I)/r2), (I**(_sage_const_1 /_sage_const_2 +I), (_sage_const_1 -I)/r2*e**(-pi/_sage_const_2 )), ((-_sage_const_1 )**(_sage_const_1 /_sage_const_12 +I), ((sqrt(_sage_const_6 )+r2)/_sage_const_4 +I*(sqrt(_sage_const_6 )-r2)/_sage_const_4 )*e**(-pi))):
+    check(lambda: (bool(u == v), bool(u != v), bool(v == u), (u-v).is_zero()))
+check(lambda: (bool(abs(I**I)**I == -I), bool(abs(I**I)**I != -I), bool(abs(I**(_sage_const_1 +I))**(_sage_const_2 *I) == -_sage_const_1 ), bool(abs(I**I)**(_sage_const_1 +I) == -I*e**(-pi/_sage_const_2 )), bool((_sage_const_2 *I**I)**I == -I*_sage_const_2 **I), bool(sqrt(I**I)**(_sage_const_2 *I) == -I)))

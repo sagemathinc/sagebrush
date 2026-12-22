@@ -17,6 +17,10 @@ Every line of test_numeric_zero_powers.out is Sage 10.10's output. The file leav
 | `N(0^(1+pi*I))`, `N(0^pi)` | `0` (an Integer) | `0.000000000000000` (in RR) |
 | `QQbar(0)^(-1/2)` | `0` | `ZeroDivisionError` |
 | `0^(1+I) + 1` | `0 + 1` | `1` |
+| `bool(0^(-pi) != 0)` | `True` | `TypeError` |
+| `bool(abs((-1)^I)^I == -1)` | `False` | `True` |
+| `bool(abs(I^(1+I))^(2*I) != -1)` | `True` | `False` |
+| `N(abs(abs(I^I)^(1/2+I)))` | `-0.455938127765996*I` | `0.455938127765996` |
 
 - **Continuations.** arccosh(1/2) = I pi/3, whose square is -pi^2/9; arccos(2) = I log(2+sqrt(3)); the principal log Gamma at -1/2 is log(2 sqrt(pi)) - I pi (its limit from the upper half plane). mpmath at 30 digits gives the three values.
 - **(-1)^(-pi)** is e^(-I pi^2) = cos(pi^2) - I sin(pi^2), with sin(pi^2) = -0.43. Sage rewrites it as (-1)^pi, the conjugate, which is not equal to it. The same holds for `(-1)^(-sqrt(2))`.
@@ -26,3 +30,6 @@ Every line of test_numeric_zero_powers.out is Sage 10.10's output. The file leav
 - **psi beside its zero.** At 200 bits both print -2.00472118948256965250..., and so does mpmath at 150 digits. For the double 1.46163214496836 mpmath gives -2.24107666959064633e-15.
 - **QQbar(0)^(-1/2)** has no value: its square would be 1/0.
 - **0^(1+I) + 1.** Sage evaluates the power to 0 but leaves the sum unsimplified. The value is the same.
+- **0^(-pi) != 0.** The power is undefined, and Sage too raises TypeError for `0^(-pi) == 0`, `0^(-pi) != 1` and `0 != 0^(-pi)`.
+- **abs((-1)^I)^I** is (e^(-pi))^I = e^(-I pi) = -1, and abs(I^(1+I))^(2 I) is (e^(-pi/2))^(2 I) = -1, for which Sage says True to both `== -1` and `!= -1`.
+- **abs(abs(I^I)^(1/2+I))** is an absolute value: e^(-pi/4), real and positive.

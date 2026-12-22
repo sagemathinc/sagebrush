@@ -623,7 +623,7 @@ def _ziv_eval(R, fn, extra=40, limit=None, overflow=False, exact=None):
             # working field's overflow; its threshold is above this field's,
             # so the value is beyond this range too, rounded in this field's
             # direction.  Otherwise an infinity is a true one: log(2, 1).
-            # Callers: tiny gamma and log_gamma (finite for finite x > 0)
+            # Callers: tiny gamma, log_gamma and psi (finite there)
             # opt in; log(x, b) (|log x / log b| < 2^(62 + p) for b != 1)
             # and arctan (|value| < pi/2) cannot overflow and stay out.)
             return RealNumberMP(R, 1 if v._special == "+inf" else -1, _EMAX + 8)
@@ -4288,7 +4288,7 @@ def _digamma(x):
         a = abs(x._m)
         if a & (a - 1) == 0:
             return _nudge(R, -1 if x._m > 0 else 1, -(x._e + a.bit_length() - 1), -1)
-        return _ziv_eval(R, lambda F: -1 / F(x) - F.euler_constant())
+        return _ziv_eval(R, lambda F: -1 / F(x) - F.euler_constant(), overflow=True)
     if x._m > 0 and 4 * x._mag() > 2 * R._prec + 80:
         # log x - 1/(2x) - 1/(12x^2), the rest below x^-4 (x may be too large
         # to write out as a rational)

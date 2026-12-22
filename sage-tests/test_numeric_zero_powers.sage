@@ -152,3 +152,44 @@ for p in (2, 10, 20, 53, 64, 200):
 check(lambda: (psi(RealField(20)(2)).str(), psi(1.0), psi(2.0), psi(-0.5), psi(0.1), psi(-1e15-0.5), psi(CC(-0.5)), psi(SR(-0.5))))
 check(lambda: [psi(RR(k)/7).exact_rational() for k in (-20, -9, 1, 5, 12, 100, 7001)])
 check(lambda: (psi(RR(0)), psi(RR(-2)), psi(RR(1e-310)), psi(RR('1e400'))))
+
+# 13. A number field element and a polynomial meet in a polynomial ring over
+# the field, never at x = the generator.
+a, b, c = QuadraticField(2,'a').gen(), QuadraticField(8,'b').gen(), NumberField(X^3-2,'c').gen()
+KX, LX, ZX = polygen(a.parent(),'X'), polygen(b.parent(),'X'), polygen(ZZ,'X')
+check(lambda: (X*(a+b), (X+a)*(X+b), X*a, a*X, X+a, a-X, X-a, (X^2+1)/a, a/X, X == a, (a+X^2)*b, (X^2+1)-b))
+check(lambda: (ZX*a, polygen(QQ,'a')*a, KX*b, KX+b, b*KX, b-KX, KX-b, KX/b, X*c, c-X, CyclotomicField(5).gen()*X + 1, sum([X,a,1])))
+check(lambda: [parent(t) is KX.parent() for t in (X*a, X*a*b, KX*b, KX*LX, X.parent()(3)*a, X.parent()(3)+a, a*X.parent()(0), KX+LX.parent()(0))])
+check(lambda: ((KX+a)*(LX-b), (KX+a)-(LX+b/2), KX+a == LX+b/2, KX+a == LX+b, LX+b/2 == KX+a, hash(KX+a) == hash(LX+b/2)))
+check(lambda: KX*c)
+check(lambda: a.parent()(X+1))
+
+# 14. Directed coarse reals minus a CC: rounded as CC - real, then negated.
+for p in (3, 20, 52, 53):
+    for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+        R = RealField(p, rnd=rnd)
+        for u, v in ((R(1), CC(1/7)), (R(1/3), CC(1/7,2/3)), (-R(1/3), CC(1/7,-2/3))):
+            check(lambda: ((u-v).real().exact_rational(), (u-v).imag().exact_rational(), u-v == -(v-u)))
+
+# 15. psi past the largest number: rounded in the field's direction.
+for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+    R = RealField(20, rnd=rnd)
+    q = R(0).nextabove()
+    check(lambda: [(psi(k*q).is_infinity(), psi(k*q) == R(oo).nextbelow(), psi(k*q) == R(-oo).nextabove()) for k in (1,2,3,5,-1,-2,-3,-5)])
+
+# 16. Substitution keeps a power of 0 or 1 that was there and evaluates one it forms.
+y = var('y'); h = 0^(1+I)
+for g in (lambda: (x^I+x*sin(0^I)).subs(x=0), lambda: (x^I+sin(0^I)).subs(x=0), lambda: f(x^I).subs(x=0), lambda: (x^I*f(0^I)).subs(x=0), lambda: (x*y).subs(x=0^I), lambda: (2*x).subs(x=0^I), lambda: (x^y).subs(x=0,y=I)):
+    check(g)
+check(lambda: ((x^(1+I)+f(h)).subs(x=0), (sin(x^(1+I))+x*sin(h)).subs(x=0), (x+sin(0^I)).subs(x=0), f(x^(1+I)).subs(x=0), (f(0^I)+x).subs(x=f(0^I)), (f(1^I)+x^I).subs(x=1)))
+check(lambda: ((x*y).subs(x=h), (x+y).subs(x=h,y=h), (x^2).subs(x=h), sqrt(x).subs(x=h), (f(h)+x).subs({f(h): 3}), f(h,x).subs({h: x}), (x^y+f(h)).subs(x=0,y=1+I), (f(x)*f(h)).subs(x=h)))
+
+# 17. Nested powers of 0, and exponents past the doubles.
+for z in (lambda: (0^pi)^(1+I), lambda: (h)^(1+I), lambda: (0^pi)^pi, lambda: ((0^pi)^pi)^(2+I), lambda: ((0^pi)^(1+I)+1)^2 - 1, lambda: (0^pi)^I, lambda: (0^pi)^(-1), lambda: 0^(1+I*exp(1000)), lambda: 0^(exp(1000)*(1+I)), lambda: 0^(exp(-1000)+I), lambda: 0^(-1+I*exp(1000)), lambda: 0^(I*exp(1000))):
+    check(lambda: (bool(z() == 0), z().is_zero(), bool(N(z()) == 0)))
+
+# 18. Roots of unity in radicals, and powers of an absolute value.
+r2 = sqrt(2)
+for u, v in ((I^(1/2+I), (1+I)/r2*e^(-pi/2)), ((-1)^(1/3+I), (1+I*sqrt(3))/2*e^(-pi)), (I^(1/3+I), (sqrt(3)+I)/2*e^(-pi/2)), ((-I)^(1/2+I), (1-I)/r2*e^(pi/2)), ((-1)^(3/4+I), (I-1)/r2*e^(-pi)), (I^(1/2+I)+1, (1+I)/r2*e^(-pi/2)+1), (I^(1/2+I)*x, x*(1+I)/r2*e^(-pi/2)), (sqrt(I), (1+I)/r2), (I^(1/2+I), (1-I)/r2*e^(-pi/2)), ((-1)^(1/12+I), ((sqrt(6)+r2)/4+I*(sqrt(6)-r2)/4)*e^(-pi))):
+    check(lambda: (bool(u == v), bool(u != v), bool(v == u), (u-v).is_zero()))
+check(lambda: (bool(abs(I^I)^I == -I), bool(abs(I^I)^I != -I), bool(abs(I^(1+I))^(2*I) == -1), bool(abs(I^I)^(1+I) == -I*e^(-pi/2)), bool((2*I^I)^I == -I*2^I), bool(sqrt(I^I)^(2*I) == -I)))

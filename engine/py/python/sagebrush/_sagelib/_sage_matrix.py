@@ -6178,7 +6178,8 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return self._coarse_op(o, lambda x, y: y - x)
+            # (as Sage: self - o rounded in the field's direction, then negated)
+            return self._coarse_op(o, lambda x, y: -(x - y))
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
     def n(self, prec=None, digits=None):

@@ -592,6 +592,27 @@ class Polynomial_nf:
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
 
     # ---- arithmetic
+    def _embedded_coefficients(self, b):
+        """The coefficients of b, a polynomial in the same variable over
+        another embedded number field, in this one's field; None when the
+        embeddings give no map.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(8)
+            sage: x = polygen(K, 'x'); y = polygen(L, 'x')
+            sage: (x + a) * (y + b), x + a == y + b/2
+            (x^2 + 3*a*x + 4, True)
+        """
+        K, L = self._ring._base, b._ring._base
+        if b._ring._name != self._ring._name or not (hasattr(K, "_embedded_image") and hasattr(L, "_embedded_image")):
+            return None
+        c = [K._embedded_image(t) for t in b._c]
+        if not c:
+            # (0: by the generators)
+            return [] if K._embedded_image(L.gen()) is not None else None
+        return None if None in c else c
+
     def _coerce(self, b):
         R = self._ring
         if _inexact_polynomial(b):
@@ -600,6 +621,9 @@ class Polynomial_nf:
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b
+            c = self._embedded_coefficients(b)
+            if c is not None:
+                return Polynomial_nf(R, c)
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
         from _sage_poly import Polynomial
         if isinstance(b, Polynomial):
@@ -794,6 +818,9 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
+            c = self._embedded_coefficients(b)
+            if c is not None:
+                return self._c == c
             if len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
