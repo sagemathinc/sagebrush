@@ -135,10 +135,10 @@ class _Loader:
                 return a.item()
         return a
 
-    def chars(self, text, dims):
+    def chars(self, text, dims, process=True):
         if len(text) != math.prod(dims):
             raise MatReadError("invalid MATLAB character dimensions")
-        if not self.strings:
+        if not (self.strings and process):
             return _reshape(np.array(list(text), dtype="U1"), dims)
         # Collect complete strings in column-major order. Converting each
         # character to U1 first loses embedded NULs as trailing padding.
@@ -156,32 +156,39 @@ class _Loader:
         name, dims, flags = _header(inner)
         return self.matrix(inner, dims, flags)
 
-    def matrix(self, r, dims, flags):
+    def matrix(self, r, dims, flags, process=True):
+        # process=False: the unnamed variable, MATLAB's own data, which SciPy leaves as stored.
+        finish = self.finish if process else lambda a: a
         cls = flags & 255
         if cls in _TYPES:
             a = r.numbers()
             if flags & 0x800:
                 a = _complex(a, r.numbers())
-            if self.cast:
+            if self.cast and process:
                 if flags & 0x800:
                     warnings.warn("Casting complex values to real discards the imaginary part", ComplexWarning)
                     a = a.real
                 a = a.astype(bool if flags & 0x200 else _TYPES[cls][0])
-            return self.finish(_reshape(a, dims))
+            return finish(_reshape(a, dims))
         if cls == 4:
             tag, data = r.element()
             if tag == miUTF8:
-                text = data.decode("utf-8")
+                text = data.decode("utf-8", "replace")
             elif tag in (miUTF16, miUTF32):
                 encoding = "utf-16" if tag == miUTF16 else "utf-32"
-                text = data.decode(encoding + ("-le" if r.e == "<" else "-be"))
+                text = data.decode(encoding + ("-le" if r.e == "<" else "-be"), "replace")
             elif tag == 4 and self.codec and len("A".encode(self.codec)) - len("".encode(self.codec)) == 2:
                 # A two-byte codec needs the original uint16 payload, including both bytes of each unit.
-                text = data.decode(self.codec)
+                text = data.decode(self.codec, "replace")
             else:
                 units = _numbers(tag, data, r.e).tolist()
-                text = bytes(units).decode(self.codec) if self.codec else "".join(chr(c) for c in units)
-            return self.finish(self.chars(text, dims))
+                if tag == 1:
+                    # (a negative signed byte is no character)
+                    units = [c if c >= 0 else 0xfffd for c in units]
+                elif units and not 0 <= min(units) <= max(units) <= 0x10ffff:
+                    raise ValueError("Type %d does not appear to be char type" % tag)
+                text = bytes(units).decode(self.codec, "replace") if self.codec and tag != 1 else "".join(map(chr, units))
+            return finish(self.chars(text, dims, process))
         if cls == 5:
             raise NotImplementedError(_SPARSE)
         if cls not in (1, 2):
@@ -206,7 +213,7 @@ class _Loader:
                 for key in fields:
                     setattr(obj, key, self.nested(r))
                 values[i] = obj
-        return self.finish(_reshape(values, dims))
+        return finish(_reshape(values, dims))
 
     def read5(self, r, names, listing, loaded):
         while r.p < len(r.data):
@@ -224,6 +231,9 @@ class _Loader:
                 warnings.warn('Duplicate variable name "%s" in stream - replacing previous with new\n'
                               'Considerscipy.io.matlab.varmats_from_mat to split file into single variable files' % name,
                               MatReadWarning)
+            unnamed = not name
+            if unnamed:
+                name = "__function_workspace__"
             if names is not None and name not in names:
                 continue
             if listing:
@@ -231,7 +241,7 @@ class _Loader:
                 kind = _TYPES[cls][2] if cls in _TYPES else _NAMES.get(cls, "object")
                 value = self.info(dims, "logical" if flags & 0x200 else kind)
             else:
-                value = self.matrix(matrix, dims, flags)
+                value = self.matrix(matrix, dims, flags, not unnamed)
                 if self.simplify:
                     value = _simplify(value)
             yield name, value, flags & 0x400
@@ -428,7 +438,7 @@ class _Writer:
     def fields(self, obj):
         names = []
         for k in obj:
-            if not isinstance(k, str) or not k:
+            if not isinstance(k, str):
                 continue
             if k[0] == "_" or k[0].isdigit():
                 warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
@@ -437,7 +447,7 @@ class _Writer:
         width = 1 + max((len(k) for k in names), default=0)
         if width > self.limit + 1:
             raise ValueError("Field names are restricted to %d characters" % self.limit)
-        table = b"".join(k.encode("latin1").ljust(width, b"\0") for k in names)
+        table = b"".join(k.encode("ascii").ljust(width, b"\0") for k in names)
         return (_elem(5, struct.pack("<i", width)) + _elem(1, table)
                 + b"".join(self.matrix("", obj[k]) for k in names))
 
@@ -504,7 +514,7 @@ def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, 
         parts = [header.ljust(124, b"\0") + b"\0\1IM"]
         writer = _Writer(oned_as, long_field_names)
         for key, val in mdict.items():
-            if key.startswith("_"):
+            if key[0] == "_":
                 warnings.warn("Starting field name with a underscore (%s) is ignored" % key, MatWriteWarning)
                 continue
             el = writer.matrix(key, val)

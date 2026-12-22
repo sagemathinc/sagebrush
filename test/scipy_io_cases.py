@@ -20,6 +20,53 @@ def case(label, fn):
         print(type(e).__name__, str(e))
 
 
+def raw_elements():
+    # hand-built v5 files: an unnamed variable is SciPy's __function_workspace__, kept as stored; bytes that are no text
+    def el(t, b):
+        return struct.pack("<II", t, len(b)) + b + b"\0" * (-len(b) % 8)
+
+    def mat(cls, dims, name, data, flags=0):
+        body = (el(6, struct.pack("<II", cls | flags, 0)) + el(5, struct.pack("<%di" % len(dims), *dims))
+                + el(1, name) + data)
+        return struct.pack("<II", 14, len(body)) + body
+
+    def file(*parts):
+        return BytesIO(b"MATLAB 5.0 MAT-file".ljust(116) + b"\0" * 8 + struct.pack("<H", 0x0100) + b"IM" + b"".join(parts))
+
+    three = el(9, struct.pack("<d", 3.0))
+    pair = mat(6, (1, 2), b"", el(2, b"\1\2"))
+
+    def show(f, **kw):
+        r = sio.loadmat(f, **kw)
+        print([(k, r[k]) for k in sorted(r) if k not in ("__header__", "__version__")])
+
+    for kw in ({}, {"squeeze_me": True}, {"mat_dtype": True}, {"chars_as_strings": False}, {"simplify_cells": True},
+               {"variable_names": "__function_workspace__"}, {"variable_names": ["a"]}, {"variable_names": [""]}):
+        case("unnamed %s" % kw, lambda: show(file(mat(6, (1, 1), b"a", three), pair), **kw))
+    case("unnamed twice", lambda: show(file(mat(6, (1, 1), b"", three), pair)))
+    case("unnamed global", lambda: print(sio.loadmat(file(mat(6, (1, 1), b"", three, 0x400)))["__globals__"]))
+    case("unnamed text", lambda: show(file(mat(4, (1, 2), b"", el(16, b"ab")))))
+    case("unnamed listed", lambda: print(sio.whosmat(file(pair, mat(6, (1, 1), b"a", three)))))
+    for tag, raw, n in ((16, b"caf\xe9", 4), (16, b"\xff\xfe", 2), (17, b"\x00\xd8a\0", 2), (1, b"a\xe9", 2)):
+        case("text %d %r" % (tag, raw), lambda: show(file(mat(4, (1, n), b"x", el(tag, raw)))))
+
+
+def raw_names():
+    def back(d, **kw):
+        b = BytesIO()
+        sio.savemat(b, d, **kw)
+        b.seek(0)
+        print(sio.loadmat(b)["x"])
+
+    case("bytes", lambda: back({"x": b"caf\xe9"}))
+    for k in ("caf\xe9", "\u20ac", ""):
+        case("field %r" % k, lambda: back({"x": {"a": 1, k: 2}}))
+        case("nested field %r" % k, lambda: back({"x": {"a": {k: 2}}}, long_field_names=True))
+    case("field order", lambda: back({"x": {"\xe9": None}}))
+    case("empty name", lambda: back({"": 1, "x": 2}))
+    case("latin1 name", lambda: back({"\xe9": 1, "x": 2}))
+
+
 def guide():
     # scipy.io user guide, in page order. Record dtype sections are
     # separate because full structured dtypes are unavailable.
@@ -401,3 +448,5 @@ for fmt in ("4", "5"):
              lambda: mat(fmt, {"grades": ["A", "", "B"]}, oned_as=order))
         case("MAT %s empty word %s" % (fmt, order),
              lambda: mat(fmt, {"grades": ["AA", "", "B"]}, oned_as=order))
+raw_elements()
+raw_names()

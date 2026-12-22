@@ -659,3 +659,55 @@ grades array(['A', ' ', 'B'], dtype='<U1')
 4d41544c414220352e30204d41542d66696c6520506c6174666f726d3a20706f7369782c2043726561746564206f6e3a200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001494d0e0000004000000006000000080000000400000000000000050000000800000003000000020000000100000006000000677261646573000010000000060000004120424120200000
 [('grades', (3,), 'char')]
 grades array(['AA', '  ', 'B '], dtype='<U2')
+> unnamed {}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'squeeze_me': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', 3.0)]
+> unnamed {'mat_dtype': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'chars_as_strings': False}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'simplify_cells': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', 3.0)]
+> unnamed {'variable_names': '__function_workspace__'}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', [])]
+> unnamed {'variable_names': ['a']}
+[('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'variable_names': ['']}
+[('__globals__', [])]
+> unnamed twice
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', [])]
+> unnamed global
+['__function_workspace__']
+> unnamed text
+[('__function_workspace__', array([['a', 'b']], dtype='<U1')), ('__globals__', [])]
+> unnamed listed
+[('__function_workspace__', (1, 2), 'double'), ('a', (1, 1), 'double')]
+> text 16 b'caf\xe9'
+[('__globals__', []), ('x', array(['caf�'], dtype='<U4'))]
+> text 16 b'\xff\xfe'
+[('__globals__', []), ('x', array(['��'], dtype='<U2'))]
+> text 17 b'\x00\xd8a\x00'
+[('__globals__', []), ('x', array(['�a'], dtype='<U2'))]
+> text 1 b'a\xe9'
+[('__globals__', []), ('x', array(['a�'], dtype='<U2'))]
+> bytes
+['caf�']
+> field 'café'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 3: ordinal not in range(128)
+> nested field 'café'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 3: ordinal not in range(128)
+> field '€'
+UnicodeEncodeError 'ascii' codec can't encode character '\u20ac' in position 0: ordinal not in range(128)
+> nested field '€'
+UnicodeEncodeError 'ascii' codec can't encode character '\u20ac' in position 0: ordinal not in range(128)
+> field ''
+IndexError string index out of range
+> nested field ''
+IndexError string index out of range
+> field order
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 0: ordinal not in range(128)
+> empty name
+IndexError string index out of range
+> latin1 name
+[[2]]
