@@ -100,3 +100,16 @@ for dt in (np.int64, bool, np.float32, np.float64):
 for dt in (np.int64, bool):
     Z = np.zeros((0, 2, 2), dtype=dt)
     print("pinv empty stack dtype", np.linalg.pinv(Z).dtype, np.linalg.pinv(Z, rcond=1e-10).dtype, np.linalg.pinv(Z, hermitian=True).dtype, np.linalg.pinv(np.zeros((0, 0, 0), dtype=dt)).dtype, np.linalg.pinv(Z).shape)
+
+# #21954: the triangles disagree. Check the seeded random A above with the general eigensolver too.
+B = np.array([[1., 0.], [2., 1.]])
+batch = np.stack([B, B.T])
+for uplo in ("u", "U", "l", "L"):
+    show("eigh " + uplo, np.linalg.eigh(B, UPLO=uplo)[0])
+    show("eigvalsh " + uplo, np.linalg.eigvalsh(batch, uplo))
+for uplo, sym in [("u", np.triu(A) + np.triu(A, 1).T), ("l", np.tril(A) + np.tril(A, -1).T)]:
+    expected = np.sort(np.linalg.eigvals(sym))
+    print("eigvalsh vs eigvals", uplo, np.allclose(np.linalg.eigvalsh(A, UPLO=uplo), expected, rtol=1e-12, atol=0))
+for f in (np.linalg.eigh, np.linalg.eigvalsh):
+    for a, uplo in [(B, "X"), (batch, "UL"), (batch[:0], ""), (B + 1j, "X"), (B, None)]:
+        print(f.__name__, a.shape, repr(uplo), err(lambda: f(a, UPLO=uplo)))

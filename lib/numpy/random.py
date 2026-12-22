@@ -71,6 +71,37 @@ def _bsize(size, *params):
     return size
 
 
+def _integers(g, low, high, size, dtype, lemire, endpoint):
+    dt = _np.dtype(dtype)
+    if dt.kind not in "biu":
+        raise TypeError("Unsupported dtype %r for %s" % (dt, "integers" if lemire else "randint"))
+    if high is None:
+        low, high = 0, low
+    shape = _size(size)
+    if shape is not None and 0 in shape:
+        return _np.zeros(tuple(shape), dt)
+
+    # Keep scalar bounds as Python ints (including an exclusive 2**64).
+    low, high = (int(x) if isinstance(x, (int, _np.integer)) else _np.asarray(x) for x in (low, high))
+    shapes = [a.shape for a in (low, high) if isinstance(a, _np.ndarray)]
+    if any(shapes):
+        if shape is None:
+            shape = list(_np.broadcast_shapes(*shapes))
+        def bound(x):
+            if isinstance(x, int):
+                return x
+            if x.dtype.kind not in "biuf":
+                raise TypeError("integer bounds must be real numeric arrays")
+            return _np.broadcast_to(x, tuple(shape))
+        low, high = bound(low), bound(high)
+    else:
+        low, high = (int(x.item()) if isinstance(x, _np.ndarray) else x for x in (low, high))
+    r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))
+    if shape is not None:
+        return r
+    return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+
+
 def _poisson(g, lam, size):
     _nonneg(lam, "lam")
     size = _bsize(size, lam)
@@ -233,17 +264,10 @@ class RandomState:
         return _gamma(self._g, shape, scale, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
-        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
-            return _r.bounded(self._g, low, high - 1, [size], False)
-        if high is None:
-            low, high = 0, low
-        if high <= low:
-            raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
-        if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
-        return int(r)
+        # (the common Python int bounds and size, drawn at once)
+        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size > 0:
+            return _r.bounded(self._g, low, high, [size], False, "int64", False)
+        return _integers(self._g, low, high, size, dtype, False, False)
 
     def random_integers(self, low, high=None, size=None):
         if high is None:
@@ -791,30 +815,7 @@ class Generator:
         return _fill(_r.doubles(self._g, _size(_osize(size, out))), dtype, out)
 
     def integers(self, low, high=None, size=None, dtype=_np.int64, endpoint=False):
-        # (the requested dtype's bounds are checked, as NumPy's; the draws are the
-        # int64 algorithm's, so a narrower dtype's stream is not NumPy's)
-        dt = _np.dtype(dtype)
-        if dt.kind not in "biu":
-            raise TypeError("Unsupported dtype %r for integers" % dt)
-        if high is None:
-            low, high = 0, low
-        shape = _size(size)
-        if shape is not None and 0 in shape:
-            return _np.zeros(tuple(shape), dt)
-        low, high = int(low), int(high)
-        lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
-        if low < lo_b:
-            raise ValueError("low is out of bounds for %s" % dt.name)
-        if high > (hi_b if endpoint else hi_b + 1):
-            raise ValueError("high is out of bounds for %s" % dt.name)
-        hi = high if endpoint else high - 1
-        if hi < low:
-            raise ValueError("low >= high" if not endpoint else "low > high")
-        r = _r.bounded(self._g, low, hi, shape, True)
-        if isinstance(r, _np.ndarray):
-            return r if dt == _np.int64 else r.astype(dt)
-        # (dtype=int or dtype=bool, the Python types, give a Python scalar, as NumPy's)
-        return dtype(r) if dtype is int or dtype is bool else dt.type(r)
+        return _integers(self._g, low, high, size, dtype, True, endpoint)
 
     def uniform(self, low=0.0, high=1.0, size=None):
         size = _bsize(size, low, high)

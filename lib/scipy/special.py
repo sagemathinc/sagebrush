@@ -273,7 +273,7 @@ def _gammaln(x):
         return x  # (SciPy: +inf at +inf, -inf at -inf)
     if _is_nonpos_int(x):
         return _INF
-    return _math.lgamma(x)
+    return _S._lgamma(x)
 
 
 gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln, pole=lambda x: _INF))
@@ -485,6 +485,8 @@ betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF, n
 def _gammainc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 0.0
     if a == 0:
         return 1.0 if x > 0 else _NAN
     if x == _INF:
@@ -495,6 +497,8 @@ def _gammainc(a, x):
 def _gammaincc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 1.0
     if a == 0:
         return 0.0 if x > 0 else _NAN
     if x == _INF:
@@ -1017,7 +1021,22 @@ def _yv(v, x):
     if x < 0:
         return _NAN
     if x == 0:
-        return -_INF
+        if v >= 0 or v == -_INF:
+            return -_INF
+        # Y_-a = cos(pi a) Y_a + sin(pi a) J_a. Reduce the order exactly
+        # for the sign, including odd integers beyond 2**31.
+        r = -v % 2
+        if r == 0.5 or r == 1.5:
+            # At negative half-integers the limit is zero. SciPy 1.18.1
+            # instead gives the sign from the rounded angle, reversing it
+            # for even integer parts below -2**31, then NaN past 1e10.
+            if v < -1e10:
+                return _NAN
+            c = _math.cos(_math.pi * v)
+            if r == 0.5 and v < -(2 ** 31 + 1):
+                c = -c
+            return _INF if c < 0 else -_INF
+        return _INF if 0.5 < r < 1.5 else -_INF
     if x == _INF:
         return _NAN
     return float(_S.bessely(v, x))
