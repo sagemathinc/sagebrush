@@ -4447,10 +4447,15 @@ class Axes:
         # values to map), a color given then the edges' unless edgecolors are. The short aliases fc and ec, and
         # edgecolor, as matplotlib's normalize_kwargs takes them; names looked up in data=, as its _preprocess_data)
         # (two names of one property refused as matplotlib's normalize_kwargs refuses them: the first clashing pair in
-        # the keywords' order, edgecolors= last, as its scatter adds it to the keywords)
-        canon_of, seen = {"facecolor": "face", "facecolors": "face", "fc": "face", "edgecolor": "edge", "ec": "edge"}, {}
-        for k in [k for k in kw if k in canon_of] + (["edgecolors"] if edgecolors is not None else []):
-            canon = canon_of.get(k, "edge")
+        # the keywords' order, edgecolors= then linewidths= last, as its scatter adds them to the keywords)
+        linewidths = kw.pop("linewidths", None)
+        canon_of, seen = {k: names[0] for names in (
+            ("facecolor", "facecolors", "fc"), ("edgecolor", "edgecolors", "ec"), ("linewidth", "linewidths", "lw"),
+            ("linestyle", "linestyles", "dashes", "ls"), ("antialiased", "antialiaseds", "aa"),
+            ("offset_transform", "transOffset")) for k in names}, {}
+        for k in [k for k in kw if k in canon_of] + (["edgecolors"] if edgecolors is not None else []) + (
+                ["linewidths"] if linewidths is not None else []):
+            canon = canon_of[k]
             if canon in seen:
                 raise TypeError("Got both %r and %r, which are aliases of one another" % (seen[canon], k))
             seen[canon] = k
@@ -4458,6 +4463,9 @@ class Axes:
             kw["facecolor"] = kw.pop("fc")
         if "ec" in kw:
             kw["edgecolor"] = kw.pop("ec")
+        linewidths = kw.pop("lw", linewidths)
+        if linewidths is not None:
+            kw["linewidth"] = linewidths  # (the widths under one name from here on)
         data = kw.pop("data", None)
         if data is not None:
             def from_data(v):
@@ -4562,7 +4570,7 @@ class Axes:
                 mapped = None if kw.get("plotnonfinite") or isinstance(c, str) else np.asarray(c, dtype=float).ravel()
             except (TypeError, ValueError):
                 mapped = None
-            masked = _nonfinite_mask([xs, ys, s, kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), mapped], n)
+            masked = _nonfinite_mask([xs, ys, s, kw.get("linewidth"), mapped], n)
             edgecolors = _two_point_pair_edges(pair, masked)
             # (a masked point not drawn, out of the data limits and the norm: at no position, as a nonfinite one)
             xs = [math.nan if m else v for v, m in zip(xs, masked)]
@@ -4593,7 +4601,7 @@ class Axes:
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
                 # (a width not finite leaves its point out too, as matplotlib's _combine_masks masks it with the sizes)
-                lw_m = _scatter_lw_each(kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), n)
+                lw_m = _scatter_lw_each(kw.get("linewidth"), n)
                 if lw_m is not None:
                     keep = [k and math.isfinite(v) for k, v in zip(keep, lw_m)]
                 if not _unfilled(marker if marker is not None else rcParams["scatter.marker"]) and \
@@ -4716,7 +4724,7 @@ class Axes:
             rows_n = 1
         # (edges matching the faces, drawn as strokes when asked for: edgecolors='face' given, or a width given with
         # the default edges, as matplotlib strokes each marker in its face color)
-        lw_given = kw.get("linewidths", kw.get("linewidth")) is not None
+        lw_given = kw.get("linewidth") is not None
         face_edges = not _unfilled(marker) and edge0 is None and (
             (isinstance(given_edgecolors, str) and given_edgecolors.lower() == "face")
             or (given_edgecolors is None and lw_given and rcParams.get("scatter.edgecolors", "face") == "face"))
@@ -4794,7 +4802,7 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [rad(v) for v in _list(s)]
         r = rad(36 if sizes is not None else s)
-        lw = _scatter_lw(kw.get("linewidths", kw.get("linewidth")))
+        lw = _scatter_lw(kw.get("linewidth"))
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=per_point_edges if per_point_edges is not None else (
                        [None if e is None else _opaque(e) for e in edge0] if isinstance(edge0, list) and alpha is not None
@@ -4825,7 +4833,7 @@ class Axes:
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)), flat_s, clear,
-                         _scatter_lw_each(kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), n), pair_masked)
+                         _scatter_lw_each(kw.get("linewidth"), n), pair_masked)
         _scatter_watch(p, art, drawn)
         # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
         # for a circle ('o', '.') of one face color, one edge color (the getters' counts: its own or the face's) and one

@@ -242,3 +242,62 @@ marked("narrow mapped linewidths nan first, ec pair", dict(c=[1, 2], ec=("red", 
 marked("narrow mapped linewidth nan, ec pair", dict(c=[1, 2], ec=("red", .4), linewidth=[1, nan]))
 # Codex narrow #18632: plotnonfinite: the masked point not drawn, its value still in the norm
 marked("narrow mapped lw nan first plotnonfinite", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1], plotnonfinite=True))
+
+
+# 4. the edge width under each of its names (lw, linewidth, linewidths): the stroke widths as the SVG gives them; two
+# names of one Collection property refused, linewidths= last, after edgecolors=
+def widths(label, x, **kw):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    out = []
+    try:
+        ax.scatter(x, x, **kw)
+        b = io.StringIO()
+        fig.savefig(b, format="svg")
+        at = [1.0]
+        for tag in re.findall(r"<[^>]+>", b.getvalue()):
+            if tag.startswith("</g"):
+                at.pop()
+            elif tag.startswith(("<g", "<use", "<circle")):
+                w = prop(tag, "stroke-width")
+                w = at[-1] if w is None else float(w)
+                if tag.startswith("<g") and not tag.endswith("/>"):
+                    at.append(w)
+                elif not tag.startswith("<g") and prop(tag, "stroke") not in (None, "none"):
+                    out.append(round(w, 2))
+        out = [w for w in out if w]  # (a width of 0 draws no stroke)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out)
+
+
+for name in ("lw", "linewidth", "linewidths"):
+    for w in (0, 0.5, 3, [1, 2, 4]):
+        widths("%s=%r" % (name, w), [1, 2, 3], ec="k", **{name: w})
+    widths("%s=3, no edge color" % name, [1, 2, 3], **{name: 3})
+    widths("%s=3, mapped, a value not finite" % name, [1, 2, 3], c=[1, np.nan, 3], ec="k", **{name: [1, 2, 4]})
+
+
+def svg(**kw):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.scatter([1, 2, 3], [1, 2, 3], **kw)
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    # (without the time in Matplotlib's, and Sagebrush's running number of clip paths)
+    return re.sub(r"<metadata>.*?</metadata>|(?<=sbclip)\d+", "", b.getvalue(), flags=re.S)
+
+
+# (against no recorded value: the three names draw the same)
+plt.rcParams["svg.hashsalt"] = "same"
+for kw in ({"ec": "k"}, {}, {"marker": "x"}, {"c": [1, 2, 3], "ec": "r"}, {"fc": "none", "ec": "b"}, {"alpha": 0.5}):
+    for w in (0, 3, [1, 2, 4]):
+        a = [svg(**{name: w}, **kw) for name in ("lw", "linewidth", "linewidths")]
+        print("same drawing", kw, w, a[0] == a[1] == a[2])
+for kw in ({"lw": 1, "linewidth": 2}, {"linewidth": 1, "lw": 2}, {"lw": 1, "linewidths": 2}, {"linewidths": 1, "lw": 2},
+           {"linewidths": 1, "linewidth": 2}, {"linewidths": 1, "lw": None}, {"linewidths": None, "lw": 2},
+           {"lw": 1, "linewidths": 2, "ec": "r", "edgecolors": "k"}, {"linewidths": 2, "lw": 1, "fc": "r", "facecolor": "k"},
+           {"ls": ":", "linestyle": "--"}, {"linestyles": ":", "ls": "--"}, {"dashes": ":", "ls": "--"},
+           {"aa": True, "antialiased": False}, {"antialiaseds": True, "aa": False}):
+    widths(", ".join("%s=%r" % i for i in kw.items()), [1, 2, 3], **{**({} if "ec" in kw else {"ec": "k"}), **kw})
