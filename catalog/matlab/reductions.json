@@ -138,7 +138,7 @@
       }
     ],
     "differs": [
-      "Not supported: 'makima', 'knn', a fill function with a gap window, 'SamplePoints' with a moving window, and tables ('DataVariables', 'ReplaceValues').",
+      "Not supported: 'knn', a fill function with a gap window, 'SamplePoints' with a moving window, and tables ('DataVariables', 'ReplaceValues').",
       "Not yet checked against MATLAB, which leaves these open: 'nearest' breaks a tie toward the next value; 'linear', 'spline' and 'pchip' fill nothing with fewer than two known values; a fill that finds no value (as 'previous' before the first known one) leaves NaN and is not marked in TF.",
       "Also not yet checked: integer data filled through MissingLocations is filled in double and rounded to its class; MaxGap measures a leading or trailing gap from the end sample, so a single missing value at an end is always filled; the refusals' identifiers and messages are Sagebrush's."
     ],
@@ -486,8 +486,7 @@
       }
     ],
     "differs": [
-      "A weight vector w is refused.",
-      "The second output, the mean ([S, M] = std(...)), is not supported.",
+      "Integer data (int8 to uint32) is refused.",
       "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
       "It refuses some inputs Octave accepts, e.g. std([2 4 4 4 5 5 7 9], '').",
       "It accepts some inputs Octave refuses: std([2 4 4 4 5 5 7 9], true) gives double 1x1 2.",
@@ -555,8 +554,7 @@
       }
     ],
     "differs": [
-      "A weight vector w is refused.",
-      "The second output, the mean, is not supported.",
+      "Integer data (int8 to uint32) is refused.",
       "Tables, timetables, datetime and duration arrays, and gpuArray or distributed arrays are not supported.",
       "It refuses some inputs Octave accepts, e.g. var([1 2 3 4], '').",
       "It accepts some inputs Octave refuses: var([1 2 3 4], true) gives double 1x1 1.25.",
@@ -881,6 +879,85 @@
     "tags": [
       "data cleaning",
       "statistics"
+    ]
+  },
+  {
+    "name": "isoutlier",
+    "kind": "function",
+    "signature": "TF = isoutlier(A)\nTF = isoutlier(A, method)\nTF = isoutlier(A, 'percentiles', threshold)\nTF = isoutlier(A, movmethod, window)\nTF = isoutlier(___, dim)\nTF = isoutlier(___, 'ThresholdFactor', factor)\n[TF, L, U, C] = isoutlier(___)",
+    "summary": "Which elements lie far from the others in their column.",
+    "doc": "method is 'median' (the default), 'mean' or 'quartiles'; movmethod is 'movmedian' or 'movmean'.",
+    "examples": [
+      {
+        "code": "isoutlier([57 59 60 100 59 58 57 58 300])",
+        "expected": "\nans =\n\n  1×9 logical array\n\n   0   0   0   1   0   0   0   0   1\n\n"
+      },
+      {
+        "code": "[TF, L, U, C] = isoutlier([60 59 49 49 58 100 61 57 48 58]);\n[L U C]",
+        "expected": "\nans =\n\n   46.8805   69.1195   58.0000\n\n"
+      }
+    ],
+    "differs": [
+      "Not supported: 'grubbs' and 'gesd', 'SamplePoints', tables, the center C of 'quartiles' and 'percentiles', and moving methods on data with NaN."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmoutliers",
+      "median",
+      "prctile"
+    ],
+    "tags": [
+      "data cleaning",
+      "statistics"
+    ]
+  },
+  {
+    "name": "rmoutliers",
+    "kind": "function",
+    "signature": "B = rmoutliers(A)\nB = rmoutliers(A, method)\nB = rmoutliers(___, dim)\nB = rmoutliers(___, 'MinNumOutliers', n)\nB = rmoutliers(A, 'OutlierLocations', loc)\n[B, TFrm, TFoutlier, L, U, C] = rmoutliers(___)",
+    "summary": "A vector without its outliers, or a matrix without the rows that have one.",
+    "doc": "Outliers are found down each column, by the methods of isoutlier; dim 2 removes columns instead of rows.",
+    "examples": [
+      {
+        "code": "rmoutliers([57 59 60 100 59 58 57 58 300])",
+        "expected": "\nans =\n\n    57    59    60    59    58    57    58\n\n"
+      },
+      {
+        "code": "rmoutliers([2 290 1 2; 1 0 323 1; 0 2 3 2; 1 1 2 3])",
+        "expected": "\nans =\n\n     0     2     3     2\n     1     1     2     3\n\n"
+      }
+    ],
+    "differs": [
+      "What isoutlier does not support is refused here too, and so is a row vector with a dimension."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isoutlier",
+      "rmmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "allfinite",
+    "kind": "function",
+    "signature": "TF = allfinite(A)",
+    "summary": "Whether every element of an array is finite.",
+    "doc": "True for an empty array.",
+    "examples": [
+      {
+        "code": "allfinite([1 2 Inf])",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isfinite"
+    ],
+    "tags": [
+      "reductions"
     ]
   }
 ]

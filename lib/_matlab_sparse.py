@@ -1129,6 +1129,9 @@ def _anyall_b(is_all):
                     if islogical(x):
                         return x
                     return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
+                if not args and x.m == x.n == 0:
+                    # (any's and all's pages: a scalar for a 0-by-0 matrix)
+                    d = "all"
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g

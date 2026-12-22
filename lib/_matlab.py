@@ -7486,11 +7486,11 @@ def _var_impl(x, args, sq):
     if args and not _istext(args[0]):
         if _numel(args[0]) > 0:
             a0 = args[0]
-            # (w is 0 or 1, the normalization, or a vector of weights, which
-            # Sagebrush does not compute: refused, not read as a scalar)
-            if _numel(a0) != 1 or not _isnumlike(a0) or _arr(a0).dtype.kind == "c" or _scalar(a0) not in (0.0, 1.0):
-                raise _err("%s: Sagebrush computes w = 0 or w = 1 only; weighted %s (a vector of weights) are not supported yet."
-                           % ("std" if sq else "var", "standard deviations" if sq else "variances"))
+            if _numel(a0) > 1:
+                return _var_weighted(x, a0, args[1:], sq)[0]
+            # (w is 0 or 1, the normalization, or a vector of weights)
+            if not _isnumlike(a0) or _arr(a0).dtype.kind == "c" or _scalar(a0) not in (0.0, 1.0):
+                raise _err("%s: the weight w must be 0, 1 or a vector of nonnegative weights." % ("std" if sq else "var"))
             w = int(_scalar(a0))
             rest = list(args[1:])
         else:
@@ -7522,11 +7522,51 @@ def _var_impl(x, args, sq):
     return _reduce(x, rest, v, "var", empty_value=_math.nan, out_cls="double")
 
 
+def _var_weighted(x, w, args, sq):
+    """[V, M] of var(A, w, ...) for a vector w of weights, one for each element along the dimension: M the weighted mean
+    sum(w A)/sum(w) and V the sum of w abs(A - M)^2 over sum(w), as var's page defines them; with "omitnan" the
+    elements where A or w is NaN left out"""
+    name = "std" if sq else "var"
+    if not _isnumlike(w) or class_(w) not in ("double", "single") or _arr(w).dtype.kind == "c" or not _isvec(w) or \
+            type(w) is Sparse:
+        raise _err("%s: the weights must be a real vector of doubles or singles." % name)
+    W = _farr(w).reshape(-1).astype(np.float64)
+    if np.any(W < 0) or np.any(np.isinf(W)):
+        raise _err("%s: the weights must be nonnegative and finite." % name)
+    dim, _ = _dim_arg(args, _dims(x), name)
+    if type(dim) is list or dim == "all":
+        raise _err("%s: a vector of weights goes with one dimension." % name)
+    d = _dims(x)
+    if W.size != (d[dim - 1] if dim <= len(d) else 1):
+        raise _err("%s: the weights must be as many as A's elements along the dimension, %d." % (
+            name, d[dim - 1] if dim <= len(d) else 1))
+    omit = _nan_flags(args)
+
+    def v(want):
+        def f(A, ax):
+            U = W.reshape([-1 if k == ax else 1 for k in range(A.ndim)]) * np.ones(A.shape)
+            with np.errstate(all="ignore"):
+                if omit:
+                    bad = np.isnan(A) | np.isnan(U)
+                    A, U = np.where(bad, 0, A), np.where(bad, 0.0, U)
+                t = np.sum(U, axis=ax, keepdims=True)
+                m = np.sum(U * A, axis=ax, keepdims=True) / t
+                if want == "mean":
+                    return m
+                r = np.sum(U * np.abs(A - m) ** 2, axis=ax) / np.squeeze(t, axis=ax)
+            return np.sqrt(r) if sq else r
+        return f
+    cls = "single" if "single" in (class_(x), class_(w)) else "double"
+    return [_reduce(x, args, v(k), "var", empty_value=_math.nan, out_cls=cls) for k in ("var", "mean")]
+
+
 def _var_mean(x, args):
     """[S, M] = std(A, ...) and [V, M] = var(A, ...): M is the mean over the same dimension, with the same missing-value
-    flag (std's and var's pages); the weight w (0 or 1, the only ones computed here) does not change it"""
+    flag (std's and var's pages); the weight w, 0 or 1, does not change it, and a vector of weights weights it"""
     rest = list(args)
     if rest and not _istext(rest[0]):
+        if _numel(rest[0]) > 1:
+            return _var_weighted(_box(_farr(x).astype(np.float64)) if class_(x) == "logical" else x, rest[0], rest[1:], False)[1]
         rest = rest[1:]
     if _dims(x) == (0, 0) and not rest:
         return _math.nan
@@ -8632,7 +8672,7 @@ def vertcat_(*args):
 
 
 def _flip(x, dim):
-    if type(x) is Obj:
+    if type(x) is Obj or type(x) is Str:
         return x
     t = type(x)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr:
@@ -10960,7 +11000,9 @@ def strsplit_(nargout, s, *args):
     rest = list(args)
     if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in ("collapsedelimiters", "delimitertype")):
         d = rest.pop(0)
-        delims = [_text(e) for e in d.a] if type(d) is Cell else [_text(d)]
+        delims = [_text(e) for e in d.a] if type(d) is Cell else _strings_of(d) if type(d) is StrArr else [_text(d)]
+        if any(e is None for e in delims):
+            raise _err("strsplit: a delimiter must not be a missing string.")
     # (its page's options, CollapseDelimiters and DelimiterType; another is refused)
     if len(rest) % 2:
         raise _err("strsplit: options must come in name-value pairs.")
@@ -15582,7 +15624,9 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart"):
+for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
+           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
+           "trimdata", "resize", "allfinite"):
     _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)

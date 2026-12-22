@@ -179,6 +179,11 @@
   "owner": "matlab",
   "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
  },
+ "lib/_matlab.py :: strsplit_ :: raise _err(\"strsplit: a delimiter must not be a missing string.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
  "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
   "class": "coverage",
   "owner": "matlab",

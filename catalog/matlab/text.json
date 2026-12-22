@@ -351,5 +351,60 @@
     "tags": [
       "strings"
     ]
+  },
+  {
+    "name": "dec2base",
+    "kind": "function",
+    "signature": "baseStr = dec2base(D, n)\nbaseStr = dec2base(D, n, minDigits)",
+    "summary": "Nonnegative integers as text in a base from 2 to 36.",
+    "doc": "One row for each element of D, padded with zeros to one width.",
+    "examples": [
+      {
+        "code": "dec2base(23, 12)",
+        "expected": "\nans =\n\n    '1B'\n\n"
+      },
+      {
+        "code": "dec2base([1023 122 14], 8)",
+        "expected": "\nans =\n\n  3×4 char array\n\n    '1777'\n    '0172'\n    '0016'\n\n"
+      }
+    ],
+    "differs": [
+      "An empty D is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dec2bin",
+      "dec2hex"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "validatestring",
+    "kind": "function",
+    "signature": "matchedStr = validatestring(str, validStrings)\nmatchedStr = validatestring(str, validStrings, argIdx)\nmatchedStr = validatestring(str, validStrings, funcName, varName, argIdx)",
+    "summary": "The valid string that a text begins, or an error that lists the valid ones.",
+    "doc": "Letters match in either case. When several match and each begins the next, the shortest is given.",
+    "examples": [
+      {
+        "code": "validatestring(\"WON\", [\"wind\" \"wonder\" \"when\"])",
+        "expected": "\nans = \n\n    \"wonder\"\n\n"
+      },
+      {
+        "code": "validatestring('rect', {'square', 'rectangle'})",
+        "expected": "\nans =\n\n    'rectangle'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "strcmpi",
+      "startsWith",
+      "validateattributes"
+    ],
+    "tags": [
+      "text"
+    ]
   }
 ]

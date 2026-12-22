@@ -1,0 +1,42 @@
+{
+ "lib/_matlab_numeric_more.py :: _limits :: def _limits(v, method, factor, pct): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: elif args and _text(args[0]).lower() not in (\"thresholdfactor\", \"samplepoints\", \"datavariables\", \"maxnumoutliers\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: _outliers :: rows = [_limits(col[max(0, i - kb):i + kf + 1], method, factor, None) for i in range(n)] #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: _outliers :: rows = [_limits(col[~np.isnan(col)], method, factor, param)] #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: _resized :: S = np.take(S, np.maximum(ix, 0), axis=ax) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: dec2base_ :: raise _err(\"dec2base: D must be an array of nonnegative integers, each at most flintmax.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: isoutlier_ :: movmethod, window), with dim and 'ThresholdFactor': which elements are outside the limits L and U: 3 scaled median #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ },
+ "lib/_matlab_numeric_more.py :: rmoutliers_ :: raise _err(\"rmoutliers: the limits L, U and C are not supported with OutlierLocations in Sagebrush.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
+ }
+}

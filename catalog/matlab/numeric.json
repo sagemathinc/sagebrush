@@ -83,7 +83,6 @@
       }
     ],
     "differs": [
-      "The 'makima' method is refused.",
       "The piecewise polynomial form, pp = interp1(x, v, method, 'pp'), is refused.",
       "Repeated or NaN sample points, and an unknown method, are refused.",
       "Complex query points are refused.",
@@ -403,6 +402,60 @@
     ],
     "tags": [
       "differential equations"
+    ]
+  },
+  {
+    "name": "makima",
+    "kind": "function",
+    "signature": "yq = makima(x, y, xq)\npp = makima(x, y)",
+    "summary": "Modified Akima piecewise cubic interpolation.",
+    "doc": "It undulates less than spline and is less flat than pchip. pp is a piecewise polynomial for ppval.",
+    "examples": [
+      {
+        "code": "makima(-3:3, [-1 -1 -1 0 1 1 1], [-0.5 0.5 1.5])",
+        "expected": "\nans =\n\n   -0.6250    0.6250    1.0000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "pchip",
+      "spline",
+      "interp1",
+      "ppval"
+    ],
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "residue",
+    "kind": "function",
+    "signature": "[r, p, k] = residue(b, a)\n[b, a] = residue(r, p, k)",
+    "summary": "Partial fractions of a quotient of polynomials, and the polynomials back from them.",
+    "doc": "A pole of multiplicity m has m consecutive residues, for the powers 1 to m of 1/(s - p).",
+    "examples": [
+      {
+        "code": "[r, p, k] = residue([-4 8], [1 6 8])",
+        "expected": "\nr =\n\n   -12\n     8\n\n\np =\n\n    -4\n    -2\n\n\nk =\n\n     []\n\n"
+      },
+      {
+        "code": "[b, a] = residue([-12; 8], [-4; -2], [])",
+        "expected": "\nb =\n\n    -4     8\n\n\na =\n\n     1     6     8\n\n"
+      }
+    ],
+    "differs": [
+      "Poles within 0.1% of each other are taken as one multiple pole, of their mean value.",
+      "b keeps leading zeros that come from the residues."
+    ],
+    "status": "partial",
+    "see_also": [
+      "roots",
+      "poly",
+      "deconv"
+    ],
+    "tags": [
+      "polynomials"
     ]
   }
 ]

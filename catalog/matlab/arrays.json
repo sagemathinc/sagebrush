@@ -301,5 +301,83 @@
     "tags": [
       "arrays"
     ]
+  },
+  {
+    "name": "paddata",
+    "kind": "function",
+    "signature": "B = paddata(A, m)\nB = paddata(A, m, 'Dimension', dim, 'FillValue', v, 'Pattern', pattern, 'Side', side)",
+    "summary": "An array padded to a given length.",
+    "doc": "A vector m gives the lengths of the first dimensions. Pattern is 'constant', 'edge', 'circular', 'flip' or 'reflect'; Side is 'trailing', 'leading' or 'both'.",
+    "examples": [
+      {
+        "code": "paddata([1 2 3], 6)",
+        "expected": "\nans =\n\n     1     2     3     0     0     0\n\n"
+      },
+      {
+        "code": "paddata([1 2 3], 7, 'Pattern', 'reflect', 'Side', 'both')",
+        "expected": "\nans =\n\n     3     2     1     2     3     2     1\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and datetime arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "trimdata",
+      "resize",
+      "cat"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "trimdata",
+    "kind": "function",
+    "signature": "B = trimdata(A, m)\nB = trimdata(A, m, 'Dimension', dim, 'Side', side)",
+    "summary": "An array cut to a given length.",
+    "doc": "A vector m gives the lengths of the first dimensions. Side is 'trailing', 'leading' or 'both'.",
+    "examples": [
+      {
+        "code": "trimdata([0.1 1 2 3 3 2 1 0], 4, 'Side', 'both')",
+        "expected": "\nans =\n\n     2     3     3     2\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and datetime arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "paddata",
+      "resize"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "resize",
+    "kind": "function",
+    "signature": "B = resize(A, m)\nB = resize(A, m, 'Dimension', dim, 'FillValue', v, 'Pattern', pattern, 'Side', side)",
+    "summary": "An array padded or cut to a given length.",
+    "doc": "The options are those of paddata.",
+    "examples": [
+      {
+        "code": "resize([1 3 5; 2 4 6; 7 8 10], [2 5], 'Pattern', 'reflect')",
+        "expected": "\nans =\n\n     1     3     5     3     1\n     2     4     6     4     2\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and datetime arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "paddata",
+      "trimdata",
+      "reshape"
+    ],
+    "tags": [
+      "arrays"
+    ]
   }
 ]

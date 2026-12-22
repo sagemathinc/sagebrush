@@ -570,18 +570,18 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     return np.linalg.solve(A, r)
 
 
-def _pchip_pp(x, y):
+def _pchip_pp(x, y, name="pchip"):
     X, Y, vec = _xy_data(x, y)
     if Y.shape[1] != X.size:
         raise _err("The number of sites, %d, is incompatible with the number of values, %d." % (X.size, Y.shape[1]))
     dim = Y.shape[0]
-    _cubic_admit("pchip", X.size, dim, dim * (2 if np.iscomplexobj(Y) else 1), 0)
+    _cubic_admit(name, X.size, dim, dim * (2 if np.iscomplexobj(Y) else 1), 0)
 
     def slopes(yv):
         # (complex values: the real and imaginary parts' own pchip slopes)
         if np.iscomplexobj(yv):
             return np.array(slopes(yv.real)) + 1j * np.array(slopes(yv.imag))
-        return np.array(_m._pchip_slopes(list(X), [float(t) for t in yv]))
+        return np.array((_m._pchip_slopes if name == "pchip" else _m._makima_slopes)(list(X), [float(t) for t in yv]))
     rows = [_cubic_coefs(X, Y[di], slopes(Y[di])) for di in range(dim)]
     pieces = rows[0].shape[0]
     C = np.zeros((pieces * dim, 4), dtype=np.result_type(*[r.dtype for r in rows]))
@@ -614,6 +614,13 @@ def spline_(x, y, xq=None):
 @_bs("pchip")
 def pchip_(x, y, xq=None):
     return _pp_or_values(_pchip_pp, x, y, xq)
+
+
+@_bs("makima")
+def makima_(x, y, xq=None):
+    """makima(x, y, xq): the modified Akima piecewise cubic through y at x, at the points xq; pp = makima(x, y) is it
+    as a piecewise polynomial for ppval"""
+    return _pp_or_values(lambda a, b: _pchip_pp(a, b, "makima"), x, y, xq)
 
 
 @_bs("ppval")

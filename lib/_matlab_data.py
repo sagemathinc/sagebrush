@@ -575,8 +575,8 @@ def rmmissing_(nargout, A, *args):
     return [R, _m._box(np.transpose(removed.reshape(tuple(tf_shape))))]
 
 
-_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "mean", "median", "mode",
-                 "movmean", "movmedian")
+_FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima", "mean", "median",
+                 "mode",                 "movmean", "movmedian")
 
 
 def _part(v, k):
@@ -657,7 +657,7 @@ def _fill_vector(x, miss, t, method, param, endv, maxgap):
         vals = next_v
     elif method == "nearest":
         vals = nearest()
-    elif method in ("linear", "spline", "pchip"):
+    elif method in ("linear", "spline", "pchip", "makima"):
         vals = interp(method)
     elif method in ("mean", "median", "mode"):
         kv = x[ki]
@@ -695,7 +695,7 @@ def fillmissing_(nargout, A, *args):
     """[F, TF] = fillmissing(A, method), fillmissing(A, 'constant', v), fillmissing(A, movmethod, window), with dim
     and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single
     data) filled along dim (the first dimension not 1 by default) by the method, as MATLAB's fillmissing page
-    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', a constant (one
+    describes: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'makima', 'mean', 'median', 'mode', a constant (one
     for all, or one per vector), or a moving mean or median of the known values; the leading and trailing ones by
     the method ('extrap', the default) or by EndValues ('previous', 'next', 'nearest', 'none' or a value); gaps
     wider than MaxGap left; TF marks the entries filled"""
@@ -703,13 +703,11 @@ def fillmissing_(nargout, A, *args):
     if not args or not _istext(args[0]):
         raise _err("fillmissing: give the fill method, as in fillmissing(A, 'linear').")
     method = _text(args.pop(0)).lower()
-    if method == "makima":
-        raise _err("fillmissing: the 'makima' method is not supported in Sagebrush; 'pchip' and 'spline' are.")
     if method in ("knn",):
         raise _err("fillmissing: the 'knn' method is not supported in Sagebrush.")
     if method not in _FILL_METHODS:
         raise _err("fillmissing: the method must be 'constant', 'previous', 'next', 'nearest', 'linear', 'spline', "
-                   "'pchip', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
+                   "'pchip', 'makima', 'mean', 'median', 'mode', 'movmean' or 'movmedian'.")
     param = None
     if method == "constant" or method in ("movmean", "movmedian"):
         if not args or _istext(args[0]):
@@ -913,6 +911,9 @@ def _window(k):
     raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
 
 
+_NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
+
+
 def _mov_args(args, fname, takes_w):
     """(w, axis or None, omitnan, endpoints) from a moving statistic's options"""
     args = list(args)
@@ -927,11 +928,11 @@ def _mov_args(args, fname, takes_w):
         a = args.pop(0)
         if _istext(a):
             s = _text(a).lower()
-            if s in ("includenan", "omitnan"):
+            if s in _NAN_FLAGS:
                 if pairs:
                     raise _err("NaN condition must come before parameter name and value pairs.",
                                "MATLAB:movfun:nanFlagAfterPairs")
-                omit = s == "omitnan"
+                omit = s in ("omitnan", "omitmissing")
             elif s == "endpoints":
                 pairs = True
                 if not args:
@@ -1748,8 +1749,8 @@ def _smooth_args(args):
     axis, method, given, omit, sf, degree = None, "movmean", None, True, None, None
     if args and not _istext(args[0]):
         axis = _dim_value(args.pop(0))
-    if args and _istext(args[0]) and _text(args[0]).lower() not in ("includenan", "omitnan", "smoothingfactor",
-                                                                      "samplepoints", "degree"):
+    if args and _istext(args[0]) and _text(args[0]).lower() not in _NAN_FLAGS + ("smoothingfactor", "samplepoints",
+                                                                                   "degree"):
         method = _text(args.pop(0)).lower()
         if method not in _SMOOTH_METHODS:
             raise _err("Smoothing method must be 'movmean', 'movmedian', 'gaussian', 'lowess', 'loess', 'rlowess', "
@@ -1761,8 +1762,8 @@ def _smooth_args(args):
         if not _istext(a):
             raise _err("smoothdata: the window length comes right after the method.")
         s = _text(a).lower()
-        if s in ("includenan", "omitnan"):
-            omit = s == "omitnan"
+        if s in _NAN_FLAGS:
+            omit = s in ("omitnan", "omitmissing")
             continue
         if s not in ("smoothingfactor", "degree", "samplepoints"):
             raise _err("smoothdata: the option '%s' is not supported in Sagebrush." % _text(a))
