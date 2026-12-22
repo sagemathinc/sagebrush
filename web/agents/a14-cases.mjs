@@ -1504,9 +1504,9 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(!st.early && st.doc && st.said && st.same && text === TEXT, "A14-11q: a save slower than a second: the page waits for it and says so, then loads afresh by itself, the text in the file", { ...st, text });
   });
 
-  // A14-11r: a persisted pagehide with no pageshow after it, the document going on: at its first use (typed in, focused,
+  // A14-11r: a persisted pagehide with no pageshow after it, the document going on: at its first use (typed in, focused, pressed,
   // or visible again) it loads afresh as if shown from the cache, once, and saves chats again
-  for (const [id, use] of [["A14-11r", `document.querySelector('#editor').dispatchEvent(new Event("input", { bubbles: true }))`], ["A14-11r.focus", `dispatchEvent(new Event("focus"))`], ["A14-11r.visible", `document.dispatchEvent(new Event("visibilitychange"))`]]) await run(id, async (B, A) => {
+  for (const [id, use] of [["A14-11r", `document.querySelector('#editor').dispatchEvent(new Event("input", { bubbles: true }))`], ["A14-11r.focus", `dispatchEvent(new Event("focus"))`], ["A14-11r.press", `document.querySelector('#editor').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`], ["A14-11r.key", `document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }))`], ["A14-11r.visible", `document.dispatchEvent(new Event("visibilitychange"))`]]) await run(id, async (B, A) => {
     const P = await B.tab({ retry: true });
     await pair(P, A, site, "page");
     await chat(P, A);
@@ -1536,10 +1536,13 @@ export async function runA14({ site, ok, want = () => true }) {
     await cacheIt(P, A);
     const early = await P.ev(`window.__slowWs.answered === 0`);
     await P.until(`window.__slowWs.answered > 0`);
-    const quiet = await A.quiet(2000), rec = await recordFacts(P);
+    // (the opened page's own focus is no use of it: it stays)
+    const quiet = await A.quiet(2000), rec = await recordFacts(P), stays = await P.ev(`(document.querySelector("#editor .mb").focus(), !!window.__a14doc)`);
+    await sleep(500);
+    const still = await P.ev(`!!window.__a14doc`);
     await uncache(P);
     await connectedNow(P);
-    ok(early && quiet && rec && A.hellos === h + 1 && canon(await A.newGrant(n0)) === canon(g1), "A14-11o: cached before the page's storage opened: the record is left for the return, which restores the same grant", { early, quiet, rec: !!rec, hellos: A.hellos - h });
+    ok(early && quiet && stays && still && rec && A.hellos === h + 1 && canon(await A.newGrant(n0)) === canon(g1), "A14-11o: cached before the page's storage opened: the record is left for the return, which restores the same grant", { early, quiet, stays, still, rec: !!rec, hellos: A.hellos - h });
   });
 
   // A14-11n: the pages that share the pairing's code (a board, the Files page) keep their documents, as before

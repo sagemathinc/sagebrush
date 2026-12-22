@@ -105,9 +105,10 @@ addEventListener("pagehide", (e) => {
   stopDrafts();
   agentUi?.cached();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
-  // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same)
-  const used = () => { if (document.visibilityState === "visible") void comeBack(); };
-  for (const t of ["input", "focus"]) addEventListener(t, used, true);
+  // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same.
+  //  Used by a person: the page's own focus, given to an element of it as its storage opens, is no use)
+  const used = (e: Event) => { if (document.visibilityState === "visible" && (e.type !== "focus" || e.target === window)) void comeBack(); };
+  for (const t of ["input", "focus", "pointerdown", "keydown"]) addEventListener(t, used, true);
   document.addEventListener("visibilitychange", used);
 });
 addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
