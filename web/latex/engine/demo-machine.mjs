@@ -142,6 +142,12 @@ const INPUT_NEST = 16;
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "parentequation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const VALUE = meaning("xprim", { name: "value", cond: false, fn: function (t) {
+  const a = this.readArgRaw(), name = this.toks2str(a).trim(), left = [t, mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
+  if (!this.rendererCounts(name)) { const c = "c@" + name; this.back(this.csTok(this.counterReg(name) >= 0 ? c : "relax")); return; }
+  if (this.inCalc) { this.valLeft = left; this.pushList(this.str2toks("0")); return; }
+  this.pushList(left.slice(1)); this.pushList([t], "back", { noexpand: true });
+} });
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
@@ -150,7 +156,7 @@ export class Machine extends CoreMachine {
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin");
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.valTok = this.csTok("value");
   }
   // (\numberwithin[\format]{c}{p}: \the<c> is \the<p>.\format{c} from here on, globally; then on to the renderer, which
   //  counts)
@@ -283,6 +289,52 @@ export class Machine extends CoreMachine {
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+  }
+  // (\value{m} is a number only where TeX reads one, \setcounter{n}{\value{m}}; anywhere else the core leaves it as it
+  //  stands, where TeX would read an assignment to the counter. One the renderer counts, an item's, a figure's, whose
+  //  value here is stale: left as it stands too, and so said)
+  numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
+  scanInt() { return this.numeric(() => super.scanInt()); }
+  mean(t) { const m = super.mean(t); return m === undefined && this.inNum && t === this.valTok ? VALUE : m; }
+  // (the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,
+  //  parentheses, \maxof and \minof, and * or / by \real{x} or \ratio{len}{len}, whose factor TeX keeps in 65536ths;
+  //  each division and factor cut to a whole number, as pdflatex does; what is left over, a mistake, is dropped)
+  calcInt(d = 0) {
+    const end = this.csTok("sb@calcend"), NAME = (t) => (t !== null && isCs(t) ? this.intern.name(t) : ""), cut = (v) => Math.max(-2147483647, Math.min(2147483647, Math.trunc(v) || 0));
+    const is = (t, ch) => t === mkChar(CAT.OTHER, ch.charCodeAt(0));
+    const len = () => { const m = /^\s*([+-]?\d*\.?\d+)\s*([a-z]{2})\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 1, bp: 1.00375, in: 72.27, cm: 28.45274, mm: 2.845274, pc: 12, sp: 1 / 65536 }[m[2]]; return u ? m[1] * u : 0; };
+    const one = (k) => {
+      const t = this.skipSpacesX(), n = NAME(t);
+      if (is(t, "(") && k < 100) { const v = sum(k + 1), c = this.skipSpacesX(); if (c !== null && !is(c, ")")) this.back(c); return v; }
+      if ((n === "maxof" || n === "minof") && k < 100) { const a = this.calcInt(k + 1), b = this.calcInt(k + 1); return n === "maxof" ? Math.max(a, b) : Math.min(a, b); }
+      if (t !== null) this.back(t);
+      return this.scanInt();
+    };
+    const product = (k) => {
+      for (let v = one(k); ;) {
+        const op = this.skipSpacesX(), by = is(op, "/");
+        if (!by && !is(op, "*")) { if (op !== null) this.back(op); return v; }
+        const t = this.skipSpacesX(), n = NAME(t);
+        let q;
+        if (n === "real") q = Math.round(parseFloat(this.readArgString()) * 65536) / 65536;
+        else if (n === "ratio") { const a = len(); q = Math.trunc((a / len()) * 65536 + 1e-6) / 65536; }
+        else { if (t !== null) this.back(t); q = one(k); }
+        if (q || !by) v = cut(by ? v / q : v * q);
+      }
+    };
+    const sum = (k) => {
+      for (let v = product(k); ;) {
+        const op = this.skipSpacesX(), minus = is(op, "-");
+        if (!minus && !is(op, "+")) { if (op !== null) this.back(op); return v; }
+        v = cut(minus ? v - product(k) : v + product(k));
+      }
+    };
+    this.pushList(this.readArgRaw().concat([end]));
+    const was = this.inCalc; this.inCalc = true;
+    let v; try { v = this.numeric(() => sum(d)); } finally { this.inCalc = was; }
+    for (let t = this.nextRaw(); t !== null && t !== end;) t = this.nextRaw();
+    if (this.valLeft) { this.pushList(this.valLeft); this.valLeft = null; }
+    return v;
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
@@ -1060,8 +1112,12 @@ export class Machine extends CoreMachine {
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }
+        // (calc's: the value an expression, worked out here, its result left for the core to read)
+        if (this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools")) this.pushArg(String(this.calcInt()));
+        const r = this.counterReg(name), v0 = r >= 0 ? this.regGet(r) : 0;
         this.pushArg(name); f.call(this, t);
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
+        // (added to a counter only the renderer steps (an equation's, a caption's, an item's): the amount, not a stale total)
+        if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r), ...(nm === "addtocounter" && RENDER_OWNED.has(name) && !SECTIONS.has(name) ? { by: this.regGet(r) - v0 } : {}) });
       });
     }
     // inline verbatim: the text is kept

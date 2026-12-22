@@ -1671,12 +1671,26 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["t8", "article", "\\usepackage{amsthm}\\newtheorem{thm}{Theorem}", "{\\renewcommand{\\thethm}{\\ref{z}$'$}\\begin{thm}A\\label{p}\\end{thm}}\\begin{thm}A\\label{z}\\end{thm}See \\ref{p} \\ref{z}.", "Theorem2'.ATheorem2.ASee2'2."],
       ["e1", "article", "\\usepackage{amsmath}", "\\begin{equation}a\\label{a}\\end{equation}{\\renewcommand{\\theequation}{\\ref{a}$'$}\\begin{equation}b\\label{b}\\end{equation}}\\begin{equation}c\\label{c}\\end{equation}See \\eqref{b} \\eqref{c}.", "a(1)b(1')c(3)See(1')(3)."],
     ]) { const g = N("\\documentclass{" + cls + "}\n" + pre + "\\DeclareMathOperator{\\numfixture}{x}\\pagestyle{empty}\n\\begin{document}\n" + body + "\n\\end{document}\n"); check("num-" + name, g === want, [g, want]); }
+    const D = (pre, b) => N("\\documentclass{article}\\usepackage{amsmath}" + pre + "\\DeclareMathOperator{\\numfixture}{x}\\begin{document}" + b + "\\end{document}");
+    const eq = (l) => "\\begin{equation}" + l + "\\label{" + l + "}\\end{equation}";
+    // (calc's expressions; without the package LaTeX reads the leading number and prints the rest)
+    const calc = (p, xs) => N("\\documentclass{article}" + p + "\\newcounter{n}\\newcounter{m}\\setcounter{m}{5}\\begin{document}" + xs.map((x) => "\\setcounter{n}{" + x + "}\\arabic{n}").join(",") + "\\end{document}");
+    const c1 = calc("\\usepackage{calc}", ["3*4+1", "(1+2)*(3-5)", "\\value{m}*2-1", "-7/2", "7*\\real{1.5}", "10*\\ratio{3pt}{2pt}", " 2 + 3 * 4 ", "2-(3-(4-1))", "7*\\real{-0.5}", "-3*-2", "\\maxof{3}{4}+1", "10*\\real{0.7}", "100*\\real{1.1}", "10/\\real{0.3}", "10*\\ratio{1pt}{3pt}*3", "100*\\real{0.29}", "24/4/3", "\\minof{3}{2*4}", "-\\value{m}+1", "\\them+1", "10*\\ratio{2cm}{1cm}"]);
+    check("num-calc-expressions", c1 === "13,-6,9,-3,10,15,14,2,-3,6,5,6,110,33,9,28,2,3,-4,6,20", c1);
+    const c2 = calc("", ["\\value{m}", "-\\value{m}", "3*4+1"]), c3 = calc("\\usepackage{calc}", ["(".repeat(5000) + "1", "7/0", "2)3", "(1"]);
+    check("num-calc-only-when-loaded-and-bounded", c2 === "5,-5,*4+13" && /^0,7,2,1$/.test(c3), [c2, c3]);
+    // (\value of a counter the renderer steps isn't known where it is read: said, never a made-up number)
+    const said = ["", "\\usepackage{calc}"].map((p) => new Engine().update("\\documentclass{article}" + p + "\\newcounter{n}\\begin{document}\\begin{enumerate}\\item A\\setcounter{n}{\\value{enumi}}\\end{enumerate}\\end{document}", { cold: true }).problems.map((x) => x.name).filter((x) => x === "value").length);
+    check("num-value-of-an-item-is-said", said.join() === "1,1", said);
+    // (\addtocounter of a counter the renderer steps: from its value there; each as pdflatex)
+    const add = [["\\begin{align}a\\\\b\\end{align}\\addtocounter{equation}{-1}" + eq("c"), "a(1)b(2)c(2)"], ["\\begin{figure}\\caption{F}\\end{figure}\\addtocounter{figure}{-1}\\begin{figure}\\caption{G}\\end{figure}", "Figure1:FFigure1:G"],
+      ["\\begin{enumerate}\\item A\\addtocounter{enumi}{2}\\item B\\end{enumerate}", "1.A4.B"]].map(([b, w]) => [D("", b), w]);
+    check("num-addtocounter-from-the-count-so-far", add.every(([g, w]) => g === w), add);
     // (TeX in a number is typeset, in the display's tag and where it is referred to)
     const bold = new Engine().update("\\documentclass{article}\\renewcommand\\theequation{\\textbf{\\arabic{equation}}}\\begin{document}\\begin{equation}a\\label{a}\\end{equation}\\ref{a}\\end{document}", { cold: true }).chunks.join("");
     check("num-bold-equation", /\\tag\{\\textbf ?\{1\}\}/.test(bold) && /\\text\{\\textbf ?\{1\}\}/.test(bold), bold);
     // (formats that go round, or double at each step through \ref: LaTeX's own number, at once)
-    const t0 = performance.now(), D = (pre, b) => N("\\documentclass{article}\\usepackage{amsmath}" + pre + "\\begin{document}" + b + "\\end{document}");
-    const eq = (l) => "\\begin{equation}" + l + "\\label{" + l + "}\\end{equation}", six = (c) => ("\\the" + c).repeat(6);
+    const t0 = performance.now(), six = (c) => ("\\the" + c).repeat(6);
     const l1 = D("\\renewcommand\\theequation{" + six("equation") + "}\\renewcommand\\thefigure{" + six("table") + "}\\renewcommand\\thetable{" + six("figure") + "}", eq("a") + "\\begin{figure}\\caption{F}\\end{figure}\\ref{a}");
     const l2 = D("\\numberwithin{equation}{section}\\renewcommand\\thesection{" + six("equation") + "}\\let\\theequation\\undefined", "\\section{S}" + eq("a"));
     const l3 = D("", eq("a0") + Array.from({ length: 60 }, (_, i) => "{\\renewcommand\\theequation{\\ref{a" + i + "}\\ref{a" + i + "}}" + eq("a" + (i + 1)) + "}").join(""));
