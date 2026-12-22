@@ -2079,6 +2079,8 @@ class _UFuncTypeError(TypeError):
 
 
 _UFuncTypeError.__name__ = _UFuncTypeError.__qualname__ = "UFuncTypeError"
+# (the runtime's in-place operators raise it too: a += 1.5 into an int array)
+_np.set_ufunc_type_error(_UFuncTypeError)
 
 
 def _out_cast(name, dt, out, casting):
@@ -8052,11 +8054,11 @@ def _matmul_shape(shape):
     return str(tuple(shape)).replace(" ", "")
 
 
-def _matmul_into(a, b, out, inplace=False):
-    """matmul of the arrays a and b into out, as NumPy's gufunc writes an out=, and a @= b (inplace, out a): refused
-    before anything is written, in NumPy's order and words (out read-only; the operands' dtypes with no loop; the loop's
-    dtype not same_kind into out's; an operand of no dimensions; for @=, b of one; the core dimensions, the operands'
-    then out's; the loop dimensions, all three broadcast together, then out's against them, which out can't be
+def _matmul_into(a, b, out):
+    """matmul of the arrays a and b into out, as NumPy's gufunc writes an out= (a @= b is the runtime's imatmul):
+    refused before anything is written, in NumPy's order and words (out read-only; the operands' dtypes with no loop;
+    the loop's dtype not same_kind into out's; an operand of no dimensions; the core dimensions, the operands' then
+    out's; the loop dimensions, all three broadcast together, then out's against them, which out can't be
     broadcast up to); else the product computed whole, then stored into out: an operand sharing out's memory (a @= a,
     a @= a.T) is read before out is written, as NumPy buffers it, and every view of out sees the result (#14708)"""
     if isinstance(out, tuple):
@@ -8082,9 +8084,6 @@ def _matmul_into(a, b, out, inplace=False):
         if x.ndim == 0:
             raise ValueError("matmul: Input operand %d does not have enough dimensions (has 0, gufunc core with %s "
                              "requires 1)" % (i, _MATMUL_SIG))
-    if inplace and b.ndim == 1:
-        raise ValueError("inplace matrix multiplication requires the first operand to have at least one and the second "
-                         "at least two dimensions.")
     # (the optional core dimensions: n of a and out, m of b and out, absent for a 1-D operand; and where out has fewer
     # dimensions than its core takes, n then m as well)
     has_n, has_m = a.ndim >= 2, b.ndim >= 2
@@ -8125,49 +8124,39 @@ def _matmul_into(a, b, out, inplace=False):
         raise ValueError("output operand requires a reduction along dimension -1, but the reduction is not enabled. "
                          "The dimension size of 1 does not match the expected output shape.")
     r = asarray(_np.matmul(a, b))
-    # (the loop's floating-point errors under np.errstate, reported before out is written, so a FloatingPointError
-    # leaves out and its views as they were, as NumPy's buffered a @= a does: an overflow where every operand is finite
-    # and the product is not, an invalid value where it is a NaN (inf - inf of two overflows). With an operand not
-    # finite nothing is reported, as before; underflow is not detected)
+    # (its floating-point errors reported before out is written)
+    _imatmul_fp(a, b, r)
+    return _out(r, out, "matmul")
+
+
+def _imatmul_fp(a, b, r):
+    # (matmul's floating-point errors under np.errstate (a @= b's and an out='s), reported before a or out is written,
+    # so a FloatingPointError leaves it and its views as they were, as NumPy's buffered a @= a does: an overflow where
+    # every operand is finite and the product is not, an invalid value where it is a NaN (inf - inf of two overflows).
+    # With an operand not finite nothing is reported; underflow is not detected)
     if r.dtype.kind in "fc" and r.size and (_err["over"] != "ignore" or _err["invalid"] != "ignore"):
         fin = isfinite(r)
         if not fin.all() and isfinite(a).all() and isfinite(b).all():
             _fp_report("matmul", over=True, invalid=bool(isnan(r).any()))
-    return _out(r, out, "matmul")
-
-
-def _imatmul_operand(self, other):
-    """a @= other's other as NumPy's ndarray.__imatmul__ takes it, before converting it: NotImplemented (Python then
-    tries a @ other, rebinding a, the original untouched) for an operand not an ndarray whose __array_priority__ is
-    higher than a's, unless its type sets __array_ufunc__; refused, in NumPy's words, for one whose type sets
-    __array_ufunc__ = None (Codex review of da4d4aac); else other as an array"""
-    if isinstance(other, ndarray):
-        return other
-    t = type(other)
-    au = getattr(t, "__array_ufunc__", _NoValue)
-    if au is None:
-        raise TypeError("operand '%s' does not support ufuncs (__array_ufunc__=None)" % t.__name__)
-    if au is _NoValue and t not in (_builtins.int, _builtins.float, _builtins.complex, _builtins.bool, list, tuple):
-        try:
-            p = _builtins.float(getattr(other, "__array_priority__"))
-        except Exception:
-            p = None
-        if p is not None and p > _builtins.float(getattr(self, "__array_priority__", 0.0)):
-            return NotImplemented
-    return asarray(other)
 
 
 def _imatmul(self, *args, **kw):
-    # (a @= b: matmul into a itself, a kept and written in place, as NumPy's ndarray.__imatmul__, #14708; its
-    # operand positional only, as the C slot's wrapper takes it)
+    # (a @= b, #14708: the runtime's one in-place matmul (its deferral, its one conversion of b, its refusals in
+    # NumPy's order, a written in place); here the slot's argument errors, ufunc overrides and the errstate check of the
+    # product, which it calls before a is written)
     if kw:
         raise TypeError("wrapper __imatmul__() takes no keyword arguments")
     if len(args) != 1:
         raise TypeError("expected 1 argument, got %d" % len(args))
-    other = _imatmul_operand(self, args[0])
-    if other is NotImplemented:
-        return other
-    return _matmul_into(self, other, self, True)
+    other = args[0]
+    if not _np._no_override(self, other):
+        found = _overriders((self, other))
+        if found:
+            # NumPy fixes the core axes of both inputs and the output for in-place matmul.
+            axes = (-1,) if self.ndim == 1 else (-2, -1)
+            return _dispatch(matmul, "__call__", (self, other),
+                             {"axes": [axes, (-2, -1), axes], "out": (self,)}, found)
+    return _np.imatmul(self, other, _imatmul_fp)
 
 
 def vdot(a, b):
