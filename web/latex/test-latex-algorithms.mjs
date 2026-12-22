@@ -147,6 +147,7 @@ bad("mixed dialects", article("algpseudocode,algorithmic", tex`\begin{algorithmi
 bad("counter override", article("algorithm", tex`\setcounter{algorithm}{9}\begin{algorithm}\caption{Ten}\end{algorithm}`), "algorithm");
 bad("custom keywords", caps.replace("\\begin{document}", tex`\renewcommand{\algorithmicrequire}{Given:}\begin{document}`), "algorithmic");
 bad("passed options", mixed.replace("\\usepackage", tex`\PassOptionsToPackage{noend}{algpseudocode}\usepackage`), "algpseudocode");
+bad("passed options, the package named by a macro", mixed.replace("\\usepackage", tex`\def\p{algpseudocode}\PassOptionsToPackage{noend}{\p}\usepackage`), "algpseudocode");
 bad("undeclared plain list", article("", tex`\begin{algorithmic}x\end{algorithmic}`), "algorithmic");
 // (settings in an expanded input have the same diagnostic contract as main-file settings)
 function includedSetting(name, pre, setup, body, pkg) {

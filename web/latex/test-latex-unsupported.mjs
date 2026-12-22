@@ -398,6 +398,11 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   is("\\expandafter\\ifx\\csname sbfoo\\endcsname\\relax\\fi\\usepackage{sbtestpkg}", "X\\sbfoo", "XPKG", "a name \\csname made before the package: the package's");
   const rl = is("\\let\\mine\\relax\\newcommand{\\mine}{OWN}", "X\\mine", "XOWN", "\\newcommand on a name that is \\relax defines it");
   check(!rl.p.length, "and isn't said to be already defined", rl.p);
+  // (but not \relax itself, nor a name beginning with "end", as LaTeX has it)
+  is("\\newcommand{\\relax}{ZAP}", "Q\\relax R\\setcounter{page}{3}S", "QRS", "\\newcommand{\\relax}: refused");
+  is("\\let\\endfoo\\relax\\newcommand{\\endfoo}{ZAP}", "Q\\ifx\\endfoo\\relax REL\\else NOTREL\\fi", "QREL", "\\newcommand on an \\end... name that is \\relax: refused");
+  is("\\let\\mine\\relax\\providecommand{\\mine}{OWN}\\providecommand{\\mine}{TWO}", "X\\mine", "XOWN", "\\providecommand on a name that is \\relax defines it, once");
+  is("\\let\\xspace\\relax\\usepackage{xspace}\\newcommand{\\z}{Z\\xspace}", "Q\\z{} a", "QZ a", "\\xspace let to \\relax before the package: the package's");
   // an unfinished argument drops the command only
   for (const c of ["sbarg", "sbargb"]) {
     const r = run("\\usepackage{sbarg}", "Before \\" + c + "{half\n\nNEXT");
@@ -414,6 +419,11 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   is("\\usepackage{sb+plus}", "X\\sbplus", "XPLUS", "a package's name with a +");
   is("\\usepackage{" + "amsmath,".repeat(70) + "sbtestpkg}", "X\\sbfoo", "XPKG", "after one package named 70 times");
   is("\\usepackage{" + Array.from({ length: 70 }, (_, i) => "sbpad" + i).join() + ",sbtestpkg}", "X\\sbfoo", "XPKG", "after 70 other packages");
+  {
+    const files = new Map([["m-x.sty", "\\newcommand{\\jx}{JOB}"]]);
+    const r = new Engine({}).update("\\documentclass{article}\\usepackage{\\jobname-x}\\begin{document}X\\jx\\end{document}", { inputs: { files, resolve: (x) => (files.has(x) ? { key: x } : { why: "not found" }), jobname: "m" } });
+    check(/XJOB/.test(r.chunks.join("").replace(/<[^>]+>/g, "")) && !r.problems.some((p) => p.kind === "package"), "\\usepackage{\\jobname-x}: the file named after the document", [r.chunks, r.problems]);
+  }
   // \newcommand of a package's command, in the preamble
   for (const [pre, cls, name] of [["\\usepackage{sbtestpkg}", "article", "sbfoo"], ["", "sbtestcls", "sbfoo"]]) {
     const r = is(pre + "\\newcommand{\\sbfoo}{DOC}", "X\\sbfoo", "XPKG", "\\newcommand after the " + (pre ? "package" : "class") + ", in the preamble: the first one stays", cls);

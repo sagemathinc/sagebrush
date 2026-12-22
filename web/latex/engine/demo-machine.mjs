@@ -167,7 +167,7 @@ export class Machine extends CoreMachine {
     PKG_CMDS.forEach((spec, i) => { for (const [cs, fn] of Object.entries(spec.commands)) if (owns(spec, kind, name) || own?.has(cs))
       if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: i + ":" + cs, fn, pkg: true }), false); });
   }
-  // (a name LaTeX's \newcommand and \providecommand define: one without a meaning, or \relax, as \csname leaves it)
+  // (a name a package's command may take: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
@@ -328,6 +328,12 @@ export class Machine extends CoreMachine {
   //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
   //  nothing again, as LaTeX's \usepackage of a loaded package)
   ownPkg(st) { if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
+  // (a \usepackage's or \PassOptionsToPackage's names, a macro among them, \usepackage{\mypkg}, as what it stands for)
+  pkgNames() {
+    let a = this.shortArg();
+    if (a.some(isCs)) { this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)]); a = this.readGroupExpanded(); }
+    return this.toks2str(a).trim();
+  }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
@@ -651,9 +657,7 @@ export class Machine extends CoreMachine {
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
-      const opt = this.readOptRaw(); const raw = this.shortArg(); let names = this.toks2str(raw).trim();
-      // (packages named by a macro, \usepackage{\mypkg}: the names it stands for)
-      if (raw.some(isCs)) { this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); names = this.toks2str(this.readGroupExpanded()).trim(); }
+      const opt = this.readOptRaw(); const names = this.pkgNames();
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
@@ -667,7 +671,7 @@ export class Machine extends CoreMachine {
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = [...new Set(names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@+-]+$/.test(x)))], said = list.filter((n, i) => i < 64 || !needsSaying(n)), where = {}, reads = [], keyOf = {};
       // (xspace's \xspace, the core's \sb@xspace, defined by the package, never over a document's own)
-      if (list.includes("xspace") && this.getS("m:xspace") === undefined) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
+      if (list.includes("xspace") && this.unset("xspace")) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
       for (const n of said) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -713,7 +717,7 @@ export class Machine extends CoreMachine {
     P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
     P.prim("ExecuteOptions", function () { this.readArgRaw(); });
     P.prim("PassOptionsToPackage", function () {
-      const opt = this.toks2str(this.readArgRaw()), names = this.readArgString().split(",").map((n) => n.trim());
+      const opt = this.toks2str(this.readArgRaw()), names = this.pkgNames().split(",").map((n) => n.trim());
       // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
       this.mark({ k: "pkgopt", names, opt });
     });
@@ -770,19 +774,26 @@ export class Machine extends CoreMachine {
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
     const coreNew = core("newcommand");
-    P.prim("newcommand", function (t) {
+    // (a name that is \relax is free to \newcommand and \providecommand, as LaTeX's \@ifdefinable has it: all but \relax
+    //  itself and the names beginning with "end")
+    const coreProvide = core("providecommand");
+    for (const nm of ["newcommand", "providecommand"]) P.prim(nm, function (t) {
       const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
       const cs = this.csArg(); if (cs === null) return;
+      const cn = this.intern.name(cs);
+      if (this.getS("m:" + cn) !== undefined && this.unset(cn) && cn !== "relax" && !cn.startsWith("end")) this.setS("m:" + cn, undefined, false);
       // (\magma, ours, gives way to the document's: Magma is a Sagebrush extension, not a package's command)
-      if (!this.unset(this.intern.name(cs)) && !(this.intern.name(cs) === "magma" && this.getS("m:magma") === ourMagma)) {
+      if (nm === "newcommand" && this.getS("m:" + cn) !== undefined && !(cn === "magma" && this.getS("m:magma") === ourMagma)) {
         this.d("E-ALREADY-DEFINED"); this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment();
-        this.mark({ k: "err", code: "already-defined", name: this.intern.name(cs), pkg: this.mean(cs).pkg });
+        this.mark({ k: "err", code: "already-defined", name: cn, pkg: this.mean(cs).pkg });
         return;
       }
       this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
       if (star) this.back(mkChar(CAT.OTHER, 42));
-      coreNew.call(this, t);
+      (nm === "newcommand" ? coreNew : coreProvide).call(this, t);
     });
+    // (\jobname: the document's own, where the host gives it)
+    P.xprim("jobname", function () { this.pushList(this.str2toks(INPUT_JOB ?? "main")); });
     // SageTeX S1 (plan r4 sections 1-3): \sage{...} and \sageplot[opts][fmt]{...} are primitives here, so a macro that
     // expands to them reaches them in expansion order; each becomes one code-item marker (never executed here: the
     // page's executor runs the ordered items, with consent, in the runner). Code in verbatim, comments or false
