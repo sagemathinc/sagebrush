@@ -22,6 +22,7 @@ __all__ = [
     # permutation groups (Sagebrush's engine)
     "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
+    "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
     "Newforms", "newform_orbits",
@@ -30,7 +31,7 @@ __all__ = [
     # number fields, integer matrices (engine/classgroup)
     "NumberField", "QuadraticField", "CyclotomicField",
     # finite fields and Z/nZ
-    "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
+    "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "ComplexDoubleElement", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
     "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
@@ -63,7 +64,7 @@ __all__ = [
     "ceiling", "gamma", "erf", "sgn", "sign", "heaviside", "dirac_delta", "laplace", "inverse_laplace", "real", "imag", "real_part", "imag_part", "conjugate", "arg",
     "psi", "log_gamma", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi", "erfinv", "exp_integral_e1", "Ei",
     "exp_integral_ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec", "legendre_P", "gen_legendre_P",
-    "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral",
+    "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral", "integral_numerical", "max_symbolic",
     "desolve", "desolve_rk4",
     "taylor", "limit", "lim", "solve", "expand",
     "simplify", "find_root", "find_local_minimum", "find_local_maximum", "latex",
@@ -99,7 +100,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         psi, log_gamma, zeta, zetaderiv, hurwitz_zeta, beta, erfc, erfi, erfinv, exp_integral_e1,
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
                         gen_legendre_P,
-                        derivative, integrate, integral, integrate_steps, numerical_integral, desolve,
+                        derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
@@ -5908,9 +5909,12 @@ def attached_files():
     return sorted(_attached)
 
 
-def save(obj, filename=None, *args, **kwds):
-    """Save an object to a file (Sage's .sobj): not available in Sagebrush
-    yet.
+_no_filename = object()
+
+
+def save(obj, filename=_no_filename, *args, **kwds):
+    """Save a 2D graphic or graphics array. Sage's .sobj files are not
+    available in Sagebrush yet.
 
     EXAMPLES::
 
@@ -5919,6 +5923,11 @@ def save(obj, filename=None, *args, **kwds):
         ...
         NotImplementedError: save() (Sage's .sobj files) is not available in Sagebrush yet
     """
+    if filename is _no_filename:
+        raise TypeError("save() takes at least 2 positional arguments (1 given)")
+    p = _sys0.modules.get("sage_plot")
+    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+        return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 
 
