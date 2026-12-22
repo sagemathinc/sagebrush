@@ -21,8 +21,14 @@ m.conj	array	S,a
 m.conj	matrix	S; I; Z; R; r; S,S; I,I; a,S; v,S
 m.conjugate	array	S,a
 m.conjugate	matrix	S; I; Z; R; r; S,S; I,I; a,S; v,S
-m.copy	(array matrix)	[a,S]
-m.copy	(matrix array)	[S,a]
+m.copy	(array array matrix array)	[v,a,S,v]
+m.copy	(array matrix array)	[v,S,v]
+m.copy	(array matrix matrix array)	[v,S,S,v]
+m.copy	(array matrix matrix)	[v,S,S]; [v,S,c]
+m.copy	(array matrix)	[a,S]; [v,S]
+m.copy	(matrix array)	[S,a]; [S,v]
+m.copy	(matrix matrix array)	[S,S,v]; [r,S,v]
+m.copy	(matrix matrix matrix)	[r,S,c]
 m.copy	(matrix matrix)	[S,S]
 m.copy	matrix	S; I; Z; R; r
 m.cumprod	array	S,1,out=o
@@ -217,7 +223,7 @@ np.choose	array	1,S; a>1,S,a
 np.choose	matrix	I,I; S>1,S,S; S>1,a,S
 np.clip	array	S,out=o; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
 np.clip	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o
-np.column_stack	matrix	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.column_stack	matrix	S; I; Z; R; r; [S,S]; [S,a]; [a,S]; [v,S,v]; [v,S,S,v]; [v,a,S,v]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [v,S,c]
 np.compress	matrix	v,S
 np.concat	array	S,out=o
 np.concat	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]; S,0,S
@@ -395,6 +401,8 @@ np.isposinf	array	S,out=o; S,a; [S,S]; [S,a]; [a,S]
 np.isposinf	matrix	S; S,out=O; I; R; r; S,S; I,I; a,S; 1,S; v,S; a,I
 np.isreal	array	[S,S]; [S,a]; [a,S]
 np.isreal	matrix	S; I; Z; R; r
+np.isscalar	scalar	[v,S,v]; [v,S,S,v]; [v,a,S,v]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [r,S,v]; [v,S,c]; [r,S,c]
+np.iterable	scalar	[v,S,v]; [v,S,S,v]; [v,a,S,v]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [r,S,v]; [v,S,c]; [r,S,c]
 np.kron	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I
 np.lcm	matrix	I,I; I,1
 np.lcm.reduce	matrix	I; I,1
@@ -703,7 +711,7 @@ np.vecmat	array	S,S,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
 np.vecmat	matrix	S,S; S,S,out=O; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; a,c; v,S; r,c; c,r; R,R.T; a,I; S>1,S,S; S>1,a,S; S,S,O; a,a,O
 np.vsplit	(matrix matrix matrix)	S,(4,1); S,i; S,[0,1]
 np.vsplit	(matrix)	S,1; I,1; R,1
-np.vstack	matrix	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.vstack	matrix	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]; [v,S,v]; [v,S,S,v]; [v,a,S,v]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [r,S,v]
 np.where	(array array array)	[S,S]; [S,a]; [a,S]
 np.where	(array array)	S; I; Z; R; r
 np.where	array	S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; f,0,S; S,[S>1],[f]; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o; 'ij,jk',S,S
@@ -731,7 +739,8 @@ np.linalg.matrix_rank	array	S,S; I,I; S,a; a,S; a,c; S,v; r,c; c,r; R,R.T; [S,S]
 np.linalg.matrix_transpose	array	[S,S]; [S,a]; [a,S]
 np.linalg.matrix_transpose	matrix	S; I; Z; R; r
 np.linalg.multi_dot	array	[S,S],out=o
-np.linalg.multi_dot	matrix	[S,S]; [S,S],out=O; [S,a]; [a,S]
+np.linalg.multi_dot	matrix	[S,S]; [S,S],out=O; [S,a]; [a,S]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [r,S,v]; [v,S,c]; [r,S,c]
+np.linalg.multi_dot	scalar	[v,S,v]; [v,S,S,v]; [v,a,S,v]
 np.linalg.norm	array	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1,axis=0; S,1,axis=1; S,1,keepdims=True; S,1,axis=1,keepdims=True; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; S,0,1; S,1,0
 np.linalg.pinv	array	[S,S]; [S,a]; [a,S]
 np.linalg.pinv	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,0,1; S,1,0; S,0,3
@@ -801,6 +810,7 @@ scipy.linalg.expm_cond	array	[S,S]; [S,a]; [a,S]
 scipy.linalg.expm_frechet	(array array)	S,S; I,I; S,a; a,S; a,I
 scipy.linalg.fiedler	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
 scipy.linalg.fiedler_companion	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.find_best_blas_type	(other other scalar)	[v,S,v]; [v,S,S,v]; [v,a,S,v]; [v,S]; [S,v]; [v,S,S]; [S,S,v]; [r,S,v]; [v,S,c]; [r,S,c]
 scipy.linalg.fractional_matrix_power	array	S,1; I,1; S,0; S,-1
 scipy.linalg.hankel	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; f,S; S,'fro'
 scipy.linalg.hessenberg	(array array)	S,1; I,1; S,-1; S,(4,1); S,[0,1]; S,1,0; S,[S>1],[f]; S,'fro'

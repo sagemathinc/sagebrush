@@ -830,7 +830,7 @@ def _like_b(r, args, kw):
 for _n in ("cholesky", "eig", "eigh", "inv", "matrix_power", "pinv", "qr", "svd"):
     globals()[_n] = _np._keeps_matrix(globals()[_n], _factors)
 matmul, tensorsolve = _np._keeps_matrix(matmul), _np._keeps_matrix(tensorsolve)
-multi_dot = _np._keeps_matrix(multi_dot, lambda r, args, kw: _np._as_matrix(_np.asarray(r)), nested="rows")
+multi_dot = _np._keeps_matrix(multi_dot, nested="rows")  # (a scalar where both ends are vectors, as NumPy's)
 for _n in ("lstsq", "solve"):
     globals()[_n] = _np._keeps_matrix(globals()[_n], _like_b)
 del _n

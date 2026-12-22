@@ -18,6 +18,8 @@ ARGS = ["S", "I", "Z", "R", "r", "S,S", "I,I", "S,a", "a,S", "S,1", "I,1", "1,S"
         "r,c", "c,r", "R,1", "R,R.T", "[S,S]", "[S,a]", "[a,S]", "S,(4,1)", "S,i", "S,[0,1]", "a,I", "S,0,1", "S,1,0",
         "S,0,S", "S,a,a", "a,S,a", "S,a,1", "a,I,1", "S>1,S,S", "S>1,a,S", "a>1,S,a", "S,S,1", "S,S,True", "f,0,S",
         "f,S", "S,[S>1],[f]", "S,0,3", "0,S,1", "(a,i),c", "S,S,O", "a,a,O", "S,S,o", "S,'fro'", "'ij,jk',S,S"]
+# (chains with a vector at an end: with one at both, NumPy's result is a scalar, so these record scalars too)
+ENDS = ["[v,S,v]", "[v,S,S,v]", "[v,a,S,v]", "[v,S]", "[S,v]", "[v,S,S]", "[S,S,v]", "[r,S,v]", "[v,S,c]", "[r,S,c]"]
 WORDS = ["axis=0", "axis=1", "axis=(0,1)", "keepdims=True", "axis=1,keepdims=True", "out=O", "out=o", "where=B",
          "subok=True", "dtype=float"]
 WITH_WORDS = ("S", "S,S", "S,1", "[S,S]")
@@ -81,7 +83,7 @@ def call(f, args):
 
 
 def calls():
-    for a in ARGS:
+    for a in ARGS + ENDS:
         yield a
         if a in WITH_WORDS:
             for w in WORDS:
@@ -102,7 +104,7 @@ def record():
         with os.fdopen(read) as answers:
             for line in answers:
                 a, t = line.rstrip("\n").split("\t")
-                if "matrix" in t or "array" in t:
+                if "matrix" in t or "array" in t or a in ENDS and "scalar" in t:
                     types.setdefault(t, []).append(a)
         os.wait()
         for t in sorted(types):
