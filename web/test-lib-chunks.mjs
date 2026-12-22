@@ -110,6 +110,14 @@ const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M 
 ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
 ok(mf.manifest.chunks["matlab-matfun"]?.src && !mf.manifest.chunks["matlab-matfun"].pre && !mf.manifest.modes.matlab.includes("matlab-matfun"), "matlab-matfun: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(mf.chunks.get(mf.manifest.chunks["matlab-matfun"].src.file).toString()).files)) === JSON.stringify(["_matlab_matfun.py"]), "its chunk holds exactly _matlab_matfun.py");
+for (const family of ["arguments", "arrays", "text", "fileio"]) {
+  const file = `_matlab_${family}.py`, group = `matlab-${family}`;
+  const { manifest, chunks } = libChunks({ "core.py": "", "_matlab.py": "", [file]: "M = 1\n", "_matlab_extra.py": "" },
+    { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+  const chunk = manifest.chunks[group];
+  ok(chunk?.src && !chunk.pre && Object.values(manifest.modes).every((start) => !start.includes(group)), group + " is source only and lazy");
+  ok(manifest.files[file] === group && Object.keys(JSON.parse(chunks.get(chunk.src.file).toString()).files).join() === file, group + " holds only " + file);
+}
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level

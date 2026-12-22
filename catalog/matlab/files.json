@@ -99,5 +99,37 @@
     "tags": [
       "files"
     ]
+  },
+  {
+    "name": "fscanf",
+    "kind": "function",
+    "signature": "[A, count] = fscanf(fileID, formatSpec)\n[A, count] = fscanf(fileID, formatSpec, sizeA)",
+    "summary": "Reads formatted text until a mismatch, the requested size or end of file.",
+    "doc": "Repeats the format and fills columns in order. A field width restricts the characters read. Put `*` after `%` to skip a field. Numeric formats return a column by default. The size and the count are in fields: `fscanf(f,'%s',1)` reads one word.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'1+2I'); fclose(f);\nf=fopen('a.txt'); [a,n]=fscanf(f,'%f'); fclose(f); fprintf('%d %d %d\\n',a,n)",
+        "expected": "1 2 2\n"
+      }
+    ],
+    "differs": [
+      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. Bracket patterns accept a list of literal nonspace characters. Inexact 64-bit integer results are refused."
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "ftell",
+    "kind": "function",
+    "signature": "position = ftell(fileID)",
+    "summary": "Returns the file position in bytes from the beginning of an open file.",
+    "doc": "The first byte is at position zero.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abc'); disp(ftell(f)); fclose(f);",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full"
   }
 ]

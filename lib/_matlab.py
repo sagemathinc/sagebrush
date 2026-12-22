@@ -2523,11 +2523,32 @@ class Builtin:
         return "<built-in %s>" % self.name
 
 
-class Function:
-    """A function defined in MATLAB code: f(nargout, *args)."""
-    __slots__ = ("f", "name", "nin", "nout", "varargin", "varargout")
+# (the calling function's (inputs, outputs) while narginchk or nargoutchk runs: counted)
+_call_counts = [None]
 
-    def __init__(self, f, name, nin, nout, varargin, varargout):
+
+def counted(f, args, nargout):
+    """narginchk and nargoutchk named in a function (src/matlab.ts): the built-in, given that function's own counts at
+    its call, so that no other call has to record them"""
+    if type(f) is not Builtin:
+        return f
+
+    def g(n, *a):
+        _call_counts[0] = (len(args), nargout)
+        try:
+            return f.call(n, a)
+        finally:
+            _call_counts[0] = None
+    return Builtin(g, f.name, (0, None))
+
+
+class Function:
+    """A function defined in MATLAB code: f(nargout, *args); npos, with an arguments block, how many positional
+    arguments it declares (nin counts the name-value structure too)."""
+    __slots__ = ("f", "name", "nin", "nout", "varargin", "varargout", "npos")
+
+    def __init__(self, f, name, nin, nout, varargin, varargout, npos=None):
+        self.npos = npos
         self.f = f
         self.name = name
         self.nin = nin
@@ -14527,12 +14548,17 @@ def _setfn(nargout, op, a, b, opts):
         keys = [k for k in first_a if k in first_b]
     elif op == "setdiff":
         keys = [k for k in first_a if k not in first_b]
+    elif op == "setxor":
+        keys = [k for k in first_a if k not in first_b] + [k for k in first_b if k not in first_a]
     else:
         keys = list(first_a)
     if not stable:
         keys.sort()
     vals = [A[first_a[k]] if k in first_a else B[first_b[k]] for k in keys]
-    if op == "union":
+    if op == "setxor":
+        outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
+        row = _set_isrow(a) and _set_isrow(b)
+    elif op == "union":
         if legacy:
             # (R2012b's union: a value in both comes from B, each at its last occurrence)
             outs = [[pick_a[k] for k in keys if k not in first_b], [pick_b[k] for k in keys if k in first_b]]
@@ -15666,6 +15692,9 @@ class _ByteFile:
                 break
         return "".join(chars)
 
+    def tell(self):
+        return self.raw.tell()
+
     def seek(self, pos, whence=0):
         p = self.raw.seek(pos, whence)
         self.eof = False
@@ -16239,5 +16268,9 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
            "optimset", "quad", "quadgk"))
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
+_lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
+_lazy_family("_matlab_text", ("strtok", "base2dec"))
+_lazy_family("_matlab_fileio", ("fscanf", "ftell"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)

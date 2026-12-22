@@ -1646,7 +1646,9 @@ class Emitter {
       this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
       this.emit(`return ${this.retExpr(f)}`);
     });
-    this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"})`);
+    // (with an arguments block: the positional arguments declared, nargin(fun)'s count)
+    const npos = f.args.length ? `, ${f.params.filter((p) => !f.args.some((a) => a.field && a.name === p)).length}` : "";
+    this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"}${npos})`);
   }
 
   /** an arguments block's defaults, conversions and validations, in order */
@@ -2208,11 +2210,14 @@ class Emitter {
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
     const found = name === "mfilename" && !imported ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
+    // (nargin and nargout, where they are called, nargin() or nargin;, and narginchk and nargoutchk read the counts of
+    // the function they are in: _m.counted)
+    const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = this.impLit(scope);
-      return `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
+      return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`);
     }
-    if (scope.fn) return found ?? `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`;
+    if (scope.fn) return found ?? counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`);
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
     return `(${py} if ${this.inWs(py, name, scope)} else ${found ?? `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;

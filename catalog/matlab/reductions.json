@@ -882,5 +882,22 @@
       "data cleaning",
       "statistics"
     ]
+  },
+  {
+    "name": "anynan",
+    "kind": "function",
+    "signature": "tf = anynan(A)",
+    "summary": "Tests whether any element has a NaN real or imaginary part.",
+    "doc": "Returns one logical scalar for the whole array, including all dimensions.",
+    "examples": [
+      {
+        "code": "fprintf('%d %d\\n',anynan([1 NaN]),anynan([Inf -Inf]))",
+        "expected": "1 0\n"
+      }
+    ],
+    "differs": [
+      "Duration and calendar duration arrays are unavailable."
+    ],
+    "status": "partial"
   }
 ]

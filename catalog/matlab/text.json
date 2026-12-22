@@ -843,5 +843,39 @@
     "tags": [
       "data cleaning"
     ]
+  },
+  {
+    "name": "strtok",
+    "kind": "function",
+    "signature": "[token, remain] = strtok(str)\n[token, remain] = strtok(str, delimiters)",
+    "summary": "Extracts the first token and the remaining text.",
+    "doc": "Skips leading delimiters. The delimiter after the token stays in `remain`. By default whitespace separates tokens. An explicit list replaces whitespace with the specified characters.",
+    "examples": [
+      {
+        "code": "[t,r] = strtok('  a b'); fprintf('<%s><%s>\\n',t,r)",
+        "expected": "<a>< b>\n"
+      }
+    ],
+    "differs": [
+      "Missing strings are refused."
+    ],
+    "status": "partial"
+  },
+  {
+    "name": "base2dec",
+    "kind": "function",
+    "signature": "D = base2dec(baseStr, n)",
+    "summary": "Converts text in base 2 through 36 to double.",
+    "doc": "Letters are case insensitive. Rows of a character matrix or elements of a cell array give a column of values. Integers at or above flintmax may lose precision.",
+    "examples": [
+      {
+        "code": "disp(base2dec('A',16))",
+        "expected": "    10\n"
+      }
+    ],
+    "differs": [
+      "Empty character arrays and missing strings are refused."
+    ],
+    "status": "partial"
   }
 ]
