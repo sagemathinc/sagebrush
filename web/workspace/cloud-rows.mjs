@@ -20,7 +20,8 @@
 //      local file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; the security review's
 //      condition 4, §1b; host's ruling, Dec 12).
 //   8. the folder's own changes (write, remove, rename: Files) on the real Workspace, each with an edit landing after its
-//      last look and before the workspace's change: refused, the edit kept, nothing in Trash; undisturbed, done.
+//      last look and before the workspace's change: refused, the edit kept, nothing in Trash; undisturbed, done. And names
+//      the workspace won't have: one that looks the same as another, a notebook's for bytes that aren't one.
 // Every wait is on an event or a condition (P.until), never a sleep. Syncs are called explicitly (never start(): its
 // watch would sync at times the rows don't choose).
 import { crash, device, offline, open } from "./cloud-devices.mjs";
@@ -100,6 +101,21 @@ window.changes = async () => {
   out.moved = [await f.rename("x/late", "kept/late", await sha("typed")), await text("kept/late")];
   out.turned = [await f.write("x", enc.encode("new"), null), await text("x")];
   out.written = [await f.write("x", enc.encode("newer"), await sha("new")), await text("x")];
+  // (an e with its accent as one character, and as two)
+  const one = "caf\\u00e9", two = "cafe\\u0301";
+  await put(two, "there");
+  out.like = [await f.write(one, enc.encode("new"), null), await text(two)];
+  out.likeUnder = [await f.write(one + "/y", enc.encode("new"), null), await text(two)];
+  out.likeRename = [await f.rename("x", one, await sha("newer")), await text("x")];
+  await put("e\\u0301/y", "old");
+  out.likeFull = [await f.write("\\u00e9/z", enc.encode("new"), null), await text("e\\u0301/y")];
+  await f.remove("e\\u0301/y", await sha("old"));
+  out.likeEmpty = [await f.write("\\u00e9/z", enc.encode("new"), null), await text("\\u00e9/z")];
+  const kind = async (p) => (await w.stat("/D/" + p))?.kind ?? null, notebook = JSON.stringify({ cells: [{ cell_type: "code", source: "1 + 1", metadata: {}, outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  out.notebook = [await f.write("n.ipynb", enc.encode(notebook), null), await kind("n.ipynb"), (await w.read("/D/n.ipynb")).content.cells?.length];
+  out.notOne = [await f.write("bad.ipynb", enc.encode("not one"), null), await kind("bad.ipynb")];
+  const others = new Set(), listed = await f.list(new Set(), others);
+  out.listed = [listed.has("n.ipynb"), [...others], f.unsynced("n.ipynb"), f.unsynced("x")];
   return out;
 };
 window.ready = true;
@@ -146,6 +162,8 @@ export async function runRows({ h, cookies, serve, ok }) {
         write: [false, "typed"], remove: [false, "typed again", 0], rename: ["changed", "typed once more", null], create: [false, "typed"],
         taken: ["taken", "typed once more", "typed"], under: [false, "typed once more"], full: [false, "old"], removed: [true, null, 1],
         emptied: [false, "typed"], moved: ["done", "typed"], turned: [true, "new"], written: [true, "newer"],
+        like: [false, "there"], likeUnder: [false, "there"], likeRename: ["taken", "newer"], likeFull: [false, "old"], likeEmpty: [true, "new"],
+        notebook: [true, "notebook", 1], notOne: [false, null], listed: [false, ["n.ipynb"], true, false],
       };
       for (const k of Object.keys(want)) ok(J(got?.[k]) === J(want[k]), `row 8: a folder's change on the real workspace (${k})`, { got: got?.[k], want: want[k] });
     }
