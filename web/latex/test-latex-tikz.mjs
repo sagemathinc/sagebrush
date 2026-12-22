@@ -650,8 +650,8 @@ section("bounds", () => {
     "an anchor unknown": "\\node (A) {}; \\draw (A.top) -- (1,0);",
     "a node not defined": "\\node[right=of Z] {};",
     "a font unknown": "\\node[font=\\Tiny] {};",
-    "a turned node": "\\node[rotate=30] {};",
-    "a node turned with its picture": "\\begin{scope}[rotate=30, transform shape] \\node {}; \\end{scope}",
+    "a node stretched to nothing": "\\node[xscale=0] {};",
+    "a distance after a turn": "\\node[rotate=30, above=10pt] {};",
     "\\shade": "\\shade (0,0) rectangle (1,1);",
     "an axis inside": "\\begin{axis} \\end{axis}",
     "a picture past its source size": "\\draw (0,0) -- (1,0);" + " ".repeat(TIKZ_LIMITS.SRC_MAX),
@@ -672,7 +672,7 @@ section("bounds", () => {
     "a scale of 0 then a named point": /flattens the picture/, "a command without its ;": /without its ;$/, "an unbalanced (": /^an unbalanced \(/,
     "an unknown command": /^\\frobnicate isn't drawn/, "an unknown option": /: wiggly$/, "a node's text width": /^a node's text width isn't drawn by the preview yet$/,
     "too many nodes": /^more than 2000 nodes in a picture$/, "an anchor unknown": /^an anchor the preview doesn't know: top$/, "a node not defined": /^a node not defined before it is used: \(Z\)$/,
-    "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a turned node": /^a turned or stretched node isn't drawn by the preview yet$/, "a node turned with its picture": /\(transform shape\)/,
+    "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a node stretched to nothing": /^a node scaled to nothing$/, "a distance after a turn": /^above= with a distance after a node's rotate or stretch/,
     "\\shade": /^\\shade isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
   };
   // (each in its own process, killed at 10 s; each must also finish its own work within 1.5 s)
@@ -836,6 +836,97 @@ section("plot", () => {
   //  a step under 0.0001 gives the two ends, as TikZ's: samples=30000 over 0:1 is two points)
   check("plot-bounded", /20000|segments|items/i.test(named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);") ?? "") && named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);") === null
     && (/d="([^"]+)"/.exec(draw("\\draw[samples=30000, domain=0:1] plot (\\x, 0);"))[1].match(/[ML]/g) || []).length === 2, [named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);"), named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);")]);
+});
+
+// ---- turned and stretched nodes: rotate, xscale, yscale, scale, rotate around and shifts in a node's options, in the order
+// given, about the point it is put at; with transform shape, its picture's too. Each box and anchor (the node's, in pt)
+// is pdflatex's (TikZ 3.1.11a, \\pgfgetlastxy)
+section("turned-curves", () => {
+  // (TeX's box skips a first control point within its x range in a circle or an ellipse, never in another curve)
+  const CURVES = [
+    ["\\draw[rotate=30] (0,0) ellipse (20pt and 10pt);", [-20.28201, -14.3832, 20.28201, 14.3832]],
+    ["\\path[rotate=30] (-60pt,0) -- (60pt,0) (0,0) ellipse (20pt and 10pt);", [-51.96167, -30.0, 51.96167, 30.0]],
+    ["\\path[rotate=30] (20pt,0) arc (0:360:20pt and 10pt);", [-20.08202, -14.78299, 20.08202, 14.78299]],
+    ["\\path (-50pt,0) -- (50pt,0) (0,0) .. controls (5pt,-20pt) and (10pt,0) .. (10pt,0);", [-50.0, -20.0, 50.0, 0.0]],
+    ["\\path (0,0) -- (50pt,0) (30pt,0) circle (10pt);", [0.0, -10.0, 50.0, 10.0]],
+    ["\\path[rotate=50] (5pt,3pt) ellipse (20pt and 10pt) (40pt,0) circle (15pt);", [-16.17075, -9.56218, 42.52734, 46.62949]],
+    ["\\node[draw,ellipse,rotate=50,minimum width=40pt,minimum height=20pt] at (0,0) {};", [-17.28659, -15.52074, 17.28659, 19.07082]],
+    ["\\node[draw,rounded corners=6pt,rotate=50,minimum width=40pt,minimum height=20pt] at (0,0) {};", [-20.7162, -21.94865, 20.7162, 21.94865]],
+    ["\\node[draw,circle,rounded corners=6pt,rotate=50,minimum width=40pt] at (0,0) {};", [-22.6209, -21.51735, 22.6209, 22.6209]]];
+  const off = CURVES.map(([src, t]) => [src, box(draw(src)), t]).filter(([, b, t]) => !b.every((v, q) => near(v, t[q], 0.03)));
+  check("turned-curves-tex-boxes", !off.length, off);
+});
+section("turned-nodes", () => {
+  const TURNED = [
+    ["rotate", "\\node[draw,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-22.52055, -18.86028, 22.52055, 18.86028], {"east": [17.49376, 10.09999]}],
+    ["rotate, not drawn", "\\node[ellipse,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-20.08202, -14.1832, 20.08202, 14.78299], {}],
+    ["circle", "\\node[draw,circle,rotate=30,minimum size=30pt] (n) at (0,0) {};", [-17.3326, -17.3326, 17.3326, 17.3326], {"north": [-7.6, 13.16362]}],
+    ["polygon", "\\node[draw,regular polygon,regular polygon sides=3,rotate=20,minimum size=40pt] (n) at (0,0) {};", [-13.05582, -15.52104, 19.89633, 18.99394], {"north": [-6.97762, 19.17062], "east": [11.06783, 4.0284]}],
+    ["anchor", "\\node[draw,rotate=30,anchor=west,minimum width=40pt,minimum height=20pt] (n) at (10pt,5pt) {};", [4.9732, -3.76028, 50.01431, 33.96027], {"center": [27.49376, 15.09999], "east": [44.98752, 25.19998]}],
+    ["xscale, yscale", "\\node[draw,xscale=2,yscale=.5,minimum width=40pt,minimum height=20pt] (n) at (10pt,5pt) {};", [-30.2, -0.2, 50.2, 10.2], {"45": [30.40186, 10.09999]}],
+    ["rotate then xscale", "\\node[draw,rotate=30,xscale=2,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-39.84111, -28.86028, 39.84111, 28.86028], {"east": [34.98752, 20.2]}],
+    ["xscale then rotate", "\\node[draw,xscale=2,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-44.84111, -18.86028, 44.84111, 18.86028], {"north": [-10.2, 8.83348], "east": [34.98752, 10.09999]}],
+    ["mirrored", "\\node[draw,xscale=-1,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-20.2, -10.2, 20.2, 10.2], {"east": [-20.2, 0]}],
+    ["two turns and a scale", "\\node[draw,rotate=30,rotate=20,scale=2,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-41.23271, -43.69792, 41.23271, 43.69792], {"north": [-15.62746, 13.11295]}],
+    ["shift after a turn", "\\node[draw,rotate=30,xshift=20pt,minimum width=40pt,minimum height=20pt] (n) at (10pt,0) {};", [4.8, -8.86028, 49.84111, 28.86028], {"center": [27.32056, 10]}],
+    ["shift before a turn", "\\node[draw,xshift=20pt,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (10pt,0) {};", [7.47945, -18.86028, 52.52055, 18.86028], {"center": [30, 0]}],
+    ["a shift in a scaled picture", "\\begin{scope}[scale=2]\\node[draw,xshift=10pt,minimum width=40pt,minimum height=20pt] (n) at (5pt,0) {};\\end{scope}", [-0.2, -10.2, 40.2, 10.2], {"center": [20, 0]}],
+    ["rotate around", "\\node[draw,rotate around={30:(10pt,0)},minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-21.18083, -23.86028, 23.86028, 13.86028], {"center": [1.33972, -5]}],
+    ["in a turned picture", "\\begin{scope}[rotate=30]\\node[draw,rotate=20,minimum width=40pt,minimum height=20pt] (n) at (50pt,0) {};\\end{scope}", [20.88719, 8.56252, 65.71559, 41.43748], {"east": [62.28351, 31.90903]}],
+    ["transform shape", "\\begin{scope}[rotate=30]\\node[draw,transform shape,rotate=20,minimum width=40pt,minimum height=20pt] (n) at (50pt,0) {};\\end{scope}", [22.58504, 3.05104, 64.01775, 46.94896], {"east": [56.28578, 40.47424]}],
+    ["transform shape, a shift", "\\begin{scope}[rotate=30,scale=2]\\node[draw,transform shape,xshift=10pt,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};\\end{scope}", [-27.52055, -27.52055, 62.16167, 47.52055], {"center": [17.32056, 10], "east": [52.30807, 30.2]}],
+    ["transform shape, a stretch", "\\begin{scope}[xscale=2]\\node[draw,transform shape,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};\\end{scope}", [-44.84111, -18.86028, 44.84111, 18.86028], {"north": [-10.2, 8.83348]}],
+    ["right of a turned node", "\\node[draw,rotate=30,minimum width=40pt,minimum height=20pt] (a) at (0,0) {}; \\node[draw,right=10pt of a,minimum size=20pt] (n) {};", [-22.52055, -18.86028, 47.89375, 20.29999], {"center": [37.69376, 10.09999]}],
+    ["above, then turned", "\\node[draw,above=10pt,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-27.62054, -0.0268, 17.42056, 37.69376], {"center": [-5.09999, 18.83348]}],
+    ["on a path", "\\draw (0,0) -- node[draw,rotate=30,above,minimum width=40pt,minimum height=20pt] (n) {} (100pt,0);", [-0.2, -10.0268, 100.2, 27.69376], {"center": [44.90001, 8.83348]}]];
+  const bad = [];
+  for (const [name, src, t, at] of TURNED) {
+    try {
+      const h = draw(src), b = box(h);
+      if (!b.every((v, q) => near(v, t[q], 0.03))) bad.push([name, b, t]);
+      for (const [a, p] of Object.entries(at)) {
+        const e = lastPoints(draw(src + " \\draw (n." + a + ") -- (500pt,500pt);"))[0];
+        if (!(near(e[0], p[0], 0.03) && near(e[1], p[1], 0.03))) bad.push([name, a, e, p]);
+      }
+    } catch (e) { bad.push([name, e.why ?? e.message]); }
+  }
+  check("turned-node-tex-boxes-and-anchors", bad.length === 0 && TURNED.length === 21, bad);
+});
+section("turned-ends", () => {
+  // (a line to a turned node stops on its turned border: the lines' first points in the PDF)
+  const ends = [["rotate=30,minimum width=40pt,minimum height=20pt", "(100pt,60pt)", [17.324, 10.394]], ["rotate=30,minimum width=40pt,minimum height=20pt", "(-10pt,80pt)", [-1.374, 10.985]],
+    ["ellipse,rotate=30,xscale=2,minimum width=40pt,minimum height=20pt", "(100pt,60pt)", [34.571, 20.742]], ["regular polygon,regular polygon sides=5,rotate=25,minimum size=40pt", "(100pt,60pt)", [15.372, 9.223]]]
+    .map(([o, to, p]) => [o, lastPoints(draw("\\node[" + o + "] (n) at (0,0) {}; \\draw (n) -- " + to + ";"))[0], p]);
+  check("turned-node-line-ends", ends.every(([, e, p]) => near(e[0], p[0], 0.03) && near(e[1], p[1], 0.03)), ends);
+});
+section("stretched-corners", () => {
+  // (a stretched node's corners are cut by the same 4 pt on every side: the four sides' ends in the PDF)
+  const rd = points(draw("\\node[draw,rotate=30,xscale=2,rounded corners=4pt,minimum width=40pt,minimum height=20pt] at (0,0) {};"));
+  check("stretched-node-rounded-corners", [[-36.178, -9.34], [-37.642, -14.804], [-31.641, -25.197], [-26.177, -26.661], [36.178, 9.34], [37.642, 14.804]].every((p) => rd.some((q) => near(q[0], p[0], 0.03) && near(q[1], p[1], 0.03))), rd);
+});
+section("turned-text", () => {
+  // (its text: a tikzDevice axis title, turned 90 degrees about the node's centre, its baseline at the anchor, x = 13.08)
+  const ht = draw("\\node[rotate= 90.00,anchor=base,inner sep=0pt, outer sep=0pt, scale=  1.10] (n) at ( 13.08pt,136.61pt) {Response};");
+  const tm = /transform-origin:([-\d.]+)pt ([-\d.]+)pt;transform:matrix\(([^)]*)\)/.exec(ht), wd = /width:([\d.]+)pt;display:flex/.exec(ht);
+  check("turned-node-text", near(centre(ht, "n")[0], 10.39111, 0.1) && near(centre(ht, "n")[1], 136.61, 0.02) && tm && tm[3] === "0,-1,1,0,0,0" && near(+tm[1], +wd[1] / 2, 0.02) && near(+tm[2], (7.5166 + 2.1389) / 2, 0.1), [ht.slice(-700), tm && tm[0]]);
+  check("unturned-node-text-has-no-transform", !/transform/.test(draw("\\node[scale=2] {A};")), null);
+});
+section("turned-text-clip", () => {
+  // (its text under a clip: inside when its turned box is, named when that box crosses it)
+  check("turned-node-text-in-clip", named("\\clip (-10pt,-30pt) rectangle (10pt,30pt); \\node[rotate=90] at (0,0) {Response};") === null
+    && /across a clip/.test(named("\\clip (-30pt,-10pt) rectangle (30pt,10pt); \\node[rotate=90] at (0,0) {Response};") ?? ""), null);
+});
+section("node-labels", () => {
+  // (a label on a node: at the angle of its direction on the node's own border, above left 135 degrees, its anchor facing
+  //  back by where that lies on the page: a side's within 3 degrees of an axis, else a corner's. The label's centre)
+  const lb = [["rotate=30,minimum width=40pt,minimum height=20pt", "above left", [-17.13426, 6.93301]], ["rotate=30,minimum width=40pt,minimum height=20pt", "20", [17.01768, 19.66714]], ["rotate=30,minimum width=40pt,minimum height=20pt", "below", [8.3, -12.03348]], ["rotate=30,xscale=3,minimum width=40pt,minimum height=20pt", "110", [-17.94527, 6.46478]], ["xscale=-1,minimum width=40pt,minimum height=20pt", "20", [-23.4, 10.55214]], ["rotate=100,minimum width=40pt,minimum height=20pt", "above left", [-11.4738, -15.01721]], ["xscale=3,minimum width=40pt,minimum height=20pt", "above left", [-33.80278, 13.4]], ["minimum size=20pt", "20", [13.4, 6.91246]], ["minimum size=20pt", "1", [13.4, 0.17804]], ["minimum size=20pt", "3", [13.4, 3.7346]], ["minimum size=20pt", "87", [3.7346, 13.4]], ["minimum size=20pt", "92", [-0.3561, 13.4]], ["minimum size=20pt", "183", [-13.4, -3.7346]], ["minimum size=20pt", "270", [0, -13.4]], ["minimum size=20pt", "357", [13.4, -3.7346]], ["minimum size=20pt,rotate=2", "above", [-0.35594, 13.39377]], ["minimum size=20pt,rotate=3", "above", [-3.73383, 13.38599]], ["minimum size=20pt,rotate=90", "right", [0, 13.4]], ["minimum size=20pt,rotate=-90", "above", [13.4, 0]]]
+    .map(([o, d, p]) => { try { return [o, d, centre(draw("\\node[draw," + o + ",label={[draw,minimum size=6pt,inner sep=0pt,name=l]" + d + ":{}}] (n) at (0,0) {};"), "l"), p]; } catch (e) { return [o, d, [NaN, NaN], e.why ?? e.message]; } });
+  check("labels-as-tex", lb.every(([, , c, p]) => near(c[0], p[0], 0.03) && near(c[1], p[1], 0.03)), lb.filter(([, , c, p]) => !(near(c[0], p[0], 0.03) && near(c[1], p[1], 0.03))));
+});
+section("olive", () => {
+  // (olive is cmyk (0, 0, 1, 0.5) in xcolor, so a mix it starts is mixed in cmyk)
+  const ol = [["olive", "rgb(128,128,0)"], ["olive!50", "rgb(191,191,64)"], ["olive!40!blue", "rgb(51,51,102)"], ["red!40!olive", "rgb(179,77,0)"], ["black!30!olive", "rgb(89,89,0)"]].map(([c, want]) => [c, colorRgb(c), want]);
+  check("olive-cmyk", ol.every(([, got, want]) => got === want), ol);
 });
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

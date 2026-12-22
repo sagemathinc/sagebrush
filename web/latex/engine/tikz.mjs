@@ -197,7 +197,7 @@ function defineColor(model, spec) {
 }
 export function colorRgb(spec, docColors = {}) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
-  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta and yellow in cmyk, the rest rgb)
+  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta, yellow and olive in cmyk, the rest rgb)
   const base = (name) => {
     // (a document's or picture's own definition first: \definecolor{red}... replaces xcolor's red, as in TeX)
     if (Object.hasOwn(docColors, name)) return parseCss(docColors[name]);
@@ -237,7 +237,7 @@ function axisRect(d) {
 //  rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b); rgb to gray
 //  0.3r + 0.59g + 0.11b)
 const BASE_MODEL = { white: { m: "gray", v: [1] }, black: { m: "gray", v: [0] }, gray: { m: "gray", v: [0.5] }, darkgray: { m: "gray", v: [0.25] }, lightgray: { m: "gray", v: [0.75] },
-  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] } };
+  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] }, olive: { m: "cmyk", v: [0, 0, 1, 0.5] } };
 function toModel(c, m) {
   if (c.m === m) return c.v;
   const rgb = c.m === "gray" ? [c.v[0], c.v[0], c.v[0]] : c.m === "cmyk" ? c.v.slice(0, 3).map((x) => 1 - Math.min(1, x + c.v[3])) : c.v;
@@ -327,8 +327,7 @@ class Picture {
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 1, minh: 1, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
-      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], nscale: 1, labels: [],
-      inNode: false, tshape: false };
+      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], labels: [], tshape: false };
   }
   // the options of a scope or path, applied left to right to a copy of `st`
   options(text, st, depth = 0) {
@@ -399,8 +398,6 @@ class Picture {
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
-    if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
-    if (st.inNode && key === "scale") { const k = num(); if (!(k > 0)) fail("a node scaled to nothing"); st.nscale *= k; return; }
     switch (key) {
       case "anchor": st.anchor = anchorName(val); return;
       case "inner sep": st.isx = st.isy = Math.max(0, dim(1)); return;
@@ -828,7 +825,7 @@ class Picture {
         } else fail((isC ? "circle" : "ellipse") + " without its radius");
         if (!cur) fail("a circle with nothing before it");
         const ctr = cur;
-        ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => (k === 0 ? move(s[0]) : curve(s[0], s[1], s[2])));
+        ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => { if (k === 0) move(s[0]); else { curve(s[0], s[1], s[2]); segs[segs.length - 1].ell = true; } });
         segs.push(["Z"]); cur = ref = ctr; start = ctr;
         continue;
       }
@@ -1005,16 +1002,18 @@ class Picture {
   node(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
     const st = { ...st0, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], anchor: null, placeShift: null,
-      placeOf: null, pos: null, name: null, nscale: 1, inNode: true };
+      placeOf: null, pos: null, name: null, m: ID };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
     for (const o of spec.opts) this.options(o, st);
-    // (the node's own scale; its picture's transform moves it, but scales it only with transform shape, a uniform one)
-    let sc = st.nscale;
-    const [a, b, c, d] = st.m;
-    if (st.tshape && !(a === 1 && b === 0 && c === 0 && d === 1)) {
-      if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9 && Math.abs(a - d) < 1e-9 && a > 0) sc *= a;
-      else fail("a node turned or stretched with its picture (transform shape) isn't drawn by the preview yet");
-    }
+    // (its options' own transform, turned, stretched and shifted in the order given, about the point it is put at; its
+    //  picture's moves that point, and turns or stretches the node only with transform shape. sc: its scale; turn: the
+    //  rest, a matrix of area 1 about its centre, or null when it is only scaled)
+    const M = st0.m, own = st.tshape ? mul([M[0], M[1], M[2], M[3], 0, 0], st.m) : st.m;
+    st.m = M;
+    checkPt([Math.hypot(own[0], own[1]), Math.hypot(own[2], own[3])]);
+    const sc = Math.sqrt(Math.abs(own[0] * own[3] - own[1] * own[2]));
+    if (!(sc > 1e-6)) fail("a node scaled to nothing");
+    const lin = own.slice(0, 4).map((v) => v / sc), turn = lin.every((v, k) => Math.abs(v - ID[k]) < 1e-9) ? null : lin;
     const coord = spec.coordinate || st.shape === "coordinate";
     // the text box: its lines, each typeset by KaTeX at the node's font, stacked a baseline skip apart (TeX's vbox)
     const f = st.fsize, skip = 12 * f * sc;
@@ -1035,7 +1034,7 @@ class Picture {
     const tw = Math.max(0, ...lines.map((l) => l.w));
     const th = lines.length ? lines[0].h + (lines.length - 1) * skip : 0, td = lines.length ? lines[lines.length - 1].d : 0;
     const isx = st.isx * sc, isy = st.isy * sc, minw = st.minw * sc, minh = st.minh * sc;
-    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [] };
+    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [], turn };
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
@@ -1070,32 +1069,21 @@ class Picture {
     }
     if (st.placeShift) p = [p[0] + st.placeShift[0], p[1] + st.placeShift[1]];
     const av = anchorVec(nd, st.anchor || "center");
-    nd.c = checkPt([p[0] - av[0], p[1] - av[1]]);
+    nd.c = checkPt([p[0] + own[4] - av[0], p[1] + own[5] - av[1]]);
     // (its extent too, not only its centre: a minimum width or a scale can make a node of any size)
     const bb = borderBox(nd); checkPt([bb[0], bb[1]]); checkPt([bb[2], bb[3]]);
     const name = spec.name || st.name;
     if (name) { this.nodes.set(name, nd); this.named.set(name, nd.c); }
     if (coord) return nd;
     // its shape: drawn or filled as a path of its own (the box then padded as a path's), or its border only in the box
-    const [cx, cy] = nd.c;
+    const [cx, cy] = nd.c, m = matrixOf(nd);
     if (st.doDraw || st.doFill) {
-      let segs;
-      // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
-      //  round all four, as TikZ's do)
-      if (nd.shape === "rectangle") segs = [["M", [cx, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy - nd.hh]], ["L", [cx, cy - nd.hh]], ["Z"]];
-      // (a polygon from corner 1, as TikZ draws it, so a dash pattern starts where TikZ's does; back to corner 1 and closed
-      //  as a ring, so rounded corners round corner 1 too and start just after it, as TikZ's do)
-      else if (nd.shape === "regular polygon") {
-        const P = polyCorners(nd, nd.r).map((q) => [cx + q[0], cy + q[1]]);
-        segs = P.map((q, k) => [k ? "L" : "M", q]).concat([["L", P[0]], ["Z"]]); segs.ring = true;
-      }
-      else {
-        const rx = nd.shape === "circle" ? nd.r : nd.rx, ry = nd.shape === "circle" ? nd.r : nd.ry;
-        segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
-      }
+      // (turned first, then its corners rounded: TeX rounds by the same length whatever the node's stretch)
+      const own = outline(nd), segs = own.map((sg) => Object.assign([sg[0], ...sg.slice(1).map((q) => apply(m, q))], { ell: sg.ell }));
+      segs.ring = own.ring;
       this.count(segs.length);
       this.emit(segs, { ...st, m: ID, clipPath: false });
-    } else if (!st.bb?.frozen) this.addBox(borderBox(nd));
+    } else if (!st.bb?.frozen) this.addBox(bb);
     // its text: each line's left and baseline, in the canvas
     const top = cy + (th + td) / 2, left = cx - tw / 2;
     let y = top - (lines[0]?.h ?? 0);
@@ -1103,10 +1091,12 @@ class Picture {
       l.x = left + (st.align === "left" ? 0 : st.align === "right" ? tw - l.w : (tw - l.w) / 2); l.base = y; y -= skip;
       checkPt([l.x, l.base]); checkPt([l.x + l.w, l.base + l.h]);
     }
+    // (the text box's corners as drawn, turned with the node)
+    const tc = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map((q) => checkPt(apply(m, [(q[0] * tw) / 2, (q[1] * (th + td)) / 2])));
     // (its text is HTML over the SVG, not clipped by it: drawn only when it lies inside every clip, all rectangles on the
     //  axes; text a clip would cut is named)
     const clip = st.cf?.clip;
-    if (clip && lines.length && !(clip.rect && left >= clip.rect[0] - 0.01 && top - (th + td) >= clip.rect[1] - 0.01 && left + tw <= clip.rect[2] + 0.01 && top <= clip.rect[3] + 0.01))
+    if (clip && lines.length && !(clip.rect && tc.every((q) => q[0] >= clip.rect[0] - 0.01 && q[1] >= clip.rect[1] - 0.01 && q[0] <= clip.rect[2] + 0.01 && q[1] <= clip.rect[3] + 0.01)))
       fail("a node's text across a clip isn't drawn by the preview yet");
     this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, size: f * sc });
     // its labels: label=[options]where:text, a node of its own at this node's border, its anchor facing this one
@@ -1116,9 +1106,12 @@ class Picture {
       if (t.startsWith("[")) { const k = t.indexOf("]"); if (k < 0) fail("a label the preview can't read: " + lab); lo.push(t.slice(1, k)); t = t.slice(k + 1); }
       const lm = /^\s*(above left|above right|below left|below right|above|below|left|right|-?\d+(?:\.\d+)?)\s*:(.*)$/s.exec(t);
       const dir = lm ? lm[1] : "above", text = lm ? lm[2] : t;
-      const at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : dir;
-      const facing = Object.hasOwn(PLACES, dir) ? OPPOSITE[dir] : String(+dir + 180);
-      this.node({ opts: [...lo, "anchor=" + facing], name: null, at: null, text: unbrace(text), isLabel: true }, { ...st0, labels: [] }, { canvas: this.anchorPt(nd, at) });
+      // (a direction is its angle, above left 135, not the corner; the label's anchor faces back along it as the node
+      //  turns it: a side's within 3 degrees of an axis, else a corner's (pdflatex 3.1.11a, measured))
+      const at = Object.hasOwn(PLACES, dir) ? (Math.atan2(PLACES[dir][1], PLACES[dir][0]) * 180) / Math.PI : +dir, r = (at * Math.PI) / 180;
+      const u = turned(nd, [Math.cos(r), Math.sin(r)]), back = (((Math.atan2(u[1], u[0]) * 180) / Math.PI + 360 + 1e-6) % 360);
+      const q = Math.floor(back / 90), rest = back - 90 * q, facing = FACING[(rest < 3 ? 2 * q : rest < 88 ? 2 * q + 1 : 2 * q + 2) % 8];
+      this.node({ opts: [...lo, "anchor=" + facing], name: null, at: null, text: unbrace(text), isLabel: true }, { ...st0, labels: [] }, { canvas: this.anchorPt(nd, String(at)) });
     }
     return nd;
   }
@@ -1127,6 +1120,9 @@ class Picture {
     if (val === null) return;
     const m = /^(?:(.*?)\s+)?of\s+(.+)$/s.exec(val);
     if (m) { st.placeOf = { name: nodeName(m[2]), dir, dist: m[1] || null }; return; }
+    // (after rotate or a stretch, TikZ shifts along the turned axes, the positioning library along the page's; which is
+    //  loaded isn't known here)
+    if (!(Math.abs(st.m[1]) < 1e-9 && Math.abs(st.m[2]) < 1e-9 && Math.abs(st.m[0] - st.m[3]) < 1e-9 && st.m[0] > 0)) fail(dir + "= with a distance after a node's rotate or stretch isn't drawn by the preview yet");
     const d = evalMath(val).v, [ux, uy] = PLACES[dir];
     st.placeShift = [ux * d, uy * d];
   }
@@ -1142,8 +1138,12 @@ class Picture {
     for (const s of rounded) {
       if (s[0] === "M") d += "M" + xy(P(s[1]));
       else if (s[0] === "L") d += "L" + xy(P(s[1]));
-      else if (s[0] === "C") d += "C" + xy(P(s[1])) + " " + xy(P(s[2])) + " " + xy(P(s[3]));
-      else if (s[0] === "Z") d += "Z";
+      else if (s[0] === "C") {
+        // (in a circle or an ellipse, not an arc, TeX's box leaves out a curve's first control point when its x is within
+        //  the path's box so far; every other curve's points all count (pdflatex 3.1.11a, measured))
+        const c = checkPt(apply(m, s[1])), q = s.ell && c[0] >= bx[0] && c[0] <= bx[2] ? c : P(s[1]);
+        d += "C" + xy(q) + " " + xy(P(s[2])) + " " + xy(P(s[3]));
+      } else if (s[0] === "Z") d += "Z";
     }
     // (TeX's box takes a rounded corner's own point, as if it weren't rounded)
     if (rounded !== segs) for (const s of segs) if (s[0] === "L") P(s[1]);
@@ -1262,7 +1262,7 @@ class Picture {
       texts += '<span class="tikz-n" data-name="' + (n.name || "") + '" data-c="' + nd.c.map(fmtNum).join(" ") + '" data-box="' + bb.map(fmtNum).join(" ") +
         '" data-edges="' + nd.edges.join(" ") + '" style="position:absolute;left:0;top:0;color:' + n.color + '">';
       for (const l of n.lines) {
-        texts += '<span style="position:absolute;left:' + X(l.x) + "pt;top:" + Y(l.base + l.h) + "pt;width:" + fmtNum(l.w) + "pt;display:flex;justify-content:center;line-height:0;white-space:nowrap" + '">' +
+        texts += '<span style="position:absolute;left:' + X(l.x) + "pt;top:" + Y(l.base + l.h) + "pt;width:" + fmtNum(l.w) + "pt;display:flex;justify-content:center;line-height:0;white-space:nowrap" + (nd.turn ? ";transform-origin:" + fmtNum(nd.c[0] - l.x) + "pt " + fmtNum(l.base + l.h - nd.c[1]) + "pt;transform:matrix(" + [nd.turn[0], -nd.turn[1], -nd.turn[2], nd.turn[3]].map((v) => Math.round(v * 1e6) / 1e6 || 0).join(",") + ",0,0)" : "") + '">' +
           l.html.replace('<span class="katex">', '<span class="katex" style="line-height:0;font-size:' + fmtNum(10 * n.size) + 'pt">') + "</span>";
       }
       texts += "</span>";
@@ -1289,6 +1289,8 @@ const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate", "regular
 const PLACES = { above: [0, 1], below: [0, -1], left: [-1, 0], right: [1, 0], "above left": [-1, 1], "above right": [1, 1], "below left": [-1, -1], "below right": [1, -1] };
 const OPPOSITE = { above: "south", below: "north", left: "east", right: "west", "above left": "south east", "above right": "south west", "below left": "north east", "below right": "north west" };
 const AWAY = { above: "north", below: "south", left: "west", right: "east", "above left": "north west", "above right": "north east", "below left": "south west", "below right": "south east" };
+// (the anchor a label puts at a node's border, by where it lies: east of the node first, then counter-clockwise)
+const FACING = ["west", "south west", "south", "south east", "east", "north east", "north", "north west"];
 const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very near start": 0.125, "very near end": 0.875, "at start": 0, "at end": 1 };
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
 const FONT_SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
@@ -1329,22 +1331,31 @@ function segPoint(sg, t) {
   return [0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p3[k]);
 }
 // (a node's anchor, from its centre: on its border plus its outer sep; base and mid on its text's baseline and half an ex up)
-function anchorVec(nd, a) {
+function anchorVec(nd, a) { return turned(nd, ownAnchor(nd, a)); }
+function ownAnchor(nd, a) {
   if (nd.shape === "coordinate" || a === "center") return [0, 0];
   const bm = /^(base|mid)( west| east)?$/.exec(a);
-  if (bm) { const y = nd.base + (bm[1] === "mid" ? nd.ex / 2 : 0); return [bm[2] ? (bm[2] === " west" ? -1 : 1) * borderDir(nd, [1, 0])[0] : 0, y]; }
+  if (bm) { const y = nd.base + (bm[1] === "mid" ? nd.ex / 2 : 0); return [bm[2] ? (bm[2] === " west" ? -1 : 1) * ownBorder(nd, [1, 0])[0] : 0, y]; }
   if (Object.hasOwn(COMPASS, a)) {
     const [ux, uy] = COMPASS[a];
     if (nd.shape === "rectangle") return [ux * (nd.hw + nd.os), uy * (nd.hh + nd.os)];
-    if (nd.shape === "regular polygon") return borderDir(nd, [ux / Math.hypot(ux, uy), uy / Math.hypot(ux, uy)]);
+    if (nd.shape === "regular polygon") return ownBorder(nd, [ux / Math.hypot(ux, uy), uy / Math.hypot(ux, uy)]);
     const t = Math.atan2(uy, ux), rx = (nd.shape === "circle" ? nd.r : nd.rx) + nd.os, ry = (nd.shape === "circle" ? nd.r : nd.ry) + nd.os;
     return [rx * Math.cos(t), ry * Math.sin(t)];
   }
   const t = (Number(a) * Math.PI) / 180;
-  return borderDir(nd, [Math.cos(t), Math.sin(t)]);
+  return ownBorder(nd, [Math.cos(t), Math.sin(t)]);
 }
 // (the point of the border plus outer sep in the direction u, a unit vector, from the centre)
 function borderDir(nd, u) {
+  if (!nd.turn) return ownBorder(nd, u);
+  const v = apply(inverse([...nd.turn, 0, 0]), u), l = Math.hypot(v[0], v[1]);
+  return turned(nd, ownBorder(nd, [v[0] / l, v[1] / l]));
+}
+// (a turned or stretched node: a vector from its centre in its own axes, as it lies in the picture; its whole matrix)
+const turned = (nd, v) => (nd.turn ? apply([...nd.turn, 0, 0], v) : v);
+const matrixOf = (nd) => [...(nd.turn ?? [1, 0, 0, 1]), nd.c[0], nd.c[1]];
+function ownBorder(nd, u) {
   if (nd.shape === "coordinate") return [0, 0];
   if (nd.shape === "rectangle") {
     const W = nd.hw + nd.os, H = nd.hh + nd.os;
@@ -1371,9 +1382,34 @@ function polyCorners(nd, R) {
 }
 // (its border's box, without the outer sep: what TeX's bounding box takes from a node not drawn)
 function borderBox(nd) {
+  if (nd.turn) {
+    // (as emit takes them: an ellipse's first control points only when past the box so far)
+    const m = matrixOf(nd); let b = null;
+    for (const sg of outline(nd)) sg.slice(1).forEach((q, k) => {
+      const [x, y] = apply(m, q);
+      if (!(sg[0] === "C" && k === 0 && x >= b[0] && x <= b[2])) b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y];
+    });
+    return b;
+  }
   if (nd.shape === "regular polygon") { const P = polyCorners(nd, nd.r), xs = P.map((q) => nd.c[0] + q[0]), ys = P.map((q) => nd.c[1] + q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
   const [cx, cy] = nd.c, w = nd.shape === "rectangle" ? nd.hw : nd.shape === "circle" ? nd.r : nd.rx, h = nd.shape === "rectangle" ? nd.hh : nd.shape === "circle" ? nd.r : nd.ry;
   return [cx - w, cy - h, cx + w, cy + h];
+}
+
+// (its border as a path about its centre, in its own axes)
+function outline(nd) {
+  // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
+  //  round all four, as TikZ's do)
+  if (nd.shape === "rectangle") return [["M", [0, -nd.hh]], ["L", [nd.hw, -nd.hh]], ["L", [nd.hw, nd.hh]], ["L", [-nd.hw, nd.hh]], ["L", [-nd.hw, -nd.hh]], ["L", [0, -nd.hh]], ["Z"]];
+  // (a polygon from corner 1, as TikZ draws it, so a dash pattern starts where TikZ's does; back to corner 1 and closed
+  //  as a ring, so rounded corners round corner 1 too and start just after it, as TikZ's do)
+  if (nd.shape === "regular polygon") {
+    const P = polyCorners(nd, nd.r), segs = P.map((q, k) => [k ? "L" : "M", q]).concat([["L", P[0]], ["Z"]]);
+    segs.ring = true;
+    return segs;
+  }
+  if (nd.shape === "coordinate") return [["M", [0, 0]]];
+  return ellipseArc([0, 0], nd.shape === "circle" ? nd.r : nd.rx, nd.shape === "circle" ? nd.r : nd.ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : Object.assign(["C", sg[0], sg[1], sg[2]], { ell: true }))).concat([["Z"]]);
 }
 
 // ------------------------------------------------------------------ helpers
