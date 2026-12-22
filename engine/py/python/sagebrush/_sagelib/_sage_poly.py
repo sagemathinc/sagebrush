@@ -1875,6 +1875,10 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: ZZ['x']([1, 10])(GF(7)(2)), f(GF(7)(2))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
         """
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
@@ -1918,6 +1922,16 @@ class Polynomial:
         S = _sys.modules.get("_sage_series")
         if S is not None and isinstance(v, S.Series):
             S._check_point(self._ring._base, v)
+        elif not isinstance(v, (int, _F, float, complex)):
+            # (the coefficients are rational numbers: at an element of GF(7),
+            # or a polynomial or matrix over it, those of QQ[x] would be
+            # reduced)
+            import _sage_mpoly
+            _sage_mpoly._check_values(self._ring._base, [v])
+            if self._ring._base is QQ and type(v).__name__ == "QuotientElement":
+                # (in ZZ[x]/(f), whose elements meet 1/2 over QQ)
+                import _sage_frac
+                v = (_sage_frac._meet_quotient(v, _sa().QQ(1)) or (v,))[0]
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)

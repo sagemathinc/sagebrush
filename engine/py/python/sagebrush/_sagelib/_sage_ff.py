@@ -5364,6 +5364,10 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
+            sage: R(3)(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -5371,10 +5375,16 @@ class Polynomial_ff:
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        r = None
         S = _sys.modules.get("_sage_series")
         if S is not None and isinstance(x, S.Series):
             S._check_point(self._ring._base, x)
-        r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
+        elif type(x) is not int and not (isinstance(x, Polynomial_ff) and x._ring is self._ring):
+            # (also for a constant, which meets no power of x)
+            import _sage_mpoly
+            x, r = _sage_mpoly._value_over(self._ring._base, x)
+        if r is None:
+            r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         for c in reversed(self._c):
             r = r * x + c
         return r

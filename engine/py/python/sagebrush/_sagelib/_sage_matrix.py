@@ -208,6 +208,10 @@ class Vector(list):
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
         F = _inexact_parent(other)
+        if F is None and type(other).__name__ == "MPolynomial" and self.base_ring() is _sa().QQ and _sa().is_prime(other._ring.characteristic()):
+            # (Sage reduces a vector over QQ times a polynomial over GF(p),
+            # and only that: 1/2 times one is a TypeError)
+            return Vector(other._ring(a) for a in self)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         return _sa().vector(F, list(self))
@@ -253,7 +257,8 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-            return L * (_inexact_parent(other)(1) / other)
+            F = _inexact_parent(other)
+            return L / other if F is None else L * (F(1) / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:

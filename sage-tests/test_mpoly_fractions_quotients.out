@@ -1,0 +1,629 @@
+Integer Ring & Rational Field
+    r r (2*x^3 + 7*x^2 + 18*x + 20)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (5*x - 10)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 23/2*x + 5)/(x^3 + 7/2*x^2 + 13/2*x + 15) | Fraction Rational Field ; False
+    r r (2*x^3 + 7*x^2 + 18*x + 20)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (-5*x + 10)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 13/2*x + 15)/(x^3 + 7/2*x^2 + 23/2*x + 5) | Fraction Rational Field ; False
+    r p (x^3 + 9/2*x^2 + 19/2*x + 25)/(x + 3) | Fraction Rational Field ; (-x^3 - 5/2*x^2 - 7/2*x - 5)/(x + 3) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x + 3) | Fraction Rational Field ; (x^2 + 3*x + 10)/(x^3 + 7/2*x^2 + 13/2*x + 15) | Fraction Rational Field ; False
+    p r (x^3 + 9/2*x^2 + 19/2*x + 25)/(x + 3) | Fraction Rational Field ; (x^3 + 5/2*x^2 + 7/2*x + 5)/(x + 3) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x + 3) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 13/2*x + 15)/(x^2 + 3*x + 10) | Fraction Rational Field ; False
+    r c (2*x^2 + 7*x + 23)/(2*x + 6) | Fraction Integer Ring ; (2*x^2 + 5*x + 17)/(2*x + 6) | Fraction Integer Ring ; (x^2 + 3*x + 10)/(2*x + 6) | Fraction Integer Ring ; (2*x^2 + 6*x + 20)/(x + 3) | Fraction Integer Ring ; False
+    c r (2*x^2 + 7*x + 23)/(2*x + 6) | Fraction Integer Ring ; (-2*x^2 - 5*x - 17)/(2*x + 6) | Fraction Integer Ring ; (x^2 + 3*x + 10)/(2*x + 6) | Fraction Integer Ring ; (x + 3)/(2*x^2 + 6*x + 20) | Fraction Integer Ring ; False
+    F F (2*x^2*y + 15*x^2 + 7/2*y^2 + 20*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (-5*x^2 + 5/2*y^2 + 10*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^4 + 7/2*x^2*y + 3/2*y^2)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^2*y + 5*x^2 + 3*y^2 + 15*y)/(x^2*y + 10*x^2 + 1/2*y^2 + 5*y) | Fraction Rational Field ; False
+    F F (2*x^2*y + 15*x^2 + 7/2*y^2 + 20*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (5*x^2 - 5/2*y^2 - 10*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^4 + 7/2*x^2*y + 3/2*y^2)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^2*y + 10*x^2 + 1/2*y^2 + 5*y)/(x^2*y + 5*x^2 + 3*y^2 + 15*y) | Fraction Rational Field ; False
+    F P (x*y^2 + x^2 + 10*x*y + 7/2*y + 5)/(y + 10) | Fraction Rational Field ; (-x*y^2 + x^2 - 10*x*y + 5/2*y - 5)/(y + 10) | Fraction Rational Field ; (x^3*y + 3*x*y^2 + 1/2*x^2 + 3/2*y)/(y + 10) | Fraction Rational Field ; False
+    P F (x*y^2 + x^2 + 10*x*y + 7/2*y + 5)/(y + 10) | Fraction Rational Field ; (x*y^2 - x^2 + 10*x*y - 5/2*y + 5)/(y + 10) | Fraction Rational Field ; (x^3*y + 3*x*y^2 + 1/2*x^2 + 3/2*y)/(y + 10) | Fraction Rational Field ; False
+    F c (2*x^2 + 7*y + 10)/(2*y + 20) | Fraction Integer Ring ; (2*x^2 + 5*y - 10)/(2*y + 20) | Fraction Integer Ring ; (x^2 + 3*y)/(2*y + 20) | Fraction Integer Ring ; (2*x^2 + 6*y)/(y + 10) | Fraction Integer Ring ; False
+    c F (2*x^2 + 7*y + 10)/(2*y + 20) | Fraction Integer Ring ; (-2*x^2 - 5*y + 10)/(2*y + 20) | Fraction Integer Ring ; (x^2 + 3*y)/(2*y + 20) | Fraction Integer Ring ; (y + 10)/(2*x^2 + 6*y) | Fraction Integer Ring ; False
+    q p 2*w^2 + 1/2*w + 15 | Univariate Rational Field ; -1/2*w + 5 | Univariate Rational Field ; 12*w^2 + 5/2*w + 99/2 | Univariate Rational Field ; -8/35*w^2 - 26/35*w + 64/35 | Univariate Rational Field ; False
+    p q 2*w^2 + 1/2*w + 15 | Univariate Rational Field ; 1/2*w - 5 | Univariate Rational Field ; 12*w^2 + 5/2*w + 99/2 | Univariate Rational Field ; 69/982*w^2 + 40/491*w + 499/982 | Univariate Rational Field ; False
+    q c w^2 + 21/2 | Univariate Rational Field ; w^2 + 19/2 | Univariate Rational Field ; 1/2*w^2 + 5 | Univariate Rational Field ; 2*w^2 + 20 | Univariate Rational Field ; False
+    c q w^2 + 21/2 | Univariate Rational Field ; -w^2 - 19/2 | Univariate Rational Field ; 1/2*w^2 + 5 | Univariate Rational Field ; -7/982*w^2 - 1/982*w + 49/982 | Univariate Rational Field ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+Integer Ring & Finite Field of size 7
+    r r (2*x^2 + 6*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; 5/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x^2 + 6*x + 2) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 3)/(x^2 + 3*x + 5) | Fraction Finite Field of size 7 ; False
+    r r (2*x^2 + 6*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; 2/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x^2 + 6*x + 2) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 5)/(x^2 + 3*x + 3) | Fraction Finite Field of size 7 ; False
+    r p (x^3 + 3*x + 4)/(x + 3) | Fraction Finite Field of size 7 ; (6*x^3 + 2*x^2 + 3*x + 2)/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 3)/(x^3 + 6*x^2 + 1) | Fraction Finite Field of size 7 ; False
+    p r (x^3 + 3*x + 4)/(x + 3) | Fraction Finite Field of size 7 ; (x^3 + 5*x^2 + 4*x + 5)/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (x^3 + 6*x^2 + 1)/(x^2 + 3*x + 3) | Fraction Finite Field of size 7 ; False
+    r c (x^2 + 6*x + 5)/(x + 3) | Fraction Finite Field of size 7 ; (x^2 + 1)/(x + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*x + 2)/(x + 3) | Fraction Finite Field of size 7 ; (5*x^2 + x + 1)/(x + 3) | Fraction Finite Field of size 7 ; False
+    c r (x^2 + 6*x + 5)/(x + 3) | Fraction Finite Field of size 7 ; (6*x^2 + 6)/(x + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*x + 2)/(x + 3) | Fraction Finite Field of size 7 ; (3*x + 2)/(x^2 + 3*x + 3) | Fraction Finite Field of size 7 ; False
+    F F (2*x^2*y + x^2 - y^2 + 3*y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (2*x^2 - y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (x^4 - x^2*y + 2*y^2)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (y - 2)/(y + 3) | Fraction Finite Field of size 7 ; False
+    F F (2*x^2*y + x^2 - y^2 + 3*y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (-2*x^2 + y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (x^4 - x^2*y + 2*y^2)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (y + 3)/(y - 2) | Fraction Finite Field of size 7 ; False
+    F P (x*y^2 + x^2 + 3*x*y - y + 2)/(y + 3) | Fraction Finite Field of size 7 ; (-x*y^2 + x^2 - 3*x*y - 2)/(y + 3) | Fraction Finite Field of size 7 ; (x^3*y + 3*x*y^2 + 3*x^2 + 2*y)/(y + 3) | Fraction Finite Field of size 7 ; False
+    P F (x*y^2 + x^2 + 3*x*y - y + 2)/(y + 3) | Fraction Finite Field of size 7 ; (x*y^2 - x^2 + 3*x*y + 2)/(y + 3) | Fraction Finite Field of size 7 ; (x^3*y + 3*x*y^2 + 3*x^2 + 2*y)/(y + 3) | Fraction Finite Field of size 7 ; False
+    F c (x^2 - y + 2)/(y + 3) | Fraction Finite Field of size 7 ; (x^2 - 2)/(y + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*y)/(y + 3) | Fraction Finite Field of size 7 ; (x^2 + 3*y)/(3*y + 2) | Fraction Finite Field of size 7 ; False
+    c F (x^2 - y + 2)/(y + 3) | Fraction Finite Field of size 7 ; (-x^2 + 2)/(y + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*y)/(y + 3) | Fraction Finite Field of size 7 ; (3*y + 2)/(x^2 + 3*y) | Fraction Finite Field of size 7 ; False
+    q p 2*w^2 + 3*w + 1 | Univariate Finite Field of size 7 ; 4*w + 5 | Univariate Finite Field of size 7 ; 5*w^2 + 6*w + 5 | Univariate Finite Field of size 7 ; 5*w^2 + 5 | Univariate Finite Field of size 7 ; False
+    p q 2*w^2 + 3*w + 1 | Univariate Finite Field of size 7 ; 3*w + 2 | Univariate Finite Field of size 7 ; 5*w^2 + 6*w + 5 | Univariate Finite Field of size 7 ; 4*w^2 + 5*w + 1 | Univariate Finite Field of size 7 ; False
+    q c w^2 + 6 | Univariate Finite Field of size 7 ; w^2 | Univariate Finite Field of size 7 ; 3*w^2 + 2 | Univariate Finite Field of size 7 ; 5*w^2 + 1 | Univariate Finite Field of size 7 ; False
+    c q w^2 + 6 | Univariate Finite Field of size 7 ; 6*w^2 | Univariate Finite Field of size 7 ; 3*w^2 + 2 | Univariate Finite Field of size 7 ; 4*w | Univariate Finite Field of size 7 ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+Integer Ring & Finite Field in a of size 7^2
+    r r (2*x^3 + (2*a + 6)*x^2 + 4*x + 6*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((6*a + 2)*x + 4)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    r r (2*x^3 + (2*a + 6)*x^2 + 4*x + 6*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((a + 5)*x + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; False
+    r p (x^3 + (a + 4)*x^2 + (4*a + 4)*x + 3*a + 6)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (6*x^3 + (6*a + 5)*x^2 + (3*a + 2)*x + 4*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + 3*x + 3)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    p r (x^3 + (a + 4)*x^2 + (4*a + 4)*x + 3*a + 6)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 2)*x^2 + (4*a + 5)*x + 3*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^2 + 3*x + 3) | Fraction Finite Field in a of size 7^2 ; False
+    r c (x^2 + (a + 3)*x + 3*a + 3)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + (6*a + 3)*x + 4*a + 3)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + 3*a*x + 3*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; ((2*a + 5)*x^2 + (6*a + 1)*x + 6*a + 1)/(x + 3) | Fraction Finite Field in a of size 7^2 ; False
+    c r (x^2 + (a + 3)*x + 3*a + 3)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (6*x^2 + (a + 4)*x + 3*a + 4)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + 3*a*x + 3*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x + 3*a)/(x^2 + 3*x + 3) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 3)*x^2 + (a + 3)*y^2 + (-a + 3)*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; ((a - 2)*x^2 + (-a + 3)*y^2 + 3*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y)/(x^2*y + 3*x^2 + a*y^2 + (3*a)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 3)*x^2 + (a + 3)*y^2 + (-a + 3)*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; ((-a + 2)*x^2 + (a - 3)*y^2 - 3*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + 3*x^2 + a*y^2 + (3*a)*y)/(x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F P (x*y^2 + x^2 + 3*x*y + (a + 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (-x*y^2 + x^2 - 3*x*y + (-a + 3)*y + (-3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (x^3*y + 3*x*y^2 + a*x^2 + (3*a)*y)/(y + 3) | Fraction Finite Field in a of size 7^2 ; False
+    P F (x*y^2 + x^2 + 3*x*y + (a + 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (x*y^2 - x^2 + 3*x*y + (a - 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (x^3*y + 3*x*y^2 + a*x^2 + (3*a)*y)/(y + 3) | Fraction Finite Field in a of size 7^2 ; False
+    F c (x^2 + (a + 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + (-a + 3)*y + (-3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + (3*a)*y)/(y + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + 3*y)/(a*y + (3*a)) | Fraction Finite Field in a of size 7^2 ; False
+    c F (x^2 + (a + 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (-x^2 + (a - 3)*y + (3*a))/(y + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + (3*a)*y)/(y + 3) | Fraction Finite Field in a of size 7^2 ; (a*y + (3*a))/(x^2 + 3*y) | Fraction Finite Field in a of size 7^2 ; False
+    q p 2*w^2 + a*w + a + 4 | Univariate Finite Field in a of size 7^2 ; 6*a*w + 6*a + 2 | Univariate Finite Field in a of size 7^2 ; (a + 1)*w^2 + 6*w + 2*a + 3 | Univariate Finite Field in a of size 7^2 ; 3*a*w^2 + (6*a + 3)*w + a | Univariate Finite Field in a of size 7^2 ; False
+    p q 2*w^2 + a*w + a + 4 | Univariate Finite Field in a of size 7^2 ; a*w + a + 5 | Univariate Finite Field in a of size 7^2 ; (a + 1)*w^2 + 6*w + 2*a + 3 | Univariate Finite Field in a of size 7^2 ; 6*a*w^2 + (6*a + 2)*w + 1 | Univariate Finite Field in a of size 7^2 ; False
+    q c w^2 + a + 3 | Univariate Finite Field in a of size 7^2 ; w^2 + 6*a + 3 | Univariate Finite Field in a of size 7^2 ; a*w^2 + 3*a | Univariate Finite Field in a of size 7^2 ; (2*a + 5)*w^2 + 6*a + 1 | Univariate Finite Field in a of size 7^2 ; False
+    c q w^2 + a + 3 | Univariate Finite Field in a of size 7^2 ; 6*w^2 + a + 4 | Univariate Finite Field in a of size 7^2 ; a*w^2 + 3*a | Univariate Finite Field in a of size 7^2 ; 6*a*w | Univariate Finite Field in a of size 7^2 ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+Integer Ring & Finite Field of size 5
+    r r (2*x^2 + x + 1)/(x + 3) | Fraction Finite Field of size 5 ; 4/(x + 3) | Fraction Finite Field of size 5 ; (x^3 + 3*x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 3*x)/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    r r (2*x^2 + x + 1)/(x + 3) | Fraction Finite Field of size 5 ; 1/(x + 3) | Fraction Finite Field of size 5 ; (x^3 + 3*x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 3*x + 1)/(x^2 + 3*x) | Fraction Finite Field of size 5 ; False
+    r p x^2 + 4*x + 1 | Fraction Finite Field of size 5 ; 4*x^2 + 3*x + 4 | Fraction Finite Field of size 5 ; x^3 + 3*x^2 + x | Fraction Finite Field of size 5 ; x/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    p r x^2 + 4*x + 1 | Fraction Finite Field of size 5 ; x^2 + 2*x + 1 | Fraction Finite Field of size 5 ; x^3 + 3*x^2 + x | Fraction Finite Field of size 5 ; (x^2 + 3*x + 1)/x | Fraction Finite Field of size 5 ; False
+    r c x + 3 | Fraction Finite Field of size 5 ; x + 2 | Fraction Finite Field of size 5 ; 3*x | Fraction Finite Field of size 5 ; 2*x | Fraction Finite Field of size 5 ; False
+    c r x + 3 | Fraction Finite Field of size 5 ; 4*x + 3 | Fraction Finite Field of size 5 ; 3*x | Fraction Finite Field of size 5 ; 3/x | Fraction Finite Field of size 5 ; False
+    F F (2*x^2*y + x^2 + y^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^4 + x^2*y - y^2)/(y^2 + y) | Fraction Finite Field of size 5 ; (y + 1)/y | Fraction Finite Field of size 5 ; False
+    F F (2*x^2*y + x^2 + y^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (-x^2 + 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^4 + x^2*y - y^2)/(y^2 + y) | Fraction Finite Field of size 5 ; y/(y + 1) | Fraction Finite Field of size 5 ; False
+    F P (x*y^2 + x^2 + y)/y | Fraction Finite Field of size 5 ; (-x*y^2 + x^2)/y | Fraction Finite Field of size 5 ; (x^3*y - 2*x*y^2 - 2*x^2 - y)/y | Fraction Finite Field of size 5 ; False
+    P F (x*y^2 + x^2 + y)/y | Fraction Finite Field of size 5 ; (x*y^2 - x^2)/y | Fraction Finite Field of size 5 ; (x^3*y - 2*x*y^2 - 2*x^2 - y)/y | Fraction Finite Field of size 5 ; False
+    F c (x^2 + y)/y | Fraction Finite Field of size 5 ; x^2/y | Fraction Finite Field of size 5 ; (-2*x^2 - y)/y | Fraction Finite Field of size 5 ; (x^2 - 2*y)/(-2*y) | Fraction Finite Field of size 5 ; False
+    c F (x^2 + y)/y | Fraction Finite Field of size 5 ; (-x^2)/y | Fraction Finite Field of size 5 ; (-2*x^2 - y)/y | Fraction Finite Field of size 5 ; (-2*y)/(x^2 - 2*y) | Fraction Finite Field of size 5 ; False
+    q p 2*w^2 + 3*w + 1 | Univariate Finite Field of size 5 ; 2*w + 4 | Univariate Finite Field of size 5 ; 3*w^2 + 2 | Univariate Finite Field of size 5 ; ArithmeticError ; False
+    p q 2*w^2 + 3*w + 1 | Univariate Finite Field of size 5 ; 3*w + 1 | Univariate Finite Field of size 5 ; 3*w^2 + 2 | Univariate Finite Field of size 5 ; 4*w + 1 | Univariate Finite Field of size 5 ; False
+    q c w^2 + 3 | Univariate Finite Field of size 5 ; w^2 + 2 | Univariate Finite Field of size 5 ; 3*w^2 | Univariate Finite Field of size 5 ; 2*w^2 | Univariate Finite Field of size 5 ; False
+    c q w^2 + 3 | Univariate Finite Field of size 5 ; 4*w^2 + 3 | Univariate Finite Field of size 5 ; 3*w^2 | Univariate Finite Field of size 5 ; 4*w^2 + 2*w + 2 | Univariate Finite Field of size 5 ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+Integer Ring & Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    r r (2*x^3 + (2*s + 6)*x^2 + (7*s + 11)*x + 13*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 9)*x + 7*s - 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s)/(x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r r (2*x^3 + (2*s + 6)*x^2 + (7*s + 11)*x + 13*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 9)*x - 7*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3)/(x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r p (x^3 + (s + 4)*x^2 + (4*s + 4)*x + 3*s + 13)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^3 + (-s - 2)*x^2 + (-4*s + 2)*x - 3*s + 7)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + 3*x + 10)/(x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p r (x^3 + (s + 4)*x^2 + (4*s + 4)*x + 3*s + 13)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 2)*x^2 + (4*s - 2)*x + 3*s - 7)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3)/(x^2 + 3*x + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F (2*x^2*y + (s + 11)*x^2 + (s + 3)*y^2 + (13*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 9)*x^2 + (-s + 3)*y^2 + (-7*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^2*y + (3*s)*y^2)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + (s + 1)*x^2 + 3*y^2 + (3*s + 3)*y)/(x^2*y + 10*x^2 + s*y^2 + (10*s)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 11)*x^2 + (s + 3)*y^2 + (13*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 9)*x^2 + (s - 3)*y^2 + (7*s - 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^2*y + (3*s)*y^2)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + 10*x^2 + s*y^2 + (10*s)*y)/(x^2*y + (s + 1)*x^2 + 3*y^2 + (3*s + 3)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F P (x*y^2 + x^2 + 10*x*y + (s + 3)*y + (10*s))/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x*y^2 + x^2 - 10*x*y + (-s + 3)*y + (-10*s))/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + 3*x*y^2 + s*x^2 + (3*s)*y)/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    P F (x*y^2 + x^2 + 10*x*y + (s + 3)*y + (10*s))/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x*y^2 - x^2 + 10*x*y + (s - 3)*y + (10*s))/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + 3*x*y^2 + s*x^2 + (3*s)*y)/(y + 10) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p 2*w^2 + s*w + s + 11 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -s*w - s + 9 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 8)*w^2 + (7*s - 1)*w + 9*s + 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-50/7*s + 80/7)*w^2 + (12/7*s - 29/7)*w - 151/7*s + 243/7 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p q 2*w^2 + s*w + s + 11 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w + s - 9 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 8)*w^2 + (7*s - 1)*w + 9*s + 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-8/491*s + 63/491)*w^2 + (69/491*s + 9/491)*w + 56/491*s + 50/491 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    q c w^2 + s + 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; w^2 - s + 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w^2 + 10*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s*w^2 + 5*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c q w^2 + s + 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -w^2 + s - 10 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w^2 + 10*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -7/491*s*w^2 - 1/491*s*w + 49/491*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+Rational Field & Integer Ring
+    r r (2*x^3 + 7*x^2 + 18*x + 20)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (-5*x + 10)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 13/2*x + 15)/(x^3 + 7/2*x^2 + 23/2*x + 5) | Fraction Rational Field ; False
+    r r (2*x^3 + 7*x^2 + 18*x + 20)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (5*x - 10)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x^2 + 7/2*x + 3/2) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 23/2*x + 5)/(x^3 + 7/2*x^2 + 13/2*x + 15) | Fraction Rational Field ; False
+    r p (x^3 + 9/2*x^2 + 12*x + 10)/(x + 1/2) | Fraction Rational Field ; (-x^3 - 5/2*x^2 - 11*x)/(x + 1/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x + 1/2) | Fraction Rational Field ; (x^2 + 1/2*x + 5)/(x^3 + 7/2*x^2 + 23/2*x + 5) | Fraction Rational Field ; False
+    p r (x^3 + 9/2*x^2 + 12*x + 10)/(x + 1/2) | Fraction Rational Field ; (x^3 + 5/2*x^2 + 11*x)/(x + 1/2) | Fraction Rational Field ; (x^4 + 7/2*x^3 + 33/2*x^2 + 20*x + 50)/(x + 1/2) | Fraction Rational Field ; (x^3 + 7/2*x^2 + 23/2*x + 5)/(x^2 + 1/2*x + 5) | Fraction Rational Field ; False
+    r c (x^2 + 7/2*x + 13/2)/(x + 1/2) | Fraction Rational Field ; (x^2 - 5/2*x + 7/2)/(x + 1/2) | Fraction Rational Field ; (3*x^2 + 3/2*x + 15)/(x + 1/2) | Fraction Rational Field ; (1/3*x^2 + 1/6*x + 5/3)/(x + 1/2) | Fraction Rational Field ; False
+    c r (x^2 + 7/2*x + 13/2)/(x + 1/2) | Fraction Rational Field ; (-x^2 + 5/2*x - 7/2)/(x + 1/2) | Fraction Rational Field ; (3*x^2 + 3/2*x + 15)/(x + 1/2) | Fraction Rational Field ; (3*x + 3/2)/(x^2 + 1/2*x + 5) | Fraction Rational Field ; False
+    F F (2*x^2*y + 15*x^2 + 7/2*y^2 + 20*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (5*x^2 - 5/2*y^2 - 10*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^4 + 7/2*x^2*y + 3/2*y^2)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^2*y + 10*x^2 + 1/2*y^2 + 5*y)/(x^2*y + 5*x^2 + 3*y^2 + 15*y) | Fraction Rational Field ; False
+    F F (2*x^2*y + 15*x^2 + 7/2*y^2 + 20*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (-5*x^2 + 5/2*y^2 + 10*y)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^4 + 7/2*x^2*y + 3/2*y^2)/(y^2 + 15*y + 50) | Fraction Rational Field ; (x^2*y + 5*x^2 + 3*y^2 + 15*y)/(x^2*y + 10*x^2 + 1/2*y^2 + 5*y) | Fraction Rational Field ; False
+    F P (x*y^2 + x^2 + 5*x*y + 7/2*y + 15)/(y + 5) | Fraction Rational Field ; (-x*y^2 + x^2 - 5*x*y - 5/2*y - 15)/(y + 5) | Fraction Rational Field ; (x^3*y + 1/2*x*y^2 + 3*x^2 + 3/2*y)/(y + 5) | Fraction Rational Field ; False
+    P F (x*y^2 + x^2 + 5*x*y + 7/2*y + 15)/(y + 5) | Fraction Rational Field ; (x*y^2 - x^2 + 5*x*y + 5/2*y + 15)/(y + 5) | Fraction Rational Field ; (x^3*y + 1/2*x*y^2 + 3*x^2 + 3/2*y)/(y + 5) | Fraction Rational Field ; False
+    F c (x^2 + 7/2*y + 15)/(y + 5) | Fraction Rational Field ; (x^2 - 5/2*y - 15)/(y + 5) | Fraction Rational Field ; (3*x^2 + 3/2*y)/(y + 5) | Fraction Rational Field ; (x^2 + 1/2*y)/(3*y + 15) | Fraction Rational Field ; False
+    c F (x^2 + 7/2*y + 15)/(y + 5) | Fraction Rational Field ; (-x^2 + 5/2*y + 15)/(y + 5) | Fraction Rational Field ; (3*x^2 + 3/2*y)/(y + 5) | Fraction Rational Field ; (3*y + 15)/(x^2 + 1/2*y) | Fraction Rational Field ; False
+    q p 2*w^2 + 3*w + 15 | Univariate Rational Field ; -3*w - 5 | Univariate Rational Field ; 12*w^2 + 5*w + 47 | Univariate Rational Field ; 83/815*w^2 - 64/815*w + 426/815 | Univariate Rational Field ; False
+    p q 2*w^2 + 3*w + 15 | Univariate Rational Field ; 3*w + 5 | Univariate Rational Field ; 12*w^2 + 5*w + 47 | Univariate Rational Field ; -13/21*w^2 + 25/21*w + 47/21 | Univariate Rational Field ; False
+    q c w^2 + 8 | Univariate Rational Field ; w^2 + 2 | Univariate Rational Field ; 3*w^2 + 15 | Univariate Rational Field ; 1/3*w^2 + 5/3 | Univariate Rational Field ; False
+    c q w^2 + 8 | Univariate Rational Field ; -w^2 - 2 | Univariate Rational Field ; 3*w^2 + 15 | Univariate Rational Field ; -2/7*w^2 - 1/7*w + 4/7 | Univariate Rational Field ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + 8 | Quotient Rational Field ; 2 | Quotient Rational Field ; 8*u*v + 5*u + 15 | Quotient Rational Field ; False
+    P Q 2*u*v + 8 | Quotient Rational Field ; -2 | Quotient Rational Field ; 8*u*v + 5*u + 15 | Quotient Rational Field ; False
+    Q c u*v + 8 | Quotient Rational Field ; u*v + 2 | Quotient Rational Field ; 3*u*v + 15 | Quotient Rational Field ; False
+    c Q u*v + 8 | Quotient Rational Field ; -u*v - 2 | Quotient Rational Field ; 3*u*v + 15 | Quotient Rational Field ; False
+Rational Field & Finite Field of size 7
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Rational Field & Finite Field in a of size 7^2
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Rational Field & Finite Field of size 5
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Rational Field & Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    r r (2*x^3 + (2*s + 1)*x^2 + (2*s + 6)*x + 11/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 4)*x + 9/2*s - 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s)/(x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r r (2*x^3 + (2*s + 1)*x^2 + (2*s + 6)*x + 11/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 4)*x - 9/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2)/(x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r p (x^3 + (s + 3/2)*x^2 + (3/2*s + 3/2)*x + 1/2*s + 11/2)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^3 + (-s + 1/2)*x^2 + (-3/2*s - 1/2)*x - 1/2*s + 9/2)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + 1/2*x + 5)/(x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p r (x^3 + (s + 3/2)*x^2 + (3/2*s + 3/2)*x + 1/2*s + 11/2)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s - 1/2)*x^2 + (3/2*s + 1/2)*x + 1/2*s - 9/2)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2)/(x^2 + 1/2*x + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F (2*x^2*y + (s + 6)*x^2 + (s + 1/2)*y^2 + (11/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 4)*x^2 + (-s + 1/2)*y^2 + (-9/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^2*y + (1/2*s)*y^2)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + (s + 1)*x^2 + 1/2*y^2 + (1/2*s + 1/2)*y)/(x^2*y + 5*x^2 + s*y^2 + (5*s)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 6)*x^2 + (s + 1/2)*y^2 + (11/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 4)*x^2 + (s - 1/2)*y^2 + (9/2*s - 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^2*y + (1/2*s)*y^2)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + 5*x^2 + s*y^2 + (5*s)*y)/(x^2*y + (s + 1)*x^2 + 1/2*y^2 + (1/2*s + 1/2)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F P (x*y^2 + x^2 + 5*x*y + (s + 1/2)*y + (5*s))/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x*y^2 + x^2 - 5*x*y + (-s + 1/2)*y + (-5*s))/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + 1/2*x*y^2 + s*x^2 + (1/2*s)*y)/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    P F (x*y^2 + x^2 + 5*x*y + (s + 1/2)*y + (5*s))/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x*y^2 - x^2 + 5*x*y + (s - 1/2)*y + (5*s))/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + 1/2*x*y^2 + s*x^2 + (1/2*s)*y)/(y + 5) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p 2*w^2 + s*w + s + 6 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -s*w - s + 4 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 3)*w^2 + (2*s - 1)*w + 4*s + 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-25/7*s + 40/7)*w^2 + (s - 2)*w - 76/7*s + 123/7 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p q 2*w^2 + s*w + s + 6 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w + s - 4 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 3)*w^2 + (2*s - 1)*w + 4*s + 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-1/7*s + 8/21)*w^2 + (3/7*s + 4/21)*w + 2/7*s + 5/21 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    q c w^2 + s + 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; w^2 - s + 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w^2 + 5*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s*w^2 + 5/2*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c q w^2 + s + 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -w^2 + s - 5 | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*w^2 + 5*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -2/21*s*w^2 - 1/21*s*w + 4/21*s | Univariate Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + (s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 5)*u*v + 5*u + (5*s) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    P Q 2*u*v + (s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s - 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (s + 5)*u*v + 5*u + (5*s) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    Q c u*v + (s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; u*v + (-s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*u*v + (5*s) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c Q u*v + (s + 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; -u*v + (s - 5) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s*u*v + (5*s) | Quotient Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+Finite Field of size 7 & Integer Ring
+    r r (2*x^2 + 6*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; 2/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x^2 + 6*x + 2) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 5)/(x^2 + 3*x + 3) | Fraction Finite Field of size 7 ; False
+    r r (2*x^2 + 6*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; 5/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x^2 + 6*x + 2) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 3)/(x^2 + 3*x + 5) | Fraction Finite Field of size 7 ; False
+    r p (x^3 + x)/(x + 3) | Fraction Finite Field of size 7 ; (6*x^3 + 2*x^2 + 5*x + 3)/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (x^2 + 3*x + 5)/(x^3 + 6*x^2 + 5*x + 2) | Fraction Finite Field of size 7 ; False
+    p r (x^3 + x)/(x + 3) | Fraction Finite Field of size 7 ; (x^3 + 5*x^2 + 2*x + 4)/(x + 3) | Fraction Finite Field of size 7 ; (x^4 + 6*x^3 + 3*x^2 + 3*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (x^3 + 6*x^2 + 5*x + 2)/(x^2 + 3*x + 5) | Fraction Finite Field of size 7 ; False
+    r c (x^2 + 6*x)/(x + 3) | Fraction Finite Field of size 7 ; (x^2 + 3)/(x + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (5*x^2 + x + 4)/(x + 3) | Fraction Finite Field of size 7 ; False
+    c r (x^2 + 6*x)/(x + 3) | Fraction Finite Field of size 7 ; (6*x^2 + 4)/(x + 3) | Fraction Finite Field of size 7 ; (3*x^2 + 2*x + 1)/(x + 3) | Fraction Finite Field of size 7 ; (3*x + 2)/(x^2 + 3*x + 5) | Fraction Finite Field of size 7 ; False
+    F F (2*x^2*y + x^2 - y^2 + 3*y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (-2*x^2 + y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (x^4 - x^2*y + 2*y^2)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (y + 3)/(y - 2) | Fraction Finite Field of size 7 ; False
+    F F (2*x^2*y + x^2 - y^2 + 3*y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (2*x^2 - y)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (x^4 - x^2*y + 2*y^2)/(y^2 + y + 1) | Fraction Finite Field of size 7 ; (y - 2)/(y + 3) | Fraction Finite Field of size 7 ; False
+    F P (x*y^2 + x^2 - 2*x*y - y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (-x*y^2 + x^2 + 2*x*y - 1)/(y - 2) | Fraction Finite Field of size 7 ; (x^3*y + 3*x*y^2 + 3*x^2 + 2*y)/(y - 2) | Fraction Finite Field of size 7 ; False
+    P F (x*y^2 + x^2 - 2*x*y - y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (x*y^2 - x^2 - 2*x*y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (x^3*y + 3*x*y^2 + 3*x^2 + 2*y)/(y - 2) | Fraction Finite Field of size 7 ; False
+    F c (x^2 - y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (x^2 - 1)/(y - 2) | Fraction Finite Field of size 7 ; (3*x^2 + 2*y)/(y - 2) | Fraction Finite Field of size 7 ; (x^2 + 3*y)/(3*y + 1) | Fraction Finite Field of size 7 ; False
+    c F (x^2 - y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (-x^2 + 1)/(y - 2) | Fraction Finite Field of size 7 ; (3*x^2 + 2*y)/(y - 2) | Fraction Finite Field of size 7 ; (3*y + 1)/(x^2 + 3*y) | Fraction Finite Field of size 7 ; False
+    q p 2*w^2 + 3*w + 1 | Univariate Finite Field of size 7 ; 4*w + 2 | Univariate Finite Field of size 7 ; 5*w^2 + 5*w + 5 | Univariate Finite Field of size 7 ; 2*w^2 + 2*w + 2 | Univariate Finite Field of size 7 ; False
+    p q 2*w^2 + 3*w + 1 | Univariate Finite Field of size 7 ; 3*w + 5 | Univariate Finite Field of size 7 ; 5*w^2 + 5*w + 5 | Univariate Finite Field of size 7 ; ArithmeticError ; False
+    q c w^2 + 1 | Univariate Finite Field of size 7 ; w^2 + 2 | Univariate Finite Field of size 7 ; 3*w^2 + 1 | Univariate Finite Field of size 7 ; 5*w^2 + 4 | Univariate Finite Field of size 7 ; False
+    c q w^2 + 1 | Univariate Finite Field of size 7 ; 6*w^2 + 5 | Univariate Finite Field of size 7 ; 3*w^2 + 1 | Univariate Finite Field of size 7 ; ArithmeticError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + 1 | Quotient Finite Field of size 7 ; 2 | Quotient Finite Field of size 7 ; u*v - 2*u + 1 | Quotient Finite Field of size 7 ; False
+    P Q 2*u*v + 1 | Quotient Finite Field of size 7 ; -2 | Quotient Finite Field of size 7 ; u*v - 2*u + 1 | Quotient Finite Field of size 7 ; False
+    Q c u*v + 1 | Quotient Finite Field of size 7 ; u*v + 2 | Quotient Finite Field of size 7 ; 3*u*v + 1 | Quotient Finite Field of size 7 ; False
+    c Q u*v + 1 | Quotient Finite Field of size 7 ; -u*v - 2 | Quotient Finite Field of size 7 ; 3*u*v + 1 | Quotient Finite Field of size 7 ; False
+Finite Field of size 7 & Rational Field
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c (x^2 + 3)/(x + 3) | Fraction Finite Field of size 7 ; (x^2 + 6*x)/(x + 3) | Fraction Finite Field of size 7 ; (4*x^2 + 5*x + 6)/(x + 3) | Fraction Finite Field of size 7 ; (2*x^2 + 6*x + 3)/(x + 3) | Fraction Finite Field of size 7 ; False
+    c r (x^2 + 3)/(x + 3) | Fraction Finite Field of size 7 ; (6*x^2 + x)/(x + 3) | Fraction Finite Field of size 7 ; (4*x^2 + 5*x + 6)/(x + 3) | Fraction Finite Field of size 7 ; (4*x + 5)/(x^2 + 3*x + 5) | Fraction Finite Field of size 7 ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c (x^2 - 1)/(y - 2) | Fraction Finite Field of size 7 ; (x^2 - y + 1)/(y - 2) | Fraction Finite Field of size 7 ; (-3*x^2 - 2*y)/(y - 2) | Fraction Finite Field of size 7 ; (x^2 + 3*y)/(-3*y - 1) | Fraction Finite Field of size 7 ; False
+    c F (x^2 - 1)/(y - 2) | Fraction Finite Field of size 7 ; (-x^2 + y - 1)/(y - 2) | Fraction Finite Field of size 7 ; (-3*x^2 - 2*y)/(y - 2) | Fraction Finite Field of size 7 ; (-3*y - 1)/(x^2 + 3*y) | Fraction Finite Field of size 7 ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 7 & Finite Field in a of size 7^2
+    r r (2*x^3 + (2*a + 6)*x^2 + 6*x + a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((6*a + 4)*x + 2*a + 4)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    r r (2*x^3 + (2*a + 6)*x^2 + 6*x + a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((a + 3)*x + 5*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a) | Fraction Finite Field in a of size 7^2 ; False
+    r p (x^3 + (a + 4)*x^2 + (4*a + 4)*x + 3*a + 1)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (6*x^3 + (6*a + 5)*x^2 + (3*a + 2)*x + 4*a + 2)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + 3*x + 5)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    p r (x^3 + (a + 4)*x^2 + (4*a + 4)*x + 3*a + 1)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 2)*x^2 + (4*a + 5)*x + 3*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^2 + 3*x + 5) | Fraction Finite Field in a of size 7^2 ; False
+    r c (x^2 + (a + 3)*x + 3*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (x^2 + (6*a + 3)*x + 4*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + 3*a*x + 5*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; ((2*a + 5)*x^2 + (6*a + 1)*x + 3*a + 4)/(x + 3) | Fraction Finite Field in a of size 7^2 ; False
+    c r (x^2 + (a + 3)*x + 3*a + 5)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (6*x^2 + (a + 4)*x + 3*a + 2)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + 3*a*x + 5*a)/(x + 3) | Fraction Finite Field in a of size 7^2 ; (a*x + 3*a)/(x^2 + 3*x + 5) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 1)*x^2 + (a + 3)*y^2 + (a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; ((a + 3)*x^2 + (-a + 3)*y^2 + (-2*a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y)/(x^2*y - 2*x^2 + a*y^2 + (-2*a)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 1)*x^2 + (a + 3)*y^2 + (a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; ((-a - 3)*x^2 + (a - 3)*y^2 + (2*a - 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^2*y - 2*x^2 + a*y^2 + (-2*a)*y)/(x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F P (x*y^2 + x^2 - 2*x*y + (a + 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (-x*y^2 + x^2 + 2*x*y + (-a + 3)*y + (2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (x^3*y + 3*x*y^2 + a*x^2 + (3*a)*y)/(y - 2) | Fraction Finite Field in a of size 7^2 ; False
+    P F (x*y^2 + x^2 - 2*x*y + (a + 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (x*y^2 - x^2 - 2*x*y + (a - 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (x^3*y + 3*x*y^2 + a*x^2 + (3*a)*y)/(y - 2) | Fraction Finite Field in a of size 7^2 ; False
+    F c (x^2 + (a + 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (x^2 + (-a + 3)*y + (2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + (3*a)*y)/(y - 2) | Fraction Finite Field in a of size 7^2 ; (x^2 + 3*y)/(a*y + (-2*a)) | Fraction Finite Field in a of size 7^2 ; False
+    c F (x^2 + (a + 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (-x^2 + (a - 3)*y + (-2*a))/(y - 2) | Fraction Finite Field in a of size 7^2 ; (a*x^2 + (3*a)*y)/(y - 2) | Fraction Finite Field in a of size 7^2 ; (a*y + (-2*a))/(x^2 + 3*y) | Fraction Finite Field in a of size 7^2 ; False
+    q p 2*w^2 + a*w + a + 6 | Univariate Finite Field in a of size 7^2 ; 6*a*w + 6*a + 4 | Univariate Finite Field in a of size 7^2 ; (a + 3)*w^2 + (2*a + 6)*w + 4*a + 5 | Univariate Finite Field in a of size 7^2 ; (5*a + 1)*w^2 + (a + 3)*w | Univariate Finite Field in a of size 7^2 ; False
+    p q 2*w^2 + a*w + a + 6 | Univariate Finite Field in a of size 7^2 ; a*w + a + 3 | Univariate Finite Field in a of size 7^2 ; (a + 3)*w^2 + (2*a + 6)*w + 4*a + 5 | Univariate Finite Field in a of size 7^2 ; ArithmeticError ; False
+    q c w^2 + a + 5 | Univariate Finite Field in a of size 7^2 ; w^2 + 6*a + 5 | Univariate Finite Field in a of size 7^2 ; a*w^2 + 5*a | Univariate Finite Field in a of size 7^2 ; (2*a + 5)*w^2 + 3*a + 4 | Univariate Finite Field in a of size 7^2 ; False
+    c q w^2 + a + 5 | Univariate Finite Field in a of size 7^2 ; 6*w^2 + a + 2 | Univariate Finite Field in a of size 7^2 ; a*w^2 + 5*a | Univariate Finite Field in a of size 7^2 ; ArithmeticError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; (-a - 2) | Quotient Finite Field in a of size 7^2 ; (a - 2)*u*v - 2*u + (-2*a) | Quotient Finite Field in a of size 7^2 ; False
+    P Q 2*u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; (a + 2) | Quotient Finite Field in a of size 7^2 ; (a - 2)*u*v - 2*u + (-2*a) | Quotient Finite Field in a of size 7^2 ; False
+    Q c u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; u*v + (-a - 2) | Quotient Finite Field in a of size 7^2 ; a*u*v + (-2*a) | Quotient Finite Field in a of size 7^2 ; False
+    c Q u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; -u*v + (a + 2) | Quotient Finite Field in a of size 7^2 ; a*u*v + (-2*a) | Quotient Finite Field in a of size 7^2 ; False
+Finite Field of size 7 & Finite Field of size 5
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 7 & Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field in a of size 7^2 & Integer Ring
+    r r (2*x^3 + (2*a + 6)*x^2 + 4*x + 6*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((a + 5)*x + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; False
+    r r (2*x^3 + (2*a + 6)*x^2 + 4*x + 6*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((6*a + 2)*x + 4)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    r p (x^3 + (a + 4)*x^2 + (4*a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (6*x^3 + (6*a + 5)*x^2 + (5*a + 4)*x + 5*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^2 + a*x + a + 1)/(x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; False
+    p r (x^3 + (a + 4)*x^2 + (4*a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 2)*x^2 + (2*a + 3)*x + 2*a + 6)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 4)*x^2 + (6*a + 3)*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 3)*x + 3*a)/(x^2 + a*x + a + 1) | Fraction Finite Field in a of size 7^2 ; False
+    r c (x^2 + (a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a + 4)*x + 5*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + 3*a*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (5*x^2 + 5*a*x + 5*a + 5)/(x + a) | Fraction Finite Field in a of size 7^2 ; False
+    c r (x^2 + (a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (6*x^2 + (6*a + 3)*x + 2*a + 6)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + 3*a*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x + 3*a)/(x^2 + a*x + a + 1) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 3)*x^2 + (a + 3)*y^2 + (-a + 3)*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; ((-a + 2)*x^2 + (a - 3)*y^2 - 3*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + 3*x^2 + a*y^2 + (3*a)*y)/(x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 3)*x^2 + (a + 3)*y^2 + (-a + 3)*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; ((a - 2)*x^2 + (-a + 3)*y^2 + 3*y)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 3)*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y)/(x^2*y + 3*x^2 + a*y^2 + (3*a)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F P (x*y^2 + x^2 + (a + 1)*x*y + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-x*y^2 + x^2 + (-a - 1)*x*y + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^3*y + a*x*y^2 + 3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; False
+    P F (x*y^2 + x^2 + (a + 1)*x*y + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x*y^2 - x^2 + (a + 1)*x*y + (-a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^3*y + a*x*y^2 + 3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; False
+    F c (x^2 + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + a*y)/(3*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; False
+    c F (x^2 + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-x^2 + (-a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*y + (3*a + 3))/(x^2 + a*y) | Fraction Finite Field in a of size 7^2 ; False
+    q p 2*w^2 + 3*w + a + 4 | Univariate Finite Field in a of size 7^2 ; 4*w + a + 5 | Univariate Finite Field in a of size 7^2 ; (a + 1)*w^2 + 3*a*w + 3*a | Univariate Finite Field in a of size 7^2 ; (3*a + 4)*w^2 + (6*a + 6)*w + 3*a + 4 | Univariate Finite Field in a of size 7^2 ; False
+    p q 2*w^2 + 3*w + a + 4 | Univariate Finite Field in a of size 7^2 ; 3*w + 6*a + 2 | Univariate Finite Field in a of size 7^2 ; (a + 1)*w^2 + 3*a*w + 3*a | Univariate Finite Field in a of size 7^2 ; (6*a + 5)*w^2 + (3*a + 2)*w + a + 1 | Univariate Finite Field in a of size 7^2 ; False
+    q c w^2 + a + 4 | Univariate Finite Field in a of size 7^2 ; w^2 + a + 5 | Univariate Finite Field in a of size 7^2 ; 3*w^2 + 3*a + 3 | Univariate Finite Field in a of size 7^2 ; 5*w^2 + 5*a + 5 | Univariate Finite Field in a of size 7^2 ; False
+    c q w^2 + a + 4 | Univariate Finite Field in a of size 7^2 ; 6*w^2 + 6*a + 2 | Univariate Finite Field in a of size 7^2 ; 3*w^2 + 3*a + 3 | Univariate Finite Field in a of size 7^2 ; (4*a + 4)*w^2 + (6*a + 3)*w + 6 | Univariate Finite Field in a of size 7^2 ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; (a - 2) | Quotient Finite Field in a of size 7^2 ; (a - 3)*u*v + (a + 1)*u + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    P Q 2*u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; (-a + 2) | Quotient Finite Field in a of size 7^2 ; (a - 3)*u*v + (a + 1)*u + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    Q c u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; 3*u*v + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    c Q u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; -u*v + (-a + 2) | Quotient Finite Field in a of size 7^2 ; 3*u*v + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+Finite Field in a of size 7^2 & Rational Field
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c (x^2 + (a + 4)*x + 5*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (4*x^2 + 4*a*x + 4*a + 4)/(x + a) | Fraction Finite Field in a of size 7^2 ; (2*x^2 + 2*a*x + 2*a + 2)/(x + a) | Fraction Finite Field in a of size 7^2 ; False
+    c r (x^2 + (a + 4)*x + 5*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (6*x^2 + (6*a + 4)*x + 3*a + 6)/(x + a) | Fraction Finite Field in a of size 7^2 ; (4*x^2 + 4*a*x + 4*a + 4)/(x + a) | Fraction Finite Field in a of size 7^2 ; (4*x + 4*a)/(x^2 + a*x + a + 1) | Fraction Finite Field in a of size 7^2 ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c (x^2 + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-3*x^2 + (-3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + a*y)/(-3*y + (-3*a - 3)) | Fraction Finite Field in a of size 7^2 ; False
+    c F (x^2 + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-x^2 + (-a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-3*x^2 + (-3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-3*y + (-3*a - 3))/(x^2 + a*y) | Fraction Finite Field in a of size 7^2 ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field in a of size 7^2 & Finite Field of size 7
+    r r (2*x^3 + (2*a + 6)*x^2 + 6*x + a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((a + 3)*x + 5*a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3)/(x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a) | Fraction Finite Field in a of size 7^2 ; False
+    r r (2*x^3 + (2*a + 6)*x^2 + 6*x + a + 3)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; ((6*a + 4)*x + 2*a + 4)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x^2 + (a + 3)*x + 3*a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a)/(x^3 + (a + 3)*x^2 + (4*a + 1)*x + 3*a + 3) | Fraction Finite Field in a of size 7^2 ; False
+    r p (x^3 + (a + 4)*x^2 + (4*a + 5)*x + 6*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (6*x^3 + (6*a + 5)*x^2 + (5*a + 2)*x + 3*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^2 + a*x + a + 1)/(x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a) | Fraction Finite Field in a of size 7^2 ; False
+    p r (x^3 + (a + 4)*x^2 + (4*a + 5)*x + 6*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 2)*x^2 + (2*a + 5)*x + 4*a + 6)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^3 + (4*a + 6)*x^2 + (a + 3)*x + 5*a + 5)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^3 + (a + 3)*x^2 + (3*a + 5)*x + 5*a)/(x^2 + a*x + a + 1) | Fraction Finite Field in a of size 7^2 ; False
+    r c (x^2 + (a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a + 4)*x + 5*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + 3*a*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (5*x^2 + 5*a*x + 5*a + 5)/(x + a) | Fraction Finite Field in a of size 7^2 ; False
+    c r (x^2 + (a + 3)*x + 4*a + 1)/(x + a) | Fraction Finite Field in a of size 7^2 ; (6*x^2 + (6*a + 3)*x + 2*a + 6)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + 3*a*x + 3*a + 3)/(x + a) | Fraction Finite Field in a of size 7^2 ; (3*x + 3*a)/(x^2 + a*x + a + 1) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 1)*x^2 + (a + 3)*y^2 + (a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; ((-a - 3)*x^2 + (a - 3)*y^2 + (2*a - 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^2*y - 2*x^2 + a*y^2 + (-2*a)*y)/(x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F F (2*x^2*y + (a - 1)*x^2 + (a + 3)*y^2 + (a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; ((a + 3)*x^2 + (-a + 3)*y^2 + (-2*a + 3)*y)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^4 + (a + 3)*x^2*y + (3*a)*y^2)/(y^2 + (a - 1)*y + (-2*a - 2)) | Fraction Finite Field in a of size 7^2 ; (x^2*y + (a + 1)*x^2 + 3*y^2 + (3*a + 3)*y)/(x^2*y - 2*x^2 + a*y^2 + (-2*a)*y) | Fraction Finite Field in a of size 7^2 ; False
+    F P (x*y^2 + x^2 + (a + 1)*x*y + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-x*y^2 + x^2 + (-a - 1)*x*y + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^3*y + a*x*y^2 + 3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; False
+    P F (x*y^2 + x^2 + (a + 1)*x*y + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x*y^2 - x^2 + (a + 1)*x*y + (-a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^3*y + a*x*y^2 + 3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; False
+    F c (x^2 + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + (a - 3)*y + (-3*a - 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (x^2 + a*y)/(3*y + (3*a + 3)) | Fraction Finite Field in a of size 7^2 ; False
+    c F (x^2 + (a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (-x^2 + (-a + 3)*y + (3*a + 3))/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*x^2 + (3*a)*y)/(y + (a + 1)) | Fraction Finite Field in a of size 7^2 ; (3*y + (3*a + 3))/(x^2 + a*y) | Fraction Finite Field in a of size 7^2 ; False
+    q p 2*w^2 + 3*w + a + 6 | Univariate Finite Field in a of size 7^2 ; 4*w + a + 3 | Univariate Finite Field in a of size 7^2 ; (a + 3)*w^2 + 3*a*w + 5*a + 2 | Univariate Finite Field in a of size 7^2 ; 5*w^2 + (3*a + 1)*w + 5*a + 2 | Univariate Finite Field in a of size 7^2 ; False
+    p q 2*w^2 + 3*w + a + 6 | Univariate Finite Field in a of size 7^2 ; 3*w + 6*a + 4 | Univariate Finite Field in a of size 7^2 ; (a + 3)*w^2 + 3*a*w + 5*a + 2 | Univariate Finite Field in a of size 7^2 ; (4*a + 3)*w^2 + 4*w + a + 5 | Univariate Finite Field in a of size 7^2 ; False
+    q c w^2 + a + 4 | Univariate Finite Field in a of size 7^2 ; w^2 + a + 5 | Univariate Finite Field in a of size 7^2 ; 3*w^2 + 3*a + 3 | Univariate Finite Field in a of size 7^2 ; 5*w^2 + 5*a + 5 | Univariate Finite Field in a of size 7^2 ; False
+    c q w^2 + a + 4 | Univariate Finite Field in a of size 7^2 ; 6*w^2 + 6*a + 2 | Univariate Finite Field in a of size 7^2 ; 3*w^2 + 3*a + 3 | Univariate Finite Field in a of size 7^2 ; (4*a + 4)*w^2 + (6*a + 3)*w + 6 | Univariate Finite Field in a of size 7^2 ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; (a - 2) | Quotient Finite Field in a of size 7^2 ; (a - 3)*u*v + (a + 1)*u + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    P Q 2*u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; (-a + 2) | Quotient Finite Field in a of size 7^2 ; (a - 3)*u*v + (a + 1)*u + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    Q c u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; u*v + (a - 2) | Quotient Finite Field in a of size 7^2 ; 3*u*v + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+    c Q u*v + (a - 3) | Quotient Finite Field in a of size 7^2 ; -u*v + (-a + 2) | Quotient Finite Field in a of size 7^2 ; 3*u*v + (3*a + 3) | Quotient Finite Field in a of size 7^2 ; False
+Finite Field in a of size 7^2 & Finite Field of size 5
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field in a of size 7^2 & Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 5 & Integer Ring
+    r r (2*x^2 + x + 1)/(x + 3) | Fraction Finite Field of size 5 ; 1/(x + 3) | Fraction Finite Field of size 5 ; (x^3 + 3*x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 3*x + 1)/(x^2 + 3*x) | Fraction Finite Field of size 5 ; False
+    r r (2*x^2 + x + 1)/(x + 3) | Fraction Finite Field of size 5 ; 4/(x + 3) | Fraction Finite Field of size 5 ; (x^3 + 3*x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 3*x)/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    r p (x^3 + 2*x^2 + 2*x + 1)/(x + 3) | Fraction Finite Field of size 5 ; (4*x^3 + 4*x + 1)/(x + 3) | Fraction Finite Field of size 5 ; x^3 + 3*x^2 + x | Fraction Finite Field of size 5 ; (x^2 + 3*x + 1)/(x^3 + x^2 + 4*x) | Fraction Finite Field of size 5 ; False
+    p r (x^3 + 2*x^2 + 2*x + 1)/(x + 3) | Fraction Finite Field of size 5 ; (x^3 + x + 4)/(x + 3) | Fraction Finite Field of size 5 ; x^3 + 3*x^2 + x | Fraction Finite Field of size 5 ; (x^3 + x^2 + 4*x)/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    r c (x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 2)/(x + 3) | Fraction Finite Field of size 5 ; (3*x^2 + 4*x + 3)/(x + 3) | Fraction Finite Field of size 5 ; (2*x^2 + x + 2)/(x + 3) | Fraction Finite Field of size 5 ; False
+    c r (x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (4*x^2 + 3)/(x + 3) | Fraction Finite Field of size 5 ; (3*x^2 + 4*x + 3)/(x + 3) | Fraction Finite Field of size 5 ; (3*x + 4)/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    F F (2*x^2*y + x^2 + y^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (-x^2 + 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^4 + x^2*y - y^2)/(y^2 + y) | Fraction Finite Field of size 5 ; y/(y + 1) | Fraction Finite Field of size 5 ; False
+    F F (2*x^2*y + x^2 + y^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^2 - 2*y)/(y^2 + y) | Fraction Finite Field of size 5 ; (x^4 + x^2*y - y^2)/(y^2 + y) | Fraction Finite Field of size 5 ; (y + 1)/y | Fraction Finite Field of size 5 ; False
+    F P (x*y^2 + x^2 + x*y + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (-x*y^2 + x^2 - x*y + 2)/(y + 1) | Fraction Finite Field of size 5 ; (x^3*y - 2*x*y^2 - 2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; False
+    P F (x*y^2 + x^2 + x*y + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (x*y^2 - x^2 + x*y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (x^3*y - 2*x*y^2 - 2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; False
+    F c (x^2 + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (x^2 + 2)/(y + 1) | Fraction Finite Field of size 5 ; (-2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; (x^2 - 2*y)/(-2*y - 2) | Fraction Finite Field of size 5 ; False
+    c F (x^2 + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (-x^2 - 2)/(y + 1) | Fraction Finite Field of size 5 ; (-2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; (-2*y - 2)/(x^2 - 2*y) | Fraction Finite Field of size 5 ; False
+    q p 2*w^2 + 3*w + 1 | Univariate Finite Field of size 5 ; 2*w + 1 | Univariate Finite Field of size 5 ; 3*w^2 + 3*w + 2 | Univariate Finite Field of size 5 ; ArithmeticError ; False
+    p q 2*w^2 + 3*w + 1 | Univariate Finite Field of size 5 ; 3*w + 4 | Univariate Finite Field of size 5 ; 3*w^2 + 3*w + 2 | Univariate Finite Field of size 5 ; ArithmeticError ; False
+    q c w^2 + 4 | Univariate Finite Field of size 5 ; w^2 + 3 | Univariate Finite Field of size 5 ; 3*w^2 + 3 | Univariate Finite Field of size 5 ; 2*w^2 + 2 | Univariate Finite Field of size 5 ; False
+    c q w^2 + 4 | Univariate Finite Field of size 5 ; 4*w^2 + 2 | Univariate Finite Field of size 5 ; 3*w^2 + 3 | Univariate Finite Field of size 5 ; ArithmeticError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P 2*u*v - 1 | Quotient Finite Field of size 5 ; -2 | Quotient Finite Field of size 5 ; -u*v + u - 2 | Quotient Finite Field of size 5 ; False
+    P Q 2*u*v - 1 | Quotient Finite Field of size 5 ; 2 | Quotient Finite Field of size 5 ; -u*v + u - 2 | Quotient Finite Field of size 5 ; False
+    Q c u*v - 1 | Quotient Finite Field of size 5 ; u*v - 2 | Quotient Finite Field of size 5 ; -2*u*v - 2 | Quotient Finite Field of size 5 ; False
+    c Q u*v - 1 | Quotient Finite Field of size 5 ; -u*v + 2 | Quotient Finite Field of size 5 ; -2*u*v - 2 | Quotient Finite Field of size 5 ; False
+Finite Field of size 5 & Rational Field
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c (x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (x^2 + 2)/(x + 3) | Fraction Finite Field of size 5 ; (3*x^2 + 4*x + 3)/(x + 3) | Fraction Finite Field of size 5 ; (2*x^2 + x + 2)/(x + 3) | Fraction Finite Field of size 5 ; False
+    c r (x^2 + x)/(x + 3) | Fraction Finite Field of size 5 ; (4*x^2 + 3)/(x + 3) | Fraction Finite Field of size 5 ; (3*x^2 + 4*x + 3)/(x + 3) | Fraction Finite Field of size 5 ; (3*x + 4)/(x^2 + 3*x + 1) | Fraction Finite Field of size 5 ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c (x^2 + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (x^2 + 2)/(y + 1) | Fraction Finite Field of size 5 ; (-2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; (x^2 - 2*y)/(-2*y - 2) | Fraction Finite Field of size 5 ; False
+    c F (x^2 + y - 2)/(y + 1) | Fraction Finite Field of size 5 ; (-x^2 - 2)/(y + 1) | Fraction Finite Field of size 5 ; (-2*x^2 - y)/(y + 1) | Fraction Finite Field of size 5 ; (-2*y - 2)/(x^2 - 2*y) | Fraction Finite Field of size 5 ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 5 & Finite Field of size 7
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 5 & Finite Field in a of size 7^2
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Finite Field of size 5 & Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+    q p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c q TypeError ; TypeError ; TypeError ; TypeError ; False
+    q r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r q TypeError ; TypeError ; TypeError ; TypeError ; False
+    Q P TypeError ; TypeError ; TypeError ; False
+    P Q TypeError ; TypeError ; TypeError ; False
+    Q c TypeError ; TypeError ; TypeError ; False
+    c Q TypeError ; TypeError ; TypeError ; False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & Integer Ring
+    r r (2*x^3 + (2*s + 6)*x^2 + (7*s + 11)*x + 13*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 9)*x - 7*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3)/(x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r r (2*x^3 + (2*s + 6)*x^2 + (7*s + 11)*x + 13*s + 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 9)*x + 7*s - 3)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x^2 + (s + 3)*x + 3*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s)/(x^3 + (s + 3)*x^2 + (4*s + 1)*x + 3*s + 3) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r p (x^3 + (s + 4)*x^2 + (4*s + 10)*x + 11*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^3 + (-s - 2)*x^2 + (-2*s - 10)*x - 9*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + s*x + s + 1)/(x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p r (x^3 + (s + 4)*x^2 + (4*s + 10)*x + 11*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 2)*x^2 + (2*s + 10)*x + 9*s - 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^3 + (4*s + 11)*x^2 + (13*s + 3)*x + 10*s + 10)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 3)*x^2 + (3*s + 10)*x + 10*s)/(x^2 + s*x + s + 1) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r c (x^2 + (s + 3)*x + 4*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + (s - 3)*x - 2*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*x^2 + 3*s*x + 3*s + 3)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/3*x^2 + 1/3*s*x + 1/3*s + 1/3)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c r (x^2 + (s + 3)*x + 4*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^2 + (-s + 3)*x + 2*s - 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*x^2 + 3*s*x + 3*s + 3)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*x + 3*s)/(x^2 + s*x + s + 1) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 11)*x^2 + (s + 3)*y^2 + (13*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 9)*x^2 + (s - 3)*y^2 + (7*s - 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^2*y + (3*s)*y^2)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + 10*x^2 + s*y^2 + (10*s)*y)/(x^2*y + (s + 1)*x^2 + 3*y^2 + (3*s + 3)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 11)*x^2 + (s + 3)*y^2 + (13*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 9)*x^2 + (-s + 3)*y^2 + (-7*s + 3)*y)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 3)*x^2*y + (3*s)*y^2)/(y^2 + (s + 11)*y + (10*s + 10)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + (s + 1)*x^2 + 3*y^2 + (3*s + 3)*y)/(x^2*y + 10*x^2 + s*y^2 + (10*s)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F P (x*y^2 + x^2 + (s + 1)*x*y + (s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x*y^2 + x^2 + (-s - 1)*x*y + (s - 3)*y + (-3*s - 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + s*x*y^2 + 3*x^2 + (3*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    P F (x*y^2 + x^2 + (s + 1)*x*y + (s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x*y^2 - x^2 + (s + 1)*x*y + (-s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + s*x*y^2 + 3*x^2 + (3*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F c (x^2 + (s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + (s - 3)*y + (-3*s - 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*x^2 + (3*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + s*y)/(3*y + (3*s + 3)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c F (x^2 + (s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^2 + (-s + 3)*y + (3*s + 3))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*x^2 + (3*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (3*y + (3*s + 3))/(x^2 + s*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & Rational Field
+    r r (2*x^3 + (2*s + 1)*x^2 + (2*s + 6)*x + 11/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 4)*x - 9/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2)/(x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r r (2*x^3 + (2*s + 1)*x^2 + (2*s + 6)*x + 11/2*s + 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 4)*x + 9/2*s - 1/2)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x^2 + (s + 1/2)*x + 1/2*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s)/(x^3 + (s + 1/2)*x^2 + (3/2*s + 1)*x + 1/2*s + 1/2) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r p (x^3 + (s + 3/2)*x^2 + (3/2*s + 5)*x + 6*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^3 + (-s + 1/2)*x^2 + (1/2*s - 5)*x - 4*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + s*x + s + 1)/(x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    p r (x^3 + (s + 3/2)*x^2 + (3/2*s + 5)*x + 6*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s - 1/2)*x^2 + (-1/2*s + 5)*x + 4*s - 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^3 + (3/2*s + 6)*x^2 + (11/2*s + 1/2)*x + 5*s + 5)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3 + (s + 1/2)*x^2 + (1/2*s + 5)*x + 5*s)/(x^2 + s*x + s + 1) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    r c (x^2 + (s + 1/2)*x + 3/2*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + (s - 1/2)*x + 1/2*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*x^2 + 1/2*s*x + 1/2*s + 1/2)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (2*x^2 + 2*s*x + 2*s + 2)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c r (x^2 + (s + 1/2)*x + 3/2*s + 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^2 + (-s + 1/2)*x - 1/2*s - 1)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*x^2 + 1/2*s*x + 1/2*s + 1/2)/(x + s) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*x + 1/2*s)/(x^2 + s*x + s + 1) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 6)*x^2 + (s + 1/2)*y^2 + (11/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((-s + 4)*x^2 + (s - 1/2)*y^2 + (9/2*s - 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^2*y + (1/2*s)*y^2)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + 5*x^2 + s*y^2 + (5*s)*y)/(x^2*y + (s + 1)*x^2 + 1/2*y^2 + (1/2*s + 1/2)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F F (2*x^2*y + (s + 6)*x^2 + (s + 1/2)*y^2 + (11/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; ((s - 4)*x^2 + (-s + 1/2)*y^2 + (-9/2*s + 1/2)*y)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^4 + (s + 1/2)*x^2*y + (1/2*s)*y^2)/(y^2 + (s + 6)*y + (5*s + 5)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2*y + (s + 1)*x^2 + 1/2*y^2 + (1/2*s + 1/2)*y)/(x^2*y + 5*x^2 + s*y^2 + (5*s)*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F P (x*y^2 + x^2 + (s + 1)*x*y + (s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x*y^2 + x^2 + (-s - 1)*x*y + (s - 1/2)*y + (-1/2*s - 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + s*x*y^2 + 1/2*x^2 + (1/2*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    P F (x*y^2 + x^2 + (s + 1)*x*y + (s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x*y^2 - x^2 + (s + 1)*x*y + (-s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^3*y + s*x*y^2 + 1/2*x^2 + (1/2*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    F c (x^2 + (s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + (s - 1/2)*y + (-1/2*s - 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*x^2 + (1/2*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (x^2 + s*y)/(1/2*y + (1/2*s + 1/2)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+    c F (x^2 + (s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (-x^2 + (-s + 1/2)*y + (1/2*s + 1/2))/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*x^2 + (1/2*s)*y)/(y + (s + 1)) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; (1/2*y + (1/2*s + 1/2))/(x^2 + s*y) | Fraction Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & Finite Field of size 7
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & Finite Field in a of size 7^2
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? & Finite Field of size 5
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r p TypeError ; TypeError ; TypeError ; TypeError ; False
+    p r TypeError ; TypeError ; TypeError ; TypeError ; False
+    r c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c r TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F F TypeError ; TypeError ; TypeError ; TypeError ; False
+    F P TypeError ; TypeError ; TypeError ; False
+    P F TypeError ; TypeError ; TypeError ; False
+    F c TypeError ; TypeError ; TypeError ; TypeError ; False
+    c F TypeError ; TypeError ; TypeError ; TypeError ; False
+TypeError unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+TypeError unsupported operand parent(s) for *: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+False
+(2*x + 1)/y
+Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+(1/2*x*y + x + 10)/y
+(2*x + y + 4)/(2*y)
+TypeError unsupported operand parent(s) for +: 'Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 + 1, y)' and 'Finite Field of size 7'
+TypeError unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1' and 'Finite Field of size 7'

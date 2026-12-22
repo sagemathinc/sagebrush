@@ -1,0 +1,1412 @@
+Integer Ring at 3 in Integer Ring
+    23 | Integer Ring ; 23 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at 0 in Integer Ring
+    5 | Integer Ring ; 5 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at 1/2 in Rational Field
+    27/4 | Rational Field ; 27/4 | Rational Field
+    1/2 | Rational Field ; 1/2 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+Integer Ring at 3 in Rational Field
+    23 | Rational Field ; 23 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+Integer Ring at 3 in Finite Field of size 7
+    2 | Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Integer Ring at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Integer Ring at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; 4*a + 2 | Finite Field in a of size 7^2
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Integer Ring at 3 in Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Integer Ring at 5 in Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Integer Ring at 3 in Ring of integers modulo 14
+    9 | Ring of integers modulo 14 ; 9 | Ring of integers modulo 14
+    3 | Ring of integers modulo 14 ; 3 | Ring of integers modulo 14
+    3 | Ring of integers modulo 14 ; 3 | Ring of integers modulo 14
+    0 | Ring of integers modulo 14 ; 0 | Ring of integers modulo 14
+Integer Ring at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Integer Ring at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+Integer Ring at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field
+    x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x + 1/2 | Univariate Polynomial Ring in x over Rational Field
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Integer Ring ; x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Integer Ring
+    x + 3 | Univariate Polynomial Ring in x over Integer Ring ; x + 3 | Univariate Polynomial Ring in x over Integer Ring
+    3 | Univariate Polynomial Ring in x over Integer Ring ; 3 | Univariate Polynomial Ring in x over Integer Ring
+    0 | Univariate Polynomial Ring in x over Integer Ring ; 0 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+Integer Ring at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7
+    t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+    3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+    0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Integer Ring at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Integer Ring at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [3 0] [0 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [3 0] [0 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+Rational Field at 3 in Integer Ring
+    23 | Rational Field ; 23 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+    11/6 | Rational Field ; 11/6 | Rational Field
+Rational Field at 0 in Integer Ring
+    5 | Rational Field ; 5 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+    1/3 | Rational Field ; 1/3 | Rational Field
+Rational Field at 1/2 in Rational Field
+    27/4 | Rational Field ; 27/4 | Rational Field
+    1/2 | Rational Field ; 1/2 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+    7/12 | Rational Field ; 7/12 | Rational Field
+Rational Field at 3 in Rational Field
+    23 | Rational Field ; 23 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    3 | Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field
+    11/6 | Rational Field ; 11/6 | Rational Field
+Rational Field at 3 in Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at a in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at 3 in Finite Field of size 5
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at 5 in Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at 3 in Ring of integers modulo 14
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Rational Field at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    1/2*t + 1/3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 1/2*t + 1/3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+Rational Field at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field
+    x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x + 1/2 | Univariate Polynomial Ring in x over Rational Field
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field
+    1/2*x + 7/12 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 7/12 | Univariate Polynomial Ring in x over Rational Field
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Rational Field
+    x + 3 | Univariate Polynomial Ring in x over Rational Field ; x + 3 | Univariate Polynomial Ring in x over Rational Field
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field
+    1/2*x + 11/6 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 11/6 | Univariate Polynomial Ring in x over Rational Field
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Rational Field at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*x + 1/2*s + 1/3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/2*s + 1/3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Rational Field at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at 3 in Integer Ring
+    2 | Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 0 in Integer Ring
+    5 | Finite Field of size 7 ; 5 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 1/2 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at 3 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at 3 in Finite Field of size 7
+    2 | Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field of size 7 at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; 4*a + 2 | Finite Field in a of size 7^2
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field of size 7 at 3 in Finite Field of size 5
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at 3 in Ring of integers modulo 14
+    2 | Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 7 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7
+    t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+    3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+    0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 7 at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [1 2] [3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    [3 0] [0 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7 ; [3 0] [0 3] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+Finite Field in a of size 7^2 at 3 in Integer Ring
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 0 in Integer Ring
+    5 | Finite Field in a of size 7^2 ; 5 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 1/2 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at 3 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at 3 in Finite Field of size 7
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; 4*a + 2 | Finite Field in a of size 7^2
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 3 in Finite Field of size 5
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at 3 in Ring of integers modulo 14
+    2 | Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+    t + 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; t + 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field in a of size 7^2 at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+Finite Field of size 5 at 3 in Integer Ring
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 0 in Integer Ring
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 1/2 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at 3 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at 3 in Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at a in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at 3 in Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at 3 in Ring of integers modulo 14
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 4*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x^2 + 4*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+    3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+    0 | Univariate Polynomial Ring in x over Finite Field of size 5 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Finite Field of size 5 at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 3 in Integer Ring
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 0 in Integer Ring
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 1/2 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 3 in Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at a in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field of size 5
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at 5 in Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 3 in Ring of integers modulo 14
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2
+    0 | Ring of integers modulo 2 ; 0 | Ring of integers modulo 2
+Ring of integers modulo 6 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Ring of integers modulo 6 at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Ring of integers modulo 6 at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Integer Ring
+    23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 0 in Integer Ring
+    5 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 1/2 in Rational Field
+    27/4 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 27/4 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    7/12 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 7/12 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Rational Field
+    23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at a in Finite Field in a of size 7^2
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field of size 5
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 5 in Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Ring of integers modulo 14
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + 1/2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + 1/2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*x + 7/12 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 7/12 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*x + 11/6 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 11/6 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + s in Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + (2*s + 3)*x + 3*s + 7 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + s | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2*x + 1/2*s + 1/3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/2*s + 1/3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at [1 2] [3 4] in Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+    TypeError ; TypeError
+Integer Ring at 3 in Integer Ring
+    23 | Integer Ring ; 17 | Integer Ring ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 0 | Integer Ring
+Integer Ring at 0 in Integer Ring
+    5 | Integer Ring ; 8 | Integer Ring ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Integer Ring ; 3 | Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Integer Ring ; 0 | Integer Ring ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 5 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 0 | Integer Ring
+Integer Ring at 1/2 in Rational Field
+    27/4 | Rational Field ; 33/4 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    1/2 | Rational Field ; 1/2 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Rational Field ; 0 | Rational Field ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 21/4 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Integer Ring ; 0 | Rational Field
+Integer Ring at 3 in Rational Field
+    23 | Rational Field ; 17 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Rational Field ; 3 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Rational Field ; 0 | Rational Field ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Integer Ring ; 0 | Rational Field
+Integer Ring at 3 in Finite Field of size 7
+    2 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Integer Ring ; 0 | Finite Field of size 7
+Integer Ring at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Integer Ring ; 0 | Finite Field in a of size 7^2
+Integer Ring at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; a + 5 | Finite Field in a of size 7^2 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + (a + 2) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Integer Ring ; 0 | Finite Field in a of size 7^2
+Integer Ring at 3 in Finite Field of size 5
+    3 | Finite Field of size 5 ; 2 | Finite Field of size 5 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs -2*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Integer Ring ; 0 | Finite Field of size 5
+Integer Ring at 5 in Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Integer Ring ; 0 | Ring of integers modulo 6
+Integer Ring at 3 in Ring of integers modulo 14
+    9 | Ring of integers modulo 14 ; 3 | Ring of integers modulo 14 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    3 | Ring of integers modulo 14 ; 3 | Ring of integers modulo 14 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Ring of integers modulo 14 ; 3 | Ring of integers modulo 14 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Ring of integers modulo 14 ; 0 | Ring of integers modulo 14 ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 14 ; 3 | Integer Ring ; 0 | Ring of integers modulo 14
+Integer Ring at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 10 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Integer Ring ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Integer Ring at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 11 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Integer Ring ; 0 | Integer Ring
+    subs 3*y + 8 | Multivariate Polynomial Ring in x, y over Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Integer Ring ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+Integer Ring at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + x + 33/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Integer Ring ; x^2 + 6*x + 17 | Univariate Polynomial Ring in x over Integer Ring ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    x + 3 | Univariate Polynomial Ring in x over Integer Ring ; x + 3 | Univariate Polynomial Ring in x over Integer Ring ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Univariate Polynomial Ring in x over Integer Ring ; 3 | Univariate Polynomial Ring in x over Integer Ring ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Univariate Polynomial Ring in x over Integer Ring ; 0 | Univariate Polynomial Ring in x over Integer Ring ; 0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 6*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t^2 + 6*t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Integer Ring ; 0 | Integer Ring
+Integer Ring at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Integer Ring ; 9 | Integer Ring
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Integer Ring ; 1 | Integer Ring
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Integer Ring ; 3 | Integer Ring
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Integer Ring ; 0 | Integer Ring
+Rational Field at 3 in Integer Ring
+    23 | Rational Field ; 17 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    5/2 | Rational Field ; 11/6 | Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Rational Field
+Rational Field at 0 in Integer Ring
+    5 | Rational Field ; 8 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    0 | Rational Field ; 0 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    0 | Rational Field ; 1/3 | Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 5 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Rational Field
+Rational Field at 1/2 in Rational Field
+    27/4 | Rational Field ; 33/4 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    1/2 | Rational Field ; 1/2 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    5/12 | Rational Field ; 7/12 | Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 21/4 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Rational Field
+Rational Field at 3 in Rational Field
+    23 | Rational Field ; 17 | Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Rational Field ; 3 | Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    5/2 | Rational Field ; 11/6 | Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 0 | Rational Field
+Rational Field at 3 in Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at a in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at 3 in Finite Field of size 5
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at 5 in Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at 3 in Ring of integers modulo 14
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs TypeError ; 3 | Rational Field ; TypeError
+Rational Field at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 10 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Rational Field ; 0 | Rational Field
+    5/6*s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Rational Field ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Rational Field at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    3*t + 8 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 11 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 0 | Rational Field ; 0 | Rational Field
+    5/6*t | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 1/2*t + 1/3 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+    subs 3*y + 8 | Multivariate Polynomial Ring in x, y over Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878? ; 3 | Rational Field ; 0 | Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+Rational Field at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + x + 33/4 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x + 1/2 | Univariate Polynomial Ring in x over Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    5/6*x + 5/12 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 7/12 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 6*x + 17 | Univariate Polynomial Ring in x over Rational Field ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    x + 3 | Univariate Polynomial Ring in x over Rational Field ; x + 3 | Univariate Polynomial Ring in x over Rational Field ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Univariate Polynomial Ring in x over Rational Field ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Univariate Polynomial Ring in x over Rational Field ; 0 | Rational Field ; 0 | Rational Field
+    5/6*x + 5/2 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 11/6 | Univariate Polynomial Ring in x over Rational Field ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+Rational Field at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+Rational Field at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Rational Field ; 9 | Rational Field
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Rational Field ; 1 | Rational Field
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Rational Field ; 3 | Rational Field
+    TypeError ; TypeError ; 0 | Rational Field ; 0 | Rational Field
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Rational Field ; 5/6 | Rational Field
+Finite Field of size 7 at 3 in Integer Ring
+    2 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 0 in Integer Ring
+    5 | Finite Field of size 7 ; 1 | Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 1/2 in Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at 3 in Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at 3 in Finite Field of size 7
+    2 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field of size 7 ; 0 | Finite Field in a of size 7^2
+Finite Field of size 7 at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; a + 5 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y + (a + 2) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field of size 7 ; 0 | Finite Field in a of size 7^2
+Finite Field of size 7 at 3 in Finite Field of size 5
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at 3 in Ring of integers modulo 14
+    2 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Finite Field of size 7 ; 3 | Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+    subs TypeError ; 3 | Finite Field of size 7 ; TypeError
+Finite Field of size 7 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 6*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 6*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t^2 + 6*t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; t + 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Univariate Polynomial Ring in t over Finite Field of size 7 ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field of size 7 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 2 | Finite Field of size 7
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 1 | Finite Field of size 7
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field of size 7 ; 3 | Finite Field of size 7
+    TypeError ; TypeError ; 0 | Finite Field of size 7 ; 0 | Finite Field of size 7
+Finite Field in a of size 7^2 at 3 in Integer Ring
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 0 in Integer Ring
+    5 | Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y - 2 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 1/2 in Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at 3 in Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at 3 in Finite Field of size 7
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 3 in Finite Field in a of size 7^2
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at a in Finite Field in a of size 7^2
+    4*a + 2 | Finite Field in a of size 7^2 ; a + 5 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    a | Finite Field in a of size 7^2 ; a | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y + (a + 2) | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at 3 in Finite Field of size 5
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at 3 in Ring of integers modulo 14
+    2 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs 3*y | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+    subs TypeError ; 3 | Finite Field in a of size 7^2 ; TypeError
+Finite Field in a of size 7^2 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 6*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    x^2 + 2*x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 6*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    t^2 + 2*t + 2 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; t^2 + 6*t + 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    t + 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; t + 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field in a of size 7^2 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 1 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 2 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 1 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2 ; 3 | Finite Field in a of size 7^2
+    TypeError ; TypeError ; 0 | Finite Field in a of size 7^2 ; 0 | Finite Field in a of size 7^2
+Finite Field of size 5 at 3 in Integer Ring
+    3 | Finite Field of size 5 ; 2 | Finite Field of size 5 ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs -2*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 0 in Integer Ring
+    0 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs -2*y | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 1/2 in Rational Field
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at 3 in Rational Field
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at 3 in Finite Field of size 7
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at a in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at 3 in Finite Field of size 5
+    3 | Finite Field of size 5 ; 2 | Finite Field of size 5 ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    3 | Finite Field of size 5 ; 3 | Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs -2*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at 5 in Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at 3 in Ring of integers modulo 14
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+    subs TypeError ; 3 | Finite Field of size 5 ; TypeError
+Finite Field of size 5 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 4*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x^2 + x + 2 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x + 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; 3 | Univariate Polynomial Ring in x over Finite Field of size 5 ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    0 | Univariate Polynomial Ring in x over Finite Field of size 5 ; 0 | Univariate Polynomial Ring in x over Finite Field of size 5 ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Finite Field of size 5 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 - 2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 4 | Finite Field of size 5
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 1 | Finite Field of size 5
+    TypeError ; TypeError ; -2 | Multivariate Polynomial Ring in x, y over Finite Field of size 5 ; 3 | Finite Field of size 5
+    TypeError ; TypeError ; 0 | Finite Field of size 5 ; 0 | Finite Field of size 5
+Ring of integers modulo 6 at 3 in Integer Ring
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs 3*y + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 0 in Integer Ring
+    5 | Ring of integers modulo 6 ; 2 | Ring of integers modulo 6 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs 3*y + 5 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 1/2 in Rational Field
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at 3 in Rational Field
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at a in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at 3 in Finite Field of size 5
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at 5 in Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    5 | Ring of integers modulo 6 ; 5 | Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    3 | Ring of integers modulo 6 ; 3 | Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs 3*y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at 3 in Ring of integers modulo 14
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    1 | Ring of integers modulo 2 ; 1 | Ring of integers modulo 2 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Ring of integers modulo 2 ; 0 | Ring of integers modulo 2 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 2 ; 3 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 2
+Ring of integers modulo 6 at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+    subs TypeError ; 3 | Ring of integers modulo 6 ; TypeError
+Ring of integers modulo 6 at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    TypeError ; TypeError ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Ring of integers modulo 6 at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    x^2 + 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x^2 + 2 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; x | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 1 | Ring of integers modulo 6
+    3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6 ; 3 | Ring of integers modulo 6
+    0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6 ; 0 | Ring of integers modulo 6 ; 0 | Ring of integers modulo 6
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Integer Ring
+    23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 17 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 0 in Integer Ring
+    5 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 8 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs 3*y + 5 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 1/2 in Rational Field
+    27/4 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 33/4 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    1/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/12 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 7/12 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs 3*y + 21/4 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Rational Field
+    23 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 17 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/2 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 11/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs 3*y + 14 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at a in Finite Field in a of size 7^2
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Finite Field of size 5
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 5 in Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at 3 in Ring of integers modulo 14
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at s in Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3*s + 7 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 10 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/6*s | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*s + 1/3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs 3*y + 7 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at t in Number Field in t with defining polynomial x^2 - 3 with t = 1.732050807568878?
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    subs TypeError ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 1/2 in Univariate Polynomial Ring in x over Rational Field
+    x^2 + 4*x + 27/4 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + x + 33/4 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + 1/2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + 1/2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/6*x + 5/12 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 7/12 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Integer Ring
+    x^2 + 9*x + 23 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 6*x + 17 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x + 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    5/6*x + 5/2 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 11/6 | Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at t + 3 in Univariate Polynomial Ring in t over Finite Field of size 7
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? at x + 3 in Univariate Polynomial Ring in x over Ring of integers modulo 6
+    TypeError ; TypeError ; x^2 + 8 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 9 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; x | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 1 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 3 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 0 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+    TypeError ; TypeError ; 1/2*x + 1/3 | Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095? ; 5/6 | Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+TypeError no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+TypeError no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 7'
+TypeError no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+Finite Field in a of size 7^2
+w^2 + 1/2

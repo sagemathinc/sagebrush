@@ -368,6 +368,40 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## Polynomials over two rings
+
+Operations with polynomials over different rings follow Sage's coercion, its errors included.  In the cases below
+Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(s*x + 1) // (3*z + 1)`, `s = sqrt(2)`, `x` in `QQ(s)[x]`, `z` the variable of `ZZ[x]` | `(-1/17*s + 6/17)*x + 3/17*s - 1/17` | `1/3*s` |
+| `y == Y`, `y` in `QQ[y,x]`, `Y` in `RR[x,y]` | `False` (and `y == X` is `True`) | `True` (and `y == X` is `False`) |
+| `(2*y + 1) + (3*Y + 1)`, the same rings | `2.0*x + 3.0*y + 2.0` | `5.0*y + 2.0` |
+| `1/2/w`, `w` in `ZZ[t]/(t^2 - 1)` | `ValueError: could not complete rational reconstruction` | `1/2*w` |
+| `w + 1/2`, `w` in `ZZ[t]/(t^2 + 1)` | the same `ValueError` | `w + 1/2` |
+| `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
+| `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
+| `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
+
+Proofs:
+- **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
+  `f = q*g + r` and `deg r < deg g`.  `(s*x + 1) - (s/3)*(3*x + 1) = 1 - s/3` has degree 0, so `q = s/3`.  Sage's
+  quotient has degree 1, so its product with `3*x + 1` has degree 2, and with its remainder `1 - s/3` it does not add
+  up to `s*x + 1`.
+- **Order of the variables.**  Sage maps `QQ[y,x]` to `RR[x,y]` by position, so `y` goes to `x`.  It maps `QQ[y,x]` to
+  `QQ[x,y]` by name, and `QQ[x,y]` to `RR[x,y]` by name; the two maps together send `y` to `y`.  Coercions must
+  commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
+- **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
+  `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
+- **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
+  generator `a` only; where these are equal, the next ones decide here.
+
+Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
+`test/sage-polynomial-deviations.test.ts`.
+
 ## Roots that Sage rounds below its own precision
 
 For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.

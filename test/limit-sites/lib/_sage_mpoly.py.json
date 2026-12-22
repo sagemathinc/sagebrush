@@ -31,13 +31,54 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: MFraction._pair :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MFraction._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: TypeError: unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
- "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 7' #0": {
   "class": "none",
-  "owner": "multivariate polynomials"
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: TypeError: unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, o._ring)) from None #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -124,6 +165,21 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.coerce :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: QuotientRingElement.__rtruediv__ :: raise NotImplementedError(\"division in a quotient ring is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "a number or polynomial divided by an element of a quotient ring; coverage, not a cap"
+ },
+ "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",
   "owner": "affine plane curves"
@@ -143,9 +199,84 @@
   "owner": "multivariate polynomials",
   "row": "inv-11"
  },
+ "lib/_sage_mpoly.py :: _check_values :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _check_values :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, B, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _coerced :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _coerced :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: (QQ and GF(7), GF(5) and GF(7)); NotImplementedError where that is not #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a docstring's words about the refusal below it"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: raise NotImplementedError(\"where %s and %s meet is not known in sagebrush yet\" % (B, P)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "where two rings meet (or whether an inexact ring's fractions do) is not known here; coverage, not a cap"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: raise NotImplementedError(\"where %s and %s meet is not known in sagebrush yet\" % (B, P)) #1": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "where two rings meet (or whether an inexact ring's fractions do) is not known here; coverage, not a cap"
+ },
+ "lib/_sage_mpoly.py :: _common_parent :: except (NotImplementedError, AttributeError, TypeError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _evaluate_at :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _foreign :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _fraction_operands :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _fraction_operands :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _maps_into :: except (NotImplementedError, TypeError, AttributeError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _operands :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
@@ -157,8 +288,18 @@
   "owner": "multivariate polynomials",
   "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
  },
+ "lib/_sage_mpoly.py :: _remainder :: raise TypeError(\"unsupported operand parent(s) for %%: '%s' and '%s'\" % (P, P)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _value_over :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  }
 }

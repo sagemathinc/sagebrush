@@ -811,8 +811,12 @@ class Polynomial_nf:
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 - 5)
-            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
-            (11, y^2 + a)
+            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2), (y + a)(QQ['t'].gen() + 1/2)
+            (11, y^2 + a, t + a + 1/2)
+            sage: (y^2 + 10)(GF(7)['t'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 5' and 'Univariate Polynomial Ring in t over Finite Field of size 7'
         """
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
@@ -828,6 +832,11 @@ class Polynomial_nf:
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        B = self._ring._base
+        if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
+            # (x + 1/2 in QQ[x]: its x is not the generator of the field)
+            import _sage_mpoly
+            x = _sage_mpoly._value_over(B, x)[0]
         if len(self._c) <= 1:
             # (a constant: c0 x^0, in the common parent of the field and the
             # argument's ring, as Sage's: R(1)(x) is R's one, not a field
