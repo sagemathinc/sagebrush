@@ -1016,6 +1016,16 @@ class Decimal(object):
             return False
         return Decimal._cmp(self, other) == 0
 
+    def __ne__(self, other, context=None):
+        # (its own comparison, as the C module's: object's __ne__ would ask a
+        # subclass's __eq__)
+        self, other = _convert_for_comparison(self, other, equality_op=True)
+        if other is NotImplemented:
+            return other
+        if Decimal._check_nans(self, other, context):
+            return True
+        return Decimal._cmp(self, other) != 0
+
     def __lt__(self, other, context=None):
         self, other = _convert_for_comparison(self, other)
         if other is NotImplemented:
@@ -4198,20 +4208,26 @@ def _exact_reciprocal(x, context):
     a product of 2s and 5s): computed directly, without the division's
     prec-digit scaling (Context(prec=30_000_000).power(2, -1) stays cheap).
     None otherwise.  x is positive, finite and nonzero."""
+    # (with k <= prec the coefficient 2**twos * 5**fives divides 10**prec, so a
+    # longer one is refused unread; then a fixed number of steps on big ints,
+    # never one per factor)
+    if len(x._int) > context.prec + 1:
+        return None
     c = _dint(x._int)
-    twos = fives = 0
-    while c % 2 == 0:
-        c //= 2
-        twos += 1
-    while c % 5 == 0:
-        c //= 5
-        fives += 1
+    twos = (c & -c).bit_length() - 1
+    if twos > context.prec:
+        return None
+    c >>= twos
+    fives = 0
     if c != 1:
-        return None
+        if c % 5:
+            return None
+        # (at most one power of 5 has c's bit length: this one)
+        fives = int(c.bit_length() / 2.321928094887362)
+        if fives > context.prec or c != 5 ** fives:
+            return None
     k = max(twos, fives)
-    if k > context.prec:
-        return None
-    q = 10 ** k // _dint(x._int)
+    q = 5 ** (k - fives) << (k - twos)
     digits = _dstr(q)
     if len(digits) > context.prec:
         return None

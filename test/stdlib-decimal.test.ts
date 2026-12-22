@@ -18,6 +18,51 @@ test("decimal: integer quotients and powers, Context dispatch, operand truthines
   assert.equal(result, readFileSync(b2041.replace(/\.py$/, ".out"), "utf8"));
 });
 
+test("decimal: a negative power's exact-reciprocal test takes a fixed number of big-int steps, none past the precision", () => {
+  // (the steps are counted, not timed: one per factor of 2 or 5 would be hundreds)
+  const code = [
+    "import _pydecimal as d",
+    "steps = 0",
+    "class N(int):",
+    "    pass",
+    "def counted(name):",
+    "    real = getattr(int, name)",
+    "    def op(self, *args):",
+    "        global steps",
+    "        steps += 1",
+    "        r = real(self, *args)",
+    "        return N(r) if type(r) is int else r",
+    "    return op",
+    "for name in ('__mod__', '__floordiv__', '__rfloordiv__', '__divmod__', '__and__', '__neg__', '__rshift__', '__mul__'):",
+    "    setattr(N, name, counted(name))",
+    "real, reads = d._dint, 0",
+    "def dint(v):",
+    "    global reads",
+    "    reads += 1",
+    "    return N(real(v))",
+    "def run(v, prec):",
+    "    global steps, reads",
+    "    x, c = d.Decimal(v), d.Context(prec=prec, traps=[])",
+    "    steps = reads = 0",
+    "    d._dint = dint",
+    "    try:",
+    "        r = d._exact_reciprocal(x, c)",
+    "    finally:",
+    "        d._dint = real",
+    "    return r is not None, reads > 0, steps < 12",
+    "print(run(2**3000, 28), run(10**3000, 28), run(5**3000, 28))",
+    "print(run(2**3000, 1000), run(3 * 2**900, 1000), run(3 * 5**900, 1000))",
+    "print(run(2**900, 1000), run(5**900, 1000), run(10**900, 1000))",
+  ].join("\n");
+  const result = execFileSync(process.execPath, [cli, "-c", code], { encoding: "utf8", timeout: 30000 });
+  assert.equal(result, [
+    "(False, False, True) (False, False, True) (False, False, True)",
+    "(False, True, True) (False, True, True) (False, True, True)",
+    "(True, True, True) (True, True, True) (True, True, True)",
+    "",
+  ].join("\n"));
+});
+
 test("decimal refuses digit expansion against the session heap allowance", () => {
   const code = [
     "from decimal import Decimal",

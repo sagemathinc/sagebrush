@@ -350,3 +350,45 @@ for _a, _b in ((999, 1), (1000, 1), (99, 1), (0, 7), ("-1E+2", 3), ("1E-3", 7)):
             show("11 divmod %s %s %d %d %d" % (_a, _b, _p, _hi, _clamp), lambda: _c.divmod(D(_a), D(_b)), _c)
             _c = Context(prec=_p, Emin=-2, Emax=_hi, clamp=_clamp, traps=[])
             show("11 // %s %s %d %d %d" % (_a, _b, _p, _hi, _clamp), lambda: floordiv(_c, D(_a), D(_b)))
+
+
+# 12. != is Decimal's own comparison, never a subclass's __eq__
+class _NeverEqual(D):
+    def __eq__(self, o): return False
+    __hash__ = D.__hash__
+
+
+class _AlwaysEqual(D):
+    def __eq__(self, o): return True
+    __hash__ = D.__hash__
+
+
+class _Other:
+    def __eq__(self, o): return "eq"
+    def __ne__(self, o): return "ne"
+
+
+def _ne(ctx, a, b):
+    with localcontext(ctx) as c:
+        try:
+            return a != b, b != a
+        finally:
+            ctx.flags = c.flags
+
+
+for _cls in (D, _NeverEqual, _AlwaysEqual):
+    for _a in ("1", "1.0", "NaN", "sNaN", "Infinity", "-0"):
+        for _b in (1, 2, 0, 1.0, 0.5, float("nan"), float("inf"), 1 + 0j, 1 + 1j, D(1), D("NaN"), D("sNaN"), _cls("1.00"),
+                   "1", None, _Other()):
+            for _traps in ([], [InvalidOperation, FloatOperation]):
+                _c = Context(traps=_traps)
+                show("12 %s(%s) != %s %s traps=%d" % (_cls.__name__, _a, type(_b).__name__, "" if isinstance(_b, _Other) else str(_b),
+                                                     len(_traps)), lambda: _ne(_c, _cls(_a), _b), _c)
+show("12 direct", lambda: (D(1).__ne__("1"), D(1).__ne__(1), D(1).__ne__(None), _NeverEqual(1).__ne__(1), "__ne__" in D.__dict__))
+# (an exact reciprocal, or not: products of 2s and 5s up to the precision and past it)
+for _k in (1, 2, 7, 27, 28, 29, 30, 31, 32, 33, 40, 64, 93, 100):
+    for _n, _v in (("2", 2 ** _k), ("5", 5 ** _k), ("10", 10 ** _k), ("2,5", 2 ** _k * 5 ** (_k // 2)), ("5,2", 5 ** _k * 2 ** (_k // 3)),
+                   ("3*5", 3 * 5 ** _k), ("5+", 5 ** _k + 10), ("3*2", 3 * 2 ** _k)):
+        for _p in (1, 5, 28, 100):
+            _c = Context(prec=_p, traps=[])
+            show("12 1/%s^%d prec=%d" % (_n, _k, _p), lambda: _c.power(D(_v), -1), _c)
