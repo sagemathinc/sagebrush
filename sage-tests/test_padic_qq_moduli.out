@@ -1,0 +1,37 @@
+ext 1/2 | (5-adic Unramified Extension Field in w defined by y^2 - 1/2, 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 2*w + O(5^4), 4*w + 4*w*5 + 4*w*5^2 + 4*w*5^3 + O(5^4), True)
+ext 1/3 | (2-adic Unramified Extension Field in w defined by y^2 + 1/3*y + 1, 1 + O(2^4), 1 + 2^2 + O(2^4), (w + 1) + 2 + (w + 1)*2^2 + 2^3 + O(2^4), (w + 1) + w*2 + (w + 1)*2^2 + w*2^3 + O(2^4), (w + 1) + w*2 + (w + 1)*2^2 + w*2^3 + O(2^4), True)
+ext 1/4 | (3-adic Unramified Extension Field in w defined by y^2 + 1/4, 1 + 2*3 + 2*3^3 + O(3^4), O(3^4), 2 + 2*3^2 + O(3^4), 2*w + w*3 + 2*w*3^2 + 2*w*3^3 + O(3^4), 2*w + 2*w*3 + 2*w*3^2 + 2*w*3^3 + O(3^4), True)
+ext 2/7 deg 3 | (2-adic Unramified Extension Field in w defined by y^3 + 2/7*y^2 + 1/5*y + 3, 1 + 2^2 + 2^3 + O(2^4), 2 + O(2^4), w^2 + O(2^4), (w^2 + 1) + w*2 + (w^2 + w)*2^2 + O(2^4), w^2 + w^2*2^2 + w^2*2^3 + O(2^4), True)
+ext not integral | ValueError
+ext 2y^2-1 | (5-adic Unramified Extension Field in w defined by y^2 - 1/2, 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 2*w + O(5^4), 4*w + 4*w*5 + 4*w*5^2 + 4*w*5^3 + O(5^4), True)
+ext 3y^2+y+1/7 | (2-adic Unramified Extension Field in w defined by y^2 + 1/3*y + 1/21, 1 + 2^2 + 2^3 + O(2^4), 1 + 2^2 + O(2^4), (w + 1) + 2 + w*2^2 + O(2^4), (w + 1) + w*2 + (w + 1)*2^3 + O(2^4), (w + 1) + w*2 + (w + 1)*2^2 + w*2^3 + O(2^4), True)
+ext 5y^2+y+1 | NotImplementedError
+ext reducible | NotImplementedError
+Zp ext | 5-adic Unramified Extension Ring in w defined by y^2 - 1/2
+Qq 1/2 | (5-adic Unramified Extension Field in w defined by y^2 - 1/2, 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), (1 + O(5^4))*y^2 + O(5^4)*y + 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 5-adic Unramified Extension Ring in w defined by y^2 - 1/2, True)
+Qq 1/2 pickle | True
+Qq padic modulus | 5-adic Unramified Extension Field in w defined by z^2 - 2
+Qq y^2 - 1 | ValueError
+Zq y^2 - 1 | ValueError
+Qq y^2 - 5 | ValueError
+Zq y^2 - 5 | ValueError
+Qq y^2 + y + 5 | ValueError
+Zq y^2 + y + 5 | ValueError
+Qq y^2 + 1 | ValueError
+Zq y^2 + 1 | ValueError
+Qq 2*y^2 - 1 | 5-adic Unramified Extension Field in w defined by 2*y^2 - 1
+Zq 2*y^2 - 1 | 5-adic Unramified Extension Ring in w defined by 2*y^2 - 1
+Qq 5*y^2 + y + 1 | ValueError
+Zq 5*y^2 + y + 1 | ValueError
+Qq reducible quartic | ValueError
+large p | (100000000003-adic Field with capped relative precision 3, 100000000003-adic Ring with capped relative precision 2)
+not a prime power | ValueError
+q 12 | ValueError
+q 1 | ValueError
+q 0 | ArithmeticError
+large p extension | (100000000003-adic Unramified Extension Field in w defined by y^2 + 4, 75000000002*w + 25000000000*w*100000000003 + 75000000002*w*100000000003^2 + 25000000000*w*100000000003^3 + O(100000000003^4), 100000000002*w + 100000000002*w*100000000003 + 100000000002*w*100000000003^2 + 100000000002*w*100000000003^3 + O(100000000003^4), 4 + O(100000000003^4), w + 67205100554*w*100000000003 + 584495281*w*100000000003^2 + 97129162054*w*100000000003^3 + O(100000000003^4), w0 + 3, Finite Field in w0 of size 100000000003^2)
+large p terse | (100000000003-adic Unramified Extension Field in c defined by y^2 + 4, 1000000000090000000002700000000023*c + O(100000000003^3), (1 + O(100000000003^3))*y^2 + O(100000000003^3)*y + 4 + O(100000000003^3), 2 + O(100000000003))
+large p cubic | (c^2 + c + 100000000000) + 100000000002*100000000003 + 100000000002*100000000003^2 + O(100000000003^3)
+3^40 | (3-adic Unramified Extension Field in c defined by y^40 + 2*y^23 + y^19 + 2*y^17 + y^16 + y^15 + 2*y^13 + 2*y^11 + y^10 + y^8 + 2*y^7 + 2*y^6 + y^5 + y^4 + 2*y^3 + y^2 + 2, 2 + O(3^3), O(3^3), True, True, True, (c^24 + 2*c^20 + c^18 + 2*c^17 + 2*c^16 + c^14 + c^12 + 2*c^11 + 2*c^9 + c^8 + c^7 + 2*c^6 + 2*c^5 + c^4 + 2*c^3 + c) + (2*c^24 + 2*c^20 + 2*c^18 + 2*c^17 + 2*c^16 + 2*c^14 + 2*c^12 + 2*c^11 + 2*c^9 + 2*c^8 + 2*c^7 + 2*c^6 + 2*c^5 + 2*c^4 + 2*c^3 + 2*c)*3 + (2*c^24 + 2*c^20 + 2*c^18 + 2*c^17 + 2*c^16 + 2*c^14 + 2*c^12 + 2*c^11 + 2*c^9 + 2*c^8 + 2*c^7 + 2*c^6 + 2*c^5 + 2*c^4 + 2*c^3 + 2*c)*3^2 + O(3^3))
+variable | ('5-adic Unramified Extension Field in w defined by y^2 - 2', False, False, '5-adic Unramified Extension Field in w defined by y^2 - 2', '5-adic Unramified Extension Field in w defined by x^2 - 2', (1 + O(5^4))*y^2 + O(5^4)*y + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), (1 + O(5^4))*x^2 + O(5^4)*x + 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), True)
+variable Zq | (5-adic Unramified Extension Ring in w defined by y^2 - 2, 5-adic Unramified Extension Ring in w defined by x^2 - 2, 5-adic Unramified Extension Field in w defined by y^2 - 2)

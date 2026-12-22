@@ -156,10 +156,12 @@ def _make(P, W, v, N):
 _PARENTS = {}
 
 
-def _parent(p, F, prec, name, field, mode):
-    key = (p, tuple(F), prec, name, field, mode)
+def _parent(p, E, prec, name, field, mode, varname="x"):
+    """The one parent for this data (E: the exact coefficients of the
+    modulus, varname: its variable), so parents compare by identity."""
+    key = (p, tuple(E), prec, name, field, mode, varname)
     if key not in _PARENTS:
-        _PARENTS[key] = (UnramifiedExtensionField if field else UnramifiedExtensionRing)(p, F, prec, name, field, mode)
+        _PARENTS[key] = (UnramifiedExtensionField if field else UnramifiedExtensionRing)(*key)
     return _PARENTS[key]
 
 
@@ -177,18 +179,11 @@ def _names(names):
 
 def _qq(q, prec, field, modulus, names, print_mode, kwds):
     sa = _sa()
-    q = int(q)
-    from _sage_padic import _is_prime
-    p, f = None, 0
-    for c in range(2, q + 1):
-        if q % c == 0:
-            p = c
-            break
-    n = q
-    while n % p == 0:
-        n //= p
-        f += 1
-    if n != 1 or not _is_prime(p):
+    q = sa.ZZ(q)
+    if q == 0:
+        raise ArithmeticError("factorization of 0 is not defined")
+    p, f = (int(c) for c in sa.is_prime_power(q, get_data=True))
+    if f == 0:
         raise ValueError("q must be a prime power")
     prec = 20 if prec is None else int(prec)
     if f == 1:
@@ -201,8 +196,8 @@ def _qq(q, prec, field, modulus, names, print_mode, kwds):
         if mode == "digits":
             raise ValueError("digits printing mode only usable for totally ramified extensions with p at most the length of the alphabet (default 62).  Try using print_mode = 'bars' instead.")
         raise NotImplementedError("the print mode %r of unramified extensions is not available in sagebrush yet" % (mode,))
-    F = _conway(p, f) if modulus is None else _modulus_list(modulus, p, f)
-    return _parent(p, F, prec, name, field, mode)
+    E, varname = (_conway(p, f), "x") if modulus is None else _modulus_list(modulus, p, f)
+    return _parent(p, E, prec, name, field, mode, varname)
 
 
 def Qq(q, prec=None, type="capped-rel", modulus=None, names=None, print_mode=None, **kwds):
@@ -239,46 +234,76 @@ def Zq(q, prec=None, type="capped-rel", modulus=None, names=None, print_mode=Non
 
 
 def _modulus_list(modulus, p, f):
-    """The integer coefficients of a monic modulus irreducible mod p."""
+    """The coefficients and the variable of a p-integral modulus of degree f
+    irreducible mod p (its leading coefficient a unit).
+
+    EXAMPLES::
+
+        sage: R.<y> = QQ[]
+        sage: Qq(25, 4, modulus=y^2 - 1/2, names='w')
+        5-adic Unramified Extension Field in w defined by y^2 - 1/2
+        sage: Qq(25, 4, modulus=y^2 - 1, names='w')
+        Traceback (most recent call last):
+        ...
+        ValueError: the modulus must be 5-integral, with a unit leading coefficient, and irreducible modulo 5
+        sage: Qq(25, 4, modulus=y^3 + y + 1, names='w')
+        Traceback (most recent call last):
+        ...
+        ValueError: the modulus must have degree 2
+    """
     from _sage_padic_ext import _poly_coefficients
     cs, varname, k = _poly_coefficients(modulus, p)
-    if cs[-1] != 1 or any(_F(c).denominator != 1 for c in cs):
-        raise ValueError("the modulus of an unramified extension must be monic and integral")
-    if f is not None and len(cs) - 1 != f:
+    if len(cs) - 1 != f:
         raise ValueError("the modulus must have degree %d" % f)
-    return [int(c) for c in cs]
+    if not is_unramified(cs, p):
+        raise ValueError("the modulus must be %d-integral, with a unit leading coefficient, and irreducible modulo %d" % (p, p))
+    return _exact(cs), varname
+
+
+def _exact(cs):
+    return [int(c) if _F(c).denominator == 1 else _F(c) for c in cs]
 
 
 def is_unramified(coeffs, p):
-    """Whether the rational coefficients give a monic integral polynomial
-    of degree >= 2 irreducible modulo p."""
-    if len(coeffs) < 3 or coeffs[-1] != 1 or any(_F(c).denominator % p == 0 for c in coeffs):
+    """Whether the rational coefficients give a p-integral polynomial of
+    degree >= 2 irreducible modulo p, its leading coefficient a unit."""
+    if len(coeffs) < 3 or any(_F(c).denominator % p == 0 for c in coeffs) or _F(coeffs[-1]).numerator % p == 0:
         return False
     g = _sa().GF(p)["x"]([_F(c).numerator * pow(_F(c).denominator, -1, p) % p for c in coeffs])
     return g.is_irreducible()
 
 
 def extension(base, coeffs, name, varname, k):
-    """base.extension(f) for f monic, integral, irreducible modulo p."""
+    """base.extension(f) for f p-integral, irreducible modulo p.
+
+    EXAMPLES::
+
+        sage: R.<y> = QQ[]; E.<w> = Qp(5, 4).extension(y^2 - 1/2); E
+        5-adic Unramified Extension Field in w defined by y^2 - 1/2
+        sage: w.norm(), w.trace(), w^2 == 1/2
+        (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), O(5^4), True)
+    """
     if k is not None:
         raise NotImplementedError("unramified extensions by a polynomial with inexact coefficients are not available in sagebrush yet")
     p = int(base.prime())
     mode = base._mode if hasattr(base, "_mode") else "series"
     mode = mode if mode in ("series", "terse", "val-unit") else "series"
-    F = [int(c) for c in coeffs]
-    P = _parent(p, F, int(base.precision_cap()), name, base.is_field(), mode)
-    P._varname = varname
-    return P
+    return _parent(p, _exact(_F(c) / coeffs[-1] for c in coeffs), int(base.precision_cap()), name, base.is_field(), mode, varname)
 
 
 class UnramifiedExtensionGeneric:
     """Qq(p^f) or Zq(p^f): Qp or Zp adjoined a root t of a monic F of
-    degree f irreducible modulo p, capped relative precision."""
+    degree f irreducible modulo p, capped relative precision.  _E is the
+    given modulus; _F is the monic one modulo p^prec, in integers, which
+    determines every unit part (they are known modulo p^prec at most)."""
 
-    def __init__(self, p, F, prec, name, field, mode):
-        self._p, self._F, self._f = p, list(F), len(F) - 1
+    def __init__(self, p, E, prec, name, field, mode, varname):
+        self._key = (p, E, prec, name, field, mode, varname)
+        self._p, self._E, self._f = p, E, len(E) - 1
+        m = p ** prec
+        self._F = [c if isinstance(c, int) else c.numerator * pow(c.denominator, -1, m) % m for c in _exact(_F(c) / E[-1] for c in E)]
         self._prec, self._name, self._field, self._mode = prec, name, field, mode
-        self._varname = "x"
+        self._varname = varname
         self._frob = None
 
     def __repr__(self):
@@ -286,18 +311,19 @@ class UnramifiedExtensionGeneric:
             self._p, "Field" if self._field else "Ring", self._name, self._exact_modulus())
 
     def _exact_modulus(self):
-        x = _sa().PolynomialRing(_sa().ZZ, self._varname).gen()
-        return sum(c * x ** i for i, c in enumerate(self._F))
+        sa = _sa()
+        R = sa.ZZ if all(isinstance(c, int) for c in self._E) else sa.QQ
+        return sa.PolynomialRing(R, self._varname)([R(c) for c in self._E])
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self.ground_ring()._latex_(), _latex_variable_name(self._name))
 
     def __reduce__(self):
-        return _parent, (self._p, tuple(self._F), self._prec, self._name, self._field, self._mode)
+        return _parent, self._key
 
     def __hash__(self):
-        return hash(("Qq", self._p, tuple(self._F), self._prec, self._name, self._field, self._mode))
+        return hash(("Qq", self._key))
 
     def __eq__(self, o):
         return self is o
@@ -354,11 +380,14 @@ class UnramifiedExtensionGeneric:
 
     base_ring = base = ground_ring
 
+    def _with(self, field):
+        return self if self._field == field else _parent(*self._key[:4], field, *self._key[5:])
+
     def fraction_field(self):
-        return self if self._field else _parent(self._p, self._F, self._prec, self._name, True, self._mode)
+        return self._with(True)
 
     def integer_ring(self):
-        return self if not self._field else _parent(self._p, self._F, self._prec, self._name, False, self._mode)
+        return self._with(False)
 
     def residue_field(self):
         """F_q, generated by the residue of t (named t0).
@@ -385,7 +414,7 @@ class UnramifiedExtensionGeneric:
         import _sage_padic_ext
         B = self.ground_ring()
         R = _sage_padic_ext.PolynomialRing_padic(B, self._varname)
-        return R([B(c, self._prec) for c in self._F])
+        return R([B(c, self._prec) for c in self._E])
 
     modulus = defining_polynomial
 
@@ -477,7 +506,7 @@ class UnramifiedExtensionGeneric:
         sa = _sa()
         if isinstance(x, UnramifiedExtensionElement):
             P = x._parent
-            if (P._p, P._F) != (self._p, self._F):
+            if (P._p, P._E) != (self._p, self._E):
                 raise TypeError("no conversion between %r and %r" % (P, self))
             y = x._x
             if y.is_zero() or y.r <= self._prec:
@@ -811,7 +840,7 @@ class UnramifiedExtensionElement:
         P = self._parent
         if isinstance(o, UnramifiedExtensionElement):
             Q = o._parent
-            if (Q._p, Q._F) != (P._p, P._F):
+            if (Q._p, Q._E) != (P._p, P._E):
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
             R = P if P._prec <= Q._prec else Q
             if P._field or Q._field:

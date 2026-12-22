@@ -600,7 +600,9 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         raise NotImplementedError("extension options (prec, print_mode, implementation, ...) are not available in sagebrush yet")
     p = base.prime()
     coeffs, varname, k = _poly_coefficients(modulus, p)
-    if len(coeffs) > 2 and coeffs[-1] == 1 and not _eisenstein(coeffs, p):
+    if any(_F(c).denominator % p == 0 for c in coeffs):
+        raise ValueError("the modulus must be %d-integral" % p)
+    if len(coeffs) > 2 and not (coeffs[-1] == 1 and _eisenstein(coeffs, p)):
         # (loaded on first use: unramified extensions live in their own module)
         import _sage_padic_qq
         if _sage_padic_qq.is_unramified(coeffs, p):
