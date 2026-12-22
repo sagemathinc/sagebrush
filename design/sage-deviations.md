@@ -367,3 +367,26 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Square roots modulo n
+
+When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
+Sagebrush follows it where Sage's outputs determine it:
+
+- for $n < 12167$, the least root;
+- for $n = p^e$ with $p$ odd, write $a = p^{2k} u$ with $u$ a unit. Take $y$, the root of $u$ modulo $p^{e-k}$ lifted
+  from the least root modulo $p$, and $x = p^k y$. The answer is the lesser of $x$ and $p^e - x$.
+
+This rule agrees with Sage 10.10 on all 4,543 odd-prime-power rows compared (random rows and every non-unit
+square modulo several small prime powers). Modulo a power of 2 or a composite $n \ge 12167$, no rule fitting
+Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. `sqrt(all=True)` and
+`is_square()` agree with Sage everywhere.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Mod(3295473920, 2^32).sqrt()` | `1826622064` | `52426128` |
+| `Mod(63, 2*3^9).sqrt()` | `13647` | `525` |
+| `Mod(18, 7^4*9).sqrt()` | `6498` | `705` |
+
+The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
+its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.

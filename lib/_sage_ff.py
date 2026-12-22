@@ -1209,20 +1209,20 @@ class IntegerMod:
         return bool(_sqrt_mod_all(self._v, self._parent._n, first=True))
 
     def sqrt(self, extend=True, all=False):
-        """A square root (the least, as an integer); all=True: all of them,
-        sorted.
+        """A square root, Sage's choice where it is known (modulo odd prime
+        powers), else the least; all=True: all of them, sorted.
 
         EXAMPLES::
 
             sage: GF(7)(2).sqrt(), GF(13)(10).sqrt(all=True), Mod(4, 15).sqrt()
             (3, [6, 7], 2)
         """
-        roots = _sqrt_mod_all(self._v, self._parent._n)
         if all:
-            return [_elt(self._parent, r) for r in roots]
-        if not roots:
+            return [_elt(self._parent, r) for r in _sqrt_mod_all(self._v, self._parent._n)]
+        r = _sqrt_mod_one(self._v, self._parent._n)
+        if r is None:
             raise ValueError("self must be a square")
-        return _elt(self._parent, roots[0])
+        return _elt(self._parent, r)
 
     square_root = sqrt
 
@@ -1734,15 +1734,23 @@ def _sqrt_unit_mod_pk(u, p, f):
                 r += 1 << (i - 1)
         h = pf >> 1
         return sorted({r % pf, -r % pf, (r + h) % pf, (h - r) % pf})
+    r = _sqrt_unit_lift(u, p, f)
+    return [] if r is None else sorted({r, pf - r})
+
+
+def _sqrt_unit_lift(u, p, f):
+    """For odd p: the square root of the unit u modulo p^f lifted from the
+    least one modulo p (Newton, precision p^k -> p^(2k)); None when u is
+    not a square."""
     rs = _sqrt_mod_prime(u, p)
     if not rs:
-        return []
+        return None
     r, k = rs[0], 1
-    while k < f:  # Newton: precision p^k -> p^(2k)
+    while k < f:
         k = min(2 * k, f)
         pk = p ** k
         r = (r - (r * r - u) * pow(2 * r, -1, pk)) % pk
-    return sorted({r, pf - r})
+    return r
 
 
 def _sqrt_mod_pe_classes(a, p, e):
@@ -1766,6 +1774,38 @@ def _sqrt_mod_pe_classes(a, p, e):
 
 
 _SQRT_ALL_MAX = 1 << 22
+
+# Sage 10.10's sqrt() modulo an odd prime power p^e from this size on, for
+# a = p^(2k) u (u a unit, 2k < e): x = p^k y with y the root of u modulo
+# p^(e-k) lifted from the least root modulo p, then the lesser of x and
+# p^e - x (inferred from Sage's outputs: 1,800 rows, and every such residue
+# modulo 3^8, 7^4, 5^5, 19^3 and other powers below 12167, where Sage gives
+# the least root).  Other moduli: the least root (see
+# design/sage-deviations.md, "Square roots modulo n").
+_SQRT_SAGE_LIFT_FROM = 12167
+
+
+def _sqrt_mod_one(a, n):
+    """The square root sqrt() returns (None when a is not a square)."""
+    a %= n
+    if n >= _SQRT_SAGE_LIFT_FROM and a:
+        f = _factor_int(n)
+        if len(f) == 1 and f[0][0] != 2:
+            p, e = f[0]
+            v, u = 0, a
+            while u % p == 0:
+                u //= p
+                v += 1
+            if v % 2:
+                return None
+            k = v // 2
+            y = _sqrt_unit_lift(u, p, e - k)
+            if y is None:
+                return None
+            x = p ** k * y % n
+            return min(x, n - x)
+    rs = _sqrt_mod_all(a, n, first=True)
+    return rs[0] if rs else None
 
 
 def _sqrt_mod_all(a, n, first=False):
