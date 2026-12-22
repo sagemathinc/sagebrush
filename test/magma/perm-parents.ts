@@ -672,3 +672,59 @@ test("permutation groups: generators given as groups count against the collectio
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
   assert.match(r.stdout + r.stderr, /A collection of more than 1000000 elements/);
 });
+
+test("permutation groups: a sequence made by an intrinsic keeps its group, and takes nothing from outside it (#22523)", () => {
+  // Every way in: Append, Include, Insert, s[i] :=, cat and cat:= on either side, join. (The echoed lines are left
+  // out: Magma cuts long ones to its terminal's width.)
+  const program = String.raw`P := CyclicGroup(8); H := sub< P | P.1^2 >; x := H.1; t := P.1; C := CyclicGroup(4);
+s := Eltseq([x]); Order(Universe(s)); Append(s, t);
+b := Append(s, t) cat [x];
+Append(s, Sym(3).1);
+Include(s, t); Insert(s, 1, t); s[1] := t; s[2] := t; Append(~s, t); Include(~s, t); s;
+b := s cat [t]; Order(Universe(b)); b[2] in H; Order(Parent(b[2]));
+b := [t] cat s; Order(Universe(b)); b[1] in H; b[2] in H;
+b := s; b cat:= Eltseq([t]); [y in H : y in b];
+b := Append(s, P.1^2); Order(Parent(b[2])); b := Append(s, 1); b[2]; Order(Parent(b[2]));
+u := Coercion(C, C)([C.1]); Order(Universe(u)); 1 in u; Append(u, Sym(4).2);
+u := Coercion(C, C)([C.0]); 1 in u; 1 in Eltseq([C.0]); u eq [C.0];
+v := Seqset(Eltseq([x])); Include(v, t); w := v join {t}; [y in H : y in Setseq(w)] eq [y ne t : y in Setseq(w)]; Order(Universe(w));
+f := map< C -> Seqset(Eltseq([C.0])) | z :-> Sym(4).0 >; Order(Parent(f(C.1))); Order(Parent(f([C.1])[1])); Order(Universe(f([C.1])));
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
+  const lines = (r.stdout + r.stderr).split("\n").filter((l) => l.trim() && !l.startsWith(">>") && l.trim() !== "^");
+  assert.equal(lines.join("\n"), String.raw`4
+Runtime error in 'Append': Cannot coerce element into the universe
+Runtime error in 'Append': Cannot coerce element into the universe
+Runtime error in 'Append': Cannot coerce element into the universe
+Runtime error in 'Include': Cannot lift element into sequence
+Runtime error in 'Insert': Cannot coerce element into the universe
+Runtime error in :=: Sequence mutation failed
+Runtime error in :=: Sequence mutation failed
+Runtime error in 'Append': Cannot coerce element into the universe
+Runtime error in 'Include': Cannot lift element into sequence
+[
+    (1, 3, 5, 7)(2, 4, 6, 8)
+]
+40320
+false
+40320
+8
+false
+true
+[ true, false ]
+4
+Id(H)
+4
+4
+false
+Runtime error in 'Append': Cannot coerce element into the universe
+true
+true
+true
+Runtime error in 'Include': Illegal coercion
+true
+40320
+4
+4
+4`);
+});

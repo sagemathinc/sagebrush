@@ -2630,6 +2630,8 @@ def _admit_element(obj, val, pos):
     and it takes that universe (CORR-BCFD-3)."""
     refuse = lambda: MagmaError("Sequence mutation failed", ":=", False, pos)
     _settle(obj)  # (one made elsewhere: its universe fixed from what it holds)
+    if _groups_in(obj):
+        _groups().universe(obj)
     w = _universe(obj, True)
     # (the universe fixed for it: declared, a finite field too, or inferred)
     u = w[1] if w is not None and w[0] == "struct" else obj.universe
@@ -3930,7 +3932,7 @@ class _MCoercionMap(MMap):
             except MagmaError:
                 raise MagmaError("Element is not in the domain of the map", where)
         if not isinstance(x, MSet):
-            return MSeq(ys)
+            return MSeq(ys, B if _is_perm_group(B) else None)
         u = _image_universe(B, not ys)
         if u is not None:
             zs = [_coerce_struct(y, u) for y in ys]
@@ -12657,6 +12659,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     """x converted into the universe of s, for Include, Exclude, Append and
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
+    if _groups_in(s):
+        _groups().universe(s)  # (declared from here on, when only its elements said it)
     w = _universe(s, True)
     if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
@@ -12977,6 +12981,9 @@ def Eltseq(x):
     if isinstance(x, _MPerm):
         # (a permutation's images of 1 .. n, as Magma's)
         return MSeq(list(x.images), _ZZ)
+    if _groups_in(x):
+        # (its group kept, as Magma's: what is put in afterwards goes into it or is refused)
+        return MSeq(x, _groups().universe(x))
     return MSeq(x)
 
 
