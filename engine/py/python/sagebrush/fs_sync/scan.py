@@ -41,6 +41,8 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 
+from .plan import _name_key
+
 # ---- bounds (§4.5, and the workspace's own path rules, web/workspace/paths.ts)
 MAX_ENTRIES = 200_000       # directory entries visited, of any kind: past it, stop before planning
 MAX_FILES = 100_000         # files kept (the account's index maximum): past it, stop before planning
@@ -471,9 +473,15 @@ def _ascii_swap(name):
     return "".join(c.swapcase() if c.isascii() else c for c in name)
 
 
+#: the other letters NTFS, exFAT, HFS+ and APFS all pair (their tables compared): Latin, Greek, Cyrillic, Armenian. Not
+#: Georgian, Cherokee or the later Cyrillic and Latin ones: some of the four have no pairs for those
+_PAIRED = (("\u00c0", "\u017e"), ("\u0386", "\u03ce"), ("\u0400", "\u0481"), ("\u0531", "\u0586"))
+
+
 def _pair_swap(name):
-    """`name` with each letter that has a one-to-one partner in the other case swapped (not sharp s, dotless i, ...)."""
-    return "".join(o if len(o) == 1 and o.swapcase() == c else c for c in name for o in (c.swapcase(),))
+    """`name` with each _PAIRED letter that has a one-to-one partner in the other case swapped (not sharp s, dotless i)."""
+    return "".join(o if len(o) == 1 and o.swapcase() == c and any(a <= c <= b for a, b in _PAIRED) else c
+                   for c in name for o in (c.swapcase(),))
 
 
 def _case_insensitive(root_fd, names):
@@ -484,7 +492,7 @@ def _case_insensitive(root_fd, names):
     differ only in case aren't then listed as a clash, and the second download's no-replace install refuses instead
     (§4.1), so nothing is overwritten.
     Only letters every such filesystem pairs are swapped (#14514: `Straße` was looked up as `sTRASSE`, which NTFS doesn't
-    match, so it read as case-sensitive): the ASCII letters of any name first, then other scripts' one-to-one pairs."""
+    match, so it read as case-sensitive): the ASCII letters of any name first, then _PAIRED ones."""
     for swap in (_ascii_swap, _pair_swap):
         for n in names:
             s = swap(n)
@@ -497,6 +505,19 @@ def _case_insensitive(root_fd, names):
                 return False                # the swapped name isn't there: this filesystem tells case apart
             return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
     return sys.platform == "darwin"
+
+
+def _drop_renamed(out):
+    """A file (or its folder) renamed only in case during the walk can be listed under both names: one file, though the
+    plan takes two names here as two files (plan._keys). Both are skipped as changed, and the next run reads the one."""
+    seen = {}
+    for p, f in out.files.items():
+        seen.setdefault((f.dev, f.ino, _name_key(p)), []).append(p)
+    for g in seen.values():
+        if len(g) > 1:
+            for p in g:
+                del out.files[p]
+                out.skipped.append((p, CHANGED))
 
 
 def _hash(dir_fd, name, st):
@@ -667,6 +688,8 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     try:
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
+        if out.case_insensitive:
+            _drop_renamed(out)
     finally:
         os.close(root_fd)
     return out

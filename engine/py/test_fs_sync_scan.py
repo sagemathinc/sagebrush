@@ -1047,15 +1047,40 @@ def test_case_probe_letters_without_a_pair():
     # (NTFS's rule: one letter to one capital, neither of these two has one, nor has Georgian)
     upcase = lambda s: "".join(c.upper() if len(c.upper()) == 1 and c.upper().lower() == c and not "\u10d0" <= c <= "\u10ff" else c for c in s)
     for names in (["Stra\u00dfe"], ["\u0131s\u0131"], ["\u0131", "a"], ["\u00df", "\u0434\u043e\u043c"], ["\u10d3", "a"], ["abc"],
-                  ["1", "\u0434\u043e\u043c"]):
+                  ["1", "\u0434\u043e\u043c"], ["\u10e1\u10d0\u10e5\u10d0\u10e0\u10d7\u10d5\u10d4\u10da\u10dd", "\u0434\u043e\u043c"]):
         assert probe(names, upcase) is True, names
         assert probe(names, lambda s: s) is False, names
     saved = S.sys.platform
     try:
         for S.sys.platform, default in (("darwin", True), ("linux", False)):    # (nothing to go by: the platform's)
             assert probe(["1", "\u0131"], upcase) is default
+            assert probe(["\u10e1\u10d0\u10e5\u10d0\u10e0\u10d7\u10d5\u10d4\u10da\u10dd"], upcase) is default
     finally:
         S.sys.platform = saved
+
+
+def test_renamed_in_case_while_scanned():
+    # a file (or its folder) renamed in case during the walk is listed under both names, though it is one: skipped, as
+    # changed, never taken for two files that this disk tells apart
+    f = lambda ino: S.LocalFile("a" * 64, 1, 0, 0, ino, 1)
+    out = S.ScanResult(files={"FOO": f(1), "foo": f(1), "Docs/x": f(2), "docs/x": f(2), "Masse": f(3), "Ma\u00dfe": f(4),
+                              "one": f(5), "link": f(5)})
+    S._drop_renamed(out)
+    assert sorted(out.files) == sorted(["Masse", "Ma\u00dfe", "one", "link"]), out.files
+    assert sorted(out.skipped) == [(p, S.CHANGED) for p in ("Docs/x", "FOO", "docs/x", "foo")], out.skipped
+    # the scan asks it only where case is ignored
+    base = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-scan-"))
+    real = S._case_insensitive
+    try:
+        with open(os.path.join(base, "FOO"), "w") as fh:
+            fh.write("x")
+        os.link(os.path.join(base, "FOO"), os.path.join(base, "foo"))
+        for ci in (True, False):
+            S._case_insensitive = lambda fd, names: ci
+            assert sorted(S.scan(S.refuse_overlap(base, [])).files) == ([] if ci else ["FOO", "foo"])
+    finally:
+        S._case_insensitive = real
+        shutil.rmtree(base)
 
 
 if __name__ == "__main__":
