@@ -25,6 +25,7 @@ def _add(f):
 
 
 def _done(f):
+    f._hot = False
     i = id(f)
     if _unwritten.pop(i, None) is not None:
         k = (f._append, f._ino)
@@ -50,6 +51,12 @@ def _cut(k, size=0):
             t[1].pop()
         t[1].append((t[0], size))
         t[0] += 1
+        for f in list(_by_file.get((False, k), {}).values()):
+            if size == 0:
+                # (nothing is left of what it holds, now or at the end: only its own flush() or close() writes it)
+                _done(f)
+            else:
+                f._hot = False
 
 
 def _cuts(k):
@@ -114,8 +121,6 @@ def _show(file, append=False):
                     pass
             continue
         if lim == 0:
-            # (nothing left of what it holds, now or at the end: only its own flush() or close() writes it)
-            _done(f)
             continue
         if cur is None:
             try:
@@ -134,6 +139,7 @@ def _show(file, append=False):
             continue
         f._disk = cur = data
         f._shown = True
+        f._hot = False
 
 
 def _flush_all():
@@ -166,6 +172,8 @@ class _Mixin:
         self._dirty = False
         # (what it holds has been written for a later open, _show, and nothing written to it since)
         self._shown = False
+        # (it is unwritten, and its last write ended where its bytes end: the next one is appended as it is, _writer)
+        self._hot = False
         # (the file a writer opened, its truncating opens then, and what it holds as far as this writer knows, for
         # _show: set by open())
         self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
@@ -216,6 +224,7 @@ class _Mixin:
                 _fs.write_at(w, data, self._lo)
 
     def _wrote(self):
+        self._hot = False
         self._lo = self._hi = None
         self._dirty = False
         self._disk = None
@@ -289,6 +298,8 @@ class _Mixin:
         r = super().write(s)
         if full and n >= self._bufsize:
             self.flush()
+        else:
+            self._hot = self._hi == self._pos == len(self._buf)
         return r
 
     def close(self):
@@ -1177,6 +1188,13 @@ def _writer():
                     if b is not None and not b.closed:
                         s = args[0]
                         data = s.encode(self._encoding, self._errors)
+                        if b._hot:
+                            h = b._hi
+                            e = h + len(data)
+                            if b._pos == h and e - b._lo <= b._bufsize:
+                                b._buf += data
+                                b._pos = b._hi = e
+                                return len(s)
                         if data:
                             b._store(data)
                         return len(s)
