@@ -101,6 +101,17 @@ def _new_eisenstein_dim(N, k, chi):
     return count
 
 
+def _hecke_bound(S):
+    """Sage 10.10's hecke_bound, a formula found from its values (N < 50 and
+    k < 9 on Gamma0(N), all characters mod N <= 31, Gamma1(N) for N < 20)."""
+    A = S._amb()
+    b = S.sturm_bound()
+    if not S.is_cuspidal():
+        return _sturm_bound(A._N, A._k) + 2 * _mf_engine_dims(A._N, A._k)["eisenstein"] + 4
+    # (Sage's value is one less for the zero ambient space)
+    return b - 1 if S.is_ambient() else b
+
+
 def _individual_rows(N, k, prec, new):
     # Order quadratic characters as characters modulo N. The first unit
     # generator varies fastest, regardless of conductor.

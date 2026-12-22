@@ -2824,10 +2824,16 @@ class _QSpace:
         return forms._eisenstein_series(self)
 
     def q_expansion_basis(self, prec=None):
-        """The q-expansions of the basis to precision prec (6 by default).
+        """The q-expansions of the basis to precision prec.  By default, 6 or
+        a little past the dimension d if that is more: d + d//5 + 3, the
+        precision Sage gives for a new space.  (Sage's default grows as
+        its cached basis does, after q_expansion_basis(20) for example;
+        Sagebrush's depends only on the space.)
 
         EXAMPLES::
 
+            sage: [ModularForms(N, k).q_expansion_basis()[0].prec() for N, k in [(1, 12), (4, 6), (6, 4), (15, 4)]]
+            [6, 7, 9, 12]
             sage: print(CuspForms(37, 2).q_expansion_basis(10))
             [
             q + q^3 - 2*q^4 - q^7 - 2*q^9 + O(q^10),
@@ -2838,7 +2844,10 @@ class _QSpace:
             O(q^1)
             ]
         """
-        prec = 6 if prec is None else _prec_arg(prec)
+        if prec is None:
+            d = self.dimension()
+            prec = max(6, d + d // 5 + 3)
+        prec = _prec_arg(prec)
         return _FormBasis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
     def sturm_bound(self, M=None):
@@ -2853,6 +2862,26 @@ class _QSpace:
         A = self._amb()
         b = -(-A._k * A._gamma1.index() // 12) + 1 if A._gamma1 else _sturm_bound(A._N, A._k)
         return b if M is None else max(b, M.sturm_bound())
+
+    def hecke_bound(self):
+        """Sage's hecke_bound, its value and not a proven bound.
+
+        With Eisenstein series in the space it is the Sturm bound of
+        Gamma0(N) + 2 e + 4, e the dimension of E_k(Gamma0(N)), whatever the
+        character; without, the space's Sturm bound.  The T_n up to it need
+        not generate the Hecke algebra of a space with Eisenstein series: on
+        M_4(Gamma0(17)) it is 15, and U_17 separates two Eisenstein series on
+        which every T_n with n <= 15 is the same scalar.
+
+        EXAMPLES::
+
+            sage: ModularForms(11, 2).hecke_bound(), CuspForms(11, 2).hecke_bound()
+            (9, 3)
+            sage: ModularForms(DirichletGroup(4).0, 3).hecke_bound(), ModularForms(DirichletGroup(8).1, 3).hecke_bound()
+            (7, 3)
+        """
+        import _sage_modforms as forms
+        return forms._hecke_bound(self)
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.

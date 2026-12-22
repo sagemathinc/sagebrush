@@ -325,6 +325,16 @@ def check_deviations():
         ("NotImplementedError", lambda: ModularSymbols(QQ(23) / 2), "TypeError"),
     ]:
         assert ours(call) == want, (sage, want, ours(call))
+    # The default precision depends on the space alone; Sage's becomes 20
+    # after the first line, as its cached basis has grown.
+    S = CuspForms(23)
+    assert S.q_expansion_basis(20)[0].prec() == 20 and S.q_expansion_basis()[0].prec() == 6
+    # hecke_bound is Sage's value, 15 here, but not a bound for the Hecke
+    # algebra: a_1, ..., a_15 have rank 5 on the 6-dimensional M_4(17).
+    from sagebrush.sage import matrix
+    S = ModularForms(17, 4)
+    a = [[x[i] for i in range(1, S.hecke_bound() + 1)] for x in S.q_expansion_basis(18)]
+    assert (S.hecke_bound(), S.dimension(), matrix(QQ, a).rank()) == (15, 6, 5)
     # Dimensions of new Eisenstein subspaces against a count of the pairs
     # (a, b) of primitive characters of conductors L, N/L with ab = chi.
     prim = {L: [c for c in DirichletGroup(L) if c.conductor() == L] if L > 1 else [None] for L in range(1, 28)}
