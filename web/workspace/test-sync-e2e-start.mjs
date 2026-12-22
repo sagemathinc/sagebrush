@@ -146,6 +146,8 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
     const r = await run(server(200, entries), chunk({ code }));
     ok(r.kind === "blocked" && r.reason === S.FORKED && r.retry === false, `this device's chain refused (${code}): no sync, with the reason to reset`, r);
   }
+  const old = await run(server(200, entries), chunk({ code: "unsupported_op" }));
+  ok(old.kind === "blocked" && old.reason === S.UPDATE_NEEDED && old.retry === false, "a chain a newer client wrote to: no sync, with the reason to update (never the one that offers a reset)", old);
   const nd = await run(server(200, entries), chunk({ code: "no_device" }));
   ok(nd.kind === "blocked" && nd.reason === S.NO_DEVICE && nd.retry === false, "this device no longer in the chain: no sync, set it up again", nd);
 }
