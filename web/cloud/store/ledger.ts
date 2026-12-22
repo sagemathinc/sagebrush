@@ -249,7 +249,11 @@ export class LedgerCore {
       return null;
     }
     if (k) await this.unrecord(key, k, role);
-    else await this.tally(role, { A: 1 });
+    else {
+      // (moved with no record too: a look made just before the delete landed must not count what it took)
+      await this.bump(key);
+      await this.tally(role, { A: 1 });
+    }
     if (known && (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0) await this.s.delete(C + key);
     return k ? k.size : null;
   }

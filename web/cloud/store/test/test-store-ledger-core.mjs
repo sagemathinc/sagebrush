@@ -83,6 +83,9 @@ try {
     await add(L, "k", 77, "k1"); await L.deleted("k", await L.deleting("k", 0, true)); await L.adopt([{ key: "k", size: 77, etag: "k1" }]);
     await L.reconcile(there({})); let s = await L.state();
     ok(s.bytes === 0 && s.checking === 0, "an inventory that listed a known object before its delete doesn't bring it back", s);
+    const g = await L.deleting("g", 0, true);
+    await L.reconcile(async () => { await L.deleted("g", g); return { etag: "g1", size: 50 }; }); await L.reconcile(there({})); s = await L.state();
+    ok(s.bytes === 0 && s.checking === 0, "a look answered just before the delete of an object the ledger never knew doesn't count it", s);
     const id = await L.deleting("u", 0, true); await L.adopt([{ key: "u", size: 50, etag: "u1" }]); await L.undelete("u", id);
     await L.reconcile(there({ u: { etag: "u1", size: 50 } })); s = await L.state();
     ok(s.bytes === 50 && s.checking === 0, "an object an inventory met while prune looked at it is counted", s);
