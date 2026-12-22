@@ -1549,6 +1549,15 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (in two columns \newpage ends the column, and the column's footnotes come first: "A1 1x B.")
     const [t7b] = txt("\\documentclass[twocolumn]{article}\n\\begin{document}\\pagestyle{empty}\nA\\footnote{x}\\newpage B.\n\\end{document}\n");
     check("sweep-footnote-before-newpage-in-twocolumn", t7b === "A 1 1 x B.", t7b);
+    // (a format naming itself, or two naming each other, many times over: LaTeX stops with an error; here LaTeX's own
+    //  number, at once, never a string growing n-fold a round (it hung the preview))
+    {
+      const six = (c) => ("\\the" + c).repeat(6), t0 = performance.now();
+      const [self] = txt(doc("\\renewcommand{\\thesection}{" + six("section") + "}", "\\section{A}\\label{a}See \\ref{a}."));
+      const [mut] = txt(doc("\\renewcommand{\\thesection}{" + six("subsection") + "}\\renewcommand{\\thesubsection}{" + six("section") + "}", "\\section{A}\\subsection{B}\\label{b}See \\ref{b}."));
+      check("fmt-naming-itself-gives-latexs-number", /^1 ?A ?See 1\.$/.test(self), self);
+      check("fmt-naming-each-other-gives-latexs-number", /^1 ?A ?1\.1 ?B ?See 1\.1\.$/.test(mut), [mut, Math.round(performance.now() - t0)]);
+    }
     // (item 1, a documented difference, pinned side by side: pdflatex prints "See page 2." and "See page 1."; the preview
     //  doesn't lay out pages, so \pageref is ↑ with a title saying why and data-pageref carrying the key for a pass after
     //  layout; never a made-up number)

@@ -1640,9 +1640,13 @@ class Renderer {
     const L = { i: "\\theenumi.", ii: "(\\theenumii)", iii: "\\theenumiii.", iv: "\\theenumiv." };
     // (null, a format given back to LaTeX's own or one this can't read: LaTeX's own)
     const def = (k) => (Object.hasOwn(this.fmt, k) && this.fmt[k] !== null ? this.fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
+    // (a format naming itself, or two each other, grows without end, n copies n times a round; LaTeX stops with an error:
+    //  past FMT_MAX characters, counted as each is put in, LaTeX's own number)
+    const FMT_MAX = 2000;
     let s = def(name), bad = false;
-    if (s == null) return null;
-    for (let k = 0; k < 10 && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (v == null) { bad = true; return ""; } return v; });
+    if (s == null || s.length > FMT_MAX) return null;
+    for (let k = 0, len = s.length; k < 10 && !bad && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (bad || v == null || (len += v.length) > FMT_MAX) { bad = true; return ""; } return v; });
+    if (bad) return null;
     s = s.replace(/\\(arabic|roman|Roman|alph|Alph) *\{([^{}]*)\}/g, (m, f, c) => { c = c.trim(); const v = Object.hasOwn(vals, c) ? vals[c] : Object.hasOwn(this.ctr, c) ? this.ctr[c] : undefined; if (typeof v !== "number") { bad = true; return ""; } return labelFill("\\" + f + "*", v); });
     return bad || /[\\{}]/.test(s) ? null : s.trim();
   }
