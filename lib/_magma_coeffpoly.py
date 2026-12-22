@@ -148,7 +148,7 @@ def _root_coeffs(F, r0, div, zero):
     return r[::-1]
 
 
-def square_root(f):
+def square_root(f, where):
     """A square root of f, a polynomial over the integers, the rationals or
     a finite field or a rational function, in f's own ring, or None if it
     has none there.  Of the two, Magma 2.18-5's: over Z and Q its leading
@@ -159,10 +159,12 @@ def square_root(f):
         if not n:
             return f
         if isinstance(f.F._ground, _MFinField):
+            if square_root(_MFFPoly(_MFFPolyRing(f.F._ground), n * d), where) is None:
+                return None
             # (which of the two Magma takes here is not known)
-            raise MagmaError("the square root of a rational function over a finite field is not supported yet", "'IsSquare'")
+            raise MagmaError("the square root of a rational function over a finite field is not supported yet", "'%s'" % where)
         # (n/d = nd/d^2)
-        r = square_root(n * d)
+        r = square_root(n * d, where)
         if r is None:
             return None
         if d.leading_coefficient() > 0:

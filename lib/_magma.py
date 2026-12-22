@@ -10721,7 +10721,7 @@ def IsSquare(n):
         return _no_root() if n.m < 0 else _multi([True, _rsqrt(n)])
     if _zq_poly(n) or isinstance(n, (_MFFPoly, _MFunRatElt)):
         import _magma_coeffpoly
-        r = _magma_coeffpoly.square_root(n)
+        r = _magma_coeffpoly.square_root(n, "IsSquare")
         return _no_root() if r is None else _multi([True, r])
     if isinstance(n, _smat.Matrix) and n.nrows() == n.ncols():
         raise _arg_error("IsSquare", "Cannot take square roots for this ring")
@@ -11030,7 +11030,7 @@ def Sqrt(x):
         return _rsqrt(x)
     if _zq_poly(x) or isinstance(x, (_MFFPoly, _MFunRatElt)):
         import _magma_coeffpoly
-        r = _magma_coeffpoly.square_root(x)
+        r = _magma_coeffpoly.square_root(x, "Sqrt")
         if r is None:
             raise _arg_error("Sqrt", "Argument has no square root")
         return r
