@@ -108,6 +108,10 @@ for (const text of ["The solver exploits sparsity.", "LaTeX verbatim blocks keep
   ok(gate({ ...good, summary: text }).length === 0, `ordinary prose passes: ${JSON.stringify(text)}: ${gate({ ...good, summary: text })}`);
 }
 
+// a line all in bold ends the author's section, whatever is in it; bold inside a line doesn't
+for (const l of ["**Testing plot_data**", "__Testing__", "**Testing `a*b`**:", "__Testing plot_data__", "**Checked:**"]) ok(forUsers(`## For users\nFaster plots\nCharts open sooner.\n\n${l}\nRun plot_data twice.`)?.summary === "Charts open sooner.", "a bold line ends the section: " + l);
+for (const l of ["**Charts** open **sooner**.", "**Charts** and **maps**"]) ok(forUsers(`## For users\nFaster plots\nIt is quick.\n${l}`)?.summary.includes("**Charts**"), "bold words don't: " + l);
+
 // an empty summary is the fallback's alone
 for (const headline of blocked) ok(validate({ headline, summary: "", tags: ["internal"], audience: "internal" }).length > 0, `an empty summary under "${headline}" isn't a model's or an author's to give`);
 for (const summary of ["", "  ", "\u200b", ".", "-", "&nbsp;", "\u2800"]) {
@@ -248,6 +252,21 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
     writeFileSync(join(dir, "unread.json"), JSON.stringify([{ ...pr, number: 32 }]));
     const again = (f) => spawnSync(process.execPath, [gen, "--input", join(dir, f), "--no-private"], { encoding: "utf8", env: { ...process.env, PATH: dir + ":" + process.env.PATH } });
     const late = again("late.json"), unread = again("unread.json");
+    for (const f of ["late1", "unread"]) {
+      writeFileSync(join(dir, "late1.json"), JSON.stringify([{ ...pr, number: 31 }]));
+      rmSync(join(dir, "codex.argv"), { force: true });
+      again(f + ".json");
+      ok(!existsSync(join(dir, "codex.argv")), "a pull request labelled since, or whose labels can't be read: no model is given its text: " + f);
+    }
+    // (labelled while the model writes: its labels are read again after it)
+    {
+      const gh = readFileSync(join(dir, "gh"));
+      writeFileSync(join(dir, "gh"), `#!/bin/sh\nif [ -e "${join(dir, "codex.argv")}" ]; then echo '{"labels":[{"name":"no-change-note"}]}'; else echo '{"labels":[]}'; fi\n`);
+      rmSync(join(dir, "codex.argv"), { force: true });
+      const r = again("late1.json");
+      ok(r.status === 0 && r.stdout === "" && existsSync(join(dir, "codex.argv")) && /#31: labelled no-change-note now/.test(r.stderr), "labelled while the model writes: no note: " + r.stderr.slice(-200));
+      writeFileSync(join(dir, "gh"), gh);
+    }
     ok(late.status === 0 && late.stdout.trim().split("\n").map((l) => JSON.parse(l).pr).join() === "33" && /#31: labelled no-change-note now/.test(late.stderr), "a label set after the file was made: no note: " + late.stderr.slice(-200));
     ok(unread.status === 1 && unread.stdout === "" && /couldn't be read again/.test(unread.stderr), "labels that can't be read again: no note, exit 1: " + unread.stderr.slice(-200));
     // a runner that fails (a sign-in that expired, say): no row at all, not a batch of "Internal change", and exit 1

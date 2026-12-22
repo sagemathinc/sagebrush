@@ -40,6 +40,16 @@ ok([...got].sort((a, b) => a.number - b.number).map((x) => x.number + "@" + x.me
 ok(landed(COMMITS, sha(105)).map((x) => x.number).sort().join() === "11,12,13,14", "the pull requests that landed: batches followed, not listed; a branch's own commits and mentions left out: " + JSON.stringify(got));
 ok(landed(COMMITS, sha(999)).length === 0, "a head outside the range: none");
 
+// a batch that landed squashed: the pull requests of its own commits, not itself; not all of them read, an error
+const SQ = [c(301, "Train auto-1-b: 2 reviewed PRs (#60)\n\n(#93)", 300), c(302, "A squash (#61)", 301)], one = (m) => ({ sha: sha(m), commit: { message: m } });
+const squashedGh = (own, complete = true) => ({ get: async () => ({ status: "ahead", total_commits: 2, commits: SQ.map((x) => ({ ...x })) }), list: async (p) => { if (p !== "/repos/o/r/pulls/60/commits") throw new Error("unexpected " + p); return { items: own.map(one), complete }; } });
+ok(landed(await between(squashedGh(["First (#62)", "Second (#63)\n\n(#92)"]), "o/r", sha(300), sha(302)), sha(302)).map((x) => x.number).join() === "61,62,63", "a squashed batch is followed into its commits, and isn't listed");
+for (const [own, complete] of [[["First (#62)"], true], [["First (#62)", "Second"], true], [["First (#62)", "Again (#62)"], true], [["First (#62)", "Second (#63)"], false]]) await throws(() => between(squashedGh(own, complete), "o/r", sha(300), sha(302)), /squashed batch #60 weren't read/, "a squashed batch not read whole: " + JSON.stringify([own, complete]));
+// commits that don't lead from one deploy to the other, whatever their count says
+const gone = (...commits) => ({ get: async () => ({ status: "ahead", total_commits: commits.length, commits }) });
+for (const [g, what] of [[gone(c(401, "One (#71)", 400), c(403, "Three (#73)", 402)), "a gap"], [gone(c(401, "One (#71)", 400)), "its last commit missing"], [gone(c(403, "Three (#73)", 402)), "its first missing"]]) await throws(() => between(g, "o/r", sha(400), sha(403)), /don't lead from one to the other/, what);
+ok((await between(gone(c(401, "One (#71)", 400), c(403, "Three (#73)", 401)), "o/r", sha(400), sha(403))).length === 2, "a whole line is read");
+
 const rec = (id, run, core, n, extra = {}) => ({ id, created_at: `2026-12-20T1${id}:00:00Z`, creator: { login: "github-actions[bot]" }, payload: { run_id: String(run), core: sha(core), n, ...extra } });
 function github({ records, states = {}, total = null, status = "ahead" }) {
   const asked = [];
@@ -102,6 +112,11 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   t.raw.exec(SQL); t.raw.exec(`INSERT INTO site_deploys VALUES (1,'1','dev',5,'${sha(1)}',NULL,1,'[null]'), (2,'2','dev',6,'${sha(2)}',NULL,2,'[]')`);
   const mended = await handleDeploys(new Request("https://x/deploys.json"), t.db);
   ok(mended.status === 200 && (await mended.json()).deploys.map((x) => x.n).join() === "2", "a failure isn't kept: answered once the database can; a row that can't be read left out alone");
+  for (const bad of ['["oops"]', "[7]", "[[1]]", '[{"number":"1","merged_at":"x"}]', '[{"number":1}]']) {
+    const z = database(); z.raw.exec(`INSERT INTO site_deploys VALUES (1,'1','dev',5,'${sha(1)}',NULL,1,'${bad}'), (2,'2','dev',6,'${sha(2)}',NULL,2,'[]')`);
+    const r = await handleDeploys(new Request("https://x/deploys.json"), z.db);
+    ok(r.status === 200 && (await r.json()).deploys.map((x) => x.n).join() === "2", "a deploy whose changes can't be read is left out alone: " + bad + " " + r.status);
+  }
   ok((await handleDeploys(new Request("https://x/deploys.json"), database().db)).status === 404, "without a deploy: a 404");
   ok((await handleChanges(new Request("https://x/changes"), () => handleDeploys(new Request("https://x/deploys.json"), t.db))).status === 200, "and /changes still answers");
   ok((await handleDeploys(new Request("https://x/deploys.json", { method: "POST" }), t.db)) === null && (await handleDeploys(new Request("https://x/other"), t.db)) === null, "no other request is answered");
