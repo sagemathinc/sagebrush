@@ -435,7 +435,8 @@ def _factor_boxes(sess, call, x, y, args, xname, yname):
 
 def _plot_formula(sess, call, args):
     """Resolve y ~ x in data first, preserving the individual axes' missing values (R 4.5.3)."""
-    from .factors import factor, is_factor
+    from .factors import is_factor
+    from .mkfactor import factor
     f, data = _arg(args, "x"), _arg(args, "data")
     if len(f.args) != 2:
         raise NotSupported("plot() of this formula or data")
