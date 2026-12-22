@@ -892,7 +892,7 @@ class Renderer {
         // (and, for its author-year citations: super (numbers, superscript: not author-year), square, curly or angle
         //  brackets instead of round, comma instead of colon (";") between citations, longnamesfirst (a key's first
         //  citation with every author))
-        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super") && !o.includes("numbers"), br: o.includes("square") ? "[]" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "()", sep: o.includes("comma") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
+        case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers") || o.includes("super"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress"), sup: o.includes("super"), supBr: o.includes("square") ? "[]" : o.includes("round") ? "()" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "", supSep: o.includes("colon") || !(o.includes("comma") || o.includes("numbers")) ? ";" : ",", br: o.includes("square") ? "[]" : o.includes("curly") ? "{}" : o.includes("angle") ? "<>" : "()", sep: o.includes("comma") ? ", " : "; ", lnf: o.includes("longnamesfirst") }; break; }
         // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
@@ -1567,10 +1567,12 @@ class Renderer {
       if (this.csName(kids[i]) === "bibitem") {
         const [o, j1] = this.opt(kids, i); const [k, j2] = this.arg(kids, j1);
         if (li) flow.close(li);
+        // (a natbib label's parts: for author-year citations, and super's authors)
+        const L = o && this.nat && (ay || this.nat.sup) ? this.ayLabel(o) : null, h = (ns) => this.inline(ns, ctx);
+        const A = L && (() => { const sh = h(L.short); return { short: sh, long: L.long.some((n) => !this.isSp(n)) ? h(L.long) : sh, year: h(L.year), y: L.y }; })();
         if (ay) {
-          const key = this.str(k).trim(), num = ++this.bibN, L = this.ayLabel(o);
-          const h = (ns) => this.inline(ns, ctx), sh = h(L.short), lo = L.long.some((n) => !this.isSp(n)) ? h(L.long) : sh;
-          this.bib.set(key, { lab: sh, id: "bib-" + num, num, who: sh, ay: { short: sh, long: lo, year: h(L.year), au: this.str(L.short).replace(/\s+/g, " ").trim(), y: L.y } });
+          const key = this.str(k).trim(), num = ++this.bibN;
+          this.bib.set(key, { lab: A.short, id: "bib-" + num, num, who: A.short, ay: A });
           li = flow.open("li", ' id="bib-' + num + '"');
           i = j2; continue;
         }
@@ -1580,7 +1582,7 @@ class Renderer {
         const lab = o && !nn ? this.inline(o, ctx) : String(num);
         widest = Math.max(widest, labelEm(o && !nn ? this.str(o) : String(num)));
         const who = nn && o ? this.inline(o, ctx).replace(/\(.*$/, "").trim() : "";
-        this.bib.set(key, { lab, id: "bib-" + num, num, who });
+        this.bib.set(key, { lab, id: "bib-" + num, num, who, ...(A ? { ay: A } : {}) });
         li = flow.open("li", ' id="bib-' + num + '"', '<span class="biblab">[' + lab + "]</span> ");
         i = j2; continue;
       }
@@ -1717,13 +1719,12 @@ class Renderer {
     return this.bib.size || this.bibSeen ? '<span class="missing" title="' + esc(k) + '">?</span>' : '<span class="missing">' + esc(k) + "</span>";
   }
   natCite(r, plain) {
+    if (this.nat.sup) return this.natSup(r, plain);
     const link = (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>");
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain);
     const keys = r.key.split(",").map((k) => k.trim()).filter(Boolean);
     const miss = (k) => this.citeMiss(k, plain);
-    // (natbib's super: numbers as superscripts, "Ann¹", "See²;¹", a note after, as pdflatex sets them)
-    const [so, sc] = plain ? ["", ""] : ["<sup>", "</sup>"], sup = !!this.nat.sup;
-    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; if (sup) return w + so + link(b) + sc; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
+    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + pre + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
     const found = keys.map((k) => ({ k, b: this.bib.get(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     const out = [];
@@ -1734,8 +1735,40 @@ class Renderer {
       if (this.nat.compress) while (j + 1 < found.length && found[j + 1].b && found[j + 1].b.num === found[j].b.num + 1) j++;
       if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(link(b));
     }
-    if (sup) return pre + so + out.join(";") + sc + (r.opt ? " " + this.noteHtml(r.opt, plain) : "");
     return "[" + pre + out.join(", ") + note + "]";
+  }
+  // (natbib's super, as pdflatex sets it: \citep's numbers raised, "See²;¹", its notes on the line, "see¹ p. 2"; \citet's
+  //  authors with theirs, "Ann¹; Bob²", one author's in a row together, "Ann¹,⁴", the note before at each number and the
+  //  note after last, "Ann see¹, p. 7"; "," between under comma or numbers; brackets only if asked for, raised too. In
+  //  math ("tex") the raised part is TeX's own, between TAG_MARKs, as a \tag's)
+  natSup(r, plain) {
+    const { sort, compress, supBr, supSep, lnf } = this.nat;
+    const up = (h) => (h === "" ? "" : plain === "tex" ? TAG_MARK + "$^{" + h.replace(/[{}]/g, "\\$&") + "}$" + TAG_MARK : plain ? h : "<sup>" + h + "</sup>");
+    const link = (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>");
+    const [bo, bc] = supBr ? [...supBr].map((c) => (plain ? c : esc(c))) : ["", ""], pre = this.preNote(r, plain);
+    const found = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k, b: this.bib.get(k) }));
+    if (sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
+    if (r.cmd !== "citet") {
+      const out = [];
+      for (let i = 0; i < found.length; i++) {
+        const { k, b } = found[i]; let j = i;
+        if (b && compress) while (found[j + 1]?.b && found[j + 1].b.num === found[j].b.num + 1) j++;
+        if (j - i >= 2) { out.push(link(b) + "\u2013" + link(found[j].b)); i = j; } else out.push(b ? link(b) : this.citeMiss(k, plain));
+      }
+      return pre + up(bo + out.join(supSep) + bc) + (r.opt ? " " + this.noteHtml(r.opt, plain) : "");
+    }
+    const first = new Set(lnf ? r.first || [] : []), groups = [];
+    for (const { k, b } of found) {
+      const long = !!b && (r.all || first.delete(k)), last = groups[groups.length - 1], au = b && (b.ay ? (long ? b.ay.long : b.ay.short) : "(author?)");
+      if (b && last && last.au === au) last.items.push(b); else groups.push({ k, au, items: b ? [b] : [] });
+    }
+    return groups.map((g, n) => {
+      const note = n === groups.length - 1 && r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+      if (!g.items.length) return this.citeMiss(g.k, plain) + note;
+      const who = plain ? htmlPlain(g.au) : g.au, end = g.items.length - 1;
+      // (a bracket raised with the number beside it, or alone where a note comes between)
+      return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? ", " : ",") + (note ? note + up(bc) : "");
+    }).join(supSep + " ");
   }
   // (a natbib label, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}: the short form before its "(", the year
   //  inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none: the short); a label that is one group,
