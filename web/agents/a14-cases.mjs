@@ -11,7 +11,9 @@ import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const canon = (g) => JSON.stringify({ folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
+// Every comparison resumes one grant, including the remembered grant moved between tabs.
+// Its id owns the branches even when all the permissions match.
+const canon = (g) => JSON.stringify({ id: g?.id, folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
 
 // The copies (page.ts CONN; board's FINAL merged copy, c388b836), compared by full-string equality.
 export const COPY = {
@@ -401,6 +403,9 @@ export async function runA14({ site, ok, want = () => true }) {
     const label = await pair(P, A, site, "page", false, false);
     const conv = await chat(P, A);
     const g1 = A.grants().at(-1);
+    const { id, ...permissions } = g1;
+    const other = (id?.startsWith("0") ? "1" : "0").repeat(32);
+    ok(/^[0-9a-f]{32}$/.test(id) && canon(g1) !== canon(permissions) && canon(g1) !== canon({ ...permissions, id: other }), "A14-1: neither a missing nor a different branch owner is the same grant");
     const pre = await recordFacts(P);
     ok(label === "while this page is open (a reload, or coming back within 10 minutes, keeps it)" && g1?.write === false && pre && pre.write === false && pre.keys === RECORD_KEYS.replace("leftAt,", "") && pre.leftAt === null, "A14-1 precondition: the grant chosen explicitly ('while this page is open (a reload, or coming back within 10 minutes, keeps it)'); the record is written, exactly its keys, no leftAt while the page lives", { label, pre });
     const inputs = B.inputs, grants = A.grants().length, resume = A.resume.get(conv);
@@ -422,7 +427,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(connectedAt !== null && nav === "reload" && B.inputs === inputs, "A14-1: after the reload, 'Connected' within 10 s with no input event sent between the reload and it", { connectedAt, nav, inputs: B.inputs - inputs });
     ok(!seen.demo && seen.other.length === 0 && [...seen.status].every((t) => t === COPY.restoring), "A14-1: no bar ever shown (only the 'Reconnecting to Claude…' line, if any), and the scripted demo never shown", { demo: seen.demo, alerts: seen.other, status: [...seen.status] });
     const g2 = A.grants().at(-1);
-    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (folders, write, run, expires) is equal before and after", { g1, g2 });
+    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (id, folders, write, run, expires) is equal before and after", { g1, g2 });
     // the same chat's next message: Send, focused, Enter (the composer's own path), reaches the same conversation
     await P.draft("after the reload");
     await P.ev(`document.querySelector('#send').focus()`);
