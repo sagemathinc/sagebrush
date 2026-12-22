@@ -176,3 +176,24 @@ Unchecked, this is 1.1–14× PARI. At 128 bits the BigInt path is still used: 2
 1. A three-limb fixed-width ball for 128-bit targets.
 2. The power table's per-prime exponentials (the first call's cost).
 3. Fewer stepping terms, with a larger Cauchy radius.
+
+### Performance round 3 (three limbs)
+
+The fixed-width path is generic over the number type (`FNum`). Alongside the `i128` ball there is now a three-limb ball, `FBall3`: three 64-bit limbs with 184 significant bits, used for working precisions up to 176 bits. 128-bit targets now leave the BigInt path. Its tests are the same as the two-limb ball's: random operations against 2000-bit balls, plus the limb helpers at their boundaries. A three-limb run also has to agree with the two-limb one.
+
+**128-bit target, native, checked / unchecked:**
+
+| curve | round 2 | round 3 | PARI at 38 digits |
+|---|---|---|---|
+| 37a1 | 78 / 38 ms | 14 / 5.7 ms | 1.5 ms |
+| 389a1 | 198 / 100 ms | 28 / 10 ms | 1.3 ms |
+| 5077a1 | 599 / 286 ms | 72 / 25 ms | 3.8 ms |
+
+11a1 still needs more than 176 bits at this target (its tiny conductor makes the first series cancel more), so it stays on the BigInt path: 52 / 25 ms.
+
+**On the user path (wasm),** after a curve's first evaluation:
+- $L(1.5)$ at 53 bits: 9–30 ms;
+- $L''(1)$: 14–51 ms;
+- $L(1.5)$ at 128 bits: 22–94 ms.
+
+**Size:** the engine grows by 117 KB in all (the generic path is instantiated for two widths), and the CLI by 159 KB.
