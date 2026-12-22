@@ -104,8 +104,11 @@ export function mockCloud(o: { volumes?: { vid: string; name: string; files?: Re
       try {
         v = vol(vid);
         const p = norm(path);
-        // (a file all here (fetched and checked) opens offline; anything else needs the volume)
-        if (!(v.state === "offline" && opts.at === undefined && v.cached.get(p) === "all")) ready(v);
+        // (a file all here (fetched and checked) opens offline, as the version that's here: HEAD's (a change to it clears
+        //  what's here), so asked at another generation it opens only if that generation has the same version of it;
+        //  anything else needs the volume)
+        const here = v.state === "offline" && v.cached.get(p) === "all" && (opts.at === undefined || snap(v, opts.at).files.get(p)?.version === snap(v).files.get(p)?.version);
+        if (!here) ready(v);
         const f = snap(v, opts.at).files.get(p);
         if (!f) throw new CloudSourceError("missing", `${p} isn't in this volume`);
         bytes = f.bytes;
