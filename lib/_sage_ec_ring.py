@@ -5,6 +5,7 @@ Such a curve has its equation, invariants, points and negation, and maps to
 the curves over other rings by change_ring.  What needs a field (the order,
 the conductor, the general group law) is found on those curves."""
 
+import operator as _operator
 from fractions import Fraction
 from math import gcd as _gcd
 
@@ -397,6 +398,38 @@ class EllipticCurvePoint:
             (a, b, c), (x, y, z) = self._P, other._P
             return a * y == b * x and a * z == c * x and b * z == c * y
         return _zero_scalar(other) and self._P is None
+
+    def _ordered(self, other, op):
+        # (by the projective coordinates in turn, the identity (0 : 1 : 0) too, as Sage 10.10 over a ring that is
+        # no field; 0 is the identity)
+        from _sage_ec_ff import _zero_scalar
+        if not isinstance(other, EllipticCurvePoint):
+            if not _zero_scalar(other):
+                return NotImplemented
+            other = self._E.zero()
+        if other._E != self._E:
+            return NotImplemented
+        if other == self:
+            return op(0, 0)
+        return op(tuple(map(int, self._coords())), tuple(map(int, other._coords())))
+
+    def __lt__(self, other):
+        """
+        EXAMPLES::
+
+            sage: E = EllipticCurve(ZZ, [0, 0, 1, -1, 0]); sorted([E(1, 0), E(0), E(0, 0), E(0, -1)])
+            [(0 : -1 : 1), (0 : 0 : 1), (0 : 1 : 0), (1 : 0 : 1)]
+        """
+        return self._ordered(other, _operator.lt)
+
+    def __le__(self, other):
+        return self._ordered(other, _operator.le)
+
+    def __gt__(self, other):
+        return self._ordered(other, _operator.gt)
+
+    def __ge__(self, other):
+        return self._ordered(other, _operator.ge)
 
     def __hash__(self):
         P = self._P

@@ -495,3 +495,14 @@ kind('A.rank2', lambda: E11.analytic_rank('pari', False, False))
 kind('A.rank3', lambda: E11.analytic_rank('pari', False, True))
 kind('A.real', lambda: [EllipticCurve(a).base_ring() for a in ([1.0, 1/2], [1.0, RDF(1)], [1.5, 2])] + [EllipticCurve(RR, [sqrt(2), 1.0])])
 kind('A.real2', lambda: EllipticCurve([1.0, '1']))
+# the order of the points of a curve over a ring that is no field: by the coordinates in turn, the identity too
+import operator
+for k, (R, a, L) in enumerate(((ZZ, [0, 0, 1, -1, 0], [(0, 1, 0), (0, 0), (0, -1), (1, 0), (-1, -1), (2, 2), (2, -3), (6, 14)]), (Zmod(15), [0, 0, 1, -1, 0], [(0, 1, 0), (0, 0), (0, -1), (1, 0), (-1, -1)]), (Zmod(15), [1, 1], [(0, 1, 0), (0, 1), (0, -1)]), (Zmod(25), [0, 0, 1, -1, 0], [(0, 1, 0), (0, 0), (0, -1), (1, 0)]))):
+    EO = EllipticCurve(R, a); PO = [EO(*p) if len(p) == 2 else EO(p) for p in L]
+    kind("O.sort%d" % k, lambda: (sorted(PO), min(PO), max(PO)))
+    for o in ("lt", "le", "gt", "ge"):
+        kind("O.%s%d" % (o, k), lambda: "".join(str(int(getattr(operator, o)(p, q))) for p in PO for q in PO))
+    kind("O.zero%d" % k, lambda: (PO[1] < 0, 0 < PO[1], PO[0] <= 0, PO[1] >= 0))
+    kind("O.int%d" % k, lambda: PO[1] < 1)
+    kind("O.other%d" % k, lambda: PO[1] < EllipticCurve(ZZ, [-1, 0])(0, 0))
+    kind("O.QQ%d" % k, lambda: PO[1] < EllipticCurve(QQ, [0, 0, 1, -1, 0])(0, 0))

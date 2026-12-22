@@ -634,3 +634,39 @@ A.rank2 TypeError
 A.rank3 TypeError
 A.real [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Elliptic Curve defined by y^2 = x^3 + 1.41421356237310*x + 1.00000000000000 over Real Field with 53 bits of precision]
 A.real2 TypeError
+O.sort0 ([(-1 : -1 : 1), (0 : -1 : 1), (0 : 0 : 1), (0 : 1 : 0), (1 : 0 : 1), (2 : -3 : 1), (2 : 2 : 1), (6 : 14 : 1)], (-1 : -1 : 1), (6 : 14 : 1))
+O.lt0 0001011110010111110101110000011111110111000000010000010100000000
+O.le0 1001011111010111111101110001011111111111000001010000011100000001
+O.gt0 0110100000101000000010001110100000000000111110101111100011111110
+O.ge0 1110100001101000001010001111100000001000111111101111101011111111
+O.zero0 (True, False, True, False)
+O.int0 TypeError
+O.other0 TypeError
+O.QQ0 TypeError
+O.sort1 ([(0 : 0 : 1), (0 : 1 : 0), (0 : 14 : 1), (1 : 0 : 1), (14 : 14 : 1)], (0 : 0 : 1), (14 : 14 : 1))
+O.lt1 0011110111000110000100000
+O.le1 1011111111001110001100001
+O.gt1 0100000000110001110011110
+O.ge1 1100001000111001111011111
+O.zero1 (True, False, True, False)
+O.int1 TypeError
+O.other1 TypeError
+O.QQ1 TypeError
+O.sort2 ([(0 : 1 : 0), (0 : 1 : 1), (0 : 14 : 1)], (0 : 1 : 0), (0 : 14 : 1))
+O.lt2 011001000
+O.le2 111011001
+O.gt2 000100110
+O.ge2 100110111
+O.zero2 (False, True, True, True)
+O.int2 TypeError
+O.other2 TypeError
+O.QQ2 TypeError
+O.sort3 ([(0 : 0 : 1), (0 : 1 : 0), (0 : 24 : 1), (1 : 0 : 1)], (0 : 0 : 1), (1 : 0 : 1))
+O.lt3 0011101100010000
+O.le3 1011111100110001
+O.gt3 0100000011001110
+O.ge3 1100010011101111
+O.zero3 (True, False, True, False)
+O.int3 TypeError
+O.other3 TypeError
+O.QQ3 TypeError
