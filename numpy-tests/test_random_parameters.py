@@ -64,3 +64,5 @@ def sh(r, x): return (r.shuffle(x), show(np.asarray(x)))[1]
 for mk in (lambda: np.arange(12).reshape(4, 3), lambda: np.zeros((3, 0)), lambda: np.zeros((0, 3)), lambda: list(range(6)), lambda: np.arange(6)[::-1], lambda: np.array(3), lambda: np.arange(8).reshape(2, 2, 2)):
     t("shuffle", lambda r: sh(r, mk()))
 t("array size", lambda r: (r.random(np.array([2, 2])), r.choice(5, np.array([2, 2]), False)))
+for f in (lambda r, s: r.random(s), lambda r, s: r.normal(size=s), lambda r, s: r.normal([1.], size=s), lambda r, s: r.poisson(3., s), lambda r, s: r.choice(5, s), lambda r, s: r.choice(3, s, p=[.2, .3, .5])):
+    t("numpy float size", lambda r: f(r, np.float64(3)))
