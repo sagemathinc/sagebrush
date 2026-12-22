@@ -163,3 +163,11 @@ print(matrix(ZZ,_sage_const_2 ,_sage_const_2 ,F(_sage_const_2 )).list(), result(
       result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,_sage_const_1 /u)), result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,F(u))))
 print(result(lambda: matrix(QQ,entries=G(_sage_const_0 ))), result(lambda: matrix(QQ,G(_sage_const_0 ))),
       result(lambda: matrix(QQ,entries=QQ(_sage_const_0 ))), matrix(QQ,_sage_const_2 ,_sage_const_2 ,R(_sage_const_2 )).list())
+
+# block matrices of fraction-field results
+bx, by = QQ['x,y'].gens()
+A = matrix([[bx, by]]).rref()
+print(block_matrix([[A, A]]).list(), block_matrix([[A, A]]).base_ring())
+print(block_matrix([[A, matrix([[_sage_const_1 , _sage_const_2 ]])]]).list(), block_matrix([[A], [A]]).list())
+print(block_matrix([[A, _sage_const_0 ], [_sage_const_0 , A]]).list(), A.augment(A).list(), A.stack(A).list())
+print([K.fraction_field().characteristic() for K in [QQ['x,y'], ZZ['x,y'], GF(_sage_const_5 )['x,y'], QQ['t'], GF(_sage_const_7 )['t']]])

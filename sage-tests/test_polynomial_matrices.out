@@ -100,3 +100,7 @@ TypeError TypeError TypeError
 [2/3, 0, 0, 2/3] ArithmeticError
 [2, 0, 0, 2] TypeError ValueError ValueError
 TypeError TypeError TypeError [2, 0, 0, 2]
+[1, y/x, 1, y/x] Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+[1, y/x, 1, 2] [1, y/x, 1, y/x]
+[1, y/x, 0, 0, 0, 0, 1, y/x] [1, y/x, 1, y/x] [1, y/x, 1, y/x]
+[0, 0, 5, 0, 7]

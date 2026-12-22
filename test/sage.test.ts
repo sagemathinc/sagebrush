@@ -132,6 +132,44 @@ test("hash of a float, int or str subclass calling the base __hash__", () => {
   assert.equal(cli("-c", src), "True True True\n");
 });
 
+test("curves refuse local orders before ideal construction", () => {
+  // Sage supports local orders. Sagebrush must refuse them before reduction.
+  const src = `
+A = AffineSpace(2, QQ, 'xy')
+x, y = A.gens()
+def unexpected(*args):
+    raise AssertionError("constructed an ideal")
+for order in ['neglex', 'negdeglex', 'negdegrevlex']:
+    R = PolynomialRing(QQ, 'x,y', order=order)
+    u, v = R.gens()
+    R.ideal = unexpected
+    for f, ambient in [(u-1, None), (v, A), ([u-1], None), ([u-u], None), ([x-x, u-u], None)]:
+        try:
+            Curve(f, ambient)
+        except NotImplementedError as e:
+            print(order, e)
+    assert A.coordinate_ring() is x.parent()
+`;
+  const expected = ["neglex", "negdeglex", "negdegrevlex"].map(order =>
+    `${order} curves require a global term order\n`.repeat(5)).join("");
+  assert.equal(cli("--sage", "-c", src), expected);
+});
+
+test("equal affine schemes have equal hashes across presentations", () => {
+  // Sage 10.10 can hash equal schemes differently. Require the Python
+  // hash contract here, separately from the Sage output comparisons.
+  const src = `
+x, y = AffineSpace(2, QQ, 'xy').gens()
+C, D = Curve(x), Curve(y)
+a, b = PolynomialRing(QQ, 'x,y', order='lex').gens()
+for p, q in [(C, Curve(2*x)), (C, C.intersection(C)),
+             (C.intersection(D), D.intersection(C)),
+             (Curve(x-y^2), Curve(a-b^2))]:
+    print(p == q, hash(p) == hash(q), len({p, q}))
+`;
+  assert.equal(cli("--sage", "-c", src), "True True 1\n".repeat(4));
+});
+
 test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", () => {
   // (RR(pi) came back as 0.000000000000000: no __getnewargs__, so only the class was pickled)
   assert.equal(cli("--sage", "-c", "import pickle\nprint(pickle.loads(pickle.dumps(RR(pi))), pickle.loads(pickle.dumps(RealField(100)(2).sqrt())))"),

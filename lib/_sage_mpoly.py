@@ -3019,9 +3019,9 @@ def _int_content(f):
     return g
 
 
-def _primitive_int(h):
+def _primitive_int(h, key=None):
     """h (over QQ) scaled to integer coefficients with content 1 and a
-    positive leading coefficient."""
+    positive leading coefficient in the given order (default: the parent's)."""
     d = 1
     for c in h._d.values():
         d = d * c.denominator // math.gcd(d, c.denominator)
@@ -3029,7 +3029,7 @@ def _primitive_int(h):
     g = 0
     for c in cs.values():
         g = math.gcd(g, c)
-    lc = cs[h._leading()[0]]
+    lc = cs[h._leading()[0] if key is None else max(cs, key=key)]
     s = -1 if lc < 0 else 1
     return MPolynomial(h._ring, {e: _F(s * c // g) for e, c in cs.items()})
 
@@ -3965,6 +3965,16 @@ class _FractionField:
             Rational Field
         """
         return self._R._base
+
+    def characteristic(self):
+        """The characteristic of the base ring.
+
+        EXAMPLES::
+
+            sage: QQ['x,y'].fraction_field().characteristic(), GF(5)['x,y'].fraction_field().characteristic()
+            (0, 5)
+        """
+        return self._R.characteristic()
 
     def gens(self):
         """The variables.
@@ -5272,24 +5282,26 @@ class MPolynomialIdeal:
         n = Q._n
         xs = [coords(Q.gen(i)) for i in range(n)]
         one = coords(Q(1))
-        # (one of these values of c separates the points; the first nearly
-        # always does, and each try reduces D products, so the tries are
-        # capped)
-        for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
-            # t = x_0 + c x_1 + c^2 x_2 + ...: two points have the same t for
-            # at most n - 1 values of c, so one of these c separates them all
-            # (the first one, almost always)
-            t = sum((c ** i) * Q.gen(i) for i in range(n))
+
+        def project(t):
             M = [coords(t * b) for b in B]  # column j: t * B[j]
             P = [one]
             for _ in range(D):
                 v = P[-1]
                 P.append([sum(M[j][r] * v[j] for j in range(D)) for r in range(D)])
             V = [[P[k][r] for k in range(D)] for r in range(D)]
-            sol = _solve_columns(V, [P[D]] + xs)
-            if sol is not None:
-                break
-        else:
+            return _solve_columns(V, [P[D]] + xs)
+
+        # Try the last coordinate separately to keep roots of unity in
+        # their cyclotomic field. If it fails, keep all finite projections:
+        # each pair of points collides for at most n-1 values of c.
+        sol = project(Q.gen(n - 1)) if ring is qb.QQbar else None
+        if sol is None:
+            for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
+                sol = project(sum((c ** i) * Q.gen(i) for i in range(n)))
+                if sol is not None:
+                    break
+        if sol is None:
             if (n - 1) * D * (D - 1) // 2 + 1 > _VARIETY_MAX_TRIES:
                 raise NotImplementedError("variety over %r: no separating linear form among the first %d tried" % (ring, _VARIETY_MAX_TRIES))
             raise RuntimeError("internal error: no separating linear form found")
@@ -5355,6 +5367,10 @@ def _clean_algebraic(v):
             return a
         return qb.QQbar(q) if a == q else a
     try:
+        # Neither component can vanish if its disk misses both axes.
+        x, y, err = v._ball(20)
+        if abs(x) > err and abs(y) > err:
+            return v
         im = v.imag()
         if im == 0:
             return qb.QQbar(rat(v.real()))
@@ -5563,6 +5579,312 @@ def ideal(*gens):
 
 
 Ideal = ideal
+
+
+# ------------------------------------------- affine plane curves over QQ
+
+def _affine_dimension(n):
+    """A dimension must be an index and coerce to a Sage integer."""
+    from _parents import _numpy_kind
+    from _sage_ff import IntegerMod
+    if not hasattr(type(n), "__index__"):
+        name = type(n).__name__
+        kind = _sa()._real_kind(n)
+        if kind == "rr":
+            name = "sage.rings.real_mpfr." + ("RealLiteral" if name.startswith("_RealLiteral") else "RealNumber")
+        elif kind == "rdf":
+            name = "sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
+        elif _numpy_kind(type(n)):
+            name = "numpy." + name
+        raise TypeError("'%s' object cannot be interpreted as an integer" % name)
+    index = n if isinstance(n, int) else n.__index__()
+    if not isinstance(index, int):
+        raise TypeError("__index__ returned non-int (type %s)" % type(index).__name__)
+    if n < 0:
+        raise ValueError("n (=%s) must be nonnegative" % n)
+    if not (isinstance(n, (int, _F, IntegerMod)) or _numpy_kind(type(n)) == "int" or hasattr(n, "_integer_")):
+        raise TypeError("unable to coerce %s to an integer" % type(n))
+    return index
+
+
+def AffineSpace(n, R=None, names="x", **kwds):
+    """The affine plane over QQ with the given coordinate names."""
+    from _sage_poly import ring_names
+    if n is _sa().QQ:
+        # The reversed (base, dimension) form dispatches on integer types.
+        if not isinstance(R, int):
+            raise TypeError("'RationalField_with_category' object cannot be interpreted as an integer")
+        n, R = R, n
+    if R is _sa().QQ:
+        n = _affine_dimension(n)
+    if R is not _sa().QQ or n != 2 or kwds:
+        raise NotImplementedError("AffineSpace is available only for the affine plane over QQ")
+    ring = MPolynomialRing(R, 2, ring_names("x" if names is None else names, 2))
+    return _AffinePlane._from_ring(ring, update=False)
+
+
+class _CoordinateSpace:
+    _spaces = {}
+
+    @classmethod
+    def _from_ring(cls, ring, update=True):
+        # Term order belongs to the coordinate ring, not the space. A
+        # polynomial supplies a new ring even for an existing space, but
+        # looking up the space by name must leave its current ring alone.
+        key = (cls, ring.ngens(), ring.base_ring(), ring.variable_names())
+        if key not in cls._spaces:
+            cls._spaces[key] = cls(ring)
+        elif update:
+            cls._spaces[key]._ring = ring
+        return cls._spaces[key]
+
+    def __init__(self, ring):
+        self._ring = ring
+
+    def __eq__(self, other):
+        return (type(self) is type(other) and self.base_ring() == other.base_ring()
+                and self._ring.variable_names() == other._ring.variable_names())
+
+    def __hash__(self):
+        return hash((self.base_ring(), self._ring.variable_names()))
+
+    def base_ring(self):
+        return self._ring.base_ring()
+
+    def coordinate_ring(self):
+        return self._ring
+
+    def variable_names(self):
+        return self._ring.variable_names()
+
+    def dimension_relative(self):
+        return self.dimension()
+
+    def gens(self):
+        return self._ring.gens()
+
+    def _first_ngens(self, k):
+        return self.gens()[:k]
+
+
+class _AffinePlane(_CoordinateSpace):
+    def __repr__(self):
+        return "Affine Space of dimension 2 over %r" % self.base_ring()
+
+    def dimension(self):
+        return self._ring.ngens()
+
+
+class _ProjectiveSpace(_CoordinateSpace):
+    def __repr__(self):
+        return "Projective Space of dimension 1 over %r" % self.base_ring()
+
+    def dimension(self):
+        return self._ring.ngens() - 1
+
+
+class _ProjectiveLine:
+    """The whole projective line, cut out by zero homogeneous equations."""
+    def __init__(self, I):
+        self._ideal = I
+        self._ambient = _ProjectiveSpace._from_ring(I.ring())
+
+    def __repr__(self):
+        return "Projective Line over %r" % self.base_ring()
+
+    def __eq__(self, other):
+        return isinstance(other, _ProjectiveLine) and self._ambient == other._ambient
+
+    def __hash__(self):
+        return hash(self._ambient)
+
+    def dimension(self):
+        return self._ambient.dimension()
+
+    def base_ring(self):
+        return self._ambient.base_ring()
+
+    def ambient_space(self):
+        return self._ambient
+
+    def coordinate_ring(self):
+        return self._ideal.ring()
+
+    def defining_ideal(self):
+        return self._ideal
+
+    def defining_polynomial(self):
+        return self._ideal.gen(0)
+
+    def defining_polynomials(self):
+        return tuple(self._ideal.gens())
+
+
+def Curve(F, A=None):
+    """A plane curve over QQ, or the projective line for zero homogeneous equations."""
+    equations = F if isinstance(F, (tuple, list)) else [F]
+    # Check every input before building an ideal or updating a named space.
+    if ((isinstance(A, _CoordinateSpace) and not A.coordinate_ring().term_order().is_global())
+            or any(isinstance(g, MPolynomial) and not g.parent().term_order().is_global() for g in equations)):
+        raise NotImplementedError("curves require a global term order")
+    if A is not None:
+        if not isinstance(A, (_AffinePlane, _ProjectiveSpace)):
+            raise TypeError("ambient space must be either an affine or projective space")
+        if any(isinstance(g, (int, _F)) or g.parent() != A.coordinate_ring() for g in equations):
+            raise TypeError("need a list of polynomials of the coordinate ring of %s" % A)
+        if isinstance(A, _ProjectiveSpace):
+            if any(equations):
+                raise TypeError("%s does not define a curve in one-dimensional projective space" % (equations,))
+            return _ProjectiveLine(A.coordinate_ring().ideal(equations))
+    elif isinstance(F, (tuple, list)):
+        if not any(isinstance(g, MPolynomial) for g in F):
+            raise TypeError("universe of F must be a multivariate polynomial ring")
+        if all(g.is_homogeneous() and g.parent().ngens() == 2 for g in F):
+            R = F[0].parent()
+            if R.base_ring() is _sa().QQ and not any(F):
+                if any(g.parent().base_ring() is not R.base_ring()
+                       or g.parent().variable_names() != R.variable_names() for g in F):
+                    raise TypeError("universe of F must be a multivariate polynomial ring")
+                return _ProjectiveLine(R.ideal(F))
+            raise TypeError("%s does not define a curve in one-dimensional projective space" % (F,))
+    if len(equations) != 1:
+        raise TypeError("need a single nonconstant polynomial to define a plane curve")
+    f = equations[0]
+    if not isinstance(f, MPolynomial):
+        raise TypeError("F (=%s) must be a multivariate polynomial" % (f,))
+    R = f.parent() if A is None else A.coordinate_ring()
+    if R.ngens() != 2 or R.base_ring() is not _sa().QQ:
+        raise NotImplementedError("Curve is available only for affine plane curves over QQ")
+    if A is None:
+        if not f:
+            raise ValueError("defining polynomial of curve must be nonzero")
+        A = _AffinePlane._from_ring(R)
+    if f.is_constant():
+        raise TypeError("need a single nonconstant polynomial to define a plane curve")
+    return _PlaneCurve(R.ideal(f), A)
+
+
+class _PlaneSubscheme:
+    def __init__(self, I, ambient):
+        self._ideal = I
+        self._ambient = ambient
+
+    def _comparison_ideal(self):
+        # Term order affects the basis, but is not part of the affine space.
+        R = self._ideal.ring()
+        S = R.change_ring(order="degrevlex")
+        return self._ideal if R == S else self._ideal.change_ring(S)
+
+    def __eq__(self, other):
+        return isinstance(other, _PlaneSubscheme) and self._comparison_ideal() == other._comparison_ideal()
+
+    def __hash__(self):
+        return hash(self._comparison_ideal())
+
+    def dimension(self):
+        return self._ideal.dimension()
+
+    def base_ring(self):
+        return self._ambient.base_ring()
+
+    def ambient_space(self):
+        return self._ambient
+
+    def defining_ideal(self):
+        return self._ideal
+
+    def __repr__(self):
+        return "Closed subscheme of %r defined by:\n  %s" % (
+            self.ambient_space(), ",\n  ".join(map(repr, self._ideal.gens())))
+
+    def irreducible_components(self):
+        """The reduced components over QQ, in order of their defining equations."""
+        from functools import cmp_to_key
+        from _sage_matrix import _Sequence
+        I = self._ideal
+        R = I.ring()
+        gens = I.gens()
+        # Sage also reports the closed points of the residual ideal,
+        # including embedded points on the common curve components.
+        h = gens[0]
+        for g in gens[1:]:
+            h = h.gcd(g)
+        parts = [[_primitive_int(p)] for p, _ in h.factor()]
+        if len(gens) > 1:
+            J = R.ideal([_exact_div(g, h) for g in gens])
+            for P in _closed_points(J):
+                parts.append([_primitive_int(g) for g in reversed(P.groebner_basis())])
+
+        def compare(a, b):
+            # Compare polynomials by the leading coefficient of the difference.
+            for f, g in zip(a, b):
+                d = f - g
+                if d:
+                    return -1 if d._leading()[1] < 0 else 1
+            return len(a) - len(b)
+
+        # Keep the normalization from the original ideal, but construct and
+        # order the components in the plane's current coordinate ring.
+        S = self._ambient.coordinate_ring()
+        if S is not R:
+            parts = [[S(g) for g in part] for part in parts]
+        parts.sort(key=cmp_to_key(compare))
+        return _Sequence([_PlaneSubscheme(S.ideal(part), self._ambient) for part in parts])
+
+
+class _PlaneCurve(_PlaneSubscheme):
+    def defining_polynomial(self):
+        return self._ideal.gen(0)
+
+    def __repr__(self):
+        return "Affine Plane Curve over %r defined by %r" % (
+            self._ideal.ring().base_ring(), self.defining_polynomial())
+
+    def _check_plane(self, other, ring_error):
+        if not isinstance(other, _PlaneCurve):
+            raise NotImplementedError("curve operations require the same affine plane over QQ")
+        if self._ambient != other._ambient:
+            raise ValueError("other (=%s) must be in the same ambient space as self" % other)
+        if self._ideal.ring() != other._ideal.ring():
+            raise TypeError(ring_error)
+
+    def __add__(self, other):
+        self._check_plane(other, "Intersection is only available for ideals of the same ring.")
+        # Choose the sign in degree reverse lexicographic order even when
+        # the result is displayed in a lexicographic coordinate ring.
+        f = self.defining_polynomial().lcm(other.defining_polynomial())
+        R = self._ambient.coordinate_ring()
+        return Curve(R(_primitive_int(f, key=_order_key("degrevlex"))), self._ambient)
+
+    def intersection(self, other):
+        self._check_plane(other, "right must be a system over same ring as self.")
+        R = self._ambient.coordinate_ring()
+        I = R.ideal(self.defining_polynomial(), other.defining_polynomial())
+        return _PlaneSubscheme(I, self._ambient)
+
+
+def _closed_points(I):
+    """Maximal ideals of a finite plane scheme over QQ, by the shape lemma."""
+    if I.is_one():
+        return
+    R = I.ring()
+    x, y = R.gens()
+    L = R.change_ring(order="lex")
+    u, v = L.gens()
+    J = I.radical()
+    # For a separating coordinate v = y + c*x the reduced lex basis is
+    # [u - a(v), b(v)]. Each pair of geometric points excludes at most one
+    # c, so successive integers must reach this shape. Each irreducible
+    # factor of b cuts out one closed point in the original coordinates.
+    c = 0
+    while True:
+        K = J.change_ring(L) if not c else L.ideal([g(u, v - c*u) for g in J.gens()])
+        G = K.groebner_basis()
+        if len(G) == 2 and G[0].lm() == u and G[1].degree(u) == 0:
+            for p, _ in G[1].factor():
+                yield J + R.ideal(p(x, y + c*x))
+            return
+        c += 1
 
 
 # ------------------------------------------- benchmark families (sage.rings.ideal)

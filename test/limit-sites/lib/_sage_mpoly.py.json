@@ -41,6 +41,18 @@
   },
   "owner": "Sage polynomial matrices"
  },
+ "lib/_sage_mpoly.py :: AffineSpace :: raise NotImplementedError(\"AffineSpace is available only for the affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"Curve is available only for affine plane curves over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"curves require a global term order\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -134,6 +146,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
   "owner": "multivariate polynomials",
@@ -148,6 +164,10 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
+  "class": "none",
+  "owner": "affine plane curves"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

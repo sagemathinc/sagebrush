@@ -162,3 +162,11 @@ print(matrix(ZZ,2,2,F(2)).list(), result(lambda: matrix(QQ,2,2,F(2))),
       result(lambda: matrix(ZZ,2,2,1/u)), result(lambda: matrix(ZZ,2,2,F(u))))
 print(result(lambda: matrix(QQ,entries=G(0))), result(lambda: matrix(QQ,G(0))),
       result(lambda: matrix(QQ,entries=QQ(0))), matrix(QQ,2,2,R(2)).list())
+
+# block matrices of fraction-field results
+bx, by = QQ['x,y'].gens()
+A = matrix([[bx, by]]).rref()
+print(block_matrix([[A, A]]).list(), block_matrix([[A, A]]).base_ring())
+print(block_matrix([[A, matrix([[1, 2]])]]).list(), block_matrix([[A], [A]]).list())
+print(block_matrix([[A, 0], [0, A]]).list(), A.augment(A).list(), A.stack(A).list())
+print([K.fraction_field().characteristic() for K in [QQ['x,y'], ZZ['x,y'], GF(5)['x,y'], QQ['t'], GF(7)['t']]])
