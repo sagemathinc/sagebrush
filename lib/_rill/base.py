@@ -1114,7 +1114,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
-        print_summary_default(sess, v, digits)
+        print_summary_default(sess, v, digits, limit)
         return
     if isinstance(v, RVector) and v.type == "character" and v.attrs and "class" in v.attrs and \
             "table" in v.attrs["class"].data and "dim" in v.attrs and \
@@ -1129,6 +1129,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .tables import print_table
         print_table(sess, v, opts, limit, gap)
         return
+    if type(v) is not RList and isinstance(v, RList):
+        from .framecol import shown
+        v = shown(sess, v)
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
         v, omitted = frames.print_head(v, sess.options["max.print"])
@@ -1195,28 +1198,20 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
-    if _print_cut_matrix(sess, v, opts, limit):
+    if _cut(sess, v, opts, limit):
         return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
 
 
-def _print_cut_matrix(sess, v, opts, limit):
-    """A matrix max.print shortens (mat.print_matrix's limit): True if v is one, printed."""
-    if not (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) <= {"dim", "dimnames"}):
+def _cut(sess, v, opts, limit):
+    """Whether v is a matrix max.print shortens, printed so (mat.print_cut)."""
+    if not (isinstance(v, RVector) and v.attrs and "dim" in v.attrs) or \
+            len(v.data) <= limit and v.attrs["dim"].data[-1] <= limit:
         return False
-    d = v.attrs["dim"].data
-    if len(d) != 2 or (len(v.data) <= limit and d[1] <= limit) or not d[1]:
-        return False
-    if not limit:
-        # (R 4.5.3 writes the row labels alone and counts one row omitted)
-        raise NotSupported("printing a matrix with max = 0")
-    from .mat import print_matrix
-    # (R formats every row, so that the columns shown are as wide as the whole matrix's)
-    with _print_reservation(v):
-        print_matrix(v, sess.write_out, opts, limit=limit)
-    return True
+    from .mat import print_cut
+    return print_cut(sess, v, opts, limit)
 
 
 def _is_table_class(v):
@@ -1407,7 +1402,7 @@ def _write_list(sess, v, opts, limit):
         elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
             # (each element cut at max.print on its own, R 4.5.3)
             _print_prefix(sess, e, opts, limit)
-        elif not _print_cut_matrix(sess, e, opts, limit):
+        elif not _cut(sess, e, opts, limit):
             fmt.print_value(e, write, opts)
         write("\n")
 

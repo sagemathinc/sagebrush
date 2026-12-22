@@ -1259,7 +1259,7 @@ def print_table(sess, v):
         sess.write_out("".join(out))
 
 
-def print_summary_default(sess, v, digits=None):
+def print_summary_default(sess, v, digits=None, limit=None):
     """print() of a summaryDefault value, print.summaryDefault's layout (digits = max(3, digits - 3), zdigits 4)."""
     from . import fmt
     from .base import _print_reservation
@@ -1278,7 +1278,16 @@ def print_summary_default(sess, v, digits=None):
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
         else:
             raise NotSupported("printing this summary")
-        fmt._print_named(strs, names, sess.write_out, opts)
+        n = len(strs)
+        if limit is None or n <= limit + 1:
+            fmt._print_named(strs, names, sess.write_out, opts)
+            return
+        # (past max.print the first ones, formatted with the rest, R 4.5.3)
+        if limit:
+            fmt._print_named(strs[:limit], names[:limit], sess.write_out, opts)
+        else:
+            sess.write_out("\n")
+        sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (n - limit))
 
 
 ENTRIES = {"median": median, "quantile": quantile, "var": var, "sd": sd, "fivenum": fivenum, "IQR": IQR,

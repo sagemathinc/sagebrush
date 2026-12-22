@@ -455,17 +455,24 @@ def _filter(sess, call, vals):
     names = names_of(values)
     kind = values.type
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
-        selected, kept_names = [], []
+        from .access import _to
+        flags, types = [], set()
         for i in range(len(values)):
             keep = yield _invoke(target, [(None, _element(values, i))])
-            if (isinstance(keep, RVector) and keep.type in ("logical", "integer", "double") and len(keep) == 1
-                    and (keep.data[0] is None or keep.data[0] != keep.data[0])):
+            if keep is NULL:
                 continue
-            if _condition(keep, call):
-                selected.append(values.data[i])
-                if names is not None:
-                    kept_names.append(names.data[i])
-        attrs = _names(chr_(kept_names) if names is not None else None)
+            if not isinstance(keep, RVector) or keep.type == "complex" or keep.attrs and set(keep.attrs) != {"names"}:
+                raise NotSupported("Filter() with a function that returns this kind of value")
+            types.add(keep.type == "character")
+            flags.extend(keep.data if keep.type == "logical" else _to(keep, "logical", call, sess))
+        if len(types) > 1:
+            raise NotSupported("Filter() with a function that returns strings and other values")
+        # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
+        # one past the end is NULL or NA, R 4.5.3)
+        at = [i for i, e in enumerate(flags) if e]
+        n = len(values)
+        selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
+        attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
         return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 

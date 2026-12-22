@@ -520,7 +520,8 @@ def _extreme(sess, call, args, which):
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)
-    if t == "complex":
+    if any(v.type == "complex" for v in vs):
+        # (among strings too: max("a", 1i), R 4.5.3)
         raise RError("invalid 'type' (complex) of argument", call)
     # (strings in R's collation: collate.key refuses what Rill doesn't order exactly yet)
     from .collate import key

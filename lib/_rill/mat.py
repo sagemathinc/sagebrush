@@ -1711,6 +1711,23 @@ def print_matrix(x, write, opts, quote=True, limit=None):
     return True
 
 
+def print_cut(sess, v, opts, limit):
+    """A matrix max.print shortens (print_matrix's limit): True if v is one, printed."""
+    if not set(v.attrs) <= {"dim", "dimnames"}:
+        return False
+    d = v.attrs["dim"].data
+    if len(d) != 2 or (len(v.data) <= limit and d[1] <= limit) or not d[1]:
+        return False
+    if not limit:
+        # (R 4.5.3 writes the row labels alone and counts one row omitted)
+        raise NotSupported("printing a matrix with max = 0")
+    from .base import _print_reservation
+    # (R formats every row, so that the columns shown are as wide as the whole matrix's)
+    with _print_reservation(v):
+        print_matrix(v, sess.write_out, opts, limit=limit)
+    return True
+
+
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
                   titles=None, strict=False, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of

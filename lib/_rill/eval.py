@@ -1745,6 +1745,12 @@ class Session:
             _as_method(e, err)
             _alias_frames(e, err)
             raise
+        except NotSupported as refusal:
+            # (a builtin that takes vectors, given a list: R's result or error for one, listops.py)
+            if not any(isinstance(v, RList) for _, v in args):
+                raise
+            from .listops import operand
+            return operand(self, name, f, e, args, before, refusal)
         finally:
             if body:
                 self._bodies.pop()

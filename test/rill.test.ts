@@ -6409,6 +6409,8 @@ for name in ("[<-", "[[<-", "$<-"):
     base.BUILTINS[name] = watched(base.BUILTINS[name])
 mem.SMALL_BYTES = 0
 res = []
+# (the modules these assignments load on first use, loaded before anything is measured)
+_rill._run(Session(res.append, res.append), 'z <- list(); z[[1]] <- 1; z["a"] <- 2; z <- data.frame(a = 1); z[["b"]] <- 1; z$a <- 2', res.append)
 for code in CASES:
     for tight in (False, True):
         out = []
@@ -6441,4 +6443,28 @@ print(json.dumps(res))
       assert.ok(peak <= reserved + 4096, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     }
   }
+});
+
+test("§8.5: unlist() of a list held many times over is refused before its elements are walked", () => {
+  const src = `
+import json, sys, time
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, "x <- list(1); for (i in 1:34) x <- list(1, x, x); y <- list(1); for (i in 1:9) y <- list(1, y, y)", out.append)
+mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)
+t = time.monotonic()
+st = [_rill._run(s, code, out.append) for code in ("length(unlist(y))", "unlist(x)", "range(x)")]
+print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [st, seconds, open, out] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(st, [0, 1, 1]);
+  assert.ok(seconds < 20, `refused after ${seconds} s`);
+  assert.equal(open, 0, "nothing left open");
+  assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
 });

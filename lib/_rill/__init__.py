@@ -339,7 +339,7 @@ def _run_statements(sess, src, write_err, error):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
+            return fail(e.message, _error_text(e.message.removesuffix("\n"), e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -353,7 +353,8 @@ def _run_statements(sess, src, write_err, error):
         except RError as e:
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
             text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+                    # (R adds no second newline to a message that ends with one: stop("a\n") is "Error: a")
+                    _error_text(e.message.removesuffix("\n"), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
