@@ -206,6 +206,20 @@ def _arg(args, name, default=MISSING):
     return default
 
 
+def _refuse(args, fn, nulls=()):
+    """Refuse what one lookup by name would read wrongly: an argument given twice in ... (R 4.5.3 stops, warns or takes
+    the last, by function) and, for `nulls`, NULL, which there isn't the same as not giving it."""
+    seen = set()
+    for n, v in args:
+        if n is None or v is MISSING:
+            continue
+        if n in seen:
+            raise NotSupported("%s() with %s = given twice" % (fn, n))
+        seen.add(n)
+        if v is NULL and n in nulls:
+            raise NotSupported("%s(%s = NULL)" % (fn, n))
+
+
 def _check_dots(args, own, fn):
     for n, _ in args:
         if n not in own and n not in _GRAPHICAL:
@@ -416,6 +430,9 @@ def _pch(v, fn):
 
 
 def _style(args, fn, call_text, frames):
+    if _arg(args, "col") is NULL:
+        # (R 4.5.3 draws nothing then)
+        raise NotSupported("%s(col = NULL)" % fn)
     cex = _number1(_arg(args, "cex"), "%s(cex =)" % fn, 1.0)
     lwd = _number1(_arg(args, "lwd"), "%s(lwd =)" % fn, 1.0)
     # (0 draws no symbol and a hairline, as R's; a symbol past a million pixels across is refused, never drawn
@@ -558,13 +575,27 @@ def _expression(call, formal, sig):
 
 
 def _label(call, formal, sig):
+    from .eval import _Literal, _Promise
     e = _expression(call, formal, sig)
+    if isinstance(e, _Promise):
+        # (passed on through a wrapper's ...: the wrapper's caller's expression, R 4.5.3)
+        e = e.expr
+    if isinstance(e, _Literal):
+        e = e.value
     if e is None:
         raise NotSupported("plot() of arguments passed through ... without xlab and ylab")
+    if isinstance(e, RVector) and not e.attrs and len(e.data) > 1 and None not in e.data:
+        # (do.call(plot, list(x, y)): the value itself is the label)
+        k = e.data
+        if e.type == "integer" and all(b - a == 1 for a, b in zip(k, k[1:])):
+            return "%d:%d" % (k[0], k[-1])
+        return "c(%s)" % ", ".join(fmt.deparse(RVector(e.type, [v])) for v in k)
     # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
     #  line joined by spaces, at a width cutoff of 500)
     if isinstance(e, Sym):
         return e.name
+    if fmt.warning_call(e) is None:
+        raise NotSupported("plot() of a value without xlab and ylab")
     return " ".join(fmt.deparse_lines(e, cutoff=500))
 
 
@@ -577,6 +608,8 @@ def _type(args, default, fn, call_text, frames):
     if t not in ("p", "l", "b", "o", "n"):
         if t in ("h", "s", "S", "c"):
             raise NotSupported("%s(type = \"%s\")" % (fn, t))
+        if len(t) > 1:
+            raise NotSupported("%s(type =) of more than one letter" % fn)
         raise _error("invalid plot type '%s'" % t, call_text, frames)
     return t
 
@@ -708,8 +741,15 @@ def _plot_args(sess, call, args, method, sig):
         raise
     # Only force the other arguments after matching. A formula's subset needs the data frame first.
     out = [(formal if formal is not None else name, v) for (name, v), formal in zip(args, plan)]
+    _refuse(out, "plot")
+    for name, v in out:
+        if name in ("panel.first", "panel.last") and v is not MISSING:
+            raise NotSupported("plot(%s =)" % name)
     if method == "plot.formula":
         out = [(name, force_arg(sess, v) if name == "data" else v) for name, v in out]
+        _refuse([(name, v) for name, v in out if name in ("subset", "xlab", "ylab")], "plot", ("subset", "xlab", "ylab"))
+        if any(name == "y" for name, _ in out):
+            raise NotSupported("plot() of a formula and y =")
         # (every argument but ylab, plot.formula's own, is evaluated with the data's columns first; ylab last,
         # R 4.5.3: plot(y ~ x, d, ylim = range(y)) is d$y's range)
         out.sort(key=lambda a: a[0] == "ylab")
@@ -721,6 +761,9 @@ def plot(sess, call, args):
     """Dispatch on x before forcing the other arguments of plot(x, y, ...)."""
     from .formula import is_formula
     x = _arg(args, "x")
+    if x is MISSING:
+        args = _formula_method_args(sess, call, args, "plot")
+        x = _arg(args, "x")
     if is_formula(x) or has_class(x, "factor") or has_class(x, "table"):
         from . import plots
     if is_formula(x):
@@ -1445,7 +1488,10 @@ def layout(sess, call, args):
     mat = _arg(args, "mat")
     nr, nc = _matrix_size(mat, "layout")
     respect = _arg(args, "respect", _lv(False))
-    if (not nr or not nc or not isinstance(respect, RVector) or len(respect.data) != 1
+    if isinstance(respect, RVector) and respect.type != "logical" and len(respect.data) != nr * nc:
+        raise RError("'respect' must be logical or matrix with same dimension as 'mat'", call)
+    if (not nr or not nc or not isinstance(respect, RVector) or respect.type != "logical"
+            or len(respect.data) != 1
             or _flag(respect, "if (respect) NULL", ["layout"])):
         raise NotSupported("layout() with empty dimensions or respect")
     with mem.reserve(nr * nc, "integer", (6 * nr * nc, "double")):
@@ -1495,10 +1541,16 @@ def _geometry(sess, name):
         l, r = (e * (1 / 7) / w for e in (l, r))
         b, t = (e * (1 / 7) / h for e in (b, t))
         plt = (l, 1 - r, b, 1 - t)
-        return _dv(*plt) if name == "plt" else _dv((plt[1] - plt[0]) * w / (1 / 7), (plt[3] - plt[2]) * h / (1 / 7))
-    if name == "plt":
-        return _dv(_ratio(l, fw), 1 - _ratio(r, fw), _ratio(b, fh), 1 - _ratio(t, fh))
-    return _dv(fw - l - r, fh - b - t)
+        pin = (plt[1] - plt[0]) * w / (1 / 7), (plt[3] - plt[2]) * h / (1 / 7)
+    else:
+        plt = _ratio(l, fw), 1 - _ratio(r, fw), _ratio(b, fh), 1 - _ratio(t, fh)
+        pin = fw - l - r, fh - b - t
+    if p["pty"].data == ["s"]:
+        # (a square region in the middle of the margins)
+        side = min(pin)
+        x, y, dx, dy = (plt[0] + plt[1]) / 2, (plt[2] + plt[3]) / 2, side / fw / 2, side / fh / 2
+        plt, pin = (x - dx, x + dx, y - dy, y + dy), (side, side)
+    return _dv(*plt) if name == "plt" else _dv(*pin)
 
 
 def _par_value(sess, name):
@@ -1982,16 +2034,18 @@ def axis(sess, call, args):
         words = _tick_labels(ticks) if ticks else []
     elif isinstance(labels, RVector) and labels.type == "logical" and labels.data == [False]:
         words = [""] * len(ticks)
+    elif at in (MISSING, NULL):
+        raise RError("'labels' is supplied and not 'at'", call)
+    elif isinstance(labels, RVector) and labels.type == "logical":
+        raise NotSupported("axis(labels =) of these logical values")
     else:
         words = _strings(labels, "axis(labels =)", na=None)
         if len(words) != len(value):
             raise RError("'at' and 'labels' lengths differ, %d != %d" % (len(value), len(words)), call)
-        if at not in (MISSING, NULL):
-            # (each label with its position, as given; drawn in the positions' order)
-            raw = _numbers(at, "axis(at =)")
-            pairs = sorted(((e, w) for e, w in zip(raw, words) if e is not None and e == e and abs(e) != math.inf),
-                           key=lambda p: p[0])
-            words = [w for _, w in pairs]
+        # (each label with its position, as given; drawn in the positions' order)
+        pairs = sorted(((e, w) for e, w in zip(raw, words) if e is not None and e == e and abs(e) != math.inf),
+                       key=lambda p: p[0])
+        words = [w for _, w in pairs]
     if axis_name in page.log:
         ticks = _logged(ticks, axis_name, page.log)
         if None in ticks:
@@ -2878,7 +2932,7 @@ def _bxp_call():
     return Lang(RClosure(definition, None, None), [])
 
 
-def _box_drawable(args):
+def _box_drawable(args, named=False):
     """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
     silently ignores it (R 4.5.3: yaxs = "i" changes the limits). The arguments with pars' elements added, each
     where the call doesn't give it itself (R 4.5.3: boxplot(1:3, ylim = c(0, 5), pars = list(ylim = c(0, 10)))
@@ -2889,7 +2943,8 @@ def _box_drawable(args):
         for n, v in zip(nm.data if nm is not None else [None] * len(pars.data), pars.data):
             if n not in _BOX_PARS:
                 raise NotSupported("boxplot(pars =) with %s" % (n or "an unnamed element"))
-            if _arg(args, n) is MISSING:
+            # (the formula method gives xlab and ylab itself, so pars' aren't used, R 4.5.3)
+            if _arg(args, n) is MISSING and not (named and n in ("xlab", "ylab")):
                 args = args + [(n, v)]
         args = [(n, v) for n, v in args if n != "pars"]
     for n, v in args:
@@ -3078,7 +3133,7 @@ def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):
     return out
 
 
-def _formula_method_args(sess, call, args):
+def _formula_method_args(sess, call, args, fn="boxplot"):
     """boxplot()'s arguments, with the formula method's formula and data (its formals before ..., so shortened names
     match too, R 4.5.3: boxplot(form = y ~ g, dat = d)) under x and data, evaluated: they arrive unevaluated among
     the `...`, and subset is to be found in the data. R dispatches on the first argument alone: after data =, or if
@@ -3092,17 +3147,17 @@ def _formula_method_args(sess, call, args):
         name, x = given[0] if given else (None, MISSING)
         x = force(x)
         if not is_formula(x):
-            err = RError('argument "x" is missing, with no default', _method_call("boxplot.default", call))
-            err.frames = ["boxplot", "boxplot.default"]
+            err = RError('argument "x" is missing, with no default', _method_call(fn + ".default", call))
+            err.frames = [fn, fn + ".default"] + ["xy.coords"] * (fn == "plot")
             raise err
         if not name or not "formula".startswith(name):
-            raise NotSupported("boxplot() of a formula under this name")
+            raise NotSupported(fn + "() of a formula under this name")
         args = [("x", x)] + [(n, v) for n, v in args if n not in ("x", name)]
     if is_formula(x):
         short = [n for n, v in args if n and n != "formula" and "formula".startswith(n)]
         named = [n for n, v in args if n and "data".startswith(n) and v is not MISSING]
         if short or "data" not in named and len(named) > 1:
-            raise NotSupported("boxplot() with these shortened argument names")
+            raise NotSupported(fn + "() with these shortened argument names")
         if named and "data" not in named:
             args = [("data", force(v)) if n == named[0] else (n, v) for n, v in args if n != "data"]
     return args
@@ -3120,6 +3175,8 @@ def boxplot(sess, call, args):
 
 
 def _boxplot(sess, call, args, groups=None):
+    from .formula import is_formula
+    _refuse(args, "boxplot", ("range", "notch", "add", "varwidth", "ann", "log"))
     for n in ("na.action", "drop", "sep", "lex.order"):
         # (the formula method's, which change the groups even with plot = FALSE)
         if _arg(args, n) not in (MISSING, NULL):
@@ -3179,7 +3236,7 @@ def _boxplot(sess, call, args, groups=None):
     plot = _arg(args, "plot")
     if plot is not MISSING and not _flag(plot, _IF_PLOT, ["boxplot", "boxplot.default"], "boxplot(plot =)"):
         return result
-    args = _box_drawable(args)
+    args = _box_drawable(args, is_formula(_arg(args, "x")))
     if names_arg not in (MISSING, NULL) and len(labels) < m:
         raise NotSupported("boxplot(names =) of fewer names than groups")
     notch = _arg(args, "notch")
@@ -3200,7 +3257,6 @@ def _boxplot(sess, call, args, groups=None):
     add = add not in (MISSING, NULL) and _flag(add, "if (!add) {\n    NULL\n}", _BXP_FRAMES, "boxplot(add =)")
     # (the formula method labels the axes with its variables, ?boxplot's mklab)
     xlab, ylab = "", ""
-    from .formula import is_formula
     x = _arg(args, "x")
     if is_formula(x):
         ylab, xlab = x.args[0][1].name, x.args[-1][1].name
@@ -3211,6 +3267,8 @@ def _boxplot(sess, call, args, groups=None):
     if _arg(args, "ylab") is not MISSING:
         ylab = _string1(_arg(args, "ylab"), "boxplot(ylab =)") or ""
     main = _string1(_arg(args, "main"), "boxplot(main =)")
+    if add and _arg(args, "ann") is not MISSING:
+        raise NotSupported("boxplot(add = TRUE, ann =)")
     if add:
         # (on the current plot, whose window and titles stay: xlim, ylim and the titles are not used, R 4.5.3)
         _open(sess)
@@ -3232,7 +3290,8 @@ def _boxplot(sess, call, args, groups=None):
         along = _window(xlim, [min(at) - 0.5, max(at) + 0.5], "x")
         value = _window(ylim, values, "y")
         page = _bars_page(sess, args, value + along if horiz else along + value, xlab, ylab, main, "boxplot")
-    fills = _fills(args, "boxplot", call, m)
+    # (light grey unless col is given; col = NULL leaves the boxes unfilled)
+    fills = _fills(args, "boxplot", call, m) if _arg(args, "col") is not MISSING else ["#d3d3d3"] * m
     border = _border(args, "boxplot", call)
     put = (lambda item: _add(sess, page, item)) if add else page.items.append
     # (a box is 0.8 wide, a lone one 0.4; the whiskers' ends half that, and so is a notch's waist)
@@ -3258,9 +3317,9 @@ def _boxplot(sess, call, args, groups=None):
             outside = outside or c[0] < s[1] or c[1] > s[3]
             us = [a, z, z, u + half / 2, z, z, a, a, u - half / 2, a]
             vs = [s[1], s[1], c[0], s[2], c[1], s[3], s[3], c[1], s[2], c[0]]
-            put(("polygon", vs if horiz else us, us if horiz else vs, fills[k] or "#d3d3d3", border))
+            put(("polygon", vs if horiz else us, us if horiz else vs, fills[k], border))
         else:
-            put(("rect", [(s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])], fills[k] or "#d3d3d3", border))
+            put(("rect", [(s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])], fills[k], border))
         waist = half / 2 if cut else half
         line(u - waist, s[2], u + waist, s[2], lwd=3.0)
         for end, hinge in ((s[0], s[1]), (s[4], s[3])):
@@ -3307,6 +3366,7 @@ def points(sess, call, args):
 def title(sess, call, args):
     """title(main, sub, xlab, ylab): draw in the margins over the plot's own labels."""
     _only(args, ("main", "sub", "xlab", "ylab") + _TITLE_STYLE, "title")
+    _refuse(args, "title")
     page = _current(sess, call)
     for name in ("main", "sub", "xlab", "ylab"):
         label = _string1(_arg(args, name), "title(%s =)" % name)

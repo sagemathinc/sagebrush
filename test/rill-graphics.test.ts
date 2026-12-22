@@ -284,3 +284,39 @@ print(json.dumps(out))
   assert.equal(got.na, false, "an NA label isn't drawn");
   assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
 });
+
+test("R graphics: labels of passed-on arguments and values, and arguments that only show in the drawing, as in R", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+figures('x <- c(1, 3, 2); y <- c(4, 6, 9); h <- function(...) plot(...); g <- function(a, b) h(a, b); f <- factor(c("a", "b")); '
+        'd <- data.frame(v = c(1, 2, 3, 5), g = factor(c("a", "b", "a", "b"))); plot(1)')
+labels = [[p.xlab, p.ylab] for p in map(page, (
+    'do.call(plot, list(c(1, 3, 2), c(4, 6, 9)))', 'do.call(plot, list(1:3, c(4L, 6L, 9L)))',
+    'do.call("plot", list(c(TRUE, FALSE), c(1.5, 1e10)))', 'do.call(plot, list(quote(x), y))', 'h(x, y)', 'g(x, y)',
+    'h(x + 1, y)', 'plot(table(c(1, 1, 2)))', 'h(table(x))', 'matplot(y = matrix(1:6, 3))',
+    'plot(f, 1:2, horizontal = TRUE)', '(function(...) qqplot(...))(x, y)', '(function(...) matplot(...))(x, y)',
+    'plot(v ~ g, d, horizontal = TRUE)', 'boxplot(v ~ g, d, pars = list(xlab = "X", main = "M"))'))]
+kinds = lambda p, kind: [i for i in p.items if i[0] == kind]
+pch = [i[3]["pch"] for i in kinds(page('(function(m, pch = NULL) matplot(m, pch = pch))(matrix(1:4, 2))'), "xy")]
+legend = lambda a: page('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a)
+fills = [i[2] for i in kinds(legend('fill = c(2, NA)'), "rect")][1:]
+inks = [i[4] for i in kinds(legend('text.col = NA, title.col = NA, title = "T"'), "text")]
+boxes = [[i[2] for i in kinds(page(src), "rect")] for src in ('boxplot(1:4, col = NULL)', 'boxplot(1:4)', 'plot(f, 1:2, col = NULL)')]
+print(json.dumps([labels, pch, fills, inks, boxes]))
+`);
+  // (R 4.5.3's own labels, read from the text in its pdf(compress = FALSE) output)
+  assert.deepEqual(got[0], [
+    ["c(1, 3, 2)", "c(4, 6, 9)"], ["1:3", "c(4L, 6L, 9L)"], ["c(TRUE, FALSE)", "c(1.5, 1e+10)"], ["x", "c(4, 6, 9)"], ["x", "y"], ["a", "b"],
+    ["x + 1", "y"], ["", "table(c(1, 1, 2))"], ["x", "table(x)"], ["x[, 1L]", "matrix(1:6, 3)"],
+    ["y", "x"], ["x", "y"], ["x", "y"], ["v", "g"], ["g", "v"],
+  ]);
+  assert.deepEqual(got[1], ["1", "2"], "matplot(pch = NULL) is its default, the columns' numbers");
+  assert.deepEqual(got[2], ["#DF536B", null], "an NA fill leaves the key's box empty, its border drawn");
+  assert.deepEqual(got[3], [null, null, null], "an NA text colour is the page's ink");
+  assert.deepEqual(got[4], [[null], ["#d3d3d3"], [null, null]], "col = NULL leaves the boxes unfilled");
+});

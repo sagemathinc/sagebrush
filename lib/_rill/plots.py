@@ -11,8 +11,8 @@ from .graphics import (Page, _BACKGROUND, _FILL_PCH, _IF_PLOT, _KERN, _TITLE_STY
                        _call, _check_dots, _colour, _cv, _dbl, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _matrix_size,
                        _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
-                       _plot_default, _plot_sig, _plot_titles, _plot_window, _string1, _strings, _style, _type,
-                       _under, abline, axis, barplot, box, lines, plot, points, rect, text, title)
+                       _plot_default, _plot_sig, _plot_titles, _plot_window, _refuse, _string1, _strings, _style,
+                       _type, _under, _yes, abline, axis, barplot, box, lines, plot, points, rect, text, title)
 
 
 # ---------------------------------------------------------------- legend(), matplot(), matlines() and matpoints()
@@ -28,11 +28,16 @@ def _element(v, i, what):
         return MISSING
     if not isinstance(v, RVector) or not v.data:
         raise NotSupported(what + " without a nonempty vector")
+    if v.type == "logical" and v.data[i % len(v.data)] is not None and what.endswith(("(lty =)", "(col =)")):
+        raise NotSupported(what + " of a logical value")
     return RVector(v.type, [v.data[i % len(v.data)]])
 
 
-def _series_colour(v, i, fn):
+def _series_colour(v, i, fn, ink=False):
+    """One element of a colour vector; ink: NA is the page's own ink, as for text (R 4.5.3), not nothing."""
     c = _element(v, i, fn + "(col =)")
+    if ink and c is not MISSING and c.data[0] is None:
+        return None
     if c is not MISSING and c.data[0] in (None, "transparent"):
         return _BACKGROUND
     return _colour(c, fn, fn + "(...)", [fn])
@@ -57,7 +62,9 @@ def _series_style(args, i, fn, cex):
     mat = fn != "legend"
     col = _arg(args, "col", _iv(1 + i % 6) if mat else MISSING)
     lty = _arg(args, "lty", _iv(1 + i % 5) if mat else MISSING)
-    pch = _arg(args, "pch", _cv(_MAT_PCH) if mat else MISSING)
+    pch = _arg(args, "pch")
+    if mat and pch in (MISSING, NULL):
+        pch = _cv(_MAT_PCH)
     if isinstance(pch, RVector) and pch.type == "character" and pch.data and len(pch.data[0] or "") > 1:
         # (a first string of several characters gives them all, one each, and the other strings are not used)
         pch = RVector("character", list(pch.data[0]))
@@ -86,6 +93,7 @@ def _matplot(sess, call, args, fn):
     if fn != "matplot" and _arg(args, "add") is not MISSING:
         # (R's error: matplot(add = TRUE) is what they call, so theirs is a second one)
         raise NotSupported("%s(add =)" % fn)
+    _refuse(args, fn, ("col", "lty", "type"))
     x, y = _arg(args, "x"), _arg(args, "y")
     source = "y"
     if y is MISSING:
@@ -119,7 +127,8 @@ def _matplot(sess, call, args, fn):
             xl = _string1(_arg(args, "xlab"), "matplot(xlab =)")
             yl = _string1(_arg(args, "ylab"), "matplot(ylab =)")
             if xl is None:
-                xl = "" if x is MISSING else _label(call, "x", _formals(fn))
+                # (y alone, by name: R 4.5.3's own label for the row numbers)
+                xl = _label(call, "x", _formals(fn)) if x is not MISSING else "" if source == "x" else "x[, 1L]"
             if yl is None:
                 yl = _label(call, source, _formals(fn))
             page = Page(usr, xl, yl, _string1(_arg(args, "main"), "matplot(main =)"))
@@ -238,6 +247,7 @@ def legend(sess, call, args):
     _only(args, ("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "bty", "bg", "box.col",
                  "cex", "pt.cex", "pt.bg", "xjust", "yjust", "x.intersp", "y.intersp", "text.width", "text.col",
                  "merge", "plot", "ncol", "horiz", "title", "inset", "title.col", "seg.len"), "legend")
+    _refuse(args, "legend", ("cex", "pt.cex", "seg.len"))
     x, y, labels = _arg(args, "x"), _arg(args, "y"), _arg(args, "legend")
     if labels is MISSING:
         labels, y = y, MISSING
@@ -262,7 +272,10 @@ def legend(sess, call, args):
 
 def _legend_keys(sess, call, page, args, x, y, words, base):
     n = len(words)
-    nc = int(_legend_number(args, "ncol", 1))
+    nc = _legend_number(args, "ncol", 1)
+    if nc != int(nc):
+        raise NotSupported("legend(ncol =) other than a whole number")
+    nc = int(nc)
     if _flag(_arg(args, "horiz", _lv(False)), "if (horiz) {\n    NULL\n}", ["legend"], "legend(horiz =)"):
         if nc != 1:
             sess.warn("horizontal specification overrides: Number of columns := %d" % n, call)
@@ -292,13 +305,16 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
             raise NotSupported("legend(%s = NULL)" % name)
     filled = fill not in (MISSING, NULL)
     lty = _arg(args, "lty")
-    lines = _arg(args, "lwd") not in (MISSING, NULL)
+    # (lwd given at all draws lines, also lwd = NULL and with lty = 0, which only takes their room, R 4.5.3)
+    thick = lines = _arg(args, "lwd") is not MISSING
     if lty not in (MISSING, NULL):
         if not isinstance(lty, RVector):
             raise NotSupported("legend(lty =) without a vector")
         if None in lty.data and not any(_line_type(lty, i, "legend") for i, k in enumerate(lty.data) if k is not None):
             raise _error("missing value where TRUE/FALSE needed", "if (do.lines) {\n    NULL\n}", ["legend"])
-        lines = lty.type == "character" or any(_line_type(lty, i, "legend") for i in range(len(lty.data)))
+        if thick and None in lty.data:
+            raise NotSupported("legend(lty =) with NA and lwd")
+        lines = thick or lty.type == "character" or any(_line_type(lty, i, "legend") for i in range(len(lty.data)))
     points = _arg(args, "pch") not in (MISSING, NULL)
     unmerged = "'merge = TRUE' has no effect when no line segments are drawn"
     merge = _flag(_arg(args, "merge", _lv(lines and points)),
@@ -354,7 +370,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
         elif bty != "n":
             raise NotSupported("legend(bty =) other than o or n")
         if title:
-            col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend")
+            col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend", ink=True)
             _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, scale, col))
         for i, (tx, ty, word) in enumerate(zip(xs, ys, words)):
             style = _series_style(args, i, "legend", cex)
@@ -364,14 +380,15 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
                 start = tx - sum(keys) - gap * dx
                 box = [(start, ty - 0.25 * dy, start + 0.8 * dx, ty + 0.25 * dy)]
                 border = _series_colour(_arg(args, "border"), i, "legend")
-                if _element(fill, i, "legend(fill =)").data[0] is not None:
-                    _add(sess, page, ("rect", box, _series_colour(fill, i, "legend"), border))
+                # (an NA fill leaves the box empty, its border drawn)
+                empty = _element(fill, i, "legend(fill =)").data[0] is None
+                _add(sess, page, ("rect", box, None if empty else _series_colour(fill, i, "legend"), border))
             if lines:
                 _add(sess, page, ("xy", [(end - seg * dx, ty), (end, ty)], "l", style))
             if points:
                 px = end - seg * dx / 2 if merge else end
                 _add(sess, page, ("xy", [(px, ty)], "p", style))
-            col = _series_colour(_arg(args, "text.col"), i, "legend")
+            col = _series_colour(_arg(args, "text.col"), i, "legend", ink=True)
             if word is not None:
                 _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
     rect = _named_list([("w", _dv(w)), ("h", _dv(h)), ("left", _dv(left)), ("top", _dv(top))])
@@ -397,17 +414,23 @@ def _plot_factor(sess, call, args):
         with mem.reserve(len(counts.data), "double", (10 * len(counts.data), "double")):
             return _under(["plot", "plot.factor"], ["barplot"], lambda: barplot(
                 sess, _call("barplot(table(x), axisnames = axisnames, ...)"), [("height", counts)] + dots))
-    return _factor_boxes(sess, call, x, y, dots + [("xlab", _cv("x")), ("ylab", _cv("y"))])
+    return _factor_boxes(sess, call, x, y, dots, "x", "y")
 
 
-def _factor_boxes(sess, call, x, y, args):
+def _factor_boxes(sess, call, x, y, args, xname, yname):
+    """The axes' names go with their variables: horizontal = TRUE swaps them."""
+    args = _box_dots(sess, call, args)
+    _refuse(args, "plot", ("xlab", "ylab"))
+    if _yes(args, "horizontal", "plot", False):
+        xname, yname = yname, xname
+    args = args + [("xlab", _cv(xname)), ("ylab", _cv(yname))]
     _only(args, ("xlab", "ylab", "ylim", "main", "col", "border", "horizontal", "range", "outline", "names",
                  "subset"), "plot.factor")
     if not isinstance(y, RVector) or y.type not in ("integer", "double") or (y.attrs and set(y.attrs) - {"names"}):
         raise NotSupported("plot() of a factor with this response")
     with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (len(x.attrs["levels"].data) * 12, "double")):
         return _under(["plot", "plot.factor", "boxplot", "boxplot.formula"], ["boxplot", "boxplot.default"],
-                      lambda: _boxplot(sess, call, _box_dots(sess, call, args), _grouped_boxes(y, x, args)))
+                      lambda: _boxplot(sess, call, args, _grouped_boxes(y, x, args)))
 
 
 def _plot_formula(sess, call, args):
@@ -428,10 +451,11 @@ def _plot_formula(sess, call, args):
         x = factor(sess, rhs, [("x", x)])
     if not all(isinstance(v, RVector) for v in (x, y)) or len(x.data) != len(y.data):
         raise NotSupported("plot() of a formula without two vectors of the same length")
-    dots = _without(args, "x", "data") + [("xlab", _cv(fmt.deparse(rhs))), ("ylab", _cv(lhs.name))]
+    dots = _without(args, "x", "data")
     if is_factor(x):
-        _factor_boxes(sess, call, x, y, dots)
+        _factor_boxes(sess, call, x, y, dots, fmt.deparse(rhs), lhs.name)
     else:
+        dots += [("xlab", _cv(fmt.deparse(rhs))), ("ylab", _cv(lhs.name))]
         if any(v.attrs and set(v.attrs) - {"names"} for v in (x, y)):
             raise NotSupported("plot() of a formula with these attributes")
         subset = _arg(args, "subset")
@@ -449,6 +473,9 @@ def _plot_table(sess, call, args):
     """A one-way table: spikes at the numeric levels in increasing order, else at 1, 2, ..."""
     from .access import _parse_number
     x = _arg(args, "x")
+    _refuse(args, "plot", ("xlab", "ylab", "type"))
+    if _arg(args, "log") not in (MISSING, NULL) and _arg(args, "log").data != [""]:
+        raise NotSupported("plot() of a table on a logarithmic axis")
     if "dim" not in x.attrs or len(x.attrs["dim"].data) != 1:
         raise NotSupported("plot() of a multi-way table (mosaic plot)")
     dn = x.attrs.get("dimnames")
@@ -506,6 +533,8 @@ def ppoints(sess, call, args):
         if not math.isfinite(size) or not size.is_integer() or (v.attrs and "class" in v.attrs):
             raise NotSupported("ppoints(n =) other than a finite integer")
         n = max(0, int(size))
+    if _arg(args, "a") is NULL:
+        return _dbl([])
     a = _number1(_arg(args, "a"), "ppoints(a =)", None)
     if a is not None and not 0 <= a < 1:
         raise NotSupported("ppoints(a =) outside [0, 1)")
@@ -538,6 +567,7 @@ def qqnorm(sess, call, args):
     """Assign qnorm(ppoints(n)) in stable rank order, leaving missing positions in the original sample."""
     from .dist import qnorm
     y = _sample(_arg(args, "y"), "qqnorm")
+    _refuse(args, "qqnorm", ("xlab", "ylab"))
     size = len(y.data)
     with mem.reserve(size, "double", (size, "integer"), (4 * size, "double")):
         order = [i for i, v in enumerate(y.data) if v is not None and v == v]
@@ -577,6 +607,7 @@ def qqline(sess, call, args):
     from .stats import _quantile1
     from .values import RBuiltin
     y = _sample(_arg(args, "y"), "qqline")
+    _refuse(args, "qqline", ("qtype", "col"))
     dist = _arg(args, "distribution")
     if dist is not MISSING and not (isinstance(dist, RBuiltin) and dist.name == "qnorm"):
         raise NotSupported("qqline(distribution =) other than qnorm")
@@ -634,6 +665,7 @@ def qqplot(sess, call, args):
     """Two sorted samples, reducing the longer to the shorter one's length after removing missing values."""
     from .vecops import sort
     x, y = (_sample(_arg(args, name), "qqplot") for name in ("x", "y"))
+    _refuse(args, "qqplot", ("xlab", "ylab"))
     dots = _without(args, "x", "y", "plot.it")
     _check_dots(dots, ("xlab", "ylab", "xlim", "ylim", "main", "type"), "qqplot")
     with mem.reserve(len(x.data) + len(y.data), "double", (5 * min(len(x.data), len(y.data)), "double")):

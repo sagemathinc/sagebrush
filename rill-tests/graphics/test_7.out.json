@@ -1,0 +1,187 @@
+{
+ "cases": [
+  {
+   "id": "plot-formula-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.92  3.08  9.20 30.80\n"
+  },
+  {
+   "id": "plot-forwarded-ylim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0.8   6.2  -4.0 104.0\n"
+  },
+  {
+   "id": "plot-forwarded-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.84 5.16 2.92 5.08\n"
+  },
+  {
+   "id": "plot-forwarded-missing-variable",
+   "status": 1,
+   "stderr": "Error: object 'yy' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-direct-ylim-in-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.80 6.20 0.68 9.32\n"
+  },
+  {
+   "id": "plot-formula-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.80 6.20 0.68 9.32\n"
+  },
+  {
+   "id": "plot-formula-by-name-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.88 6.12 0.68 9.32\n"
+  },
+  {
+   "id": "plot-no-arguments",
+   "status": 1,
+   "stderr": "Error in plot.default() : argument \"x\" is missing, with no default\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-only-named",
+   "status": 1,
+   "stderr": "Error in plot.default(main = \"a\") : \n  argument \"x\" is missing, with no default\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-y-only",
+   "status": 1,
+   "stderr": "Error in plot.default(y = 1:3) : argument \"x\" is missing, with no default\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-dots-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 3.80 9.20\n"
+  },
+  {
+   "id": "plot-do-call-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 3.80 9.20\n"
+  },
+  {
+   "id": "plot-pty-square",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.16 5.16\n[1] 0.1600000 0.8971429 0.1457143 0.8828571\n"
+  },
+  {
+   "id": "legend-pty-square",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3213488\n"
+  },
+  {
+   "id": "pty-square-mfrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.26 2.26\n[1] 0.2342857 0.8800000 0.3528571 0.6757143\n"
+  },
+  {
+   "id": "pty-square-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.36 4.36\n[1] 0.1586207 0.9103448 0.1645161 0.8677419\n"
+  },
+  {
+   "id": "axis-labels-without-at",
+   "status": 1,
+   "stderr": "Error in axis(1, labels = letters[1:5]) : \n  'labels' is supplied and not 'at'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "axis-labels-false-without-at",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5\n"
+  },
+  {
+   "id": "legend-lwd-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2485\n"
+  },
+  {
+   "id": "legend-lty-zero-lwd",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2485\n"
+  },
+  {
+   "id": "ppoints-a-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "boxplot-pars-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "boxplot-col-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "plot-factor-horizontal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.84 5.16 0.42 2.58\n"
+  },
+  {
+   "id": "plot-formula-factor-horizontal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.84 5.16 0.42 2.58\n"
+  },
+  {
+   "id": "matplot-pch-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.80 6.20\n"
+  },
+  {
+   "id": "legend-fill-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.255125\n"
+  },
+  {
+   "id": "legend-text-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.175375\n"
+  },
+  {
+   "id": "layout-respect-zero",
+   "status": 1,
+   "stderr": "Error in layout(matrix(1:2, 1), respect = 0) : \n  'respect' must be logical or matrix with same dimension as 'mat'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "matplot-y-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.80 6.20\n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}
