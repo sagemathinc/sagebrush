@@ -666,6 +666,9 @@ class PolynomialInexact:
         return self._c[0] if self._c else self._ring._base(0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
     def __iter__(self):
