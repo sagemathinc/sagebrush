@@ -50,3 +50,16 @@ row("canberra", lambda: float(distance.canberra(u[:3], v[:3])))
 row("canberra", lambda: float(distance.canberra([nan, nan], [1, 2])))
 row("canberra", lambda: distance.pdist([u, v], distance.canberra).tolist())
 row("canberra", lambda: distance.pdist([u, v], "canberra").tolist())
+
+# The scalar norms check their argument. pdist and cdist do not.
+for bad in (nan, inf):
+    u, v = np.array([1., bad, 3.]), np.array([2., 0., 5.])
+    row("euclidean", lambda: float(distance.euclidean(u, v)))
+    row("euclidean", lambda: float(distance.euclidean(u, v, w=[1, 2, 1])))
+    for p in (1, 2, 3, inf):
+        row("minkowski", lambda: float(distance.minkowski(u, v, p)))
+    row("seuclidean", lambda: float(distance.seuclidean(u, v, [1, 2, 1])))
+    row("euclidean", lambda: distance.pdist([u, v], distance.euclidean).tolist())
+    row("euclidean", lambda: distance.pdist([u, v], "euclidean").tolist())
+row("seuclidean", lambda: float(distance.seuclidean([1, 2], [1, 3], [0, 1])))
+row("euclidean", lambda: float(distance.euclidean([1, 2], [4, 6])))

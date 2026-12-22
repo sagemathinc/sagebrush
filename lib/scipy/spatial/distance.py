@@ -42,6 +42,9 @@ def minkowski(u, v, p=2, w=None):
         elif p != 1:
             w = np.power(w, 1 / p)
         diff = w * diff
+    # scipy.linalg.norm checks its argument, numpy.linalg.norm does not.
+    if not np.all(np.isfinite(diff)):
+        raise ValueError("array must not contain infs or NaNs")
     return np.linalg.norm(diff, ord=p, axis=-1)
 
 
