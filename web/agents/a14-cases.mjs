@@ -11,7 +11,9 @@ import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const canon = (g) => JSON.stringify({ folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
+// Every comparison resumes one grant, including the remembered grant moved between tabs.
+// Its id owns the branches even when all the permissions match.
+const canon = (g) => JSON.stringify({ id: g?.id, folders: g?.folders, write: g?.write, run: g?.run, expires: g?.expires });
 
 // The copies (page.ts CONN; board's FINAL merged copy, c388b836), compared by full-string equality.
 export const COPY = {
@@ -401,6 +403,9 @@ export async function runA14({ site, ok, want = () => true }) {
     const label = await pair(P, A, site, "page", false, false);
     const conv = await chat(P, A);
     const g1 = A.grants().at(-1);
+    const { id, ...permissions } = g1;
+    const other = (id?.startsWith("0") ? "1" : "0").repeat(32);
+    ok(/^[0-9a-f]{32}$/.test(id) && canon(g1) !== canon(permissions) && canon(g1) !== canon({ ...permissions, id: other }), "A14-1: neither a missing nor a different branch owner is the same grant");
     const pre = await recordFacts(P);
     ok(label === "while this page is open (a reload, or coming back within 10 minutes, keeps it)" && g1?.write === false && pre && pre.write === false && pre.keys === RECORD_KEYS.replace("leftAt,", "") && pre.leftAt === null, "A14-1 precondition: the grant chosen explicitly ('while this page is open (a reload, or coming back within 10 minutes, keeps it)'); the record is written, exactly its keys, no leftAt while the page lives", { label, pre });
     const inputs = B.inputs, grants = A.grants().length, resume = A.resume.get(conv);
@@ -422,7 +427,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(connectedAt !== null && nav === "reload" && B.inputs === inputs, "A14-1: after the reload, 'Connected' within 10 s with no input event sent between the reload and it", { connectedAt, nav, inputs: B.inputs - inputs });
     ok(!seen.demo && seen.other.length === 0 && [...seen.status].every((t) => t === COPY.restoring), "A14-1: no bar ever shown (only the 'Reconnecting to Claude…' line, if any), and the scripted demo never shown", { demo: seen.demo, alerts: seen.other, status: [...seen.status] });
     const g2 = A.grants().at(-1);
-    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (folders, write, run, expires) is equal before and after", { g1, g2 });
+    ok(g1 && g2 && canon(g1) === canon(g2) && A.grants().length === grants + 1, "A14-1: the full grant (id, folders, write, run, expires) is equal before and after", { g1, g2 });
     // the same chat's next message: Send, focused, Enter (the composer's own path), reaches the same conversation
     await P.draft("after the reload");
     await P.ev(`document.querySelector('#send').focus()`);
@@ -568,12 +573,12 @@ export async function runA14({ site, ok, want = () => true }) {
     const offered = await Q.until(`document.querySelector('#conn-act').textContent === 'Use Claude here' && !document.querySelector('#conn-act').hidden`, 15000).then(() => true, () => false);
     const bar0 = await Q.bar();
     ok(offered && bar0.status === COPY.otherTab && (await P.connected()) && !(await Q.connected()), "A14-3e: a remembered local connection in the first tab: the second offers 'Use Claude here' (and nothing connects before the click)", { offered, bar0 });
-    const h0 = A.hellos;
+    const h0 = A.hellos, n0 = A.grants().length;
     await Q.ev(`(document.querySelector('#conn-act').click(), true)`);
     const moved = await Q.until(`document.querySelector('#connect').textContent === 'Connected'`, 15000).then(() => true, () => false);
     await P.until(`document.querySelector('#conn-status').textContent !== ''`, 10000).catch(() => {});
     const pb = await P.bar(), who = await Q.ev(`document.querySelector('#who-status').textContent`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(moved && !(await P.connected()) && pb.status === COPY.released && A.live.size === 1 && g2 && canon(g1) === canon(g2) && who.startsWith("connected with remembered access: "), "A14-3e: after the click the second tab is connected with exactly the remembered grant; the first let go and says it was asked (not that another tab connected)", { moved, pb, live: A.live.size, g1, g2, who });
     // (no reclaim: the first never connects again by itself, nor the agent sees another hello from it)
     await sleep(6000);
@@ -1074,19 +1079,30 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(quiet && A.hellos === h0 && bar.status === COPY.kept && bar.act === "Reconnect", "A14-9: no silent attempt; the not-restored bar offers [Reconnect]", { quiet, bar });
   });
 
+  // The stand-in rejects a second connection with 409 while the old socket is still paired. Loading the
+  // destination (including the board's pairing UI) and receiving that close are independent.
+  const leaveFor = async (P, A, path) => {
+    await P.send("Page.navigate", { url: site + path });
+    const ready = `location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'` +
+      (path === "/board/" ? ` && document.querySelector('#board [data-sbb="agent"]')?.hidden === false` : "");
+    try {
+      await waitFor(curCase, `arrived at ${path} and the old socket closed`, (ms) => !A.page && P.ev(ready, {}, ms));
+    } catch (e) {
+      const page = await P.ev(`({ path: location.pathname, state: document.readyState, ready: ${ready} })`, {}, 2000).catch(() => null);
+      throw new Error(`${e.message}, paired=${!!A.page}, page=${JSON.stringify(page)}`);
+    }
+  };
+
   // A14-11 (A5 item 2, design r3, SEC-cleared Nov 20 2026): leaving the page by a navigation (Files) and coming back to
   // it in this tab within RETURN_MS reconnects by itself, with the same grant: no new Allow, no code
   await run("A14-11", async (B, A) => {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const g1 = A.grants().at(-1);
-    const n0 = A.grants().length;
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
     // (out through the Files page itself, "/", which loads its own pairing code (index.html's reloadRecorded) and must
     //  leave this page's record alone, then back)
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    await leaveFor(P, A, "/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11: the Files page (/) leaves the Agents page's record where it is");
     const h0 = A.hellos;
@@ -1094,7 +1110,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const seen = await P.seen(), nav = await P.nav();
     ok(seen.present && seen.keys === RECORD_KEYS && seen.now - seen.leftAt >= 0 && seen.now - seen.leftAt <= 600000 && nav === "navigate" && seen.page === new URL(site).origin + "/agents/", "A14-11 precondition: the record present, exact, fresh (within 10 min), the same scope; the navigation is 'navigate'", { keys: seen.keys, age: seen.now - seen.leftAt, nav });
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    const g2 = A.grants().at(-1);
+    const g2 = await A.newGrant(n0);
     ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1 && (await P.ev(`document.querySelectorAll('.sbag-dlg').length`)) === 0, "A14-11: a navigation back within 10 min reconnects by itself, with the same grant (given again exactly, never widened), and no dialog", { hellos: A.hellos - h0, g1: canon(g1), g2: canon(g2) });
   });
 
@@ -1103,10 +1119,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/` });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`);
-    await sleep(1500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/");
     const h0 = A.hellos;
     const r0 = await P.send("Page.getNavigationHistory");
     const hist = r0?.result ?? r0;
@@ -1114,7 +1128,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.load(() => P.send("Page.navigateToHistoryEntry", { entryId: back.id }));
     const nav = await P.nav();
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(nav === "back_forward" && A.hellos > h0 && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(nav === "back_forward" && A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11d: Back from the Files page (back_forward) reconnects by itself, the same grant", { nav, hellos: A.hellos - h0 });
   });
 
   // A14-11c: out through a board page, which takes only its own record (takeReloadRecord's scope), then back: the
@@ -1123,16 +1138,15 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const n0 = A.grants().length;
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    const g1 = A.grants().at(-1), n0 = A.grants().length;
+    await leaveFor(P, A, "/board/");
     const kept = await P.ev(`sessionStorage.getItem('sb-agent-reload-v1') !== null`);
     ok(kept, "A14-11c: a board page leaves the Agents page's record where it is");
     const h0 = A.hellos;
     await P.navigate(`${site}/agents/`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(A.hellos > h0 && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
+    const g2 = await A.newGrant(n0);
+    ok(A.hellos > h0 && canon(g2) === canon(g1) && A.grants().length === n0 + 1, "A14-11c: back from the board, it reconnects by itself, the same grant", { hellos: A.hellos - h0 });
   });
 
   // A14-11e (A5, SEC): out through a board page, staying there past RETURN_MS (fixed clock), then back: the board's
@@ -1144,9 +1158,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.clock(site, T);
     await pair(P, A, site, "page");
     await chat(P, A);
-    await P.send("Page.navigate", { url: `${site}/board/` });
-    await P.until(`location.pathname === '/board/' && document.readyState === 'complete'`);
-    await sleep(2500);
+    await leaveFor(P, A, "/board/");
     const onBoard = await P.ev(`(() => { const r = JSON.parse(sessionStorage.getItem(${JSON.stringify(KEY)}) ?? "null"); return r && { leftAt: r.leftAt, page: r.page }; })()`);
     ok(onBoard?.leftAt === T && onBoard.page === new URL(site).origin + "/agents/", "A14-11e precondition: on the board, the Agents page's record, left at T", { onBoard });
     await P.ev(`(localStorage.setItem('__sbclock', '${T + 600001}'), true)`);
