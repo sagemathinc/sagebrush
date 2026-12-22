@@ -96,14 +96,14 @@ def _check_plain(p, fixed, fn):
         raise NotSupported("regular expressions in %s() (only plain text, or fixed = TRUE)" % fn)
 
 
-def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False):
+def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False):
     """Pattern p as a regular expression for texts, None where plain text search does."""
     if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
         return None
     if not p:
         return None
     from . import regex
-    return regex.build(sess, call, p, texts, fn, perl, fold, groups)
+    return regex.build(sess, call, p, texts, fn, perl, fold, groups, wide)
 
 
 def _first(sess, call, a, name, fn, fixed=True, na_error=False):
@@ -332,7 +332,7 @@ def grepl(sess, call, a):
     p, x = _first(sess, call, a, "pattern", "grepl", fixed), _text(a["x"], "grepl()")
     rx = _regex(sess, call, p, x, "grepl", fixed, perl, fold)
     # (a list grown one element at a time holds up to an eighth more)
-    with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024):
+    with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024 + (rx.stack if rx is not None else 0)):
         if rx is not None:
             return lgl([s is not None and rx.search(s) is not None for s in x])
         return lgl([None if p is None else s is not None and p in s for s in x])
@@ -348,7 +348,7 @@ def grep(sess, call, a):
     # (an NA pattern: NA for every element, whatever invert; an NA element matches nothing)
     # (the places found, and grep()'s own positions, one more each: two lists of n integers of their own)
     held = [(n, "integer")] + ([(n, "character")] if value and names is not None else [])
-    with mem.reserve(n, "character" if value else "integer", *held, extra_bytes=0 if value else 32 * n):
+    with mem.reserve(n, "character" if value else "integer", *held, extra_bytes=(0 if value else 32 * n) + (rx.stack if rx is not None else 0)):
         at = [i for i, s in enumerate(x) if p is None or (s is not None and found(s)) != invert]
         if not value:
             return int_([None if p is None else i + 1 for i in at])
@@ -406,7 +406,7 @@ def _cased(s, case):
 def _replace(rx, x, r, perl, every, attrs):
     """sub() and gsub() by a regular expression: the matches are gone through twice, to measure and to build."""
     n_r = 0 if r is None else len(r)
-    with mem.reserve(0, "character", (n_r + 1, "character")):
+    with mem.reserve(0, "character", (n_r + 1, "character"), extra_bytes=rx.stack):
         parts = [] if r is None else _template(r, perl)
         plain = sum(len(t) for t in parts if isinstance(t, str))
         refs = [t for t in parts if not isinstance(t, str) and t[0] <= rx.groups]
@@ -654,13 +654,17 @@ def strsplit(sess, call, a):
     else:
         raise RError("non-character argument", call)
     n, count, chars, k = len(x.data), 0, 0, len(split)
-    rxs = {}
-    for i, p in enumerate(split[:n]):
+    rxs, texts = {}, {}
+    for i, s in enumerate(x.data):
+        texts.setdefault(split[i % k], []).append(s)
+    wide = any(s is not None and not s.isascii() for v in (split, x.data) for s in v)
+    for p in split:
+        # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:
-            if len(rxs) >= 1000:
-                raise NotSupported("strsplit() with over 1000 different patterns")
-            rxs[p] = _regex(sess, call, p, [x.data[j] for j in range(n) if split[j % k] == p]
-                            if len(split) > 1 else x.data, "strsplit", fixed, perl, fold)
+            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide)
+            if len(rxs) > 25 and rxs[p] is not None:
+                raise NotSupported("strsplit() with over 25 different patterns")
+    stack = max([rx.stack for rx in rxs.values() if rx is not None], default=0)
     for i, s in enumerate(x.data):
         p = split[i % k]
         if s is None or p is None:
@@ -671,7 +675,7 @@ def strsplit(sess, call, a):
         else:
             count += s.count(p) + 1 if p else len(s)
             chars += len(s)
-    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
+    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n + stack):
         out = []
         for i, s in enumerate(x.data):
             p = split[i % len(split)]

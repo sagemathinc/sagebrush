@@ -1135,20 +1135,20 @@
    "out_sha256": "f8fad2bf78ff2485c6d6fc50df1ac590bd24c89eb810f210aa837e8da3347a67",
    "r_sha256": "bbba2e4120647ebfe5fab41037af97f5b4159a8e9425bb5210935d846a922de1"
   },
+  "rill-tests/str/test_802.R": {
+   "cases": 35,
+   "out_sha256": "475ed99eccbb51e2ca04dbd8c1c295e968b311afeb547a98ae4bea176c08d8f6",
+   "r_sha256": "a2eea8ea8daa6f6fa52f6021c43ea75d4fc87504bd2cb512cbc4b2ba937faf9b"
+  },
+  "rill-tests/str/test_803.R": {
+   "cases": 20,
+   "out_sha256": "b09b885a628b0f6a1f3b204ee0a5a659b1b4cd2c770197f00b71bbefd60c39a2",
+   "r_sha256": "b007242fc836cee719f6fde5d7e215dfafda5039c9ada489cd3ed815d52a4c69"
+  },
   "rill-tests/str/test_9.R": {
    "cases": 9,
    "out_sha256": "eb044df5f2ca83540a8aafaa3cffced6227cd3af38c55c4e234d56507b9dba05",
    "r_sha256": "4d2209740faebe662edee5a276ac772f58662df60af06e3ec4fcd3ec38c60153"
-  },
-  "rill-tests/str/test_regex1.R": {
-   "cases": 30,
-   "out_sha256": "c9d5c7c177d76deaf21a674eb015ff4803b2bc1f990cfd7d7c342c3a1ee10dee",
-   "r_sha256": "45b9a2f2246f73fd30e905ee17c3cc8496e80ba20cc0864d09bacdd72d52d4e7"
-  },
-  "rill-tests/str/test_regex2.R": {
-   "cases": 20,
-   "out_sha256": "44a0a16f5e883354aa7dd9211c2ac502d3d1416a6b5315fae3edea47b6a37943",
-   "r_sha256": "9e91cadde40a7379d2d9a21bf57cf41dab7f03a74a9bf55622ab1ff58388caf9"
   },
   "rill-tests/str/test_strings1.R": {
    "cases": 32,

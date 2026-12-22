@@ -1,6 +1,6 @@
 # Rill corpus: random regular expressions, both dialects (R 4.5.3): 200 patterns that Rill accepts, generated and
 # then recorded, each through gsub, grepl and strsplit. Each case runs in a fresh R session; its recorded output is
-# test_regex2.out.json (run.py --regen).
+# test_803.out.json (run.py --regen).
 #-- regex-random-default-1
 p <- "-\\d |c- ?"; x <- c("c", "_ba", "a1\n\nb"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[a-c]|\\s{2}-[a-c]*|\\s{0,3}"; x <- c(".ca", "AbAaaA.b"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))

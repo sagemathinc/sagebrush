@@ -1,6 +1,6 @@
 # Rill corpus: regular expressions in grepl, grep, sub, gsub and strsplit, in R's default dialect and with perl = TRUE
 # (R 4.5.3): what each piece of syntax means, longest and first match, groups, empty matches, invalid patterns. Each
-# case runs in a fresh R session; its recorded output is test_regex1.out.json (run.py --regen).
+# case runs in a fresh R session; its recorded output is test_802.out.json (run.py --regen).
 #-- regex-everyday
 gsub("^\\s+|\\s+$", "", "  hi there "); sub("\\.csv$", "", c("a.csv", "acsv", "a.csv.gz")); gsub("[^A-Za-z]", "", "a1 b2-C")
 strsplit("a1b22c", "[0-9]+"); strsplit("one, two,three", ", *"); grepl("^[A-Za-z0-9._]+@[a-z]+\\.com$", c("a.b@c.com", "x@y"))
@@ -68,3 +68,13 @@ f <- function(x) sub("[", "", x)
 f("a")
 #-- regex-runaway
 s <- strrep("a", 40); grepl("^[a-z]+$", s); nchar(gsub("a+", "b", s)); gsub("\\s+$", "", paste0("a", strrep(" ", 1000)))
+#-- regex-starts-inside
+sub("\\B(a|ab)", "-", "xab"); gsub("\\B(b|bc)", "-", "abcd"); sub("\\>( |  )x*", "-", "a  b"); gsub("(^|\\s)(\\w)", "\\1<\\2>", "ab cd")
+#-- regex-long-text
+nchar(sub("^a", "", strrep("a", 70000))); nchar(gsub("^\\s+", "", strrep(" ", 70000))); nchar(gsub("(ab|cd)+", "x", strrep("abcd-", 50000)))
+#-- regex-strsplit-reads-every-pattern
+strsplit("a.b", c("[.]", "["))
+#-- regex-strsplit-reads-every-pattern-empty-text
+strsplit(character(0), "[")
+#-- regex-invalid-perl-bracket-end
+sub("[\\", "-", "ab", perl = TRUE)

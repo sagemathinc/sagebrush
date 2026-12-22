@@ -179,9 +179,39 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] 1\n[1] \"a\"\n"
+  },
+  {
+   "id": "regex-starts-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x-\"\n[1] \"a-d\"\n[1] \"a-b\"\n[1] \"<a>b <c>d\"\n"
+  },
+  {
+   "id": "regex-long-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 69999\n[1] 0\n[1] 100000\n"
+  },
+  {
+   "id": "regex-strsplit-reads-every-pattern",
+   "status": 1,
+   "stderr": "Error in strsplit(\"a.b\", c(\"[.]\", \"[\")) : \n  invalid regular expression '[', reason 'Missing ']''\nIn addition: Warning message:\nIn strsplit(\"a.b\", c(\"[.]\", \"[\")) :\n  TRE pattern compilation error 'Missing ']''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-strsplit-reads-every-pattern-empty-text",
+   "status": 1,
+   "stderr": "Error in strsplit(character(0), \"[\") : \n  invalid regular expression '[', reason 'Missing ']''\nIn addition: Warning message:\nIn strsplit(character(0), \"[\") :\n  TRE pattern compilation error 'Missing ']''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-invalid-perl-bracket-end",
+   "status": 1,
+   "stderr": "Error in sub(\"[\\\\\", \"-\", \"ab\", perl = TRUE) : \n  invalid regular expression '[\\'\nIn addition: Warning message:\nIn sub(\"[\\\\\", \"-\", \"ab\", perl = TRUE) : PCRE pattern compilation error\n\t'\\ at end of pattern'\n\tat ''\nExecution halted\n",
+   "stdout": ""
   }
  ],
- "file": "rill-tests/str/test_regex1.R",
+ "file": "rill-tests/str/test_802.R",
  "format": "rill-out",
  "v": 1
 }
