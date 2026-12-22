@@ -123,11 +123,11 @@ let LOCAL_STY = true, STY_READ = [];
 const URL_NAMES = ["url", "href"];
 // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
 //  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
-//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  (beamer, acmart, mnras, AASTeX) give both, revtex4-1 and -2 give both with url alone; revtex4 gives url's \url (its \href reads % as a comment); achemso loads url (llncs's own \url reads
 //  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
 //  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
 const BOTH = ["url", "href"], URL_ONLY = ["url"];
-export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4(-[12])?$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^revtex4$/, URL_ONLY, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -1028,25 +1028,31 @@ export class Machine extends CoreMachine {
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
       const b = this.skipSpacesRaw();
-      // (url's \url|address|, between two of one character, as \verb's; hyperref's \url takes no such address)
-      const bar = nm === "url" && b !== null && !isCs(b) && catOf(b) === CAT.OTHER && !this.getS("ld:pkg:hyperref") && !this.getS("ldu:pkg:hyperref");
-      if (!bar && b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
+      const bar = nm === "url" && b !== null ? this.urlBetween(b) : null;
+      if (bar) { this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...bar, mkChar(CAT.EGROUP, 125)]); return; }
+      if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
       const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
-      let arg, end = b; try { if (bar) [arg, end] = this.urlBetween(b); else { this.back(b); arg = this.readArgRaw(); } } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
-      // (never closed in its paragraph or its group: as it was read before, the character and what follows it)
-      if (end !== b) { if (end !== null) this.back(end); this.pushList([b, ...arg]); this.emit(t); return; }
+      let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
     };
-    // (what comes before the next `b`, and the token that ended it: `b`, or the \par, the group's end or null before one)
+    // (url's \url|address|, between two of one character, as \verb's, its spaces dropped: the address, as written, where the
+    //  second is on the same line, or in the same argument, and its braces match; else null, and nothing is read. Not "[",
+    //  \renewrobustcmd\url[1]'s. hyperref's \url takes no such address)
     P.urlBetween = function (b) {
-      const out = [];
-      for (let d = 0; ;) {
-        const u = this.nextRaw();
-        if (u === null || (u === b && d === 0) || (isCs(u) && this.intern.name(u) === "par")) return [out, u];
-        if (!isCs(u)) { const c = catOf(u); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d < 0) return [out, u]; }
-        out.push(u); this.charge(1);
-        if (out.length > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      if (isCs(b) || catOf(b) !== CAT.OTHER || codeOf(b) === 91 || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
+      const f = this.stack[this.stack.length - 1]; let out, end, d = 0;
+      if (f?.kind === "file") {
+        end = f.line === null ? -1 : f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li); if (end < 0) return null;
+        out = [...f.line.slice(f.li, end)].filter((c) => !/\s/.test(c)).map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
+      } else {
+        end = f ? f.toks.indexOf(b, f.i) : -1; if (end < 0) return null;
+        out = f.toks.slice(f.i, end).filter((u) => u !== SPACE_TOK); if (out.some(isCs)) return null;
       }
+      for (const u of out) { if (codeOf(u) === 123) d++; else if (codeOf(u) === 125 && --d < 0) break; }
+      if (d) return null;
+      this.charge(out.length);
+      if (f.kind === "file") { this.countSrc(f, end); f.li = end + 1; f.st = 1; } else f.i = end + 1;
+      return out;
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
