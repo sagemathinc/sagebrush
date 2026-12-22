@@ -1217,6 +1217,156 @@
    "status": 0,
    "stderr": "",
    "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a       101\n2 b       101\n"
+  },
+  {
+   "id": "used-argument-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   z\n1 1 a 100\n2 2 b 100\n"
+  },
+  {
+   "id": "used-argument-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   z\n1 1 a 200\n2 2 b 200\n"
+  },
+  {
+   "id": "used-argument-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 200\n1 1 a 200\n2 2 b 200\n"
+  },
+  {
+   "id": "used-argument-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 1\n2 2\n  g\n1 a\n2 b\n  g v\n1 a 1\n2 b 2\n  v g\n1 1 a\n2 2 b\n"
+  },
+  {
+   "id": "used-argument-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 a 1\n2 b 2\n  g\n1 a\n2 b\n"
+  },
+  {
+   "id": "used-argument-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         s\n  <chr> <dbl>\n1 a         2\n2 b         4\n# A tibble: 2 × 2\n  `g == \"a\"`     s\n  <lgl>      <int>\n1 FALSE          2\n2 TRUE           1\n"
+  },
+  {
+   "id": "used-argument-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 a 1\n2 b 1\n  v > 1 n\n1 FALSE 1\n2  TRUE 1\n"
+  },
+  {
+   "id": "used-argument-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 2 b\n  v g\n1 2 b\n  v g\n1 2 b\n"
+  },
+  {
+   "id": "used-argument-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z\n1 1 a 2\n2 2 b 4\n"
+  },
+  {
+   "id": "used-argument-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "used-argument-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g (v + 1) * 2 -(v + 1) (v + 1)^2\n1 1 a           4       -2         4\n2 2 b           6       -3         9\n"
+  },
+  {
+   "id": "used-argument-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g\n1 2 b\n2 1 a\n  v g\n1 2 b\n2 1 a\n"
+  },
+  {
+   "id": "used-argument-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g  z\n1 1 a  5\n2 2 b 10\n"
+  },
+  {
+   "id": "used-argument-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z\n1 1 a 1\n2 2 b 2\n"
+  },
+  {
+   "id": "used-argument-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z\n1 1 a 7\n2 2 b 8\n"
+  },
+  {
+   "id": "used-argument-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g w\n1 1 a 3\n2 2 b 4\n"
+  },
+  {
+   "id": "used-argument-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   z\n1 1 a 101\n2 2 b 102\n"
+  },
+  {
+   "id": "used-argument-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n[1] 2 4\n\n"
+  },
+  {
+   "id": "used-argument-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g   z   w\n1 1 a 100 100\n2 2 b 100 100\n"
+  },
+  {
+   "id": "used-argument-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z   w\n1 1 a 1 101\n2 2 b 2 102\n"
+  },
+  {
+   "id": "used-argument-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g 5 + 1\n1 1 a     6\n2 2 b     6\n"
+  },
+  {
+   "id": "used-argument-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g v * 2\n1 1 a     2\n2 2 b     4\n"
+  },
+  {
+   "id": "used-argument-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z\n1 1 a 9\n2 2 b 9\n"
+  },
+  {
+   "id": "used-argument-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v g z\n1 1 a 9\n2 2 b 9\n"
+  },
+  {
+   "id": "used-argument-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v y z\n1 1 5 5\n2 2 6 6\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7787.R",

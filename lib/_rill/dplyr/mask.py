@@ -106,8 +106,11 @@ def embraced(sess, e, frame, cols, select=False):
         v, _ = sess._binding(name, frame)
         if v is None:
             v = sess.values.get(name)
-        if isinstance(v, _Promise):
+        if isinstance(v, _Promise) and v.value is UNFORCED:
             return _caller_code(sess, v, cols, select)
+        if isinstance(v, _Promise):
+            # (an argument already used is its value: f <- function(d, x) { x; mutate(d, z = {{ x }}) }, dplyr 1.2.1)
+            v = v.value
         if not isinstance(v, RVector):
             raise NotSupported("{{ }} around this")
         return v

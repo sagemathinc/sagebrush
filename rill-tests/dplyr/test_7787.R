@@ -953,3 +953,53 @@ library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"
 library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, x) summarise(d, s = sum(sapply({{ x }}, sqrt))); f(d, v * 1)
 #-- each-group-24
 library(dplyr, warn.conflicts = FALSE); d <- group_by(data.frame(g=c("a","a","b"), v=c(1,2,30)), g); f <- function(d, ...) summarise(d, s = sum(...)); v <- 100; f(d, v, 1)
+#-- used-argument-1
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); v <- 100; f <- function(d, x) { x; mutate(d, z = {{ x }}) }; f(d, v)
+#-- used-argument-2
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); v <- 100; f <- function(d, x) { x; mutate(d, z = {{ x }}) }; f(d, v * 2)
+#-- used-argument-3
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); v <- 100; f <- function(d, x) { x; mutate(d, {{ x }}) }; f(d, v * 2)
+#-- used-argument-4
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) select(d, {{ x }}); f(d, v); f(d, -v); f(d, c(g, v)); f(d, v:g)
+#-- used-argument-5
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, ...) select(d, ...); f(d, g, v); h <- function(d, x) f(d, {{ x }}); h(d, g)
+#-- used-argument-6
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, by, x) summarise(group_by(d, {{ by }}), s = sum({{ x }})); f(d, g, v * 2); f(d, g == "a", v)
+#-- used-argument-7
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, by) count(d, {{ by }}); f(d, g); f(d, v > 1)
+#-- used-argument-8
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) filter(d, {{ x }} > 1); f(d, v); f(d, .data$v); nm <- "v"; f(d, .data[[nm]])
+#-- used-argument-9
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, n) mutate(d, z = .data[[n]] * 2); f(d, "v")
+#-- used-argument-10
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) mutate(d, z = {{ x }}); tryCatch(f(d, nope), error = function(e) cat(conditionMessage(e), "\n"))
+#-- used-argument-11
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) mutate(d, {{ x }} * 2, -{{ x }}, ({{ x }})^2, {{ x }}^2); f(d, v + 1)
+#-- used-argument-12
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) arrange(d, desc({{ x }})); f(d, v); f(d, g)
+#-- used-argument-13
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); k <- 3; f <- function(d, x) mutate(d, z = {{ x }}); (function() { k <- 5; f(d, v * k) })()
+#-- used-argument-14
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x = v) mutate(d, z = {{ x }}); f(d)
+#-- used-argument-15
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); x <- c(7, 8); mutate(d, z = {{ x }})
+#-- used-argument-16
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) d %>% filter({{ x }} > 0) %>% mutate(w = {{ x }} + nrow(.)); f(d, v)
+#-- used-argument-17
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, ...) mutate(d, z = ..1 + v); v <- 100; f(d, v)
+#-- used-argument-18
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) mutate(d, z = {{ x }}); lapply(1:2, function(i) f(d, v * i)$z)
+#-- used-argument-19
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); v <- 100; f <- function(d, x) { a <- mutate(d, z = x); mutate(a, w = {{ x }}) }; f(d, v)
+#-- used-argument-20
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); v <- 100; f <- function(d, x) { a <- mutate(d, z = {{ x }}); mutate(a, w = {{ x }} + x) }; f(d, v)
+#-- used-argument-21
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) { if (is.numeric(x)) mutate(d, {{ x }} + 1) else 0 }; f(d, 5)
+#-- used-argument-22
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); f <- function(d, x) { stopifnot(!missing(x)); mutate(d, {{ x }}) }; f(d, v * 2)
+#-- used-argument-23
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); h <- function(d, y) { y; f(d, {{ y }}) }; f <- function(d, x) mutate(d, z = {{ x }}); v <- 9; h(d, v)
+#-- used-argument-24
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, g = c("a", "b")); h <- function(d, y) { y; f(d, y) }; f <- function(d, x) mutate(d, z = {{ x }}); v <- 9; h(d, v)
+#-- used-argument-25
+library(dplyr, warn.conflicts = FALSE); d <- data.frame(v = 1:2, y = c(5, 6)); h <- function(d, y) f(d, y); f <- function(d, x) mutate(d, z = {{ x }}); h(d, v)
