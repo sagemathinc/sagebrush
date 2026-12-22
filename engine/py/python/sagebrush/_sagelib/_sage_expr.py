@@ -708,11 +708,19 @@ def _rel_mirror(e):
     return _one("rel", _relop(_REL_FLIP.get(tag, tag)), b._s, a._s)
 
 
+def _is_mirror(a, b):
+    """Whether the relation a is b with its two sides exchanged, compared
+    exactly as they hash: not by their difference (y == x^2 + 2*x + 1 and
+    (x + 1)^2 == y are different, as in Sage), nor by the printed digits."""
+    return a._s[:1] == b._s[:1] == "R" and _hash_form(a._s) == _hash_form(_rel_mirror(b)._s)
+
+
 def _same_assumption(r, a):
     """Whether the assumption r is the relation a, read from either side:
-    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it."""
-    return isinstance(r, Expression) and (str(r) == str(a) or (
-        isinstance(a, Expression) and a.is_relational() and str(r) == str(_rel_mirror(a))))
+    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it.  Not by the
+    printed text: RR(2) and RR(2) + 2^(-51) print alike."""
+    return isinstance(r, Expression) and isinstance(a, Expression) and (
+        _hash_form(r._s) == _hash_form(a._s) or _is_mirror(r, a))
 
 
 def _rel_combine(a, b):
@@ -1260,9 +1268,7 @@ class Expression:
                 # 2 < x and x > 2 (solve(x - 2, x) has 2 == x)
                 if kind not in ("==", "!="):
                     return False
-                z = _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
-                if not z and a._s[:1] == b._s[:1]:
-                    z = _call("is_zero", _one("sub", a._s, _rel_mirror(b)._s)._s)[0] == "1"
+                z = _is_mirror(a, b) or _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
@@ -4493,9 +4499,8 @@ def forget(*args):
                 _ASSUMPTIONS.remove(f)
             i += 1
         else:
-            for r in list(_ASSUMPTIONS):
-                if _same_assumption(r, a):
-                    _ASSUMPTIONS.remove(r)
+            # (not list.remove, whose == takes y > x^2 + 2*x + 1 for y > (x + 1)^2)
+            _ASSUMPTIONS[:] = [r for r in _ASSUMPTIONS if not _same_assumption(r, a)]
         i += 1
 
 

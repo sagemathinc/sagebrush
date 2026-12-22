@@ -32,6 +32,11 @@ x < y | y < x False False True False False None 2
 2 == x | 2 == y False False True False False None 2
 2 == x | 2 False False True False False None 2
 2 == x | x False False True False False None 2
+y == x^2 + 2*x + 1 | (x + 1)^2 == y False False True False False None 2
+y > x^2 + 2*x + 1 | (x + 1)^2 < y False False True False False None 2
+x*(y + 1) == 2 | 2 == x*y + x False False True False False None 2
+x == 2.00000000000000 | 2.00000000000000 == x False False True False False None 2
+2.00000000000000 < x | x > 2.00000000000000 False False True False False None 2
 True True True True True
 [y == 3] True 1
 [2 < x] True True
@@ -39,4 +44,13 @@ True True True True True
 [x > 2]
 []
 [x < y] True
+[]
+[y > x^2 + 2*x + 1, (x + 1)^2 < y]
+[y > x^2 + 2*x + 1]
+[y > x^2 + 2*x + 1]
+False False True
+[y > x + 2.00000000000000]
+[y > x + 2.00000000000000]
+[]
+1
 []
