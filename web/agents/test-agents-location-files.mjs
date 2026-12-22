@@ -148,7 +148,7 @@ try {
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
       async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
-      async writeIfUnchanged(p, bytes, base) { may(); const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
+      async writeIfUnchanged(p, bytes, base) { may(); if (window.__hold) await window.__hold; const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
       async create(p, bytes) { may(); T.creates++; if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(bytes), v: ++gen }); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
       async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink() {},
     };
@@ -231,6 +231,20 @@ try {
   await typeEnd(" here");
   await settle(`${NOTES}.t.endsWith("newer still here")`);
   ok("LF-replaced", (await ev(`${NOTES}.t`)) === "# Notes\n\nnewer still here" && (await ev(`window.__oldLoc.files.get("/notes.md").t`)) === "# Notes\n\nthe new place", "…replaced with nothing unsaved: its text shown, still editing, an edit written there and only there", await ev(`({ now: ${NOTES}.t, old: window.__oldLoc.files.get("/notes.md").t, ta: ${TA}?.value })`));
+  // (the text put back while its save is still on its way: already in the editor, so what's typed goes on from it)
+  await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
+  await typeEnd(" then");
+  const held = await ev(`${TA}?.value ?? ""`);
+  await register("# Notes\n\nnewer still here");
+  await settle(`window.__oldLoc.subs.size === 0`);
+  await sleep(400);
+  if (!(await ev(`!!${TA}`))) { await tap(toggle); await sleep(100); }
+  const early = await ev(`${TA}?.value`);
+  await typeEnd(" more");
+  await ev(`(window.__go(), window.__hold = null, true)`);
+  await settle(`${NOTES}.t.endsWith("more")`);
+  ok("LF-restored-at-once", early === held && (await ev(`${NOTES}.t`)) === held + " more", "text put back while its save is on its way: in the editor at once, typing goes on from it", { held, early, file: await ev(`${NOTES}.t`) });
+  await settle(`${label} === "Saved"`);
   // (item 16: typed and undone before it was saved)
   await settle(`${label} === "Saved"`);
   await typeEnd("z");
@@ -248,6 +262,14 @@ try {
   ok("LF-gone-place", await ev(`/aren't saved/.test(${bar}) && (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "the place gone while text waits: said, and leaving the page asks first", await ev(bar));
   await tap(closeX); await sleep(300);
   ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
+  // (leaving the chat isn't held up: the text waits with its tab, there when the chat is shown again)
+  const chat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  await tap(`document.getElementById("new")`);
+  await settle(`!${TA} && !${closeX}`);
+  const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
+  ok("LF-gone-place-leave", !(await ev(`!!${closeX}`)) && kept.includes(mineWaiting), "…leaving the chat isn't held up: its text kept for when it's shown again", { chat, kept, bar: await ev(bar) });
+  await ev(`(document.querySelector('[data-thread="${chat}"], [data-id="${chat}"]')?.click(), true)`);
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent) || !!${closeX}`);
   await register("# Notes\n\nchanged there");
   await settle(`${TA}?.value === ${JSON.stringify(mineWaiting)}`);
   ok("LF-gone-place-back", (await ev(`${TA}?.value`)) === mineWaiting && (await ev(`${NOTES}.t`)) === "# Notes\n\nchanged there", "…the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));

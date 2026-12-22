@@ -7,10 +7,10 @@
 import type { Artifact } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
-import { LocationDoc, type DocState } from "../../workspace/location-doc";
+import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { $, esc } from "./dom";
 import { hooks } from "./hooks";
-import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
+import { type Host, leavingThread, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { current, save, state } from "./session";
 import { kindOf } from "../../workspace/paths";
@@ -68,7 +68,7 @@ const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "",
 // (the person's unsaved text, kept in this tab across a reload of the page (sessionStorage), with the version it was
 //  based on: put back when the file opens again, written if the file is still that version, else asked)
 const KEPT = "sb-location-unsaved:";
-type Kept = { text: string; base: string | null };
+type Kept = { text: string; base: string | null; sent?: Sent | null };
 /** What a tab carries over when its place is connected again (another FileLocation under the same id) or goes: its
  *  unsaved text (not only in sessionStorage, which may be full), and where the person was. */
 type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
@@ -122,7 +122,14 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     setBar(before ? { kind: "refused", text: say, actions: [] } : null);
     h.copy = () => before?.text ?? "";
     h.flush = undefined;
-    h.release = async () => { if (before) return { ok: false, why: say }; letGo(); return { ok: true }; };
+    // (leaving the chat isn't closing the tab: it's there when the chat is shown again, its text kept in this browser tab
+    //  till then; the chat is never held up for a place that may be away for days)
+    const waits = () => {
+      if (leavingThread !== threadId) return false;
+      writeKept(key, before);
+      return readKept(key)?.text === before!.text; // (sessionStorage may be full: then it isn't let go)
+    };
+    h.release = async () => { if (before && !waits()) return { ok: false, why: say }; letGo(); return { ok: true }; };
     h.dispose = async () => { letGo(); writeKept(key, null); };
     h.download = () => before && { name: copyName(path), text: before.text, type: "text/plain;charset=utf-8" };
     return;
@@ -142,7 +149,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     if (a.kind === "markdown") { view.className = "doc board-text"; view.innerHTML = md(t); typeset(view); }
     else { view.className = ""; const pre = document.createElement("pre"); pre.className = "code"; pre.textContent = t; view.replaceChildren(pre); }
   };
-  const keep = () => { if (gone) return; const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? { text: doc.text(), base: doc.baseSha() } : null); guardLeave(); };
+  const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered() });
+  const keep = () => { if (gone) return; const st = doc.state(); writeKept(key, doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null); guardLeave(); };
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
     text: (t) => { drawView(t); if (ta.value !== t) ta.value = t; },
@@ -152,7 +160,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
   const moved = () => {
     if (gone || closing || hosts.get(h.key) !== h || locations().find((l) => l.id === a.location) === loc) return;
-    const c: Carry = { kept: isUnsaved() ? { text: doc.text(), base: doc.baseSha() } : null, edit: mode === "edit", sel: [ta.selectionStart, ta.selectionEnd], focus: document.activeElement === ta };
+    const c: Carry = { kept: isUnsaved() ? keptNow() : null, edit: mode === "edit", sel: [ta.selectionStart, ta.selectionEnd], focus: document.activeElement === ta };
     keep();
     letGo();
     doc.dispose();
@@ -162,16 +170,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const letGo = () => { gone = true; off(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
   const isUnsaved = () => !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
   unsavedDocs.add(isUnsaved);
-  // (text kept from before a reload of the page, or from the place as it was: put back, and shown in the editor)
-  const back = (focus: boolean) => {
-    if (gone) return;
-    ta.value = doc.text();
-    if (doc.writable() && (!carry || carry.edit)) mode = "edit";
-    show(focus);
-    if (carry?.sel && mode === "edit") ta.setSelectionRange(...carry.sel);
-  };
-  if (before) void doc.restore(before.text, before.base).then(() => { back(carry?.focus ?? false); keep(); });
-  else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
   const show = (focus = true) => {
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
@@ -198,13 +196,33 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const name = path.split("/").pop();
     // (a choice that didn't go (Keep mine, Save as new, offline): said on the bar, the choice still the person's)
     const why = doc.failedChoice ? ` (that didn't go: ${doc.failedChoice})` : "";
-    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${name} changed elsewhere since you opened it; your text here isn't saved there.${why}`, actions: [{ label: "Reload theirs", run: () => void doc.reloadTheirs() }, { label: "Keep mine (replace theirs)", run: () => void doc.keepMine() }] });
+    // (asked again about a newer version, where the last choice was just clicked: a second click of that one (a double
+    //  click) isn't an answer to this; a moment to read it first)
+    const from = doc.askedAgain() ? performance.now() + 600 : 0;
+    const answer = (f: () => void) => () => { if (performance.now() >= from) f(); };
+    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${name} changed elsewhere since you opened it; your text here isn't saved there.${why}`, actions: [{ label: "Reload theirs", run: answer(() => void doc.reloadTheirs()) }, { label: "Keep mine (replace theirs)", run: answer(() => void doc.keepMine()) }] });
     else if (st.kind === "conflict") setBar({ kind: "gone", text: `${name} was deleted or moved elsewhere; your text here isn't saved.${why}`, actions: [{ label: "Save as new", run: () => void doc.saveAsNew() }] });
     else if (st.kind === "failed") setBar({ kind: "refused", text: `Not saved: ${st.why}. Your text stays here.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
     else if (st.kind === "away") setBar({ kind: "refused", text: `${name} can't be reached now (${st.why})${doc.unsaved() ? "; your text stays here" : ""}.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
     else setBar(null);
   }
   box.replaceChildren(view);
+  // (text kept from before a reload of the page, or from the place as it was: put back, and in the editor and the view at
+  //  once, before its save answers: an editor opened meanwhile never starts empty; shown in the editor once the file's
+  //  read has answered)
+  const back = (focus: boolean) => {
+    if (gone) return;
+    if (doc.writable() && (!carry || carry.edit)) mode = "edit";
+    if (ta.value !== doc.text()) ta.value = doc.text();
+    show(focus);
+    if (carry?.sel && mode === "edit") ta.setSelectionRange(...carry.sel);
+  };
+  if (before) {
+    void doc.restore(before.text, before.base, before.sent ?? null).then(keep);
+    ta.value = doc.text();
+    drawView(doc.text());
+    void doc.ready().then(() => back(carry?.focus ?? false));
+  } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
   paint();
   h.copy = () => doc.text();
   h.flush = () => { clearTimeout(timer); return doc.save(); };
@@ -221,6 +239,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       notKept = true;
       closing = false;
       ta.readOnly = false;
+      guardLeave();
       queueMicrotask(moved); // (the place changed while this closed)
       return { ok: false, why: `Your last changes to ${path} couldn't be saved or kept as a copy (${kept.why}).` };
     }
