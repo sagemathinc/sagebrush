@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
 
 // Use the notebook's PDF.js reader. Text extraction needs no canvas,
 // but the browser build constructs a DOMMatrix at import.
@@ -218,10 +219,59 @@ test("an SVG draws a label's bars as shapes", () => {
   for (const svg of lines.slice(1)) {
     assert.doesNotMatch(svg, /<tspan[^>]*text-decoration/);
     assert.match(svg, /<text font-family="Helvetica, Arial, /); // the font the bar is measured in
+    assert.doesNotMatch(svg, /<text font-family="Helvetica[^>]*dominant-baseline/); // which librsvg 2.58 ignores
   }
   // painted and turned as its label
   assert.match(styled, /<path d="M[^"]*z"(?= [^>]*fill="red")(?= [^>]*transform="rotate\(-30 )[^>]*\/>/);
   const size = Number(/<g font-size="([\d.]+)"[^>]*>(?:(?!<g ).)*<text font-family="Helvetica/.exec(tick)![1]);
   assert.ok(size > 11);
   close(bars(tick)[0][2], 0.556 * size); // a tick label's size is its group's
+});
+
+// A PNG's pixels that are not white, as [row, column].
+function inked(png: Buffer): [number, number][] {
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  assert.equal(png[24], 8);
+  const n = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[png[25]], idat: Buffer[] = [];
+  assert.ok(n);
+  for (let i = 8; i < png.length; i += 12 + png.readUInt32BE(i))
+    if (png.toString("latin1", i + 4, i + 8) === "IDAT") idat.push(png.subarray(i + 8, i + 8 + png.readUInt32BE(i)));
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * n, out: [number, number][] = [];
+  let above = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], row = Uint8Array.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i < n ? 0 : row[i - n], b = above[i], c = i < n ? 0 : above[i - n];
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      row[i] += [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
+    }
+    for (let x = 0; x < width; x++) if (row[x * n] < 200) out.push([y, x]);
+    above = row;
+  }
+  return out;
+}
+
+test("a drawn SVG has each label's bar above its letters", () => {
+  const labels = ["\\bar{x}", "0.\\overline{12}", "\\bar{X}", "\\bar{b}", "\\overline{x+y}", "\\bar{\\alpha}", "\\bar{\\bar{x}}",
+    "2^{\\overline{ab}}", "\\overline{\\hat{b}}", "\\overline{x^2}", "\\mathbf{\\overline{1b}}"];
+  // the bars alone, then the letters alone (by the PNG module, once the bars' mark that it refuses is off)
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+import base64, re
+from _graphics import svg_png
+for s in ${JSON.stringify(labels)}:
+    for align in ("center", "top", "bottom"):
+        svg = text("$" + s + "$", (0, 0), fontsize=45, axes=False, vertical_alignment=align)._sagebrush_svg_().replace(' text-decoration="overline"', "")
+        for part in (r"<text.*?</text>", r'<path d="M[^"]*z"[^>]*/>'):
+            print(base64.b64encode(svg_png(re.sub(part, "", svg), 200)).decode())
+`], { encoding: "utf8", maxBuffer: 1 << 26 }).trim().split("\n").map(s => inked(Buffer.from(s, "base64")));
+  assert.equal(out.length, 6 * labels.length);
+  for (let i = 0; i < out.length; i += 2) {
+    const [bar, letters] = [out[i], out[i + 1]], name = labels[Math.floor(i / 6)];
+    assert.ok(bar.length && letters.length, name);
+    const columns = bar.map(([, x]) => x), left = Math.min(...columns), right = Math.max(...columns);
+    const lowest = Math.max(...bar.map(([y]) => y));
+    const first = letters.reduce((m, [y, x]) => x >= left && x <= right ? Math.min(m, y) : m, Infinity);
+    assert.ok(lowest < first, `${name}: the bar's last row is ${lowest}, the letters' first ${first}`);
+    assert.ok(first - lowest < 40, `${name}: ${first - lowest} rows apart`);
+  }
 });

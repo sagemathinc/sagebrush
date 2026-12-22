@@ -139,17 +139,18 @@ def _show(s, size):
 def _layout(e, size, show):
     """A text element's pieces, its width, and its bars, each (left, height
     above the baseline, width, thickness): \\bar and \\overline. show(s, em,
-    face) is one piece and its width, face its (font-weight, font-family)."""
+    face) is one piece, its width and its height, face its (font-weight,
+    font-family)."""
     out = []
     rise = width = top = 0
     bars = []
 
     def put(text, em, face):
         nonlocal width, top
-        ops, w = show(text, em, face)
+        ops, w, h = show(text, em, face)
         out.append(ops)
         width += w
-        top = max(top, rise + 0.72 * em)
+        top = max(top, rise + h)
 
     def span(node, em, face):
         nonlocal rise, top
@@ -186,7 +187,7 @@ def _origin(e, size, width, shift):
 
 
 def _text(e, size):
-    out, width, bars = _layout(e, size, lambda s, em, face: _show(s, em))
+    out, width, bars = _layout(e, size, lambda s, em, face: (*_show(s, em), 0.72 * em))
     x, y = _origin(e, size, width, {"central": 0.35, "middle": 0.35, "hanging": 0.8})
     # Undo the page's y reflection for the glyphs.
     return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out)) + "".join(
@@ -216,6 +217,11 @@ for _face, _w, _chars in (
     _face.update(dict.fromkeys(_chars, _w))
 
 
+# The characters no taller than an x, with room for other fonts' (0.52 em in
+# Arial, 0.55 in DejaVu Sans).
+_LOW = frozenset("acegmnopqrsuvwxyzαγεϵηικμνπρςστυχωϖ−-=~·≈∞→,.:;_")
+
+
 def _measure(s, em, face):
     weight, family = face
     bold = weight == "bold" or weight.isdigit() and int(weight) >= 600
@@ -230,7 +236,13 @@ def _measure(s, em, face):
         if "\u2e80" <= c < "\U0001d400" or c > "\U0001d7ff":
             return 1000  # (CJK and emoji; between them are the mathematical alphabets)
         return _ARIAL.get(c, _WIDTH["F"].get(c, 556))
-    return "", sum(map(one, s)) * em / 1000
+    high = 0
+    for c in s:
+        if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
+            high += 0.24  # (an accent stands on its letter)
+        elif not (c.isspace() or c == "\u200b"):
+            high = max(high, 0.56 if c in _LOW else 0.77)
+    return "", sum(map(one, s)) * em / 1000, high * em
 
 
 _BAR = ' text-decoration="overline"'
@@ -262,11 +274,15 @@ def draw_bars(svg):
         # The bars are painted and turned as the label is. (Their own
         # text-decoration draws nothing: the PNG module, whose font is
         # another, refuses it rather than misplace them.)
-        keep = re.findall(r' (?:transform|fill|fill-opacity|opacity|clip-path|style|class)="[^"]*"', text[:text.index(">")])
-        text = text.replace(_BAR, "")
+        i = text.index(">")
+        tag, text = text[:i], text[i:].replace(_BAR, "")
+        keep = re.findall(r' (?:transform|fill|fill-opacity|opacity|clip-path|style|class)="[^"]*"', tag)
+        # (the letters' baseline is given itself: librsvg 2.58
+        # ignores dominant-baseline, and they would run into the bar)
+        tag = re.sub(r' y="[^"]*"', ' y="%s"' % _num(y), re.sub(r' dominant-baseline="[^"]*"', "", tag))
         if e.get("font-family") is None:
-            text = text.replace("<text", '<text font-family="Helvetica, Arial, Liberation Sans, sans-serif"', 1)
-        return '%s<path d="%s"%s%s/>' % (text, d, "".join(keep), _BAR)
+            tag = tag.replace("<text", '<text font-family="Helvetica, Arial, Liberation Sans, sans-serif"', 1)
+        return '%s%s<path d="%s"%s%s/>' % (tag, text, d, "".join(keep), _BAR)
     return re.sub(r"<g\b[^>]*>|</g>|<text\b[^>]*>.*?</text>", label, svg, flags=re.S)
 
 
