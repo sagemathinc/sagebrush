@@ -2573,14 +2573,17 @@ class Handle:
     """A handle to a named function (@sin): the function the name was when the handle was made (or, for a name that
     wasn't one then, when first called), kept as MATLAB's handle keeps what it found; called with an object whose class
     has a method of the name, that method."""
-    __slots__ = ("target", "name", "cls", "own")
+    __slots__ = ("target", "name", "cls", "own", "file")
 
     def __init__(self, target, name, cls=None):
         self.target = target
         self.name = name
         # (made with its function already bound: the compiler binds a local or nested function of the file the
         # handle is in, which comes before a class's method; handle() binds the rest after construction)
+        # (or handle() finds an imported or private function, which come before the methods too)
         self.own = type(target) is Function
+        # (made in a path file: a name not found yet is never the program's own function later)
+        self.file = False
         # (the class whose method made the handle: it resolves with that class's access)
         self.cls = cls
 
@@ -2601,7 +2604,7 @@ class Handle:
                         return m[0].call(nargout, list(args))
                     break
         if self.target is None:
-            self.target = _handle_target(self.name)
+            self.target = _handle_target(self.name, self.file)
         return self.target.call(nargout, args)
 
 
@@ -2614,17 +2617,30 @@ def _handle_target(name, file=False):
     return _fn_tail(name)
 
 
-def handle(name, cls=None, pv=None, imports=None, top=False, file=False):
+def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=None):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
-    name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
+    name that isn't one yet (a class's method only, say) is resolved at the first call, as before. own: for a name
+    given as text (paren_n) that is a local function of the file naming it, the namespace it is in"""
     h = Handle(None, name, cls)
-    if pv is not None:
-        # (an imported function, else a private function of the code making it: the handle keeps it, wherever it is
-        # called; with top, made at the top level, the workspace's imports, TESTS review on #18631)
-        f = _imported_or_private(name, top, imports, pv)
+    h.file = file
+    # (an imported function, a local one, or a private function of the code making it: the handle keeps it, wherever it
+    # is called; with top, made at the top level, the workspace's imports, TESTS review on #18631)
+    if imports is None and top:
+        imports = _base_imports
+    if imports or pv is not None or own is not None:
+        f = _explicit_import(name, imports) if imports else None
+        if f is None and own is not None:
+            f = own.get("_k_" + name if name in _PYKW else name)
+        if f is None and pv is None and not file:
+            # (a function an earlier cell defined: before the imports of a whole namespace)
+            v = _workspace().get(name)
+            f = v if type(v) is Function else None
+        if f is None:
+            f = _imported_or_private(name, False, imports, pv)
         if f is not None:
             h.target = f
+            h.own = True
             return h
     try:
         h.target = _handle_target(name, file)
@@ -2708,6 +2724,14 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     the current folder and the path, as MATLAB's function precedence order puts private functions. top is True for
     the workspace's code, whose imports are the workspace's (import statements run there), and 2 for a script file's,
     whose own imports the translator passes, never the caller's (src/matlab.ts topLit, #18654)"""
+    if imports is None and top is True and _base_imports:
+        imports = _base_imports
+    if imports:
+        # (import ns.name comes before the workspace's functions, a cell's or the program's local ones; import ns.*
+        # after them, in fnf)
+        f = _explicit_import(name, imports)
+        if f is not None:
+            return f
     if pv is not None:
         # (code beside a private folder: an import first, then the folder's function, before the workspace's
         # functions, which are another file's local functions, file-scoped in MATLAB, Codex round 1 on #18631)
@@ -2769,6 +2793,17 @@ def _fn_tail(name, top=False, imports=None):
 
 # (a name not looked up yet in _path_cache)
 _MISS = object()
+
+
+def _explicit_import(name, imports):
+    """the function an import list names (import ns.name), or None"""
+    host = _path_files()
+    return host.imported(name, imports, False) if host is not None else None
+
+
+def wsvar(v):
+    """whether a value in the workspace's namespace is a MATLAB variable, not a function"""
+    return type(v) is not Function and not foreign(v)
 
 
 def _own_private(pv, name):
@@ -2901,14 +2936,14 @@ def val(v):
     return v
 
 
-def capf(v, name, pv=None, imports=None, top=False):
+def capf(v, name, pv=None, imports=None, top=False, file=False):
     """a name an anonymous function captured: a value, or (NOVAR) a function (pv: the private folder of the code
     making it, and imports its import list, which comes first, or with top, the workspace's, Codex final round on
-    #18631)"""
+    #18631; file: in a path file, whose code doesn't see the program's functions)"""
     if v is NOVAR:
-        if pv is not None and imports is None and top:
+        if imports is None and top:
             imports = _base_imports
-        return fn(name, False, imports, pv=pv)
+        return (fnf if file else fn)(name, False, imports, pv=pv)
     return v
 
 
@@ -2973,6 +3008,36 @@ call = paren
 def paren_r(args, obj, nargout=1):
     """paren(obj, args, nargout) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
     return paren(obj, args, nargout)
+
+
+def paren_n(args, obj, nargout, scope):
+    """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
+    function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
+    the file's local functions), not where the built-in would find it"""
+    if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and _B.get(obj.name) is obj:
+        t = _text(args[0]).strip()
+        ns = _sys._getframe(1).f_globals if t in scope[5] else None
+        if obj.name == "str2func":
+            if len(args) == 1 and not t.startswith("@"):
+                return handle(t, *scope[:5], ns)
+        else:
+            h = handle(t, *scope[:5], ns)
+            # (any other name is found the same way by the built-in, which has rules of its own for some)
+            if h.own or type(_workspace().get(t)) is Function:
+                args = [h] + list(args[1:])
+    return paren(obj, args, nargout)
+
+
+def import_own(args, names, nargout):
+    """import in a function or a script file (src/matlab.ts importCall), lib/_matlab_files.py's"""
+    return _path_files().import_own(args, names, nargout)
+
+
+def hoist_imports(names):
+    """the import statements of a program's script, which apply to all of it, the code before them too"""
+    for n in names:
+        if n not in _base_imports:
+            _base_imports.append(n)
 
 
 def nout(r, n):
@@ -12222,7 +12287,7 @@ def _same_handle(a, b):
         if h.target is not None:
             return h.target
         try:
-            return fn(h.name, cls=h.cls)
+            return (fnf if h.file else fn)(h.name, cls=h.cls)
         except Exception:
             return None
     ta, tb = target(a), target(b)
@@ -12702,8 +12767,7 @@ def _rehash_path():
             del _path_cache[k]
             # (its functions' persistent variables cleared: their keys start with the file's path, src/matlab.ts
             # persistKey)
-            for q in [q for q in _persistents if q.startswith(p + ">")]:
-                del _persistents[q]
+            forget_file(p)
 
 
 @_bi("diary")
@@ -12888,11 +12952,14 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout, decl=None, pv=None):
+def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
     name, which may give one)"""
+    if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
+        # (at the prompt, a cell's own code, clear all clears the import list too)
+        _base_imports.clear()
     r = _ws_call(name, ns, args, nargout, decl, pv)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -12909,6 +12976,54 @@ def ws_own(name, pv=None):
     if f is _MISS:
         f = _from_path(name)
     return f
+
+
+def _running(path):
+    """whether a function of the file at path is being called now"""
+    f = _sys._getframe(1)
+    while f is not None:
+        if f.f_globals.get("_mpath") == path:
+            return True
+        f = f.f_back
+    return False
+
+
+def forget_file(path):
+    """the persistent variables of the functions of the file at path cleared (their keys start with it, src/matlab.ts
+    persistKey)"""
+    for q in [q for q in _persistents if q.startswith(path + ">")]:
+        del _persistents[q]
+
+
+def clear_functions(names, pv=None, kw=False):
+    """clear's work on functions, whose persistent variables start again and whose files are read again when next called:
+    the functions named (a file's, the one the calling code sees, its private folder pv first, its local functions with
+    it), or (kw) the ItemType word's. A function being called now is kept, as MATLAB's clear page says."""
+    if kw:
+        w = names[0]
+        if w == "import":
+            raise _err("clear import is not allowed in a function or a script: clear the import list at the command prompt.",
+                       "Sagebrush:clear:importInCode")
+        if w not in ("all", "functions", "classes", "java"):
+            return NOVAL
+        if w == "all":
+            _globals.clear()
+        for q in list(_persistents):
+            path, sep, _ = q.rpartition(">")
+            if not _running(path) if sep else w == "all":
+                del _persistents[q]
+        if w in ("all", "functions"):
+            _path_cache.clear()
+        return NOVAL
+    for n in names:
+        for k in ((pv, n), n):
+            info = _path_loaded.get(k)
+            if info is not None and info[2] != "class":
+                if not _running(info[0]):
+                    forget_file(info[0])
+                    _path_cache.pop(k, None)
+                break
+    return NOVAL
 
 
 def _ws_call(name, ns, args, nargout, decl=None, pv=None):
@@ -12932,19 +13047,13 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             # (a function's locals() is a copy, which can't delete its variables: the
             # compiler handles clear in functions; anything reaching here is refused)
             raise _err("This form of %s inside a function is not supported." % name)
-        if name == "clear" and tokens in (["all"], ["-all"]) and "all" not in _ws_vars(ns):
-            _globals.clear()
-            _persistents.clear()
         if name == "clear" and tokens == ["global"] and "global" not in _ws_vars(ns):
             _globals.clear()
             return NOVAL
         if name == "clear" and tokens == ["import"] and "import" not in _ws_vars(ns):
             _base_imports.clear()
             return NOVAL
-        if name == "clear" and tokens in (["all"], ["-all"], ["functions"], ["-functions"]):
-            # (function files and scripts are read again when next called, as after MATLAB's clear functions)
-            _path_cache.clear()
-        for v in clear_select(name, tokens, _ws_vars(ns)):
+        for v in clear_select(name, tokens, _ws_vars(ns), fns=True, pv=pv):
             key = "_k_" + v if v in _PYKW else v
             if key in ns:
                 try:
@@ -13070,6 +13179,13 @@ def case_match(v, c):
             if case_match(v, e):
                 return True
         return False
+    if isinstance(v, (ValueObj, Obj, ObjArr)) or isinstance(c, (ValueObj, Obj, ObjArr)):
+        # (an object matches by its class's eq, whose error, when it can't compare the two, is the switch's)
+        if _numel(c) == 0:
+            return False
+        if _numel(c) != 1 and not _istext(c):
+            raise _err("SWITCH expression must be a scalar or a character vector.")
+        return cond(eq(v, c))
     if _istext(v) or _istext(c):
         return _istext(v) and _istext(c) and _text(v) == _text(c)
     if _isnumlike(v) and _isnumlike(c):
@@ -13902,7 +14018,7 @@ def _trapz_single(A, x, n, ys, xs):
 _CLEAR_ITEMTYPES = ("all", "classes", "functions", "global", "import", "java", "mex", "variables")
 
 
-def clear_select(fn, tokens, defined, protected=()):
+def clear_select(fn, tokens, defined, protected=(), fns=False, pv=None):
     """the variables clear or clearvars removes, of those defined (holding a value):
     - clear WORD alone, WORD an ItemType: the variable WORD if it exists (MATLAB's clear
       page), else the keyword (all, variables, classes, java: every variable; the others
@@ -13911,7 +14027,8 @@ def clear_select(fn, tokens, defined, protected=()):
     - clearvars: its words are always names; with -except, the variables matched after
       it are kept.
     protected: names that may not be removed (a function's globals and persistents,
-    which Sagebrush can't unlink exactly): one selected is refused."""
+    which Sagebrush can't unlink exactly): one selected is refused.
+    fns: clear's functions are cleared too (clear_functions), those named or an ItemType word's."""
     tokens = [t if type(t) is str else _text(t) for t in tokens]
     defined = list(defined)
     if fn == "clear":
@@ -13961,6 +14078,12 @@ def clear_select(fn, tokens, defined, protected=()):
     bad = [v for v in chosen if v in protected]
     if bad:
         raise _err("Clearing the global or persistent variable '%s' inside a function is not supported." % bad[0])
+    if fns and fn == "clear" and tokens:
+        if len(words) == 1 and words[0] in _CLEAR_ITEMTYPES and not [f for f in flags if f.lower() != "-all"]:
+            if words[0] not in defined:
+                clear_functions(words, kw=True)
+        elif not flags:
+            clear_functions([t for t in tokens if t not in defined], pv)
     return [v for v in chosen if v in defined]
 
 
