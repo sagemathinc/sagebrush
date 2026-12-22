@@ -377,6 +377,14 @@ def sage_polynomial_degree(text):
     return int(text.split("x^")[1].split()[0])
 
 
+def check_basis_slices():
+    # A slice prints as the basis does; sums are plain lists (Sage 10.10).
+    for B in (CuspForms(23).basis(), CuspForms(23).q_expansion_basis(6)):
+        assert str(B[:1]) == repr(B[:1]) == "[\nq - q^3 - q^4 + O(q^6)\n]"
+        assert str(B[5:]) == "[\n\n]" and B[::-1] == [B[1], B[0]]
+        assert str(B[:1] + B[:1]) == "[q - q^3 - q^4 + O(q^6), q - q^3 - q^4 + O(q^6)]"
+
+
 def check_old_pickle():
     import base64
     import pickle
@@ -394,6 +402,7 @@ def check_old_pickle():
 
 
 def main():
+    check_basis_slices()
     check_old_pickle()
     check_other_generators()
     check_eta_relations()

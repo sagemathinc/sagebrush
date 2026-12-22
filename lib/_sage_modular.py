@@ -2259,6 +2259,11 @@ class _FormBasis(_Basis):
     _display_as_list = True
     __repr__ = _Basis.__str__
 
+    def __getitem__(self, i):
+        # (a slice of a Sage Sequence is a Sequence)
+        x = list.__getitem__(self, i)
+        return _FormBasis(x) if isinstance(i, slice) else x
+
 
 def _series(coeffs, prec):
     from sage_all import QQ, Rational
