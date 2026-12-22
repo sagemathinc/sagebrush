@@ -9379,10 +9379,31 @@ def _gz_bytes(data):
     return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + raw + struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFFF)
 
 
-def _read_text(fname):
+def _read_lines(fname):
+    """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's by its own
+    newline setting (\\n alone for a default StringIO, \\r too with newline=""), a path's, a .gz one's too, at \\n, \\r\\n and \\r"""
     if hasattr(fname, "read"):
+        # (read whole, which is faster: only a str with a \\r in it can have other lines than those ended by \\n, and is
+        # then read again line by line)
+        again = hasattr(fname, "__iter__") and hasattr(fname, "seekable") and fname.seekable()
+        at = fname.tell() if again else 0
         t = fname.read()
-        return t.decode() if isinstance(t, bytes) else t
+        if isinstance(t, bytes):
+            t = t.decode()
+        elif again and "\r" in t:
+            fname.seek(at)
+            return list(fname)
+    else:
+        t = _read_text(fname)
+        if str(fname).endswith(".gz"):
+            t = t.replace("\r\n", "\n").replace("\r", "\n")
+    lines = t.split("\n")
+    last = lines.pop()
+    lines = [l + "\n" for l in lines]
+    return lines + [last] if last else lines
+
+
+def _read_text(fname):
     if str(fname).endswith(".gz"):
         # every member of the file, as gzip.open reads it (zlib.decompress
         # stops after the first: rows were dropped, the systematic review's
@@ -9438,7 +9459,7 @@ def _loadtxt_field(t, conv, dtype, row, col):
 def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
     if ndmin not in (0, 1, 2):
         raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
-    text = _read_text(fname)
+    lines = _read_lines(fname)
     if isinstance(usecols, int):
         usecols = [usecols]
     import numpy as _self
@@ -9447,12 +9468,12 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     rows, ncols = [], None
     # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
     # line of blanks is a row, and a field's blanks are its own)
-    for i, line in enumerate(text.split("\n")):
+    for i, line in enumerate(lines):
         if i < skiprows:
             continue
-        if line.endswith("\r"):
+        if line[-1:] == "\n":
             line = line[:-1]
-        if "\r" in line:
+        if "\r" in line and "\r" in (line := line[:-1] if line[-1] == "\r" else line):
             raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
         if comments:
             line = line.split(comments, 1)[0]
@@ -9545,15 +9566,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     skip_footer = skip_footer if skip_footer > 0 else 0
     listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
     # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
-    if listed:
-        lines = [l.decode() if isinstance(l, bytes) else str(l) for l in fname]
-        nl = [l.endswith("\n") for l in lines]
-        lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
-    else:
-        lines = _read_text(fname).split("\n")
-        nl = [True] * (len(lines) - 1) + [False]
-        if not lines[-1]:
-            del lines[-1], nl[-1]
+    lines = [l.decode() if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname)
+    nl = [l.endswith("\n") for l in lines]
+    lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     if isinstance(dtype, (list, tuple, dict)):
         raise NotImplementedError("genfromtxt with a structured dtype: structured arrays are not supported by sagebrush's numpy yet")
     if dtype is not None:

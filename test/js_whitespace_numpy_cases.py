@@ -1,6 +1,7 @@
 # NumPy's text readers and array printing where whitespace is Python's or C's, never JavaScript's \s and trim() nor
 # str.splitlines' line ends (#22251).
 # test/js-whitespace.test.ts runs this; js_whitespace_numpy_cases.out is `python3 -I` with CPython 3.14.10, NumPy 2.5.1.
+import gzip
 import io
 import os
 import tempfile
@@ -72,6 +73,17 @@ for data in [b"1,2\r3,4\r", b"1,2\r\n3,4", b"1,2\x0b\n3,4\n", b"1,2\x1c\n3,4\n"]
     with open(path, "wb") as f:
         f.write(data)
     show("file %r" % data, lambda c: [np.loadtxt(path, delimiter=",").tolist(), np.genfromtxt(path, delimiter=",").tolist()], [32])
+
+# (and each other source by its own: a .gz read as a file is, an open file and a StringIO by their newline settings)
+for data in ["1 2\r3 4\r", "1 2\r\n3 4\r\n", "1 2\r\r\n3 4", "1 2\n\n3 4\n"]:
+    with gzip.open(path + ".gz", "wb") as f:
+        f.write(data.encode())
+    with open(path, "w", newline="") as f:
+        f.write(data)
+    for name, source in [("gz", lambda: path + ".gz"), ("open", lambda: open(path)), ("open newline=''", lambda: open(path, newline="")), ("open rb", lambda: open(path, "rb")),
+                         ("BytesIO", lambda: io.BytesIO(data.encode())), ("StringIO", lambda: io.StringIO(data)), ("StringIO newline=''", lambda: io.StringIO(data, newline=""))]:
+        for reader in [np.loadtxt, np.genfromtxt]:
+            show("%s %r %s" % (reader.__name__, data, name), lambda c: reader(source()), [32])
 
 # a printed array's line ends stripped as str.rstrip() does
 show("array2string", lambda c: np.array2string(np.arange(12), separator="," + c, max_line_width=20))
