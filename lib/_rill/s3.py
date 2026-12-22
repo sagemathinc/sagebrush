@@ -11,16 +11,18 @@ What R does, observed with the corpus oracle as a black box:
   generic's local variables aren't passed on.
 - without a class attribute the class is the implicit one: matrix and array for a dim, then integer, numeric for an
   integer, double, numeric for a double, and class(x) for the rest.
-- a method is looked for where the generic was called, then where the generic was defined; a binding that isn't a
-  function is passed over.
-- NextMethod() calls the method after the current one the same way, on the same arguments; a named argument given to
-  it replaces the argument of that name or is added.
+- a method is looked for from where the generic was called outwards (not where the generic was defined: a method
+  defined beside a generic inside a function isn't found from outside); a binding that isn't a function is passed over.
+- NextMethod() calls the method after the current one along the class (then the default: the implicit class isn't
+  tried), or R's own function of the generic's name.  Each argument the method was given is passed on as its formal's
+  value now (x <- 100; NextMethod() passes 100), those in `...` as they were; a named argument given to NextMethod()
+  replaces the argument of that name, any other is added after them.  No method left is "no method to invoke".
 
 The evaluator enters a method through _Method (eval.py), which carries what NextMethod() needs in the frame.
 """
 
 from .eval import NotSupported, RError, _Frame, _Method, _Promise
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RVector, Sym, sym
+from .values import MISSING, Lang, RBuiltin, RClosure, RVector, sym
 
 
 def dispatch_class(v):
@@ -49,21 +51,17 @@ def caller_of(sess, frame):
     raise NotSupported("a method called from a function that has returned")
 
 
-def find_method(sess, name, frames):
-    """The function bound to name, from each of frames outwards, or None."""
-    for frame in frames:
-        while True:
-            f, owner = sess._binding(name, frame)
-            if isinstance(f, _Promise):
-                f = sess.evaluate(f)
-            if isinstance(f, RClosure):
-                return f
-            if isinstance(f, RBuiltin):
-                return f
-            if owner is None:
-                break
-            frame = owner.parent
-    return sess.attached_function(name)
+def find_method(sess, name, frame):
+    """The function bound to name from frame outwards, or None."""
+    while True:
+        f, owner = sess._binding(name, frame)
+        if isinstance(f, _Promise):
+            f = sess.evaluate(f)
+        if isinstance(f, (RClosure, RBuiltin)):
+            return f
+        if owner is None:
+            return sess.attached_function(name)
+        frame = owner.parent
 
 
 def _given(frame, formal):
@@ -83,19 +81,19 @@ def _given(frame, formal):
     raise NotSupported("UseMethod() on an argument's default that the generic has reassigned")
 
 
-def _target(sess, generic, classes, frames):
-    """(function, its name, the classes after it) for the first method of generic along classes, then its default;
+def _target(sess, generic, classes, frame):
+    """(function, its name, the classes from it on) for the first method of generic along classes, then its default;
     None when there is none.  Rill's own method for a class of R's is reached only by a builtin of the generic's
     name, so a class of R's before any method of the user's is refused rather than passed over."""
     from .attrs import _rs_class
     base = generic in sess.builtins
     for i, c in enumerate(classes):
-        f = find_method(sess, generic + "." + c, frames)
+        f = find_method(sess, generic + "." + c, frame)
         if f is not None:
-            return f, generic + "." + c, classes[i + 1:]
+            return f, generic + "." + c, classes[i:]
         if base and c not in IMPLICIT and _rs_class(c):
             raise NotSupported("%s() of a %s from a generic of the user's own" % (generic, c))
-    f = find_method(sess, generic + ".default", frames)
+    f = find_method(sess, generic + ".default", frame)
     if f is not None:
         return f, generic + ".default", []
     if base:
@@ -118,28 +116,31 @@ def use_method(sess, call):
     from .args import Closure, match
     frame = sess.frame
     if not isinstance(frame, _Frame):
-        raise RError("UseMethod called from outside a function", call)
+        raise RError("'UseMethod' used in an inappropriate fashion", call)
     args = {n: v for (_, v), n in zip(call.args, match(call, Closure("generic", "object"), "UseMethod"))}
     if "generic" not in args:
         raise RError("'generic' argument required", call) if not call.args else NotSupported("UseMethod() without generic")
-    generic = _string((yield args["generic"]), "UseMethod()")
+    generic = yield args["generic"]
+    if not (isinstance(generic, RVector) and generic.type == "character"):
+        raise RError("'generic' argument must be a character string", call)
+    generic = _string(generic, "UseMethod()")
     if "object" in args:
         obj = yield args["object"]
     else:
         formals = frame.closure.definition.args[0][1].items
         arg = _given(frame, formals[0][0]) if formals else MISSING
-        # (nothing to look at: R 4.5.3 goes straight to the default)
-        obj = NULL if arg is MISSING else (yield arg)
-        if arg is MISSING and formals:
-            raise NotSupported("UseMethod() of a missing argument")
-    classes = dispatch_class(obj)
-    frames = [caller_of(sess, frame), frame.closure.enclosing]
-    found = _target(sess, generic, classes, frames)
+        obj = MISSING if arg is MISSING else (yield arg)
+    # (nothing to look at goes straight to the default, R 4.5.3)
+    classes = [] if obj is MISSING else dispatch_class(obj)
+    where = caller_of(sess, frame)
+    found = _target(sess, generic, classes, where)
     if found is None:
+        if obj is MISSING:
+            raise NotSupported("UseMethod() of a missing argument with no default method")
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
     f, name, rest = found
-    return (yield _Method(f, Lang(sym(name), frame.call.args), frame.actuals, generic, rest, frames, obj))
+    return (yield _Method(f, Lang(sym(name), frame.call.args), frame.actuals, generic, rest, where))
 
 
 def next_method(sess, call):
@@ -148,7 +149,8 @@ def next_method(sess, call):
     m = getattr(frame, "s3", None)
     if m is None:
         raise NotSupported("NextMethod() in a function that UseMethod() didn't call")
-    actuals = list(frame.actuals)
+    actuals = [(t, a if a is MISSING or f is None else _Promise(sym(f), frame))
+               for (t, a), f in zip(frame.actuals, frame.plan)]
     extra = list(call.args)
     for formal in ("generic", "object"):
         # (R 4.5.3 takes neither into account when the method came from UseMethod())
@@ -157,19 +159,20 @@ def next_method(sess, call):
             i = next((i for i, (t, _) in enumerate(extra) if t is None), None)
         if i is not None:
             extra.pop(i)
+    added = []
     for tag, arg in sess._expand_dots(extra):
-        if tag is None:
-            raise NotSupported("NextMethod() with an unnamed argument of its own")
         arg = sess._promise(arg)
-        at = [i for i, (t, _) in enumerate(actuals) if t == tag]
+        at = [i for i, (t, _) in enumerate(actuals) if t is not None and t == tag]
         if at:
             actuals[at[0]] = (tag, arg)
         else:
             # (one given by position before stays too, and goes to the next formal: q(x, 4) with NextMethod(n = 9)
             # has 4 in q.default's `...`, R 4.5.3)
             actuals.append((tag, arg))
-    found = _target(sess, m.generic, m.classes, m.frames)
+        added.append((tag, arg.expr if isinstance(arg, _Promise) else arg))
+    found = _target(sess, m.generic, m.classes[1:], m.frame)
     if found is None:
-        raise NotSupported("NextMethod() with no next method")
+        raise RError("no method to invoke", call)
     f, name, rest = found
-    return (yield _Method(f, Lang(sym(name), frame.call.args), actuals, m.generic, rest, m.frames, m.object))
+    shown = [(t, a) for t, a in frame.call.args if t is None or t not in [x for x, _ in added]] + added
+    return (yield _Method(f, Lang(sym(name), shown), actuals, m.generic, rest, m.frame))

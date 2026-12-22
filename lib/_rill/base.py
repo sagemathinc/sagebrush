@@ -1201,7 +1201,8 @@ def _print_default_attrs(sess, v, digits, width, max_print):
         if "class" in v.attrs or "dim" in v.attrs or isinstance(v, RVector) and v.attrs.get("origin") is not None:
             return False
     from .attrs import user_method
-    for generic in ("print", "format", "toString"):
+    default, sess.printed_default = v is sess.printed_default, None
+    for generic in () if default else ("print", "format", "toString"):
         m = user_method(sess, generic, v)
         if m is not None:
             raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
