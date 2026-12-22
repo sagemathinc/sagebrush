@@ -10188,8 +10188,8 @@ def fprintf_(nargout, *args):
     if not args:
         return NOVAL
     s = _sprintf(_text(args[0]), args[1:])
-    # (the number of bytes written: in the file's encoding for a file, UTF-8 for the screen)
-    nbytes = len(s.encode("utf-8"))
+    # (a file: the number of bytes written, in its encoding; the screen: the characters displayed, fprintf's page)
+    nbytes = len(s)
     if fid == 1:
         _write(_strip_links(s))
     elif fid == 2:
@@ -11936,7 +11936,8 @@ def isvalid_(x):
 
 @_bs("isobject")
 def isobject_(x):
-    return type(x) is Obj or type(x) is ObjArr
+    # (datetime, duration and calendarDuration are classes, not fundamental types)
+    return type(x) is Obj or type(x) is ObjArr or isinstance(x, ValueObj)
 
 
 @_bs("isprop")
@@ -11944,6 +11945,12 @@ def isprop_b(x, name):
     # (not an object: false for each element, as MATLAB's isprop gives)
     if type(x) is ObjArr:
         return _cd().isprop_array(x, name)
+    if isinstance(x, ValueObj) and hasattr(x, "getprop"):
+        try:
+            has = _istext(name) and x.getprop(_text(name)) is not None
+        except MatlabError:
+            has = False
+        return _box(np.full(tuple(reversed(_dims(x))), has, dtype=bool))
     return _cd().isprop_(x, name) if type(x) is Obj else _box(np.zeros(tuple(reversed(_dims(x))), dtype=bool))
 
 
