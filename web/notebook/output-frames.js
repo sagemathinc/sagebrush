@@ -33,11 +33,11 @@
 //   Remounting replays the latest outputs, as a new generation to a fresh renderer.
 //
 // The bounds are phase-1 measurement candidates (frozen with their provenance from the
-// 50/200-area measurements, daybreak3's ruling, Nov 7), not approved defaults.
+// 50/200-area measurements, the hardening review's ruling, Nov 7), not approved defaults.
 import { LIMITS, decode, encode } from "../output-shell/protocol.js";
 
 // (loadMs: the shell must say ready within this; commitMs: a render must commit within this after it is sent;
-// initialPx: a placeholder's height before any commit; cap: live frames a page, the frozen initial value (daybreak3,
+// initialPx: a placeholder's height before any commit; cap: live frames a page, the frozen initial value (the hardening review,
 // Nov 7) from the dense 50/200 measurements of web/test-output-frames.mjs: about 32-34 MB and 0.3-0.36 s at most in
 // Chromium and Firefox; WebKit's figures come before any raise)
 export const FRAME_LIMITS = Object.freeze({ loadMs: 10000, commitMs: 6000, initialPx: 120, cap: 24, heightHz: 30 });
@@ -46,8 +46,38 @@ export const COMMIT_MS = FRAME_LIMITS.commitMs;
 export const INITIAL_PX = FRAME_LIMITS.initialPx;
 export const DEFAULT_CAP = FRAME_LIMITS.cap;
 export const HEIGHT_HZ = FRAME_LIMITS.heightHz;
-// (the packaged shell page, web/output-shell/build.mts: every bundle's __SB_OUTPUT_SHELL__, web/build.ts)
-export const PACKAGED_SHELL = typeof __SB_OUTPUT_SHELL__ === "string" ? __SB_OUTPUT_SHELL__ : "";
+// (the packaged shell page, web/output-shell/build.mts: every bundle's __SB_OUTPUT_SHELL__, web/build.ts, packed by
+// packShell so no script tag is in a bundle: each NUL before "script" or "/script" its "<" again)
+export const PACKAGED_SHELL = typeof __SB_OUTPUT_SHELL__ === "string" ? __SB_OUTPUT_SHELL__.replace(/\u0000(\/?script)/gi, "<$1") : "";
+// (math in the frame, issue #3601: KaTeX's script and stylesheet, web/build.ts's __SB_OUTPUT_MATH__: their file names and
+// their sha-256 as the fetch's integrity)
+export const OUTPUT_MATH = typeof __SB_OUTPUT_MATH__ === "object" && __SB_OUTPUT_MATH__ ? __SB_OUTPUT_MATH__ : null;
+
+/**
+ * A math frame's srcdoc (issue #3601): the shell page `shell` with KaTeX's stylesheet and script inlined before its
+ * </head>, both fetched as text from this site (`base`) with their pinned hashes as the fetch's integrity, so a changed
+ * file is refused here (and its hash wouldn't match the frame's policy either). Never run on this page. Null when they
+ * can't be had: the caller shows the math as text.
+ */
+export async function mathSrcdoc(shell, math = OUTPUT_MATH, base = location.href, fetcher = fetch) {
+  if (!shell || !math) return null;
+  try {
+    const get = async (f, integrity) => {
+      const r = await fetcher(new URL("/" + f, base), { integrity, credentials: "same-origin" });
+      if (!r.ok) throw new Error(`${f}: ${r.status}`);
+      return r.text();
+    };
+    const [js, css] = await Promise.all([get(math.js, math.jsIntegrity), get(math.css, math.cssIntegrity)]);
+    const at = shell.indexOf("</head>");
+    if (at < 0 || /<\/(script|style)/i.test(js + css)) return null;
+    // (the script tags with their "<" as a NUL put back here, as PACKAGED_SHELL's are: no script tag is ever in a bundle,
+    //  the notebook page's being inlined in index.html, and a minifier would join "<" + "script>" back into one)
+    const tag = (t) => t.replace("\u0000", "<");
+    return shell.slice(0, at) + "<style>" + css + "</style>" + tag("\u0000script>") + js + tag("\u0000/script>") + shell.slice(at);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * `srcdoc`: the packaged shell page (or null); `url`: the hosted shell's pinned URL (or null): exactly one.

@@ -24,7 +24,7 @@
   "owner": "sage",
   "reason": "The denominator and error bounds specify the requested rational approximation."
  },
- "lib/_sage_lang.py :: RealNumber.nearby_rational :: return _nearby_rational(self, max_error, max_denominator) #0": {
+ "lib/_sage_lang.py :: RealNumber.nearby_rational :: return nearby_rational(self, max_error, max_denominator) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "The denominator and error bounds specify the requested rational approximation."

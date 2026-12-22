@@ -3,7 +3,7 @@
 // (web/term/xterm-view.ts: the page's shared setup and its OUT-ISO rules), the line is web/shell/line-editor.ts's, and
 // every byte reaches xterm through web/shell/term-writer.ts, in order, filtered and charged.
 //
-// Input (plan §2, astra TX1): xterm's onData is never an input source, so nothing a command prints (a cursor-position
+// Input (plan §2, the correctness review TX1): xterm's onData is never an input source, so nothing a command prints (a cursor-position
 // query's answer, a mouse report) can become a command.  Keys come from the keyboard event itself (xterm's custom key
 // handler, which then lets xterm do nothing with them); a paste from the paste event; an input method's text from
 // compositionend; a phone keyboard's from the textarea's insertText input after a 229 keydown.  A submitted command is
@@ -15,7 +15,7 @@ import { LineEditor, History, HISTORY, utf8Len, type Act, type Key } from "./lin
 import { TermWriter, zeroWidthOf, ITEM_MAX } from "./term-writer.ts";
 
 const MIN_H = 120;
-/** xterm's retained rows (wrapped rows count) and the screen's largest size (daybreak3 E1) */
+/** xterm's retained rows (wrapped rows count) and the screen's largest size (the hardening review E1) */
 export const SCROLLBACK = 6000;
 export const MAX_COLS = 500, MAX_ROWS = 200;
 /** S1 (E5.4), kept: UTF-8 bytes of a command's output shown, stdout then stderr, with 64 KiB kept for stderr */
@@ -73,7 +73,7 @@ export function cutUtf8(s: string, room: number): string {
 }
 
 /** The code units of `s` that fit in `room` UTF-8 bytes (at a character's edge) and their bytes: one pass of the
- * platform's encoder into one reused S1-sized buffer (no copy of the text; E5.5's first paint, daybreak4 r3). */
+ * platform's encoder into one reused S1-sized buffer (no copy of the text; E5.5's first paint, the hardening review r3). */
 let capBuf: Uint8Array | null = null;
 function fitUtf8(s: string, room: number): [number, number] {
   room = Math.max(0, Math.min(room, OUTPUT.inBytes));
@@ -377,7 +377,7 @@ export class TerminalPanel {
       };
     }
     // (the row's Esc, then Tab, leaves too: no key event to move the focus, so the Terminal lets it go, and a phone's
-    //  keyboard goes down, instead of taking it back: daybreak3's TERM-TAB-TOUCH-1)
+    //  keyboard goes down, instead of taking it back: the hardening review's TERM-TAB-TOUCH-1)
     let left: boolean | void = false;
     const row = extraKeysRow("sb-term-keys", (data) => {
       const k = KEYS.find((x) => x.data === data);

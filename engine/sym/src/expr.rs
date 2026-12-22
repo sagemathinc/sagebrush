@@ -99,6 +99,8 @@ pub enum Fun {
     /// the principal argument, in (-pi, pi]
     Arg,
     Heaviside,
+    /// Dirac's delta: 0 away from 0; the derivative of heaviside, half that of sign
+    DiracDelta,
     // special functions (special.rs: exact values, canonical forms and
     // derivatives; their numerical values come from the front end)
     /// psi(x) or psi(n, x), the digamma and polygamma functions

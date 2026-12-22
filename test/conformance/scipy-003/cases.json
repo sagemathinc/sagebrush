@@ -1,0 +1,1442 @@
+[
+  {
+    "id": "SP1180-O3-constant-001",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.25,0.75,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-002",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[1.0,0.6,0.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-003",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.0,0.5,0.5,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-004",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.25,0.75,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-005",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[1.0,0.6,0.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-006",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-007",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.25,0.75,1.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-008",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[1.0,0.6,0.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-009",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.0,0.5,0.5,1.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-010",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.25,0.75,1.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-011",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[1.0,0.6,0.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-012",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(1.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-013",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.25,0.75,1.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-014",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[1.0,0.6,0.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-015",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.0,0.0,0.5,0.5,1.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-016",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.25,0.75,1.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-017",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[1.0,0.6,0.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-constant-018",
+    "family": "constant",
+    "setup": "",
+    "expr": "odeint(constant_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(-2.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-001",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.25,0.75,1.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-002",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[1.0,0.6,0.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-003",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-004",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.25,0.75,1.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-005",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[1.0,0.6,0.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-006",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.0,0.5,0.5,1.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-007",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.25,0.75,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-008",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[1.0,0.6,0.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-009",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-010",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.25,0.75,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-011",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[1.0,0.6,0.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-012",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.0,0.5,0.5,1.0],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-013",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.25,0.75,1.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-014",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[1.0,0.6,0.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-015",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.0,0.5,0.5,1.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-016",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.25,0.75,1.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-017",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[1.0,0.6,0.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-scalar-rate-018",
+    "family": "scalar-rate",
+    "setup": "",
+    "expr": "odeint(rate_rhs,-0.5,[0.0,0.0,0.5,0.5,1.0],args=(0.4,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-001",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[0.0,0.25,0.75,1.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-002",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[1.0,0.6,0.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-003",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[0.0,0.0,0.5,0.5,1.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-004",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[0.0,0.25,0.75,1.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-005",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[1.0,0.6,0.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-006",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[0.0,0.0,0.5,0.5,1.0],args=(-0.5, 0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-007",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[0.0,0.25,0.75,1.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-008",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[1.0,0.6,0.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-009",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[0.0,0.0,0.5,0.5,1.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-010",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[0.0,0.25,0.75,1.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-011",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[1.0,0.6,0.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-diagonal-012",
+    "family": "diagonal",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[-1.0,0.0],[0.0,0.0,0.5,0.5,1.0],args=(0.0, -1.5))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-001",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[0.0,0.25,0.75,1.0],args=(0.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-002",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[1.0,0.6,0.0],args=(0.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-003",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[0.0,0.0,0.5,0.5,1.0],args=(0.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-004",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[0.0,0.25,0.75,1.0],args=(1.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-005",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[1.0,0.6,0.0],args=(1.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-oscillator-006",
+    "family": "oscillator",
+    "setup": "",
+    "expr": "odeint(oscillator_rhs,[1.0,0.0],[0.0,0.0,0.5,0.5,1.0],args=(1.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-001",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(rate_first,1.25,[0.0,0.25,0.75,1.0],args=(-0.75,),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-002",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(diagonal_first,[1.0,2.0],[0.0,0.25,0.75,1.0],args=(-0.5,0.25),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-003",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(rate_first,1.25,[1.0,0.6,0.0],args=(-0.75,),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-004",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(diagonal_first,[1.0,2.0],[1.0,0.6,0.0],args=(-0.5,0.25),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-005",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(rate_first,1.25,[0.0,0.0,0.5,0.5,1.0],args=(-0.75,),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tfirst-006",
+    "family": "tfirst",
+    "setup": "",
+    "expr": "odeint(diagonal_first,[1.0,2.0],[0.0,0.0,0.5,0.5,1.0],args=(-0.5,0.25),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-001",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-002",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[],args=(-0.5,0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-003",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[2.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-004",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[2.0],args=(-0.5,0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-005",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[2.0,2.0,2.0],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-degenerate-grid-006",
+    "family": "degenerate-grid",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.0,2.0],[2.0,2.0,2.0],args=(-0.5,0.25))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-001",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.2,0.8,1.0],args=(-0.75,),rtol=1e-09,atol=1e-10)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5.0000000000000004e-08,
+        "atol": 5e-09,
+        "reason": "Global comparison budget is 50 times the requested local rtol/atol for short non-stiff trajectories; independent adaptive methods are not bitwise-identical."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-002",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.2,0.8,1.0],args=(-0.75,),rtol=1e-06,atol=1e-08)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.9999999999999996e-05,
+        "atol": 5e-07,
+        "reason": "Global comparison budget is 50 times the requested local rtol/atol for short non-stiff trajectories; independent adaptive methods are not bitwise-identical."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-003",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.0,0.2,0.8,1.0],args=(-0.75,),rtol=1e-05,atol=1e-06)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 0.0005,
+        "atol": 4.9999999999999996e-05,
+        "reason": "Global comparison budget is 50 times the requested local rtol/atol for short non-stiff trajectories; independent adaptive methods are not bitwise-identical."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-004",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.,2.],[0.,0.3,1.],args=(-0.5,0.25),rtol=[1e-8,1e-7],atol=[1e-9,1e-8])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-005",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(rate_rhs,np.array([1.25],dtype=\"float32\"),[0.,0.5,1.],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-006",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(rate_rhs,np.array([1.25],dtype=\"float64\"),[0.,0.5,1.],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-007",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: 1e-4*np.cos(t),[0.],[0.,1.,3.,10.],rtol=0.,atol=1e-13)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 0.0,
+        "atol": 5.0000000000000005e-12,
+        "reason": "rtol=0 leaves atol as the only local error control; the default atol (1.49012e-8) is about 1e5 times looser than the requested 1e-13, so the 50x atol budget rejects a solve that ignores the scalar atol."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-008",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: -y,[10000.],[0.,1.,3.,10.],rtol=1e-11,atol=0.)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.999999999999999e-10,
+        "atol": 0.0,
+        "reason": "atol=0 leaves rtol as the only local error control; the 50x rtol budget rejects a solve that ignores the scalar rtol (or substitutes the default atol)."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-009",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: [1e-4*np.cos(t),-y[1]],[0.,10000.],[0.,1.,3.,10.],rtol=[0.,1e-11],atol=[1e-13,0.])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.999999999999999e-10,
+        "atol": 5.0000000000000005e-12,
+        "reason": "Per-component tolerances with one control zero in each component; 50x the largest requested rtol/atol rejects a solve that ignores either array, swaps or truncates them."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-010",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: [0.,1e-4*np.cos(t)],[1.,0.],[0.,1.,3.,10.],rtol=[0.,0.],atol=[1e-7,1e-13])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 0.0,
+        "atol": 5.0000000000000005e-12,
+        "reason": "Component 0 is constant and exact, so the budget is 50x the tolerance of component 1; it rejects a solve that replaces the per-component atol vector by a single value (its maximum or first entry)."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-011",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: [0.,1e-4*np.cos(t)],[1.,0.],[0.,1.,3.,10.],rtol=0.,atol=[1e-7,1e-13])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 0.0,
+        "atol": 5.0000000000000005e-12,
+        "reason": "Component 0 is constant and exact, so the budget is 50x the tolerance of component 1; it rejects a solve that replaces the per-component atol vector by a single value when rtol is a scalar."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-012",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: [0.,-y[1]],[1.,10000.],[0.,1.,3.,10.],rtol=[1e-4,1e-11],atol=[0.,0.])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.999999999999999e-10,
+        "atol": 0.0,
+        "reason": "Component 0 is constant and exact, so the budget is 50x the tolerance of component 1; it rejects a solve that replaces the per-component rtol vector by a single value (its maximum or first entry)."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-013",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: [0.,-y[1]],[1.,10000.],[0.,1.,3.,10.],rtol=[1e-4,1e-11],atol=0.)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.999999999999999e-10,
+        "atol": 0.0,
+        "reason": "Component 0 is constant and exact, so the budget is 50x the tolerance of component 1; it rejects a solve that replaces the per-component rtol vector by a single value when atol is a scalar."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-014",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: -y,[10000.],[0.,1.,3.,10.],rtol=0.,atol=1e-9)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 0.0,
+        "atol": 5.0000000000000004e-08,
+        "reason": "Explicit rtol=0 on values near 1e4: the 50x atol budget rejects a solve that treats rtol=0 as omitted (default rtol 1.49012e-8)."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-015",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: 1e-4*np.cos(t),[0.],[0.,1.,3.,10.],atol=1e-13)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 7.4506e-07,
+        "atol": 5.0000000000000005e-12,
+        "reason": "atol given, rtol omitted (default 1.49012e-8): 50x both local controls rejects a solve that drops the supplied atol because rtol was omitted."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-tolerance-016",
+    "family": "tolerance",
+    "setup": "",
+    "expr": "odeint(lambda y,t: -y,[10000.],[0.,1.,3.,10.],rtol=1e-11)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 4.999999999999999e-10,
+        "atol": 7.4506e-07,
+        "reason": "rtol given, atol omitted (default 1.49012e-8): 50x both local controls rejects a solve that drops the supplied rtol because atol was omitted."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-full-output-001",
+    "family": "full-output",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.,0.5,1.],args=(-0.75,),full_output=True)",
+    "full_output": true,
+    "tolerances": [
+      {
+        "path": "value.solution.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-full-output-002",
+    "family": "full-output",
+    "setup": "",
+    "expr": "odeint(diagonal_rhs,[1.,2.],[1.,0.5,0.],args=(-0.5,0.25),full_output=True)",
+    "full_output": true,
+    "tolerances": [
+      {
+        "path": "value.solution.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-full-output-003",
+    "family": "full-output",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[2.],args=(-0.75,),full_output=True)",
+    "full_output": true,
+    "tolerances": [
+      {
+        "path": "value.solution.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-full-output-004",
+    "family": "full-output",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[],args=(-0.75,),full_output=True)",
+    "full_output": true,
+    "tolerances": [
+      {
+        "path": "value.solution.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-full-output-005",
+    "family": "full-output",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[2.,2.,2.],args=(-0.75,),full_output=True)",
+    "full_output": true,
+    "tolerances": [
+      {
+        "path": "value.solution.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-errors-001",
+    "family": "errors",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.,1.,0.5],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-errors-002",
+    "family": "errors",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[[0.,1.]],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-errors-003",
+    "family": "errors",
+    "setup": "",
+    "expr": "odeint(rate_rhs,[[1.25]],[0.,1.],args=(-0.75,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-errors-004",
+    "family": "errors",
+    "setup": "",
+    "expr": "odeint(rate_rhs,1.25,[0.,1.],args=-0.75)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-errors-005",
+    "family": "errors",
+    "setup": "",
+    "expr": "odeint(wrong_size_rhs,1.25,[0.,1.])",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-001",
+    "family": "zero-and-forcing",
+    "setup": "",
+    "expr": "odeint(constant_rhs,-0.0,[0.,0.5,1.],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-002",
+    "family": "zero-and-forcing",
+    "setup": "",
+    "expr": "odeint(constant_rhs,0.0,[0.,0.5,1.],args=(0.0,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-003",
+    "family": "zero-and-forcing",
+    "setup": "",
+    "expr": "odeint(forcing_rhs,1.0,[0.,0.25,0.75,1.],args=(0.5,))",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  },
+  {
+    "id": "SP1180-O3-zero-and-forcing-004",
+    "family": "zero-and-forcing",
+    "setup": "",
+    "expr": "odeint(forcing_first,1.0,[0.,0.25,0.75,1.],args=(0.5,),tfirst=True)",
+    "full_output": false,
+    "tolerances": [
+      {
+        "path": "value.values",
+        "rtol": 5e-07,
+        "atol": 5e-08,
+        "reason": "Independent LSODA and explicit RK adaptive paths: compare small non-stiff trajectories within a conservative global envelope of the default local error budget."
+      }
+    ]
+  }
+]

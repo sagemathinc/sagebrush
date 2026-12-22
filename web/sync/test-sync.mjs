@@ -30,7 +30,7 @@ const G = "77777777-7777-4777-8777-777777777777"; // allowlisted; an upload outl
 const H = "88888888-8888-4888-8888-888888888888"; // allowlisted; its first registration in D1 fails
 const I = "99999999-9999-4999-8999-999999999999"; // allowlisted; its first enable is held after the account object answers, before D1
 const K = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"; // allowlisted; its first enable is held too, while CoCalc purges it
-const L = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"; // allowlisted; D1 answers held late at the Worker (astra's staging)
+const L = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"; // allowlisted; D1 answers held late at the Worker (the correctness review's staging)
 const M = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"; // allowlisted, never synced; CoCalc deletes it while requests are past their session check
 const N = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"; // allowlisted; registering, never in D1, when CoCalc purges it
 const O = "f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"; // allowlisted; its purge held while another account reuses its request id
@@ -73,16 +73,23 @@ const ST3 = "5a5a5a5a-0003-4a5a-8a5a-5a5a5a5a5a03"; // GET /status beside an ena
 const ST4 = "5a5a5a5a-0004-4a5a-8a5a-5a5a5a5a5a04"; // GET /status while CoCalc is down
 const ST5 = "5a5a5a5a-0005-4a5a-8a5a-5a5a5a5a5a05"; // cold statuses and an enable at once: one CoCalc fetch
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled through an outage: a fetch per retry gate
+const IX = "b0d0e000-0001-4e2e-8e2e-e2e2e2e2e2f2"; // bounded reads: a long non-ASCII index, and bodies past their limits (S13)
 const FN = "fe5ce000-0001-4e2e-8e2e-e2e2e2e2e2f1"; // a write in flight when its session is signed out (S07)
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 
 let failures = 0;
 let count = 0;
+// (the last answer a socket's ask() got, printed with a failure by its shape only: its type, code, req and field names,
+//  never a value, as an answer can hold a ticket or a session: a merge-group run failed every row of one block with no
+//  clue what the server said, Dec 6)
+let lastAnswer;
+const shapeOf = (m) => (m === null || typeof m !== "object" ? { value: m === null ? null : typeof m } : { t: m.t, code: m.code ?? m.error?.code, req: m.req, fields: Object.keys(m).sort() });
 function ok(cond, what) {
   count++;
   if (!cond) {
     failures++;
     console.log("FAIL", what);
+    if (lastAnswer !== undefined) console.log("  (last answer, shape only:", JSON.stringify(shapeOf(lastAnswer)) + ")");
   }
 }
 
@@ -126,6 +133,7 @@ for (const st of [ST1, ST2, ST3, ST4, ST5, ST6]) fake.limits.set(st, sync(1 << 2
 fake.limits.set(Z1, plan(true, 100));
 fake.limits.set(P1, sync(1 << 20, 1 << 20));
 fake.limits.set(P2, sync(1 << 20, 1 << 20));
+fake.limits.set(IX, sync(1 << 26, 1 << 30));
 fake.limits.set(FN, sync(1 << 26, 1 << 26));
 fake.limits.set(S1, sync(1 << 20, 1 << 20));
 for (const t of [TL1, TL2, TL3]) fake.limits.set(t, sync(1 << 20, 1 << 20)); // (the test list's accounts: enable asks for the plan first)
@@ -148,7 +156,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${FN},${IX}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       outboundService: cocalc,
@@ -220,6 +228,9 @@ for (const m of readdirSync(mig).filter((f) => f.endsWith(".sql")).sort())
   for (const s of readFileSync(join(mig, m), "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
 
 const fetchAt = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
+// (a read on the user-content domain (files., tightfiles., openfiles.): redirects not followed, so that dispatch() checks
+// the answer is the files Worker's own and sets no cookie (review finding U1); a followed answer isn't checked (#5816))
+const filesAt = (url, init = {}, via = dispatch) => via(mf, url, { redirect: "manual", ...init });
 async function signIn(account_id, origin = SITE) {
   const r = await fetchAt(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id }) });
   return r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
@@ -266,7 +277,7 @@ async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     async ask(m) {
       const r = ++req;
       s.send({ ...m, req: r });
-      return s.next((x) => x.req === r);
+      return (lastAnswer = await s.next((x) => x.req === r));
     },
   };
   return s;
@@ -397,7 +408,7 @@ const docA = "0123456789ab";
   ok(a?.t === "ack" && a.batch.seq === 1 && a.batch.new === 2 && a.batch.head.seq === 1, "a new board's first batch");
   a = await s.ask(batch(docA, 1, [[1, pid(100, X), [], "p1"], [2, pid(300, X), [pid(100, X)], "p2"]]));
   ok(a?.batch?.new === 0 && a.batch.resent[pid(100, X)] === 1 && a.batch.resent[pid(300, X)] === 1, "a resend is acknowledged with its original seq, and stores nothing");
-  // astra's CORR-D81-1 trace: 300_X accepted; a parent 200_X was never sent
+  // the correctness review's CORR-D81-1 trace: 300_X accepted; a parent 200_X was never sent
   a = await s.ask(batch(docA, 1, [[1, pid(400, Y), [pid(200, X)]]]));
   ok(a?.t === "error" && a.code === "order", "a parent that was never accepted is refused, though its id is below the client's newest");
   a = await s.ask(batch(docA, 1, [[3, pid(200, X), []]]));
@@ -623,7 +634,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok((await put(sbv, vb, v1)).status === 201, "(B holds the same bytes at the same a1: address: its own)");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${v1}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   const vloc = r.headers.get("location") ?? "";
-  const vgot = r.status === 303 ? Buffer.from(await (await dispatch(mf, vloc)).arrayBuffer()) : null;
+  const vgot = r.status === 303 ? Buffer.from(await (await filesAt(vloc)).arrayBuffer()) : null;
   ok(r.status === 303 && vgot?.equals(vb), "a read at the a1: address: a 303 to a signed URL, and its bytes");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${vh}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "…the same 64 hex without its version is another address: nothing there");
@@ -646,20 +657,22 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(r.status === 403, "a cross-site GET is refused");
   r = await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: await signIn(B), "sec-fetch-site": "same-origin" } });
   ok(r.status === 404, "another account can't read A's blob by its hash");
-  const f = await dispatch(mf, loc);
+  const asked = filesAt(loc, { headers: { range: "bytes=10-19" } }, (m, url, init) => ({ m, url, init }));
+  ok(asked.m === mf && asked.url === loc && asked.init.redirect === "manual" && asked.init.headers.range === "bytes=10-19", "(a signed read here doesn't follow redirects, so dispatch() fails it on a Set-Cookie from the files domain, review finding U1)");
+  const f = await filesAt(loc);
   const body = Buffer.from(await f.arrayBuffer());
   ok(f.status === 200 && body.equals(big) && f.headers.get("content-disposition") === "attachment" && f.headers.get("x-content-type-options") === "nosniff" && f.headers.get("access-control-allow-origin") === SITE && /sandbox/.test(f.headers.get("content-security-policy") ?? ""), "the signed URL serves the bytes as an attachment, nosniff, sandboxed, CORS for the site only");
-  const rg = await dispatch(mf, loc, { headers: { range: "bytes=10-19" } });
+  const rg = await filesAt(loc, { headers: { range: "bytes=10-19" } });
   ok(rg.status === 206 && (await rg.arrayBuffer()).byteLength === 10, "a range of a device's URL");
   const u = new URL(loc);
   u.searchParams.set("sig", "0".repeat(64));
-  ok((await dispatch(mf, u)).status === 403, "a forged signature reads nothing");
+  ok((await filesAt(u)).status === 403, "a forged signature reads nothing");
   const key = u.pathname.slice(3);
   const exp = Date.now() - 1000;
   const old = new URL(loc);
   old.searchParams.set("exp", String(exp));
   old.searchParams.set("sig", createHmac("sha256", URL_KEY).update(`p\n${key}\n${exp}`).digest("hex"));
-  ok((await dispatch(mf, old)).status === 403, "an expired URL reads nothing, though signed");
+  ok((await filesAt(old)).status === 403, "an expired URL reads nothing, though signed");
   // the read budget: 60,000 bytes a day of bytes authorized; 6,000 already
   let n = 1;
   while (n < 20 && (await fetchAt(SITE, `/api/sync/v1/blob/${sha(big)}`, { headers: { cookie: sa, "sec-fetch-site": "same-origin" } })).status === 303) n++;
@@ -733,7 +746,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   s.ws.close();
 }
 
-// ---- daybreak2's slice-2 limits (LIMIT-7FB-1..3)
+// ---- the hardening review's slice-2 limits (LIMIT-7FB-1..3)
 {
   // a dead upload on an otherwise idle account: its reservation ends, and its bytes come back, by the alarm alone
   const before = (await acctA.inspect({}))?.used;
@@ -761,9 +774,9 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(loc.pathname.startsWith("/p/s/"), "(a signed URL for the files tests)");
   await clearOfMinuteEdge();
   const codes = [];
-  for (let i = 0; i < 3; i++) codes.push((await dispatch(mf, `https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
+  for (let i = 0; i < 3; i++) codes.push((await filesAt(`https://tightfiles.test${loc.pathname}${loc.search}`, { headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
   ok(codes[2] === 429, "a reused signed URL is limited per IP at the files Worker, before R2: " + codes.join());
-  ok((await dispatch(mf, `https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
+  ok((await filesAt(`https://openfiles.test${loc.pathname}${loc.search}`)).status === 404, "without the per-IP limit bound, the files Worker serves no signed read");
   // a malformed plan from CoCalc is an outage: the last good limits stay
   fake.limits.set(B, { storage_bytes: 1 << 30, max_file_bytes: 50_000 });
   await new Promise((res) => setTimeout(res, 1200));
@@ -781,7 +794,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   await new Promise((res) => setTimeout(res, 1200));
 }
 
-// ---- astra's slice-2 findings (CORR-796-1..2)
+// ---- the correctness review's slice-2 findings (CORR-796-1..2)
 {
   // a finalize answered again: the same answer for the same size, a conflict for another
   const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), ct_sha256: sha(Buffer.from("fin")), size: 3 });
@@ -797,7 +810,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok((await acctA.inspect({}))?.outbox === 0, "an outbox of 250 is emptied by successive alarms (CORR-796-1)");
 }
 
-// ---- astra's slice-1 interleavings (CORR-321-1..3), with the test's gates in the document object
+// ---- the correctness review's slice-1 interleavings (CORR-321-1..3), with the test's gates in the document object
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const docOf = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(A)}:${doc}`));
@@ -925,7 +938,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   s2.ws.close();
 }
 
-// ---- astra's b8a77721 residuals (CORR-B8A-1..2)
+// ---- the correctness review's b8a77721 residuals (CORR-B8A-1..2)
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const docOf = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(A)}:${doc}`));
@@ -965,7 +978,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   await new Promise((r) => setTimeout(r, 60));
   const cR = await q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
   ok(cR?.code === "conflict" && !(await acctA.inspect({ sha256: sha(H) }))?.pins.some((p) => String(p.ref).endsWith(P2)), "(C is refused too, and its own answer drops the pin)");
-  // (B's answer, "yes", is held too, and A's stale "no" is given first: astra's order)
+  // (B's answer, "yes", is held too, and A's stale "no" is given first: the correctness review's order)
   const bP3 = q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]]));
   await new Promise((r) => setTimeout(r, 60));
   await dr.open({ name: `accepted:${P2}#1` });
@@ -1049,7 +1062,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   // (a valid batch, a new client's first patch: only the fence can refuse it)
   const fenced = await d1.ask(batch(docS, 1, [[1, pid(500, "clientDSF1"), [], "fenced"]]));
   ok(fenced === null && d1.queue.some((m) => m.t === "revoked"), "a socket whose session is fenced, though still open, can't write: the check on every message refuses it");
-  // astra's race (CORR-D81-7): a redemption answered only after the session is revoked doesn't attach
+  // the correctness review's race (CORR-D81-7): a redemption answered only after the session is revoked doesn't attach
   const s9 = await signIn(A);
   const a9 = await socket(s9);
   await hello(a9, "device-race-0001");
@@ -1305,7 +1318,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await signedGet(LIMITS_KEY, `/api/admin/sync-purge/${rid}`)).status === 401, "the status needs the purge key");
 }
 
-// ---- astra's slice-4 findings (CORR-5E2-1..3)
+// ---- the correctness review's slice-4 findings (CORR-5E2-1..3)
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
@@ -1409,7 +1422,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
 // ---- the daily inventory: a late commit, whenever it lands (CORR-5E2-2, §9)
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
-  // G's account is purged; a put that had sent its last byte commits only now, after the purge (astra's held commit)
+  // G's account is purged; a put that had sent its last byte commits only now, after the purge (the correctness review's held commit)
   const lateG = `s/${hashOf(G).slice(0, 32)}/${"a".repeat(36)}`;
   await bucket.put(lateG, "late");
   // A's account is live again (turned on after its deletion): one of its keys is a holding, one is unknown
@@ -1531,7 +1544,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const reg4 = await rowOf(E);
   ok(latePurge.state === "stale" && ahead.state === "stale" && noGen.status === 400 && reg4?.state === "active" && reg4.generation === 4, "a purge of another generation, older or newer, is stale, and one naming none is refused: the live one is untouched (CORR-3ED-1)");
   ok((await put(seE, Buffer.from("E, generation 4, after the late purge"))).status === 201 && (await acctE.inspect({}))?.used > 0, "and generation 4's storage and writes are untouched");
-  // CORR-02C-1, astra's trace: while generation 4 is being deleted, no newer generation can be made, so
+  // CORR-02C-1, the correctness review's trace: while generation 4 is being deleted, no newer generation can be made, so
   // none can be left behind its deletion; a purge naming a newer one is stale
   await acctE.holdPurge({ on: true });
   ok((await del(seE, E)).status === 202, "(E: Delete my synced data, generation 4, held)");
@@ -1653,7 +1666,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const lastK = await resume(K, 1);
   const regLastK = await rowOf(K);
   ok(lastK.status === 409 && regLastK?.state === "purged" && regLastK.generation === 1 && [401, 403].includes((await put(sk, Buffer.from("K's file"))).status), "the same registration once more, after: D1 stays purged, nothing is taken (the purge signed K out too)");
-  // the guards on late D1 writes, staged with D1 answers held at the Worker (astra's staging of item 11)
+  // the guards on late D1 writes, staged with D1 answers held at the Worker (the correctness review's staging of item 11)
   const gateSet = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   const sl = await signIn(L);
   const acctL = acctNs.get(acctNs.idFromName("acct:" + hashOf(L)));
@@ -1696,7 +1709,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(nd1.record_pending && nd1.record_calls - nd0.record_calls <= 3 && nd1.record_tries >= nd0.record_tries && nd1.record_calls - nd0.record_calls === nd1.record_tries - nd0.record_tries && nd1.alarm !== null && nd1.alarm >= nd1.record_retry_at - 5, "with no D1 bound, an alarm doesn't re-arm at once: at most a backed-off attempt or two in a second, the alarm at the record's retry: " + JSON.stringify([nd1.record_calls - nd0.record_calls, nd1.record_tries]));
   await acctL.setNoDb({ on: false });
   ok(await until(async () => (await acctL.lifecycle())?.record_pending === false && (await rowOf(L))?.state === "purged"), "once D1 is bound again, the record is written at its next attempt");
-  // CORR-BF3-1 (astra's trace): a self-delete's record fails; the next generation, made in the account
+  // CORR-BF3-1 (the correctness review's trace): a self-delete's record fails; the next generation, made in the account
   // object but never in D1, is purged by CoCalc; the coalesced record then still answers CoCalc's id
   ok((await (await post(sl, "/api/sync/v1/enable", {})).json()).generation === 4, "(L: generation 4)");
   await acctL.setFailRecord({ on: true });
@@ -1853,7 +1866,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const rowN = await rowOf(N);
   ok(stN.status === 200 && stNB.state === "purged" && rowN === null, "CoCalc's status finds it by its receipt: purged, with no row ever made");
   // CORR-B92-1: CoCalc's purge leaves the account deleted for good, storage or none: an enable or a
-  // request already past its session check (astra's probe) is refused when it arrives
+  // request already past its session check (the correctness review's probe) is refused when it arrives
   const sm = await signIn(M);
   const acctM = acctNs.get(acctNs.idFromName("acct:" + hashOf(M)));
   ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: M, request_id: crypto.randomUUID() }))).status === 202, "(CoCalc purges M, which never synced)");
@@ -2173,7 +2186,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(steps[0] === 250 && steps[1] === 50 && steps[2] === 0, "each purge step takes at most 200 of them: " + JSON.stringify(steps));
   await acctW1.holdPurge({ on: false });
   ok(await until(async () => (await rowState(W1)) === "purged"), "and the purge finishes");
-  // (pacing, daybreak2: a full page goes on after 250 ms at the least, so at most 4 steps a second)
+  // (pacing, the hardening review: a full page goes on after 250 ms at the least, so at most 4 steps a second)
   const sw2 = await signIn(W2);
   const acctW2 = acctNs.get(acctNs.idFromName("acct:" + hashOf(W2)));
   ok((await post(sw2, "/api/sync/v1/enable", {})).status === 200 && (await acctW2.seedReservations({ n: 900 })) === 900, "(W2: on, 900 expired reservations)");
@@ -2457,6 +2470,76 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(xr.status === 403, "a status asked from another site is refused (403)");
 }
 
+// ---- S13: reads bounded before they allocate. An index page counts UTF-8 bytes and reads from storage only the page and
+// the row past it; the delete and blobs/check bodies are read to their limits of the stream itself
+{
+  const sx = await signIn(IX);
+  ok((await post(sx, "/api/sync/v1/enable", {})).status === 200, "(S13: sync on)");
+  const acctX = acctNs.get(acctNs.idFromName("acct:" + hashOf(IX)));
+  const w = await socket(sx);
+  await hello(w, "bounded-dev-0001");
+  // (paths of four 250-character names of a 3-byte character: about 1,000 characters, 3,000 UTF-8 bytes each)
+  const nm = (c, i) => c.repeat(245) + String(i).padStart(5, "0");
+  const base = ["/" + nm("あ", 0), "/" + nm("あ", 0) + "/" + nm("い", 0), "/" + nm("あ", 0) + "/" + nm("い", 0) + "/" + nm("う", 0)];
+  let dseq = 1;
+  const mk = (path) => ({ dseq: dseq++, t: 9000 + dseq, by: "person", op: "mkdir", path, kind: "folder" });
+  const all = [...base.map(mk)];
+  for (let i = 1; i <= 997; i++) all.push(mk(base[2] + "/" + nm("え", i)));
+  for (let at = 0; at < all.length; at += 500) {
+    const a = await w.ask({ t: "ops", ops: all.slice(at, at + 500) });
+    if (!a?.ops?.every((o) => Number.isInteger(o.seq))) ok(false, "(S13: ops stored: " + JSON.stringify(a)?.slice(0, 200) + ")");
+  }
+  const page = await w.ask({ t: "pull_index", after: 0 });
+  const utf8 = (page?.ops ?? []).reduce((n, o) => n + Buffer.byteLength(JSON.stringify(o)), 0);
+  const read = await acctX.testIndexRead();
+  ok(page?.more === true && utf8 <= 1 << 20 && page.ops.length < 1000, `an index page of non-ASCII paths stays within 1 MiB in UTF-8 bytes: ${page?.ops?.length} ops, ${utf8} bytes, more`);
+  // (the cursor's own count: the page, the row past it that ended the page, and the one SQLite steps to ahead of that)
+  const whole = Buffer.byteLength(JSON.stringify(page));
+  ok(whole <= 1 << 20, `and the whole index message, around its ops, stays within 1 MiB too: ${whole} bytes`);
+  ok(read?.rows <= page.ops.length + 2 && read.bytes === utf8 + page.ops.length, `and it read from storage only the page and the rows just past it: ${JSON.stringify(read)} for ${page?.ops?.length} ops, not the ${1001} a page could take`);
+  // (the pages cover the log exactly, in order)
+  let after = 0, pages = 0;
+  const seqs = [], firstSeq = page?.ops?.[0]?.seq;
+  for (;;) {
+    const p = await w.ask({ t: "pull_index", after });
+    seqs.push(...p.ops.map((o) => o.seq));
+    pages++;
+    if (!p.more) break;
+    after = p.ops[p.ops.length - 1].seq;
+  }
+  // (the page is exactly as long as the budget allows: each op's JSON and its comma, within 1 MiB less 1 KiB for the
+  // message around them, and the next op would have passed it)
+  const cost = (o) => Buffer.byteLength(JSON.stringify(o)) + 1;
+  const budget = (1 << 20) - 1024;
+  const used = page.ops.reduce((n, o) => n + cost(o), 0);
+  const next = (await w.ask({ t: "pull_index", after: page.ops[page.ops.length - 1].seq }))?.ops?.[0];
+  ok(used <= budget && next && used + cost(next) > budget, `the first page is the longest that fits the budget: ${used} of ${budget} bytes, the next op ${next ? cost(next) : "?"} more`);
+  // (the exact sequence, in order: a page that repeats or drops one op fails this, not only one that loses count)
+  const expected = Array.from({ length: 1000 }, (_, i) => firstSeq + i);
+  ok(pages >= 3 && seqs.length === 1000 && seqs.every((q, i) => q === expected[i]), `paged through, every op once and in order: ${seqs.length} ops in ${pages} pages`);
+
+  // (bodies past their limits: a stream that sends more than the limit and then never ends is answered 413 at once)
+  const stalled = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(32)); } });
+  const quick = async (path, n) => {
+    const t0 = Date.now();
+    const r = await Promise.race([
+      fetchAt(SITE, path, { method: "POST", headers: { cookie: sx, origin: SITE, "content-type": "application/json" }, body: stalled(n), duplex: "half" }),
+      new Promise((res) => setTimeout(() => res(null), 4000)),
+    ]);
+    return { status: r?.status ?? "no answer", ms: Date.now() - t0 };
+  }
+  const d = await quick("/api/sync/v1/delete", 2048);
+  ok(d.status === 413 && d.ms < 3000, `a delete body past 1 KiB, never ending, is refused 413 once the limit is passed (${JSON.stringify(d)})`);
+  const c = await quick("/api/sync/v1/blobs/check", (128 << 10) + 4096);
+  ok(c.status === 413 && c.ms < 3000, `a blobs/check body past 128 KiB, never ending, is refused 413 once the limit is passed (${JSON.stringify(c)})`);
+  // (a valid delete with a body past the limit is refused, and nothing is deleted)
+  const gen = (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(IX)).first())?.generation;
+  const big = await fetchAt(SITE, "/api/sync/v1/delete", { method: "POST", headers: { cookie: sx, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen, pad: " ".repeat(2000) }) });
+  const st = await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(IX)).first();
+  ok(big.status === 413 && st?.state !== "deleting" && st?.state !== "purged", `a delete with a 2 KB body is refused 413 before it's read as a delete, and the account's sync stays (${big.status}, ${st?.state})`);
+  w.ws.close();
+}
+
 // ---- S07: a write in flight when its session is signed out is not committed. Held at the document (its test gate)
 // after the account object's checks passed and the forward left, the session is signed out through /auth/logout, then
 // the write goes on: the document refuses it (the revoke fenced it there), and nothing of it is stored. Once each for
@@ -2737,12 +2820,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   k.ws.close();
 }
 
-// ---- astra's narrowed CORR-PR58-1, last: it waits for a whole purge, so it runs after the cases whose clocks a
+// ---- the correctness review's narrowed CORR-PR58-1, last: it waits for a whole purge, so it runs after the cases whose clocks a
 // retention of "days" (seconds here) drives, and can't push them past their windows
 {
   const sp = await signIn(P2);
   const mine = sha("sagebrush-account\n" + P2);
-  // (astra's narrowed CORR-PR58-1: the generation retired and the next turned on while a PUT bound to the old one is
+  // (the correctness review's narrowed CORR-PR58-1: the generation retired and the next turned on while a PUT bound to the old one is
   // past its first check, held just before its allocation: refused there, nothing allocated or stored in the new one)
   const gateP2 = (on) => fetchAt(SITE, `/__test/gate?name=reserve-allocate&on=${on ? 1 : 0}`, { method: "POST" });
   const bytes4 = Buffer.from("bytes of generation 1, late");

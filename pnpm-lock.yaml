@@ -38,6 +38,9 @@ importers:
       '@xterm/xterm':
         specifier: ^6.0.0
         version: 6.0.0
+      entities:
+        specifier: 8.1.0
+        version: 8.1.0
       isomorphic-git:
         specifier: 1.44.9
         version: 1.44.9
@@ -56,6 +59,9 @@ importers:
       mathjax-full:
         specifier: 3.2.2
         version: 3.2.2
+      pako:
+        specifier: 1.0.11
+        version: 1.0.11
       parse5:
         specifier: ^8.0.1
         version: 8.0.1

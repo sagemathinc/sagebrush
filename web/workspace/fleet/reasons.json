@@ -353,6 +353,11 @@
       "name": "bad_params",
       "owner": "browser",
       "meaning": "an agent's CDP command parameters are missing, extra, of the wrong type or out of their bounds"
+    },
+    {
+      "name": "unavailable",
+      "owner": "host",
+      "meaning": "an agent's own endpoint (its message tools) answers before this host's messages run, or the endpoint itself failed; nothing was sent"
     }
   ]
 }

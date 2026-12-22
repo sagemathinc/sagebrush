@@ -270,7 +270,7 @@ async function browser() {
       await t("read _toc.yml", () => c.read("_toc.yml", 65536));
       return out;
     })()`);
-    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(extension)", "open fold": "(kind)" };
+    const want = { "read /elsewhere/secret.md": "absolute", "read ../elsewhere/secret.md": "dot-segment", "read a/../../elsewhere/secret.md": "dot-segment", "read https://x/y.md": "scheme", "read //h/x.md": "authority", "read file:x.md": "scheme", "read a\u0000.md": "control", "read fold.md": "kind", "read notes.txt": "extension", "read none.md": "missing", "open /elsewhere/secret": "(absolute)", "open ../elsewhere/secret": "(dot-segment)", "open https://x/y": "(scheme)", "open notes.txt": "(missing)", "open fold": "(kind)" };
     for (const [what, r, reads] of direct) {
       if (what === "read _toc.yml") { C(r?.bytes === tx("_toc.yml").length && reads === 1, `the capability's own read of _toc.yml: ${JSON.stringify(r)}, ${reads} read`); continue; }
       const code = what.startsWith("read x") ? "length" : what.startsWith("read d/") ? "segments" : want[what];
@@ -380,7 +380,7 @@ async function browser() {
     await row("/bad/09-Improving_DL.ipynb");
     await wait("window.__sagebrushMystBook().then((c) => c?.book === '/bad')", 20000, "the book capability for /bad");
     await sleep(2500);
-    // (and the other way (grader's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
+    // (and the other way (the test review's TESTS988-1): asked while plain.ipynb, not a MyST copy, attaches in /book (a book's
     //  folder), the last notebook's (/bad's, MyST) metadata still there: that early answer isn't kept for plain, which
     //  gets no book and no book line)
     await b.ev(`(window.sagebrush.shareTest.beforeAttach = () => { window.sagebrush.shareTest.beforeAttach = null; window.__earlyPlain = window.__sagebrushMystBook(); }, true)`);

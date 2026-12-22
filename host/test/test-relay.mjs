@@ -1,0 +1,299 @@
+// The relay (host/src/relay/): registration by an Ed25519 challenge bound to the relay's own origin and a fresh nonce
+// (replays at another relay, or later, refused), one live registration per id, admission, pipes, the limits against
+// denial of service, and what it logs (never a payload, a token or an address).
+//   bun host/test/test-relay.mjs
+// ci: checks.1 order=57 runner=bun
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { connect } from "node:net";
+import { join } from "node:path";
+import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
+import { startRelay } from "../src/relay/relay.ts";
+import { b64u, idOf, registerText, relayOrigin, unb64u, verifySig } from "../src/relay/wire.ts";
+import { writeState } from "../src/state-file.ts";
+import { check, tempHome, until } from "./kit.mjs";
+import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, sock, watchdog } from "./relay-kit.mjs";
+
+const c0 = check("relay");
+const ok = watchdog(c0.ok), done = c0.done;
+const home = tempHome();
+const lines = [], meters = [];
+const relays = [];
+const relay = (o = {}) => { const r = startRelay({ origin: "ws://placeholder", port: 0, admit: openAdmission, log: (l) => lines.push(l), meter: (e) => meters.push(e), ...o }); relays.push(r); return r; };
+const at = (r) => r.url;
+
+// ---- ids and origins
+{
+  // (the prototype's id, so a host keeps its id (and its pairing links) across the landing)
+  const proto = (b) => { const A = "abcdefghijklmnopqrstuvwxyz234567"; let bits = 0, v = 0, out = ""; for (const x of b) { v = (v << 8) | x; bits += 8; while (bits >= 5) { out += A[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += A[(v << (5 - bits)) & 31]; return out; };
+  const pub = newSigner().pub;
+  ok(idOf(pub) === proto(createHash("sha256").update("sb-relay/1 id ").update(pub).digest()).slice(0, 26), "a host's relay id is the prototype's");
+  ok(relayOrigin("https://Relay.Example:443/sb-relay") === "wss://relay.example" && relayOrigin("ws://127.0.0.1:80/x") === "ws://127.0.0.1" && relayOrigin("wss://r.example:8443") === "wss://r.example:8443", "a relay's origin: ws or wss, lower case, no default port, no path");
+  let e = null; try { relayOrigin("ftp://x"); } catch (x) { e = x; } ok(e, "an origin that isn't ws, wss, http or https is refused");
+  const s = newSigner();
+  ok(verifySig(s.pub, "a", s.sign("a")) && !verifySig(s.pub, "b", s.sign("a")), "a signature checks only for its own text");
+  const small = new Uint8Array(32); small[0] = 1; // (the identity point: small order)
+  // (the forgery a small-order key allows: R the identity, S zero, valid for any text under a permissive check)
+  const forged = new Uint8Array(64); forged[0] = 1;
+  ok(!verifySig(small, "any text", b64u(forged)) && !verifySig(new Uint8Array(32), "any text", b64u(forged)), "a small-order public key's forgery is refused (strict RFC 8032 checks, and small-order keys refused outright)");
+  ok(!verifySig(s.pub, "a", s.sign("a") + "A") && !verifySig(s.pub, "a", 7), "a malformed signature: false, no throw");
+  ok(unb64u("AA", 1)?.length === 1 && unb64u("AB", 1) === null, "base64url must be canonical");
+}
+
+// ---- registration: bound to the origin and a fresh nonce
+const A = relay();
+const B = relay({ origin: "ws://relay-b.example" });
+{
+  const s = newSigner();
+  const r = await registerRaw(at(A), s);
+  ok(r.ch?.t === "challenge" && /^[A-Za-z0-9_-]{32}$/.test(r.ch.nonce) && r.ch.origin === "ws://placeholder", "the challenge: a fresh nonce and the relay's origin", r.ch);
+  ok(r.ok?.t === "ok" && r.ok.id === idOf(s.pub) && A.has(idOf(s.pub)), "a registration signed for this relay's origin and nonce: registered under the key's id", r.ok);
+  const r2 = await registerRaw(at(A), newSigner(), { origin: "ws://placeholder" });
+  ok(r2.ok?.t === "ok", "(a second host registers too)");
+  r.c.close(); r2.c.close();
+
+  // (replay later: a registration captured from one connection, sent on another)
+  const s2 = newSigner();
+  const first = await registerRaw(at(A), s2);
+  const replay = await registerRaw(at(A), s2, { mangle: () => first.msg });
+  ok(first.ok?.t === "ok" && replay.ok === null && (await replay.c.closed).code === 4401, "a registration replayed on a later connection (its old nonce): refused, 4401", replay.c.closeInfo);
+  ok(first.c.closeInfo === null && A.has(idOf(s2.pub)), "…and the live registration is untouched");
+  first.c.close();
+
+  // (replay at another relay: a relay A' the host dialed passes B's nonce through; the host signs for A's origin)
+  const s3 = newSigner();
+  const cross = await registerRaw(at(B), s3, { origin: A.origin });
+  ok(cross.ok === null && (await cross.c.closed).code === 4401 && !B.has(idOf(s3.pub)), "a signature for another relay's origin, over this relay's own nonce: refused, 4401", cross.c.closeInfo);
+  const own = await registerRaw(at(B), s3);
+  ok(own.ok?.t === "ok" && own.ch.origin === "ws://relay-b.example", "the same key signing for this relay's origin: registered");
+  own.c.close();
+  const nosig = await registerRaw(at(A), newSigner(), { mangle: (m) => { const b = Buffer.from(m.sig, "base64url"); b[10] ^= 1; return { ...m, sig: b.toString("base64url") }; } });
+  ok((await nosig.c.closed).code === 4401, "a bad signature: 4401");
+  const other = newSigner();
+  const swapped = await registerRaw(at(A), newSigner(), { mangle: (m) => ({ ...m, pub: b64u(other.pub) }) });
+  ok((await swapped.c.closed).code === 4401 && !A.has(idOf(other.pub)), "another key's public key with this signature: 4401, and that id isn't registered");
+}
+{
+  const slow = relay({ limits: { registerMs: 300 } });
+  const c = sock(`${at(slow)}/v1/host`);
+  await c.json();
+  ok((await c.closed).code === 4408, "a host that doesn't register in time: 4408");
+  const s = newSigner();
+  const c2 = sock(`${at(slow)}/v1/host`);
+  const ch = await c2.json();
+  await sleep(400);
+  c2.send(JSON.stringify({ t: "register", pub: b64u(s.pub), sig: s.sign(registerText(ch.origin, ch.nonce)), token: "t".repeat(32) }));
+  ok((await c2.closed).code === 4408 && !slow.has(idOf(s.pub)), "a registration signed in time but sent after the deadline: refused");
+}
+
+// ---- one live registration per id
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const one = await registerRaw(at(A), s);
+  const two = await registerRaw(at(A), s);
+  ok(two.ok?.t === "ok" && (await one.c.closed).code === 4409, "a second registration (proved again) replaces the first, which is closed with 4409", one.c.closeInfo);
+  const client = connectRaw(at(A), id);
+  const open = await two.c.json();
+  ok(open?.t === "open" && (await one.c.next(200)) === null, "a client's pipe goes to the newer registration only");
+  const hostSide = await acceptRaw(at(A), s, id, open.pipe, A.origin);
+  await sleep(50);
+  client.send(new Uint8Array([1, 2, 3]));
+  const got = await hostSide.next();
+  ok(got instanceof Uint8Array && got.join() === "1,2,3", "bytes pass from the client to the host");
+  hostSide.send(new Uint8Array([9]));
+  ok((await client.next())?.join() === "9", "…and back");
+  hostSide.close(4000);
+  ok((await client.closed).code === 4000, "one side closing closes the other, with its 4xxx code");
+  await until(() => meters.some((m) => m.id === id), 2000);
+  const m = meters.find((x) => x.id === id);
+  ok(m && m.up === 3 && m.down === 1 && m.account === "open" && Object.keys(m).sort().join() === "account,closedAt,down,id,openedAt,up", "the pipe is metered: its account, its bytes each way, its times, nothing else", m);
+  two.c.close();
+  await until(() => !A.has(id), 2000);
+  const gone = connectRaw(at(A), id);
+  ok((await gone.closed).code === 4404, "a host not connected: 4404");
+}
+
+// ---- accepting a pipe
+{
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(A), s);
+  const c1 = connectRaw(at(A), id);
+  const o1 = await h.c.json();
+  const bad = await acceptRaw(at(A), newSigner(), id, o1.pipe, A.origin);
+  ok((await bad.closed).code === 4401, "an accept signed by another key: 4401");
+  const wrongOrigin = await acceptRaw(at(A), s, id, o1.pipe, "ws://elsewhere.example");
+  ok((await wrongOrigin.closed).code === 4401, "an accept signed for another relay's origin: 4401");
+  const good = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
+  await sleep(50);
+  ok(good.closeInfo === null && c1.closeInfo === null, "the host's own accept, after those: the pipe is taken");
+  const again = await acceptRaw(at(A), s, id, o1.pipe, A.origin);
+  ok((await again.closed).code === 4401, "a pipe already taken can't be accepted again");
+  // (another registered host, signing with its own key and naming its own id, can't take this host's pipe)
+  const c2 = connectRaw(at(A), id);
+  const o2 = await h.c.json();
+  const thief = newSigner();
+  const th = await registerRaw(at(A), thief);
+  const stolen = await acceptRaw(at(A), thief, idOf(thief.pub), o2.pipe, A.origin);
+  ok((await stolen.closed).code === 4401 && c2.closeInfo === null, "another host's valid accept, for this host's pipe: 4401, and the client's pipe still waits for its own host");
+  c2.close(); th.c.close();
+  c1.close(); h.c.close();
+}
+
+// ---- admission
+{
+  const toks = join(home, "tokens.json");
+  writeState(toks, TOKENS, { tokens: [{ sha256: tokenHash("good-token-0123456789"), account: "acct-1" }] });
+  // (an observing admission: what each register and connect really carried)
+  const seen = [], gate = tokensAdmission(toks);
+  const G = relay({ admit: (a) => { seen.push(a); return gate(a); } });
+  const none = await registerRaw(at(G), newSigner(), { token: undefined });
+  ok((await none.c.closed).code === 4403 && seen.length === 1 && seen[0].role === "host" && seen[0].token === undefined && !("token" in none.msg), "no token (the field absent): not admitted, 4403", seen);
+  const wrong = await registerRaw(at(G), newSigner(), { token: "wrong-token-0123456789" });
+  ok((await wrong.c.closed).code === 4403, "a token not on the list: 4403");
+  const s = newSigner();
+  const yes = await registerRaw(at(G), s, { token: "good-token-0123456789" });
+  ok(yes.ok?.t === "ok", "a token on the list: admitted");
+  const cl = connectRaw(at(G), idOf(s.pub), "good-token-0123456789");
+  const o = await yes.c.json();
+  const hs = await acceptRaw(at(G), s, idOf(s.pub), o.pipe, G.origin);
+  await sleep(30); cl.close(); await hs.closed;
+  await until(() => meters.some((m) => m.id === idOf(s.pub)), 2000);
+  ok(meters.find((m) => m.id === idOf(s.pub))?.account === "acct-1", "its pipes are metered to its account");
+  writeState(toks, TOKENS, { tokens: [{ sha256: tokenHash("good-token-0123456789"), account: "acct-1" }, { sha256: tokenHash("short-token"), account: "acct-2" }] });
+  const short = await registerRaw(at(G), newSigner(), { token: "short-token" });
+  ok((await short.c.closed).code === 4403, "a token under 16 characters: refused, even if listed");
+  // (clients are gated too: their connect's token, checked before any pipe opens, so the host hears nothing)
+  for (const [tok, what] of [[undefined, "no token"], ["wrong-token-0123456789", "a token not on the list"]]) {
+    const from = seen.length;
+    const c = connectRaw(at(G), idOf(s.pub), tok);
+    const code = (await c.closed).code, asked = seen.slice(from);
+    ok(code === 4403 && (await yes.c.next(300)) === null && asked.length === 1 && asked[0].role === "client" && asked[0].token === tok, `a client with ${what}: refused (4403) before any pipe opens; the host is never told (the admission saw exactly that token: ${tok === undefined ? "none" : "a wrong one"})`, asked);
+  }
+  const unk = connectRaw(at(G), "a".repeat(26), "wrong-token-0123456789");
+  ok((await unk.closed).code === 4403, "an unadmitted client can't learn whether a host is connected (4403, not 4404)");
+  const notConnect = sock(`${at(G)}/v1/connect?host=${idOf(s.pub)}`);
+  await notConnect.opened; notConnect.send(new Uint8Array(40));
+  ok((await notConnect.closed).code === 4400 && (await yes.c.next(200)) === null, "a client whose first message isn't a connect: 4400, no pipe");
+  writeState(toks, TOKENS, { tokens: [] });
+  const revoked = await registerRaw(at(G), newSigner(), { token: "good-token-0123456789" });
+  ok((await revoked.c.closed).code === 4403, "a token taken off the list: refused from then on, without a restart");
+  yes.c.close();
+  const slowAdmit = relay({ admit: () => new Promise((r) => setTimeout(() => r({ account: "x" }), 600)), limits: { registerMs: 200 } });
+  const sa = await registerRaw(at(slowAdmit), newSigner());
+  ok((await sa.c.closed).code === 4408, "an admission check slower than the deadline: closed, never registered late");
+  const mute = sock(`${at(slowAdmit)}/v1/connect?host=${"a".repeat(26)}`);
+  ok((await mute.closed).code === 4408, "a client that doesn't say connect in time: 4408");
+}
+
+// ---- limits
+{
+  const L = relay({ limits: { pipesPerId: 2 } });
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(L), s);
+  const p1 = connectRaw(at(L), id), p2 = connectRaw(at(L), id);
+  await p1.opened; await p2.opened; await sleep(100);
+  const p3 = connectRaw(at(L), id);
+  ok((await p3.closed).code === 4429 && p1.closeInfo === null, "pipes per id: the one over the limit is closed with 4429");
+  p1.close(); await p1.closed; await sleep(50);
+  const p4 = connectRaw(at(L), id);
+  await sleep(100);
+  ok(p4.closeInfo === null, "a pipe that closed frees its place");
+  for (const x of [p2, p4, h.c]) x.close();
+}
+{
+  // (pipe opens per host id: a token bucket of 3, refilled at one a second)
+  const L = relay({ limits: { pipeOpenBurst: 3, pipeOpensPerMinute: 60 } });
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(L), s);
+  const t0 = Date.now();
+  for (let i = 0; i < 3; i++) { const c = connectRaw(at(L), id); await h.c.json(); c.close(); await c.closed; }
+  const fast = connectRaw(at(L), id);
+  const fc = await fast.closed;
+  ok(fc.code === 4430 && Date.now() - t0 < 900 && L.stats().pipes === 0, "pipes opened to one host faster than its bucket allows: refused with 4430, and no pipe opens", fc);
+  ok((await h.c.next(100)) === null, "…the host never hears of it");
+  const other = newSigner();
+  const h2 = await registerRaw(at(L), other);
+  const elsewhere = connectRaw(at(L), idOf(other.pub));
+  ok((await h2.c.json())?.t === "open", "another host's bucket is its own");
+  await sleep(1100);
+  const later = connectRaw(at(L), id);
+  ok((await h.c.json())?.t === "open", "a second later, one more is let through (the bucket refills)");
+  for (const x of [later, elsewhere, h.c, h2.c]) x.close();
+}
+{
+  const L = relay({ limits: { connsPerIp: 3 } });
+  const held = [sock(`${at(L)}/v1/host`), sock(`${at(L)}/v1/host`), sock(`${at(L)}/v1/host`)];
+  for (const x of held) await x.opened;
+  const r = await fetch(`http://127.0.0.1:${L.port}/v1/host`);
+  ok(r.status === 429 && L.stats().conns === 3, "connections per IP: the one over the limit is refused (HTTP 429) before it opens", r.status);
+  held[0].close(); await held[0].closed; await sleep(50);
+  const again = sock(`${at(L)}/v1/host`);
+  ok(await again.opened, "a closed connection frees its place");
+  for (const x of [...held, again]) x.close();
+}
+{
+  const L = relay({ limits: { registrationsPerMinute: 3 } });
+  for (let i = 0; i < 3; i++) { const c = sock(`${at(L)}/v1/host`); await c.opened; c.close(); await c.closed; }
+  const r = await fetch(`http://127.0.0.1:${L.port}/v1/host`);
+  ok(r.status === 429, "registrations per IP per minute: the one over the limit is refused (HTTP 429), even with the earlier ones closed", r.status);
+}
+{
+  const L = relay({ limits: { maxFrame: 1000, heldBytes: 2000, acceptMs: 400, pipeIdleMs: 300 } });
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(L), s);
+  const big = connectRaw(at(L), id);
+  await big.opened; await h.c.json();
+  big.send(new Uint8Array(1001));
+  ok((await big.closed).code === 1009, "a frame over the size limit: closed (1009)", big.closeInfo);
+  const greedy = connectRaw(at(L), id);
+  await greedy.opened; await h.c.json();
+  for (let i = 0; i < 3; i++) greedy.send(new Uint8Array(900));
+  ok((await greedy.closed).code === 4413, "more than the held bytes before the host accepts: 4413 (memory per waiting pipe)", greedy.closeInfo);
+  const waiting = connectRaw(at(L), id);
+  await h.c.json();
+  ok((await waiting.closed).code === 4408, "a host that doesn't accept in time: 4408");
+  const quiet = connectRaw(at(L), id);
+  const o = await h.c.json();
+  const hs = await acceptRaw(at(L), s, id, o.pipe, L.origin);
+  const t0 = Date.now();
+  const [qc, hc] = await Promise.all([quiet.closed, hs.closed]);
+  ok(qc.code === 4408 && hc.code === 4408 && Date.now() - t0 < 3000, "a pipe idle past the limit: both sides closed, 4408", [qc, hc]);
+  h.c.close();
+}
+{
+  // (memory per open pipe: a client that stops reading; the host keeps sending; the relay closes the pipe once
+  //  bufferedBytes wait for that client, rather than holding them)
+  const L = relay({ limits: { bufferedBytes: 64 << 10 } });
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(L), s);
+  const raw = connect(L.port, "127.0.0.1");
+  await new Promise((r) => raw.on("connect", r));
+  raw.write(`GET /v1/connect?host=${id} HTTP/1.1\r\nHost: 127.0.0.1:${L.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+  await new Promise((r) => raw.once("data", r));
+  // (its connect: one masked text frame, as a client sends)
+  const body = Buffer.from(JSON.stringify({ t: "connect", token: "c".repeat(32) })), mask = Buffer.from([1, 2, 3, 4]);
+  raw.write(Buffer.concat([Buffer.from([0x81, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]))]));
+  raw.pause();
+  const o = await h.c.json();
+  const hs = await acceptRaw(at(L), s, id, o.pipe, L.origin);
+  await sleep(50);
+  const chunk = new Uint8Array(60_000);
+  let sent = 0;
+  for (; sent < 256 << 20 && !hs.closeInfo; sent += chunk.length) { hs.send(chunk); if (hs.ws.bufferedAmount > 4 << 20) await sleep(5); if (sent % (6 << 20) < chunk.length) await sleep(1); }
+  const c = await Promise.race([hs.closed, sleep(5000).then(() => null)]);
+  ok(c?.code === 4413 && L.stats().pipes === 0, "a reader that stopped reading: the pipe is closed (4413) and freed, not buffered without end", { c, sent, stats: L.stats() });
+  raw.destroy(); h.c.close();
+}
+
+// ---- what it logs, and the program
+{
+  const all = lines.join("\n");
+  ok(lines.length > 5 && !/127\.0\.0\.1|good-token|wrong-token|\[1,2,3\]/.test(all) && lines.every((l) => /^(host [a-z2-7]{26} |refused )/.test(l)), "its log: host ids, accounts and refusals only; no address, token or payload", lines.slice(0, 5));
+  const main = new URL("../src/relay/main.ts", import.meta.url).pathname;
+  const r1 = spawnSync(process.execPath, [main, "--origin", "ws://127.0.0.1:1", "--port", "0"], { encoding: "utf8", timeout: 10_000 });
+  ok(r1.status === 2 && /gated/.test(r1.stderr), "the program refuses to start without --tokens or an explicit --open", r1.stderr);
+  const r2 = spawnSync(process.execPath, [main, "--open", "--port", "0"], { encoding: "utf8", timeout: 10_000 });
+  ok(r2.status === 2 && /--origin/.test(r2.stderr), "…and without its origin", r2.stderr);
+}
+for (const r of relays) r.stop();
+done();

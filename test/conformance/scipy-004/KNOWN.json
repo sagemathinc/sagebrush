@@ -1,0 +1,525 @@
+{
+  "SP004-bq-full": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "RootResults type name drift: the returned object is scipy.optimize.RootResults, SciPy 1.18.1's is scipy.optimize._zeros_py.RootResults. The root, iterations, function_calls, converged, flag, method and keys all match the real reference.",
+    "observed": {
+      "id": "SP004-bq-full",
+      "value": {
+        "items": [
+          {
+            "bits": "3ffbb67ae8584caa",
+            "kind": "float",
+            "type": "builtins.float"
+          },
+          {
+            "fields": {
+              "converged": {
+                "kind": "bool",
+                "type": "builtins.bool",
+                "value": true
+              },
+              "flag": {
+                "kind": "str",
+                "type": "builtins.str",
+                "value": "converged"
+              },
+              "function_calls": {
+                "kind": "int",
+                "type": "builtins.int",
+                "value": "9"
+              },
+              "iterations": {
+                "kind": "int",
+                "type": "builtins.int",
+                "value": "8"
+              },
+              "method": {
+                "kind": "str",
+                "type": "builtins.str",
+                "value": "brentq"
+              },
+              "root": {
+                "bits": "3ffbb67ae8584caa",
+                "kind": "float",
+                "type": "builtins.float"
+              }
+            },
+            "keys": [
+              "converged",
+              "flag",
+              "function_calls",
+              "iterations",
+              "method",
+              "root"
+            ],
+            "kind": "RootResults",
+            "public_isinstance": true,
+            "type": "scipy.optimize.RootResults"
+          }
+        ],
+        "kind": "sequence",
+        "type": "builtins.tuple"
+      },
+      "warnings": []
+    }
+  },
+  "SP004-bq-maxiter-result": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "RootResults type name drift: the returned object is scipy.optimize.RootResults, SciPy 1.18.1's is scipy.optimize._zeros_py.RootResults. The root, iterations, function_calls, converged, flag, method and keys all match the real reference.",
+    "observed": {
+      "id": "SP004-bq-maxiter-result",
+      "value": {
+        "items": [
+          {
+            "bits": "3ff0000000000000",
+            "kind": "float",
+            "type": "builtins.float"
+          },
+          {
+            "fields": {
+              "converged": {
+                "kind": "bool",
+                "type": "builtins.bool",
+                "value": false
+              },
+              "flag": {
+                "kind": "str",
+                "type": "builtins.str",
+                "value": "convergence error"
+              },
+              "function_calls": {
+                "kind": "int",
+                "type": "builtins.int",
+                "value": "3"
+              },
+              "iterations": {
+                "kind": "int",
+                "type": "builtins.int",
+                "value": "1"
+              },
+              "method": {
+                "kind": "str",
+                "type": "builtins.str",
+                "value": "brentq"
+              },
+              "root": {
+                "bits": "3ff0000000000000",
+                "kind": "float",
+                "type": "builtins.float"
+              }
+            },
+            "keys": [
+              "converged",
+              "flag",
+              "function_calls",
+              "iterations",
+              "method",
+              "root"
+            ],
+            "kind": "RootResults",
+            "public_isinstance": true,
+            "type": "scipy.optimize.RootResults"
+          }
+        ],
+        "kind": "sequence",
+        "type": "builtins.tuple"
+      },
+      "warnings": []
+    }
+  },
+  "SP004-rs-auto": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-auto",
+      "warnings": []
+    }
+  },
+  "SP004-rs-brentq": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-brentq",
+      "warnings": []
+    }
+  },
+  "SP004-rs-bisect": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-bisect",
+      "warnings": []
+    }
+  },
+  "SP004-rs-args": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-args",
+      "warnings": []
+    }
+  },
+  "SP004-rs-newton": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-newton",
+      "warnings": []
+    }
+  },
+  "SP004-rs-secant": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-secant",
+      "warnings": []
+    }
+  },
+  "SP004-rs-packed-derivative": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-packed-derivative",
+      "warnings": []
+    }
+  },
+  "SP004-rs-maxiter": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-maxiter",
+      "warnings": []
+    }
+  },
+  "SP004-rs-missing-bracket": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Missing scipy.optimize scalar-root API on the frozen source. Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "module 'scipy.optimize' has no attribute 'root_scalar': scipy.optimize.root_scalar is not in Sagebrush yet (to find what is: sagebrush --search root_scalar --mode python, or the search box)",
+        "phase": "expression",
+        "type": "builtins.AttributeError"
+      },
+      "id": "SP004-rs-missing-bracket",
+      "warnings": []
+    }
+  },
+  "SP004-solve-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Complex input is refused by scipy.linalg on this branch (NotImplementedError: complex matrices are not supported by sagebrush's numpy.linalg yet). Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "complex matrices are not supported by sagebrush's numpy.linalg yet",
+        "phase": "expression",
+        "type": "builtins.NotImplementedError"
+      },
+      "id": "SP004-solve-complex",
+      "warnings": []
+    }
+  },
+  "SP004-inv-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Complex input is refused by scipy.linalg on this branch (NotImplementedError: complex matrices are not supported by sagebrush's numpy.linalg yet). Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "complex matrices are not supported by sagebrush's numpy.linalg yet",
+        "phase": "expression",
+        "type": "builtins.NotImplementedError"
+      },
+      "id": "SP004-inv-complex",
+      "warnings": []
+    }
+  },
+  "SP004-det-complex": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Complex input is refused by scipy.linalg on this branch (NotImplementedError: complex matrices are not supported by sagebrush's numpy.linalg yet). Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "complex matrices are not supported by sagebrush's numpy.linalg yet",
+        "phase": "expression",
+        "type": "builtins.NotImplementedError"
+      },
+      "id": "SP004-det-complex",
+      "warnings": []
+    }
+  },
+  "SP004-eig-conjugate": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Eigenpairs equal the real reference up to one unit phase per column (column 0 times -i, column 1 times i) and roundoff in eigenvalues and norms, but the harness's phase alignment skips a column whose entries' JSON key order differs from the golden's, and observe.py emits sorted keys, so the alignment is not applied to this live observation.",
+    "observed": {
+      "id": "SP004-eig-conjugate",
+      "value": {
+        "arity": 2,
+        "eigenvalues": {
+          "dtype": "complex128",
+          "kind": "array",
+          "shape": [
+            2
+          ],
+          "type": "numpy.ndarray",
+          "values": {
+            "items": [
+              {
+                "imag": {
+                  "bits": "c000000000000000",
+                  "kind": "float",
+                  "type": "builtins.float"
+                },
+                "kind": "complex",
+                "real": {
+                  "bits": "0000000000000000",
+                  "kind": "float",
+                  "type": "builtins.float"
+                },
+                "type": "builtins.complex"
+              },
+              {
+                "imag": {
+                  "bits": "4000000000000000",
+                  "kind": "float",
+                  "type": "builtins.float"
+                },
+                "kind": "complex",
+                "real": {
+                  "bits": "0000000000000000",
+                  "kind": "float",
+                  "type": "builtins.float"
+                },
+                "type": "builtins.complex"
+              }
+            ],
+            "kind": "sequence",
+            "type": "builtins.list"
+          }
+        },
+        "kind": "eigensystem",
+        "original_contracts": [
+          {
+            "dtype": "complex128",
+            "shape": [
+              2
+            ],
+            "type": "numpy.ndarray"
+          },
+          {
+            "dtype": "complex128",
+            "shape": [
+              2,
+              2
+            ],
+            "type": "numpy.ndarray"
+          }
+        ],
+        "right": {
+          "dtype": "complex128",
+          "kind": "array",
+          "shape": [
+            2,
+            2
+          ],
+          "type": "numpy.ndarray",
+          "values": {
+            "items": [
+              {
+                "items": [
+                  {
+                    "imag": {
+                      "bits": "0000000000000000",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "kind": "complex",
+                    "real": {
+                      "bits": "3fe6a09e667f3bcc",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "type": "builtins.complex"
+                  },
+                  {
+                    "imag": {
+                      "bits": "0000000000000000",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "kind": "complex",
+                    "real": {
+                      "bits": "3fe6a09e667f3bcc",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "type": "builtins.complex"
+                  }
+                ],
+                "kind": "sequence",
+                "type": "builtins.list"
+              },
+              {
+                "items": [
+                  {
+                    "imag": {
+                      "bits": "3fe6a09e667f3bcc",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "kind": "complex",
+                    "real": {
+                      "bits": "0000000000000000",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "type": "builtins.complex"
+                  },
+                  {
+                    "imag": {
+                      "bits": "bfe6a09e667f3bcc",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "kind": "complex",
+                    "real": {
+                      "bits": "0000000000000000",
+                      "kind": "float",
+                      "type": "builtins.float"
+                    },
+                    "type": "builtins.complex"
+                  }
+                ],
+                "kind": "sequence",
+                "type": "builtins.list"
+              }
+            ],
+            "kind": "sequence",
+            "type": "builtins.list"
+          }
+        },
+        "right_norms": {
+          "dtype": "float64",
+          "kind": "array",
+          "shape": [
+            2
+          ],
+          "type": "numpy.ndarray",
+          "values": {
+            "items": [
+              {
+                "bits": "3fefffffffffffff",
+                "kind": "float",
+                "type": "builtins.float"
+              },
+              {
+                "bits": "3fefffffffffffff",
+                "kind": "float",
+                "type": "builtins.float"
+              }
+            ],
+            "kind": "sequence",
+            "type": "builtins.list"
+          }
+        },
+        "type": "builtins.tuple"
+      },
+      "warnings": []
+    }
+  },
+  "SP004-eig-both": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "Left eigenvectors are refused by scipy.linalg.eig on this branch (NotImplementedError: scipy.linalg: eig's left eigenvectors (left=True) is not in Sagebrush yet). Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "scipy.linalg: eig's left eigenvectors (left=True) is not in Sagebrush yet",
+        "phase": "expression",
+        "type": "builtins.NotImplementedError"
+      },
+      "id": "SP004-eig-both",
+      "warnings": []
+    }
+  },
+  "SP004-lstsq-gelsy": {
+    "area": "numeric",
+    "work_item": "https://github.com/sagemathinc/sagebrush/issues/4155",
+    "classification": "capability",
+    "reason": "lapack_driver='gelsy' is refused by scipy.linalg.lstsq on this branch (NotImplementedError: scipy.linalg: lapack_driver='gelsy' (only gelsd's) is not in Sagebrush yet). Immutable real reference retained; this is zero numerical agreement.",
+    "observed": {
+      "error": {
+        "message": "scipy.linalg: lapack_driver='gelsy' (only gelsd's) is not in Sagebrush yet",
+        "phase": "expression",
+        "type": "builtins.NotImplementedError"
+      },
+      "id": "SP004-lstsq-gelsy",
+      "warnings": []
+    }
+  }
+}

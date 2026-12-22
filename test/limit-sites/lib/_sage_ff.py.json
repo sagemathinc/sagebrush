@@ -4,6 +4,31 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py ::  :: _DEC_EXP_MAX = 10**6 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
+ "lib/_sage_ff.py ::  :: _ENGINE_IRRED_MAX_LEN = 1 << 12 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py ::  :: _ENGINE_POWMOD_MAX_EXP = 64 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py ::  :: _ENGINE_POWMOD_MAX_LEN = 1 << 14 #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
   "owner": "finite fields + configuration",
@@ -49,10 +74,44 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "finite fields and polynomials",
+  "reason": "Doctest output for incompatible polynomial and rational parents. No size restriction."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.__truediv__ :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._finite_order :: raise NotImplementedError(\"this polynomial algorithm requires a finite field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial rings"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusal: resultant, discriminant and is_square over Z/n with n composite (not a field) are not implemented; not a size or work limit"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._nonnegative_power :: and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._nonnegative_power :: if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \\ #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._pair :: raise TypeError(\"unsupported operand type(s) for %s: '%s' and '%s'\" % (op, left, right)) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Incompatible operands for polynomial arithmetic, independent of input size."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.is_irreducible :: if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
  "lib/_sage_ff.py :: Polynomial_ff.nth_root :: NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet #0": {
   "class": "none",
@@ -73,9 +132,54 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _algebraic_roots :: raise NotImplementedError(\"roots of a polynomial over %r with irrational coefficients\" % f._ring._base) #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring or isolating interval."
+ },
+ "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
+ "lib/_sage_ff.py :: _eval_str.dec :: m.group(2) is not None and abs(int(m.group(2))) > _DEC_EXP_MAX): #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial strings",
+  "reason": "a decimal literal's exponent in a polynomial string is bounded (10^6) before any number is made: 1e-999999999 built a 3.3-Gbit power; refused through the memory guard (ENGINE review of #11295)"
+ },
+ "lib/_sage_ff.py :: _eval_str.power :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "polynomial strings",
+  "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _eval_str.power :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "polynomial strings",
+  "reason": "a fractional power of a constant without an exact root in the ring falls through to Sage's TypeError; refuses nothing for size"
+ },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _ff_over :: NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet #0": {
+  "class": "none",
+  "owner": "finite fields",
+  "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"a generator of %r over %r other than %r is not supported yet\" % (self, F, self.gen())) #0": {
+  "class": "none",
+  "owner": "finite fields",
+  "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
  },
  "lib/_sage_ff.py :: _ff_subfields :: (the limits review LIMIT-PR53-1). A proper subfield is named as Sage names it #0": {
   "class": "none",

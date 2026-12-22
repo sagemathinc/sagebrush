@@ -34,5 +34,5 @@
 32 (1/2, 1/2)
 32 ValueError
 33 (41/29, 1/2)
-34 (0, 0)
+34 ZeroDivisionError
 34 ZeroDivisionError

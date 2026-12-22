@@ -10,9 +10,8 @@ so that printed digits agree with Sage.  Arithmetic between elements of the
 same field is polynomial arithmetic modulo the defining polynomial; between
 different fields the minimal polynomial of the result is a factor of the
 characteristic polynomial of a Kronecker product of companion matrices,
-chosen by a numerical test at increasing precision."""
+identified by intersecting certified disks at increasing precision."""
 
-import cmath
 import math
 from fractions import Fraction as _F
 
@@ -44,6 +43,24 @@ def _rnd(q, up, bits=PREC):
         m += 1
     v = _F(m, 1 << s) if s >= 0 else _F(m << -s)
     return v if q > 0 else -v
+
+
+def _sa_RDF():
+    import sage_all
+    return sage_all.RDF
+
+
+def _sa_mod():
+    import sage_all
+    return sage_all
+
+
+def _double(q):
+    """The double nearest the rational q; past the largest one, an infinity (IEEE's rounding to nearest)."""
+    try:
+        return float(q)
+    except OverflowError:
+        return math.inf if q > 0 else -math.inf
 
 
 class _Iv:
@@ -168,14 +185,6 @@ def _floor_log10(q):
     while _F(10) ** (e + 1) <= q:
         e += 1
     return e
-
-
-def _ilog(n):
-    """The natural logarithm of a positive integer of any size."""
-    b = n.bit_length()
-    if b <= 1000:
-        return math.log(n)
-    return math.log(n >> (b - 64)) + (b - 64) * math.log(2)
 
 
 def _str_interval(lo, hi, bits=53):
@@ -381,8 +390,7 @@ def _cpow_eval(f, z, bits):
 
 
 class _Gen:
-    """A root of an irreducible integer polynomial g, located by an
-    approximation, with the interval Sage displays for it."""
+    """A root of g pinned by one of its disjoint certified disks z."""
     __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined")
 
     def __init__(self, g, z, digits=40):
@@ -390,25 +398,25 @@ class _Gen:
         # (made by _combine, for an operation on numbers of different
         # fields: these cost several times a root's memory, _heap_units)
         self.combined = False
-        # (re, im) Fractions, accurate to about 10^-digits, digits enough to
-        # identify the root (_identify)
-        if len(g) > 2:
-            z, digits = _identify(g, z, digits)
         self.z = z
         self.digits = digits
         self.real = z[1] == 0
         self._cache = {}
         self.civ = self._display()
 
-    def _approx(self, digits):
-        """(re, im) to about `digits` digits."""
+    def _disk(self, digits):
         if digits <= self.digits:
             return self.z
-        if digits in self._cache:
-            return self._cache[digits]
-        z = _nearest_root(self.g, self.z, digits)
-        self._cache[digits] = z
-        return z
+        if digits not in self._cache:
+            # The disk of this same root must meet its original disk.
+            hits = [r for r in _roots(self.g, digits) if _meets(r, self.z)]
+            if len(hits) != 1:
+                raise ArithmeticError("could not refine the isolating disk")
+            self._cache[digits] = hits[0]
+        return self._cache[digits]
+
+    def _approx(self, digits):
+        return self._disk(digits)[:2]
 
     def _display(self):
         g = self.g
@@ -466,79 +474,72 @@ def _is_pure_imaginary(g, gen):
     systematic review's ROOT-F1)."""
     if any(g[i] for i in range(len(g)) if (i % 2) != ((len(g) - 1) % 2)):
         return False
-    neg = lambda e: (lambda u: (-u[0], u[1]))(gen._approx(e))
-    z, d = _identify(g, gen._approx, gen.digits)
-    w, d2 = _identify(g, neg, d)
-    if d2 != d:
-        z, _ = _identify(g, gen._approx, d2)
-    return z == w
+
+    def reflected(d):
+        x, y, r = gen._disk(d)
+        return -x, y, r
+    return _same_root(g, gen._disk, reflected)
+
+
+def _meets(a, b):
+    """Intersection of closed disks, exactly (including tangency)."""
+    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 <= (a[2] + b[2]) ** 2
 
 
 def _roots(g, digits):
-    """The complex roots of the integer polynomial g to `digits` digits:
-    [(re, im)] as Fractions."""
+    """One enclosing disk (re, im, radius) per root of the irreducible g."""
+    if len(g) == 2:
+        return [(_F(-g[0], g[1]), _F(0), _F(0))]
     from _sagebrush_lib import nf
+    # complex_roots (classgroup/src/api.rs) isolates to radius < 2^-p
+    # and shifts each coordinate by < 2^-p, p >= floor(3.33 D) + 40.
+    # Rounding to D = digits + 5 significant digits costs at most
+    # 10^(1-D) times each returned magnitude. Thus even the sum of
+    # these errors is covered below. The rounded disks can overlap.
     out = []
-    for re, im, m in nf.complex_roots([int(x) for x in g], digits + 5):
-        out.append((_F(re), _F(im)))
+    scale = _F(1, 10 ** digits)
+    try:
+        for re, im, _ in nf.complex_roots([int(x) for x in g], digits + 5):
+            x, y = _F(re), _F(im)
+            out.append((x, y, scale * max(1, abs(x) + abs(y))))
+    except ValueError as exc:
+        raise ArithmeticError("could not isolate the roots: %s" % exc) from exc
+    if len(out) != len(g) - 1:
+        raise ArithmeticError("incomplete set of root disks")
     return out
 
 
-def _nearest_root(g, z, digits):
-    # (z identifies its root: _Gen keeps z at a precision where the roots are
-    # separated, _identify; the nearest root at a higher precision is then
-    # that root, and it is checked to be unique)
-    rs = _roots(g, digits)
-    ds = sorted(((r[0] - z[0]) ** 2 + (r[1] - z[1]) ** 2, k) for k, r in enumerate(rs))
-    if len(ds) > 1 and ds[1][0] <= 4 * ds[0][0]:
-        raise ArithmeticError("a root of %r is not identified by its approximation" % (g,))
-    return rs[ds[0][1]]
-
-
-def _identify(f, approx, start=40):
-    """(z, d): the root of the irreducible integer polynomial f that approx
-    (an approximation (re, im), or a function of a number of digits d giving
-    one to about d digits) approaches, to d digits, with d large enough that
-    no other root is near: z is within 2 tol of the approximation and every
-    other root farther than 6 tol, tol = 10^-d max(1, |z|), all compared
-    exactly (roots told apart by 40-digit floats or by an underflowing
-    double were confused: 1 +- sqrt(2) 10^-60 compared equal, the square
-    root of 2/10^330 came out negative; the systematic review's ROOT-F1).
-    Refused if they cannot be told apart."""
-    d = start
-    while d <= 6000:
-        z = approx(d) if callable(approx) else approx
-        z = (_F(z[0]), _F(z[1]))
-        rs = _roots(f, d)
-        if len(rs) == 1:
-            return rs[0], d
-        mag2 = max(_F(1), z[0] ** 2 + z[1] ** 2)
-        tol2 = mag2 / _F(10) ** (2 * d)
-        ds = sorted(((r[0] - z[0]) ** 2 + (r[1] - z[1]) ** 2, k) for k, r in enumerate(rs))
-        if ds[0][0] <= 4 * tol2 and ds[1][0] > 36 * tol2:
-            return rs[ds[0][1]], d
-        if not callable(approx):
-            break
-        d *= 2
-    raise ArithmeticError("the root of %r near the approximation cannot be identified" % (f,))
-
-
 def _separated_roots(g, digits=40):
-    """(roots, d): the roots of g to d digits, d large enough that every one
-    identifies its root (_identify: pairwise farther apart than 8 tol)."""
+    """Disjoint disks, each real-centered or clear of the real axis.
+    A real-centered disk contains its root's conjugate, hence a real root."""
     d = digits
-    while True:
+    while d <= 6000:
         rs = _roots(g, d)
-        ok = True
-        for i, r in enumerate(rs):
-            mag2 = max(_F(1), r[0] ** 2 + r[1] ** 2)
-            tol2 = mag2 / _F(10) ** (2 * d)
-            if any((r[0] - s[0]) ** 2 + (r[1] - s[1]) ** 2 <= 64 * tol2 for s in rs[i + 1:]):
-                ok = False
-                break
-        if ok or d > 6000:
+        if all((not r[1] or abs(r[1]) > r[2]) and
+               not any(_meets(r, s) for s in rs[i + 1:]) for i, r in enumerate(rs)):
             return rs, d
         d *= 2
+    raise ArithmeticError("could not separate the roots")
+
+
+def _identify(f, *balls):
+    """Identify known roots of f in the same set of isolating disks."""
+    d = 40
+    while d <= 6000:
+        rs, d = _separated_roots(f, d)
+        roots = []
+        for ball in balls:
+            a = ball(d)
+            if a is None:
+                break
+            hits = [r for r in rs if _meets(a, r)]
+            if len(hits) != 1:
+                break
+            roots.append(hits[0])
+        else:
+            return roots, d
+        d *= 2
+    raise ArithmeticError("could not identify the root")
 
 
 def _sorted_roots(g, digits=40):
@@ -553,7 +554,11 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-class _AlgebraicField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+_DEFAULT_ZETA = object()
+
+
+class _AlgebraicField(_ParentMethods):
     """QQbar, the field of algebraic numbers.
 
     EXAMPLES::
@@ -567,13 +572,25 @@ class _AlgebraicField:
     """
 
     _is_generic_field = True
+    _use_generic_polynomials = True
     _real = False
 
     def __repr__(self):
         return "Algebraic Field"
 
     def _latex_(self):
-        return r"\overline{\Bold{Q}}"
+        return r"\overline{\QQ}"
+
+    def __getitem__(self, names):
+        """The polynomial ring in the given variables over this field.
+
+        EXAMPLES::
+
+            sage: AA['s,t'].gens(), QQbar['u,v'].gens()
+            ((s, t), (u, v))
+        """
+        import _sage_poly
+        return _sage_poly.PolynomialRing(self, names)
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.
@@ -593,6 +610,21 @@ class _AlgebraicField:
         if type(a) is AlgebraicReal:
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
+
+    def zeta(self, n=_DEFAULT_ZETA):
+        """The principal primitive n-th root of unity (default I, or -1 in AA)."""
+        if n is _DEFAULT_ZETA:
+            n = 2 if self._real else 4
+        if self._real:
+            if n not in (1, 2):
+                raise ValueError("no n-th root of unity in algebraic reals")
+            return self(1 if n == 1 else -1)
+        n = 0 if n is None else int(_sa().ZZ(n))
+        if n < 0:
+            raise ValueError("n (=%d) must be a positive integer" % n)
+        if not n:
+            raise AttributeError("'UniversalCyclotomicField_with_category' object has no attribute 'polynomial'")
+        return _root_of_unity(n)
 
     def __contains__(self, x):
         try:
@@ -631,32 +663,32 @@ class _AlgebraicField:
         """
         return self(1) if self._real else _gaussian(0, 1)
 
-    def zeta(self, n=None):
-        """A primitive n-th root of unity, with argument 2 pi/n in QQbar."""
-        if n is None:
-            n = 2 if self._real else 4
-        if self._real and n not in (1, 2):
-            raise ValueError("no n-th root of unity in algebraic reals")
-        n = int(_sa().ZZ(n))
-        if n <= 0:
-            raise ValueError("n (=%d) must be a positive integer" % n)
-        return self(_root_of_unity(n))
-
     def polynomial_root(self, polynomial, interval, multiplicity=1):
-        """The unique root of a rational polynomial in a real interval."""
+        """The root of a polynomial (over ZZ, QQ, or with rational coefficients) in a real interval that isolates it.
+        ValueError unless the interval holds exactly one distinct root, and of the given multiplicity.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); AA.polynomial_root(x^2 - 2, RIF(1, 2)), QQbar.polynomial_root(x^2 - 2, RIF(-2, -1)).parent()
+            (1.414213562373095?, Algebraic Field)
+            sage: AA.polynomial_root((x - 1)^2*(x - 2), RIF(0, 3), multiplicity=2)
+            Traceback (most recent call last):
+            ...
+            ValueError: Refining interval that does not bound unique root!
+        """
         from _sage_real import RealIntervalElement
         if not isinstance(interval, RealIntervalElement):
             if self._real:
                 raise ValueError("interval argument of .polynomial_root on algebraic real field must be real")
             raise NotImplementedError("polynomial_root requires a real isolating interval")
         lo, hi = AA(interval._lo), AA(interval._hi)
-        roots = [r for r, m in polynomial.roots(AA) if m == multiplicity and lo <= r <= hi]
+        roots = [(r, m) for r, m in polynomial.roots(AA) if lo <= r <= hi]
         if len(roots) != 1:
             raise ValueError("Refining interval that does not bound unique root!")
-        return self(roots[0])
-
-    def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        r, m = roots[0]
+        if m != multiplicity:
+            raise ValueError("the root in the interval has multiplicity %d, not %s" % (m, multiplicity))
+        return self(r)
 
     def characteristic(self):
         """0.
@@ -667,6 +699,36 @@ class _AlgebraicField:
             0
         """
         return _sa().Integer(0)
+
+    def has_coerce_map_from(self, S):
+        """Whether S coerces in: as the parent defaults decide, and a number
+        field with an embedding (QuadraticField, CyclotomicField) too, into
+        QQbar always and into AA when the embedding is real.
+
+        EXAMPLES::
+
+            sage: QQbar.has_coerce_map_from(QuadraticField(-1, 'i')), AA.has_coerce_map_from(QuadraticField(-1, 'i'))
+            (True, False)
+            sage: AA.has_coerce_map_from(QuadraticField(2, 'a')), QQbar.has_coerce_map_from(NumberField(x^2 - 2, 'b'))
+            (True, False)
+        """
+        from _sage_nf import NumberField_absolute
+        if isinstance(S, NumberField_absolute):
+            emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
+            if emb is None and n is None:
+                return False
+            return self is QQbar or (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+        return _ParentMethods.has_coerce_map_from(self, S)
+
+    def base_ring(self):
+        """AA, for both QQbar and AA.
+
+        EXAMPLES::
+
+            sage: QQbar.base_ring(), AA.base_ring()
+            (Algebraic Real Field, Algebraic Real Field)
+        """
+        return AA
 
     def is_field(self, proof=True):
         """True.
@@ -850,26 +912,26 @@ class AlgebraicNumber:
 
     def _ball(self, digits):
         """(re, im, err): c(z) evaluated exactly at an approximation z of the
-        generator good to 10^-digits max(1, |z|) (complex_roots gives that
-        many significant digits), and err >= |c(z*) - c(z)| for the true
-        root z*: sum k |c_k| delta (|z| + delta)^(k-1).  Decisions read from
+        generator with certified radius delta, and for the true root z*,
+        err >= |c(z*) - c(z)|: sum k |c_k| delta (|z| + delta)^(k-1).  Decisions read from
         a ball are certified; a fixed number of digits is not (10^50 sqrt(2)
         - isqrt(2 10^100) compared not < 1: the systematic review's ROOT-F2)."""
         if self._gen is None:
             return (self._q(), _F(0), _F(0))
-        z = self._gen._approx(digits)
-        zr, zi = _F(z[0]), _F(z[1])
+        zr, zi, delta = self._gen._disk(digits)
         re, im = _F(0), _F(0)
         for c in reversed(self._c):
             re, im = re * zr - im * zi + c, re * zi + im * zr
-        m = abs(zr) + abs(zi)
-        delta = max(_F(1), m) / _F(10) ** digits
-        r = m + delta
+        r = abs(zr) + abs(zi) + delta
         err, rk = _F(0), _F(1)
         for k in range(1, len(self._c)):
             err += k * abs(self._c[k]) * delta * rk
             rk *= r
         return (re, im, err)
+
+    def _complex(self):
+        re, im = self._rounded(_double, 53)
+        return complex(_double(re), _double(im))
 
     def _rounded(self, rnd, p):
         """(re, im): rationals that rnd (a rounding to nearest at p bits, such
@@ -891,7 +953,7 @@ class AlgebraicNumber:
         while True:
             # (checked before _ball(d) asks the root engine for d digits:
             # its own maximum is 100000, and RealField(10^7)(sqrt(2)) leaked
-            # its ValueError, daybreak2's HARD-883-1)
+            # its ValueError, the hardening review's HARD-883-1)
             if d > _ROUND_MAX_DIGITS:
                 raise ArithmeticError("the approximation did not converge within %d digits" % _ROUND_MAX_DIGITS)
             re, im, err = self._ball(d)
@@ -1053,14 +1115,18 @@ class AlgebraicNumber:
         return self._new(None, [_F(1)], _civ_rational(_F(1))) / self
 
     def __pow__(self, e, mod=None):
+        if mod is not None:
+            # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
+            raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        r = self._inexact_pow(e)
+        if r is not NotImplemented:
+            return r
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
         if isinstance(e, AlgebraicNumber):
             if not e._is_rational():
                 raise TypeError("exponent must be rational")
             e = e._q()
         if e.denominator != 1:
-            if not self:
-                return self
             r = self.nth_root(e.denominator)
             return r ** e.numerator
         n = int(e)
@@ -1076,30 +1142,64 @@ class AlgebraicNumber:
                 b = b * b
         return r
 
+    def _inexact_pow(self, e):
+        """self^e for an inexact real exponent, as Sage's (audit B1876, Codex review of #9255), else
+        NotImplemented: a Python float gives Python's own power of float(self) for an algebraic real
+        (8.0; a complex number for a negative base) and CDF's for any other; an RDF or RealField(p)
+        exponent computes in that field for an algebraic real and in CDF or ComplexField(p) otherwise.
+        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact."""
+        if isinstance(e, (int, _F, AlgebraicNumber)):
+            return NotImplemented
+        sa = _sa_mod()
+        real = isinstance(self, AlgebraicReal)
+        if type(e) is float:
+            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
+        P = e.parent() if hasattr(e, "parent") else None
+        if P is None or getattr(P, "is_exact", lambda: True)() or not str(P).startswith("Real"):
+            return NotImplemented
+        if real:
+            return P(self) ** e
+        CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+        return CP(self) ** e
+
     def __abs__(self):
         return self.abs()
 
     def __bool__(self):
         return bool(self._c)
 
+    def is_zero(self):
+        """Test the reduced coordinates exactly, even when the interval contains zero."""
+        return not self._c
+
+    def simplify(self):
+        """Reduce to the field generated by this value and refresh its display in place."""
+        if self._gen is None:
+            self._civ = _civ_rational(self._q())
+        # Already in Q(i) with exact Gaussian coordinates. A new generator
+        # for the same field would lose the exact display of a + b*I.
+        elif not self._gauss and self._gaussian_coords() is None:
+            a = _from_root(self._minpoly_coeffs(), self._ball, type(self))
+            self._gen, self._c, self._civ = a._gen, a._c, a._civ
+
     # ---- comparison
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
-        kind = _sa()._real_kind(o)
-        if kind is not None:
-            if not self._is_real():
+        x = _exact_of_inexact(o)
+        if x is not None:
+            # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
+            # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
+            if x is False:
                 return False
-            R = o.parent() if kind == "rr" else _sa().RR
-            return R(self) == o
-        name = type(o).__name__
-        if name == "ComplexNumberMP":
-            return o.parent()(self) == o
-        if name == "ComplexDoubleElement" or isinstance(o, complex):
+            # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
+            # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
             try:
-                return complex(self) == complex(o)
-            except OverflowError:
-                return False
+                same_hash = hash(o) == hash(x)
+            except TypeError:
+                same_hash = False
+            if same_hash:
+                o = x
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1109,9 +1209,11 @@ class AlgebraicNumber:
             return self._c == o._c
         if (self._gen is None) != (o._gen is None):
             return False
+        if not _meets(self._ball(20), o._ball(20)):
+            return False
         if self._minpoly_coeffs() != o._minpoly_coeffs():
             return False
-        return _same_root(self._minpoly_coeffs(), self, o)
+        return _same_root(self._minpoly_coeffs(), self._ball, o._ball)
 
     def __ne__(self, o):
         r = self.__eq__(o)
@@ -1120,6 +1222,10 @@ class AlgebraicNumber:
     def __hash__(self):
         if self._gen is None:
             return hash(self._q())
+        ab = self._gaussian_coords()
+        if ab is not None:
+            from _sage_real import _complex_hash
+            return _complex_hash(hash(ab[0]), hash(ab[1]))  # (as the equal complex number's)
         # the minimal polynomial alone: equal numbers hash equal (rounded
         # approximations need not, and overflow at 10^400); conjugates collide
         return hash(tuple(self._minpoly_coeffs()))
@@ -1158,11 +1264,10 @@ class AlgebraicNumber:
     def __float__(self):
         if not self._is_real():
             raise TypeError("unable to convert to float: the number is not real")
-        return float(self._rounded(float, 53)[0])
+        return _double(self._rounded(_double, 53)[0])
 
     def __complex__(self):
-        re, im = self._rounded(float, 53)
-        return complex(float(re), float(im))
+        return self._complex()
 
     def __int__(self):
         if self._gen is None:
@@ -1214,6 +1319,60 @@ class AlgebraicNumber:
         re = self._approx(60)[0]
         return _sa().Rational._from_coprime_ints(re.numerator, re.denominator) if re.denominator != 1 else _sa().Integer(re.numerator)
 
+    def _symbolic_(self, R=None):
+        """SR(self): a rational number or a Gaussian rational a + b*I exactly,
+        as Sage prints them; None for any other algebraic number (Sage keeps
+        it in SR as a numeric constant printed as its interval, which
+        sagebrush's symbolic numbers don't have), so an operation with an
+        expression falls to the algebraic number's own and SR() refuses it.
+
+        EXAMPLES::
+
+            sage: SR(AA(1/5)), SR(QQbar(1 + 2*I))
+            (1/5, 2*I + 1)
+        """
+        import _sage_expr
+        if self._gen is None:
+            return self._q()
+        gc = self._gaussian_coords()
+        if gc is None:
+            gc = self._gaussian_value()
+            if gc is None:
+                return None
+        return _sage_expr._expr(gc[0]) + _sage_expr._expr(gc[1]) * _sage_expr.I
+
+    def _gaussian_value(self):
+        """[a, b] with this number a + b*I for rationals a, b, from its
+        minimal polynomial, whatever its generator (QQbar(2*I).sqrt() is
+        1 + I); else None.  A Gaussian rational with b != 0 has minimal
+        polynomial m2 x^2 + m1 x + m0 with -disc a rational square, and is
+        the one of a +- s I whose imaginary part has its sign."""
+        g = self._gen
+        if g is None or g.real:
+            # (its value is rational, or real and irrational)
+            return None
+        try:
+            m = self._minpoly_coeffs()
+            if len(m) == 2:
+                return [_F(-m[0], m[1]), _F(0)]
+            if len(m) != 3:
+                return None
+            m0, m1, m2 = m
+            s = _rational_sqrt(_F(4 * m0 * m2 - m1 * m1, 4 * m2 * m2))
+            if s is None or s == 0:
+                return None
+            # (the sign of the imaginary part: this number minus its real part
+            # is +-s I, in its own generator, and its certified enclosure
+            # away from 0 has the sign; imag() combines this number with its
+            # conjugate, which could not identify the minimal polynomial of
+            # 1 + I/10^200 written in a degree-4 generator)
+            a = _F(-m1, 2 * m2)
+            return [a, s if (self - a)._civ_nonzero().im.lo > 0 else -s]
+        except ArithmeticError:
+            # (not identified: no exact form, so an operation with an
+            # expression falls to the number's own arithmetic)
+            return None
+
     # ---- algebra
     def _minpoly_coeffs(self):
         """The minimal polynomial over QQ, primitive integral, constant first."""
@@ -1225,7 +1384,7 @@ class AlgebraicNumber:
             return list(g)
         cp = _charpoly(_mult_matrix(self._c, g))
         fs = _factor(_primitive(cp))
-        return fs[0][0] if len(fs) == 1 else _select(fs, self)
+        return fs[0][0] if len(fs) == 1 else _select(fs, self._ball)
 
     def minpoly(self, var="x"):
         """The minimal polynomial over QQ (monic).
@@ -1261,11 +1420,31 @@ class AlgebraicNumber:
         """
         if self._is_real_gen():
             return self
-        f = self._minpoly_coeffs()
         civ = _CIv(self._civ.re, -self._civ.im)
         if self._gauss:
             return self._new(self._gen, [self._c[0] if self._c else 0, -(self._c[1] if len(self._c) > 1 else 0)], civ, True)
-        return _from_root(f, lambda d: (lambda z: (z[0], -z[1]))(self._approx(d)), type(self), civ)
+
+        # In a cyclotomic field complex conjugation sends z to 1/z.
+        # Reciprocity alone does not imply |z| = 1: identify both roots
+        # before substituting, keeping the result in this same field.
+        g = self._gen.g
+        if g == g[::-1]:
+            inv = self._new(self._gen, _pinv([_F(0), _F(1)], g), None)
+
+            def conjugate_root(d):
+                x, y, r = self._gen._disk(d)
+                return x, -y, r
+
+            if _same_root(g, inv._ball, conjugate_root):
+                c = []
+                for a in reversed(self._c):
+                    c = _padd(_pmod(_pmul(c, inv._c), g), [a])
+                return self._new(self._gen, c, civ)
+
+        def conjugated(d):
+            x, y, r = self._ball(d)
+            return x, -y, r
+        return _from_root(self._minpoly_coeffs(), conjugated, type(self), civ)
 
     def _is_real_gen(self):
         return self._gen is None or self._gen.real
@@ -1375,13 +1554,14 @@ class AlgebraicNumber:
             ...
             TypeError: no conversion of this rational to integer
         """
+        from _sage_poly import _admit_terms
         n = int(_sa().ZZ(n))
         if n == 0:
             raise ZeroDivisionError("rational division by zero")
         if all:
             if n < 0:
                 raise ValueError("n (=%d) must be a positive integer" % n)
-            _admit_root_storage(n)
+            _admit_terms(n + 1, "The polynomial for the roots")
             z = AlgebraicNumber(self._gen, list(self._c), self._civ) if type(self) is AlgebraicReal else self
             if not z:
                 return [z] * n
@@ -1408,34 +1588,13 @@ class AlgebraicNumber:
         f = self._minpoly_coeffs()
         degree = (len(f) - 1) * n
         _check_degree(degree, "an algebraic number")
-        _admit_root_storage(degree)
+        _admit_terms(degree + 1, "The polynomial for a root")
         h = []
         for i, c in enumerate(f):
             h += [c] + [0] * (n - 1) if i < len(f) - 1 else [c]
-        if n == 2:
-            return self._principal_square_root(h)
-        # the principal root's (log |w|, arg w): log |z| / n, arg z / n
-        lz, az = _log_arg(self._approx(40))
-        if type(self) is AlgebraicReal and abs(az) > 3.0 and n % 2 == 1:
-            target = (lz / n, math.pi)  # the real n-th root of a negative real
-        else:
-            target = (lz / n, az / n)
-        T = AlgebraicReal if type(self) is AlgebraicReal and (target[1] == 0 or target[1] == math.pi) else AlgebraicNumber
-        fs = _factor(h)
-        return _root_near(fs, target, T, lambda r: _close_power(r, self, n))
-
-    def _principal_square_root(self, h):
-        # The principal square root lies in the open right half-plane, or
-        # on the nonnegative imaginary axis. Check the radicand exactly:
-        # nearby roots may square to conjugates of the input instead.
-        for f, _ in _factor(h):
-            for r in _roots_of(f):
-                re, im, err = r._ball(40)
-                sign = (1 if re > 0 else -1) if abs(re) > err else r.real()._cmp(0)
-                principal = sign > 0 or (sign == 0 and (im > err or (im >= -err and r.imag() >= 0)))
-                if principal and r * r == self:
-                    return AA(r) if type(self) is AlgebraicReal and r._is_real_gen() else r
-        raise ArithmeticError("could not identify the principal square root")
+        real = type(self) is AlgebraicReal and (n % 2 == 1 or self >= 0)
+        T = AlgebraicReal if real else AlgebraicNumber
+        return _root_near(_factor(h), T, self, n)
 
     def is_integer(self):
         """Whether this is a rational integer.
@@ -1457,6 +1616,7 @@ class AlgebraicNumber:
         """
         return type(self) is not AlgebraicReal or self >= 0
 
+
 class AlgebraicReal(AlgebraicNumber):
     """A real algebraic number (an element of AA).
 
@@ -1474,6 +1634,16 @@ class AlgebraicReal(AlgebraicNumber):
         midpoint = AlgebraicReal(None, [_F(2 * lo + 1, 2)], None)
         cmp = self._cmp(midpoint)
         return lo + (cmp > 0 or (cmp == 0 and lo % 2 != 0))
+
+    def round(self):
+        """The nearest integer, a half to the even one, exactly (as Sage's).
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().round(), AA(5/2).round(), round(AA(7/2)), round(AA(-5/2))
+            (1, 2, 4, -2)
+        """
+        return self.__round__()
 
     def floor(self):
         """The greatest integer at most self (real).
@@ -1527,26 +1697,15 @@ def _int_root(n, k):
     return r if exact else None
 
 
-def _close_power(r, a, n):
-    return r
-
-
 def _root_of_unity(n):
     """e^(2 pi i/n), in QQbar."""
     if n <= 2:
         return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
     if n == 4:
         return _gaussian(0, 1)
-    _admit_root_storage(n)
-    return _root_near(_factor([-1] + [0] * (n - 1) + [1]), (0.0, 2 * math.pi / n), AlgebraicNumber, None)
-
-
-def _admit_root_storage(n):
-    from _capacity import heap_figure
-    from _memguard import memory_guard
-    need, limit = n * 4096, heap_figure() // 4
-    if need > limit:
-        raise memory_guard("Constructing %d algebraic roots" % n, need, limit, "one root computation")
+    from _sage_poly import _admit_terms
+    _admit_terms(n + 1, "The polynomial for a root of unity")
+    return _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
 
 
 # ------------------------------------------------------------------ helpers
@@ -1557,7 +1716,7 @@ _GAUSS_GEN = None
 def _gaussian_gen():
     global _GAUSS_GEN
     if _GAUSS_GEN is None:
-        _GAUSS_GEN = _Gen([1, 0, 1], (_F(0), _F(1)))
+        _GAUSS_GEN = _Gen([1, 0, 1], (_F(0), _F(1), _F(0)))
     return _GAUSS_GEN
 
 
@@ -1619,30 +1778,30 @@ def _eye(n):
     return [[_F(int(i == j)) for j in range(n)] for i in range(n)]
 
 
-def _select(fs, a, values=None):
-    """The factor (from [(f, e)]) vanishing at the algebraic number a."""
+def _select(fs, ball):
+    """The irreducible factor vanishing at the enclosed number."""
+    # The characteristic polynomial annihilates the number, so some
+    # factor has it as a root. Its disk MUST meet a disk of that factor:
+    # both contain the root. Thus one surviving factor proves the choice.
+    # Multiplicities don't matter: _factor lists each irreducible once.
+    # Likewise _identify requires just one surviving disk of that factor.
     for digits in (30, 60, 120, 250, 500):
-        z = a._approx(digits)
-        vals = []
-        for f, _ in fs:
-            re, im = _cpow_eval([_F(x) for x in f], z, int(digits * 3.4))
-            scale = sum(abs(_F(x)) for x in f) * (1 + abs(z[0]) + abs(z[1])) ** len(f)
-            vals.append((abs(re) + abs(im)) / scale)
-        order = sorted(range(len(fs)), key=lambda i: vals[i])
-        if len(order) == 1 or (vals[order[0]] < _F(1, 10 ** (digits // 2)) and vals[order[1]] > _F(1, 10 ** (digits // 3))):
-            return fs[order[0]][0]
+        a = ball(digits)
+        if a is None:
+            continue
+        hits = [f for f, _ in fs if any(_meets(a, r) for r in _roots(f, digits))]
+        if len(hits) == 1:
+            return hits[0]
     raise ArithmeticError("could not identify the minimal polynomial")
 
 
-def _from_root(f, z, T=AlgebraicNumber, civ=None, combined=False):
-    """The element of type T which is the root of the irreducible f that z
-    (an approximation, or a function of a number of digits giving one)
-    identifies (_identify)."""
+def _from_root(f, ball, T=AlgebraicNumber, civ=None, combined=False):
+    """The root of the irreducible f enclosed by ball(d)."""
     if len(f) == 2:
         q = _F(-f[0], f[1])
         return T(None, [q], civ if civ is not None else _civ_rational(q))
-    zz, d = _identify(f, z, 40)
-    gen = _Gen(f, zz, d)
+    (z,), d = _identify(f, ball)
+    gen = _Gen(f, z, d)
     gen.combined = combined
     return T(gen, [0, 1], civ if civ is not None else gen.civ)
 
@@ -1659,7 +1818,7 @@ def _heap_units(x, seen):
     9300 (degree 6)."""
     # (twice the measured figures: they are where a 96 MiB heap was already
     # spending most of its time in garbage collection, and a build refused
-    # at 1/4 of a 64 MiB heap by them still ran it out once, astra's report
+    # at 1/4 of a 64 MiB heap by them still ran it out once, the correctness review's report
     # on addca792; the runtime's own memory does not shrink with the heap)
     u = 680 + 1100 * max(1, len(x._c))
     g = x._gen
@@ -1673,44 +1832,62 @@ def _heap_units(x, seen):
     return u
 
 
-def _log_arg(z):
-    """(log |z|, arg z) for z = (re, im) Fractions, without underflow (the
-    logarithm from the integers; the angle from z scaled to size 1)."""
-    re, im = _F(z[0]), _F(z[1])
-    s = max(abs(re), abs(im))
-    if s == 0:
-        return (-math.inf, 0.0)
-    a, b = float(re / s), float(im / s)
-    ls = _ilog(s.numerator) - _ilog(s.denominator)
-    return (ls + 0.5 * math.log(a * a + b * b), math.atan2(b, a))
+def _mul_ball(a, b):
+    x, y, r = a
+    u, v, s = b
+    # Bound both linear perturbations and their product by the triangle inequality.
+    return x * u - y * v, x * v + y * u, (abs(x) + abs(y)) * s + (abs(u) + abs(v) + s) * r
 
 
-def _root_near(fs, target, T, check):
-    """Among the roots of the factors fs, the one nearest the target (log |w|,
-    arg w), compared in logarithm and angle (a double target for the square
-    root of 2/10^330 was 0, and the negative root was taken: the systematic
-    review's ROOT-F1); the nearest must be unique."""
-    cands = []
-    for f, _ in fs:
-        rs, d = _separated_roots(f, 40)
-        for r in rs:
-            lr, ar = _log_arg(r)
-            da = abs(ar - target[1])
-            da = min(da, 2 * math.pi - da)
-            cands.append(((lr - target[0]) ** 2 + da * da, f, r, d))
-    cands.sort(key=lambda c: c[0])
-    if len(cands) > 1 and cands[1][0] <= 4 * cands[0][0] + 1e-18:
-        raise ArithmeticError("the principal root cannot be told apart from another")
-    _, f, r, d = cands[0]
-    if len(f) == 2:
-        q = _F(-f[0], f[1])
-        return T(None, [q], _civ_rational(q))
-    gen = _Gen(f, r, d)
-    return T(gen, [0, 1], gen.civ)
+def _power_ball(z, n):
+    if n == 1:
+        return z
+    w = _power_ball(_mul_ball(z, z), n // 2)
+    return _mul_ball(w, z) if n % 2 else w
+
+
+def _root_near(fs, T, a=None, n=None):
+    """The principal n-th root of a, or exp(2 pi i/n) for x^n - 1."""
+    d = 40
+    while d <= 6000:
+        candidates = []
+        target = a._ball(d) if a is not None else None
+        for f, _ in fs:
+            rs, prec = _separated_roots(f, d)
+            for z in rs:
+                if target is None:
+                    if z[1] <= 0:
+                        continue
+                elif not _meets(_power_ball(z, n), target):
+                    continue
+                candidates.append((f, z, prec))
+        # f_min(x^n) includes all n distinct n-th roots of nonzero a.
+        # None can be discarded by the intersection test. Exactly n
+        # survivors therefore certify the whole fibre, even if the roots
+        # of other conjugates were very close. All have the same modulus.
+        if target is None or len(candidates) == n:
+            if T is AlgebraicReal:
+                # The real odd root, or the positive even root.
+                candidates = [c for c in candidates if not c[1][1] and (n % 2 or c[1][0] > c[1][2])]
+            elif target is not None and abs(target[1]) <= target[2] and a._is_real():
+                # At the negative real cut take the upper of the tied pair.
+                candidates = [c for c in candidates if c[1][1] >= 0]
+            # Smallest absolute argument = largest real part. For unity
+            # we took only the open upper half-plane, hence argument 2 pi/n.
+            if candidates:
+                candidates.sort(key=lambda c: c[1][0])
+                f, z, prec = candidates.pop()
+                if all(z[0] - z[2] > w[0] + w[2] for _, w, _ in candidates):
+                    if len(f) == 2:
+                        return T(None, [z[0]], _civ_rational(z[0]))
+                    gen = _Gen(f, z, prec)
+                    return T(gen, [0, 1], gen.civ)
+        d *= 2
+    raise ArithmeticError("could not identify the principal root")
 
 
 # The largest degree a conversion may build, or None for no cap: QQ[a] sets
-# it while converting a (daybreak2's HARD-EC1-1: nested radicals double the
+# it while converting a (the hardening review's HARD-EC1-1: nested radicals double the
 # degree at each level, and degree 32 took 8 s and 250 MB).
 _degree_cap = None
 
@@ -1737,44 +1914,36 @@ def _combine(a, b, op, T, civ):
         M = _kron(A, B)
     cp = _primitive(_charpoly(M))
     fs = _factor(cp)
-    res = {"+": lambda x, y: x + y, "-": lambda x, y: x - y, "*": lambda x, y: x * y, "/": lambda x, y: x / y}[op]
 
-    class _Probe:
-        def _approx(self, digits):
-            x, y = a._approx(digits + 10), b._approx(digits + 10)
-            u, v = complex(0), complex(0)
-            xr, xi, yr, yi = x[0], x[1], y[0], y[1]
-            if op == "+":
-                return (xr + yr, xi + yi)
-            if op == "-":
-                return (xr - yr, xi - yi)
-            if op == "*":
-                return (xr * yr - xi * yi, xr * yi + xi * yr)
-            n = yr * yr + yi * yi
-            return ((xr * yr + xi * yi) / n, (xi * yr - xr * yi) / n)
+    def ball(digits):
+        x, y, r = a._ball(digits)
+        u, v, s = b._ball(digits)
+        if op == "+":
+            return x + u, y + v, r + s
+        if op == "-":
+            return x - u, y - v, r + s
+        if op == "/":
+            # |1/b - 1/c| <= s / (|c| (|c|-s)) for centre c = u+iv.
+            m = max(abs(u), abs(v))
+            if m <= s:
+                return None  # refine before inverting
+            norm = u * u + v * v
+            u, v, s = u / norm, -v / norm, s / (m * (m - s))
+        return _mul_ball((x, y, r), (u, v, s))
 
-    p = _Probe()
-    f = fs[0][0] if len(fs) == 1 else _select(fs, p)
-    real = T is AlgebraicReal or (a._is_real_gen() and b._is_real_gen())
-    return _from_root(f, lambda d: (lambda z: (z[0], _F(0)) if real else z)(p._approx(d)), T, civ, combined=True)
+    f = fs[0][0] if len(fs) == 1 else _select(fs, ball)
+    return _from_root(f, ball, T, civ, combined=True)
 
 
 def _same_root(f, a, b):
-    """Whether a and b, both roots of the irreducible f, are the same root:
-    each identified exactly (_identify), at one precision."""
-    if len(f) <= 2:
-        return True
-    za, da = _identify(f, a._approx, 40)
-    zb, db = _identify(f, b._approx, da)
-    if db != da:
-        za, _ = _identify(f, a._approx, db)
+    """Compare two roots of f in a common set of isolating disks."""
+    (za, zb), _ = _identify(f, a, b)
     return za == zb
 
 
 def _as_real(r, civ):
     """r (known to be real) as an element of AA."""
-    f = r._minpoly_coeffs()
-    return _from_root(f, lambda d: (r._approx(d)[0], _F(0)), AlgebraicReal, civ)
+    return _from_root(r._minpoly_coeffs(), r._ball, AlgebraicReal, civ)
 
 
 def _same_gen_elements(rows):
@@ -1782,6 +1951,49 @@ def _same_gen_elements(rows):
 
 
 # ------------------------------------------------------------------ conversion
+
+_INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP", "RealDoubleElement")
+_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber", "ComplexDoubleElement")
+
+
+def _exact_of_inexact(o):
+    """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
+    exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
+    for anything else."""
+    from math import isfinite
+    t = type(o).__name__
+    if isinstance(o, bool) or isinstance(o, int):
+        return None
+    if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
+        f = float(o)
+        return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
+    if isinstance(o, complex):
+        if not (isfinite(o.real) and isfinite(o.imag)):
+            return False
+        # (a Gaussian rational hashes as Python's complex: _sage_real._complex_hash)
+        return _gaussian(_F(o.real), _F(o.imag)) if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+    if t in _INEXACT_REAL:
+        try:
+            if o.is_infinity() or o.is_NaN():
+                return False
+            return AlgebraicNumber(None, [_F(o.exact_rational())], None)
+        except Exception:
+            return None
+    if t in _INEXACT_COMPLEX:
+        re, im = _exact_of_inexact(o.real()), _exact_of_inexact(o.imag())
+        if re is False or im is False:
+            return False
+        if re is None or im is None:
+            return None
+        # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
+        try:
+            if im:
+                re = _gaussian(re._q(), im._q())
+            return re if hash(o) == hash(re) else None
+        except TypeError:
+            return None
+    return None
+
 
 def _convert(x):
     """An AlgebraicNumber from x (int, rational, algebraic number, exact
@@ -1892,6 +2104,8 @@ def _from_nf_element(x):
         root = root * K._d
     elif n is not None:
         root = _root_of_unity(int(n))
+    elif list(K._f) == [1, 0, 1] and K._emb is None:
+        root = _gaussian(0, 1)  # (as Sage: x^2 + 1's generator is I, with or without an embedding)
     elif K._emb is not None and K._n == 2 and K._f[1] == 0:
         root = QQbar(-K._f[0]).sqrt()
         if K._emb.startswith("-"):
@@ -1966,6 +2180,105 @@ def _roots_of(f_int, T=AlgebraicNumber):
         gen = _Gen(list(f_int), z, d)
         out.append(T(gen, [0, 1], gen.civ))
     return out
+
+
+def _gaussian_parts(re, im):
+    """Split A + I*B into a common real factor and coprime parts."""
+    P = _sa().QQ["x"]
+    a, b = P(re), P(im)
+    g = a.gcd(b)
+    return g, a.quo_rem(g)[0], b.quo_rem(g)[0]
+
+
+def _polynomial_roots(re, ring, im):
+    """Roots of a promoted polynomial with Gaussian rational coefficients."""
+    from _sage_matrix import numeric_roots, _collect_roots, _norm_member
+    from _sage_real import _cc_mp
+    if not any(im):
+        if ring is QQbar:
+            return _sa().QQ["x"](re).roots(QQbar)
+        return numeric_roots(re, ring)
+    # Switch algorithms before the degree of the norm makes arithmetic
+    # with algebraic numbers expensive.
+    small = len(re) - 1 <= 8
+    if not small and ring is not QQbar:
+        return numeric_roots(re, ring, im)
+    g, a, b = _gaussian_parts(re, im)
+    out = g.roots(QQbar)
+    # Each root of the norm belongs to exactly one conjugate factor.
+    norm = a * a + b * b
+    if small:
+        minus_i = _gaussian(0, -1)
+        for r, e in norm.roots(QQbar):
+            if a(r) / b(r) == minus_i:
+                out.append((r, e))
+    else:
+        # Pick the embeddings numerically before constructing exact values.
+        parts = a.list(), b.list()
+        for f, e in _factor(_primitive(norm.list())):
+            digits = 60
+            while True:
+                # (more digits until each root's factor is decided: a root near the real axis,
+                # x^8*(x + I/2^196), needs more than 60 (Codex review of #13442))
+                rs, d = _separated_roots(f, digits)
+                # (each z is a disk (re, im, radius): its center decides, and
+                # _norm_member's error 20*max(1,|x|,|y|)/scale covers twice the radius)
+                takes = [_norm_member(parts, z[0], z[1], 10**d if not z[2] else
+                                      min(10**d, 10 * max(1, abs(z[0]), abs(z[1])) / z[2]))
+                         for z in rs]
+                if None not in takes or digits > 4000:
+                    break
+                digits *= 2
+            for z, take in zip(rs, takes):
+                if take is None:
+                    raise ArithmeticError("could not separate conjugate factors")
+                if take:
+                    gen = _Gen(f, z, d)
+                    out.append((AlgebraicNumber(gen, [0, 1], gen.civ), e))
+    if ring is QQbar:
+        # A root may occur both in the gcd and in the coprime part.
+        counts = {}
+        for r, e in out:
+            counts[r] = counts.get(r, 0) + e
+        return sorted(counts.items(), key=lambda t: (not t[0]._is_real_gen(), t[0]))
+    roots = []
+    for r, e in out:
+        v = _cc_mp()(r)
+        roots.append((v._re, v._im, e))
+    return _collect_roots(roots, ring)
+
+
+def _root_cmp(a, b):
+    """-1, 0, 1 for two roots of rational polynomials, as roots(QQbar) lists them: the real ones first, increasing,
+    then the others by real part, then imaginary part, decided on certified disks and not on doubles, however close
+    they are.  The real parts of conjugates are equal without any computation.  Other equal real parts are recognised
+    exactly when the degrees are small (the real part's polynomial has the product of the degrees); past that,
+    real parts that agree to 480 digits are taken as equal: this only orders a list."""
+    if a._is_real_gen() or b._is_real_gen():
+        if a._is_real_gen() and b._is_real_gen():
+            return a._cmp(b)
+        return -1 if a._is_real_gen() else 1
+    conjugate, d = None, 30
+    while d <= 480:
+        x, y = a._ball(d), b._ball(d)
+        e = x[2] + y[2]
+        if abs(x[0] - y[0]) > e:
+            return 1 if x[0] > y[0] else -1
+        if conjugate is None:
+            f = a._minpoly_coeffs()
+
+            def reflected(d):
+                re, im, err = b._ball(d)
+                return re, -im, err
+            conjugate = f == b._minpoly_coeffs() and _same_root(f, a._ball, reflected)
+        if conjugate:
+            return 1 if a._gen.z[1] > 0 else -1
+        d *= 2
+    if a._gen.g is b._gen.g and a._gen is b._gen:
+        return 0
+    if (len(a._gen.g) - 1) * (len(b._gen.g) - 1) <= 16:
+        return a._cmp(b)
+    return (x[1] > y[1]) - (x[1] < y[1])
 
 
 def _embed_nf(c, root):

@@ -28,28 +28,49 @@ const CACHE = "sagebrush-" + VERSION;
 // (web/stall-fetch.js's bound, given by the build: a client's chunk fetch is given up after this long without data)
 const STALL_LIMIT_MS = __STALL_LIMIT_MS__;
 // A kept copy's read is given up after half that without data, so the copy's request falls through to the network
-// well before its client gives up: a cache-hit body that never settled held a Sage run for good (the grader's
+// well before its client gives up: a cache-hit body that never settled held a Sage run for good (the test review's
 // plain-worker investigation; VM1, Nov 3: the reservation taken, the read never answered, nobody waiting)
 const READ_STALL_MS = STALL_LIMIT_MS / 2;
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
+    // the last build's) asked of the server again, kept as it was if the server doesn't answer)
+    try {
+      await Promise.all(SHELL.map(async (p) => {
+        const r = await fetch(p);
+        if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
+        const want = wanted.get(new URL(p, scope).pathname)?.sha256;
+        let keep = r;
+        if (want && hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) !== want) {
+          const again = await fetch(new Request(p, { cache: "no-cache" })).catch(() => null);
+          if (again?.ok) keep = again;
+        }
+        await cache.put(p, keep);
+      }));
+    } catch (e) {
+      await caches.delete(CACHE);
+      throw e;
+    }
     await self.skipWaiting();
   })());
 });
 
 const scope = new URL(self.registration.scope);
 const shellPaths = new Set([...SHELL, ...LAZY].map((p) => new URL(p, scope).pathname));
-const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, d]));
+// (an entry without headers, every file but a page, is served with the default ones: its type by its extension, as
+// web/build.ts's MIME (the build asserts TYPES is that table), and cross-origin isolated, as web/_headers' /*)
+const TYPES = {"tzif":"application/octet-stream","bin":"application/octet-stream","html":"text/html; charset=utf-8","js":"text/javascript","json":"application/json","wasm":"application/wasm","css":"text/css","woff2":"font/woff2","png":"image/png","svg":"image/svg+xml","webmanifest":"application/manifest+json"};
+const headersOf = (p, d) => d.headers ?? { "Content-Type": TYPES[p.split(".").pop()], "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, { ...d, headers: headersOf(p, d) }]));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
 let timeScale = 1, estimateFn = () => navigator.storage?.estimate?.();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // the budget: one semaphore for every buffered body, serving ahead of background work, at most 64 waiting; a fetch job
-// runs at most 8 files at once, each holding at most one waiting place (reviewed policy, daybreak2/daybreak3)
+// runs at most 8 files at once, each holding at most one waiting place (reviewed policy, the hardening review/the hardening review)
 const MAX_BODY_WAITERS = 64, MAX_JOB_FILES = 8;
 let budgetUsed = 0, budgetPeak = 0;
 const waiters = [];
@@ -284,7 +305,7 @@ async function fetchAndKeep(req, key, p, ev) {
 // interpreter pinned in the last 10 minutes.  The worker checks every byte
 // against its set's pins again (src/pkgset.ts), so the cache is only a cache.
 //
-// The ledger and the cache are kept consistent (daybreak3's LIMIT-PR68-3):
+// The ledger and the cache are kept consistent (the hardening review's LIMIT-PR68-3):
 // every change to either runs in one queue, in this order, so a physical
 // entry always has a ledger row and the caps hold for the physical cache at
 // every moment, even if this worker is stopped in between:
@@ -359,9 +380,50 @@ async function pkgReconcile(cache) {
   if (del.length) await ledgerTx((s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
 }
 
-async function pkgFetch(url, r) {
-  const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
-  if (res.status !== 200 || res.type !== "basic") throw new Error("HTTP " + res.status);
+// A package file's fetch tried again for a passing failure, as web/stall-fetch.js fetchMovingRetried does for the
+// files this script doesn't answer (#5847): while a service worker controls the page, the page tries these once
+// (web/notebook/runner-worker.js retriedFetch), since it is answered 504 for a redirect too.  So this is where an answer
+// of 5xx or 429 gets its two more tries, after 250 ms and 1 s (web/stall-fetch.js RETRY_DELAYS_MS).  Never a fetch that
+// threw with no answer: with redirect: "error" a refused redirect throws as a dropped connection does, and a redirect
+// is neither followed nor asked again; never another status (a 404 is the same next time).  Never once the page gave
+// the fetch up (`signal`, PR #10324 review): the wait and a try again end with it, as fetchMovingRetried's do; the
+// first request is the one the page made, kept as before.
+const PKG_RETRY_DELAYS_MS = [250, 1000];
+async function pkgFetchRetried(url, r, signal) {
+  for (let i = 0; ; i++) {
+    try {
+      return await pkgFetch(url, r, i === 0 ? undefined : signal);
+    } catch (e) {
+      const status = e?.status;
+      if (i >= PKG_RETRY_DELAYS_MS.length || typeof status !== "number" || !(status >= 500 || status === 429) || signal?.aborted) throw e;
+      await new Promise((res, rej) => {
+        const on = () => { clearTimeout(t); rej(signal.reason); };
+        const t = setTimeout(() => { signal?.removeEventListener("abort", on); res(); }, PKG_RETRY_DELAYS_MS[i]);
+        signal?.addEventListener("abort", on, { once: true });
+      });
+    }
+  }
+}
+
+// A page's package fetch it gave up (its runner closed): Chromium doesn't abort a fetch event's request.signal when the
+// page aborts its fetch, so the page says so, {pkgGiveUp: url} (web/notebook/runner-worker.js fetchFor), and that
+// page's tries again for that file end.  (client id + " " + path -> the AbortControllers of its retries in flight)
+const pkgGiveUps = new Map();
+self.addEventListener("message", (ev) => {
+  const u = ev.data?.pkgGiveUp;
+  if (ev.origin !== scope.origin || typeof u !== "string" || typeof ev.source?.id !== "string") return;
+  let path;
+  try { path = new URL(u).pathname; } catch { return; }
+  for (const c of pkgGiveUps.get(ev.source.id + " " + path) ?? []) c.abort(new Error("the page gave the fetch up"));
+});
+
+async function pkgFetch(url, r, signal) {
+  const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store", signal });
+  if (res.status !== 200 || res.type !== "basic") {
+    // (its body not read: let go of it, and of a rejection from a body that broke off)
+    res.body?.cancel().catch(() => {});
+    throw Object.assign(new Error("HTTP " + res.status), { status: res.type === "basic" ? res.status : undefined });
+  }
   const len = Number(res.headers.get("content-length") ?? 0);
   if (len > PKG_MAX_BODY) throw new Error("too large");
   const reader = res.body.getReader();
@@ -399,11 +461,20 @@ async function pkgResponse(url, digest, ev) {
     ev.waitUntil(pkgSerial(() => pkgReconcile(cache)).catch(() => {}));
   }
   let b;
+  // (ended by the page's abort where the browser passes it on as request.signal, else by its {pkgGiveUp})
+  const ctl = new AbortController(), giveUpKey = ev.clientId + " " + url.pathname, mine = pkgGiveUps.get(giveUpKey) ?? new Set();
+  const relay = () => ctl.abort(ev.request.signal.reason);
+  if (ev.request.signal?.aborted) relay(); else ev.request.signal?.addEventListener("abort", relay, { once: true });
+  pkgGiveUps.set(giveUpKey, mine.add(ctl));
   try {
-    b = await pkgFetch(url, ev.request);
+    b = await pkgFetchRetried(url, ev.request, ctl.signal);
   } catch {
-    // (offline, or not there: no stand-in is ever served)
+    // (offline, or not there, or given up: no stand-in is ever served)
     return new Response(null, { status: 504 });
+  } finally {
+    ev.request.signal?.removeEventListener("abort", relay);
+    mine.delete(ctl);
+    if (!mine.size) pkgGiveUps.delete(giveUpKey);
   }
   if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 502 });
   ev.waitUntil(pkgSerial(() => keepPkg(cache, key, digest, b)).catch(() => {}));
@@ -498,10 +569,11 @@ function offlineSerial(f) {
 // files checked in this worker's lifetime (in memory, never stored, §4)
 const offlineVerified = new Set();
 
-// the catalog, its caps checked again here (§3)
+// the catalog, its caps checked again here (§3; web/offline-inventory.mts OFFLINE_CAPS: 600 files, 72 MiB stored, 16 MiB an entry;
+// the 64 MiB above is the separate buffering budget, unchanged)
 const lazyKey = new Map(LAZY.map((p) => [new URL(p, scope).pathname, new URL(p, scope).href]));
 const lazyPaths = [...lazyKey.keys()];
-const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 64 * MiB;
+const catalogOk = lazyPaths.length <= 600 && lazyPaths.every((p) => wanted.get(p)?.size <= 16 * MiB) && lazyPaths.reduce((t, p) => t + wanted.get(p).size, 0) <= 72 * MiB;
 
 // the probe (§16): a cached same-origin body read with this script's own buffer, once, before any ingestion
 let probed;
@@ -525,7 +597,7 @@ const inventory = () => (invP ??= invGet().then((r) => r.json()).then((inv) => {
 function itemPaths(it) {
   const b = scope.pathname;
   const gs = new Set(it.groups ?? []);
-  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "plotly" ? p === b + "sagebrush-plotly.js" : it.rule === "pdf" ? p.startsWith(b + "sagebrush-pdf.") || p.startsWith(b + "sagebrush-pdf-") : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 }
 const itemsDone = async (ids) => (await inventory()).items.filter((it) => ids.includes(it.id) && itemPaths(it).every((p) => offlineVerified.has(p))).map((it) => it.id);
 
@@ -543,7 +615,7 @@ async function offlineKeep(p, job) {
   if (!(await byob())) throw new Failed("unsupported");
   for (let attempt = 0; ; attempt++) {
     if ((await free()) < w.size) throw new Failed("quota");
-    // (astra: the remove-exclusion checked again before every put)
+    // (the correctness review: the remove-exclusion checked again before every put)
     if (job && (await job.excluded(p))) throw new Failed("removed");
     const ctl = new AbortController(), stop = () => ctl.abort();
     let read = 0, stall = setTimeout(stop, 60000 * timeScale), why = null;
@@ -694,7 +766,7 @@ async function carryOver() {
   const cur = await caches.open(CACHE);
   for (const name of await offlineSources()) {
     const cache = await caches.open(name), keys = new Map();
-    // (enumeration bounded, astra; an entry not of this build's LAZY is useless to it, and deleted)
+    // (enumeration bounded, the correctness review; an entry not of this build's LAZY is useless to it, and deleted)
     for (const k of (await cache.keys()).slice(0, 1200)) {
       keysLooked++;
       const p = new URL(k.url).pathname;
@@ -821,7 +893,7 @@ const handlers = {
       return { done: true, removed: list };
     });
   },
-  // (astra B8-S4: every unpinned optional package entry, through the package cache's own queue and states)
+  // (the correctness review B8-S4: every unpinned optional package entry, through the package cache's own queue and states)
   pkgClear: () => pkgSerial(async () => {
     const cache = await caches.open(PKG_CACHE), now = Date.now();
     await pkgReconcile(cache);

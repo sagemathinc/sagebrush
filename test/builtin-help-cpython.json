@@ -1,0 +1,174 @@
+{
+  "reference": "CPython 3.14.10",
+  "access": "public __doc__, __text_signature__, inspect.signature and help() execution; no source",
+  "functions": {
+    "builtins.abs": {
+      "doc": "Return the absolute value of the argument.",
+      "clean_doc": "Return the absolute value of the argument.",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function abs in module builtins:\n\nabs(x, /)\n    Return the absolute value of the argument.\n\n"
+    },
+    "builtins.all": {
+      "doc": "Return True if bool(x) is True for all values x in the iterable.\n\nIf the iterable is empty, return True.",
+      "clean_doc": "Return True if bool(x) is True for all values x in the iterable.\n\nIf the iterable is empty, return True.",
+      "text_signature": "($module, iterable, /)",
+      "signature": "(iterable, /)",
+      "help": "Help on built-in function all in module builtins:\n\nall(iterable, /)\n    Return True if bool(x) is True for all values x in the iterable.\n\n    If the iterable is empty, return True.\n\n"
+    },
+    "builtins.any": {
+      "doc": "Return True if bool(x) is True for any x in the iterable.\n\nIf the iterable is empty, return False.",
+      "clean_doc": "Return True if bool(x) is True for any x in the iterable.\n\nIf the iterable is empty, return False.",
+      "text_signature": "($module, iterable, /)",
+      "signature": "(iterable, /)",
+      "help": "Help on built-in function any in module builtins:\n\nany(iterable, /)\n    Return True if bool(x) is True for any x in the iterable.\n\n    If the iterable is empty, return False.\n\n"
+    },
+    "builtins.divmod": {
+      "doc": "Return the tuple (x//y, x%y).  Invariant: div*y + mod == x.",
+      "clean_doc": "Return the tuple (x//y, x%y).  Invariant: div*y + mod == x.",
+      "text_signature": "($module, x, y, /)",
+      "signature": "(x, y, /)",
+      "help": "Help on built-in function divmod in module builtins:\n\ndivmod(x, y, /)\n    Return the tuple (x//y, x%y).  Invariant: div*y + mod == x.\n\n"
+    },
+    "builtins.len": {
+      "doc": "Return the number of items in a container.",
+      "clean_doc": "Return the number of items in a container.",
+      "text_signature": "($module, obj, /)",
+      "signature": "(obj, /)",
+      "help": "Help on built-in function len in module builtins:\n\nlen(obj, /)\n    Return the number of items in a container.\n\n"
+    },
+    "builtins.max": {
+      "doc": "max(iterable, *[, default=obj, key=func]) -> value\nmax(arg1, arg2, *args, *[, key=func]) -> value\n\nWith a single iterable argument, return its biggest item. The\ndefault keyword-only argument specifies an object to return if\nthe provided iterable is empty.\nWith two or more positional arguments, return the largest argument.",
+      "clean_doc": "max(iterable, *[, default=obj, key=func]) -> value\nmax(arg1, arg2, *args, *[, key=func]) -> value\n\nWith a single iterable argument, return its biggest item. The\ndefault keyword-only argument specifies an object to return if\nthe provided iterable is empty.\nWith two or more positional arguments, return the largest argument.",
+      "text_signature": null,
+      "signature": null,
+      "help": "Help on built-in function max in module builtins:\n\nmax(...)\n    max(iterable, *[, default=obj, key=func]) -> value\n    max(arg1, arg2, *args, *[, key=func]) -> value\n\n    With a single iterable argument, return its biggest item. The\n    default keyword-only argument specifies an object to return if\n    the provided iterable is empty.\n    With two or more positional arguments, return the largest argument.\n\n"
+    },
+    "builtins.min": {
+      "doc": "min(iterable, *[, default=obj, key=func]) -> value\nmin(arg1, arg2, *args, *[, key=func]) -> value\n\nWith a single iterable argument, return its smallest item. The\ndefault keyword-only argument specifies an object to return if\nthe provided iterable is empty.\nWith two or more positional arguments, return the smallest argument.",
+      "clean_doc": "min(iterable, *[, default=obj, key=func]) -> value\nmin(arg1, arg2, *args, *[, key=func]) -> value\n\nWith a single iterable argument, return its smallest item. The\ndefault keyword-only argument specifies an object to return if\nthe provided iterable is empty.\nWith two or more positional arguments, return the smallest argument.",
+      "text_signature": null,
+      "signature": null,
+      "help": "Help on built-in function min in module builtins:\n\nmin(...)\n    min(iterable, *[, default=obj, key=func]) -> value\n    min(arg1, arg2, *args, *[, key=func]) -> value\n\n    With a single iterable argument, return its smallest item. The\n    default keyword-only argument specifies an object to return if\n    the provided iterable is empty.\n    With two or more positional arguments, return the smallest argument.\n\n"
+    },
+    "builtins.pow": {
+      "doc": "Equivalent to base**exp with 2 arguments or base**exp % mod with 3 arguments\n\nSome types, such as ints, are able to use a more efficient algorithm\nwhen invoked using the three argument form.",
+      "clean_doc": "Equivalent to base**exp with 2 arguments or base**exp % mod with 3 arguments\n\nSome types, such as ints, are able to use a more efficient algorithm\nwhen invoked using the three argument form.",
+      "text_signature": "($module, /, base, exp, mod=None)",
+      "signature": "(base, exp, mod=None)",
+      "help": "Help on built-in function pow in module builtins:\n\npow(base, exp, mod=None)\n    Equivalent to base**exp with 2 arguments or base**exp % mod with 3 arguments\n\n    Some types, such as ints, are able to use a more efficient algorithm\n    when invoked using the three argument form.\n\n"
+    },
+    "builtins.round": {
+      "doc": "Round a number to a given precision in decimal digits.\n\nThe return value is an integer if ndigits is omitted or None.\nOtherwise the return value has the same type as the number.  ndigits\nmay be negative.",
+      "clean_doc": "Round a number to a given precision in decimal digits.\n\nThe return value is an integer if ndigits is omitted or None.\nOtherwise the return value has the same type as the number.  ndigits\nmay be negative.",
+      "text_signature": "($module, /, number, ndigits=None)",
+      "signature": "(number, ndigits=None)",
+      "help": "Help on built-in function round in module builtins:\n\nround(number, ndigits=None)\n    Round a number to a given precision in decimal digits.\n\n    The return value is an integer if ndigits is omitted or None.\n    Otherwise the return value has the same type as the number.  ndigits\n    may be negative.\n\n"
+    },
+    "builtins.sorted": {
+      "doc": "Return a new list containing all items from the iterable in ascending order.\n\nA custom key function can be supplied to customize the sort order, and the\nreverse flag can be set to request the result in descending order.",
+      "clean_doc": "Return a new list containing all items from the iterable in ascending order.\n\nA custom key function can be supplied to customize the sort order, and the\nreverse flag can be set to request the result in descending order.",
+      "text_signature": "($module, iterable, /, *, key=None, reverse=False)",
+      "signature": "(iterable, /, *, key=None, reverse=False)",
+      "help": "Help on built-in function sorted in module builtins:\n\nsorted(iterable, /, *, key=None, reverse=False)\n    Return a new list containing all items from the iterable in ascending order.\n\n    A custom key function can be supplied to customize the sort order, and the\n    reverse flag can be set to request the result in descending order.\n\n"
+    },
+    "builtins.repr": {
+      "doc": "Return the canonical string representation of the object.\n\nFor many object types, including most builtins, eval(repr(obj)) == obj.",
+      "clean_doc": "Return the canonical string representation of the object.\n\nFor many object types, including most builtins, eval(repr(obj)) == obj.",
+      "text_signature": "($module, obj, /)",
+      "signature": "(obj, /)",
+      "help": "Help on built-in function repr in module builtins:\n\nrepr(obj, /)\n    Return the canonical string representation of the object.\n\n    For many object types, including most builtins, eval(repr(obj)) == obj.\n\n"
+    },
+    "math.ceil": {
+      "doc": "Return the ceiling of x as an Integral.\n\nThis is the smallest integer >= x.",
+      "clean_doc": "Return the ceiling of x as an Integral.\n\nThis is the smallest integer >= x.",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function ceil in module math:\n\nceil(x, /)\n    Return the ceiling of x as an Integral.\n\n    This is the smallest integer >= x.\n\n"
+    },
+    "math.cos": {
+      "doc": "Return the cosine of x (measured in radians).",
+      "clean_doc": "Return the cosine of x (measured in radians).",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function cos in module math:\n\ncos(x, /)\n    Return the cosine of x (measured in radians).\n\n"
+    },
+    "math.exp": {
+      "doc": "Return e raised to the power of x.",
+      "clean_doc": "Return e raised to the power of x.",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function exp in module math:\n\nexp(x, /)\n    Return e raised to the power of x.\n\n"
+    },
+    "math.factorial": {
+      "doc": "Find n!.",
+      "clean_doc": "Find n!.",
+      "text_signature": "($module, n, /)",
+      "signature": "(n, /)",
+      "help": "Help on built-in function factorial in module math:\n\nfactorial(n, /)\n    Find n!.\n\n"
+    },
+    "math.floor": {
+      "doc": "Return the floor of x as an Integral.\n\nThis is the largest integer <= x.",
+      "clean_doc": "Return the floor of x as an Integral.\n\nThis is the largest integer <= x.",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function floor in module math:\n\nfloor(x, /)\n    Return the floor of x as an Integral.\n\n    This is the largest integer <= x.\n\n"
+    },
+    "math.frexp": {
+      "doc": "Return the mantissa and exponent of x, as pair (m, e).\n\nIf x is a finite nonzero number, then m is a float with\n0.5 <= abs(m) < 1.0 and an integer e is such that\nx == m * 2**e exactly.  Else, return (x, 0).",
+      "clean_doc": "Return the mantissa and exponent of x, as pair (m, e).\n\nIf x is a finite nonzero number, then m is a float with\n0.5 <= abs(m) < 1.0 and an integer e is such that\nx == m * 2**e exactly.  Else, return (x, 0).",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function frexp in module math:\n\nfrexp(x, /)\n    Return the mantissa and exponent of x, as pair (m, e).\n\n    If x is a finite nonzero number, then m is a float with\n    0.5 <= abs(m) < 1.0 and an integer e is such that\n    x == m * 2**e exactly.  Else, return (x, 0).\n\n"
+    },
+    "math.gcd": {
+      "doc": "Greatest Common Divisor.",
+      "clean_doc": "Greatest Common Divisor.",
+      "text_signature": "($module, /, *integers)",
+      "signature": "(*integers)",
+      "help": "Help on built-in function gcd in module math:\n\ngcd(*integers)\n    Greatest Common Divisor.\n\n"
+    },
+    "math.hypot": {
+      "doc": "Multidimensional Euclidean distance from the origin to a point.\n\nRoughly equivalent to:\n    sqrt(sum(x**2 for x in coordinates))\n\nFor a two dimensional point (x, y), gives the hypotenuse\nusing the Pythagorean theorem:  sqrt(x*x + y*y).\n\nFor example, the hypotenuse of a 3/4/5 right triangle is:\n\n    >>> hypot(3.0, 4.0)\n    5.0",
+      "clean_doc": "Multidimensional Euclidean distance from the origin to a point.\n\nRoughly equivalent to:\n    sqrt(sum(x**2 for x in coordinates))\n\nFor a two dimensional point (x, y), gives the hypotenuse\nusing the Pythagorean theorem:  sqrt(x*x + y*y).\n\nFor example, the hypotenuse of a 3/4/5 right triangle is:\n\n    >>> hypot(3.0, 4.0)\n    5.0",
+      "text_signature": "($module, /, *coordinates)",
+      "signature": "(*coordinates)",
+      "help": "Help on built-in function hypot in module math:\n\nhypot(*coordinates)\n    Multidimensional Euclidean distance from the origin to a point.\n\n    Roughly equivalent to:\n        sqrt(sum(x**2 for x in coordinates))\n\n    For a two dimensional point (x, y), gives the hypotenuse\n    using the Pythagorean theorem:  sqrt(x*x + y*y).\n\n    For example, the hypotenuse of a 3/4/5 right triangle is:\n\n        >>> hypot(3.0, 4.0)\n        5.0\n\n"
+    },
+    "math.isclose": {
+      "doc": "Determine whether two floating-point numbers are close in value.\n\n  rel_tol\n    maximum difference for being considered \"close\", relative to the\n    magnitude of the input values\n  abs_tol\n    maximum difference for being considered \"close\", regardless of the\n    magnitude of the input values\n\nReturn True if a is close in value to b, and False otherwise.\n\nFor the values to be considered close, the difference between them\nmust be smaller than at least one of the tolerances.\n\n-inf, inf and NaN behave similarly to the IEEE 754 Standard.  That\nis, NaN is not close to anything, even itself.  inf and -inf are\nonly close to themselves.",
+      "clean_doc": "Determine whether two floating-point numbers are close in value.\n\n  rel_tol\n    maximum difference for being considered \"close\", relative to the\n    magnitude of the input values\n  abs_tol\n    maximum difference for being considered \"close\", regardless of the\n    magnitude of the input values\n\nReturn True if a is close in value to b, and False otherwise.\n\nFor the values to be considered close, the difference between them\nmust be smaller than at least one of the tolerances.\n\n-inf, inf and NaN behave similarly to the IEEE 754 Standard.  That\nis, NaN is not close to anything, even itself.  inf and -inf are\nonly close to themselves.",
+      "text_signature": "($module, /, a, b, *, rel_tol=1e-09, abs_tol=0.0)",
+      "signature": "(a, b, *, rel_tol=1e-09, abs_tol=0.0)",
+      "help": "Help on built-in function isclose in module math:\n\nisclose(a, b, *, rel_tol=1e-09, abs_tol=0.0)\n    Determine whether two floating-point numbers are close in value.\n\n      rel_tol\n        maximum difference for being considered \"close\", relative to the\n        magnitude of the input values\n      abs_tol\n        maximum difference for being considered \"close\", regardless of the\n        magnitude of the input values\n\n    Return True if a is close in value to b, and False otherwise.\n\n    For the values to be considered close, the difference between them\n    must be smaller than at least one of the tolerances.\n\n    -inf, inf and NaN behave similarly to the IEEE 754 Standard.  That\n    is, NaN is not close to anything, even itself.  inf and -inf are\n    only close to themselves.\n\n"
+    },
+    "math.log": {
+      "doc": "log(x, [base=math.e])\nReturn the logarithm of x to the given base.\n\nIf the base is not specified, returns the natural logarithm (base e) of x.",
+      "clean_doc": "log(x, [base=math.e])\nReturn the logarithm of x to the given base.\n\nIf the base is not specified, returns the natural logarithm (base e) of x.",
+      "text_signature": null,
+      "signature": null,
+      "help": "Help on built-in function log in module math:\n\nlog(...)\n    log(x, [base=math.e])\n    Return the logarithm of x to the given base.\n\n    If the base is not specified, returns the natural logarithm (base e) of x.\n\n"
+    },
+    "math.prod": {
+      "doc": "Calculate the product of all the elements in the input iterable.\n\nThe default start value for the product is 1.\n\nWhen the iterable is empty, return the start value.  This function is\nintended specifically for use with numeric values and may reject\nnon-numeric types.",
+      "clean_doc": "Calculate the product of all the elements in the input iterable.\n\nThe default start value for the product is 1.\n\nWhen the iterable is empty, return the start value.  This function is\nintended specifically for use with numeric values and may reject\nnon-numeric types.",
+      "text_signature": "($module, iterable, /, *, start=1)",
+      "signature": "(iterable, /, *, start=1)",
+      "help": "Help on built-in function prod in module math:\n\nprod(iterable, /, *, start=1)\n    Calculate the product of all the elements in the input iterable.\n\n    The default start value for the product is 1.\n\n    When the iterable is empty, return the start value.  This function is\n    intended specifically for use with numeric values and may reject\n    non-numeric types.\n\n"
+    },
+    "math.sin": {
+      "doc": "Return the sine of x (measured in radians).",
+      "clean_doc": "Return the sine of x (measured in radians).",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function sin in module math:\n\nsin(x, /)\n    Return the sine of x (measured in radians).\n\n"
+    },
+    "math.sqrt": {
+      "doc": "Return the square root of x.",
+      "clean_doc": "Return the square root of x.",
+      "text_signature": "($module, x, /)",
+      "signature": "(x, /)",
+      "help": "Help on built-in function sqrt in module math:\n\nsqrt(x, /)\n    Return the square root of x.\n\n"
+    }
+  }
+}

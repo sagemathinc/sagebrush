@@ -1,0 +1,124 @@
+{
+ "lib/_sage_cf.py :: Periodic.value :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_cf.py :: Periodic.value :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_cf.py :: Periodic.value :: raise memory_guard(\"Evaluating a continued fraction period\", need, limit, \"one continued fraction\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_cf.py :: compare :: if limit is not None and i >= limit: #0": {
+  "class": "coverage",
+  "owner": "continued fractions",
+  "reason": "Equality of two infinite continued fractions not both known to be algebraic is not decidable from their quotients: refused after a long common prefix instead of not ending."
+ },
+ "lib/_sage_cf.py :: compare :: limit = None #0": {
+  "class": "coverage",
+  "owner": "continued fractions",
+  "reason": "Equality of two infinite continued fractions not both known to be algebraic is not decidable from their quotients: refused after a long common prefix instead of not ending."
+ },
+ "lib/_sage_cf.py :: compare :: limit = _CMP_QUOTIENTS #0": {
+  "class": "coverage",
+  "owner": "continued fractions",
+  "reason": "Equality of two infinite continued fractions not both known to be algebraic is not decidable from their quotients: refused after a long common prefix instead of not ending."
+ },
+ "lib/_sage_cf.py :: compare :: raise NotImplementedError(\"comparing two continued fractions that agree in their first %d quotients\" % limit) #0": {
+  "class": "coverage",
+  "owner": "continued fractions",
+  "reason": "Equality of two infinite continued fractions not both known to be algebraic is not decidable from their quotients: refused after a long common prefix instead of not ending."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: \"\"\"x.nearby_rational: exact arithmetic on x's binary value, so that the result is within max_error of x at any #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: def nearby_rational(x, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: e = _sa.QQ(max_error) #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: e = _sa._real_qq(max_error) #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: e = _sa._real_qq(x.parent()(max_error)) #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: if (max_error is None) == (max_denominator is None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: if _sa._real_kind(max_error) is not None: #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: if max_denominator is not None: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: n = int(_sa.ZZ(max_denominator)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: precision (Sage rounds x - max_error and x + max_error in x's field: RealField(3)(5/8) and 1/13 give it 1/2, 1/8 #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: r = _F(abs(q)).limit_denominator(n) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: raise ValueError(\"Must specify exactly one of max_error or max_denominator in nearby_rational()\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: raise ValueError(\"max_denominator must be positive\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_cf.py :: nearby_rational :: sage: RR(0.1234).nearby_rational(max_denominator=5), RealField(100)(1/3).nearby_rational(max_error=1/10) #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: nearby_rational :: sage: q = RealField(3)(5/8).nearby_rational(max_error=1/13); q, abs(q - 5/8) <= 1/13 # sagebrush only #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ },
+ "lib/_sage_cf.py :: numeric_constant :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "continued fractions"
+ }
+}

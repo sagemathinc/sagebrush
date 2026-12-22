@@ -43,7 +43,7 @@
  else:
 --- a/py/mpmath/ctx_mp.py
 +++ b/py/mpmath/ctx_mp.py
-@@ -49,6 +49,18 @@
+@@ -49,6 +49,54 @@
      from sage.libs.mpmath.ext_main import Context as BaseMPContext
      # pickle hack
      import sage.libs.mpmath.ext_main as _mpf_module
@@ -59,6 +59,42 @@
 +            raise ImportError("mpmath's backend 'sagebrush': %s.%s is not "
 +                              "_sagebrush_mpcore's" % (_m, _n))
 +    del _backend, _m, _n
++    # (NumPy's scalars: Sagebrush's integer and bool scalars are int
++    # subclasses, its float32 and complex64 float and complex ones, and its
++    # str_ a str (each marked _pyjs_numpy_scalar), where CPython's NumPy's,
++    # but for float64, complex128 and str_, are none; so mpmath's int, float
++    # and complex tests took them, np.True_ as 1. Each conversion takes them
++    # where CPython's mpmath takes NumPy's: mp's convert to npconvert, which
++    # refuses np.True_ and np.str_; mpf() of one refused, as upstream's
++    # mpf_convert_arg has no NumPy branch; and iv's convert refusing them)
++    from . import ctx_mp_python as _cmp, ctx_iv as _civ
++    def _np_number(x):
++        t = type(x)
++        return (t is not int and t is not float and
++                getattr(t, '_pyjs_numpy_scalar', False) and
++                isinstance(x, (int, float, complex)))
++    def _convert(ctx, x, strings=True, _upstream=_cmp.PythonMPContext.convert):
++        if type(x) in ctx.types: return x
++        if getattr(type(x), '_pyjs_numpy_scalar', False): return ctx.npconvert(x)
++        # RR can store a binary exponent outside the range of a float.
++        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
++            return ctx.make_mpf(x._mpf_)
++        return _upstream(ctx, x, strings)
++    _cmp.PythonMPContext.convert = _convert
++    def _mpf_convert_arg(cls, x, prec, rounding,
++                         _upstream=_cmp._mpf.__dict__['mpf_convert_arg'].__func__):
++        if _np_number(x):
++            raise TypeError("cannot create mpf from " + repr(x))
++        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
++            return x._mpf_
++        return _upstream(cls, x, prec, rounding)
++    _cmp._mpf.mpf_convert_arg = classmethod(_mpf_convert_arg)
++    def _iv_convert(ctx, x, _upstream=_civ.MPIntervalContext.convert):
++        if _np_number(x):
++            raise NotImplementedError
++        return _upstream(ctx, x)
++    _civ.MPIntervalContext.convert = _iv_convert
++    del _cmp, _civ
  else:
      from .ctx_mp_python import PythonMPContext as BaseMPContext
      from . import ctx_mp_python as _mpf_module
@@ -96,7 +132,7 @@
 +    mpf_sqrt = _sagebrush_mpcore.mpf_sqrt
 --- a/py/mpmath/libmp/libelefun.py
 +++ b/py/mpmath/libmp/libelefun.py
-@@ -1426,3 +1426,22 @@
+@@ -1426,3 +1426,28 @@
          log_int_fixed = _lbmp.log_int_fixed
      except (ImportError, AttributeError):
          print("Warning: Sage imports in libelefun failed")
@@ -119,6 +155,12 @@
 +    mpf_pi = def_mpf_constant(pi_fixed)
 +    mpf_ln2 = def_mpf_constant(ln2_fixed)
 +    mpf_e = def_mpf_constant(e_fixed)
++    # (the python backend's cutoffs, which the core's own fixed-point functions
++    # use: this module's Python mpf_cos_sin and cosh/sinh read them at each
++    # call, and with the values set above for a backend not 'python' (gmpy's)
++    # their last bits were not the python backend's)
++    EXP_COSH_CUTOFF = 600
++    COS_SIN_CACHE_PREC = 400
 --- a/py/mpmath/libmp/libmpc.py
 +++ b/py/mpmath/libmp/libmpc.py
 @@ -833,3 +833,10 @@
@@ -170,7 +212,7 @@
      n = n + 1
 --- a/py/mpmath/libmp/libmpi.py
 +++ b/py/mpmath/libmp/libmpi.py
-@@ -933,3 +933,94 @@
+@@ -933,3 +933,138 @@
  
  def mpi_factorial(z, prec): return mpi_gamma(z, prec, type=1)
  def mpci_factorial(z, prec): return mpci_gamma(z, prec, type=1)
@@ -265,3 +307,47 @@
 +
 +    def mpf_loggamma(x, prec, rnd='d'):
 +        return _mpi_outward(lambda p, r: _upstream_loggamma(x, p, r), rnd, prec, _mpi_integral(x))
++
++    # (atan2 of an interval, as upstream's but at the cut and the origin, with mpmath's scalar
++    # convention: the principal angle approaches -pi from below the cut and is +pi on it, and
++    # atan2(0, 0) is 0. So a negative x with ya < 0 <= yb gives [-pi, pi] (upstream gave
++    # [pi, -3*pi/4] for y in [-1, 0], x = -1), and y = 0 with x in [-1, 0] gives [0, pi].
++    # The endpoints are the checked mpf_atan2 and mpf_pi above, rounded outward)
++    def mpi_atan2(y, x, prec):
++        ya, yb = y
++        xa, xb = x
++        # Constrained to the real line
++        if ya == yb == fzero:
++            if mpf_ge(xa, fzero):
++                return mpi_zero
++            a, b = mpi_pi(prec)
++            return (fzero if mpf_ge(xb, fzero) else a), b
++        # Right half-plane
++        if mpf_ge(xa, fzero):
++            if mpf_ge(ya, fzero):
++                a = mpf_atan2(ya, xb, prec, round_floor)
++            else:
++                a = mpf_atan2(ya, xa, prec, round_floor)
++            if mpf_ge(yb, fzero):
++                b = mpf_atan2(yb, xa, prec, round_ceiling)
++            else:
++                b = mpf_atan2(yb, xb, prec, round_ceiling)
++        # Upper half-plane
++        elif mpf_ge(ya, fzero):
++            b = mpf_atan2(ya, xa, prec, round_ceiling)
++            if mpf_lt(xb, fzero):
++                a = mpf_atan2(yb, xb, prec, round_floor)
++            else:
++                a = mpf_atan2(ya, xb, prec, round_floor)
++        # Lower half-plane, the cut excluded
++        elif mpf_lt(yb, fzero):
++            a = mpf_atan2(yb, xa, prec, round_floor)
++            if mpf_le(xb, fzero):
++                b = mpf_atan2(ya, xb, prec, round_ceiling)
++            else:
++                b = mpf_atan2(yb, xb, prec, round_ceiling)
++        # Covering the origin, or crossing or touching the cut from below
++        else:
++            b = mpf_pi(prec, round_ceiling)
++            a = mpf_neg(b)
++        return a, b

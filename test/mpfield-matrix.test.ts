@@ -45,7 +45,7 @@ test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refu
 });
 
 test("solve_right and solve_left read a right-hand side boundedly and check the entries actually read", () => {
-  // (astra's CORR-476-1: a list subclass whose len() says 2 but which
+  // (the correctness review's CORR-476-1: a list subclass whose len() says 2 but which
   // iterates ten entries, or one, was solved with the extra entries dropped
   // or the missing equation ignored; Sage refuses any list with TypeError,
   // sagebrush refuses these with the ValueError of a wrong-sized vector)

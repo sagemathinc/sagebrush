@@ -1,0 +1,27 @@
+{
+ "recall": 0.9,
+ "stray": 16,
+ "problems": 6,
+ "strayTokens": [
+  "10delta\u00d71",
+  "20\u00d71",
+  "2581\u00d71",
+  "2pt\u00d71",
+  "2whitegray\u00d71",
+  "2\u00d71",
+  "3\u00d71",
+  "addlinespace\u00d72",
+  "cellcolor\u00d71",
+  "gray\u00d71",
+  "green\u00d71",
+  "lr\u00d71",
+  "rowcolors\u00d71",
+  "rowcolor\u00d71",
+  "shortstack\u00d71"
+ ],
+ "missingTokens": [
+  "81\u00d71",
+  "delta\u00d71"
+ ],
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here"
+}
