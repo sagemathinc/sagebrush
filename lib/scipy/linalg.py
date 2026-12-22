@@ -25,6 +25,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 import math as _math
+import warnings as _warnings
 import numpy as np
 from numpy.linalg import LinAlgError
 
@@ -44,6 +45,9 @@ _NOT_YET = ("bandwidth", "block_diag", "cdf2rdf", "cho_factor", "cho_solve", "ch
             "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
             "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "solve_triangular",
             "solveh_banded", "sqrtm", "subspace_angles", "tanhm", "tanm", "toeplitz")
+
+# (an argument not given)
+_NO_VALUE = object()
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -75,14 +79,14 @@ def _validated(a, check_finite=True):
 
 
 def _single(a):
-    """whether SciPy computes a in single precision (float32, float16, bool, complex64)"""
-    return a.dtype in (np.float32, np.float16, np.complex64) or a.dtype.kind == "b"
+    """whether SciPy computes a in single precision (float32, float16, complex64, bool, integers of 8 or 16 bits)"""
+    return a.dtype in (np.float32, np.float16, np.complex64) or a.dtype.kind in "biu" and a.dtype.itemsize <= 2
 
 
 def _single_pair(a, b):
-    """whether SciPy solves a @ x = b in single precision: when a's and b's common type is single (a float64 or
-    int64 b keeps a float32 a's system in double)"""
-    return _single(np.empty(0, dtype=np.result_type(a.dtype, b.dtype)))
+    """whether SciPy solves a @ x = b in single precision: when a's and b's common type is float32 or complex64 (a
+    float64 b, or one of 32 or 64 bit integers, keeps a float32 a's system in double)"""
+    return np.result_type(a.dtype, b.dtype) in (np.float32, np.complex64)
 
 
 def _work(a):
@@ -161,7 +165,7 @@ def eigvals(a, b=None, overwrite_a=False, check_finite=True, homogeneous_eigvals
     """The eigenvalues of the square matrix a, always complex."""
     a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
     if a.shape[-1] == 0:
-        return np.zeros(a.shape[:-1], dtype=np.complex128)
+        return _back(np.zeros(a.shape[:-1], dtype=np.complex128), _single(a))
     return _eig_both(a)[0]
 
 
@@ -173,8 +177,8 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
         raise _unsupported("eig's left eigenvectors (left=True)")
     a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
     if a.shape[-1] == 0:
-        w = np.zeros(a.shape[:-1], dtype=np.complex128)
-        return (w, np.zeros(a.shape, dtype=np.float64)) if right else w
+        w = _back(np.zeros(a.shape[:-1], dtype=np.complex128), _single(a))
+        return (w, _back(np.zeros(a.shape, dtype=np.float64), _single(a))) if right else w
     w, v = _eig_both(a)
     return (w, v) if right else w
 
@@ -609,7 +613,7 @@ def _tri_solve(T, x, lower):
     return y
 
 
-def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_finite=True):
+def qr(a, overwrite_a=False, lwork=_NO_VALUE, mode="full", pivoting=False, check_finite=True):
     """The QR factorization a = q @ r, as (q, r): q orthogonal (unitary) and
     m x m, r upper triangular m x n (mode="full"); q m x k and r k x n, k =
     min(m, n) (mode="economic"); (r,) alone, m x n (mode="r")."""
@@ -622,6 +626,11 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("Expected at least a 2-D array")
+    if lwork is not _NO_VALUE:
+        if lwork is not None and lwork != -1 and lwork <= a.shape[-2]:
+            raise ValueError("lwork should be None, -1 or > M, got %s" % (lwork,))
+        _warnings.warn("scipy.linalg: the `lwork` keyword is deprecated and no longer in use as of SciPy 1.18.0 and will be "
+                       "removed in SciPy 1.20.0", DeprecationWarning, stacklevel=2)
     single = _single(a)
     q, r = np.linalg.qr(_work(a), mode="reduced" if mode == "economic" else "complete")
     if mode == "r":
