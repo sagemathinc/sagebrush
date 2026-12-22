@@ -116,7 +116,7 @@ for (const text of ["The solver exploits sparsity.", "LaTeX verbatim blocks keep
 }
 
 // a line all in bold ends the author's section, whatever is in it; bold inside a line doesn't
-for (const l of ["**Testing plot_data**", "__Testing__", "**Testing `a*b`**:", "__Testing plot_data__", "**Checked:**"]) ok(forUsers(`## For users\nFaster plots\nCharts open sooner.\n\n${l}\nRun plot_data twice.`)?.summary === "Charts open sooner.", "a bold line ends the section: " + l);
+for (const l of ["**Testing plot_data**", "__Testing__", "**Testing `a*b`**:", "__Testing plot_data__", "**Checked:**", "***Testing***", "**Testing `f(**kw)`**", "**Testing**.", "___Testing___"]) ok(forUsers(`## For users\nFaster plots\nCharts open sooner.\n\n${l}\nRun plot_data twice.`)?.summary === "Charts open sooner.", "a bold line ends the section: " + l);
 for (const l of ["**Charts** open **sooner**.", "**Charts** and **maps**"]) ok(forUsers(`## For users\nFaster plots\nIt is quick.\n${l}`)?.summary.includes("**Charts**"), "bold words don't: " + l);
 
 // an empty summary is the fallback's alone

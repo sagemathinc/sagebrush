@@ -282,6 +282,9 @@ export function checkTick(text, { enabled = false } = {}) {
 // PROD: the step right after the record's in the approved deploy job (a second job would ask for a second approval).
 export const siteChangesStep = (mode, token) => [...(mode === "prod" ? ["        continue-on-error: true", "        timeout-minutes: 5"] : []), "        env:", `          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}`,
   "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}", "          GITHUB_TOKEN: ${{ github.token }}", "          REPO: ${{ github.repository }}", `        run: node web/cloud/deploy/site-changes.mjs ${mode}`];
+// (what PROD's record runs, exactly: "recorded" is said only after a record that succeeded)
+const RECORD_RUN = ['echo record-success > "$RUNNER_TEMP/step"', 'node web/cloud/deploy/prod.mjs payload "$RUNNER_TEMP/release" "$DEV_RUN" "${{ github.run_id }}" > "$RUNNER_TEMP/payload.json"',
+  'node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"', 'echo recorded > "$RUNNER_TEMP/step"'].map((l) => " ".repeat(10) + l);
 // (DEV's whole job, exactly: a step before the script's own could change the script that then runs beside the token)
 export const siteChangesJob = () => ["    needs: [plan, deploy]", "    if: needs.deploy.result == 'success'", "    continue-on-error: true", "    runs-on: ubuntu-24.04", "    timeout-minutes: 5", "    environment: dev",
   "    permissions:", "      contents: read", "      deployments: read", "    steps:",
@@ -401,7 +404,10 @@ export function checkProd(text) {
   // (the record's step ends by saying that it is recorded, and the failure's does nothing once it says so: a run cancelled
   // while the list is written would otherwise record a deploy that succeeded as failed)
   const code = (st) => (st ?? []).filter((l) => l.trim() && !/^\s*#/.test(l)), failed = steps.findIndex((st) => st.some((l) => l.includes("record.mjs failure"))), run = code(steps[failed]);
-  if (code(steps[rec]).at(-1) !== '          echo recorded > "$RUNNER_TEMP/step"') fail("the record's step doesn't end by marking the deploy recorded");
+  const recorded = code(steps[rec]), at0 = recorded.indexOf("        run: |");
+  if (recorded.at(-1) !== '          echo recorded > "$RUNNER_TEMP/step"') fail("the record's step doesn't end by marking the deploy recorded");
+  if (JSON.stringify(recorded.slice(at0 + 1)) !== JSON.stringify(RECORD_RUN)) fail("the record's step doesn't run exactly the reviewed lines");
+  if (steps.filter((st) => st.some((l) => l.includes("record.mjs failure"))).length !== 1) fail("not exactly one step records a failure");
   const g = run.indexOf('          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)');
   if (g < 1 || run[g - 1] !== "        run: |" || run[g + 1] !== '          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi') fail("the failure's step doesn't start by stopping when the deploy is recorded");
   if (list >= 0 && !steps[list][0].startsWith("      - name: the site's list of deploys (")) fail("the site's list of deploys isn't exactly the reviewed step: its first line isn't its name");
