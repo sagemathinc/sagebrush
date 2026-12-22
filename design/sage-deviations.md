@@ -379,8 +379,13 @@ Sagebrush follows it where Sage's outputs determine it:
 
 This rule agrees with Sage 10.10 on all 4,543 odd-prime-power rows compared (random rows and every non-unit
 square modulo several small prime powers). Modulo a power of 2 or a composite $n \ge 12167$, no rule fitting
-Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. `sqrt(all=True)` and
-`is_square()` agree with Sage everywhere.
+Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. When a composite $n$
+gives more than $2^{12}$ combinations of roots modulo its prime powers, Sagebrush doesn't search them for the least:
+it combines the least root modulo each prime power and returns the lesser of that and its negative.
+
+For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) modulo $p^e \ge 10^4$ with
+$e > 1$, as Sage does. Modulo a prime or a composite Sage raises for some moduli and returns `[]` for others;
+Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ roots. `is_square()` agrees with Sage.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|

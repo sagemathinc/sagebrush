@@ -23,6 +23,19 @@ for a, n in [(63, 3**9), (7, 3**9), (9, 3**7), (1053, 3**7), (2268, 3**8), (2, 7
              (68337104550196859884, 13**18), (33430065174761393348645903, 13**23), (68, 2**13), (63, 2 * 3**7),
              (4, 15), (0, 5**9)]:
     print("Mod(%s, %s).sqrt() = %s" % (a, n, Mod(a, n).sqrt()))
+# A modulus with 30 or 31 prime factors: is_square() and sqrt() must not form the 2^30 combinations of local roots,
+# whether or not the last factor has a root.
+m = prod(p for p in range(3, 128) if is_prime(p))
+print(Mod(1, m).is_square(), Mod(1, m).sqrt(), Mod(4, m).sqrt()^2 == 4)
+print(Mod(m + 1, 137 * m).is_square(), Mod(m + 1, 137 * m).sqrt(extend=False, all=True))
+# A nonsquare with all=True: Sage looks in extensions unless extend=False, and refuses modulo a large p^e, e > 1.
+def nonsquare(a, n, **kw):
+    try:
+        return Mod(a, n).sqrt(all=True, **kw)
+    except NotImplementedError as e:
+        return "NotImplementedError: %s" % e
+for a, n in [(2, 2**25), (2, 3**9), (3, 2**13), (3, 8), (2, 15), (3, 3**7)]:
+    print("nonsquare %s mod %s: %s; extend=False: %s" % (a, n, nonsquare(a, n), nonsquare(a, n, extend=False)))
 # Independent checks: for every n < 160 and every a, the roots listed are exactly those found by trying all
 # residues; and for random squares x^2 modulo prime powers (unit and non-unit x, p = 2 included),
 # is_square() holds and sqrt() squares back.
