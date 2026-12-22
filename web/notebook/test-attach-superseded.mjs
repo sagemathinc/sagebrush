@@ -96,9 +96,12 @@ window.run = async () => {
   await settle();
   const during = nb.cells()[0].ta.readOnly;
   nb.detach();
+  await nb.attach(new MemoryStore({ mode: "python", cells: [{ id: "m", code: "" }] }));
+  const another = nb.cells()[0].ta.readOnly;
+  nb.detach();
   const next = nb.attach(slowSave).then(() => "attached", (e) => String(e));
   await settle(); slowSave.letSave();
-  const hold = { during, first: await waiting, second: await next, reads, after: nb.cells()[0].ta.readOnly, code: codes()[0] };
+  const hold = { during, another, first: await waiting, second: await next, reads, after: nb.cells()[0].ta.readOnly, code: codes()[0] };
   const r6 = { plain, byId, quick, beside, hold };
   nb.destroy(); root.remove();
   return { r1, r2, r3, r4, r5, r6 };
@@ -146,7 +149,7 @@ try {
   }
   check(r?.r6?.quick === "opened", "a store that shows its queued edits itself opens without waiting for its save", r?.r6?.quick);
   check(r?.r6?.beside === "7 pages", "another notebook's save still out holds up neither this one's save nor its opening", r?.r6?.beside);
-  check(J(r?.r6?.hold) === J({ during: true, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown; an opening overtaken never reads", r?.r6?.hold);
+  check(J(r?.r6?.hold) === J({ during: true, another: false, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown, as is another opened instead at once; an opening overtaken never reads", r?.r6?.hold);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

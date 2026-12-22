@@ -3290,6 +3290,14 @@ export function createNotebook(root, opts = {}) {
   // (each stored notebook's latest save not yet answered, whichever showing of it asked: its next save runs after it,
   // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
+  // (the page has let go the notebook shown while the next waits for its own save: nothing typed into it until the next
+  // one is shown would be kept, so it is held read-only; a detach, or another opening, ends that)
+  let endHold = null;
+  function holdEdits() {
+    endHold?.();
+    api.lockEdits(true);
+    endHold = () => { endHold = null; api.lockEdits(false); };
+  }
   const saveKey = (st) => st.id ?? st.saveKey ?? st;
   function queueSave(mine, st, doc, json, seen, afterMerge) {
     {
@@ -4105,9 +4113,8 @@ export function createNotebook(root, opts = {}) {
       const my = ++attachSeq;
       let finish;
       const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
-      let unhold = () => {};
+      endHold?.();
       const overtaken = async () => {
-        unhold();
         if (s.journaled && s !== store && s !== attaching?.store) try { await s.release(); } catch {}
         finish(false);
         throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
@@ -4119,8 +4126,7 @@ export function createNotebook(root, opts = {}) {
       // (Those asked for by now only: a result that ends from here on waits for this opening to finish.)
       const own = s.noteQueued ? null : unsettled.get(saveKey(s));
       if (own) {
-        // (the page has let go the notebook still shown: nothing typed into it until the next one is would be kept)
-        if (!store) { api.lockEdits(true); unhold = () => { unhold = () => {}; api.lockEdits(false); }; }
+        if (!store) holdEdits();
         await own;
         if (my !== attachSeq) return overtaken();
       }
@@ -4130,7 +4136,7 @@ export function createNotebook(root, opts = {}) {
       try { doc = await s.load(); }
       catch (e) {
         if (attaching === opening) attaching = null;
-        unhold();
+        if (my === attachSeq) endHold?.();
         finish(false);
         throw e;
       }
@@ -4144,7 +4150,7 @@ export function createNotebook(root, opts = {}) {
       unsubscribe?.();
       unsubscribe = null;
       store = null;
-      unhold();
+      endHold?.();
       load(doc, s);
       store = s;
       finish(true);
@@ -4206,6 +4212,7 @@ export function createNotebook(root, opts = {}) {
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() {
       attachSeq++; attaching = null;
+      endHold?.();
       if (timer) flush();
       // A queued departure save writes the editor's positions. The previous revision's
       // counts (storeSnapshot) only describe the record when no save is in flight.
