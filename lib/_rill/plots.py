@@ -407,7 +407,7 @@ def _factor_boxes(sess, call, x, y, args):
         raise NotSupported("plot() of a factor with this response")
     with mem.reserve(len(x.data), "double", (len(x.data), "integer"), (len(x.attrs["levels"].data) * 12, "double")):
         return _under(["plot", "plot.factor", "boxplot", "boxplot.formula"], ["boxplot", "boxplot.default"],
-                      lambda: _boxplot(sess, call, _box_dots(sess, args), _grouped_boxes(y, x, args)))
+                      lambda: _boxplot(sess, call, _box_dots(sess, call, args), _grouped_boxes(y, x, args)))
 
 
 def _plot_formula(sess, call, args):
@@ -423,7 +423,7 @@ def _plot_formula(sess, call, args):
     if not isinstance(lhs, Sym) or not isinstance(predictor, Sym):
         raise NotSupported("plot() of this formula")
 
-    y, x = _formula_var(sess, data, lhs.name), _formula_var(sess, data, predictor.name)
+    y, x = (_formula_var(sess, call, f, data, v.name, "plot") for v in (lhs, predictor))
     if grouped:
         x = factor(sess, rhs, [("x", x)])
     if not all(isinstance(v, RVector) for v in (x, y)) or len(x.data) != len(y.data):
