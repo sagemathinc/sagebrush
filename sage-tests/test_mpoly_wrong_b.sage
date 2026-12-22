@@ -111,3 +111,109 @@ print(factor(6*x^2*y), "|", factor(R(6)), "|", factor(R(-3/4)), "|", factor(-x*y
 print(factor(12*s*(s - t)^2*t), "|", factor(-s*(s - t)^2*t^3), "|", factor(2*s^2), "|", factor(-6*s), "|", factor(4*s^2 - 4))
 print(factor(-x*(x^2 + y)*(y - z)^2), "|", R(6).factor().unit(), "|", list(factor(12*s)))
 print((x^2 + y).is_squarefree(), (x^2*y).is_squarefree())
+
+def val(f):
+    try:
+        r = f()
+        print(r, "|", r.parent() if hasattr(r, "parent") else type(r).__name__)
+    except Exception as e:
+        print(type(e).__name__)
+
+print("# different characteristics")
+A.<x,y> = QQbar[]
+B.<x,y> = AA[]
+G.<u,v> = GF(7)[]
+H = GF(7)["x,y"]
+Z6 = Zmod(6)["x,y"]
+for T in (A, B, QQ["x,y"], RR["x,y"], CC["x,y"]):
+    for W in (H, Z6):
+        val(lambda: T.gen(0)/2 * W.gen(1))
+        val(lambda: T(1/2) + W.gen(1))
+        print(T(1) == W(1), T.gen(0) == W.gen(0))
+for c in (QQbar(1/2), AA(1/2), QQbar(2).sqrt(), 1/2, RR(1/2), CC(0, 1), 1.5):
+    val(lambda: u*c)
+    val(lambda: c + u)
+    print(u == c)
+val(lambda: Zmod(12)["x,y"].gen(0) + Zmod(18)["x,y"].gen(1))
+val(lambda: Zmod(4)["x,y"].gen(0) + Zmod(9)["x,y"].gen(1))
+val(lambda: GF(5)["x,y"].gen(0) + GF(7)["x,y"].gen(1))
+
+print("# a float enters")
+R.<x,y> = QQ[]
+S.<s,t> = ZZ[]
+p = x^2 + 0.5*y
+val(lambda: p.derivative(x))
+val(lambda: diff(p, y))
+val(lambda: p.derivative(x, 2))
+val(lambda: p.derivative(x, y))
+val(lambda: (s^2 + 0.5*t).derivative(s))
+print(jacobian([p, x*y*0.5], [x, y]))
+val(lambda: p.resultant(x - y, x))
+val(lambda: p.resultant(x - y, y))
+val(lambda: (x - y).resultant(p, x))
+O = PolynomialRing(QQ, 1, "w")
+w = O.gen()
+print((w^2 + 0.5).derivative(w), "|", w + 1/2, "|", (w^2 + 0.5)(w=2))
+print(x in p.parent(), p in p.parent(), s in (s*0.5).parent(), p in R, x + 1 in p.parent())
+val(lambda: (x^2 + y).derivative(s))
+val(lambda: p.content())
+val(lambda: (2.0*x + 4.0*y).content())
+val(lambda: (x^2 - 0.25).content())
+print(factor(x^2 - 0.25), "|", factor(2.0*x - 1), "|", factor(x*1.0))
+val(lambda: (x^2 + 0.5*y).factor())
+
+print("# number fields and real numbers")
+for K in (QuadraticField(5, "c"), QuadraticField(-1, "i"), CyclotomicField(5)):
+    M.<m,n> = K[]
+    val(lambda: m + 0.5)
+    val(lambda: m*1.5)
+    val(lambda: m/0.5)
+    val(lambda: sum([m, 0.5]))
+    val(lambda: 0.5 - m)
+    print(M(2) == 2.0, M(2) == 2.5, m == 0.5)
+M.<m,n> = QuadraticField(5, "c")[]
+c = M.base_ring().gen()
+print(sorted([m, 0.5]))
+val(lambda: c*m + 0.5)
+val(lambda: c*m + QQbar(2).sqrt())
+val(lambda: c*m + RealField(100)(1.5))
+val(lambda: c*m + CC(1, 2))
+M.<m,n> = NumberField(polygen(QQ)^3 - 2, "c")[]
+val(lambda: m + 0.5)
+val(lambda: m + QQbar(2))
+print(M(2) == 2.0)
+
+print("# rings with some of the variables")
+R.<x,y,z> = ZZ[]
+val(lambda: x*QQ["x,z"].gen(0)/2)
+print(R(1) == QQ["x,z"](1), QQ["x,z"].gen(0) == R.gen(0), QQ["x,z"].gen(1) == R.gen(1))
+L = ["x", "y", "z", "x,y", "y,x", "x,z", "z,x", "y,z", "z,y", "x,y,z", "z,y,x", "y,x,z", "x,z,w", "w,x,y", "z,w"]
+for a in L:
+    for b in L:
+        P = PolynomialRing(ZZ, len(a.split(",")), a)
+        Q = PolynomialRing(QQ, len(b.split(",")), b)
+        try:
+            q = P.gen(0) + Q.gens()[-1]/2
+            print(a, "+", b, ":", q, "in", ",".join(str(g) for g in q.parent().gens()), P(1) == Q(1), P.gen(0) == Q.gen(0))
+        except TypeError:
+            print(a, "+", b, ": TypeError", P(1) == Q(1))
+W = PolynomialRing(QQ, 0, names=[])
+for T in (S, G, Z6):
+    val(lambda: T(3) + W(1))
+    val(lambda: T(3) * W(1/5))
+    print(T(1) == W(1), W(1) == T(1), W(2) == T(1))
+
+print("# division")
+q, r = ((u + v + 1)^30).quo_rem(u^2 + 3*u*v + v)
+print(len(q.dict()), len(r.dict()), r.lc(), q*(u^2 + 3*u*v + v) + r == (u + v + 1)^30)
+R.<x,y> = ZZ[]
+for f, g in ((7*y^2, x + 3*y), (5*y, -7*x - 3*y), (-x*y^2, 3*x*y + 9*x), (-y^2, 2*y + 3), (4*x^2 + 5*y^2, -8*x + 6*y),
+             (3*x^2*y + x*y^2 - x^2 + 2*y, -8*x - 8*y), (-7*x*y, 2*x*y + 3*y - 3), (5*x*y + 4*y, 2*y - x)):
+    print(f.quo_rem(g), f // g, f % g)
+R.<x,y> = QQ[]
+print((x^3*y + x + 1/2).quo_rem(2*x*y), (x^3 + y) // (x - y), (x^3 + y) % (x - y))
+
+print("# signs")
+for T in (RR, RDF, AA, CC, CDF, QQbar):
+    R.<x,y> = T[]
+    print(x - 1/2, "|", 1/2 - x, "|", -x - y, "|", x - 5/2*y, "|", x*y - 1, "|", -x*y^2 + 3)

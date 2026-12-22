@@ -323,7 +323,9 @@ class _Dom:
             return not any(v[1:]) and v[0] < 0
         if self.generic and type(c).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return c._is_real() and c.real() < 0
-        return not self.generic and c < 0
+        if self.generic:
+            return _ring_kind(self.base) == "real" and c < 0
+        return c < 0
 
     def _ext(self):
         import _sage_ff
@@ -716,7 +718,13 @@ class MPolynomialRing_(_ParentMethods):
 
     def __contains__(self, x):
         if isinstance(x, MPolynomial):
-            return x._ring == self
+            # (as Sage: x is the element it converts to)
+            if x._ring == self:
+                return True
+            try:
+                return self(x) == x
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                return False
         try:
             self(x)
             return True
@@ -1069,6 +1077,9 @@ def _map_vars(f, R, convert=False):
         elif S._dom._ext() and f._d:
             raise TypeError("unable to convert %s to a rational" % f._leading()[1])
         coeff = int
+    if R._base is not S._base and (_is_number_field(S._base) or _ring_kind(R._base) in ("real", "complex")):
+        # (through the embedding, and between floating-point fields by value)
+        coeff = lambda c: _into_base(R._base, S._dom._out(c))
     if convert and not all(n in pos for n in S._names) and S._n <= R._n:
         d = {}
         for e, c in f._d.items():
@@ -1557,13 +1568,22 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
+        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
         out = []
         for e, c in self._terms():
             mono = "*".join(names[i] + ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k)
             neg = dom._is_negative(c)
             a = dom._neg(c) if neg else c
             cs = dom._repr(a)
-            if dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
+            if cx:
+                # (a complex or an algebraic constant term bare, with its sign)
+                if not mono and not neg and cs.startswith("-"):
+                    neg, cs = True, cs[1:]
+                elif mono and c == -dom.one:
+                    neg, a = True, dom.one
+                elif mono and (" + " in cs or " - " in cs or cs.startswith("-")):
+                    cs = "(" + cs + ")"
+            elif dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
                 cs = "(" + cs + ")"
             if not mono:
                 t = cs
@@ -1634,6 +1654,13 @@ class MPolynomial:
                 return o
             if o._ring == R:
                 return MPolynomial(R, o._d)
+            if _rational_constants(o._ring, R):
+                try:
+                    return R(R._base(o.constant_coefficient()))
+                except (TypeError, ValueError, ZeroDivisionError):
+                    return None
+            if _ring_kind(R._base) is None and _may_coerce(o._ring, R._base):
+                return _constant(R, o)
             if not _ring_coerces(o._ring, R):
                 # (_over_larger finds the ring for both; x + qx/2 was 3/2*x
                 # in ZZ[x, y])
@@ -1642,17 +1669,19 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
-        if type(o) is not int:
-            if isinstance(o, str):
+        if isinstance(o, str):
+            return None
+        if isinstance(o, _F):
+            if o.denominator != 1 and _ring_kind(R._base) in ("ZZ", "mod", "ff"):
                 return None
-            if isinstance(o, _F):
-                if o.denominator != 1 and _ring_kind(R._base) in ("ZZ", "mod", "ff"):
-                    return None
-            elif not hasattr(o, "_op"):
-                # (a symbolic expression is read by its variables' names)
-                A = _scalars_of(o)
-                if A is not None and not _may_coerce(A, R._base):
-                    return None
+        elif not isinstance(o, int) and not hasattr(o, "_op"):
+            # (a symbolic expression is read by its variables' names)
+            P = _parent_of(o)
+            if P is not None and _may_coerce(P, R._base):
+                return _constant(R, o)
+            A = _scalars_of(o)
+            if A is not None and (A is P or not _may_coerce(A, R._base)):
+                return None
         try:
             return R(o)
         except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
@@ -1669,12 +1698,18 @@ class MPolynomial:
             if isinstance(o, MPolynomial):
                 # (Python does not reflect an operation of two MPolynomials)
                 S = _common_ring(R, o._ring)
-                return None if S is None else (_by_name(S, self), _by_name(S, o))
-            A = _larger_base(R._base, _sa().QQ if isinstance(o, _F) else _scalars_of(o))
-            if A is None or A is R._base:
+                if S is None:
+                    return None
+                f = S.zero()
+                f, g = f._coerce(self), f._coerce(o)
+                return None if f is None or g is None else (f, g)
+            A = _sa().QQ if isinstance(o, _F) else _scalars_of(o)
+            scalar = isinstance(o, _F) or A is _parent_of(o)
+            A = _larger_base(R._base, A, scalar)
+            if A is None:
                 return None
             S = R.change_ring(A)
-            return S(self), S(o)
+            return S(self), _constant(S, o) if scalar else S(o)
         except (TypeError, ValueError, AttributeError, NotImplementedError):
             return None
 
@@ -1862,10 +1897,9 @@ class MPolynomial:
         return self.quo_rem(o)[1]
 
     def quo_rem(self, g):
-        """(q, r) with self = q g + r. Over a field the quotient comes from
-        division in the last variable, its coefficients divided the same
-        way in the variables before it (a monomial g divides termwise);
-        over ZZ from division in the ring's term order, coefficients to a
+        """(q, r) with self = q g + r. Over a field the terms are divided in
+        the inverse lexicographic order, whatever the ring's (the last
+        variable first); over ZZ in the ring's term order, coefficients to a
         remainder.
 
         EXAMPLES::
@@ -1889,9 +1923,13 @@ class MPolynomial:
             # (over QQbar, AA and the inexact fields: in the term order)
             q = _divide(f, [g])[0][0]
         elif len(g._d) == 1:
-            q = _quotient_term(f, g)
+            e = _engine_try(R, "divrem", "invlex", f, g)
+            if e is not None:
+                return e[0], e[1]
+            m, = g._d
+            return _quotient_term(f, g), f._new({e: c for e, c in f._d.items() if not _divides_e(m, e)})
         else:
-            q = _quotient_recursive(f, g, R._n - 1)
+            return _divide_inverse_lex(f, g)
         return q, f - q * g
 
     def divides(self, other):
@@ -2092,6 +2130,9 @@ class MPolynomial:
             else:
                 return self
         for v in seq:
+            if R._dom.generic and not R._dom._ext() and not _is_number_field(R._base):
+                # (over RR and the like, x of QQ[x, y] or QQ[x] too, as Sage)
+                v = self._coerce(v)
             if not isinstance(v, MPolynomial) or v._ring != R:
                 raise TypeError("provided variable is not in same ring as self")
             f = _partial_derivative(f, _leading_variable(v))
@@ -2250,6 +2291,8 @@ class MPolynomial:
             (u + 1)^2 * (u + (-r)*v)^3
         """
         F = _factor(self)
+        if _ring_kind(self._ring._base) in ("real", "complex"):
+            return F  # (up to rounding)
         # the product is the polynomial (a factorization of another one came
         # back over GF(4): the systematic review's MUL-F7)
         try:
@@ -2365,10 +2408,27 @@ class MPolynomial:
             return _sa().Integer(0)
         if self._ring._dom.p is not None:
             return self._ring._base(1)
+        if self._ring._dom.generic:
+            return self._generic_content()
         g = _F(0)
         for c in self._d.values():
             g = _F(math.gcd(g.numerator * c.denominator, c.numerator * g.denominator), g.denominator * c.denominator)
         return self._scalar(g)
+
+    def _generic_content(self):
+        # over other fields 1, but the gcd of integers written in RR, RDF,
+        # AA or QQbar
+        B = self._ring._base
+        cs = list(self._d.values())
+        if _kind(B) in ("real", "AA", "QQbar"):
+            try:
+                zs = [_sa().ZZ(c) for c in cs]
+            except (TypeError, ValueError, OverflowError):
+                return B(1)
+            return B(math.gcd(*[int(z) for z in zs]))
+        if not B.is_field():
+            raise NotImplementedError("the content over %s is not available in sagebrush yet" % (B,))
+        return B(1)
 
     def reduce(self, I):
         """The normal form modulo an ideal, or a possibly order-dependent
@@ -2460,7 +2520,10 @@ class MPolynomial:
         d = self.denominator()
         if self._ring._base is _sa().QQ:
             R = self._ring.change_ring(_sa().ZZ)
-            return MPolynomial(R, {e: c * int(d) for e, c in self._d.items()})
+            d = int(d)
+            if d == 1:
+                return MPolynomial(R, self._d)
+            return MPolynomial(R, {e: _F(c.numerator * (d // c.denominator)) for e, c in self._d.items()})
         return self if d == 1 else self * d
 
     def denominator(self):
@@ -2519,8 +2582,11 @@ class MPolynomial:
             TypeError: second parameter needs to be an element of self.parent() or None
         """
         f, g = self._pair(other)
-        R = f._ring
-        if variable is not None and variable.parent() != R:
+        R, given = f._ring, variable is not None
+        if isinstance(variable, MPolynomial) and variable._ring != R and _ring_kind(R._base) in ("real", "complex"):
+            # (a variable of the ring before a float entered)
+            variable = R.zero()._coerce(variable)
+        if variable is None and given or variable is not None and variable.parent() != R:
             raise TypeError("second parameter needs to be an element of self.parent() or None")
         if not R.is_integral_domain():
             raise NotImplementedError("Resultants require base fields or integer base ring.")
@@ -2529,11 +2595,14 @@ class MPolynomial:
         i = _leading_variable(variable) if variable is not None else 0
         return _resultant(f, g, i)
 
-    def _scalar(self, c):
-        """A raw coefficient as an element of the base ring itself (2 in QQ
-        rather than in ZZ)."""
-        c = self._ring._dom._out(c)
-        return self._ring._base(c) if self._ring._base is _sa().QQ else c
+    @property
+    def _scalar(self):
+        """The map from raw coefficients to elements of the base ring itself
+        (2 in QQ rather than in ZZ)."""
+        if self._ring._base is not _sa().QQ:
+            return self._ring._dom._out
+        make = _sa().Rational._from_coprime_ints
+        return lambda c: make(c.numerator, c.denominator)
 
     def inverse_of_unit(self):
         """The inverse of a nonzero constant.
@@ -2553,57 +2622,280 @@ class MPolynomial:
         return 1 / self
 
 
+def _parent_of(o):
+    """o's parent when it is a ring (RDF and CDF for Python's numbers), or None."""
+    sa = _sa()
+    if type(o) is float:
+        return sa.RDF
+    if type(o) is complex:
+        return sa.CDF
+    A = sa.parent(o)
+    return A if hasattr(A, "characteristic") else None
+
+
 def _scalars_of(o):
     """The ring of o's coefficients (of o itself for a scalar), or None."""
-    A = _sa().parent(o)
-    if _ring_kind(A) is None and callable(getattr(o, "base_ring", None)) and callable(getattr(o, "list", None)):
+    A = _parent_of(o)
+    if _kind(A) is None and callable(getattr(o, "base_ring", None)) and callable(getattr(o, "list", None)):
         A = o.base_ring()
     return A if hasattr(A, "characteristic") else None
 
 
+def _constant(R, c):
+    """The constant c of R, for c in a ring that coerces into R's base."""
+    c = R._dom._conv(_into_base(R._base, c))
+    return MPolynomial(R, {(0,) * R._n: c} if (c if R._dom.generic else c != 0) else {})
+
+
+def _kind(A):
+    """_ring_kind, and also "AA", "QQbar", "adic", "RIF" and "CIF"."""
+    k = _ring_kind(A)
+    if k is None and A is not None:
+        t = type(A).__name__
+        if t == "_AlgebraicField":
+            return "QQbar"
+        if t == "_AlgebraicRealField":
+            return "AA"
+        if t.startswith("pAdic"):
+            return "adic"
+        if t.startswith("RealIntervalField"):
+            return "RIF"
+        if t.startswith("ComplexIntervalField"):
+            return "CIF"
+    return k
+
+
 def _may_coerce(A, B):
-    """Whether A coerces into the base ring B, or may: where that is not
-    known, the conversion decides."""
+    """Whether A coerces into the base ring B. What is not known is no: the
+    conversion would take 1/2 in QQbar to 0 in GF(7)."""
     if A is B:
         return True
-    if _ring_kind(A) in ("mod", "ff") and not B.characteristic():
-        return False
-    if _ring_kind(A) in ("real", "complex") and _is_algebraic(B):
-        return False
-    try:
-        return _base_coerces(A, B)
-    except NotImplementedError:
+    J = _join(B, A)
+    return J is not None and (J is B or J == B)
+
+
+def _join(B, A, scalar=False):
+    """The base ring where the coefficients of a polynomial over B meet A's
+    (for scalar, an element of A), as in Sage; None if there is none (or
+    none is known): B if A coerces into it, else A or a third ring."""
+    if A is B or A == B:
+        return B
+    a, b = _kind(A), _kind(B)
+    if a is None or b is None:
+        return B if _coerces_deep(A, B) else A if not scalar and _coerces_deep(B, A) else None
+    if a == "ZZ":
+        return B
+    if b == "ZZ":
+        return A
+    finite, inexact = ("mod", "ff"), ("real", "complex")
+    if a in finite and b in finite:
+        m, n = int(A.characteristic()), int(B.characteristic())
+        if a == b == "mod":
+            g = math.gcd(m, n)
+            return None if g == 1 else B if g == n else A if g == m else _sa().Zmod(g)
+        if a == b:
+            return None
+        return (B if b == "ff" else A) if (m % n if b == "ff" else n % m) == 0 else None
+    if a in finite or b in finite:
+        return None
+    if a == "adic" or b == "adic":
+        if a == b:
+            from _sage_padic import _series_pushout
+            return _series_pushout(B, A) if B.prime() == A.prime() else None
+        X, other = (A, b) if a == "adic" else (B, a)
+        return None if other != "QQ" else X if X.is_field() else X.fraction_field()
+    if a == "QQ":
+        return B
+    if b == "QQ":
+        return A
+    if a in ("RIF", "CIF") or b in ("RIF", "CIF"):
+        # (floating-point numbers do not coerce into intervals)
+        if a in inexact or b in inexact or a == b:
+            return None
+        (X, x), other = ((A, a), b) if a in ("RIF", "CIF") else ((B, b), a)
+        return X if other == "AA" or x == "CIF" and other in ("RIF", "QQbar") else None
+    if a in inexact and b in inexact:
+        from _sage_rpoly import _field, _info, _meet_rings
+        J = _meet_rings(B, A)
+        if scalar and _info(J)[0] and not _info(B)[0]:
+            # (an element of RDF meets RR[x, y] over RR, one of CDF over CC)
+            J = _field(False, _info(J)[1], _info(J)[2])
+        return J
+    if a in inexact or b in inexact:
+        from _sage_rpoly import _field, _info
+        F, E = (A, B) if a in inexact else (B, A)
+        if _kind(E) == "nf" and _nf_root(E) is None:
+            return None
+        double, cplx, prec = _info(F)
+        if cplx or _kind(E) == "AA" or _kind(E) == "nf" and _sa().AA.has_coerce_map_from(E):
+            return F
+        return _field(double, True, prec)
+    if a == "nf" and b == "nf":
+        return B if _nf_image(A, B) is not None else A if _nf_image(B, A) is not None else None
+    if a == "nf" or b == "nf":
+        X, K = (A, B) if b == "nf" else (B, A)
+        return X if _nf_root(K) is not None and X.has_coerce_map_from(K) else None
+    return A if a == "QQbar" else B
+
+
+def _coerces_deep(A, B):
+    """Whether A coerces into B, a ring of polynomials, series or fractions
+    (through B's coefficients, or for polynomials in B's variables): False
+    where that is not known."""
+    if A is B or A == B or _kind(A) == "ZZ":
         return True
+    if _kind(B) is not None:
+        return False
+    if type(B).__name__ == "_FractionField":
+        return _coerces_deep(A._R if type(A) is type(B) else A, B._R)
+    base, names = getattr(B, "base_ring", None), _names_of(B)
+    if not callable(base) or not names:
+        return False
+    base = base()
+    if base is B:
+        return False
+    if _may_coerce(A, base):
+        return True
+    if _names_of(A) and _names_of(A) <= names and type(A).__name__.startswith(("PolynomialRing", "MPolynomialRing")):
+        return _may_coerce(A.base_ring(), base)
+    return False
+
+
+def _names_of(R):
+    """The set of a ring's variables."""
+    if _kind(R) is not None:
+        return set()
+    return set(getattr(R, "_names", None) or [getattr(R, "_name", None)]) - {None}
+
+
+def _is_algebraic(B):
+    return _kind(B) in ("AA", "QQbar")
+
+
+def _nf_root(K):
+    """The generator of the number field K as an algebraic number, by its
+    embedding (quadratic fields and cyclotomic fields have one), or None."""
+    sa = _sa()
+    n, emb = getattr(K, "_cyclotomic_order", None), getattr(K, "_emb", None)
+    if n is not None:
+        return sa.QQbar.zeta(int(n))
+    if emb is None or K.degree() != 2:
+        return None
+    c, b, _ = K.polynomial().list()
+    if b:
+        return None
+    r = sa.QQbar(-c).sqrt()
+    return -r if str(emb).startswith("-") else r
+
+
+def _sqrt_in(d, L):
+    """The square root of the integer d (positive, or a positive multiple of
+    I) in L, a quadratic or a cyclotomic field with its embedding, or None."""
+    sa = _sa()
+    n = getattr(L, "_cyclotomic_order", None)
+    if n is None:
+        # d = r^2 e for L = QQ(sqrt(e))
+        r = sa.QQ(d) / -sa.ZZ(L.polynomial()[0])
+        if r < 0 or not r.is_square():
+            return None
+        r = L(r.sqrt()) * L.gen()
+        return -r if str(L._emb).startswith("-") else r
+    D = int(sa.ZZ(d).squarefree_part())
+    D = D if D % 4 == 1 else 4 * D
+    if n % abs(D):
+        return None
+    # the quadratic Gauss sum: the square root of the discriminant D
+    w = L.gen() ** (int(n) // abs(D))
+    g = sum((int(sa.kronecker(D, a)) * w ** a for a in range(1, abs(D))), L(0))
+    return g * (sa.QQ(d) / D).sqrt()
+
+
+def _nf_image(K, L):
+    """The image of the generator of K in L, for quadratic and cyclotomic
+    fields with their embeddings; None if K is not in L or not of these."""
+    if _nf_root(K) is None or _nf_root(L) is None:
+        return None
+    sa = _sa()
+    m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
+    if m is None:
+        r = _sqrt_in(-sa.ZZ(K.polynomial()[0]), L)
+        return -r if r is not None and str(K._emb).startswith("-") else r
+    m = int(m)
+    if n is None:
+        if m == 4:
+            return _sqrt_in(-1, L)
+        r = _sqrt_in(-3, L) if m in (3, 6) else None
+        return None if r is None else (r + (1 if m == 6 else -1)) / 2
+    n, z = int(n), L.gen()
+    if n % m == 0:
+        return z ** (n // m)
+    if m % 4 == 2 and n % (m // 2) == 0:
+        # (zeta_(2k) = -zeta_k^((k + 1)/2) for odd k)
+        k = m // 2
+        return -z ** (n // k * ((k + 1) // 2))
+    return None
+
+
+def _into_base(B, c):
+    """c, of a ring that coerces into B or meets it there, in B."""
+    P = _parent_of(c)
+    if P is None or P is B:
+        return c
+    if _is_number_field(P) and not isinstance(c, (int, _F)):
+        v = c.list()
+        if not any(v[1:]):
+            return B(_sa().QQ(v[0]))
+        if _is_number_field(B):
+            r = _nf_image(P, B)
+        else:
+            from _sage_qqbar import _embed_nf
+            r = _nf_root(P)
+            if r is not None:
+                r = _embed_nf([_F(x) for x in v], r)
+                return r if _kind(B) == "QQbar" else B(r)
+        if r is None:
+            raise TypeError("no canonical coercion from %s to %s" % (P, B))
+        return sum((x * r ** i for i, x in enumerate(v)), B(0))
+    if _ring_kind(P) in ("real", "complex") and _ring_kind(B) in ("real", "complex"):
+        from _sage_rpoly import _conv
+        return _conv(B, c)
+    return B(c)
 
 
 def _ring_coerces(S, R):
     """Whether the polynomial ring S coerces into R: by variable name, in any
-    order (or may: see _may_coerce)."""
+    order."""
     return set(S._names) <= set(R._names) and _may_coerce(S._base, R._base)
+
+
+def _rational_constants(S, R):
+    """Whether S is QQ[], without variables, and R a polynomial ring over ZZ,
+    a finite field or Zmod(n): Sage converts the constants of S into R."""
+    return not S._names and bool(R._names) and _kind(S._base) == "QQ" and _kind(R._base) in ("ZZ", "mod", "ff")
 
 
 def _common_ring(R, S):
     """The ring where elements of the polynomial rings R and S meet, S not
-    coercing into R; None if there is none.  Beside a coercion Sage joins the
-    lists of names, one containing the other or one's end being the other's
-    start (ZZ[x, y] and QQ[z, x] meet in QQ[z, x, y]; x, y and x, z do not)."""
-    if _ring_coerces(R, S):
+    coercing into R; None if there is none.  Beside a coercion Sage merges
+    the lists of names, if the common names are in the same order and only
+    one list has others between any two of them (ZZ[x, y] and QQ[z, x] meet
+    in QQ[z, x, y]; [x, y] and [x, z] do not)."""
+    if _ring_coerces(R, S) or _ring_kind(S._base) is None and _may_coerce(R, S._base) or _rational_constants(R, S):
         return S
+    if _rational_constants(S, R):
+        return None
     a, b = tuple(R._names), tuple(S._names)
-    m, n = len(a), len(b)
-    if any(a[i:i + n] == b for i in range(m - n + 1)):
-        names = a
-    elif any(b[i:i + m] == a for i in range(n - m + 1)):
-        names = b
-    else:
-        for c, d in ((a, b), (b, a)):
-            k = next((k for k in range(1, min(m, n)) if c[-k:] == d[:k]), 0)
-            if k and not set(c) & set(d[k:]):
-                names = c + d[k:]
-                break
-        else:
+    common = [v for v in a if v in set(b)]
+    if not common or common != [v for v in b if v in set(a)]:
+        return None
+    names, i, j = (), 0, 0
+    for v in common + [None]:
+        k, l = (len(a), len(b)) if v is None else (a.index(v), b.index(v))
+        if k > i and l > j:
             return None
-    base = R._base if _may_coerce(S._base, R._base) else _larger_base(R._base, S._base)
+        names += a[i:k] + b[j:l] + (() if v is None else (v,))
+        i, j = k + 1, l + 1
+    base = _join(R._base, S._base)
     if base is None:
         return None
     if names == a or names == b:
@@ -2611,36 +2903,14 @@ def _common_ring(R, S):
     return _sa().PolynomialRing(base, names)
 
 
-def _is_algebraic(B):
-    return type(B).__name__ in ("_AlgebraicField", "_AlgebraicRealField")
-
-
-def _larger_base(B, A):
+def _larger_base(B, A, scalar=False):
     """The base ring where B's elements meet A's, for A not coercing into B
-    (None if there is none): A itself, or for floating-point A the field
-    with A's precision holding both."""
-    if A is None or A is B:
+    (None if there is none, or for polynomials, fractions and series: theirs
+    is the operation)."""
+    if A is None or _kind(A) is None:
         return None
-    if _ring_kind(A) is None and not _is_algebraic(A) and "Adic" not in type(A).__name__:
-        # (polynomials, fractions and series: theirs is the operation)
-        return None
-    if _ring_kind(A) in ("real", "complex"):
-        from _sage_rpoly import _field, _info, _meet_rings
-        if _ring_kind(B) in ("real", "complex"):
-            return _meet_rings(B, A)
-        double, cplx, prec = _info(A)
-        if _is_algebraic(B):
-            return _field(double, cplx or type(B).__name__ == "_AlgebraicField", prec)
-        if _is_number_field(B):
-            try:
-                A(B.gen())
-            except (TypeError, ValueError):
-                A = _field(double, True, prec)
-            return A
-    try:
-        return A if _base_coerces(B, A) else None
-    except NotImplementedError:
-        return None
+    J = _join(B, A, scalar)
+    return None if J is None or J is B else J
 
 
 def _exponent(R, n):
@@ -3103,49 +3373,46 @@ def _quotient_term(f, g):
                    for e, v in f._d.items() if _divides_e(m, e)})
 
 
-def _quotient_recursive(f, g, i):
-    """The quotient of f by g over a field, both in the variables up to i:
-    division in the last variable, each quotient of leading coefficients
-    taken the same way (a remainder there stays behind)."""
-    R = f._ring
-    while i >= 0 and not any(e[i] for e in f._d) and not any(e[i] for e in g._d):
-        i -= 1
-    if i < 0 or len(g._d) == 1:
-        return _quotient_term(f, g)
-    exact = _exact_div(f, g)
-    if exact is not None:
-        return exact
-    parts = _content_split(g, i)
-    d = max(parts)
-    lead = parts[d]
-    dom = R._dom
-    q = {}
-    if not d:
-        for k, c in _content_split(f, i).items():
-            for e, v in _quotient_recursive(c, g, i - 1)._d.items():
-                q[e[:i] + (k,) + e[i + 1:]] = v
-        return MPolynomial(R, q)
-    # rows of f by the exponent of variable i, reduced in place
-    rows = _content_split(f, i)
-    for k in range(max(rows, default=-1), d - 1, -1):
-        c = rows.get(k)
-        if c is None or not c._d:
+def _divide_inverse_lex(f, g):
+    """(q, r) over a field: division by the leading term of g for the inverse
+    lexicographic order."""
+    e = _engine_try(f._ring, "divrem", "invlex", f, g)
+    if e is not None:
+        return e[0], e[1]
+    import heapq
+    dom = f._ring._dom
+    m = max(g._d, key=lambda e: e[::-1])
+    inv = dom._inv(g._d[m])
+    tail = [(e, dom._mul(c, inv)) for e, c in g._d.items() if e != m]
+    p, q, r = dict(f._d), {}, {}
+    neg = lambda e: tuple(-k for k in reversed(e))
+    heap = [(neg(e), e) for e in p]
+    heapq.heapify(heap)
+    while heap:
+        _, e = heapq.heappop(heap)
+        c = p.pop(e, None)
+        if c is None or not c:
             continue
-        t = _quotient_recursive(c, lead, i - 1)
-        if not t._d:
+        if not _divides_e(m, e):
+            r[e] = c
             continue
-        for e, v in t._d.items():
-            q[e[:i] + (k - d,) + e[i + 1:]] = v
-        for j, h in parts.items():
-            if j != d:
-                rows[k - d + j] = rows.get(k - d + j, R.zero()) - t * h
-    return MPolynomial(R, q)
+        t = tuple(a - b for a, b in zip(e, m))
+        q[t] = dom._mul(c, inv)
+        for h, b in tail:
+            k = tuple(a + b for a, b in zip(h, t))
+            old = p.get(k)
+            if old is None:
+                heapq.heappush(heap, (neg(k), k))
+                old = dom.zero
+            p[k] = dom._sub(old, dom._mul(c, b))
+    return f._new(q), f._new(r)
 
 
 def _quotient_zz(f, g):
     """The quotient over ZZ. By a single term coefficients divide toward
     zero, or toward minus infinity if all quotients would be 0. By a
-    polynomial they divide to the least absolute remainder."""
+    polynomial they divide to the least absolute remainder, unless that
+    quotient is 0 (as Sage 10.10)."""
     R = f._ring
     m, lc = g._leading()
     lc = int(lc)
@@ -3183,6 +3450,11 @@ def _quotient_zz(f, g):
             if k not in p:
                 heapq.heappush(heap, (neg(k), k))
             p[k] = p.get(k, 0) - v * b
+    if not q:
+        # then the quotient over QQ, its coefficients rounded down
+        S = R.change_ring(_sa().QQ)
+        h = _divide_inverse_lex(MPolynomial(S, f._d), MPolynomial(S, g._d))[0]
+        q = {e: _F(c.numerator // c.denominator) for e, c in h._d.items() if c >= 1 or c < 0}
     return MPolynomial(R, q)
 
 
@@ -3819,6 +4091,31 @@ def _factor(f):
     dom = R._dom
     if not f._d:
         raise ArithmeticError("factorization of 0 is not defined")
+    if _ring_kind(R._base) in ("real", "complex"):
+        # (as Sage: in one variable only)
+        vs = [i for i in range(R._n) if any(e[i] for e in f._d)]
+        if len(vs) > 1:
+            raise NotImplementedError("factorization over %r in several variables is not implemented" % (R._base,))
+        if not vs:
+            return MPolyFactorization([], f._leading()[1], R)
+        x, lc = R.gen(vs[0]), f._leading()[1]
+        k = min(e[vs[0]] for e in f._d)
+        out = [(x, k)] if k else []
+        g = f.univariate_polynomial().shift(-k)
+        if g.degree() > 0:
+            if g.degree() == 1:
+                roots = [(-g[0] / g[1], 1)]
+            else:
+                roots = [(r, int(e)) for r, e in g.roots()]
+            if sum(e for _, e in roots) == g.degree() and (len(roots) == 1 or all(e == 1 for _, e in roots)):
+                roots.sort(key=lambda t: (complex(-t[0]).real, complex(-t[0]).imag))
+                out += [(x - r, e) for r, e in roots]
+            elif g.degree() == 2 and not roots:
+                h = f._new({e: c / lc for e, c in f._d.items()})
+                out.append((h if not k else _exact_div(h, x ** k), 1))
+            else:
+                raise NotImplementedError("the factorization of %s over %r is not available in sagebrush yet" % (f, R._base))
+        return MPolyFactorization(out, lc, R)
     if _is_number_field(R._base):
         return _factor_nf(f)
     if dom.p is not None or dom.generic:

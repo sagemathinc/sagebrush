@@ -190,3 +190,359 @@ Rational Field Rational Field
 2^2 * 3 * t * (s - t)^2 * s | (-1) * s * (s - t)^2 * t^3 | 2 * s^2 | (-1) * 2 * 3 * s | 2^2 * (s - 1) * (s + 1)
 (-1) * x * (-y + z)^2 * (x^2 + y) | 1 | [(2, 2), (3, 1), (s, 1)]
 True False
+# different characteristics
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+x + y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+TypeError
+TypeError
+# a float enters
+2.00000000000000*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+0.500000000000000 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+0 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000*s | Multivariate Polynomial Ring in s, t over Real Field with 53 bits of precision
+[ 2.00000000000000*x   0.500000000000000]
+[0.500000000000000*y 0.500000000000000*x]
+y^2 + 0.500000000000000*y | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+x^2 + 0.500000000000000*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+y^2 + 0.500000000000000*y | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000*w | w + 1/2 | 4.50000000000000
+True True True True True
+TypeError
+1.00000000000000 | Real Field with 53 bits of precision
+2.00000000000000 | Real Field with 53 bits of precision
+1.00000000000000 | Real Field with 53 bits of precision
+(x - 0.500000000000000) * (x + 0.500000000000000) | (2.00000000000000) * (x - 0.500000000000000) | x
+NotImplementedError
+# number fields and real numbers
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+True False False
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+True False False
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+True False False
+[0.500000000000000, m]
+2.23606797749979*m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+2.236067977499790?*m + 1.414213562373095? | Multivariate Polynomial Ring in m, n over Algebraic Field
+2.2360679774997896964091736687*m + 1.5000000000000000000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 100 bits of precision
+2.23606797749979*m + 1.00000000000000 + 2.00000000000000*I | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+TypeError
+TypeError
+False
+# rings with some of the variables
+1/2*x^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+True True False
+x + x : 3/2*x in x True True
+x + y : TypeError False
+x + z : TypeError False
+x + x,y : x + 1/2*y in x,y True True
+x + y,x : 3/2*x in y,x True False
+x + x,z : x + 1/2*z in x,z True True
+x + z,x : 3/2*x in z,x True False
+x + y,z : TypeError False
+x + z,y : TypeError False
+x + x,y,z : x + 1/2*z in x,y,z True True
+x + z,y,x : 3/2*x in z,y,x True False
+x + y,x,z : x + 1/2*z in y,x,z True False
+x + x,z,w : x + 1/2*w in x,z,w True True
+x + w,x,y : x + 1/2*y in w,x,y True False
+x + z,w : TypeError False
+y + x : TypeError False
+y + y : 3/2*y in y True True
+y + z : TypeError False
+y + x,y : 3/2*y in x,y True False
+y + y,x : y + 1/2*x in y,x True True
+y + x,z : TypeError False
+y + z,x : TypeError False
+y + y,z : y + 1/2*z in y,z True True
+y + z,y : 3/2*y in z,y True False
+y + x,y,z : y + 1/2*z in x,y,z True False
+y + z,y,x : y + 1/2*x in z,y,x True False
+y + y,x,z : y + 1/2*z in y,x,z True True
+y + x,z,w : TypeError False
+y + w,x,y : 3/2*y in w,x,y True False
+y + z,w : TypeError False
+z + x : TypeError False
+z + y : TypeError False
+z + z : 3/2*z in z True True
+z + x,y : TypeError False
+z + y,x : TypeError False
+z + x,z : 3/2*z in x,z True False
+z + z,x : z + 1/2*x in z,x True True
+z + y,z : 3/2*z in y,z True False
+z + z,y : z + 1/2*y in z,y True True
+z + x,y,z : 3/2*z in x,y,z True False
+z + z,y,x : z + 1/2*x in z,y,x True True
+z + y,x,z : 3/2*z in y,x,z True False
+z + x,z,w : z + 1/2*w in x,z,w True False
+z + w,x,y : TypeError False
+z + z,w : z + 1/2*w in z,w True True
+x,y + x : 3/2*x in x,y True True
+x,y + y : x + 1/2*y in x,y True False
+x,y + z : TypeError False
+x,y + x,y : x + 1/2*y in x,y True True
+x,y + y,x : 3/2*x in y,x True False
+x,y + x,z : TypeError False
+x,y + z,x : 3/2*x in z,x,y True False
+x,y + y,z : x + 1/2*z in x,y,z True False
+x,y + z,y : TypeError False
+x,y + x,y,z : x + 1/2*z in x,y,z True True
+x,y + z,y,x : 3/2*x in z,y,x True False
+x,y + y,x,z : x + 1/2*z in y,x,z True False
+x,y + x,z,w : TypeError False
+x,y + w,x,y : x + 1/2*y in w,x,y True False
+x,y + z,w : TypeError False
+y,x + x : y + 1/2*x in y,x True False
+y,x + y : 3/2*y in y,x True True
+y,x + z : TypeError False
+y,x + x,y : 3/2*y in x,y True False
+y,x + y,x : y + 1/2*x in y,x True True
+y,x + x,z : y + 1/2*z in y,x,z True False
+y,x + z,x : TypeError False
+y,x + y,z : TypeError False
+y,x + z,y : 3/2*y in z,y,x True False
+y,x + x,y,z : y + 1/2*z in x,y,z True False
+y,x + z,y,x : y + 1/2*x in z,y,x True False
+y,x + y,x,z : y + 1/2*z in y,x,z True True
+y,x + x,z,w : y + 1/2*w in y,x,z,w True False
+y,x + w,x,y : 3/2*y in w,x,y True False
+y,x + z,w : TypeError False
+x,z + x : 3/2*x in x,z True True
+x,z + y : TypeError False
+x,z + z : x + 1/2*z in x,z True False
+x,z + x,y : TypeError False
+x,z + y,x : 3/2*x in y,x,z True False
+x,z + x,z : x + 1/2*z in x,z True True
+x,z + z,x : 3/2*x in z,x True False
+x,z + y,z : TypeError False
+x,z + z,y : x + 1/2*y in x,z,y True False
+x,z + x,y,z : x + 1/2*z in x,y,z True True
+x,z + z,y,x : 3/2*x in z,y,x True False
+x,z + y,x,z : x + 1/2*z in y,x,z True False
+x,z + x,z,w : x + 1/2*w in x,z,w True True
+x,z + w,x,y : TypeError False
+x,z + z,w : x + 1/2*w in x,z,w True False
+z,x + x : z + 1/2*x in z,x True False
+z,x + y : TypeError False
+z,x + z : 3/2*z in z,x True True
+z,x + x,y : z + 1/2*y in z,x,y True False
+z,x + y,x : TypeError False
+z,x + x,z : 3/2*z in x,z True False
+z,x + z,x : z + 1/2*x in z,x True True
+z,x + y,z : 3/2*z in y,z,x True False
+z,x + z,y : TypeError False
+z,x + x,y,z : 3/2*z in x,y,z True False
+z,x + z,y,x : z + 1/2*x in z,y,x True True
+z,x + y,x,z : 3/2*z in y,x,z True False
+z,x + x,z,w : z + 1/2*w in x,z,w True False
+z,x + w,x,y : TypeError False
+z,x + z,w : TypeError False
+y,z + x : TypeError False
+y,z + y : 3/2*y in y,z True True
+y,z + z : y + 1/2*z in y,z True False
+y,z + x,y : 3/2*y in x,y,z True False
+y,z + y,x : TypeError False
+y,z + x,z : TypeError False
+y,z + z,x : y + 1/2*x in y,z,x True False
+y,z + y,z : y + 1/2*z in y,z True True
+y,z + z,y : 3/2*y in z,y True False
+y,z + x,y,z : y + 1/2*z in x,y,z True False
+y,z + z,y,x : y + 1/2*x in z,y,x True False
+y,z + y,x,z : y + 1/2*z in y,x,z True True
+y,z + x,z,w : TypeError False
+y,z + w,x,y : 3/2*y in w,x,y,z True False
+y,z + z,w : y + 1/2*w in y,z,w True False
+z,y + x : TypeError False
+z,y + y : z + 1/2*y in z,y True False
+z,y + z : 3/2*z in z,y True True
+z,y + x,y : TypeError False
+z,y + y,x : z + 1/2*x in z,y,x True False
+z,y + x,z : 3/2*z in x,z,y True False
+z,y + z,x : TypeError False
+z,y + y,z : 3/2*z in y,z True False
+z,y + z,y : z + 1/2*y in z,y True True
+z,y + x,y,z : 3/2*z in x,y,z True False
+z,y + z,y,x : z + 1/2*x in z,y,x True True
+z,y + y,x,z : 3/2*z in y,x,z True False
+z,y + x,z,w : TypeError False
+z,y + w,x,y : TypeError False
+z,y + z,w : TypeError False
+x,y,z + x : 3/2*x in x,y,z True True
+x,y,z + y : x + 1/2*y in x,y,z True False
+x,y,z + z : x + 1/2*z in x,y,z True False
+x,y,z + x,y : x + 1/2*y in x,y,z True True
+x,y,z + y,x : TypeError False
+x,y,z + x,z : x + 1/2*z in x,y,z True True
+x,y,z + z,x : TypeError False
+x,y,z + y,z : x + 1/2*z in x,y,z True False
+x,y,z + z,y : TypeError False
+x,y,z + x,y,z : x + 1/2*z in x,y,z True True
+x,y,z + z,y,x : 3/2*x in z,y,x True False
+x,y,z + y,x,z : x + 1/2*z in y,x,z True False
+x,y,z + x,z,w : x + 1/2*w in x,y,z,w True True
+x,y,z + w,x,y : x + 1/2*y in w,x,y,z True False
+x,y,z + z,w : x + 1/2*w in x,y,z,w True False
+z,y,x + x : z + 1/2*x in z,y,x True False
+z,y,x + y : z + 1/2*y in z,y,x True False
+z,y,x + z : 3/2*z in z,y,x True True
+z,y,x + x,y : TypeError False
+z,y,x + y,x : z + 1/2*x in z,y,x True False
+z,y,x + x,z : TypeError False
+z,y,x + z,x : z + 1/2*x in z,y,x True True
+z,y,x + y,z : TypeError False
+z,y,x + z,y : z + 1/2*y in z,y,x True True
+z,y,x + x,y,z : 3/2*z in x,y,z True False
+z,y,x + z,y,x : z + 1/2*x in z,y,x True True
+z,y,x + y,x,z : 3/2*z in y,x,z True False
+z,y,x + x,z,w : TypeError False
+z,y,x + w,x,y : TypeError False
+z,y,x + z,w : TypeError False
+y,x,z + x : y + 1/2*x in y,x,z True False
+y,x,z + y : 3/2*y in y,x,z True True
+y,x,z + z : y + 1/2*z in y,x,z True False
+y,x,z + x,y : TypeError False
+y,x,z + y,x : y + 1/2*x in y,x,z True True
+y,x,z + x,z : y + 1/2*z in y,x,z True False
+y,x,z + z,x : TypeError False
+y,x,z + y,z : y + 1/2*z in y,x,z True True
+y,x,z + z,y : TypeError False
+y,x,z + x,y,z : y + 1/2*z in x,y,z True False
+y,x,z + z,y,x : y + 1/2*x in z,y,x True False
+y,x,z + y,x,z : y + 1/2*z in y,x,z True True
+y,x,z + x,z,w : y + 1/2*w in y,x,z,w True False
+y,x,z + w,x,y : TypeError False
+y,x,z + z,w : y + 1/2*w in y,x,z,w True False
+x,z,w + x : 3/2*x in x,z,w True True
+x,z,w + y : TypeError False
+x,z,w + z : x + 1/2*z in x,z,w True False
+x,z,w + x,y : TypeError False
+x,z,w + y,x : 3/2*x in y,x,z,w True False
+x,z,w + x,z : x + 1/2*z in x,z,w True True
+x,z,w + z,x : TypeError False
+x,z,w + y,z : TypeError False
+x,z,w + z,y : TypeError False
+x,z,w + x,y,z : x + 1/2*z in x,y,z,w True True
+x,z,w + z,y,x : TypeError False
+x,z,w + y,x,z : x + 1/2*z in y,x,z,w True False
+x,z,w + x,z,w : x + 1/2*w in x,z,w True True
+x,z,w + w,x,y : TypeError False
+x,z,w + z,w : x + 1/2*w in x,z,w True False
+w,x,y + x : w + 1/2*x in w,x,y True False
+w,x,y + y : w + 1/2*y in w,x,y True False
+w,x,y + z : TypeError False
+w,x,y + x,y : w + 1/2*y in w,x,y True False
+w,x,y + y,x : TypeError False
+w,x,y + x,z : TypeError False
+w,x,y + z,x : TypeError False
+w,x,y + y,z : w + 1/2*z in w,x,y,z True False
+w,x,y + z,y : TypeError False
+w,x,y + x,y,z : w + 1/2*z in w,x,y,z True False
+w,x,y + z,y,x : TypeError False
+w,x,y + y,x,z : TypeError False
+w,x,y + x,z,w : TypeError False
+w,x,y + w,x,y : w + 1/2*y in w,x,y True True
+w,x,y + z,w : 3/2*w in z,w,x,y True False
+z,w + x : TypeError False
+z,w + y : TypeError False
+z,w + z : 3/2*z in z,w True True
+z,w + x,y : TypeError False
+z,w + y,x : TypeError False
+z,w + x,z : 3/2*z in x,z,w True False
+z,w + z,x : TypeError False
+z,w + y,z : 3/2*z in y,z,w True False
+z,w + z,y : TypeError False
+z,w + x,y,z : 3/2*z in x,y,z,w True False
+z,w + z,y,x : TypeError False
+z,w + y,x,z : 3/2*z in y,x,z,w True False
+z,w + x,z,w : z + 1/2*w in x,z,w True False
+z,w + w,x,y : z + 1/2*y in z,w,x,y True False
+z,w + z,w : z + 1/2*w in z,w True True
+4 | Multivariate Polynomial Ring in s, t over Integer Ring
+TypeError
+True True False
+-3 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+2 | Multivariate Polynomial Ring in u, v over Finite Field of size 7
+True True False
+4 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+3 | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+True True False
+# division
+358 50 1 True
+(-x + 2*y, x^2 + x*y + y^2) -x + 2*y x^2 + x*y + y^2
+(-2, -14*x - y) -2 -14*x - y
+(-y + 1, 2*x*y^2 + 6*x*y - 9*x) -y + 1 2*x*y^2 + 6*x*y - 9*x
+(-y, y^2 + 3*y) -y y^2 + 3*y
+(x, 12*x^2 - 6*x*y + 5*y^2) x 12*x^2 - 6*x*y + 5*y^2
+(-x^2 - x*y - 1, -8*x^3 - 13*x^2*y - 7*x*y^2 - x^2 - 8*x - 6*y) -x^2 - x*y - 1 -8*x^3 - 13*x^2*y - 7*x*y^2 - x^2 - 8*x - 6*y
+(-4, x*y + 12*y - 12) -4 x*y + 12*y - 12
+(-5*y, 10*y^2 + 4*y) -5*y 10*y^2 + 4*y
+(1/2*x^2, x + 1/2) -1 x^3 + x
+# signs
+x - 0.500000000000000 | -x + 0.500000000000000 | -x - y | x - 2.50000000000000*y | x*y - 1.00000000000000 | -x*y^2 + 3.00000000000000
+x - 0.5 | -x + 0.5 | -x - y | x - 2.5*y | x*y - 1.0 | -x*y^2 + 3.0
+x - 1/2 | -x + 1/2 | -x - y | x - 5/2*y | x*y - 1 | -x*y^2 + 3
+x - 0.500000000000000 | -x + 0.500000000000000 | -x - y | x + (-2.50000000000000)*y | x*y - 1.00000000000000 | -x*y^2 + 3.00000000000000
+x - 0.5 | -x + 0.5 | -x - y | x + (-2.5)*y | x*y - 1.0 | -x*y^2 + 3.0
+x - 1/2 | -x + 1/2 | -x - y | x + (-5/2)*y | x*y - 1 | -x*y^2 + 3
