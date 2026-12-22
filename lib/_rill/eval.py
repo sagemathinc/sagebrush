@@ -58,7 +58,9 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
+                 # (grouping, group.py)
+                 "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -1745,7 +1747,17 @@ class Session:
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                _array_checked(self, f, e)
+                if _array_checked(self, f, e, v):
+                    from .group import one_extent_call
+                    f, args = one_extent_call(self, f, e, args)
+                    break
+            elif (type(v) is RVector or type(v) is RList) and v.attrs and (
+                    "dim" in v.attrs and ("call" in v.attrs or type(v) is RList and len(v.attrs["dim"].data) == 1) or
+                    "levels" in v.attrs and v.attrs["levels"].data[-1:] == [None]):
+                # (by()'s value, a list of one dimension, a factor with an NA level: group.py)
+                from .group import one_extent_call
+                f, args = one_extent_call(self, f, e, args)
+                break
         before = len(self.warnings)
         # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
         # while its body runs, _context_call leaves them call-less for it)
@@ -2028,13 +2040,15 @@ def _is_plain_array(v):
             and "class" not in v.attrs)
 
 
-def _array_checked(sess, f, e):
+def _array_checked(sess, f, e, v):
     """An array of one dimension or of three and more reaches only the builtins whose results on one have been
     checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
     from .base import ARRAY_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+            return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 

@@ -130,9 +130,9 @@ def class_of(v):
         return ["environment"]
     if isinstance(v, (RClosure, RBuiltin)):
         return ["function"]
-    if isinstance(v, RList):
+    if isinstance(v, RList) and not (v.attrs and "dim" in v.attrs):
         return ["list"]
-    if isinstance(v, RVector):
+    if isinstance(v, (RVector, RList)):
         dim = v.attrs.get("dim") if v.attrs else None
         if dim is not None:
             return ["matrix", "array"] if len(dim.data) == 2 else ["array"]

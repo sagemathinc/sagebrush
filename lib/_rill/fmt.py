@@ -327,7 +327,7 @@ def levels_line(levels, ordered, line_width):
     their number, all but one of those that fit (at least one), " ... " and the last level: factor(1:26) at width 60
     is "26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 ... 26".  Where only one fits, or none, the last is left
     out too: "3 Levels: 1 < ...".  A single level is never shortened, and the line is never wrapped."""
-    shown = [escape_string(l, "") for l in levels]
+    shown = ["<NA>" if l is None else escape_string(l, "") for l in levels]
     sep = " < " if ordered else " "
     fit = used = 0
     for s in shown:

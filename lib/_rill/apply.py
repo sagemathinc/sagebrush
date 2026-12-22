@@ -25,9 +25,19 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
           "mapply": ("mapply",), "do.call": ("do.call",), "Reduce": ("Reduce",)}
 
 
+def _bare(v):
+    """v, an array of one dimension (tapply()'s) as the vector or list its dimnames name; any other value as it is."""
+    if getattr(v, "attrs", None) and "dim" in v.attrs:
+        from .group import without_dim
+        return without_dim(v)
+    return v
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])
+    if caller != "Filter":
+        value = _bare(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
@@ -151,6 +161,9 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
+    if any(v.attrs and "dim" in v.attrs for v in result.data):
+        result = RList([_bare(v) for v in result.data], result.attrs)
+        first = result.data[0]
     if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
@@ -252,6 +265,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
         out = []
         for i in range(n):
             v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)
+            v = _bare(v)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -409,6 +423,8 @@ def _do_call(sess, call, vals):
         raise NotSupported("do.call() in a formula's non-global environment")
     what = vals["what"]
     arguments = vals["args"]
+    if isinstance(arguments, RList):
+        arguments = _bare(arguments)
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
     if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
