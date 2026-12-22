@@ -21,10 +21,12 @@ function program(text: string, args: string[] = []) {
 
 // each case: statements, run with one new invisible figure open, then a condition that must be true
 function check(cases: string[]) {
+  // (count: a callback that adds its extra argument, or 1, to the global N)
+  const count = "function count(s, e, k)\nglobal N\nif nargin < 3, k = 1; end\nN = N + k;\nend\n";
   const { out } = program(cases.map((c, i) => {
     const [stmts, cond] = c.split(" :: ");
     return `close all force; fig = figure('Visible', 'off'); try, ${stmts}; ok = ${cond}; disp(['${i} ' char('0' + all(ok))]), catch e, disp(['${i} ' e.message]), end`;
-  }).join("\n") + "\n");
+  }).join("\n") + "\n" + count);
   assert.deepEqual(out.split("\n").filter((x) => x.trim() !== "").map((x, i) => `${cases[i]} => ${x}`), cases.map((c, i) => `${c} => ${i} 1`));
 }
 // each case: statements that are refused with this message
@@ -182,4 +184,37 @@ test("drawn: a legend without its box and with a title, a colorbar's label, an a
   assert.match(program("imagesc(magic(3)); c = colorbar; c.Label.String = 'units';", ["--figures", "figs"]).svg, />units</);
   const at = (s: string) => program(`plot(1:3); a = gca; ${s}`, ["--figures", "figs"]).svg;
   assert.notEqual(at(""), at("p = a.Position; p(3) = p(3)/2; a.Position = p;"));
+});
+
+test("labels, ticks, units, zoom and callbacks (#22257, #22259)", () => {
+  check([
+    "h = xline(1, '--', 'a'); g = yline(1, 'Label', 'b') :: strcmp([h.Label g.Label], 'ab')",
+    "h = xline(4, 'r', 'end', 'LineWidth', 2) :: strcmp(h.Label, 'end') && isequal(h.Color, [1 0 0]) && h.LineWidth == 2",
+    "h = xline([1 2], '-', {'a', 'b'}) :: strcmp([h.Label], 'ab')",
+    "imagesc(magic(3)); c = colorbar; t = c.Ticks; c.Ticks = [2 5]; c.TickLabels = {'low', 'mid'} :: isequal(t, 2:2:8) && isequal(c.TickLabels(:)', {'low', 'mid'})",
+    "bar([5 6 7]); xticklabels({'a', 'b', 'c'}); a = gca :: isequal(xticks, 1:3) && strcmp(a.XTickMode, 'manual')",
+    "semilogy([1 1000]) :: isequal(yticks, [1 10 100 1000]) && isequal(yticklabels, {'10^{0}'; '10^{1}'; '10^{2}'; '10^{3}'})",
+    "plot(1:3); xticks([1 3]); n = numel(xticks); xticks('auto') :: n == 2 && numel(xticks) > 2 && strcmp(xticks('mode'), 'auto')",
+    "plot(0:8); xlim([0 8]); zoom(2); x = xlim; zoom out :: isequal([x xlim], [2 6 0 8])",
+    "plot(0:8); xlim([0 8]); zoom reset; zoom(0.5); x = xlim; zoom out :: isequal([x xlim], [-4 12 0 8])",
+    "f = figure('Visible', 'off', 'Units', 'normalized', 'Position', [0 0 .5 .5]); p = f.Position; f.Units = 'pixels' :: isequal([p f.Position], [0 0 .5 .5 1 1 960 540])",
+    "global N; N = 0; h = plot(1:2, 'DeleteFcn', @count); cla :: N == 1 && ~isgraphics(h)",
+    "global N; N = 0; fig.DeleteFcn = {@count, 5}; close(fig) :: N == 5",
+    "global N; N = 0; f = figure('Visible', 'off', 'CreateFcn', @count) :: N == 1",
+    "h = plot(1:2, 'DeleteFcn', @(s, e) delete(s)); delete(h) :: ~isgraphics(h)",
+    "a = axes; b = axes; h = [a b] :: isequal([a == b, a == a, a ~= b, h == a], [false true true true false])",
+    "C = contour(peaks(20), [1 1]); h = clabel(C) :: size(C, 1) == 2 && C(1) == 1 && isgraphics(h(1), 'line') && strcmp(h(2).String, '1')",
+    "[C, h] = contour(peaks(20), [1 2 3]); clabel(C, h, [1 3]) :: isequal(h.TextList, [1 3]) && strcmp(h.ShowText, 'on')",
+  ]);
+  const drawn = (s: string) => program(s, ["--figures", "figs"]).svg;
+  const lines = drawn("plot(1:3); xline(2, '--', 'limit'); yline(1.5, 'Label', 'low');");
+  assert.match(lines, />limit</);
+  assert.match(lines, />low</);
+  // (over an image, whose y axis points down, a yline is on the axes at its value)
+  assert.match(drawn("imagesc(magic(4)); yline(2, '-', 'here'); xline(3, 'r', 'end', 'LabelVerticalAlignment', 'bottom');"), />here<[^]*>end<|>end<[^]*>here</);
+  const bars = drawn("bar([1 2], 'Labels', {'one', 'two'}); yticklabels({'p', 'q'});");
+  for (const t of ["one", "two", "p", "q"]) assert.ok(bars.includes(`>${t}<`), t);
+  const cb = drawn("imagesc(magic(3)); c = colorbar; c.Ticks = [2 5]; c.TickLabels = {'low', 'mid'};");
+  assert.match(cb, />low</);
+  assert.match(cb, />mid</);
 });
