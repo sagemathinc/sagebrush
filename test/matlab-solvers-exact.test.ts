@@ -94,3 +94,45 @@ test("discretize: values of any class, the edges as given, empty sizes, and what
     ["discretize(1, [5 0 10]);", "increasing values"],
   ]);
 });
+
+test("quadgk: intervals between waypoints of any length, tails beside waypoints, and limits near realmax (#16670)", () => {
+  checks([
+    ["[q,e] = quadgk(@(x)((x>0)&(x<1e-18))./1e-18, 0, 1, Waypoints=1e-18);", "abs(q - 1) < 1e-14 && e < 1e-6"],
+    ["q = quadgk(@(x)1./sqrt(x), 0, 1, Waypoints=1e-18);", "abs(q - 2) < 1e-12"],
+    ["q = quadgk(@(x)log(x), 1, 0, Waypoints=[1e-12 1e-3]);", "abs(q - 1) < 1e-12"],
+    // (e covers the true error, in the whole line, half of it and a wide interval)
+    ["g = @(x)exp(-(x-100).^2); W = [97 100 103]; [q,e] = quadgk(g, -Inf, Inf, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, -Inf, Inf, Waypoints=100);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, 0, Inf, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, -1e5, 1e6, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["h = @(x)exp(-x.^2); q = quadgk(h, -Inf, Inf, Waypoints=100);", "abs(q - sqrt(pi)) < 2e-6"],
+    ["q = quadgk(h, -Inf, Inf, Waypoints=[-1e4 1e4]);", "abs(q - sqrt(pi)) < 2e-6"],
+    ["q = quadgk(@(x)exp(-x), 0, Inf, Waypoints=1e8);", "abs(q - 1) < 1e-6"],
+    ["[q,e] = quadgk(@(x)ones(size(x))./1e308, -1.3e308, 1.3e308);", "abs(q - 2.6) < 1e-14 && e < 1e-6"],
+    ["[q,e] = quadgk(@(x)ones(size(x)), -7e307, 7e307);", "abs(q/1.4e308 - 1) < 1e-14 && isfinite(e)"],
+    // (a waypoint within rounding of a limit: no doubles between them. Left out when it cannot matter)
+    ["a = .005; q = quadgk(@(x)x, a, 1, Waypoints=a+1e-18);", "abs(q - (1-a^2)/2) < 1e-15"],
+  ]);
+  errors([["a = .005; w = a + 1e-18; quadgk(@(x)(x<w)./(w-a), a, 1, Waypoints=w);", "too close together"]]);
+});
+
+test("integral2 and integral3 share the tolerance among the nested integrals (#16674)", () => {
+  checks([
+    ["q = integral2(@(x,y)(abs(x./10-.45)+abs(y-.45))./10, 0, 10, 0, 1, Method=\"iterated\", AbsTol=2.5e-5, RelTol=0);", "abs(q - 0.505) <= 2.5e-5"],
+    ["q = integral3(@(x,y,z)abs(x-.3)+abs(y-.3)+abs(z-.3), 0, 1, 0, 1, 0, 1, AbsTol=1e-4, RelTol=0);", "abs(q - 0.87) <= 1e-4"],
+  ]);
+});
+
+test("fzero: a function that is single only at some points keeps the double zero, and fval is fun at x (#16695)", () => {
+  assert.equal(run([
+    "[x,v,k] = fzero(@g,[16777214 16777220]); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@g,16777217); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@g,[16777217 16777220]); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@f,[0 1]); fprintf('%s %d %d\\n', class(x), k, v == f(x));",
+    // (single throughout: x is single)
+    "h = @(x) single(x)^2 - 2; [x,v] = fzero(h,[1 2]); fprintf('%s %d\\n', class(x), v == h(x));",
+    "x = fzero(@(x) x^2 - 2, single(1)); fprintf('%s\\n', class(x));",
+    "function y = g(x), y = double(x) - 16777217; if y == 0, y = single(y); end, end",
+    "function y = f(x), y = (double(x) - double(single(1/3)))*(double(x) + 1); if x > 0 && x < 1, y = single(y); end, end",
+  ].join("\n")), "double 16777217 0 1\ndouble 16777217 0 1\ndouble 16777217 0 1\ndouble 1 1\nsingle 1\nsingle\n");
+});
