@@ -43,6 +43,10 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const realGit = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const realGh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) || "null");
+// (the enqueue retry on a just-pushed head GitHub hasn't caught up with: 3 tries, 15 s apart)
+export const ENQUEUE_TRIES = 3, ENQUEUE_BACKOFF_S = 15;
+export const HEAD_LAG = /expected head oid does not match/i;
+const realSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // (the stamp the build job made: exactly its two files, copied over this checkout's)
 export const fromDir = (root, dir) => () => {
   const names = existsSync(dir) ? readdirSync(dir).sort() : [];
@@ -134,7 +138,7 @@ export function prProblems(git, masterRef = "origin/master") {
 }
 
 // Returns { action: "current" | "queued" | "superseded", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
-export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp }) {
+export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp, sleep = realSleep, log = (m) => console.error(m) }) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`core-api-stamp: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`core-api-stamp: the checkout isn't this run's commit ${sha}`);
@@ -174,11 +178,23 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
   const blobs = FILES.map((f) => git(["rev-parse", `HEAD:${f}`]));
   const lines = [`stamp commit ${commit} on ${sha}: Core API level ${level}`];
 
+  // (GitHub can answer "expected head oid does not match the current head oid" for a head it was just pushed and hasn't
+  //  caught up with: master went red on it at d17f2510 and 5707fa21 on Dec 20 with the pull request already at that head.
+  //  On that error alone: re-read the pull request's head; if it is still this commit, wait and try again, ENQUEUE_TRIES
+  //  in all; if it moved, stop (a newer run owns it).  Each retry is logged; any other error fails at once, as before)
   const enqueue = (pr, oid) => {
-    try {
-      gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
-    } catch (e) {
-      throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${String(e.stderr ?? e.message).trim().slice(0, 300)}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
+        return;
+      } catch (e) {
+        const why = String(e.stderr ?? e.message).trim().slice(0, 300);
+        if (!HEAD_LAG.test(why) || attempt >= ENQUEUE_TRIES) throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${why}`);
+        const now = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.head?.sha;
+        if (now !== oid) throw new Error(`core-api-stamp: pull request #${pr.number} moved to ${now ?? "an unreadable head"} while queuing ${oid}: not retried (${why})`);
+        log(`core-api-stamp: #${pr.number} at ${oid.slice(0, 12)}: GitHub hasn't caught up with the head yet; retry ${attempt + 1}/${ENQUEUE_TRIES} in ${ENQUEUE_BACKOFF_S} s`);
+        sleep(ENQUEUE_BACKOFF_S * 1000);
+      }
     }
   };
   const queuedOrPending = (pr) => {

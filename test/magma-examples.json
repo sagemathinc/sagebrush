@@ -75,6 +75,7 @@
   "Evaluate": "> P<x> := PolynomialRing(Integers());\n> f := x^2 + 1;\n> Evaluate(f, 3);\n10\n> Evaluate(f, 1/2);\n5/4\n> Evaluate(f, GF(5) ! 2);\n0",
   "Exclude": "> Exclude({1, 2, 5}, 2);\n{ 1, 5 }",
   "Exp": "> Exp(RealField(15) ! 2);\n7.38905609893065",
+  "Explode": "> a, b := Explode([1, 2]); a; b;\n1\n2",
   "ExtendedGreatestCommonDivisor": "> g := ExtendedGreatestCommonDivisor(20, 12);\n> g;\n4",
   "Factorial": "> Factorial(12);\n479001600",
   "Factorisation": "> Factorisation(1001);\n[ <7, 1>, <11, 1>, <13, 1> ]",
