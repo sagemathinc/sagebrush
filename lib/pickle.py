@@ -1894,11 +1894,13 @@ class _Unpickler:
         # Legacy Sage parents were memoized by NEWOBJ before their
         # defining data arrived. New pickles use REDUCE. Intern the old
         # object too, including subsequent references from its elements.
+        cls = type(inst)
+        if not str(cls.__module__).startswith("_sage_"):
+            return
         nf = sys.modules.get("_sage_nf")
         padic = sys.modules.get("_sage_padic")
         ext = sys.modules.get("_sage_padic_ext")
         rel = sys.modules.get("_sage_nf_relative")
-        cls = type(inst)
         if nf is not None and cls is nf.NumberField_absolute:
             canonical = nf._unique(inst)
         elif ((padic is not None and (cls is padic.pAdicFieldCappedRelative or cls is padic.pAdicRingCappedRelative))
