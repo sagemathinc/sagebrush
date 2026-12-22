@@ -41,8 +41,9 @@ test("a statement only Sagebrush refuses drops every enclosing block through its
     "for i in S, j in T do i; end for;", "y := 1; x: Hex;",
     "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x where x is 1;",
     'eval "1";', "try (1); catch e x := 2; end try;", "f := function(x, ...) return x; end function;",
-    "random{1,2};", "G.i = 1;", "Z!!1;", "x := 1 \\ + 2;",
+    "random{1,2};", "G.i = 1;", "Z!!1;",
     "error if false, 1; x where x is 1;", "'bad name';", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
+    'fprintf "a", "b";', "assert2 true;", "vprintf User1, 2: 3;", "vtime User1: x := 2;", "y := 2 adj 3;", "y := a notadj b;",
     // (and one Magma reads and then rejects whole)
     "print 1: Bogus;",
   ];
@@ -79,10 +80,30 @@ const SYNTAX: [string, string][] = [
     "\n>> print 1/0;\n           ^\nUser error: Illegal zero denominator\n5\n\n>> end if;\n   ^\nUser error: bad syntax\n6\n"],
   ["x := 0;\nif false then\nprint 1: end;\nif true then print 1; end if;\nx := 1;\nend if;\nx;",
     "\n>> print 1: end;\n            ^\nUser error: bad syntax\n1\n\n>> end if;\n   ^\nUser error: bad syntax\n1\n"],
+  ["x := 0;\nif true then\nreturn +;\nx := 6;\nx;", "\n>> return +;\n           ^\nUser error: bad syntax\n6\n"],
+  ["x := 0;\nif true then\ny := $$ +* 2;\nx := 6;\nx;", "\n>> y := $$ +* 2;\n            ^\nUser error: bad syntax\n6\n"],
+  ["x := 0;\nif true then\nprint 1: Bogus +;\nx := 6;\nx;", "\n>> print 1: Bogus +;\n                  ^\nUser error: bad syntax\n6\n"],
+  ["x := 0;\nif true then\ncatch e;\nx := 6;\nx;", "\n>> catch e;\n   ^\nUser error: bad syntax\n6\n"],
+  ["x := 0;\nif true then\nreturn 3;\nx := 6;\nend if;\nx;", "\n>> return 3;\n   ^\nUser error: A 'return' can only be used inside a procedure or function\n0\n"],
+  ["x := 0;\nif true then\nreturn;\nx := 6;\nend if;\nx;", "\n>> return;\n   ^\nUser error: A 'return' can only be used inside a procedure or function\n0\n"],
+  ["x := 0;\nif true then\ndelete 3;\nx := 6;\nend if;\nx;", "\n>> delete 3;\n          ^\nUser error: Bad delete argument\n0\n"],
+  ["x := 0;\nif true then\ndelete x+1;\nx := 6;\nend if;\nx;", "\n>> delete x+1;\n           ^\nUser error: Bad delete argument\n0\n"],
 ];
 
 test("a syntax error in a block, a wrong terminator among them, ends the statement at its line, as in Magma", () => {
   assert.deepEqual(sessions(SYNTAX.map(([src]) => src)), SYNTAX.map(([, out]) => out));
+});
+
+test("a statement's start and a refused block's end are found in one walk, however many statements they hold", () => {
+  const time = (n: number) => {
+    const src = "if false then\n" + "print 1: Magma;\n".repeat(n) + "y := z where z is 2;\n" + "if true then print 1; end if;\n".repeat(n) + "end if;";
+    const t = process.cpuUsage().user;
+    magmaToPython(src, "<stdin>", { recover: "session" });
+    return process.cpuUsage(({ user: t, system: 0 })).user;
+  };
+  time(500);
+  // (8 times the statements: about 8 times the work, 64 when quadratic)
+  assert.ok(time(8000) < 24 * Math.max(time(1000), 5000));
 });
 
 test("the prompt reports a wrong terminator at once and takes the next line", () => {
@@ -107,10 +128,18 @@ test("a syntax error after a refused statement ends the block there, and the ses
     ["y := (1;\nx := 1;\nx;", "\n>> y := (1;\n          ^\nUser error: bad syntax\n1\n"],
     ["y := (1\nend if;\nx;", "\n>> end if;\n   ^\nUser error: bad syntax\n0\n"],
     ["if (1 eq 1 then x := 4; end if;\nx := 7;\nx;", "\n>> if (1 eq 1 then x := 4; end if;\n              ^\nUser error: bad syntax\n7\n"],
+    ["y := 3 +* 4;\nx := 6;\nx;", "\n>> y := 3 +* 4;\n           ^\nUser error: bad syntax\n6\n"],
+    ["y := (3,);\nx := 6;\nx;", "\n>> y := (3,);\n           ^\nUser error: bad syntax\n6\n"],
+    ["y := 1 eq;\nx := 6;\nx;", "\n>> y := 1 eq;\n            ^\nUser error: bad syntax\n6\n"],
+    ["y := ;\nx := 6;\nx;", "\n>> y := ;\n        ^\nUser error: bad syntax\n6\n"],
+    ["while do;\nx := 6;\nx;", "\n>> while do;\n         ^\nUser error: bad syntax\n6\n"],
   ];
   assert.deepEqual(sessions(rows.map(([rest]) => `x := 0;\nif false then\n${REFUSED}\n${rest}`)), rows.map(([, out]) => refusal + out));
   assert.equal(session(`x := 0;\nfunction f(a)\n${REFUSED}\nreturn a;\nend procedure;\nassigned f;`),
     refusal + "\n>> end procedure;\n       ^\nUser error: bad syntax\nfalse\n");
+  // (refused once the whole statement is read)
+  assert.equal(session("x := 1; y := 2;\nif true then\ndelete x, y;\nx := 5;\nend if;\nx;"),
+    "\n>> delete x, y;\n          ^\nUser error: delete with several variables is not supported yet\n1\n");
   assert.equal(session(`x := 0;\nrepeat\n${REFUSED}\nend repeat;\nx;`), refusal + "\n>> end repeat;\n   ^\nUser error: bad syntax\n0\n");
 });
 

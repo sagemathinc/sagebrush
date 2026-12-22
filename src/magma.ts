@@ -64,6 +64,12 @@ const PRINT_LEVELS = new Set(["Default", "Minimal", "Maximal", "Magma", "Hex", "
 // not a bad print level)
 const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall fprintf freeze iload import load notadj " +
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
+// The statements among them that Sagebrush doesn't have
+const STATEMENT_WORDS = new Set("assert2 assert3 fprintf freeze iload import requirege requirerange restore save vprintf vtime".split(" "));
+
+// What needs a value after it, and what begins none
+const BINARY = new Set("if elif while until not # , := +:= -:= *:= /:= ^:= + - * / ^ = @ @@ and or xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff cmpeq cmpne is".split(" "));
+const NO_START = new Set([..."* / ^ ; , = @ @@ ) ] } @} *} *] | : :-> then do and or xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff cmpeq cmpne is where select end".split(" "), "+:=", ":="]);
 
 // longest first
 const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "$", "<", ">", "(", ")", "[", "]", "{", "}",
@@ -467,12 +473,15 @@ class Parser {
   unsupported(from: number, to: number): { name: string; tok: Tok } | null {
     const T = this.toks, end = Math.min(to + 1, T.length - 1);
     const next = (a: Tok, b: Tok) => b.line === a.line && b.col === a.col + a.v.length;
+    const starts = this.statementStarts(from), begins = (k: number) => starts(k) === k;
     for (let k = from; k <= end; k++) {
       const a = T[k], b = T[k + 1] ?? a, c = T[k + 2] ?? b;
       const found = (name: string) => ({ name, tok: a });
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
       if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
-      if (a.v === "load" && a.t === "id" && !a.quoted && (k === from || k < to)) return found("load (Magma's library files)");
+      if (!a.quoted && a.t === "id" && STATEMENT_WORDS.has(a.v) && begins(k) && !NO_START.has(b.v)) return found(a.v);
+      if ((a.v === "adj" || a.v === "notadj") && a.t === "id" && !a.quoted && k > from && k <= to) return found(a.v);
+      if (a.v === "load" && a.t === "id" && !a.quoted && !(b.t === "op" && NO_START.has(b.v)) && (k === from || k < to)) return found("load (Magma's library files)");
       if (a.v === "for" && b.t === "id" && c.v === "in") {
         // for i in S, j in T do: several loops in one
         let depth = 0;
@@ -488,46 +497,56 @@ class Parser {
       if (a.v === "^" && b.v === "^" && next(a, b)) return found("a^^n (a multiplicity in a multiset)");
       // (x: Magma as a statement of its own, which Magma prints; anywhere else, x := 1 : Magma, : : Magma, it's bad syntax;
       // a name that isn't a level there is Magma's "Bad print level" at it, a reserved word its bad syntax)
-      if (a.v === ":" && b.t === "id" && c.v === ";" && this.levelStatement(from, k)) {
+      if (a.v === ":" && b.t === "id" && c.v === ";" && this.levelStatement(starts(k), k)) {
         if (PRINT_LEVELS.has(b.v)) return found(`x: ${b.v} (a printing level)`);
         const said = { name: "", tok: b, verbatim: RESERVED_NAMES.has(b.v) ? "bad syntax" : `Bad print level "${b.v}"` };
         return said;
       }
       if (a.v === "where" && a.t === "kw") return found("where x is ... (a definition after an expression)");
       if (a.v === "eval" && a.t === "kw") return found("eval");
-      if (a.t === "id" && (a.v === "try" || a.v === "catch") && !a.quoted && (k === from || k < to)) return found("try ... catch");
+      if (a.t === "id" && a.v === "try" && !a.quoted && (k === from || k < to)) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
       if (a.v === "case" && b.v === "<") return found("case< ... >");
       if (a.v === "random" && a.t === "id" && b.v === "{" && b.t === "op") return found("random{ ... }");
       if (a.v === "." && b.t === "id" && k > from && (T[k - 1].t === "id" || T[k - 1].v === ")" || T[k - 1].v === "]")) return found(`${T[k - 1].v}.${b.v} (a generator by a variable's index)`);
       if (a.v === "!" && b.v === "!" && next(a, b)) return found("!! (a coercion that may change the structure)");
-      if (a.v === "\\") return found("\\ (a line continued)");
+      if (a.v === "\\" && b.line > a.line) return found("\\ (a line continued)");
     }
     return null;
+  }
+
+  /** Where the statement that token k is in starts, inside the blocks of the one at from: past their headers, case
+   * labels and parameters. To be asked for increasing k (one walk over the tokens for all of them). */
+  statementStarts(from: number): (k: number) => number {
+    const T = this.toks;
+    let q = from;
+    const past = (i: number, close: string) => {
+      for (let depth = 0, j = i; T[j].t !== "eof" && T[j].v !== ";"; j++) {
+        if (T[j].t !== "op") continue;
+        if (depth === 0 && T[j].v === close) return j + 1;
+        if ("([{".includes(T[j].v[0])) depth++;
+        else if (")]}".includes(T[j].v[T[j].v.length - 1])) depth--;
+        if (depth === 0 && T[j].v === close) return j + 1;
+      }
+      return from;
+    };
+    return (k) => {
+      for (; q < k; q++) {
+        const t = T[q], start = q === from;
+        if (t.v === ";" && t.t === "op" || t.t === "kw" && ["then", "do", "else", "repeat"].includes(t.v) || t.t === "id" && !t.quoted && t.v === "try" && start) from = q + 1;
+        else if (t.t === "kw" && (t.v === "function" || t.v === "procedure")) from = past(q + 1, ")");
+        else if (start && t.t === "kw" && (t.v === "when" || t.v === "case")) from = past(q + 1, ":");
+        else if (start && t.v === ":" && T[q - 1]?.v === "else") from = q + 1;
+        if (from > q + 1) q = from - 1;
+      }
+      return from;
+    };
   }
 
   /** Whether the tokens [from, k) are an expression statement's value, as in Magma's x : Magma; (not a print, an
    * assignment or anything inside brackets). */
   levelStatement(from: number, k: number): boolean {
     const T = this.toks;
-    // (the statement the ":" is in, which may be inside blocks: past their headers, case labels and parameters)
-    const past = (q: number, close: string) => {
-      for (let depth = 0; q < k; q++) {
-        if (depth === 0 && T[q].v === close) return q + 1;
-        if ("([{".includes(T[q].v[0]) && T[q].t === "op") depth++;
-        else if (/[)\]}]$/.test(T[q].v) && T[q].t === "op") depth--;
-        if (depth === 0 && T[q].v === close) return q + 1;
-      }
-      return from;
-    };
-    for (let q = from; q < k; q++) {
-      const t = T[q];
-      if (t.v === ";" && t.t === "op" || t.t === "kw" && ["then", "do", "else", "repeat"].includes(t.v) || t.t === "id" && !t.quoted && t.v === "try") from = q + 1;
-      else if (t.t === "kw" && (t.v === "function" || t.v === "procedure")) from = past(q + 1, ")");
-      else if (t.t === "kw" && (t.v === "when" || t.v === "case") && q === from) from = past(q + 1, ":");
-      if (from > q + 1) q = from - 1;
-    }
-    if (T[from].v === ":" && T[from - 1]?.v === "else") from++;
     // (a statement that a keyword begins takes no level: return 1 : Magma; is bad syntax, as in Magma)
     if (T[from].t === "kw" && ["print", "printf", "vprint", "return", "assert", "error", "delete", "require"].includes(T[from].v)) return false;
     let depth = 0;
@@ -628,6 +647,8 @@ class Parser {
   // end at the prompt. A token: Magma's own bad syntax there (a wrong terminator, an unbalanced bracket), which ends
   // the statement for Magma as well.
   blockEnd(): number | Tok | null {
+    // (what begins no value, after an operator that needs one)
+    const bad = (a: Tok, b: Tok) => a.t !== "id" && a.t !== "str" && BINARY.has(a.v) && b.t !== "id" && b.t !== "str" && NO_START.has(b.v) && !(a.v === "^" && b.v === "^");
     const VALUE = new Set(["id", "num", "real", "str", "true", "false", "not", "assigned"]);
     const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{", "@}": "{@", "*}": "{*", "*]": "[*" };
     // (base: how many brackets were open where the block began, which it can't close; "<" and ">" are never reported as
@@ -647,6 +668,7 @@ class Parser {
     for (let k = this.stmtFrom; k < this.toks.length - 1; k++) {
       const t = this.toks[k], open = blocks[blocks.length - 1]?.t;
       if (!compound && k > this.stmtFrom && k >= this.i) return null;
+      if (compound && k >= this.i && bad(t, this.toks[k + 1])) return this.toks[k + 1];
       const statement = start;
       start = false;
       if (t.t === "op") {
@@ -1122,7 +1144,7 @@ class Parser {
     const t = this.peek();
     if (this.eat(";")) return;
     // Even when its first statement starts with "(" (otherwise a call of try).
-    if (t.t === "id" && !t.quoted && t.v === "try") this.fail("unexpected 'try'", this.next());
+    if (t.t === "id" && !t.quoted && (t.v === "try" || t.v === "catch")) this.fail(`unexpected '${t.v}'`, this.next());
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return this.ifStmt();
@@ -1173,8 +1195,21 @@ class Parser {
         }
         case "delete": {
           this.next();
-          const target = this.tryLhs();
-          if (!target || target.kind === "gens") this.fail("expected a variable or a record field after 'delete'", this.peek(), true);
+          const i = this.i, first = this.peek(), target = this.tryLhs();
+          if (!target || target.kind === "gens" || (!this.at(";") && !this.at(","))) {
+            const at = target ? this.peek() : first;
+            this.i = i;
+            this.expr();
+            this.expect(";");
+            this.reject(at, "Bad delete argument");
+            return;
+          }
+          if (this.at(",")) {
+            do if (!this.next() || !this.tryLhs()) this.fail("expected a variable after 'delete'"); while (this.at(","));
+            this.expect(";");
+            this.reject(first, "delete with several variables is not supported yet");
+            return;
+          }
           this.expect(";");
           const last = target.path?.[target.path.length - 1];
           if (last && last.kind === "idx") this.reject(last.tok, "Bad delete argument");
@@ -1529,9 +1564,8 @@ class Parser {
   }
 
   returnStmt() {
-    this.expect("return");
-    const fn = this.fns[this.fns.length - 1];
-    if (!fn) this.fail("return outside a function", this.peek(), true);
+    const t = this.next(), fn = this.fns[this.fns.length - 1];
+    if (!fn) this.reject(t, "A 'return' can only be used inside a procedure or function");
     const vals: string[] = [];
     // _ is a missing value (lib/_magma.py _NOVAL), not a variable
     const val = () => {
@@ -1547,6 +1581,7 @@ class Parser {
       while (this.eat(",")) vals.push(val());
     }
     this.expect(";");
+    if (!fn) return;
     if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
     else if (vals.length === 1) this.emit(`return ${this.all(vals[0])}`);
     else this.emit(`return _m.Multi([${vals.join(", ")}])`);
@@ -1564,7 +1599,8 @@ class Parser {
       const t = this.peek();
       if (t.t === "id" && RESERVED_NAMES.has(t.v)) this.fail(`'${t.v}' is reserved, not a print level`, t);
       const level = this.ident();
-      if (!PRINT_LEVELS.has(level)) throw new MagmaSyntaxError(`Bad print level "${level}"`, t.line, t.col, true, true);
+      // (once the statement is read: print 1: Bogus +; is bad syntax at the +)
+      if (!PRINT_LEVELS.has(level) && this.at(";")) throw new MagmaSyntaxError(`Bad print level "${level}"`, t.line, t.col, true, true);
     }
     this.expect(";");
     // (each value's all, as for a, b; at a statement)
@@ -2209,12 +2245,15 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwc?: string; kwNames: string[]; nPos: number } {
+  args(close: string): { code: string; refs: Target[]; refPos: number[]; refAt?: Tok; kwc?: string; kwNames: string[]; nPos: number } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
+    let refAt: Tok | undefined;
     const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
       do {
-        if (this.eat("~")) {
+        if (this.at("~")) {
+          const tilde = this.next();
+          refAt ??= tilde;
           const t = this.tryLhs();
           if (!t) this.fail("expected a variable after '~'");
           refs.push(t);
@@ -2237,9 +2276,9 @@ class Parser {
     const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
     const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
     if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
-      return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", "), kwNames: kw.map(([k]) => k), nPos: pos.length };
+      return { code: pos.join(", "), refs, refPos, refAt, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", "), kwNames: kw.map(([k]) => k), nPos: pos.length };
     }
-    return { code: [...pos, ...opts].join(", "), refs, refPos, kwNames: kw.map(([k]) => k), nPos: pos.length };
+    return { code: [...pos, ...opts].join(", "), refs, refPos, refAt, kwNames: kw.map(([k]) => k), nPos: pos.length };
   }
 
   postfix(card = false): string {
@@ -2271,8 +2310,8 @@ class Parser {
         const a = this.args(")");
         this.expect(")");
         if (a.refs.length) {
-          if (!this.refSink) this.fail("reference arguments (~x) are only allowed in a procedure call statement", this.peek(), true);
-          this.refSink.push(...a.refs);
+          if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
+          this.refSink?.push(...a.refs);
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
@@ -2432,8 +2471,8 @@ class Parser {
         return `${sf.name}[0]`;
       }
       const fn = this.fns[this.fns.length - 1];
-      if (!fn) this.fail("$$ outside a function", this.peek(), true);
-      return fn.name;
+      if (!fn) this.reject(this.toks[this.i - 1], "Illegal use of $$");
+      return fn ? fn.name : "None";
     }
     if (this.at("(")) {
       const lp = this.next();
