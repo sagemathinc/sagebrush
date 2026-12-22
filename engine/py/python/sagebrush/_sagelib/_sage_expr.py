@@ -5940,8 +5940,10 @@ _FUNCTION_DOCS = {
         1.20205690315959
         sage: zeta(x).diff(x)
         zetaderiv(1, x)
-        sage: zeta(-2^63)  # not computed beyond |s| = 600  # sagebrush only
-        zeta(-9223372036854775808)""",
+        sage: zeta(-2^63)  # sagebrush only
+        0
+        sage: zeta(-2^63 - 1)  # not computed beyond |s| = 600  # sagebrush only
+        zeta(-9223372036854775809)""",
     'zetaderiv': """zetaderiv(n, s), the n-th derivative of the Riemann zeta function
     (symbolic only: its numerical values are not available in sagebrush yet).
 

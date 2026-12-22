@@ -33,7 +33,7 @@ Basis matrix:
 [1 0 1 0 1]
 S28 [(0, 0, 0, 0, 0)]
 S29 [(0, 0, 0, 0, 0)]
-S30 ERR ValueError: the value must be in the range from 0 to 1
+S30 ERR ValueError: the rank must be in the range from 0 to 1
 S31 2
 S32 [(0, 0, 0, 0), (1, 1, 0, 0), (0, 0, 1, 1), (1, 1, 1, 1)]
 S33 [(1, 1, 0, 0), (0, 0, 1, 1), (1, 1, 1, 1)]

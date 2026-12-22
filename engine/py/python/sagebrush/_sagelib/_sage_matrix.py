@@ -2910,8 +2910,8 @@ class Matrix:
             [-1  1  0]
             [ 2  1  0]
             sage: matrix(ZZ, [[10, 1], [0, 10]]).LLL(delta=0.999)
-            [10  1]
             [ 0 10]
+            [10  1]
             sage: A = matrix(ZZ, [[1, 2], [2, 4], [3, 7]]); L, U = A.LLL(transformation=True); U*A == L, U.det() in (1, -1), L[0]
             (True, True, (0, 0))
             sage: matrix(QQ, [[1/2, 1/3], [1/5, 3]]).LLL()
