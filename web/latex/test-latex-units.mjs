@@ -18,16 +18,32 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { setKatex, render, installBeamer, installFigures, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
 // (TikZ's drawing, a lazy chunk in the browser: installed here from the start, as the CLI does; its laziness is
 //  test-latex-tikz.mjs's)
 installFigures(figuresCode);
+// natbib's citations are a chunk (engine/natbib.mjs): before it is installed the render asks for it and cites as LaTeX's
+// own \cite, numbered, never blank or a crash; loaded once, the same text rendered again; preloaded where natbib is declared
+const NATCHUNK = [];
+{
+  const { withChunks, declaresNatbib } = await import("./engine/pipeline.mjs");
+  const doc = (pre, cls = "article") => "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\nA: \\citep[see][p.~2]{a}.\n\\begin{thebibliography}{1}\n\\bibitem[Ann(2000)]{a} A.\n\\end{thebibliography}\n\\end{document}\n";
+  const text = (r) => r.chunks.join("").replace(/<[^>]+>/g, ""), N = doc("\\usepackage{natbib}"), eng = new Engine(), before = eng.update(N, { cold: true });
+  let loads = 0; const failed = await withChunks(new Engine().update(N, { cold: true }), { natbib: () => Promise.reject(new Error("offline")) }, () => null);
+  NATCHUNK.push(["natbib-chunk-asked-for", before.needNatbib === true && /A: \[/.test(text(before)) && !new Engine().update(doc(""), { cold: true }).needNatbib && new Engine().update(doc("", "aastex631"), { cold: true }).needNatbib, text(before).slice(0, 200)],
+    ["natbib-chunk-that-fails-is-said", failed.problems.some((p) => p.kind === "natbib") && /natbib's citations could not be loaded/.test(text(failed)), text(failed).slice(0, 200)]);
+  const after = await withChunks(before, { natbib: async () => { loads++; installNatbib(await import("./engine/natbib.mjs")); } }, () => eng.update(N));
+  NATCHUNK.push(["natbib-chunk-loaded-and-rendered-again", loads === 1 && !after.needNatbib && /A: \(see Ann, 2000, p\.\s2\)/.test(text(after)), text(after).slice(0, 200)]);
+  const pre = [[N, true], [doc("\\usepackage[round,\n sort]{amsmath, natbib}"), true], [doc("", "aastex701"), true], [doc("", "elsarticle"), true], [doc("%\\usepackage{natbib}"), false], [doc("\\usepackage{natbibx}"), false], [doc(""), false]].filter(([t, w]) => declaresNatbib(t) !== w);
+  NATCHUNK.push(["natbib-chunk-preloaded-where-declared", pre.length === 0, pre]);
+}
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
+for (const [k, ok, d] of NATCHUNK) check(k, ok, d);
 // (bytes of strings and byte lists, joined without spreading: a fixture is 3 MiB)
 const u8 = (...parts) => { const bs = parts.map((p) => (typeof p === "string" ? new TextEncoder().encode(p) : Uint8Array.from(p))); const out = new Uint8Array(bs.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of bs) { out.set(b, at); at += b.length; } return out; };
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -1454,7 +1470,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("natbib-author-year-elsarticle", els === AYNAT, els);
     // (one entry without natbib's label, \bibitem{k}, and natbib numbers them all, as pdflatex's "(1)": never author-year)
     const one = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nA: \\citep{k}.\n\\begin{thebibliography}{2}\n\\bibitem[Jones(1990)]{k} J.\n\\bibitem{m} M.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
-    check("natbib-author-year-needs-every-label", !/Jones, 1990/.test(one) && /A: \S/.test(one), one.slice(0, 120));
+    check("natbib-author-year-needs-every-label", one.replace(/\s+/g, "") === "A:(1).References[1]J.[2]M.", one.slice(0, 120));
     // (Codex's pre-review, each line pdflatex's: natbib's bracket and separator options; longnamesfirst; an empty short
     //  form in a list of its own before another (before: a crash); {Smith} and Smith one author; \citet's note after a
     //  missing last key)
@@ -1508,6 +1524,59 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         // (in math the numbers are raised by TeX's own ^)
         const [, sm] = supOf("super", "A: $\\text{See\\citep{b,a}}$ $\\text{\\citet{b}}$.");
         check("natbib-super-in-math", sm.includes("$^{2;1}$") && sm.includes("Bob$^{2}$"), sm.slice(0, 400));
+      }
+      // (Codex's review of the PR, each the whole text pdflatex prints, two passes, spaces aside: a label of LaTeX's own kept
+      //  under super and numbers; every list numbered from 1; one entry without author and year, in any list, and all are
+      //  numbered; a title's citation counted where it is printed, or not at all; an empty long form or year; one year's
+      //  letters; the class's options, and \\bibliographystyle's punctuation, unless an option or the class sets it)
+      {
+        const E = (...ls) => "\\begin{thebibliography}{9}\n" + ls.map(([k, l]) => "\\bibitem" + (l === null ? "" : "[" + l + "]") + "{" + k + "} " + k.toUpperCase() + ".\n").join("") + "\\end{thebibliography}\n";
+        const A = ["a", "Ann(2000)"], B = ["b", "Bob(2001)"], L = ["a", "Ann(2000)Ann and Al"], N = "\\usepackage{natbib}", S = (n) => "\\bibliographystyle{" + n + "}";
+        const PT = "\\citep{a,b} \\citet{a,b} ", yr = (...ys) => E(...ys.map((y, i) => ["ab"[i], "Ann(" + y + ")"]));
+        const bad = [];
+        for (const [cls, pre, body, lists, want] of [
+          ["{article}", "\\usepackage[super]{natbib}", "\\citep{a}", E(["a", "AB20"]), "AB20 References [AB20] A."],
+          ["{article}", "\\usepackage[super]{natbib}", PT, E(["a", "AB20"], B), "AB20;2 (author?)AB20;Bob2 References [AB20]A.[2]B."],
+          ["{article}", "\\usepackage[numbers]{natbib}", PT, E(["a", "AB20"], ["b", null]), "[AB20, 2] (author?) [AB20, 2] References [AB20] A. [2] B."],
+          ["{article}", "\\usepackage[numbers]{natbib}", "\\citet{a,b}", E(A, ["b", "Ann(2001)"]), "Ann [1, 2] References [1] A. [2] B."],
+          ["{article}", "\\usepackage[numbers]{natbib}", PT, E(["a", ""], ["b", "(2001)"]), "[1, 2] (author?) [1, 2] References [1] A. [2] B."],
+          ["{article}", "\\usepackage[numbers,sort&compress]{natbib}", "\\citealp{a,b,c}. \\citealt{a,b,c}. \\citealp[see][p. 2]{c,a,b}. \\citeauthor{c,a}. \\citeyear{c,a}.", E(A, B, ["c", "Cat(2001)"]), "1\u20133. Ann 1, Bob 2, Cat 3. see 1\u20133, p. 2. Ann, Cat. 2000, 2001. References [1] A. [2] B. [3] C."],
+          ["{article}", N, PT, E(A) + E(["b", null]), "(1; 1) Ann (1); (author?) (1) References [1] A. References [1] B."],
+          ["{article}", N, PT, E(["b", null]) + E(A), "(1; 1) Ann (1); (author?) (1) References [1] B. References [1] A."],
+          ["{article}", N, "\\citep{a,b} \\cite{a}", E(A, ["b", null]), "(1; 2) (1) References [1] A. [2] B."],
+          ["{article}", N, PT, E(A) + E(B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. References B."],
+          ["{article}", "\\usepackage[super]{natbib}", "\\citep{a,b}", E(A) + E(B), "1;1 References [1] A. References [1] B."],
+          ["{article}", "", "\\cite{a,b}", E(["a", null]) + E(["b", null]), "[1, 1] References [1] A. References [1] B."],
+          ["{article}", "", "\\cite{a,b,c}", E(["a", null], ["b", "XX"], ["c", null]), "[1, XX, 2] References [1] A. [XX] B. [2] C."],
+          ["{article}", "\\usepackage[longnamesfirst]{natbib}", "\\title{On \\citet{a}} \\citet{a}", E(L), "Ann and Al (2000) References A."],
+          ["{article}", "\\usepackage[longnamesfirst]{natbib}\\title{On \\citet{a}}\\author{By \\citet{a}}\\date{}", "\\maketitle \\citet{a}", E(L), "On Ann and Al (2000) By Ann (2000) Ann (2000) References A."],
+          ["{article}", "\\usepackage[longnamesfirst]{natbib}\\date{}", "\\title{On \\citet{a}} \\citet{a} \\maketitle", E(L), "Ann and Al (2000) On Ann (2000) References A."],
+          ["{article}", N, "\\citep*{a} \\citet*{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) Ann (2000) References A."],
+          ["{article}", "\\usepackage[longnamesfirst]{natbib}", "\\citep{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) References A."],
+          ["{article}", N, PT + "\\citet[see][p. 2]{a} \\citep[see][p. 2]{a}", E(["a", "Ann()"], B), "(Ann; Bob, 2001) Ann; Bob (2001) Ann, p. 2 (see Ann, p. 2) References A. B."],
+          ["{article}", N, PT, yr("2020A", "2020B"), "(Ann, 2020A,B) Ann (2020A,B) References A. B."],
+          ["{article}", N, PT, yr("2020", "2020a"), "(Ann, 2020,a) Ann (2020,a) References A. B."],
+          // (natbib prints "2000,?" here, with a warning: the two entries' years can't be told apart; a "?" is an unknown key's)
+          ["{article}", N, PT, yr("2000", "2000"), "(Ann, 2000, 2000) Ann (2000, 2000) References A. B."],
+          ["[longnamesfirst]{aastex631}", "", "\\citep{a} \\citep{a}", E(L), "(Ann and Al 2000) (Ann 2000) References A."],
+          ["[square,comma,numbers]{aastex631}", "", "\\citep{a,b}", E(A, B), "(Ann 2000; Bob 2001) References A. B."],
+          ["[square,comma]{article}", N, PT, E(A, B), "[Ann, 2000, Bob, 2001] Ann [2000], Bob [2001] References A. B."],
+          ["[numbers]{article}", N, PT, E(A, B), "[1, 2] Ann [1], Bob [2] References [1] A. [2] B."],
+          ["[numbers]{article}", "\\usepackage[authoryear]{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["[round]{elsarticle}", "", PT, E(A, B), "(1, 2) Ann (1), Bob (2) References [1] A. [2] B."],
+          ["{article}", N, PT + S("plainnat"), E(A, B), "[Ann, 2000, Bob, 2001] Ann [2000], Bob [2001] References A. B."],
+          ["{article}", N, "\\citep{a,b} \\citep[see][p. 2]{a}" + S("agu") + S("plainnat"), E(A, B), "[Ann, 2000; Bob, 2001] [see Ann, 2000, p. 2] References A. B."],
+          ["{article}", N, PT + S("plain"), E(A, B), "[1, 2] Ann [1], Bob [2] References [1] A. [2] B."],
+          ["{article}", N, PT + S("aa"), E(A, B), "(Ann 2000; Bob 2001) Ann (2000); Bob (2001) References A. B."],
+          ["{article}", N, PT + S("nature"), E(A, B), "1,2 Ann 1, Bob 2 References 1. A. 2. B."],
+          ["{article}", N, PT + S("esa"), E(A, B), "(Ref. 1, 2) Ann (Ref. 1), Bob (Ref. 2) References 1. A. 2. B."],
+          ["{article}", "\\usepackage[round]{natbib}", PT + S("plainnat"), E(A, B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
+          ["[authoryear]{elsarticle}", "", PT + S("plainnat"), E(A, B), "(Ann, 2000; Bob, 2001) Ann (2000); Bob (2001) References A. B."],
+        ]) {
+          const got = new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + body + "\n" + lists + "\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+          if (got.replace(/\s+/g, "") !== want.replace(/\s+/g, "")) bad.push([cls, pre, body, got, want]);
+        }
+        check("natbib-whole-documents-as-pdflatex", bad.length === 0, [bad.length, ...bad]);
       }
       const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
       check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
