@@ -2,85 +2,25 @@
   "format": 1,
   "validated_base": "171b6294b4710cefcfddde178ea1d84e8e671223",
   "cases": {
-    "linalg-inverse": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
-        },
-        "id": "linalg-inverse",
-        "warnings": []
-      }
-    },
-    "linalg-solve": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
-        },
-        "id": "linalg-solve",
-        "warnings": []
-      }
-    },
-    "linalg-determinant": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
-        },
-        "id": "linalg-determinant",
-        "warnings": []
-      }
-    },
-    "linalg-norms": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
-        },
-        "id": "linalg-norms",
-        "warnings": []
-      }
-    },
-    "linalg-eigen": {
-      "reason": "Missing scipy.linalg submodule.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
-        },
-        "id": "linalg-eigen",
-        "warnings": []
-      }
-    },
     "linalg-svd": {
-      "reason": "Missing scipy.linalg submodule.",
+      "reason": "scipy.linalg.diagsvd is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "module 'scipy.linalg' has no attribute 'diagsvd': scipy.linalg.diagsvd is not in Sagebrush yet (to find what is: sagebrush --search diagsvd --mode python, or the search box)",
+          "phase": "expression"
         },
         "id": "linalg-svd",
         "warnings": []
       }
     },
     "linalg-overwrite": {
-      "reason": "Missing scipy.linalg submodule.",
+      "reason": "numpy.shares_memory is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "module 'numpy' has no attribute 'shares_memory': numpy.shares_memory is not in Sagebrush yet (to find what is: sagebrush --search shares_memory --mode python, or the search box)",
+          "phase": "expression"
         },
         "id": "linalg-overwrite",
         "warnings": []
@@ -91,7 +31,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'root' from 'scipy.optimize'",
+          "message": "cannot import name 'root' from 'scipy.optimize': scipy.optimize.root is not in Sagebrush yet (to find what is: sagebrush --search root --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-root",
@@ -103,7 +43,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize'",
+          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-linprog-infeasible",
@@ -115,170 +55,19 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize'",
+          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-linprog-feasible",
         "warnings": []
       }
     },
-    "optimize-assignment": {
-      "reason": "Missing scipy.optimize.linear_sum_assignment.",
+    "interpolate-akima-outlier": {
+      "reason": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linear_sum_assignment' from 'scipy.optimize'",
-          "phase": "setup"
-        },
-        "id": "optimize-assignment",
-        "warnings": []
-      }
-    },
-    "integrate-airy-rk45-integer-t-eval": {
-      "reason": "RK45 returns float64 times for an integer evaluation grid.",
-      "observed": {
-        "id": "integrate-airy-rk45-integer-t-eval",
-        "value": {
-          "sequence": "tuple",
-          "values": [
-            {
-              "array": "float64",
-              "shape": [
-                5
-              ],
-              "values": {
-                "sequence": "list",
-                "values": [
-                  {
-                    "float64": "0000000000000000"
-                  },
-                  {
-                    "float64": "3ff0000000000000"
-                  },
-                  {
-                    "float64": "4000000000000000"
-                  },
-                  {
-                    "float64": "4008000000000000"
-                  },
-                  {
-                    "float64": "4010000000000000"
-                  }
-                ]
-              }
-            },
-            {
-              "array": "float64",
-              "shape": [
-                2,
-                5
-              ],
-              "values": {
-                "sequence": "list",
-                "values": [
-                  {
-                    "sequence": "list",
-                    "values": [
-                      {
-                        "float64": "bfd0907f42b70f8b"
-                      },
-                      {
-                        "float64": "bfc45a9a734fc990"
-                      },
-                      {
-                        "float64": "bfab1d0abf4eb2b6"
-                      },
-                      {
-                        "float64": "bf86b13dcfc10e3b"
-                      },
-                      {
-                        "float64": "3f7083bc3bc4a326"
-                      }
-                    ]
-                  },
-                  {
-                    "sequence": "list",
-                    "values": [
-                      {
-                        "float64": "3fd6b8c7962715b8"
-                      },
-                      {
-                        "float64": "3fc1501c067bc232"
-                      },
-                      {
-                        "float64": "3fa1f3268beced98"
-                      },
-                      {
-                        "float64": "3f7d29c04e518836"
-                      },
-                      {
-                        "float64": "3f70a106e59cfa47"
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            true
-          ]
-        },
-        "warnings": []
-      }
-    },
-    "integrate-airy-radau": {
-      "reason": "solve_ivp refuses the implicit Radau method.",
-      "observed": {
-        "error": {
-          "class": "NotImplementedError",
-          "message": "solve_ivp: method='Radau' (an implicit method for stiff problems) is not implemented in Sagebrush; use RK45, RK23 or DOP853",
-          "phase": "setup"
-        },
-        "id": "integrate-airy-radau",
-        "warnings": []
-      }
-    },
-    "interpolate-cubic-scalar": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-cubic-scalar",
-        "warnings": []
-      }
-    },
-    "interpolate-cubic-derivatives": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-cubic-derivatives",
-        "warnings": []
-      }
-    },
-    "interpolate-pchip-outlier": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
-          "phase": "setup"
-        },
-        "id": "interpolate-pchip-outlier",
-        "warnings": []
-      }
-    },
-    "interpolate-akima-outlier": {
-      "reason": "Missing scipy.interpolate submodule.",
-      "observed": {
-        "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "message": "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet (to find what is: sagebrush --search Akima1DInterpolator --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-akima-outlier",
@@ -286,11 +75,11 @@
       }
     },
     "interpolate-bspline-derivative": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "ImportError",
+          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-bspline-derivative",
@@ -298,11 +87,11 @@
       }
     },
     "interpolate-linear-extrapolation": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "ImportError",
+          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-linear-extrapolation",
@@ -310,11 +99,11 @@
       }
     },
     "interpolate-singleton-grid-axis": {
-      "reason": "Missing scipy.interpolate submodule.",
+      "reason": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet.",
       "observed": {
         "error": {
-          "class": "ModuleNotFoundError",
-          "message": "No module named 'scipy.interpolate'",
+          "class": "ImportError",
+          "message": "cannot import name 'RegularGridInterpolator' from 'scipy.interpolate': scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet (to find what is: sagebrush --search RegularGridInterpolator --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "interpolate-singleton-grid-axis",
@@ -326,7 +115,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'uniform'",
+          "message": "module 'scipy.stats' has no attribute 'uniform': scipy.stats.uniform is not in Sagebrush yet (to find what is: sagebrush --search uniform --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "stats-uniform-shift-scale",
@@ -338,7 +127,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'gamma'",
+          "message": "module 'scipy.stats' has no attribute 'gamma': scipy.stats.gamma is not in Sagebrush yet (to find what is: sagebrush --search gamma --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "stats-gamma-frozen",
@@ -350,34 +139,10 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'hypergeom'",
+          "message": "module 'scipy.stats' has no attribute 'hypergeom': scipy.stats.hypergeom is not in Sagebrush yet (to find what is: sagebrush --search hypergeom --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "stats-hypergeom-quantiles",
-        "warnings": []
-      }
-    },
-    "special-bessel-zero": {
-      "reason": "Missing scipy.special.jn_zeros.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros'",
-          "phase": "expression"
-        },
-        "id": "special-bessel-zero",
-        "warnings": []
-      }
-    },
-    "special-drumhead": {
-      "reason": "Missing scipy.special.jn_zeros.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros'",
-          "phase": "setup"
-        },
-        "id": "special-drumhead",
         "warnings": []
       }
     },
@@ -386,22 +151,10 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'sici'",
+          "message": "module 'scipy.special' has no attribute 'sici': scipy.special.sici is not in Sagebrush yet (to find what is: sagebrush --search sici --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "special-sici",
-        "warnings": []
-      }
-    },
-    "special-hankel-kernel": {
-      "reason": "Missing scipy.special.hankel1.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'hankel1'",
-          "phase": "expression"
-        },
-        "id": "special-hankel-kernel",
         "warnings": []
       }
     }

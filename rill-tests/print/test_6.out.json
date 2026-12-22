@@ -1,0 +1,199 @@
+{
+ "cases": [
+  {
+   "id": "named-complex-line-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   b    a \n0+1i 2+0i\na b \n1 2 \n       a verylong \n0+1i 0+2i\n   a    b \n0+1i   NA\n   a    b \n0+1i 0+2i\n   c \n0+3i\n"
+  },
+  {
+   "id": "decimal-carry-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99995\n[1] -99995\n[1] 99995\n"
+  },
+  {
+   "id": "decimal-carry-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 9.99\" \" 0.12\"\n[1] \" -9.99\" \"  0.12\"\n[1] \" 99.9\" \"  1.2\"\n[1] \"9.99\" \"0.12\"\n"
+  },
+  {
+   "id": "format-session-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"1e+00\"\n"
+  },
+  {
+   "id": "format-width-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 998\n[1] 999\n[1] 999\n"
+  },
+  {
+   "id": "format-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\"\n[1] \"2\"\n  c   d  \na \"1\" \"3\"\nb \"2\" \"4\"\n  c   d  \na \"1\" \"3\"\nb \"2\" \"4\"\n"
+  },
+  {
+   "id": "alternate-general-carry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99.\"     \"1.e+02\"  \"-1.e+02\" \"1.0e+03\" \"9.9\"    \n[1] \"    1.E+02\"\n[1] \"1.e+02\"\n"
+  },
+  {
+   "id": "format-trim-coercion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"  \"-1\"\n[1] \" 1\" \"-1\"\n[1] \"1\"  \"-1\"\n"
+  },
+  {
+   "id": "format-trim-missing",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'trim' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n[1] 1 2 3\n [1]\n [ reached 'max' / getOption(\"max.print\") -- omitted 3 entries ]\n[1] 1 2 3\n[1] 1\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "print-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[4] 4\n[1] 1 2 3 4\n"
+  },
+  {
+   "id": "print-invalid-width",
+   "status": 1,
+   "stderr": "Error in print.default(1, width = 9) : invalid printing width\nCalls: print -> print.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "option-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[4] 4\n"
+  },
+  {
+   "id": "scipen-missing",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = NA) : invalid 'scipen' -2147483648, used 0\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scipen-bounds",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -1e+01) : invalid 'scipen' -10, used -9\n",
+   "stdout": "[1] 1e+00\n"
+  },
+  {
+   "id": "format-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+00\"\n[1] \"3.1\"\n[1] \"100000\"\n"
+  },
+  {
+   "id": "number-decoration",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1,234\"\n[1] \"1,234\"\n[1] \"1,234\"\n[1] \"1,234\" \"   12\"\n[1] \" 1,234\" \"    12\"\n"
+  },
+  {
+   "id": "format-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0+ 1i\" \"0+10i\"\n[1] \"0+1i\"\n"
+  },
+  {
+   "id": "format-character-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.00\"\n[1] \" 1\"\n"
+  },
+  {
+   "id": "formatc-conversions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"0.00001\"\n[1] \"0\"         \"10.0\"      \"12346.\"    \"0.0000123\"\n"
+  },
+  {
+   "id": "formatc-left-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"10\"\n[1] \"-200\" \"NA  \"\n"
+  },
+  {
+   "id": "formatc-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "print-list-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n     [,1]\n[1,]    1\n\n"
+  },
+  {
+   "id": "sprintf-malformed",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%\") : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-argument-selection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"*\"\n[1] \" 1\"\n[1] \"1\"\n[1] \"1   \"\n[1] \"1.00\"\n"
+  },
+  {
+   "id": "sprintf-hexadecimal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x1p+0\"\n[1] \"0X0.P+0\"                 \"0X1.8P+0\"               \n[3] \"0X0.0000000000001P-1022\"\n[1] \"0x000000000002.00p+0\" \"                 Inf\"\n"
+  },
+  {
+   "id": "sprintf-byte-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8192\n[1] 8194\n"
+  },
+  {
+   "id": "sprintf-byte-width",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%8193s\", \"\") : \n  required resulting string length 8193 is greater than maximal 8192\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-byte-format",
+   "status": 1,
+   "stderr": "Error in sprintf(paste0(rep(\"x\", 8193), collapse = \"\")) : \n  'fmt' length exceeds maximal format length 8192\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unused",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"x\", 1) : one argument not used by format 'x'\n",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "sprintf-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "print-invalid-digits-overflow",
+   "status": 1,
+   "stderr": "Error in print.default(1, digits = Inf) : \n  invalid printing digits -2147483648\nCalls: print -> print.default\nIn addition: Warning message:\nIn print.default(1, digits = Inf) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/print/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,8 @@
+big coefficient product | (True, 1, +Infinity)
+big coefficient square | (True, 1)
+discarded rational term | (2, 32)
+long precision square | (131073, 1)
+exponent 3000 | 3000
+exponent 2^64 | 18446744073709551616
+negative power | (32, True)
+rational power | (+Infinity, True)

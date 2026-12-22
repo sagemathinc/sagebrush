@@ -209,7 +209,7 @@ const computedIn = (g: HoldGate) => Promise.race([g.computed.then(() => true), B
 
 // ---- core's whole-row check is this site's, byte for byte (at core.lock)
 const core = await import("../../share/server.ts");
-ok(core.sessionKinds({ AUTH_PROVIDER: "local" } as never) === CORE_LOCAL, "store.ts's CORE_LOCAL is core's sessionKinds for AUTH_PROVIDER \"local\", exactly");
+ok(core.LOCAL_KINDS === CORE_LOCAL, "store.ts's CORE_LOCAL is core's LOCAL_KINDS (sessionKinds for AUTH_PROVIDER \"local\"), exactly");
 
 // ---- a sign-in that verified the old password while a reset finished gets nothing
 {

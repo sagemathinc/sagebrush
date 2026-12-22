@@ -37,7 +37,7 @@ const ROWS = opt("--rows", "");
 const OUT = opt("--out", join(tmpdir(), "interrupt-matrix-pilot.json"));
 // (every row is appended to OUT.jsonl as it finishes, so a stopped run keeps what it measured)
 const ROWS_OUT = OUT.replace(/\.json$/, "") + ".jsonl";
-// the whole run's wall budget (test infrastructure), an absolute deadline (daybreak2 LIMIT-INT168-2):
+// the whole run's wall budget (test infrastructure), an absolute deadline (the hardening review LIMIT-INT168-2):
 // work stops RESERVE_MS before it, every session, guard and CDP wait is clipped to the time left,
 // the rows left are INVALID-budget, and the last RESERVE_MS are for cleanup and the final report.  A
 // watchdog at the deadline itself writes the report and exits if anything still runs.
@@ -59,7 +59,7 @@ const dir = mkdtempSync(join(tmpdir(), "sb-intr-"));
 const now = () => Number(process.hrtime.bigint()) / 1e6; // the one observer clock (ms)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- the cases (the pilot's CI set; web/interrupt-matrix.json holds the full table later)
+// ---- the cases (the pilot's CI set; the generated matrix, scripts/records.mjs, holds the full table)
 // setup and target are Python source with S for the size; grow(s, ratio) gives the next size.
 const CASES = [
   { id: "P1", mode: "python", calibration: "nonterminating", setup: "k = 0", target: "while True:\n    k += 1", probe: "assert sum(range(10)) == 45" },
@@ -182,9 +182,9 @@ function session(host, c, s, delays, budget_ms = CAL_CAP_MS + G_MS * delays.leng
       p = spawn("script", ["-qfec", cmd, "/dev/null"], { detached: true, stdio: ["pipe", "pipe", "pipe"] });
       setTimeout(() => p.stdin.write(`exec(${JSON.stringify(src)})\n`), 1500);
     }
-    // (the target's own exit, from spawn on (astra2): on the cli host the child is the target itself, and its exit
+    // (the target's own exit, from spawn on (the correctness review): on the cli host the child is the target itself, and its exit
     // counts only while the harness has killed nothing.  An exit after an interrupt the matrix delivered is still the
-    // target's own (grader's N2): only killTree and the cleanup below are the harness ending it)
+    // target's own (the test review's N2): only killTree and the cleanup below are the harness ending it)
     let killed = null, ownExitAt = null;
     p.on("exit", () => { if (killed === null && ownExitAt === null) ownExitAt = now(); });
     const trials = Array.from({ length: n }, (_, k) => ({ i: k + 1, marks: {}, stray: null, probe: null }));
@@ -265,7 +265,7 @@ function session(host, c, s, delays, budget_ms = CAL_CAP_MS + G_MS * delays.leng
         const id = t.i;
         const h = setTimeout(() => {
           sends.delete(h);
-          // (a send never outlives its trial or its session (astra CORR-168-4): not after the session
+          // (a send never outlives its trial or its session (the correctness review CORR-168-4): not after the session
           // ended, and not once this trial has a RET or KI)
           if (done || trials[id - 1].marks.RET || trials[id - 1].marks.KI) return;
           trials[id - 1].t_send = now();
@@ -426,13 +426,13 @@ async function runHost(host) {
     const leak0 = leakCheck(lr.samples, 20, c.leak_measure ?? "rss", leakFrom);
     const leak1 = left.length ? { ...(leak0 ?? {}), ok: false, survived_kill: left } : leak0;
     // (a final-drop candidate of the leak series, marked or not, is recorded with a measured leak, and on the row
-    // itself (below) either way, so the report prints its end cause and its margin, grader's C1; an unmeasured leak
+    // itself (below) either way, so the report prints its end cause and its margin, the test review's C1; an unmeasured leak
     // stays null, judged as before)
     const leak = lr.final_drop && leak1 ? { ...leak1, final_drop: lr.final_drop } : leak1;
     let { outcome: own, why: rowWhy } = leakRowOutcome(cells, leak, c);
     // (a session cut at the run's deadline leaves its cells unresolved: the row is INVALID-budget, unless it already failed)
     if (overBudget() && sessions.some((x) => x.end === "budget") && own !== "FAIL") {
-      // (a malformed cell is named too, so the relabel doesn't hide the harness's evidence loss: magma N3)
+      // (a malformed cell is named too, so the relabel doesn't hide the harness's evidence loss: the Magma agent's N3)
       const bad = cells.filter((x) => x.malformed).length;
       own = "INVALID"; rowWhy = "run budget spent: a session was cut at the deadline" + (bad ? `; malformed evidence in ${bad} cell(s)` : "");
     }

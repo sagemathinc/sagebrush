@@ -19,7 +19,7 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "    lambda: np.add(u, 'x'), lambda: np.cumsum(u), lambda: np.result_type(u), lambda: np.zeros(2) + u,",
     "    lambda: np.ones(2, dtype='>U3'), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
     "    lambda: float(np.array('1.5')), lambda: np.cov(np.array(['1', '2'])), lambda: np.sinc(np.array(['1'])),",
-    "    lambda: np.median(u), lambda: np.nextafter(u, 'b'), lambda: u.conj(), lambda: u.imag,",
+    "    lambda: np.median(u), lambda: u.conj(), lambda: u.imag,",
     "    lambda: np.array([['a'], ['b']]) @ u, lambda: u.tobytes(), lambda: np.linspace(0, 1, 3, dtype='U3'),",
     "]):",
     "    try:",
@@ -27,15 +27,28 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "    except NotImplementedError as e:",
     "        print(k, e)",
   ].join("\n"));
-  assert.equal(got.length, 23);
+  assert.equal(got.length, 22);
   for (const [k, line] of got.entries()) assert.equal(line, `${k} ${REFUSED}`, `call ${k}`);
+});
+
+// (np.nextafter refuses a string operand as NumPy 2.5.1 does, by its TypeError (B1410), not as an unsupported operation)
+test("np.nextafter refuses a string array with NumPy's TypeError", () => {
+  const got = run([
+    "import numpy as np",
+    "try:",
+    "    np.nextafter(np.array(['a', 'bc']), 'b')",
+    "except TypeError as e:",
+    "    print(type(e).__name__, e)",
+  ].join("\n"));
+  assert.deepEqual(got, ["TypeError ufunc 'nextafter' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"]);
 });
 
 test("a string dtype reaches no numeric operation: a typed array is never made of one", () => {
   const got = run([
     "import numpy as np",
     "d = np.dtype('U2')",
-    "print(type(d) is type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
+    // (each dtype has its own class, as NumPy 2's: numpy.dtypes.StrDType, a subclass of np.dtype)
+    "print(isinstance(d, np.dtype) and type(d) is not type(np.dtype('f8')), isinstance(np.array(['a']), np.ndarray), type(np.array(['a'])) is np.ndarray)",
     "for f in [lambda: np.eye(2, dtype=d), lambda: np.frombuffer(b'abcd', dtype=d), lambda: np.array([1.5]).view() + np.zeros(1, d)]:",
     "    try:",
     "        f(); print('no error')",
@@ -45,8 +58,31 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
   assert.deepEqual(got, ["True True True", "refused", "refused", "refused"]);
 });
 
+// Each dtype's class lives in numpy.dtypes (lib/numpy/dtypes.py), so pickle finds it by its __module__; the
+// expected lines are NumPy 2.5.1's (python3 -I)
+test("a dtype's class pickles by reference, from numpy.dtypes, as NumPy's", () => {
+  const got = run([
+    "import pickle, numpy as np, numpy.dtypes",
+    "ds = ['f8', 'f4', 'i8', 'i4', 'i2', 'i1', 'u8', 'u4', 'u2', 'u1', '?', 'c16', 'c8', 'O', 'U3']",
+    "print(all(pickle.loads(pickle.dumps(type(np.dtype(c)))) is type(np.dtype(c)) for c in ds))",
+    "print(' '.join(type(np.dtype(c)).__name__ for c in ds))",
+    "print(numpy.dtypes.Float64DType is type(np.dtype('f8')), numpy.dtypes.StrDType is type(np.dtype('U1')), issubclass(numpy.dtypes.StrDType, np.dtype))",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "True",
+    "Float64DType Float32DType Int64DType Int32DType Int16DType Int8DType UInt64DType UInt32DType UInt16DType UInt8DType BoolDType Complex128DType Complex64DType ObjectDType StrDType",
+    "True True True",
+  ]);
+});
+
+// numpy.dtypes is an attribute of numpy after only `import numpy`, as NumPy 2.5.1's (python3 -I): a fresh process
+test("np.dtypes is reachable after only `import numpy as np`", () => {
+  const got = run("import numpy as np\nprint(np.dtypes.Float64DType is type(np.dtype('f8')))");
+  assert.deepEqual(got, ["True"]);
+});
+
 // A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
-// (NumPy writes through its flatiter; grader's U30)
+// (NumPy writes through its flatiter; the test review's U30)
 test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {
   const got = run([
     "import numpy as np",

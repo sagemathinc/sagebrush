@@ -23,8 +23,8 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
   const signing = files.flatMap(([f, s]) => (s.match(/\b(?:seal|sealAdd|sealPackage|sealCap|sign|signBytes|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey|advancePin|advancePinOnChain)\b|subtle\.sign/g) ?? []).map((m) => `${f}: ${m}`));
   ok(signing.length === 0, "S-1: the pages name no signing or key-making function, and never move the pin themselves (comments aside)", signing);
   const imports = files.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => `${f}: ${m[1]}`));
-  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view"]);
-  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), and each other; a pasted entry is checked by fleet-verify", imports);
+  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ../../workspace/fleet-site-key", "page.ts: ./client", "page.ts: ./view"]);
+  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), fleet-site-key (this browser's own key, and asking the keys page to bind it: Dec 12 path), and each other; a pasted entry is checked by fleet-verify", imports);
   const fd = files[0][1].match(/import \{([^}]*)\} from "\.\.\/\.\.\/workspace\/fleet-device"/)?.[1].split(",").map((x) => x.trim()).sort().join();
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
@@ -78,6 +78,7 @@ function api(u) {
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
+  if (p === `/api/fleet/v1/hosts/${HOST}/grants` && svc.grantsStatus) return jsonRes({ error: "rate_limited" }, svc.grantsStatus);
   if (p === `/api/fleet/v1/hosts/${HOST}/grants`) return jsonRes(svc.grantsBody ?? { grants: [grant], head: 1 });
   return jsonRes({ error: "not_found" }, 404);
 }
@@ -129,17 +130,66 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    // (the caps, reads r4: /hosts at most 256 host rows and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
     //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
-    const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
-    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length })`); };
-    service = { hostsBody: rows(64) };
-    const c64 = await hostsText();
-    service = { hostsBody: rows(65) };
+    // (each row its own host, with its own certificate signed by the fixtures' native device, so every live row is a
+    //  verified host, not a refused one: a host refused by its certificate is drawn as li.host.refused)
+    const core0 = fleetCore(), C0 = JSON.parse(F.objects.host_cert);
+    const natKey = await core0.keyFromSeed(Uint8Array.from(Buffer.from(Object.values(F.keys).find((k) => k.key_id === C0.signer.key).seed, "hex")));
+    const certs = [F.objects.host_cert];
+    const raw = (k) => Uint8Array.from(Buffer.from(k, "base64url"));
+    const certOf = async (i) => (certs[i] ??= new TextDecoder().decode(await core0.seal(C0.type, C0.signer, { ...C0.body, host: other(i), name: `box-${i}`,
+      fingerprint: core0.b64(await core0.hostFingerprint(other(i), raw(C0.body.sign_key), raw(C0.body.enc_key))) }, natKey)));
+    const rowsOf = async (n, over = () => ({})) => ({ hosts: await Promise.all(Array.from({ length: n }, async (_, i) => hostRow({ ack: null, grant_gen: i ? null : 1, ...(i ? { host: other(i), cert: await certOf(i) } : {}), ...over(i) }))) });
+    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length, verified: document.querySelectorAll("li.host:not(.refused)").length, gone: [...document.querySelectorAll("li.host .gone")].map((g) => g.textContent) })`); };
+    service = { hostsBody: await rowsOf(256) };
+    const c256 = await hostsText();
+    service = { hostsBody: await rowsOf(257) };
+    const c257 = await hostsText();
+    ok(c256.n === 256 && c256.verified === 256 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c257.t.trim()) && c257.n === 0, "C-1: 256 host rows (the service's HOST_ROWS_MAX), each with its own certificate, are listed and verified; 257 are refused, never cut to 256", { n256: c256.n, verified: c256.verified, t257: c257.t });
+    // (#5732: the service caps LIVE hosts at 64 but lists every row, so 64 live hosts and the expired one a replacement
+    //  took the place of are 65 rows: listed whole, every one verified, the expired one marked so, not refused as too large)
+    service = { hostsBody: await rowsOf(65, (i) => (i === 64 ? { revoked: true, expired_ms: NOW - 60_000 } : {})) };
     const c65 = await hostsText();
-    ok(c64.n === 64 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c65.t.trim()) && c65.n === 0, "C-1: 64 hosts are listed; 65 are refused, never cut to 64", { n64: c64.n, t65: c65.t });
+    ok(c65.n === 65 && c65.verified === 65 && c65.gone.join() === "expired" && !/sent more than this page reads/.test(c65.t), "C-1b: 64 live hosts and 1 expired (a replacement paired at the live-host cap): all 65 listed and verified, one marked expired (#5732)", c65);
+    // (C-1c: the list reads the grants of its live hosts only: 192 expired rows each naming a grant cost no reads, so
+    //  the service's 120 reads a minute go to the 64 live hosts; an expired host's grant is read when it is opened)
+    {
+      service = { hostsBody: await rowsOf(256, (i) => ({ grant_gen: 1, ...(i < 192 ? { revoked: true, expired_ms: NOW - 60_000 } : {}) })) };
+      const from = served.length;
+      const c = await hostsText();
+      const reads = served.slice(from).filter((x) => /\/grants/.test(x));
+      ok(c.verified === 256 && c.gone.length === 192 && reads.length === 64 && !reads.some((x) => x.includes(`/hosts/${HOST}/`)), "C-1c: 64 live hosts and 192 expired ones, each naming a grant: only the 64 live hosts' grants are read", { verified: c.verified, gone: c.gone.length, reads: reads.length });
+      const P = last;
+      const t = await P.ev(`document.querySelector("li.host[data-host='${HOST}'] .grant").textContent`);
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const opened = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(t === "its grants are read when you open this host" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
+    }
+    // (C-1e: an expired host opened while the service refuses its grant read (429, its rate limit) says so, and that
+    //  failure isn't kept: opened again once the service answers, its grant is read and shown, with no reload)
+    {
+      service = { hostsBody: await rowsOf(2, (i) => (i === 0 ? { revoked: true, expired_ms: NOW - 60_000 } : {})), grantsStatus: 429 };
+      await hostsText();
+      const P = last;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/couldn't be read/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const limited = await P.ev(`document.querySelector(".card .grant").textContent`);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("li.host")`, 20000);
+      service = { ...service, grantsStatus: null };
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      let again = null;
+      try { await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000); } catch {}
+      again = await P.ev(`document.querySelector(".card .grant")?.textContent ?? null`);
+      const reads = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(limited === "its newest grants couldn't be read: not checked" && /grant 1/.test(again ?? "") && reads.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1e: an expired host's grant read refused (429) on opening isn't kept: opened again after, it is read and shown", { limited, again, reads });
+    }
     for (const stream of [false, true]) {
       service = { stream, hostsBody: padTo({ hosts: [hostRow({ ack: null })] }, 1_048_576) };
       const exact = await hostsText();
@@ -192,7 +242,7 @@ try {
     P = await fresh();
     await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`);
     const r = await P.ev(`document.querySelector("li.agent .report").innerText`);
-    ok(/restore\s+restored, waiting to resume/.test(r) && /fenced\s+restored, waiting for resume/.test(r) && (await P.ev(`document.querySelectorAll("#fleet button").length`)) === 0, "P-9: restored and not running: \"restored, waiting to resume\", and no action is offered (Resume is a signed flow, not here)", r);
+    ok(/restore\s+restored, waiting to resume/.test(r) && /fenced\s+restored, waiting for resume/.test(r) && (await P.ev(`document.querySelectorAll("#fleet button:not(#allow-btn)").length`)) === 0, "P-9: restored and not running: \"restored, waiting to resume\", and no action is offered (Resume is a signed flow, not here)", r);
     // (after an unknown outcome of resume-restored: a plain resume recorded running, the restore fence still holds it)
     fixtures = { ...base(), state: { [HOST]: report({}, { restore: "validated", run: "running", fences: ["restore"] }) } };
     P = await fresh();
@@ -200,6 +250,31 @@ try {
     const r2 = await P.ev(`document.querySelector("li.agent .report").innerText`);
     ok(/restore\s+restored, waiting to resume/.test(r2) && !/restored and resumed/.test(r2), "P-9: running but the restore fence still up: \"restored, waiting to resume\", never \"restored and resumed\"", r2);
     ok(P.errors.length === 0, "no page errors (P-9)", P.errors);
+  }
+  {
+    // (T-1..T-4, #8130: the machine card's Terminal, beside Open notebook once this browser is allowed: offered exactly
+    //  when the host's verified grant turns its notebooks and terminals on (host_engine) and is in force; a click opens
+    //  the hosts page's terminal route, #terminal/<host>)
+    const G = (n) => F.objects.grants.find((c) => c.name === n && c.expect === "ok").bytes;
+    const bound = { not_after_ms: NOW + 7 * 86_400_000 };
+    const card = async (fx) => {
+      fixtures = fx; const P = await fresh();
+      await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent") && !!document.querySelector("#host-actions, #allow")`);
+      return { P, v: await P.ev(`({ nb: !!document.querySelector("#host-actions #open-notebook"), term: document.querySelector("#host-actions #open-terminal")?.textContent ?? null, href: document.querySelector("#open-terminal")?.getAttribute("href") ?? null })`) };
+    };
+    const on = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(on.v.nb && on.v.term === "Terminal" && on.v.href === `#terminal/${HOST}`, "T-1: a grant turning notebooks and terminals on, this browser allowed: the card offers Terminal (#terminal/<host>) beside Open notebook", on.v);
+    await on.P.ev(`(document.querySelector("#open-terminal").click(), true)`);
+    await on.P.until(`location.hash === ${JSON.stringify("#terminal/" + HOST)} && !!document.querySelector("#host-terminal")`, 10000);
+    ok(true, "T-2: clicking Terminal opens the hosts page's terminal on that host (#terminal/<host>, its #host-terminal view)");
+    const off = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine false")] } });
+    ok(off.v.nb && off.v.term === null, "T-3: a grant with notebooks and terminals off (host_engine false): no Terminal; Open notebook still offered", off.v);
+    const none = await card({ ...base(), binding: bound });
+    ok(none.v.nb && none.v.term === null, "T-3: and a plain grant (no host_engine): no Terminal", none.v);
+    const late = await card({ ...base(), now_ms: NOW + 2 * 3_600_000, binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(late.v.term === null, "T-4: the engine grant expired (now past its not_after): no Terminal", late.v);
+    const unbound = await card({ ...base(), grants: { [HOST]: [G("host_engine true")] } });
+    ok(unbound.v.term === null && unbound.v.nb === false, "T-4: this browser not allowed yet: the Allow card instead, no Terminal", unbound.v);
   }
   {
     // (A-1: an answer that arrives after the person moved on is dropped: the host's report held, the person goes to Hosts)
@@ -306,6 +381,26 @@ try {
       const t = await P.ev(`({ t: document.querySelector("li.host").innerText, link: !!document.querySelector("li.host a"), refused: document.querySelector("li.host").classList.contains("refused") })`);
       ok(/A revocation of this host was given but didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t.t) && !/lab-box/.test(t.t) && !t.link && t.refused, `R-1: a revocation that doesn't verify (${what}): the host refused, nothing about it shown`, t);
     }
+    // (GN: a host the service says is gone, with no signed revocation: a grey label, its reason in the tooltip; never
+    //  the signed "revoked" mark, and nothing at all for a live host)
+    const T0 = Date.UTC(2026, 11, 5, 18, 0);
+    for (const [over, label, why, name] of [
+      [{ revoked: true, expired_ms: T0 }, "expired", /no signed request for more than 24 hours/, "the liveness expiry"],
+      [{ revoked: true, self_revocation: { gen: 1, at_ms: T0 } }, "revoked", /revoked its own pairing when it stopped/, "its own stop"],
+      [{ revoked: true }, "revoked", /The fleet service says this host's pairing is revoked/, "no reason given"],
+      [{ revoked: false }, null, null, "a live host"],
+    ]) {
+      fixtures = { ...base(), hosts: [hostRow({ ack: null, ...over })] };
+      const P = await fresh();
+      await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host .grant")`);
+      const g = await P.ev(`(() => { const e = document.querySelector("li.host .gone"); return { text: e?.textContent ?? null, title: e?.title ?? null, signed: !!document.querySelector("li.host .revoked") }; })()`);
+      ok(g.text === label && (why === null ? g.title === null : why.test(g.title)) && !g.signed, `GN-1: ${name}: ${label === null ? "no label" : `a grey "${label}", its reason in the tooltip`}`, g);
+      if (label !== null) {
+        await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector(".card .grant")`);
+        const c = await P.ev(`document.querySelector(".card .gone")?.textContent ?? null`);
+        ok(c === label, `GN-2: ${name}: the host's card says "${label}" too`, c);
+      }
+    }
     // (W: a verified scope's access, exactly as the grant says it)
     const scopes = async (fx) => { fixtures = fx; const P = await fresh(); await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`); return P.ev(`[...document.querySelectorAll("li.agent .kv")].filter((k) => k.querySelector(".k").textContent === "workspace").map((k) => k.querySelector(".v").textContent)`); };
     const w = await scopes(base());
@@ -327,10 +422,10 @@ try {
     const K = async (n) => core.keyFromSeed(new Uint8Array(32).fill(n));
     const NAT = await K(7), BRW = await K(8), REC = await K(9), LEA = await K(10);
     const other = core.AUDIENCES.find((a) => a !== F.aud);
-    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, name = "William's Mac" } = {}) => {
+    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, auth = at, name = "William's Mac" } = {}) => {
       const fleet = core.newId(), dev = core.newId(), key = tier === "native" ? NAT : BRW;
       const signer = { kind: "device", id: dev, alg: "ed25519", key: key.key };
-      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: auth, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
       return { fleet, signer, key, g, st: (await core.applyChainEntry(null, g, { aud, fleet })).state };
     };
     const lease = (f, { at = NOW } = {}) => core.seal("sb.device-chain.v1", f.signer, { fleet: f.fleet, aud: F.aud, seq: 1, prev: f.st.head, op: "lease-key", at_ms: at, auth_time_ms: at, lease_key: { id: core.newId(), alg: "ed25519", key: core.b64(LEA.raw) } }, f.key);
@@ -338,7 +433,7 @@ try {
     const dec = (b) => new TextDecoder().decode(b);
     const paste = async (P, l) => { await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(l)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`); await P.until(`!!document.querySelector("#entry") || /\\S/.test(document.querySelector("#entry-msg")?.textContent ?? "") && !/Checking/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`({ entry: document.querySelector("#entry")?.innerText ?? null, msg: document.querySelector("#entry-msg").textContent, imgs: document.querySelectorAll("#entry img").length })`); };
     const posted = (P) => P.ev(`(window.__fleetPosted ?? []).map((b) => new TextDecoder().decode(b))`);
-    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|signed more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
+    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
 
     // (no fleet yet: the page links to Submit; a genesis is checked, shown and posted as is)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null };
@@ -362,7 +457,8 @@ try {
       [line(f1.g).replace("entry ", "entry  "), "a line with two spaces", /isn't a line from the desktop app/],
       [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
       [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
-      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry signed 6 minutes ago", /more than 5 minutes ago/],
+      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry made 6 minutes ago (the service's 5-minute entry time)", /made more than 5 minutes ago/],
+      [line((await genesis({ at: NOW - 60_000, auth: NOW - 16 * 60_000 })).g), "an entry made now on a sign-in 16 minutes old", /more than 15 minutes ago/],
       [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
       [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
     ];
@@ -383,7 +479,7 @@ try {
     ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
-    ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    ok(/more than 15 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
     m = await send(P);
     ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);
@@ -468,12 +564,12 @@ try {
     await new Promise((res) => setTimeout(res, 500));
     ok(await P.ev(`!document.querySelector("#entry") && !document.querySelector("#entry-send")`), "U-19: an edit while Check is pending: the earlier entry's preview and Submit are not drawn");
     // (an entry's age is judged on the service's clock, from the session read, not the browser's)
-    fixtures = { aud: F.aud, now_ms: NOW + 6 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    fixtures = { aud: F.aud, now_ms: NOW + 16 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     const g20 = (await genesis({ at: NOW - 60_000 })).g;
     r = await paste(P, line(g20));
-    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-20: a page clock 6 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    ok(r.entry && !/more than 15 minutes ago/.test(r.msg), "U-20: a page clock 16 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
     // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
     m = await send(P);
     ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
@@ -505,26 +601,49 @@ try {
     ok(!r.entry && !/another login|login changed|Sign in/i.test(r.msg) && r.msg.length > 0, "U-23: Check's session read refused (429 rate): the service's answer is said, not a login change", r);
     await P.ev(`(window.__fleetSessionError = undefined, true)`);
     // (a session read slow before the service answers: the entry's age counts from the answer, as the service's own clock
-    //  already includes the delay; 298 s old at the service's now, read 3.4 s late, still previews)
-    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 298_000, now_ms: NOW, fresh_ms: 300_000 } };
+    //  already includes the delay; a sign-in 898 s old at the service's now, read 3.4 s late, still previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 898_000, now_ms: NOW, fresh_ms: 900_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 298_000 })).g));
-    ok(r.entry && !/more than 5 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: a 298 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 898_000 })).g));
+    ok(r.entry && !/more than 15 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an entry on an 898 s old sign-in still previews (the delay isn't counted twice), with a warning that it may expire first", r);
     // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
     //  as stale, that is said)
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
-    ok(/more than 5 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
+    ok(/more than 15 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
     await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
     // (too old even on the lenient clock: refused at Check)
-    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 302_000, now_ms: NOW, fresh_ms: 300_000 } };
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 902_000, now_ms: NOW, fresh_ms: 900_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 302_000 })).g));
-    ok(!r.entry && /more than 5 minutes ago/.test(r.msg), "U-24b: a 302 s old entry with a slow answer: refused at Check", r);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 902_000 })).g));
+    ok(!r.entry && /more than 15 minutes ago/.test(r.msg), "U-24b: an entry on a 902 s old sign-in with a slow answer: refused at Check", r);
+    // (the entry's own time has the service's tighter limit, 5 minutes (writers.ts ENTRY_SKEW_MS, bad_form there): made
+    //  298 s ago, read 3.4 s late, it previews with the warning; made 302 s ago, it's refused at Check, never posted)
+    for (const [age, shown] of [[298_000, true], [302_000, false]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - age, now_ms: NOW, fresh_ms: 900_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+      r = await paste(P, line((await genesis({ at: NOW - age })).g));
+      ok(shown ? r.entry && /may expire/.test(r.msg) : !r.entry && /made more than 5 minutes ago/.test(r.msg),
+        `U-24c: an entry made ${age / 1000} s ago with a slow answer: ${shown ? "previews, with the warning" : "refused at Check"}`, r);
+    }
+    // (and ahead of the service's clock (Codex r2): with a slow answer, an entry made after the read started but before
+    //  the answer arrived is judged against the latest the service's clock can be: 302 s ahead of the sample, read 3.4 s
+    //  late, previews (the Worker takes it, 298.6 s ahead); 307 s ahead is refused at Check, never posted)
+    for (const [ahead, shown] of [[302_000, true], [307_000, false]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 900_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+      r = await paste(P, line((await genesis({ at: NOW + ahead, auth: NOW - 60_000 })).g));
+      ok(shown ? !!r.entry : !r.entry && /ahead of the service's clock/.test(r.msg),
+        `U-24d: an entry made ${ahead / 1000} s ahead of the session's sample, with a slow answer: ${shown ? "previews" : "refused at Check"}`, r);
+    }
     // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
     fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();

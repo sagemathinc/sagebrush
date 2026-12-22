@@ -15,7 +15,8 @@
 //!   VmData; for the physical row the process's
 //!   RssAnon + VmSwap, plus the machine-availability check
 //!   O + x <= MemAvailable - reserve); in WebAssembly
-//!   max(committed pages, B_w + R_res) (C r12 §3).
+//!   initial pages + max(live heap blocks, R_res). A plain JSON string
+//!   and its input span have their own allocator margin (reserve_parse).
 //! - The reader does no allocation under the lock: files are opened when the
 //!   total is set (outside the lock) and read with pread into a stack buffer;
 //!   the chains' sums live in a fixed slot table.
@@ -39,6 +40,9 @@ use std::sync::Mutex;
 mod measure;
 pub use measure::{Measure, MeasureKind, Reading, Row};
 
+#[cfg(any(test, target_arch = "wasm32", feature = "test-hooks"))]
+pub mod live;
+
 mod growth;
 pub use growth::{growth_envelope, last_growth_delta, reserve_growth, GrowPermit, Growth, PAGE};
 
@@ -61,6 +65,7 @@ pub const FRAG_NUM: u64 = 21;
 pub const FRAG_DEN: u64 = 8;
 /// The nominal total when the host gives none: D0's fallback (1 GiB).
 pub const NOMINAL_TOTAL: u64 = 1 << 30;
+const WASM_BYTES: u64 = 1 << 32;
 
 /// Where the total came from (lib/_capacity.py engine_total's status).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,7 +187,7 @@ fn wasm_totals_certified(fault: bool, t: Total, instance: Option<Total>) -> bool
 }
 
 /// Set the total (the WebAssembly host pushes it before a dispatch; tests).
-/// The measures stay as they are (WebAssembly measures committed pages).
+/// Changing the total leaves live blocks and the initial pages unchanged.
 pub fn set_total(total: Option<Total>) {
     let mut s = state();
     s.total = total;
@@ -336,7 +341,7 @@ pub fn total() -> Total {
 /// host (tests; a total set directly); with one, answered within
 /// TOTAL_REFRESH.  A read on a thread that could not ask its source
 /// (HostAnswer::NotAsked) leaves it stale: then nothing is certified on it,
-/// and a certification-dependent chain refuses (astra2's #164 r3 gate).
+/// and a certification-dependent chain refuses (the correctness review's #164 r3 gate).
 #[cfg(not(target_arch = "wasm32"))]
 fn total_fresh(s: &State) -> bool {
     TOTAL_HOST.get().is_none() || s.total_at.is_some_and(|t| t.elapsed() < TOTAL_REFRESH)
@@ -357,7 +362,7 @@ pub fn certified() -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        // every row must have opened AND read freshly now (astra2's
+        // every row must have opened AND read freshly now (the correctness review's
         // CORR-C2A-1: an opened file whose contents are unreadable or
         // invalid doesn't certify; admissions re-check at their own read)
         #[cfg(any(test, feature = "test-hooks"))]
@@ -388,8 +393,9 @@ pub struct Refusal {
     pub total: u64,
     pub status: TotalStatus,
     pub joint: bool,
-    /// Some(available minus reserve) when the machine-availability check
-    /// refused
+    /// Some(available minus reserve) when an availability check refused: the
+    /// machine's (the physical row) or a cgroup row's room (its figure less
+    /// its working set)
     pub available: Option<u64>,
     /// whether L was measured (false: fail-closed platform or unreadable)
     pub measured: bool,
@@ -448,7 +454,7 @@ struct State {
     total_at: Option<std::time::Instant>,
     #[cfg(not(target_arch = "wasm32"))]
     measure: Measure,
-    /// WebAssembly: the committed bytes at the first check (B_w)
+    /// Baseline for synthetic page tests without a live allocator.
     baseline: Option<u64>,
     /// WebAssembly: R_ret, the pages of retired instances of this domain
     /// still pending their finalizers (C r14 section 2), set by the host
@@ -590,15 +596,24 @@ pub fn live_estimate() -> u64 {
     l
 }
 
+fn tracked_live(s: &State) -> Option<u64> {
+    #[cfg(any(target_arch = "wasm32", feature = "test-hooks"))]
+    if growth::paged_committed().is_some() {
+        return live::usage(s.resident);
+    }
+    let _ = s;
+    None
+}
+
 /// L (and the availability bound, natively) under the lock, from a fresh
 /// read; the third value is whether it was measured.
 fn live_locked(s: &mut State) -> (u64, Option<u64>, bool) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let committed = (core::arch::wasm32::memory_size::<0>() as u64) << 16;
-        let b = *s.baseline.get_or_insert(committed);
-        (committed.max(b + s.resident), None, true)
+    #[cfg(any(target_arch = "wasm32", feature = "test-hooks"))]
+    if let Some(l) = tracked_live(s) {
+        return (l, None, true);
     }
+    #[cfg(target_arch = "wasm32")]
+    unreachable!();
     #[cfg(not(target_arch = "wasm32"))]
     {
         // (diagnostics: the largest row usage; admissions check each row)
@@ -778,7 +793,7 @@ impl Operation {
     }
 
     /// Enter an operation that DEPENDS on certification: a caller that
-    /// lifts a cap on the ledger's strength (no-cliffs C r17; astra2's
+    /// lifts a cap on the ledger's strength (no-cliffs C r17; the correctness review's
     /// CORR-C2A-1 refresh case).  None unless `certified()` holds now; then,
     /// for as long as it lasts, every admission on its chain needs a fresh
     /// measured read of every applicable row, and refuses otherwise.  A total
@@ -879,7 +894,7 @@ impl Reservation {
     /// Reserve `extra` more bytes (a growing credit), checked as a new
     /// admission.
     pub fn grow(&mut self, what: &str, extra: u64) -> Result<(), EngineError> {
-        admit(what, extra, self.chain)?;
+        admit(what, extra, self.chain, 0)?;
         self.amount += extra;
         Ok(())
     }
@@ -903,7 +918,7 @@ impl Reservation {
     /// reservation's (the test-only audit attributes them; a no-op
     /// otherwise).
     pub fn scope(&self) -> Scope {
-        Scope::enter()
+        Scope::enter_with(self.amount)
     }
 }
 
@@ -920,6 +935,9 @@ impl Drop for Reservation {
 
 thread_local! {
     pub(crate) static COVER: Cell<u32> = const { Cell::new(0) };
+    // (the innermost reservation scope: its amount, and the audit's live bytes when it began; u64::MAX: a scope with
+    // no amount of its own, a span's, a fence's or a resident's.  The test-only audit's per-scope check reads it.)
+    pub(crate) static SCOPE_TOP: Cell<(u64, u64)> = const { Cell::new((u64::MAX, 0)) };
 }
 
 /// A coverage scope: allocations made on this thread while it lives belong
@@ -936,17 +954,41 @@ thread_local! {
 /// fn sync<T: Sync>() {}
 /// sync::<sagebrush_ledger::Scope>();
 /// ```
-pub struct Scope(ThreadBound);
+pub struct Scope(ThreadBound, (u64, u64), (u64, u64));
 
 impl Scope {
     pub fn enter() -> Scope {
+        Scope::enter_with(u64::MAX)
+    }
+
+    /// A reservation's scope: its allocations are this reservation's, of
+    /// `amount` bytes (the audit's per-scope check).
+    fn enter_with(amount: u64) -> Scope {
         COVER.with(|c| c.set(c.get() + 1));
-        Scope(ThreadBound::default())
+        #[cfg(feature = "ledger-audit")]
+        let live = audit::live();
+        #[cfg(not(feature = "ledger-audit"))]
+        let live = 0;
+        let prev = SCOPE_TOP.with(|t| t.replace((amount, live)));
+        Scope(ThreadBound::default(), prev, (amount, live))
     }
 }
 
 impl Drop for Scope {
+    /// The enclosing scope resumes, its own: what this scope's allocations
+    /// still hold is this scope's (its own reservation's, or a span's,
+    /// fence's or resident's), so the enclosing scope's start moves past it,
+    /// and its check counts only its own growth.
     fn drop(&mut self) {
+        SCOPE_TOP.with(|t| {
+            // (a scope nested in this one moved its start on, never back)
+            debug_assert!(t.get().0 == self.2 .0 && t.get().1 >= self.2 .1, "scopes end in the reverse order they began");
+            #[cfg(feature = "ledger-audit")]
+            let held = audit::live().saturating_sub(self.2 .1);
+            #[cfg(not(feature = "ledger-audit"))]
+            let held = 0;
+            t.set((self.1 .0, self.1 .1.saturating_add(held)))
+        });
         COVER.with(|c| c.set(c.get() - 1));
     }
 }
@@ -1039,9 +1081,13 @@ pub mod hooks {
 /// row, O + x <= available - reserve.  In u128: no overflow for any u64
 /// inputs.  Some((allowance, room)) when it refuses (room: Some for the
 /// availability check).
-fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64) -> Option<(u64, Option<u64>)> {
+fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64, plain: u64) -> Option<(u64, Option<u64>)> {
     let e = figure / SHARE_DEN;
-    if FRAG_NUM as u128 * (live as u128 + retired as u128 + outstanding as u128 + x as u128) > FRAG_DEN as u128 * e as u128 {
+    let gross = live as u128 + retired as u128 + outstanding as u128 + x as u128;
+    // Only the two exact-size spans (see reserve_parse). Even a bad
+    // length cannot discount retired bytes or outstanding obligations.
+    let spans = 2 * plain.min(live).min(x) as u128;
+    if 2 * FRAG_NUM as u128 * (gross - spans) + 25 * spans > 2 * FRAG_DEN as u128 * e as u128 {
         return Some((e, None));
     }
     if let Some(a) = available {
@@ -1083,7 +1129,19 @@ struct Hit {
     retired: u64,
 }
 
-fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
+// The cache lives above this crate. Never call its owner under the ledger
+// lock. Tables still held by a product remain live and are measured again.
+static RECLAIM: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+pub fn set_cache_reclaimer(f: fn()) {
+    let _ = RECLAIM.set(f);
+}
+
+fn admit(what: &str, x: u64, chain: u64, plain: u64) -> Result<(), EngineError> {
+    admit_once(what, x, chain, plain, true)
+}
+
+fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result<(), EngineError> {
     let t = total();
     #[cfg(not(target_arch = "wasm32"))]
     measure::prepare();
@@ -1096,18 +1154,11 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
     let fault = s.fault;
     // the instance-local row (C r16b): its own pages, never R_ret
     let instance = s.instance;
-    let inst_live = match (instance, growth::paged_committed()) {
-        (Some(_), Some(committed)) => Some(growth::paged_live(&mut s, committed)),
-        _ => None,
-    };
+    let tracked = tracked_live(&s);
+    let inst_live = instance.and_then(|_| growth::paged_committed().map(|c| growth::paged_live(&mut s, c)));
+    let plain = if tracked.is_some() { plain } else { 0 };
     // a certification-dependent chain never takes an unmeasured check
     let protected = s.is_certified_chain(chain);
-    #[cfg(target_arch = "wasm32")]
-    let wasm_live = {
-        let committed = (core::arch::wasm32::memory_size::<0>() as u64) << 16;
-        let b = *s.baseline.get_or_insert(committed);
-        committed.max(b + resident)
-    };
     // every row is checked (C r17 section 1.3); the first that refuses is
     // reported, with its own figures (Hit).  The decision is made under
     // the lock, the error (which allocates) built after it is released.
@@ -1117,7 +1168,7 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
         let live = usage.max(resident);
         live_seen = live_seen.max(live);
         if first.is_none() {
-            if let Some((e, room)) = row_refuses(figure, live, rr, available, outstanding, x) {
+            if let Some((e, room)) = row_refuses(figure, live, rr, available, outstanding, x, plain) {
                 first = Some(Hit { figure, live, allowance: e, room, row, status: meta.status, joint: meta.joint, retired: rr });
             }
         }
@@ -1148,9 +1199,8 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
     #[allow(unused_mut)]
     let mut measured = true;
     // (the shared total, unless no shared row applies: C r16b section 3.2)
-    #[cfg(target_arch = "wasm32")]
-    if let (false, Some(sh)) = (faked, shared) {
-        on_row(sh.bytes, sh, wasm_live, retired, None, "shared");
+    if let (false, Some(sh), Some(l)) = (faked, shared, tracked) {
+        on_row(sh.bytes, sh, l, retired, None, "shared");
     }
     if let (Some(i), Some(l)) = (instance, inst_live) {
         on_row(i.bytes, i, l, 0, None, "instance");
@@ -1165,7 +1215,7 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
     #[allow(unused_mut)]
     let mut unmeasurable = protected && (fault || !total_fresh(&s));
     // a measure that opened but can't be read now fails closed at this
-    // admission (astra2's CORR-C2A-1): no residents-only fallback that
+    // admission (the correctness review's CORR-C2A-1): no residents-only fallback that
     // would admit past an unmeasured row
     #[allow(unused_mut)]
     let mut unreadable = false;
@@ -1175,7 +1225,7 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
         measured = false;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if !faked {
+    if !faked && tracked.is_none() {
         if s.measure.available() {
             let meta = shared.unwrap_or(t);
             measured = s.measure.read_each(|r| on_row(r.figure, meta, r.usage, 0, r.available, "native"));
@@ -1194,6 +1244,14 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
             if let Some(sh) = shared {
                 on_row(sh.bytes, sh, 0, 0, None, "native");
             }
+        }
+    }
+    // Even a host that omits the instance row or pushes a larger total
+    // cannot extend wasm32. Free blocks in committed pages remain usable.
+    if let (None, Some(l)) = (first, tracked) {
+        if l as u128 + outstanding as u128 + x as u128 > WASM_BYTES as u128 {
+            first = Some(Hit { figure: WASM_BYTES, live: l, allowance: WASM_BYTES / SHARE_DEN,
+                room: None, row: "instance", status: TotalStatus::Observed, joint: false, retired: 0 });
         }
     }
     // (an unmeasured or unreadable check names the shared row in force,
@@ -1219,6 +1277,12 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
     if slots_full {
         return Err(EngineError::Internal(format!("more than {} chains hold reservations at once", CHAIN_SLOTS)));
     }
+    if retry && !unreadable && !unmeasurable {
+        if let Some(reclaim) = RECLAIM.get() {
+            reclaim();
+            return admit_once(what, x, chain, plain, false);
+        }
+    }
     let h = first.unwrap_or(fallback);
     Err(EngineError::Memory(Refusal {
         what: what.to_string(),
@@ -1236,11 +1300,23 @@ fn admit(what: &str, x: u64, chain: u64) -> Result<(), EngineError> {
     }))
 }
 
+/// Reserve the full JSON tree bound. On wasm the longest unescaped
+/// string of length `plain` occupies contiguous bytes in the live input
+/// and one exact-size String in the tree. An 81,269,699-byte plain request
+/// grew a fresh instance by 81,330,176 bytes during parsing (1.001x).
+/// With the same 1.5 margin as phi, rounded up to sixteenths, these two
+/// spans cost 25/16. All other bytes, including scratch, keep phi.
+pub fn reserve_parse(x: u64, plain: u64) -> Result<Reservation, EngineError> {
+    let chain = current_chain();
+    admit("a JSON request's parsed form", x, chain, plain)?;
+    Ok(Reservation { amount: x, chain })
+}
+
 /// Reserve `x` bytes for `what` on the current chain, before allocating
 /// them: Ok(reservation) or a typed memory refusal.
 pub fn reserve(what: &str, x: u64) -> Result<Reservation, EngineError> {
     let chain = current_chain();
-    admit(what, x, chain)?;
+    admit(what, x, chain, 0)?;
     Ok(Reservation { amount: x, chain })
 }
 

@@ -49,7 +49,7 @@ def formatter_parser(format_string, /):
         raise TypeError("expected str, got %s" % type(format_string).__name__)
     # (the string's own characters, as the C code reads the payload: a str
     # subclass's __len__, __getitem__, __iter__ or __str__ is not read,
-    # astra's CORR-484-1; str.join copies them, exactly a str)
+    # the correctness review's CORR-484-1; str.join copies them, exactly a str)
     return _markup("".join((format_string,)))
 
 

@@ -3,6 +3,8 @@
 // the Worker in Miniflare on a real D1 with every migration, the person's session given as the mounting Worker would
 // (test-entry.ts takes it from x-test-account), the host's requests signed with a real Sagebrush-Sig, the approval and
 // the certificate signed by the fleet's own native device, and the fleet built through the person's real chain route.
+// The approve and the append are the signer origin's alone (signer-session-gate-d1.md §3): they are sent with the
+// signer's deps (x-test-signer, as the site's SignerGate gives them), and G-0 holds the public path's refusal.
 //   node web/cloud/fleet/test-fleet-pairing.mjs
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, hkdfSync } from "node:crypto";
@@ -35,19 +37,22 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++ & 255).map((x
 const text = (b) => new TextDecoder().decode(b);
 const enc = (s) => new TextEncoder().encode(s);
 
+const ISSUER = "https://api.workos.com/user_management/client_test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) } }] }));
+const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED), WORKOS_ISSUER: ISSUER } }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql", "0020_fleet_pair_attestations.sql"];
 for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
 
-/** A request; `headers` adds test seams and the session. */
-async function call(path, { body, headers = {}, method = "POST" } = {}) {
+/** A request; `headers` adds test seams and the session. The signed writes (an approve, an append) go with the signer's
+ * deps unless `publicPath`. */
+async function call(path, { body, headers = {}, method = "POST", publicPath = false } = {}) {
   // (the Worker's clock is the test's NOW unless a row moves it; each call comes from its own source address unless a
   // row names one, so the per-source limits only bind where a row tests them)
-  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...headers };
+  const signed = path === "/api/fleet/v1/pairings/approve" || path === "/api/fleet/v1/chain";
+  headers = { "x-test-now": String(NOW), "cf-connecting-ip": `198.51.100.${++sourceN % 250}.${sourceN}`, ...(signed && !publicPath ? { "x-test-signer": "1" } : {}), ...headers };
   const r = await dispatch(mf, SITE + path, { method, headers, ...(body !== undefined ? { body } : {}) });
   const bytes = new Uint8Array(await r.arrayBuffer());
   let json = null;
@@ -101,11 +106,14 @@ const approvalOf = async (f, h, pairing, { approval = core.newId(), at = NOW, au
 const certOf = async (f, h, extra = {}) => text(await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: h.host, sign_key: core.b64(h.K.raw),
   enc_key: core.b64(h.encRaw), fingerprint: h.fingerprint, name: h.name, at_ms: NOW, ...extra }, f.N));
 /** `reauth`: the session's reauth_ms; by default the approval's own signed auth_time_ms, as the app signs it ("none": none). */
-async function approveAs(f, body, { now, seam, advance, reauth } = {}) {
+async function approveAs(f, body, { now, seam, advance, reauth, fresh, session } = {}) {
   const headers = { "x-test-account": f.account };
   let signed = NOW;
   try { signed = JSON.parse(body.approval).body.auth_time_ms; } catch { /* (not an approval: the row tests something else) */ }
   if (reauth !== "none") headers["x-test-reauth-ms"] = String(reauth ?? signed);
+  // (the session's grant end, sessions.fresh_until; absent, the default 15 minutes from reauth_ms; "null": ended)
+  if (fresh !== undefined) headers["x-test-fresh-until"] = String(fresh);
+  if (session !== undefined) headers["x-test-session"] = session;
   if (now !== undefined) headers["x-test-now"] = String(now);
   if (advance !== undefined) headers["x-test-advance-before-claim"] = String(advance);
   if (seam) headers["x-test-pairing"] = seam;
@@ -161,6 +169,125 @@ let happy;
   ok(p.cache === "no-store", "H-10: no-store");
   ok(errorOf(await lookupAs(f.account, code)) === "not_found", "H-11: the code of an approved pairing finds nothing");
   happy = { f, h, pairing };
+}
+
+// ---- LV (migration 0019): a gpu-course host's own signed pairing requests refresh its liveness; a pair request for its
+// id under another key (anyone can sign one with a key of their own) doesn't
+{
+  const { f, h, pairing } = happy;
+  const old = NOW - 3_600_000;
+  const seen = async () => (await one("SELECT seen_ms FROM fleet_host_liveness WHERE host = ?1", h.host))?.seen_ms;
+  await db.prepare("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) VALUES (?1, ?2, 'gpu-course', ?3)").bind(f.fleet, h.host, old).run();
+  ok((await pollOf(h, pairing)).json?.state === "approved" && (await seen()) > old, "LV-1: the host's poll of its approved pairing refreshes seen_ms");
+  await db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?1 WHERE host = ?2").bind(old, h.host).run();
+  ok((await ask(h)).status === 200 && (await seen()) > old, "LV-2: its pair request again, under its paired key, refreshes seen_ms");
+  await db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?1 WHERE host = ?2").bind(old, h.host).run();
+  const X = { ...h, K: await key() };
+  X.fingerprint = core.b64(await core.hostFingerprint(h.host, X.K.raw, h.encRaw));
+  X.body = () => ({ host: h.host, sign_key: core.b64(X.K.raw), enc_key: core.b64(h.encRaw), fingerprint: X.fingerprint, name: h.name });
+  await ask(X);
+  ok((await seen()) === old, "LV-3: a pair request for its id under another key refreshes nothing");
+  // (its pairing revoked: its own key's poll refreshes nothing either; restored after, for the rows below that use it)
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1").bind(h.host).run();
+  await pollOf(h, pairing);
+  ok((await seen()) === old, "LV-4: a revoked pairing's own poll refreshes nothing");
+  await db.prepare("UPDATE fleet_hosts SET revoked = 0 WHERE host = ?1").bind(h.host).run();
+  await db.prepare("DELETE FROM fleet_host_liveness WHERE host = ?1").bind(h.host).run();
+}
+
+// ---- HC: a full fleet's approve says which cap it hit: its live hosts, or every row it has kept
+{
+  const f = await fleetOf();
+  const fill = async (n, revoked) => { for (let i = 0; i < n; i++) await db.prepare("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, ?4)").bind(core.newId(), f.fleet, core.b64(core.random(32)), revoked).run(); };
+  const approve = async () => { const { h, pairing } = await asked("lab-box"); return approveAs(f, { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h) }); };
+  await fill(64, 0);
+  let r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "live_hosts" && r.json.max === 64, "HC-1: 64 live hosts: limit, cap live_hosts, max 64", r.json);
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE fleet = ?1").bind(f.fleet).run();
+  await fill(256 - 64, 1);
+  r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "host_rows" && r.json.max === 256, "HC-2: 256 rows, none live: limit, cap host_rows, max 256", r.json);
+}
+
+// ---- AT (P1'): an attested approve. GPU control's attestation (its pair-attestation token, signed as control signs it)
+// for exactly this pairing, environment and person: verified before anything is written, then recorded with the
+// gpu-course marker in the pairing's own batch. Every refusal pairs nothing and leaves the pairing to be approved.
+{
+  const b64u = (b) => Buffer.from(b).toString("base64url");
+  const CK = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]), XK = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pin = `k1 ${b64u(new Uint8Array(await crypto.subtle.exportKey("raw", CK.publicKey)))}`;
+  const SUB = "user_01JPAIRTEST";
+  const nowS = Math.floor(NOW / 1000);
+  const token = async (h, code, over = {}, { key = CK, kid = "k1" } = {}) => {
+    const c = { v: 1, kind: "pair-attestation", jti: b64u(crypto.getRandomValues(new Uint8Array(16))), iat: nowS - 10, exp: nowS + 590, mch: "m_gpu7", inc: 2,
+      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, aud: AUD, ...over };
+    if (over.aud === null) delete c.aud;
+    const hd = b64u(enc(JSON.stringify({ alg: "EdDSA", kid }))), pl = b64u(enc(JSON.stringify(c)));
+    return { c, t: `${hd}.${pl}.${b64u(new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, enc(`${hd}.${pl}`))))}` };
+  };
+  const approveAtt = async (f, h, pairing, att, { identity = `${ISSUER} ${SUB}`, keyPin = pin, advance } = {}) => {
+    const headers = { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-test-now": String(NOW), ...(advance !== undefined ? { "x-test-advance-before-claim": String(advance) } : {}), ...(identity ? { "x-test-identity": identity } : {}), ...(keyPin ? { "x-test-attest-key": keyPin } : {}) };
+    const body = { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h), ...(att === undefined ? {} : { attestation: att }) };
+    return call("/api/fleet/v1/pairings/approve", { body: JSON.stringify(body), headers });
+  };
+  const paired = async (h) => !!(await one("SELECT host FROM fleet_hosts WHERE host = ?1", h.host));
+  const f = await fleetOf();
+  // AT-1: the attested approve pairs, records the attestation and marks the host gpu-course
+  {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const { c, t } = await token(h, code);
+    const r = await approveAtt(f, h, pairing, t);
+    ok(r.status === 200 && r.json?.attested === true && r.json.host === h.host, "AT-1: an attested approve pairs the host, attested", r.json);
+    const rec = await one("SELECT jti, fleet, kid, mch, inc, exp_s FROM fleet_pair_attestations WHERE host = ?1", h.host);
+    ok(rec?.jti === c.jti && rec.fleet === f.fleet && rec.kid === "k1" && rec.mch === "m_gpu7" && rec.inc === "2" && rec.exp_s === c.exp, "AT-1: its record: jti, kid, machine and incarnation", rec);
+    const lv = await one("SELECT kind, seen_ms, expired_ms FROM fleet_host_liveness WHERE host = ?1", h.host);
+    ok(lv?.kind === "gpu-course" && lv.seen_ms === NOW && lv.expired_ms === null, "AT-1: the host is marked gpu-course, seen at the approve", lv);
+    // AT-2: the same attestation again, on another pairing: used, nothing paired
+    // (its own code and fingerprint, but the spent jti: everything else checks, and the jti is refused)
+    const second = await asked("gpu-pod");
+    const r2 = await approveAtt(f, second.h, second.pairing, (await token(second.h, second.code, { jti: c.jti })).t);
+    ok(r2.status === 409 && r2.json?.error === "attestation_used" && !(await paired(second.h)), "AT-2: a spent attestation on another pairing: attestation_used, nothing paired", r2.json);
+  }
+  // AT-3..: each refusal, before anything is written; then the pairing is still approvable
+  const refused = async (what, build, opts, reason) => {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const att = await build(h, code);
+    const r = await approveAtt(f, h, pairing, att, opts);
+    const want = reason === "bad_form" ? r.json?.error === "bad_form" : r.json?.error === "attestation_invalid" && r.json.reason === reason;
+    ok(want && !(await paired(h)) && !(await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)), `AT: ${what}: refused (${reason}), nothing written`, r.json);
+    const again = await approveAtt(f, h, pairing, undefined);
+    ok(again.status === 200 && again.json?.attested === undefined && (await paired(h)) && !(await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)), `AT: ${what}: the pairing is still approvable, hand-typed (no marker)`, again.json);
+  };
+  await refused("another person (the token's sub isn't the session's)", async (h, code) => (await token(h, code, { sub: "user_02OTHER" })).t, {}, "sub");
+  await refused("the session's identity under another issuer", async (h, code) => (await token(h, code)).t, { identity: `https://other.example ${SUB}` }, "session identity");
+  await refused("a session with no identity", async (h, code) => (await token(h, code)).t, { identity: null }, "session identity");
+  await refused("another pairing's code", async (h) => (await token(h, "abcdefgh")).t, {}, "code");
+  await refused("another host's fingerprint", async (h, code) => (await token(h, code, { hfp: "AAAA-AAAA-AAAA-AAAA-AAAA" })).t, {}, "hfp");
+  await refused("the full fingerprint instead of its shown form", async (h, code) => (await token(h, code, { hfp: h.fingerprint })).t, {}, "hfp");
+  await refused("a key that isn't pinned", async (h, code) => (await token(h, code, {}, { key: XK })).t, {}, "signature");
+  await refused("an unpinned kid", async (h, code) => (await token(h, code, {}, { kid: "k9" })).t, {}, "unknown kid");
+  await refused("nothing pinned", async (h, code) => (await token(h, code)).t, { keyPin: null }, "unknown kid");
+  await refused("another environment's aud", async (h, code) => (await token(h, code, { aud: "https://sagebrush.space" })).t, {}, "aud");
+  await refused("no aud (required on DEV since control sends it)", async (h, code) => (await token(h, code, { aud: null })).t, {}, "aud");
+  await refused("expired", async (h, code) => (await token(h, code, { iat: nowS - 700, exp: nowS - 100 })).t, {}, "expired");
+  await refused("an attestation that isn't a string", async () => 42, {}, "bad_form");
+  // AT-X: the attestation's life is checked again at the claim's fresh clock, as the approval's and the sign-in's are:
+  // one valid when verified but run out (past exp + the skew) by the claim is refused, with nothing claimed or written
+  {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const state = async () => JSON.stringify([await one("SELECT claim, fleet FROM fleet_pairings WHERE pairing = ?1", pairing),
+      await one("SELECT COUNT(*) AS n FROM fleet_pairing_approvals WHERE pairing = ?1", pairing),
+      await one("SELECT host FROM fleet_hosts WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host),
+      await one("SELECT jti FROM fleet_pair_attestations WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)]);
+    const before = await state();
+    const { t } = await token(h, code, { iat: nowS - 10, exp: nowS + 30 });
+    const r = await approveAtt(f, h, pairing, t, { advance: (30 + 60 + 1) * 1000 });
+    ok(r.json?.error === "attestation_invalid" && r.json.reason === "expired" && (await state()) === before,
+      "AT-X: run out between the verify and the claim: attestation_invalid (expired); the pairing, its approvals, the host and the record unchanged", r.json);
+    // (the inside-window control: the same token with the claim's clock still inside exp + the skew pairs)
+    const r2 = await approveAtt(f, h, pairing, (await token(h, code, { iat: nowS - 10, exp: nowS + 30 })).t, { advance: (30 + 60 - 2) * 1000 });
+    ok(r2.status === 200 && r2.json?.attested === true, "AT-X: still inside the window at the claim: paired, attested", r2.json);
+  }
 }
 
 // ---- R: the request
@@ -296,6 +423,28 @@ let happy;
   ok(errorOf(await pollOf(g.h, core.newId())) === "not_found", "Q-3: an unknown pairing: not_found");
 }
 
+// ---- G-0: the write gate on the public path (d1 §3): an approve is 403 signer_required before its body, the session or
+// any rate is read, so nothing is written; a lookup stays on the public path
+{
+  const f = await fleetOf();
+  const g = await asked("gate-box");
+  const cert = await certOf(f, g.h);
+  const approval = await approvalOf(f, g.h, g.pairing);
+  const state = async () => JSON.stringify([await all("SELECT * FROM fleet_pairings ORDER BY 1"), await all("SELECT * FROM fleet_pairing_approvals ORDER BY 1"), await all("SELECT * FROM fleet_host_certs ORDER BY 1"), await all("SELECT key FROM fleet_bucket_hits WHERE key LIKE 'pair-approve:%' ORDER BY 1")]);
+  const before = await state();
+  for (const [what, headers] of [["a fresh session", { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }], ["no session", {}], ["a session store that would fail", { "x-test-account": f.account, "x-test-session": "throw" }]]) {
+    const r = await call("/api/fleet/v1/pairings/approve", { body: JSON.stringify({ pairing: g.pairing, approval, cert }), headers, publicPath: true });
+    ok(r.status === 403 && errorOf(r) === "signer_required" && r.cache === "no-store", `G-0: a public approve with ${what}: 403 signer_required`, r);
+  }
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: "x".repeat(P.APPROVE_BODY_MAX + 10), headers: { "x-test-account": f.account }, publicPath: true })) === "signer_required", "G-0: a public approve's body over APPROVE_BODY_MAX is never read (signer_required, not limit)");
+  ok(errorOf(await call("/api/fleet/v1/chain", { body: "{}", headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) }, publicPath: true })) === "signer_required", "G-0: a public append: signer_required");
+  ok((await state()) === before && (await pollOf(g.h, g.pairing)).json?.state === "pending", "G-0: nothing written: the pairing still pending, no approval spent, no certificate, no rate hit");
+  const looked = await call("/api/fleet/v1/pairings/lookup", { body: JSON.stringify({ code: g.code }), headers: { "x-test-account": f.account }, publicPath: true });
+  ok(looked.status === 200 && looked.json?.pairing === g.pairing, "G-0: a lookup on the public path stands", looked);
+  const done = await approveAs(f, { pairing: g.pairing, approval, cert });
+  ok(done.status === 200 && (await pollOf(g.h, g.pairing)).json?.state === "approved", "G-0 (control): the same approve with the signer's deps: approved", done);
+}
+
 // ---- A: approve
 {
   const f = await fleetOf(), f2 = await fleetOf();
@@ -315,7 +464,7 @@ let happy;
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");
   const swapped = { ...subjectOf(g.h), name: "evil-box" };
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { subject: swapped }), cert })) === "approval_mismatch", "A-5: an approval naming other than the stored host: approval_mismatch");
-  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 300_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 5 minutes: stale_auth");
+  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 900_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 15 minutes: stale_auth");
   const otherH = await hostOf();
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, otherH) })) === "approval_mismatch", "A-7: a cert naming other keys: approval_mismatch");
   // (an approval spent on a claim whose pairHost failed is never accepted again)
@@ -467,14 +616,34 @@ for (const order of ["B-first", "A-first"]) {
   ok(w.r.status === 403 && w.r.json?.error === "approval_stale" && (await certs(w.g.h)) === 0, "T-3: the approval's window ends before the claim: approval_stale", w.r.json);
   const wt = await go({ at: NOW - 300_000, auth: NOW }, 299_999);
   ok(wt.r.status === 200, "T-3: its twin: certified", wt.r.json);
-  const a = await go({ at: NOW, auth: NOW - 299_999 }, 2);
-  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 5 minutes old before the claim: stale_auth", a.r.json);
-  const at = await go({ at: NOW, auth: NOW - 299_999 }, 1);
+  const a = await go({ at: NOW, auth: NOW - 899_999 }, 2);
+  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: stale_auth", a.r.json);
+  const at = await go({ at: NOW, auth: NOW - 899_999 }, 1);
   ok(at.r.status === 200, "T-4: its twin: certified", at.r.json);
-  // (the checks' own sample still decides first: a sign-in time more than 5 minutes ahead at the checks is refused there,
-  // though it would be within 5 minutes of the later claim)
+  // (the checks' own sample still decides first: a sign-in time more than the 5-minute skew ahead at the checks is refused
+  // there, though it would be within it at the later claim)
   const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
-  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks: stale_auth, before the claim", ahead.r.json);
+  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
+  // (fresh auth 1a, the security review's pairing rulings: the approving session's own grant, as stored, at the claim;
+  //  and an approval is claimed promptly, whatever the grant. A long grant (8 h) doesn't stretch an approval's life)
+  {
+    const H = 3600_000;
+    const goF = async (o, advance, opts) => {
+      const f = await fleetOf(), g = await asked();
+      const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, o), cert: await certOf(f, g.h) }, { now: NOW, advance, ...opts });
+      return { r, g };
+    };
+    const long = await goF({ at: NOW, auth: NOW - 2 * H }, 1, { reauth: NOW - 2 * H, fresh: NOW + 6 * H });
+    ok(long.r.status === 200 && (await certs(long.g.h)) === 1, "FA-P1: an 8-hour grant, the sign-in 2 hours old: certified (the session's own grant, not 15 minutes)", long.r.json);
+    const late = await goF({ at: NOW, auth: NOW }, 15 * 60_000 + 1, { fresh: NOW + 8 * H });
+    ok(late.r.status === 403 && late.r.json?.error === "approval_stale" && (await certs(late.g.h)) === 0, "FA-P2: claimed more than 15 minutes after the approval, under an 8-hour grant: approval_stale, no certificate", late.r.json);
+    const ended = await goF({ at: NOW, auth: NOW }, 1, { fresh: "null" });
+    ok(ended.r.status === 401 && ended.r.json?.error === "stale_auth" && (await certs(ended.g.h)) === 0, "FA-P3: the approving session's grant ended (End now: fresh_until NULL): stale_auth, no certificate", ended.r.json);
+    const gone = await goF({ at: NOW, auth: NOW }, 1, { session: "none" });
+    ok(gone.r.status === 401 && (await certs(gone.g.h)) === 0, "FA-P4: the approving session signed out: refused, no certificate", gone.r.json);
+    const past = await goF({ at: NOW, auth: NOW - 2 * H }, 1, { reauth: NOW - 2 * H, fresh: NOW - 1 });
+    ok(past.r.status === 401 && past.r.json?.error === "stale_auth" && (await certs(past.g.h)) === 0, "FA-P5: the grant ended a millisecond before the checks: stale_auth, no certificate", past.r.json);
+  }
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
   ok(held?.claim_until_ms === NOW + 1000 + P.PAIRING_CLAIM_MS, "T-5: the lease runs from the claim's sample", held);
@@ -504,6 +673,10 @@ for (const order of ["B-first", "A-first"]) {
   const body = JSON.stringify(h.body()), headers = { "x-test-now": String(NOW), "sagebrush-sig": await sig(h.host, h.K, "/api/fleet/v1/host/pair", body) };
   const r = await dispatch(bare, SITE + "/api/fleet/v1/host/pair", { method: "POST", headers, body });
   ok(r.status === 503, "N-1: a well-signed request to a Worker without LEASE_KEY_SEED: 503", r.status);
+  // (the 503 names what is missing, by name only: never a value, and nothing that is set)
+  ok(r.headers.get("fleet-unconfigured") === "LEASE_KEY_SEED" && (await r.text()) === "", "N-1: its fleet-unconfigured header names LEASE_KEY_SEED, and only that; the body stays empty", r.headers.get("fleet-unconfigured"));
+  const lk = await dispatch(bare, SITE + "/api/fleet/v1/pairings/lookup", { method: "POST", headers: { "x-test-account": "a" }, body: "{}" });
+  ok(lk.status === 503 && lk.headers.get("fleet-unconfigured") === "LEASE_KEY_SEED", "N-1: lookup without the seed: 503 naming LEASE_KEY_SEED", lk.headers.get("fleet-unconfigured"));
   await bare.dispose();
 }
 
@@ -566,8 +739,8 @@ for (const order of ["B-first", "A-first"]) {
   };
   let t = await tryWith(NOW, "none");
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
-  t = await tryWith(NOW, NOW - 400_000);
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 5 minutes under an approval signed now: stale_auth", t.r.json);
+  t = await tryWith(NOW, NOW - 1_000_000);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 15 minutes under an approval signed now: stale_auth", t.r.json);
   t = await tryWith(NOW - 1000, NOW - 1001);
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
   // (another session of the same account: the approving request carries its OWN session's value, here never
@@ -580,6 +753,87 @@ for (const order of ["B-first", "A-first"]) {
   }
   t = await tryWith(NOW - 1000, NOW - 1000);
   ok(t.r.status === 200 && t.certs === 1 && t.spent === 1, "RA-4: auth_time_ms exactly the session's reauth_ms: certified", t.r.json);
+}
+
+// ---- CS: an approval never names a chain ahead of the fleet's head (SEC, #6740), and a bound key never approves or
+// certifies (SEC B6: a bound signer counts only for sb.browser-session.v1 records)
+{
+  const f = await fleetOf(), g = await asked("cs");
+  const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
+  const subject = subjectOf(g.h);
+  const ahead = text(await core.seal("sb.approval.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW }, f.N));
+  const r1 = await approveAs(f, { pairing: g.pairing, approval: ahead, cert: await certOf(f, g.h) });
+  // (the core already refuses it, the signer having no state at a seq that doesn't exist yet: device_unknown; the route's own
+  //  chain_seq <= head is the second wall, for a core that ever answered otherwise)
+  ok(r1.status === 403 && ["device_unknown", "approval_stale"].includes(r1.json?.error) && (await certs(g.h)) === 0, "CS-1: an approval naming a chain_seq past the head: refused, nothing certified", r1.json);
+  const B = await key();
+  const sBound = { kind: "bound", id: core.newId(), alg: "ed25519", key: B.key };
+  // (core.seal refuses a bound signer for these types outright; the envelope is built by hand, as a hostile client would)
+  const forged = async (type, body) => text(enc(core.canonText({ v: 1, type, signer: sBound, body, sig: core.b64(await B.sign(core.signedBytes(type, sBound, body))) })));
+  const boundApproval = await forged("sb.approval.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW });
+  const r2 = await approveAs(f, { pairing: g.pairing, approval: boundApproval, cert: await certOf(f, g.h) });
+  ok(r2.status >= 400 && r2.status < 500 && ["bad_signature", "device_unknown"].includes(r2.json?.error) && (await certs(g.h)) === 0, "CS-2 (B6): an approval signed by a bound key: refused (bad_signature), nothing certified", r2.json);
+  const boundCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
+  const r3 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: boundCert });
+  ok(r3.status >= 400 && r3.json?.error !== undefined && (await certs(g.h)) === 0, "CS-3 (B6): a host certificate signed by a bound key: refused, nothing certified", r3.json);
+  // (and a key the chain has really bound: a device's bind entry enrols B for channel-sign under binding `binding`,
+  //  appended through the person's chain route; the approval and the cert name that binding at the new head)
+  const binding = core.newId();
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f.fleet, f.seq - 1)).hash;
+  const bind = await core.seal("sb.device-chain.v1", f.sN, { ...f.body("bind", { binding, device: f.nId, bound: [{ purpose: "channel-sign", alg: "ed25519", key: core.b64(B.raw) }],
+    request: core.b64(core.random(32)), not_after_ms: NOW + 7 * 24 * 3600_000 }), prev }, f.N);
+  const rb = await call("/api/fleet/v1/chain", { body: bind, headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rb.status === 200, "CS-B: the bind entry enrolling B is appended", rb.json);
+  f.seq++;
+  sBound.id = binding;
+  const enrolledApproval = await forged("sb.approval.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW });
+  const r4 = await approveAs(f, { pairing: g.pairing, approval: enrolledApproval, cert: await certOf(f, g.h) });
+  ok(r4.status === 401 && r4.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-2b (B6): an approval signed by a key the chain has bound: 401 bad_signature, nothing certified", r4.json);
+  const enrolledCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
+  const r5 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: enrolledCert });
+  ok(r5.status === 401 && r5.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-3b (B6): a host certificate signed by a key the chain has bound: 401 bad_signature, nothing certified", r5.json);
+}
+// (CS-G: the route's own chain_seq <= head, the second wall behind the core: the real core refuses an approval past the
+//  head first (CS-1, device_unknown), so these rows run the approve route in this process over the same D1, with a core
+//  whose verifyApproval passes a real approval at the head through and then names another chain_seq)
+{
+  const f = await fleetOf();
+  const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
+  const spent = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
+  const head = f.seq - 1;
+  const direct = async (f, g, seqOf) => {
+    const stub = { ...core, verifyApproval: async (bytes, ctx) => { const a = await core.verifyApproval(bytes, ctx); return { ...a, chain_seq: seqOf(a.chain_seq) }; } };
+    const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, freshUntil: NOW + 15 * 60_000, identity: async () => null }) };
+    const body = JSON.stringify({ pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, g.h) });
+    const req = new Request(SITE + "/api/fleet/v1/pairings/approve", { method: "POST", body, headers: { "cf-connecting-ip": "198.51.100.250" } });
+    const r = await P.handlePairing(req, new URL(req.url), { FLEET_DB: db, FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) }, () => stub, deps, { now: () => NOW });
+    const bytes = await r.arrayBuffer();
+    return { status: r.status, json: bytes.byteLength ? JSON.parse(text(new Uint8Array(bytes))) : null };
+  };
+  const g = await asked("cs-guard");
+  for (const [what, seqOf] of [["head + 1", (s) => s + 1], ["head + 1000", (s) => s + 1000], ["head + 0.5", (s) => s + 0.5], ["NaN", () => NaN], ["the head as a string", (s) => String(s)]]) {
+    const r = await direct(f, g, seqOf);
+    ok(r.status === 403 && r.json?.error === "approval_stale" && (await certs(g.h)) === 0 && (await spent(g)) === 0, `CS-G: an approval the core passes with chain_seq ${what}: the route's own 403 approval_stale, nothing certified or spent`, r.json);
+  }
+  const r = await direct(f, g, (s) => s);
+  ok(head === 0 && r.status === 200 && (await certs(g.h)) === 1 && (await spent(g)) === 1, "CS-G: the same seam with chain_seq exactly the head: certified (so the refusals above are the guard's)", r.json);
+  // (below the head: an approval and a certificate signed at seq 0, then a policy entry moves the head to 1 while the
+  //  native signer stays authorized; the real route certifies it, and the seam's 0.5, below the head but no integer, is
+  //  still the guard's approval_stale)
+  const f2 = await fleetOf(), g2 = await asked("cs-below"), g3 = await asked("cs-frac");
+  const early = { pairing: g2.pairing, approval: await approvalOf(f2, g2.h, g2.pairing), cert: await certOf(f2, g2.h) };
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f2.fleet, f2.seq - 1)).hash;
+  const policy = await core.seal("sb.device-chain.v1", f2.sN, { ...f2.body("policy", { policy: { require_native_for_widening: true } }), prev }, f2.N);
+  const rp = await call("/api/fleet/v1/chain", { body: policy, headers: { "x-test-account": f2.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f2.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rp.status === 200, "CS-G: the policy entry moving the head to 1 is appended", rp.json);
+  f2.seq++;
+  const rf = await direct(f2, g3, () => 0.5);
+  ok(rf.status === 403 && rf.json?.error === "approval_stale" && (await certs(g3.h)) === 0 && (await spent(g3)) === 0, "CS-G: at head 1, an approval the core passes with chain_seq 0.5: approval_stale, nothing certified or spent", rf.json);
+  const re = await approveAs(f2, early);
+  ok(re.status === 200 && (await certs(g2.h)) === 1 && (await spent(g2)) === 1, "CS-G: an approval and certificate signed at seq 0, approved through the real route at head 1: certified, the approval spent", re.json);
 }
 
 console.log(`${count - failures}/${count} passed`);

@@ -207,6 +207,122 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   check(b.r.v.closed && /dropped/.test(b.closes[0] ?? ""), `any other close ends it as dropped (${b.closes[0]})`);
 }
 
+// ================= no key: refused before anything is sent
+{
+  const s = new FakeStream();
+  const o = await within(streamTunnel({ socket: s, jwk: undefined, jkt: KEY.jkt, timers: new Timers() }));
+  check(o.e instanceof PairError && o.e.kind === "config" && o.e.sent === false && s.raw.length === 0, `no key: config, nothing sent (${o.e?.name}: ${o.e?.message})`);
+}
+
+// ================= hostStarter (remote-ui.js): a notebook's kernel on one of your hosts, over its kernel stream
+{
+  const { hostStarter, RELAYED } = await import("./remote-ui.js");
+  const json = (id, status, body) => ({ id, status, headers: { "content-type": "application/json", "dpop-nonce": "n2" }, body: JSON.stringify(body) });
+  // (a host's kernel stream: opening, then the gateway's answer to the hello, and a bind; it may refuse a hello)
+  const streams = [], targets = [];
+  let refuseNext = false, failOpen = false;
+  class H extends FakeStream {
+    constructor() { super(0); streams.push(this); setTimeout(() => this.open(), 1); }
+    send(t) {
+      super.send(t);
+      const m = JSON.parse(t);
+      if (m.method === "hello") {
+        if (refuseNext) { refuseNext = false; this.deliver({ jsonrpc: "2.0", id: "h1", error: { code: -32000, message: "this host isn't serving notebooks" } }); }
+        else this.deliver({ jsonrpc: "2.0", id: "h1", result: RESULT });
+      } else if (m.rpc === "g.bind") {
+        // (a stream that named a session binds as its observer, as the shared gateway answers)
+        const body = this.shared
+          ? { binding: "b1", role: "observer", self: { actor: "person", page: 3 }, driver: null, epoch: 1, incarnation: 1, state: "ready" }
+          : { binding: "b1", epoch: 1, incarnation: 1, state: "ready" };
+        queueMicrotask(() => this.deliver(json(m.id, 200, body)));
+      }
+    }
+  }
+  const metas = []; // (each open's arguments after the target: [] for a private kernel, [meta] for a session)
+  const openKernelSocket = async (target, ...rest) => {
+    targets.push(target.remoteId);
+    metas.push(rest);
+    if (failOpen) throw new Error("no way in to this host");
+    const h = new H();
+    h.shared = rest.length > 0;
+    return h;
+  };
+  const statuses = [], lost = [];
+  const start = hostStarter({ openKernelSocket });
+  const r = await start({ notebook: "nb", answer: { remoteId: "h-1", name: "lab box" }, onStatus: (t) => statuses.push(t), onLost: (w) => lost.push(w) });
+  const hello = streams[0]?.sent().find((m) => m.method === "hello");
+  check(r.kernel.ready && r.failed === null && streams.length === 1 && targets[0] === "h-1", `the chosen host's kernel stream, paired and bound (${r.failed})`);
+  check(hello && !("via" in hello.params) && hello.params.purpose === "kernel" && !("d" in hello.params.jwk), "the hello on it: the gateway's (no via), the page's public key only");
+  check(statuses.includes("Remote: lab box · ready") && r.kernel.relayed === "lab box" && r.kernel.requireGate === true, "the status names the host; every run needs the page's gate");
+  // (the stream ends: said, with no other page named (each stream is its own gateway session))
+  streams[0].end(1006, "gone");
+  await tick(10);
+  check(lost.length === 1 && !lost[0].includes(RELAYED.maybeReplaced) && r.tunnel === null, `a lost stream is said, without the relay's "another tab" cause (${lost[0]})`);
+  check(await r.retry() && streams.length === 2 && targets[1] === "h-1" && r.kernel.ready, "Retry opens the same host's kernel stream again and binds");
+  r.close();
+  check(streams[1].readyState === 3, "close() ends the stream");
+  const rc = await start({ notebook: "nb" });
+  check(rc.kernel.ready && targets.at(-1) === "h-1", "Reconnect opens the last host's stream");
+  rc.close();
+  // (the gateway's refusal: its own words, Retry offered)
+  refuseNext = true;
+  const r2 = await start({ notebook: "nb2", answer: { remoteId: "h-2", name: "gpu box" } });
+  check(r2.failed === "this host isn't serving notebooks" && !r2.kernel.ready && !r2.noRetry, `a refusal: the gateway's own message, Retry offered (${r2.failed})`);
+  check(await r2.retry() && r2.kernel.ready && targets.at(-1) === "h-2", "Retry after a refusal binds on that host");
+  r2.close();
+  // (no stream to the host: said, Retry offered, nothing paired)
+  failOpen = true;
+  const r3 = await start({ notebook: "nb3", answer: { remoteId: "h-3", name: "laptop" } });
+  check(/couldn't open a kernel stream to your host: no way in to this host/.test(r3.failed ?? "") && !r3.noRetry && !r3.kernel.ready, `no stream: said, Retry offered (${r3.failed})`);
+  failOpen = false;
+  r3.close();
+  check(metas.every((m) => m.length === 0), "a notebook the page doesn't share opens its stream with no meta (a private kernel)");
+
+  // ================= a notebook the page shares: the stream names its session (design/shared-kernel-session.md §1)
+  const { sessionKey, SESSION_KEY_RE } = await import("./kernel-session.js");
+  const want = await sessionKey("notebooks/Analysis.ipynb");
+  metas.length = 0;
+  const s1 = await start({ notebook: "nb4", shared: { path: "/notebooks/./Analysis.ipynb", name: "  Analysis  " }, answer: { remoteId: "h-4", name: "lab box" } });
+  const m1 = metas[0]?.[0];
+  check(metas[0]?.length === 1 && m1?.session === want && SESSION_KEY_RE.test(m1.session) && m1.title === "Analysis" && Object.keys(m1).sort().join() === "session,title",
+    `the stream's open meta: {session: the canonical path's key, title: the name, trimmed} (${JSON.stringify(m1)})`);
+  check(s1.kernel.ready && s1.kernel.shared === true && s1.kernel.path === "/notebooks/./Analysis.ipynb" && s1.kernel.session?.self?.page === 3,
+    `its kernel is the session's (shared mode, bound as an observer, its own page) (${s1.failed})`);
+  check(await s1.retry() && metas.length === 1, "Retry while bound opens nothing again");
+  streams.at(-1).end(1006, "gone");
+  await tick(10);
+  check(await s1.retry() && metas.length === 2 && metas[1][0]?.session === want, "a lost stream's Retry names the same session again");
+  s1.close();
+  // (no name: the title is the path's last segment, cut to 64 characters)
+  const s2 = await start({ notebook: "nb5", shared: { path: "a/" + "x".repeat(80) + ".ipynb" }, answer: { remoteId: "h-4", name: "lab box" } });
+  const m2 = metas.at(-1)[0];
+  check([...m2.title].length === 64 && m2.title.startsWith("xxx") && m2.title.endsWith("…"), `no name: the file's name, cut to 64 (${m2.title.length})`);
+  s2.close();
+  // (a host refuses an empty title: a name of nothing printable falls back to the file's name, and with neither, none)
+  const s4 = await start({ notebook: "nb7", shared: { path: "a/B.ipynb", name: " \u0001 " }, answer: { remoteId: "h-4", name: "lab box" } });
+  check(metas.at(-1)[0]?.title === "B.ipynb", `an empty name: the file's name (${JSON.stringify(metas.at(-1)[0])})`);
+  s4.close();
+  // (the file's name is the canonical path's: a trailing `/` or `/.` is the same notebook, with the same title)
+  for (const path of ["a/B.ipynb/", "a/B.ipynb/.", "./a//B.ipynb"]) {
+    const sx = await start({ notebook: "nb7", shared: { path, name: "" }, answer: { remoteId: "h-4", name: "lab box" } });
+    const mx = metas.at(-1)[0];
+    check(mx?.title === "B.ipynb" && mx.session === (await sessionKey("a/B.ipynb")),
+      `an empty name on ${JSON.stringify(path)}: the canonical file's name and key (${JSON.stringify(mx)})`);
+    sx.close();
+  }
+  const s5 = await start({ notebook: "nb8", shared: { path: "a/\u0001", name: "" }, answer: { remoteId: "h-4", name: "lab box" } });
+  const m5 = metas.at(-1)[0];
+  check(m5 && SESSION_KEY_RE.test(m5.session) && !("title" in m5) && s5.kernel.shared === true, `nothing to title: the session alone, no empty title (${JSON.stringify(m5)})`);
+  s5.close();
+  // (a path with no canonical form: a private kernel, never a session nor a malformed key)
+  for (const path of ["../x.ipynb", "", "x\uD800.ipynb"]) {
+    const n = metas.length;
+    const s3 = await start({ notebook: "nb6", shared: { path, name: "x" }, answer: { remoteId: "h-4", name: "lab box" } });
+    check(metas.length === n + 1 && metas.at(-1).length === 0 && s3.kernel.ready && s3.kernel.shared === false, `no canonical path (${JSON.stringify(path)}): a private kernel, no meta`);
+    s3.close();
+  }
+}
+
 check(spied.fetch === 0 && spied.xhr === 0 && spied.ws === 0, `zero network besides the stream (fetch ${spied.fetch}, xhr ${spied.xhr}, other sockets ${spied.ws})`);
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

@@ -1,0 +1,12 @@
+{
+ "lib/itertools.py :: islice :: raise ValueError(\"Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "islice's own ValueError for a bound outside 0..sys.maxsize, CPython 3.14.10's message, raised in argument order; not a Sagebrush cap"
+ },
+ "lib/itertools.py :: islice :: raise ValueError(\"Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "islice's own ValueError for a bound outside 0..sys.maxsize, CPython 3.14.10's message, raised in argument order; not a Sagebrush cap"
+ }
+}

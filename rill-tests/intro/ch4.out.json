@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "intro-4-01",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"tas\" \"sa\"  \"qld\" \"nsw\" \"nsw\" \"nt\"  \"wa\"  \"wa\"  \"qld\" \"vic\" \"nsw\" \"vic\"\n[13] \"qld\" \"qld\" \"sa\"  \"tas\" \"sa\"  \"nt\"  \"wa\"  \"vic\" \"qld\" \"nsw\" \"nsw\" \"wa\" \n[25] \"sa\"  \"act\" \"nsw\" \"vic\" \"vic\" \"act\"\n"
+  },
+  {
+   "id": "intro-4-02",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] tas sa  qld nsw nsw nt  wa  wa  qld vic nsw vic qld qld sa  tas sa  nt  wa \n[20] vic qld nsw nsw wa  sa  act nsw vic vic act\nLevels: act nsw nt qld sa tas vic wa\n"
+  },
+  {
+   "id": "intro-4-03",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] tas sa  qld nsw nsw nt  wa  wa  qld vic nsw vic qld qld sa  tas sa  nt  wa \n[20] vic qld nsw nsw wa  sa  act nsw vic vic act\nLevels: act nsw nt qld sa tas vic wa\n"
+  },
+  {
+   "id": "intro-4-04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"act\" \"nsw\" \"nt\"  \"qld\" \"sa\"  \"tas\" \"vic\" \"wa\" \n"
+  },
+  {
+   "id": "intro-4-05",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 60 49 40 61 64 60 59 54 62 69 70 42 56 61 61 61 58 51 48 65 49 49 41 48 52\n[26] 46 59 46 58 43\n"
+  },
+  {
+   "id": "intro-4-06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     act      nsw       nt      qld       sa      tas      vic       wa \n44.50000 57.33333 55.50000 53.60000 55.00000 60.50000 56.00000 52.25000 \n"
+  },
+  {
+   "id": "intro-4-07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     act      nsw       nt      qld       sa      tas      vic       wa \n44.50000 57.33333 55.50000 53.60000 55.00000 60.50000 56.00000 52.25000 \n"
+  },
+  {
+   "id": "intro-4-08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5773503\n"
+  },
+  {
+   "id": "intro-4-09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     act      nsw       nt      qld       sa      tas      vic       wa \n1.500000 4.310195 4.500000 4.106093 2.738613 0.500000 5.244044 2.657536 \n"
+  },
+  {
+   "id": "intro-4-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     act      nsw       nt      qld       sa      tas      vic       wa \n1.500000 4.310195 4.500000 4.106093 2.738613 0.500000 5.244044 2.657536 \n"
+  }
+ ],
+ "file": "rill-tests/intro/ch4.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -4,8 +4,13 @@
 //   GET  /api/fleet/v1/fleet                         { fleet, aud }, or 404 no_fleet
 //   GET  /api/fleet/v1/chain[?after=<seq>]           the host route's page, from the core's one encoder
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
-//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack }] }
+//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation, expired_ms }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
+//   POST /api/fleet/v1/hosts/<id>/grants             one sb.host-grant.v1 for the account's own host, signed by one of its
+//                                                    devices under this session's fresh sign-in: { gen, reapply }. For now
+//                                                    only host_engine (no agents, tags or subscriptions: postGrant)
+//   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
+//                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
 //   GET  /api/fleet/v1/session                       { account, reauth_ms, now_ms, fresh_ms }: the session's last
 //                                                    re-authentication (null for none), the clock, and how long it counts
 //
@@ -13,26 +18,51 @@
 // the account's is not_found, never told apart from one that doesn't exist. The session is resolved by the mounting
 // Worker's own code (the site's session read of SHARE_DB's primary), passed in as `session`: this file never sees a
 // cookie or a token. Every answer is read by ONE SQL statement. Nothing is cached (no-store).
-import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
-import { bucket, chainPage, type D1 } from "./store.ts";
+//
+// The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
+// deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
+// before the session, the rate or the body is read. Reads stay on both origins.
+import { FRESH_MAX_MS } from "../auth/fresh-grant.ts";
+import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
+import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
+import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
 /** `reauthMs`: when this session's person last re-authenticated (sessions.reauth_ms, D1 ms), or null for never. */
-export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
-/** What the mounting Worker supplies: the request's account session, read now from the primary (never a cache). */
-export interface PersonDeps { session(req: Request): Promise<PersonSession> }
+/**
+ * The request's session. `identity`, when given, reads the sign-in this session was made from: the issuer and subject of
+ * its identity row (share migration 0012), the person's WorkOS user id under this environment's issuer, or null (a
+ * session with no identity, or an identity no longer the account's). Read only when asked (pairing.ts's attested approve).
+ */
+export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; freshUntil?: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
+/**
+ * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
+ * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
+ * 'signer' session): the signed writes (the chain append, pairing.ts's approve) run only then.
+ */
+export interface PersonDeps { session(req: Request): Promise<PersonSession>; readonly signedWrites?: boolean }
 
 /**
  * The site's own session (the reads scope r4 §2): share/server.ts's `sessionResult`, the cookie and then a read of the
  * SHARE_DB primary, exactly as sharing, sync and remote authenticate. Without the SHARE_DB binding the session can't be
- * checked: "unavailable" (503), never "none". A read that throws is handlePerson's 503.
+ * checked: "unavailable" (503), never "none". A read that throws is handlePerson's 503. With `signer` (SignerGate's
+ * context, which only SignerGate makes), the signer session (the __Host-sb_signer cookie, a 'signer' row) and nothing
+ * else, and the signed writes are open (PersonDeps.signedWrites); every check of the public path still applies.
  */
-export function shareSession(env: ShareEnv, ctx?: Ctx): PersonDeps {
+export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): PersonDeps {
+  // (a signer context only if SignerGate minted it: anything else, however it looks, is the public path)
+  const signer = signerOf(given);
   return {
+    signedWrites: isSignerContext(signer),
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
-      const r = await sessionResult(req, env, ctx);
-      return r.kind === "ok" ? { kind: "ok", account: r.id, reauthMs: r.reauthMs } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const r = await sessionResult(req, env, ctx, signer);
+      if (r.kind !== "ok") return r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const db = env.SHARE_DB, hash = r.session, account = r.id;
+      // (this session's own sign-in: its row's identity, still the account's; never another identity of the account)
+      const identity = () => db.prepare("SELECT i.issuer AS issuer, i.subject AS subject FROM sessions s JOIN identities i ON i.identity_id = s.identity_id" +
+        " WHERE s.token_hash = ?1 AND s.account_id = ?2 AND i.account_id = ?2").bind(hash, account).first<{ issuer: string; subject: string }>();
+      return { kind: "ok", account, reauthMs: r.reauthMs, freshUntil: r.freshUntil, identity };
     },
   };
 }
@@ -69,26 +99,43 @@ const APPEND_READ_MS = 10_000;
 
 const FLEET = "/api/fleet/v1/fleet", CHAIN = "/api/fleet/v1/chain", HOSTS = "/api/fleet/v1/hosts", SESSION = "/api/fleet/v1/session";
 const GRANTS = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/grants$/;
+const CANDIDATES = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/candidates$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
-  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, device_unknown: 403,
+  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, signer_required: 403, device_unknown: 403,
   device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
+  stale_generation: 409, host_revoked: 409, grant_expired: 400,
 });
+/** A posted grant's most bytes. Today's grants name no agents (postGrant), so a few kilobytes; this leaves room. */
+export const GRANT_POST_MAX = 65_536;
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+// (a 503 for missing configuration names what is missing, by name only, never a value, so a DEV gap is obvious from
+//  one request: header fleet-unconfigured)
+const unconfigured = (env: Record<string, unknown>, names: readonly string[]): Response | null => {
+  const missing = names.filter((n) => !env[n]);
+  return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
+};
 const utf8 = (s: string) => new TextEncoder().encode(s).length;
 
 /** The person's fleet routes, or null for any other path. */
 export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCore: () => PersonCore, deps?: PersonDeps): Promise<Response | null> {
   const path = url.pathname;
   const grants = GRANTS.exec(path);
-  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants) return null;
-  const write = path === CHAIN && req.method === "POST";
+  const cands = CANDIDATES.exec(path);
+  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants && !cands) return null;
+  const grantPost = grants !== null && req.method === "POST";
+  const write = (path === CHAIN && req.method === "POST") || grantPost;
   if (req.method !== "GET" && !write) return bare(405);
+  // (the write gate, d1 §3: not under the signer's deps, the append and a grant are refused here, before the session, the
+  //  rate or the body is read, so nothing is read or written)
+  if (write && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB;
+  const gap = unconfigured(env as unknown as Record<string, unknown>, ["FLEET_DB", "FLEET_AUD"]);
+  if (gap) return gap;
   if (!deps || !db || !env.FLEET_AUD) return bare(503);
   // the session, then the account's rate, before any fleet data is read
   let s: PersonSession;
@@ -99,19 +146,26 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const core = getCore();
   if (!(await bucket(db, `fleet-read:${s.account}`, PERSON_RATE.limit, PERSON_RATE.windowMs, Date.now(), core.newId())))
     return refusal("rate", { retry_after_s: Math.ceil(PERSON_RATE.windowMs / 1000) });
-  if (write) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs);
+  if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs, s.freshUntil ?? null);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)
   if (path === SESSION) {
     const r = s.reauthMs;
     if (r !== null && !(Number.isSafeInteger(r) && r >= 0)) return bare(500);
-    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: AUTH_MS });
+    const f = s.freshUntil ?? null;
+    if (f !== null && !(Number.isSafeInteger(f) && f >= 0)) return bare(500);
+    // (fresh_ms: this session's own window, its grant (sessions.fresh_until) from its re-authentication. A
+    //  re-authentication without a grant (from before fresh auth, or ended by End now) is 0, so the page asks for a
+    //  sign-in rather than signing a write the service refuses; no re-authentication at all, the default)
+    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: r === null ? AUTH_MAX_AGE_MS : f !== null ? f - r : 0, fresh_until: f });
   }
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(s.account).first<{ fleet: string }>())?.fleet ?? null;
   if (path === FLEET) return fleet ? json(200, { fleet, aud: env.FLEET_AUD }) : refusal("no_fleet");
   if (!fleet) return refusal("no_fleet");
+  if (grantPost) return postGrant(req, core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(grants![1]), s.account, s.reauthMs, s.freshUntil ?? null);
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
+    if (cands) return await candidates(core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(cands[1]), url);
     return await lineage(core, db, fleet, decodeURIComponentSafe(grants![1]), url);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -131,7 +185,7 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 }
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
-async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null): Promise<Response> {
+async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
   // (the page names the session it signed for: the account and the reauth_ms it read from GET /session. Either missing,
   //  or not this request's own session, is session_changed before the body is read: another sign-in replaced the one
   //  the page signed under, in this browser or by another tab)
@@ -148,8 +202,10 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
     const fleet = entry?.fleet, authTime = entry?.auth_time_ms;
     if (typeof fleet !== "string" || !core.isId(fleet) || !Number.isSafeInteger(authTime)) return refusal("bad_form");
     const now = Date.now();
-    if (!reauthCovers(reauthMs, authTime as number, now)) return refusal("stale_auth");
-    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account });
+    // (the session's own grant, checked here, unconditionally, right before the write: the core's fixed-age check of
+    //  the signed value is then off for this one path, sessionChecked)
+    if (!reauthCovers(reauthMs, freshUntil, authTime as number, now)) return refusal("stale_auth");
+    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account, sessionChecked: true });
     return "ok" in r ? json(200, { seq: r.seq }) : refusal(r.refused);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -158,29 +214,105 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
 }
 
 /**
- * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4): the session has one
- * (sessions.reauth_ms), it is fresh by the same AUTH_MS window the core applies to the signed value, and the entry's
- * auth_time_ms is exactly it (the app signs the reauth_ms it reads from GET /session). The core checks only the signed
- * value, which a device could set to now under a session that last signed in long ago, or under another session; and
- * exact equality means an entry made for one sign-in can't be posted under another, even of the same account.
+ * POST /hosts/<id>/grants: one sb.host-grant.v1 for host <id> of the account's own fleet (the Dec 11 path: a host paired
+ * from the keys page gets its grant from there; nothing else issued one). The same gates as the append: the signer
+ * origin only (handlePerson), the session the page signed under (x-fleet-expect-*), and the grant's auth_time_ms exactly
+ * this session's fresh re-authentication (reauthCovers). Then, before any verification:
+ *   - the grant is for this fleet and exactly this host (else not_found, as for a host that isn't the account's);
+ *   - for now it may only turn the host engine on: host_engine true, and no agents, tags or subscriptions (not_granted
+ *     otherwise). Agents keep coming only through the app's grants with their transfers.
+ * applyGrant then verifies it in full under the current chain, the host's current certificate and grant (signer a live
+ * device of the fleet, cert hash, gen strictly higher or the same bytes again, lifetime, auth time) and stores it, ONE
+ * batch; the host reads it with GET /host/grant.
  */
-export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
-  if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
-  if (!(now - reauthMs <= AUTH_MS && reauthMs <= now + AUTH_MS)) return false;
+async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fleet: string, host: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
+  if (reauthMs === null) return refusal("stale_auth");
+  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
+  if (!core.isId(host)) return refusal("not_found");
+  const body = await readBody(req, GRANT_POST_MAX, APPEND_READ_MS);
+  if (body === null) return bare(408);
+  if (body.length > GRANT_POST_MAX) return refusal("limit");
+  try {
+    const env = core.parseCanonical(body) as { type?: unknown; body?: Record<string, unknown> } | null;
+    const g = env?.body;
+    if (env?.type !== "sb.host-grant.v1" || !g || typeof g !== "object") return refusal("bad_form");
+    if (g.fleet !== fleet || g.host !== host) return refusal("not_found");
+    if (g.host_engine !== true || !Array.isArray(g.agents) || g.agents.length !== 0 || !Array.isArray(g.tags) || g.tags.length !== 0
+      || !Array.isArray(g.subscriptions) || g.subscriptions.length !== 0) return refusal("not_granted");
+    if (!Number.isSafeInteger(g.auth_time_ms)) return refusal("bad_form");
+    const now = Date.now();
+    if (!reauthCovers(reauthMs, freshUntil, g.auth_time_ms as number, now)) return refusal("stale_auth");
+    // (an engine-only grant never replaces one that lists agents: it would retire them, and they come only through the
+    //  app's grants with their transfers. Such a host keeps its grant; the engine is turned on by the app's next one)
+    const cur = await db.prepare("SELECT bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, host).first<{ bytes: string }>();
+    if (cur) {
+      const agents = (core.parseCanonical(new TextEncoder().encode(cur.bytes)) as { body?: { agents?: unknown } } | null)?.body?.agents;
+      if (!Array.isArray(agents) || agents.length !== 0) return refusal("not_granted", { reason: "the host's grant lists agents" });
+    }
+    const r = await applyGrant(db, core, { fleet, aud, grant: body, transfers: [], now, serviceKeys: [], sessionChecked: true });
+    if ("refused" in r) return refusal(r.refused === "unknown_host" ? "not_found" : r.refused);
+    return json(200, { gen: r.gen, reapply: r.reapply });
+  } catch (e) {
+    const code = (e as { code?: unknown })?.code;
+    return typeof code === "string" && Object.hasOwn(STATUS, code) ? refusal(code) : bare(503);
+  }
+}
+
+/**
+ * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4; fresh-auth r1.2 §2): the
+ * session has one (sessions.reauth_ms) and a grant from it (sessions.fresh_until, set by the server at the callback from
+ * the sign-in's own method, never from a request), the grant hasn't ended and is at most FRESH_MAX_MS long, the sign-in
+ * isn't more than AUTH_SKEW_MS ahead, and the entry's auth_time_ms is exactly it (the app signs the reauth_ms it reads from
+ * GET /session). Exact equality binds an entry to this one sign-in: one made for another sign-in, even of the same
+ * account, can't be posted under this one. This replaces the core's fixed-age check of the signed value on the service's
+ * own paths (sessionChecked), and is stronger: it is this session's.
+ */
+export function reauthCovers(reauthMs: number | null, freshUntil: number | null, authTimeMs: number, now: number): boolean {
+  if (reauthMs === null || !Number.isSafeInteger(reauthMs) || freshUntil === null || !Number.isSafeInteger(freshUntil)) return false;
+  if (freshUntil > reauthMs + FRESH_MAX_MS || !(now <= freshUntil && reauthMs <= now + AUTH_SKEW_MS)) return false;
   return authTimeMs === reauthMs;
 }
 
-/** GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. */
+/**
+ * GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. Also the
+ * service's own view, unsigned: `revoked` (the pairing is revoked, by whatever path: the person's signed revocation,
+ * the host's own stop) and `self_revocation`, the receipt of the host's own stop (migration 0018: { gen, at_ms }) or null,
+ * and `expired_ms`, when the gpu-course liveness expiry revoked it (migration 0019), or null.
+ */
 async function hosts(db: D1, fleet: string): Promise<Response> {
-  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert," +
+  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert, h.revoked AS revoked," +
     " (SELECT r.bytes FROM fleet_revocations r WHERE r.fleet = h.fleet AND r.kind = 'host' AND r.id = h.host) AS revocation," +
-    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen" +
-    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
-    .bind(fleet).all<{ host: string; cert: string | null; revocation: string | null; grant_gen: number | null }>()).results;
-  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null })) });
+    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen," +
+    " s.gen AS self_gen, s.at_ms AS self_at_ms, l.expired_ms AS expired_ms" +
+    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host" +
+    " LEFT JOIN fleet_host_self_revocations s ON s.fleet = h.fleet AND s.host = h.host" +
+    " LEFT JOIN fleet_host_liveness l ON l.fleet = h.fleet AND l.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
+    .bind(fleet).all<{ host: string; cert: string | null; revoked: number; revocation: string | null; grant_gen: number | null; self_gen: number | null; self_at_ms: number | null; expired_ms: number | null }>()).results;
+  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null,
+    revoked: r.revoked === 1, self_revocation: r.self_gen === null ? null : { gen: r.self_gen, at_ms: r.self_at_ms }, expired_ms: r.expired_ms ?? null })) });
   // (measured on the built body, before anything is sent: over the cap is a store fault)
   if (utf8(out) > FLEET_HOSTS_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });
+}
+
+/**
+ * GET /hosts/<id>/candidates: the host's newest list, exactly as stored, for the page to verify from its own chain. A
+ * host of another fleet, a revoked host, one with no list, one whose list has run out, and one whose list isn't under its current
+ * certificate as that verifies against the chain now (an earlier pairing's, or its issuing device removed) are all
+ * not_found, as on the host route.
+ */
+async function candidates(core: PersonCore, db: D1, aud: string, fleet: string, host: string, url: URL): Promise<Response> {
+  if (url.search !== "") return refusal("bad_form");
+  if (!core.isId(host)) return refusal("not_found");
+  const [r, certText, entries] = await Promise.all([candidatesRow(db, fleet, host), hostCertBytes(db, fleet, host), chainEntries(db, fleet)]);
+  if (!r || !(Date.now() < r.not_after_ms) || certText === null || entries.length === 0) return refusal("not_found");
+  let hash: string;
+  try {
+    const chain = await core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    hash = (await core.verifyHostCert(core.enc(certText), { aud, fleet, chain })).hash;
+  } catch { return refusal("not_found"); }
+  if (r.cert !== hash) return refusal("not_found");
+  return json(200, { list: r.bytes });
 }
 
 /**

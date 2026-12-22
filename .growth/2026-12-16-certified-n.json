@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "reason": "Certified numerical approximations use complex ball enclosures, elementary identities on cuts and bounded zero proofs. Engine builds measured 9214740 bytes on master, 9263433 before adding the elementary identities and fallback, and 9267527 after them, a total growth of 52787 bytes.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 52787
+  }
+}

@@ -1,4 +1,4 @@
-# (copied from @sagebrush-board's probe for this PR, sha256 1a4382bc...: run by .github/workflows/pypi.yml on Windows, for the log)
+# (copied from the board agent's probe for this PR, sha256 1a4382bc...: run by .github/workflows/pypi.yml on Windows, for the log)
 """Windows capacity probe (for the D0 macOS/Windows PR, from @sagebrush-board).
 
 Run on a Windows runner:  python win-capacity-probe.py [path/to/lib]

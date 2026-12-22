@@ -1,0 +1,71 @@
+7 B2 + C2 characters -> TypeError "unsupported operand parent(s) for +: 'The Weyl Character Ring of Type B2 with Integer Ring coefficients' and 'The Weyl Character Ring of Type C2 with Integer Ring coefficients'"
+7 B2 * C2 characters -> TypeError "unsupported operand parent(s) for *: 'The Weyl Character Ring of Type B2 with Integer Ring coefficients' and 'The Weyl Character Ring of Type C2 with Integer Ring coefficients'"
+7 A1 + A1 characters -> 2*A1(0)
+14 A1 == B2 ambient vectors -> False
+14 A1 + B2 ambient vectors -> TypeError "unsupported operand parent(s) for +: 'Ambient space of the Root system of type ['A', 1]' and 'Ambient space of the Root system of type ['B', 2]'"
+14 A1 + A2 lattice weights -> TypeError "unsupported operand parent(s) for +: 'Weight lattice of the Root system of type ['A', 1]' and 'Weight lattice of the Root system of type ['A', 2]'"
+14 A1 == A1 ambient vectors -> True
+15 A1 * B2 Weyl reflections -> TypeError "unsupported operand parent(s) for *: 'Weyl Group of type ['A', 1] (as a matrix group acting on the ambient space)' and 'Weyl Group of type ['B', 2] (as a matrix group acting on the ambient space)'"
+15 A1 * A1 Weyl reflections -> [1 0]
+[0 1]
+20 negative symmetric and exterior degrees -> (0, 0)
+20 zero symmetric and exterior degrees -> (A1(0), A1(0))
+20 noninteger symmetric degree -> TypeError 'unable to convert rational 1/2 to an integer'
+20 noninteger exterior degree -> TypeError 'unable to convert rational 5/2 to an integer'
+21 nonintegral ambient highest weight in coroot style -> ValueError '(1/4, -1/4) is not a dominant element of the weight lattice'
+21 nonintegral coroot labels -> ValueError '(1/3, -1/6, -1/6) is not a dominant element of the weight lattice'
+21 nonintegral ambient vector -> ValueError '(1/2, 0) is not a dominant element of the weight lattice'
+21 nondominant coroot labels -> ValueError '(-4/3, 2/3, 2/3) is not a dominant element of the weight lattice'
+21 valid half-integral B2 spin highest weight -> 4
+22 A1 letter character in B2 ring -> ValueError 'Weyl character ring does not have the right Cartan type'
+22 B2 letter character in C2 ring -> ValueError 'Weyl character ring does not have the right Cartan type'
+22 A1 letter character in A1 ring -> A1(1)
+23 morphism with unequal weights -> ValueError 'invalid crystal morphism: weights do not match'
+23 morphism with unequal epsilons -> ValueError 'invalid crystal morphism: epsilons are not aligned'
+23 unchecked morphism -> 2
+23 endomorphism of A1 letters -> [1, 2]
+23 morphism into A2 letters -> 1
+24 A1 LSPaths generator -> (Lambda[1],)
+24 A2 LSPaths crystal -> [(Lambda[1],), (-Lambda[1] + Lambda[2],), (-Lambda[2],)]
+24 A1 Nakajima monomial crystal -> [Y(1,0), Y(1,1)^-1]
+24 A1 tableaux crystal -> [[[1]], [[2]]]
+24 invalid crystal model -> ValueError 'invalid model'
+25 E6 trivial highest-weight crystal -> (1, [[]], (0, 0, 0, 0, 0, 0, 0, 0), 0, 0, None, None)
+25 E7 trivial highest-weight crystal -> (1, [[]], (0, 0, 0, 0, 0, 0, 0, 0), 0, 0, None, None)
+26 A1 reflection of a fundamental weight -> -Lambda[1]
+26 A2 reflection fixes the other fundamental weight -> Lambda[1]
+26 B2 reflection of a fundamental weight -> Lambda[1] - Lambda[2]
+26 A1 reflection with an invalid node -> ValueError '2 is not in the index set'
+27 A1 simple root -> alpha[1]
+27 affine simple root family -> Finite family {0: alpha[0], 1: alpha[1], 2: alpha[2]}
+27 B2 simple root reflection -> alpha[1] + 2*alpha[2]
+27 root reflection with a node outside the index set -> (alpha[1], alpha[1])
+27 A2 root space division -> 1/2*alpha[2]
+28 one by one Cartan determinant -> 2
+28 finite and singular Cartan determinants -> (2, 0)
+29 full tensor generators -> (True, 4, [[1, 1], [1, 2], [2, 1], [2, 2]])
+29 generated tensor generators -> ([1, 1],)
+30 C1 width-two affine strings -> [('[[-1, -1]]', 'None', '[[1, -1]]', 0, 2), ('[[1, -1]]', '[[-1, -1]]', '[[1, 1]]', 1, 1), ('[[1, 1]]', '[[1, -1]]', 'None', 2, 0)]
+30 C2 one-box affine strings -> [('[[-1]]', 'None', '[[1]]', 0, 1), ('[[-2]]', 'None', 'None', 0, 0), ('[[1]]', '[[-1]]', 'None', 1, 0), ('[[2]]', 'None', 'None', 0, 0)]
+30 C2 width-two affine strings -> [('[[-1, -1]]', 'None', '[]', 0, 2), ('[[-2, -1]]', 'None', '[[1, -2]]', 0, 1), ('[[-2, -2]]', 'None', 'None', 0, 0), ('[[1, -1]]', 'None', 'None', 0, 0), ('[[1, -2]]', '[[-2, -1]]', 'None', 1, 0), ('[[1, 1]]', '[]', 'None', 2, 0), ('[[1, 2]]', '[[2, -1]]', 'None', 1, 0), ('[[2, -1]]', 'None', '[[1, 2]]', 0, 1), ('[[2, -2]]', 'None', 'None', 0, 0), ('[[2, 2]]', 'None', 'None', 0, 0), ('[]', '[[-1, -1]]', '[[1, 1]]', 1, 1)]
+30 C3 width-three affine strings -> [('[[-1, -1, -1]]', 'None', '[[-1]]', 0, 3), ('[[-1]]', '[[-1, -1, -1]]', '[[1]]', 1, 2), ('[[-2, -1, -1]]', 'None', '[[-2]]', 0, 2), ('[[-2, -2, -1]]', 'None', '[[1, -2, -2]]', 0, 1), ('[[-2, -2, -2]]', 'None', 'None', 0, 0), ('[[-2]]', '[[-2, -1, -1]]', '[[1, 1, -2]]', 1, 1), ('[[-3, -1, -1]]', 'None', '[[-3]]', 0, 2), ('[[-3, -2, -1]]', 'None', '[[1, -3, -2]]', 0, 1), ('[[-3, -2, -2]]', 'None', 'None', 0, 0), ('[[-3, -3, -1]]', 'None', '[[1, -3, -3]]', 0, 1), ('[[-3, -3, -2]]', 'None', 'None', 0, 0), ('[[-3, -3, -3]]', 'None', 'None', 0, 0), ('[[-3]]', '[[-3, -1, -1]]', '[[1, 1, -3]]', 1, 1), ('[[1, -1, -1]]', 'None', '[[1, 1, -1]]', 0, 1), ('[[1, -2, -1]]', 'None', 'None', 0, 0), ('[[1, -2, -2]]', '[[-2, -2, -1]]', 'None', 1, 0), ('[[1, -3, -1]]', 'None', 'None', 0, 0), ('[[1, -3, -2]]', '[[-3, -2, -1]]', 'None', 1, 0), ('[[1, -3, -3]]', '[[-3, -3, -1]]', 'None', 1, 0), ('[[1, 1, -1]]', '[[1, -1, -1]]', 'None', 1, 0), ('[[1, 1, -2]]', '[[-2]]', 'None', 2, 0), ('[[1, 1, -3]]', '[[-3]]', 'None', 2, 0), ('[[1, 1, 1]]', '[[1]]', 'None', 3, 0), ('[[1, 1, 2]]', '[[2]]', 'None', 2, 0), ('[[1, 1, 3]]', '[[3]]', 'None', 2, 0), ('[[1, 2, -1]]', 'None', 'None', 0, 0), ('[[1, 2, -2]]', '[[2, -2, -1]]', 'None', 1, 0), ('[[1, 2, -3]]', '[[2, -3, -1]]', 'None', 1, 0), ('[[1, 2, 2]]', '[[2, 2, -1]]', 'None', 1, 0), ('[[1, 2, 3]]', '[[2, 3, -1]]', 'None', 1, 0), ('[[1, 3, -1]]', 'None', 'None', 0, 0), ('[[1, 3, -2]]', '[[3, -2, -1]]', 'None', 1, 0), ('[[1, 3, -3]]', '[[3, -3, -1]]', 'None', 1, 0), ('[[1, 3, 3]]', '[[3, 3, -1]]', 'None', 1, 0), ('[[1]]', '[[-1]]', '[[1, 1, 1]]', 2, 1), ('[[2, -1, -1]]', 'None', '[[2]]', 0, 2), ('[[2, -2, -1]]', 'None', '[[1, 2, -2]]', 0, 1), ('[[2, -2, -2]]', 'None', 'None', 0, 0), ('[[2, -3, -1]]', 'None', '[[1, 2, -3]]', 0, 1), ('[[2, -3, -2]]', 'None', 'None', 0, 0), ('[[2, -3, -3]]', 'None', 'None', 0, 0), ('[[2, 2, -1]]', 'None', '[[1, 2, 2]]', 0, 1), ('[[2, 2, -2]]', 'None', 'None', 0, 0), ('[[2, 2, -3]]', 'None', 'None', 0, 0), ('[[2, 2, 2]]', 'None', 'None', 0, 0), ('[[2, 2, 3]]', 'None', 'None', 0, 0), ('[[2, 3, -1]]', 'None', '[[1, 2, 3]]', 0, 1), ('[[2, 3, -2]]', 'None', 'None', 0, 0), ('[[2, 3, -3]]', 'None', 'None', 0, 0), ('[[2, 3, 3]]', 'None', 'None', 0, 0), ('[[2]]', '[[2, -1, -1]]', '[[1, 1, 2]]', 1, 1), ('[[3, -1, -1]]', 'None', '[[3]]', 0, 2), ('[[3, -2, -1]]', 'None', '[[1, 3, -2]]', 0, 1), ('[[3, -2, -2]]', 'None', 'None', 0, 0), ('[[3, -3, -1]]', 'None', '[[1, 3, -3]]', 0, 1), ('[[3, -3, -2]]', 'None', 'None', 0, 0), ('[[3, -3, -3]]', 'None', 'None', 0, 0), ('[[3, 3, -1]]', 'None', '[[1, 3, 3]]', 0, 1), ('[[3, 3, -2]]', 'None', 'None', 0, 0), ('[[3, 3, -3]]', 'None', 'None', 0, 0), ('[[3, 3, 3]]', 'None', 'None', 0, 0), ('[[3]]', '[[3, -1, -1]]', '[[1, 1, 3]]', 1, 1)]
+31 negative A1 shape -> ValueError '[-1, 0] is not an element of Partitions'
+31 increasing A2 shape -> ValueError '[1, 2, 0] is not an element of Partitions'
+31 negative C2 shape -> ValueError '[1, -1] is not an element of Partitions'
+31 overheight B2 shape -> ValueError 'shapes should all have length at most equal to the rank or the rank + 1 in type A'
+31 valid signed D3 shape -> 45
+31 invalid signed D3 shape -> ValueError '[2, 1, 2] is not an element of Partitions'
+31 valid B2 half-integer shape -> 16
+31 noninteger A1 shape -> ValueError 'the length of all half-integer partition shapes should be the rank'
+31 short C2 half-integer shape -> ValueError 'shapes should be either all partitions or all half-integer partitions'
+31 valid shape with trailing zero -> The crystal of tableaux of type ['A', 2] and shape(s) [[2]]
+32 invalid subcrystal direction -> ValueError "direction must be either 'both', 'upper', or 'lower'"
+32 bounded lower and upper subcrystals -> ([1, 2], [2])
+33 empty index set for A1 descents -> []
+33 empty index set for A1 first descent -> None
+33 default and restricted A2 descents -> ([1], [])
+34 rank zero string type -> (0, (), True)
+34 rank zero list type and matrix -> (['A', 0], 1)
+34 rank zero ambient and Weyl group -> (1, [], 1)
+34 invalid affine type A0 -> ValueError "['A', 0, 1] is not a valid Cartan type"
+34 invalid finite type B0 -> ValueError "['B', 0] is not a valid Cartan type"

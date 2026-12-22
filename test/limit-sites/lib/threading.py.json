@@ -8,5 +8,20 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/threading.py :: _wait_out :: if timeout > TIMEOUT_MAX: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a wait's timeout checked as CPython's lock does (PyTime_t's range, TIMEOUT_MAX), its own OverflowError and the sleep it then takes: CPython's own checks of an argument, nothing that refuses a computation"
+ },
+ "lib/threading.py :: _wait_out :: out of PyTime_t's range; then TIMEOUT_MAX), and the time itself slept, as the wait takes it. False: nothing #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a wait's timeout checked as CPython's lock does (PyTime_t's range, TIMEOUT_MAX), its own OverflowError and the sleep it then takes: CPython's own checks of an argument, nothing that refuses a computation"
+ },
+ "lib/threading.py :: _wait_out :: raise OverflowError(\"timeout value is too large\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a wait's timeout checked as CPython's lock does (PyTime_t's range, TIMEOUT_MAX), its own OverflowError and the sleep it then takes: CPython's own checks of an argument, nothing that refuses a computation"
  }
 }

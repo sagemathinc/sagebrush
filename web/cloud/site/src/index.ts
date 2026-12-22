@@ -5,6 +5,7 @@ import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import { BUILD } from "./build-id.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../../version.ts";
+import { handleChanges } from "../../../changes.ts";
 import { setServed } from "../../sync/floors.ts";
 
 // (the release this Worker serves (force-reload r7.2 §1; cloud PR A census r3 §5): build-release.sh appends
@@ -17,6 +18,11 @@ import { handleActive, type ActiveEnv } from "./active.ts";
 import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
+import { publicSignedWriteRefusal } from "../../share/signer.ts";
+// (the signer origin's entrypoint (signer-session-gate-d1.md): a named WorkerEntrypoint that only the keys Worker's
+// SITE service binding reaches, kept with the route table it enforces in web/cloud/keys; ./prod.ts and ./dev.ts export
+// it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
+export { SignerGate } from "../../keys/signer-gate.ts";
 
 // Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
 // the site's own publishing; web/atlas stays in the tree).  The share
@@ -25,11 +31,19 @@ import { shareSession } from "../../fleet/person.ts";
 // else is a 404 page.
 export default {
   async fetch(request, _env, ctx) {
+    // (the signed fleet writes are the signer origin's alone (signer-session-gate-d1.md §3): on this public fetch they
+    // are 403 signer_required first, before any body, session, rate limit or handler; the fleet's own gate is the second
+    // line)
+    const signedWrite = publicSignedWriteRefusal(request);
+    if (signedWrite) return signedWrite;
     const url = new URL(request.url);
     // (which build this is, for the stamp the site's pages show: core's web/version.ts, from BUILD and the RELEASE line
     // build-release.sh appends; first, before the admin page and every other route)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
+    // ("What changed": the deploys, from the site's /deploys.json, as a page: web/changes.ts)
+    const changes = await handleChanges(request, () => (env as any).ASSETS.fetch(new Request(new URL("/deploys.json", request.url))));
+    if (changes) return changes;
     const admin = await handleAdmin(request, env as AdminEnv, ctx, { build: BUILD });
     if (admin) return admin;
     // (first-party active-user counts, POST /api/active: ./active.ts, before the share API)

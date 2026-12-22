@@ -5,7 +5,7 @@ import { waitForLine } from "../src/stdin-wait";
 
 // input()'s wait (src/stdin-wait.ts, used by web/worker.ts): a Stop wins over
 // an answer, after every wake and just before the answer is taken
-// (daybreak3's INPUT-DB3-1).
+// (the hardening review's INPUT-DB3-1).
 
 const MAX = 64;
 const answer = (buffer: SharedArrayBuffer, text: string | null) => {

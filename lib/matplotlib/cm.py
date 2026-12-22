@@ -1,6 +1,11 @@
 """matplotlib.cm: ScalarMappable (what a colorbar shows: a colormap and the values
 it spans), the colormaps by name (cm.viridis) and their registry
 (matplotlib.colormaps), with matplotlib 3.11.1's names and errors."""
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from collections.abc import Mapping as _Mapping
 from _cmap_data import NAMES_ALL as _NAMES_ALL, KNOWN as _KNOWN
 from matplotlib.colors import Colormap, Normalize
@@ -51,7 +56,9 @@ class ColormapRegistry(_Mapping):
 
     def get_cmap(self, cmap):
         if cmap is None:
-            return self["viridis"]
+            # (rcParams['image.cmap'], as matplotlib's)
+            from matplotlib import rcParams
+            return self[rcParams["image.cmap"]]
         if isinstance(cmap, Colormap):
             return cmap
         if isinstance(cmap, str):
@@ -77,13 +84,20 @@ class ScalarMappable:
         import numpy as np
         self._A = A
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
-            a = np.asarray(A, dtype=float)
-            a = a[np.isfinite(a)]
-            if a.size:
-                if self.norm.vmin is None:
-                    self.norm.vmin = float(a.min())
-                if self.norm.vmax is None:
-                    self.norm.vmax = float(a.max())
+            # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
+            full = np.asarray(A)
+            fin = np.isfinite(full) if full.dtype.kind == "f" else None
+            if fin is None or fin.all():
+                # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
+                self.norm.autoscale_None(full)
+            elif fin.any():
+                # (the finite values; sagebrush has no masked arrays, so they come flattened)
+                self.norm.autoscale_None(full[fin])
+            else:
+                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape
+                # and dtype (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a
+                # subclass's own))
+                self.norm.autoscale_None(np.zeros(full.shape, dtype=full.dtype))
 
     def get_array(self):
         return self._A
@@ -104,13 +118,17 @@ class ScalarMappable:
 
     def set_cmap(self, cmap):
         cmap = _cmap(cmap)
-        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
+        if cmap is None:
+            from matplotlib import rcParams
+            cmap = rcParams["image.cmap"]
+        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
 
     def to_rgba(self, x, alpha=None):
+        # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
+        # map, a BoundaryNorm's indices)
         import numpy as np
-        lo, hi = self.get_clim()
-        t = (np.asarray(x, dtype=float) - lo) / (hi - lo) if hi != lo else np.asarray(x, dtype=float) * 0
-        return self.cmap(t, alpha=alpha)
+        # (x as an array, as matplotlib's ma.asarray: a custom norm is given an array, not a list)
+        return self.cmap(self.norm(np.asarray(x)), alpha=alpha)
 
 
 def get_cmap(name=None, lut=None):
@@ -118,7 +136,8 @@ def get_cmap(name=None, lut=None):
     matplotlib.colormaps.get_cmap.  (matplotlib 3.11.1 has no cm.get_cmap:
     it stays, as Sagebrush's Core API has it.)"""
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps.get_cmap(name).resampled(lut)
     return _colormaps.get_cmap(name)
 
 
@@ -128,4 +147,11 @@ for _n in _NAMES_ALL:
 
 
 def __getattr__(name):
-    raise AttributeError("module 'matplotlib.cm' has no attribute %r" % name)
+    msg = "module 'matplotlib.cm' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

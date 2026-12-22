@@ -1,7 +1,7 @@
-// E1 r2a campaign 3's parser and gate (test-only; daybreak2's ruling and grader's fixtures, frozen with the rules):
+// E1 r2a campaign 3's parser and gate (test-only; the hardening review's ruling and the test review's fixtures, frozen with the rules):
 // what one traced run measured, and the campaign's outcome from five.  Pure functions over Chrome trace events and
 // page timestamps, so that test-export-campaign-check.mjs proves them on exact fixtures, and the scale test's trace
-// pass uses the same code on real runs.  (r2, daybreak2's R1-R3: each metric's availability is explicit, and absent
+// pass uses the same code on real runs.  (r2, the hardening review's R1-R3: each metric's availability is explicit, and absent
 // evidence is INVALID, never zero; the progress observer counts only the progress line's own rewrites.)
 
 /** The page's main thread (r6, campaign 3's finding): the thread that carries the page's own `sb-sync-1` user-timing
@@ -25,7 +25,7 @@ export function mainThreadEvents(events) {
 }
 
 /** The GC event classes a 100k export's main thread must show in its window for the GC measure to be taken
- * (r6, @sagebrush's ruling): a MinorGC (every run of campaign 3 had 40–41 on the page's thread). */
+ * (r6, the coordinator's ruling): a MinorGC (every run of campaign 3 had 40–41 on the page's thread). */
 export const EXPECTED_GC = ["MinorGC"];
 
 /** Main-thread MajorGC pauses (ms) that overlap [from, to] (trace µs), in order, whether or not inside a task: the
@@ -52,7 +52,7 @@ export function maxGap(times) {
   return g;
 }
 
-/** The progress series (r3, daybreak2's and grader's V-2): the progress line's rewrites from the first writing rewrite
+/** The progress series (r3, the hardening review's and the test review's V-2): the progress line's rewrites from the first writing rewrite
  * on (preflight's "Checking…" line and the wait before the first member aren't in it: the head is excluded), with the
  * archive's handoff appended as its last point, so that a stall between the last rewrite and the handoff (the
  * finishing work) is a gap like any other.  `handoff` null: the series as observed. */
@@ -62,13 +62,13 @@ export function progressSeries(rewrites, handoff) {
   return s;
 }
 
-/** The hard bounds (daybreak2's ruling): strictly over each is a failure.  The progress measure counts as activated
+/** The hard bounds (the hardening review's ruling): strictly over each is a failure.  The progress measure counts as activated
  * with more than MIN_PROGRESS_WRITES rewrites observed (the resp pass's established requirement). */
 export const BOUNDS = { longTaskMs: 50, majorGcMs: 50, progressGapMs: 250 };
 export const MIN_PROGRESS_WRITES = 10;
 
 /**
- * The page-side progress observer (r2, daybreak2's R3; r3, V-2): the time of every rewrite of the progress line
+ * The page-side progress observer (r2, the hardening review's R3; r3, V-2): the time of every rewrite of the progress line
  * itself while the archive is written and finished.  A mutation counts only if its target is the progress line (a <p>
  * in .sbfprev whose text is "N of M files and folders · … written" or "Finishing the archive's index… … written"), or
  * a text node in it; a mutation anywhere else, inside the panel or out, is not a rewrite of the line, nor is
@@ -114,7 +114,7 @@ export function judgeRun(run) {
 }
 
 /**
- * The campaign's outcome from its five runs, in daybreak2's precedence:
+ * The campaign's outcome from its five runs, in the hardening review's precedence:
  *   FIX if any valid run names export code over 50 ms, or any run has an available main-thread MajorGC over 50 ms or
  *   an observed progress gap over 250 ms;
  *   then INVALID if any run is not valid (C8, an error, unmapped, not ended, a measure unavailable or not activated),

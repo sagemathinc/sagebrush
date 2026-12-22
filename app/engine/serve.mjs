@@ -53,7 +53,7 @@ import { encode, decode, frame, frameReader } from "./frames.mjs";
 export const PROTOCOL = { min: 1, max: 1 };
 export const ENGINE_VERSION = "0.1.0";
 const SID = /^[A-Za-z0-9_-]{1,64}$/;
-const LIVE_BYTES = 8 + (8 << 20);
+const LIVE_BYTES = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 // What may wait to be written to the app, at most (bytes): past it, the app isn't reading (hung, or gone without
 // closing the pipe), and the engine stops at once (exit 4) rather than keep its interpreters' output in memory.
 // Room for the largest frame, and more.
