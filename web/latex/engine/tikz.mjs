@@ -380,7 +380,7 @@ class Picture {
       if (key === "fill") { st.doFill = true; return; }
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
-      if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
+      if (key === "help lines") { st.color = colorRgb("gray"); st.draw = st.fill = null; st.lw = 0.2; return; }
       if (/^every (picture|scope|path)$/.test(key)) return;
 
       // (baseline with no value: the picture's y = 0 on the text's baseline)
@@ -394,7 +394,8 @@ class Picture {
       const a = arrowSpec(key);
       if (a) { st.arrows = this.arrows(a); return; }
       const c = colorRgb(key, this.colors);
-      if (c) { st.color = c; return; }
+      // (a colour sets the line's and the filling's: the last of draw=blue, red wins)
+      if (c) { st.color = c; st.draw = st.fill = null; return; }
       fail("an option the preview doesn't draw: " + key);
     }
     const num = () => evalMath(val).v;
@@ -425,7 +426,7 @@ class Picture {
       case "label": st.labels = [...st.labels, val]; return;
       case "text width": case "text height": case "text depth": case "pin": case "label distance":
         fail("a node's " + key + " isn't drawn by the preview yet");
-      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; return; }
+      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; st.draw = st.fill = null; return; }
       case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
       case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
       case "line width": st.lw = Math.max(0, Math.min(100, dim(1))); return;
