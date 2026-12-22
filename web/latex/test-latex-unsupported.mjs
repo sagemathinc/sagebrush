@@ -399,6 +399,10 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     check(/Before/.test(r.t) && /NEXT/.test(r.t) && !/ARG/.test(r.t) && r.p.includes("runaway:" + c), "\\" + c + "{ unfinished: said, and the text after it stays", [r.t.slice(0, 120), r.p]);
   }
   is("\\usepackage{sbarg}", "X\\sbarg{a}Y", "XARGY", "\\sbarg with its argument: as before");
+  // the group a package is loaded in ends its commands, not the load
+  const iff = "\\ifdefined\\sbfoo PKG\\else ABSENT\\fi";
+  is("{\\usepackage{sbtestpkg}}", iff, "ABSENT", "a package loaded in a group: its command ends with it");
+  is("{\\usepackage{sbtestpkg}}\\usepackage{sbtestpkg}", iff, "ABSENT", "and the package stays loaded: a second \\usepackage is nothing");
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);

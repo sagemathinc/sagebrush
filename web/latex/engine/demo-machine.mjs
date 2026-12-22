@@ -162,8 +162,9 @@ export class Machine extends CoreMachine {
     // (and a command a class defines itself, whatever its options load (implied.mjs "cmd:", pdfLaTeX's \ifdefined): the
     //  AMS classes' \numberwithin under nomath too)
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
+    // (defined in the group it is loaded in, as LaTeX's \newcommand and \def do: only "loaded" itself is global)
     for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), false);
   }
   // (a name LaTeX's \newcommand and \providecommand define: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
