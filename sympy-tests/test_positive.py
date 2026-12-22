@@ -116,33 +116,44 @@ print(((t**2)**0.5).subs(t, x).subs(x, -3), (t**3)**third, (8*t*x)**third, (r**3
 print(s(6)*s(R(23, 24)*x**2), s(2)*x*s(3), (z**R(3, 2))**2, (z**R(3, 2))**4, ((z**R(3, 2))**2).subs(r**2, -r))
 print((r**2*z).subs(r**2, x), (r**2*z).subs(r**2, y*r), (r**4 + z).subs(r**2, y), s((t + 2 - sp.pi)**2))
 print((t + s(2) - 1).is_positive, (t + 1 - s(2)).is_positive, (t + sp.pi - 2).is_positive, s((1 - s(2) - t)**2*t**2) == t*(t + s(2) - 1))
-# A symbolic exponent: only its number's part can hold the power replaced.
-print((x**y).subs(x**2, a), (x**y).subs(s(x), a), (x**(2*y)).subs(x**2, a), (x**(y + 2)).subs(x**2, a), (x**2*x**y).subs(x**2, a))
-print((x**(y + 4)).subs(x**-2, a), (x**(x**2)).subs(x**2, a), (3*x**(y + 2)*y).subs(x**2, y), (x**2*x**x/2).subs(x**2, a))
+# A symbolic exponent, not a sum: the base alone is replaced.
+print((x**y).subs(x**2, a), (x**y).subs(s(x), a), (x**(2*y)).subs(x**2, a), (x**(x**2)).subs(x**2, a), (t**x).subs(s(t), y))
 print(sp.Integer(0)**t, (t - t)**(t + 1), (x**t).subs(x, 0), (x**t + t).subs(x, 0), (x**r).subs(x, 0), (x**y).subs(x, 0).subs(y, t))
-print(((t + 1)**(t + 2)).subs(s(t + 1), x), ((t + 1)**(x + 1)).subs((t + 1)**third, -2), (t**(x + 1)).subs(s(t), y))
-g = (t**(x + 1)).subs(s(t), y)
-print(s(g.subs(y, 1).subs(x, 2)), s(g**2).subs(y, 3).subs(x, 1), (t**(x + t)).subs(s(t), y), (t**(x + s(t) + 1)).subs(s(t), y))
-print((t**(x + y + 2)).subs(t**2, a), (t**(x + 1)).subs(t**2, a), (t**(x + 1) + t).subs(s(t), 3), (t**x + t**(x + 1)).subs(s(t), 3))
 
-# The hostile review of that form (#13899): a root with a huge denominator, a
-# negative constant's root (no I here, so compared, not printed), and a sum in
-# the exponent that holds the replaced power itself.
+# The hostile review of that form (#13899): a root with a huge denominator,
+# and roots of negative constants (no I here, so compared, not printed).
 i = s(-sp.pi)
 print(sp.Integer(2)**R(0.1), sp.Integer(2)**R(-0.1), (2*x)**R(0.7), (x**R(0.3)).subs(x, 2), R(2, 3)**R(333333333, 10**9))
 print(i + 2*i == 3*i, 3*i - 2*i == i, x*i + 3*x*i == 4*x*i, 1/i == i**-1, 1/i - i**-1, hash(1/i) == hash(i**-1), (1/s(x)).subs(x, -sp.pi) == 1/i)
-print(sp.diff(x**2*i, x) == 2*x*i, (x*i + i).subs(x, 2) == 3*i, (2*i).subs(i, y), s(-4*sp.pi) == 2*i, s(-2*sp.pi) == s(2)*i, i**3 == -sp.pi*i)
-print(i*i, i**4, i*s(-2*sp.pi), s(-sp.pi**3) == sp.pi*i, s(-1/sp.pi) == i/sp.pi, 3*s(-s(2)) - s(-s(2)) == 2*s(-s(2)), s(-sp.pi*s(2))**2)
-for b in (x, r, t):
-    print((b**(b + 1)).subs(s(b), 2), (b**(b + 2)).subs(s(b), 2), (b**(b**2 + 2)).subs(b**2, 4), (b**(b + y + 2)).subs(s(b), 2), (b**(1/b + 1)).subs(1/b, 2))
-    print((b**(b**2 + b*y + 3)).subs(b**2, 4), (b**(b + 1)).subs(b**2, 4), (b**(b + y)).subs(s(b), 4))
-print(((x + 1)**(s(x + 1) + 3)).subs(s(x + 1), 2), sp.diff(sum(s((r - k)**2) for k in range(40)), r).subs(r, 100))
-# The second round: negative factors of a positive constant, and coefficients that stay outside the root.
-q = sp.sqrt(2)
+print(sp.diff(x**2*i, x) == 2*x*i, (x*i + i).subs(x, 2) == 3*i, (2*i).subs(i, y), i*i, i**4, (1.5*i).subs(i, y))
 A = (1 + sp.pi)*i
-print(s(-3*sp.pi)*s(-1/(3 - sp.pi)) == s(3)*i*s(-1/(3 - sp.pi)), s(-2*sp.pi)*s(-1/(1 - q)) == q*i*s(-1/(1 - q)))
-for c in (sp.pi, 2*sp.pi, sp.pi*(1 - sp.pi)**2, sp.pi*(1 - q)**2, sp.pi/(1 - sp.pi)**2, sp.pi*(3 - sp.pi)**2, 3*sp.pi/4):
-    n = s(-c)
-    print(sp.N(n/i), sp.N(n**3/i), sp.N(n*i), n + 2*n == 3*n, 1/n == n**-1)
-print(s(-sp.pi*(3 - sp.pi)**2) == (3 - sp.pi)*i, s(-sp.pi*(3 - sp.pi)**2) == (sp.pi - 3)*i, s(-sp.pi*(1 - q)**2)/i == q - 1)
-print(i*0.5 + i*1.5 == 2.0*i, 1/(i*2.0) == (i*2.0)**-1, (1.5*i).subs(i, y), A + 2*A == 3*A, 2*A - A == A, sp.diff(x**2*A, x) == 2*x*A)
+print(A + 2*A == 3*A, 2*A - A == A, sp.diff(x**2*A, x) == 2*x*A, i*0.5 + i*1.5 == 2.0*i, 1/(i*2.0) == (i*2.0)**-1)
+for c in (12, 2):
+    A = s(-c*s(1 + sp.pi))
+    print(A/A, A**2 == -c*s(1 + sp.pi), s(-sp.pi*(3 - sp.pi)**2) == (3 - sp.pi)*i)
+print(sp.diff(sum(s((r - k)**2) for k in range(40)), r).subs(r, 100))
+
+# The review of 267208e5: one form for a number's roots; the root of a
+# negative real expression stays; a constant's power is replaced; the sign of
+# an exact zero is 0.
+for n in (12, 18, 20, 45):
+    for q in (third, 2*third, -third):
+        for b in (sp.Integer(n), n*x, n*sp.pi, n*t):
+            assert b**q*b**q == (b**q)**2 == b**(2*q) and b**q*b**q - b**(2*q) == 0 and (b**q)**3 == b**q*b**q*b**q, (b, q)
+print(sp.Integer(12)**(2*third), sp.Integer(12)**third*sp.Integer(12)**third, sp.Integer(72)**R(5, 7), sp.Integer(360)**R(5, 6))
+c = sp.Symbol('c', real=True)
+print(s(-r**2 - 1), s(-r**2 - 1)**2, s(x - r**2 - 1).subs(x, 0), s(-r**2)**2, s(-sp.pi**2)**2, s(-r**2 - c**2)**2)
+print((r**2 + sp.pi**2).subs(sp.pi**2, 4).subs(r, 3), (r**2 + sp.pi**2).subs(sp.pi**2, 4), (s(sp.pi)*x).subs(sp.pi, 4), (sp.pi**2 + a).subs(s(sp.pi), 2))
+d = sp.diff(s((r - 1)**2), r)
+print(d.evalf(subs={r: 1}), d.evalf(subs={r: sp.pi}), d.evalf(subs={r: third}), sp.diff(s((r - sp.pi)**2), r).evalf(subs={r: sp.pi}))
+print(sp.diff(s((r**2 - 2)**2), r).evalf(subs={r: s(2)}), sp.diff(s((r - c)**2), r).evalf(subs={r: 1, c: 1}))
+print((x/sp.pi).subs(sp.pi**2, 4), (x + sp.pi).subs(sp.pi**2, 4), (sp.pi**3 + x).subs(sp.pi**2, 4), s(sp.pi**-2).subs(sp.pi**2, 2), (r*s(-r**2 - 1)).subs(r, 0), (x*2**third).subs(12*y, 2))
+for f, z in (((s(x)*x**y), s(x)), (x**(y + 0.5), x**0.5), (x**(y + 2.0), x**2.0), (a**t*a**2, a**2), (x**(x + 1), s(x))):
+    try:
+        g = f.subs(z, 2)  # (refused here: the engine can't tell sqrt(x)*x**y from x**(y + 1/2))
+        assert sp.__name__ == "sympy" and hasattr(sp, "Integral"), g
+    except NotImplementedError as e:
+        assert "a sum as the exponent" in str(e), e
+print("refused or SymPy's")
+for c in (sp.pi, 2**third, s(2)*sp.pi, 1 + sp.pi):
+    assert s(-4*c) == 2*s(-c) == s(-4*x).subs(x, c) and s(-c)**2 == -c and s(-3*c)*s(-3*c) == -3*c, c

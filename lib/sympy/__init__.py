@@ -227,6 +227,10 @@ def _int_power(n, x):
     g = 0
     for k in rest.values():
         g = gcd(g, k)
+    if sum(k // g * p.bit_length() for p, k in rest.items()) > 4096:
+        # (24**Rational(0.7): no base of that size, each prime by itself)
+        return _mul_powers(Fraction(out_int), [_int_power(p, e) for p, e in out_rad]
+                           + [(Fraction(1), {p: Fraction(k, x.denominator)}) for p, k in rest.items()])
     base = 1
     for p, k in rest.items():
         base *= p ** (k // g)
@@ -339,6 +343,22 @@ def _canonical_mpf(c, rads, prec):
 
 class _SingularPower(Exception):
     pass
+
+
+def _exact_zero(e, subs, kinds):
+    """Whether engine expression e is seen to be zero with evalf's subs."""
+    values = {}
+    for v in e.variables():
+        key = _evalf_key(str(v), kinds, subs)
+        n = None if key is None else _engine(sympify(subs[key]))
+        if n is None:
+            return False
+        values[v] = n
+    try:
+        r = _norm(e.subs(values), {}).expand()
+    except (NotImplementedError, ValueError, ZeroDivisionError):
+        return False
+    return _kind(r) == "num" and bool(r.is_zero())
 
 
 def _eval_mpf(x, prec, subs, maxprec, kinds=None):
@@ -475,7 +495,12 @@ def _eval_mpf(x, prec, subs, maxprec, kinds=None):
         value, acc = _eval_mpf(args[0], prec, subs, maxprec, kinds)
         return mp.mpf_abs(value), acc
     if _is_sgn(e):
-        value, _ = _eval_mpf(args[0], prec, subs, maxprec, kinds)
+        value, acc = _eval_mpf(args[0], prec, subs, maxprec, kinds)
+        if value != mp.fzero and acc is not None and acc < 8:
+            # (nothing left of it but rounding: zero when the exact values make it so, r - 1 at r = 1)
+            if not _exact_zero(args[0], subs, kinds):
+                raise _not_covered("evalf of the sign of %s, which may be zero there," % _show(args[0]))
+            value = mp.fzero
         return mp.from_int(mp.mpf_sign(value)), prec
     raise _not_covered("evalf of %s" % e)
 
@@ -1996,9 +2021,8 @@ class Expr(object):
                 if not (float(other) == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
         kinds = _kinds_of(self, other)
-        if "truediv" in (name or "") and _constant_roots((o if name == "__truediv__" else self._e)._s):
-            # (18/18**(2/3): the engine's quotient would take the 18**(1/3) of it apart; and 1/sqrt(-pi) is
-            # -sqrt(-pi)/pi)
+        if "truediv" in (name or "") and "P{n" in (o if name == "__truediv__" else self._e)._s:
+            # (18/18**(2/3): the engine's quotient would take the 18**(1/3) of it apart)
             a, b = (self._e, o) if name == "__truediv__" else (o, self._e)
             return _wrap(_tidy(a * _power(b, _E.SR(-1), kinds or {}), kinds), kinds)
         return _wrap(_tidy(f(self._e, o), kinds), kinds)
@@ -2507,6 +2531,7 @@ def _assumed(e, kinds):
 # Everything else is the engine's own form.
 
 _HALF = _E.Expression("n1/2;")  # (the engine's 1/2, made without a call to it: this runs at import)
+_HALF_Q = 0.5  # (equal to Fraction(1, 2))
 _UNSETTLED = None
 
 
@@ -2554,7 +2579,20 @@ def _norm(e, kinds, o=None, n=None):
     args = e.operands()
     if not args or o is not None and not kinds and str(o) not in e._names():
         return e
-    new = [_norm(a, kinds, o, n) for a in args]
+    if k == "mul" and o is not None:
+        new, refused = [], None
+        for a in args:
+            try:
+                new.append(_norm(a, kinds, o, n))
+            except NotImplementedError as x:
+                refused = x
+        if refused is not None:
+            # (0 times a root this subset hasn't, r*sqrt(-r**2 - 1) at 0)
+            if any(_kind(a) == "num" and a._s[0] == "n" and a.is_zero() for a in new):
+                return _E.SR(0)
+            raise refused
+    else:
+        new = [_norm(a, kinds, o, n) for a in args]
     if k == "pow":
         return _power(new[0], new[1], kinds)
     if k == "mul":
@@ -2630,32 +2668,63 @@ def _radicals(c, rads):
     return r * _sr(c)
 
 
+_NUMBER_POWERS = {}  # (the last of _number_power's roots that aren't square, whose bases it factors)
+
+
 def _number_power(q, x):
     """Fraction q > 0 to the Fraction x."""
     if x.denominator == 1:
         return _sr(q ** int(x))
     if x.denominator == 2:
         return _root(q) * _sr(q ** ((x.numerator - 1) // 2))
-    return _radicals(*_rational_power(q, x))
+    r = _NUMBER_POWERS.get((q, x))
+    if r is None:
+        r = _radicals(*_joint_powers([(q, x)]))
+        if len(_NUMBER_POWERS) >= 512:
+            _NUMBER_POWERS.clear()
+        _NUMBER_POWERS[q, x] = r
+    return r
 
 
 def _joint_powers(powers):
     """The product of the powers [(Fraction base, Fraction exponent)] as a
     Fraction and {integer base: exponent between 0 and 1}, one form for one
-    number: bases with a common factor are taken apart into primes
-    (3**(1/4)*30**(7/8) is 3*3**(1/8)*10**(7/8))."""
+    number: the primes' exponents added, and the primes whose exponents have
+    one denominator in one power, as SymPy's power of one integer
+    (12**(2/3) is 2*18**(1/3), and so is 12**(1/3)*12**(1/3)); SymPy keeps
+    the 2**(1/3)*3**(2/3) of a product, unequal to 18**(1/3)."""
     from fractions import Fraction
     from math import gcd
     c, rads = _mul_powers(Fraction(1), [_rational_power(v, q) for v, q in powers])
-    bases = list(rads)
-    if any(gcd(a, b) != 1 for i, a in enumerate(bases) for b in bases[:i]):
-        split = []
-        for b, x in rads.items():
-            if any(a != b and gcd(a, b) != 1 for a in bases):
-                split += [(Fraction(1), {p: k * x}) for p, k in _small_factors(b).items()]
-            else:
-                split.append((Fraction(1), {b: x}))
-        c, rads = _mul_powers(c, split)
+    if not rads or len(rads) == 1 and max(rads).bit_length() <= 64:
+        return c, rads
+    primes = {}
+    for b, x in rads.items():
+        for p, k in _small_factors(b).items():
+            # (what is left over, past the trial division, may be a power: 1000036000099**5)
+            r = _perfect_power(p) if p > 2 ** 30 else None
+            if r:
+                p, k = r[0], k * r[1]
+            primes[p] = primes.get(p, 0) + k * x
+    classes = {}
+    for p, x in primes.items():
+        n = x.numerator // x.denominator
+        c *= Fraction(p) ** n
+        x -= n
+        if x:
+            classes.setdefault(x.denominator, {})[p] = x.numerator
+    rads = {}
+    for d, ks in classes.items():
+        g = gcd(*ks.values())
+        if sum(k // g * p.bit_length() for p, k in ks.items()) > 4096:
+            # (no base of that size: each prime by itself, as for the denominator of Rational(0.1))
+            rads.update((p, Fraction(k, d)) for p, k in ks.items())
+            continue
+        b = 1
+        for p, k in ks.items():
+            b *= p ** (k // g)
+        # (two classes never give one base: they have no prime in common)
+        rads[b] = Fraction(g, d)
     return c, rads
 
 
@@ -2666,63 +2735,6 @@ def _unit_power(x):
     return -r if n % 2 else r
 
 
-def _constant_roots(s):
-    """Whether serialized form s has a power of a number or a square root of
-    a negative constant (a product with a negative coefficient)."""
-    i = s.find("P{")
-    while i >= 0:
-        c = s[i + 2:i + 3]
-        if c == "n" or c == "M" and s.startswith("{n-", s.find("{", i + 2)):
-            return True
-        i = s.find("P{", i + 1)
-    return False
-
-
-def _negative_root(c):
-    """sqrt(-c) for a positive constant c (pi, 3*sqrt(2)), one form for one
-    number: the squares in c come out, sqrt(-4*pi) is 2*sqrt(-pi), and what
-    is left is one root: this subset has no I, but the square of this is
-    -c."""
-    out, left = [], []
-    for f in (c.operands() if _kind(c) == "mul" else [c]):
-        # (each factor by its size: c's negative ones are in pairs, -3 and 1/(3 - pi))
-        b, x = f.operands() if _kind(f) == "pow" else (f, _E.SR(1))
-        sign, q = _constant_sign(b), _frac(x)
-        if sign is None or sign < 0 and (q is None or q.denominator != 1):
-            return (-c) ** _HALF
-        if sign < 0:
-            b = -b
-        v = _frac(b) if _kind(f) != "pow" else None
-        if v is not None:
-            w, rads = _rational_power(v, _frac(_HALF))
-            out.append(_sr(w))
-            left += [_E.SR(n) for n in rads]  # (sqrt(12) is 2*sqrt(3))
-        elif _kind(f) == "num":
-            out.append(_power(b, _HALF, {}))  # (a Float)
-        else:
-            n = 0 if q is None else q.numerator // (2 * q.denominator)
-            if n:
-                out.append(b ** n)
-            left.append(b ** (x - 2 * n))
-    r = _prod(left)
-    if r.is_numeric():
-        raise _not_covered("sqrt of %s (a complex result)" % _show(-c))
-    return _prod(out + [(-r) ** _HALF])
-
-
-def _constant_root(e):
-    """Whether e is a positive constant to a power that isn't whole, sqrt(pi)."""
-    if _kind(e) != "pow" or e._names():
-        return False
-    q = _frac(e.operands()[1])
-    return q is not None and q.denominator != 1 and _constant_sign(e.operands()[0]) == 1
-
-
-def _negative_root_in(e):
-    """Whether a term of sum e has a _negative_root as a factor."""
-    return any(_kind(f) == "pow" and not f._names() for t in e.operands() if _kind(t) == "mul" for f in t.operands())
-
-
 def _tidy(e, kinds):
     """Product e of factors in normal form: the powers of numbers combined,
     as SymPy's Mul (sqrt(2)*x*sqrt(3) is sqrt(6)*x), and a real b's Abs(b)
@@ -2731,16 +2743,13 @@ def _tidy(e, kinds):
     if s[0] == "P" and (s.startswith("P{n") or kinds and s.startswith("P{F3:abs1") or s.endswith("{f0;}")):
         # (the factors made one power, 2**(1/3)*2**(1/3), Abs(r)*Abs(r) or x**0.5/x**0.5)
         return _E.SR(1) if s.endswith("{f0;}") else _power(*e.operands(), kinds)
-    if s[0] == "A" and "P{M" in s and _negative_root_in(e):
-        # (a number times a sum with sqrt(-pi), multiplied out by the engine)
-        return _sum([_tidy(t, kinds) for t in e.operands()])
     if s[0] != "M":
         return e
     if "P{" not in s or not kinds and _settled(s):
         return e
-    if "P{n" not in s and not (kinds and "}{n" in s and "P{F3:abs1" in s) and "P{M" not in s:
+    if "P{n" not in s and not (kinds and "}{n" in s and "P{F3:abs1" in s):
         return e
-    coeff, powers, rest, again, roots = None, [], [], False, []
+    coeff, powers, rest, again = None, [], [], False
     for f in e.operands():
         k = _kind(f)
         if k == "num":
@@ -2750,9 +2759,6 @@ def _tidy(e, kinds):
             b, x = f.operands()
             q = _frac(x)
             if q is not None:
-                if q.denominator == 2 and b._s[0] == "M" and not b._names() and _constant_sign(b) == -1:
-                    roots.append((f, b, q.numerator))
-                    continue
                 v = _frac(b)
                 if v is not None and q.denominator != 1:
                     if v > 0:
@@ -2769,23 +2775,7 @@ def _tidy(e, kinds):
                         again = True
                         continue
         rest.append(f)
-    if roots:
-        # (the other roots of constants go into sqrt(-c), sqrt(2)*sqrt(-pi) is sqrt(-2*pi), and a pair of them is a
-        # real number; the coefficient and whole powers stay outside, so like terms are seen)
-        known = [g for g in rest if _constant_root(g)]
-        f, b, n = roots[0]
-        if len(roots) == 1 and n == 1 and not known and not powers and _same(_negative_root(-b), f):
-            rest.append(f)
-        else:
-            sign = (-1) ** (len(roots) // 2 + sum((n - 1) // 2 for _, _, n in roots) % 2)
-            two = _E.SR(2)
-            c = _tidy(_prod([_power(g, two, kinds) for g in known]
-                            + [_power(_number_power(v, q), two, kinds) for v, q in powers]
-                            + [_power(-b, _E.SR(n), kinds) for _, b, n in roots]), kinds)
-            r = _negative_root(c) if len(roots) % 2 else _power(c, _HALF, kinds)
-            whole = [g for g in rest if not _constant_root(g)]
-            return _tidy(_prod(whole + [r] + ([coeff] if coeff is not None else [])) * sign, kinds)
-    if len(powers) > 1 or powers and not (powers[0][0].denominator == 1 and 0 < powers[0][1] < 1):
+    if len(powers) > 1 or powers and not (powers[0][0].denominator == 1 and powers[0][1] == _HALF_Q):
         from fractions import Fraction
         if all(q.denominator == 2 for _, q in powers):
             c, base = Fraction(1), Fraction(1)
@@ -2793,7 +2783,10 @@ def _tidy(e, kinds):
                 c, base = c * v ** ((q.numerator - 1) // 2), base * v
             r = _root(base) * _sr(c)
         else:
-            r = _radicals(*_joint_powers(powers))
+            c, rads = _joint_powers(powers)
+            if not again and len(powers) == 1 and c == 1 and rads == {powers[0][0]: powers[0][1]}:
+                return e
+            r = _radicals(c, rads)
         return _prod(rest + [r] + ([coeff] if coeff is not None else []))
     if not again:
         return e
@@ -2869,8 +2862,9 @@ def _power(b, x, kinds):
             return _power(c, y * x, kinds)
     if kx != "num":
         return b ** x
-    if q is not None and q.denominator == 2 and _root_sign(b, kinds) == -1 and b._names() and not any(
-            _kind(f) == "add" and not f._names() for f in (b.operands() if kb == "mul" else [b])):
+    if (q is not None and q.denominator == 2 and "positive" in kinds.values() and _root_sign(b, kinds) == -1
+            and any(kinds.get(m) == "positive" for m in b._names())
+            and not any(_kind(f) == "add" and not f._names() for f in (b.operands() if kb == "mul" else [b]))):
         # (a constant that is no number stays a root, sqrt(1 - sqrt(2)), and so does one times a positive t)
         raise _not_covered("sqrt of %s (a complex result)" % _show(b))
     if kb != "mul":
@@ -2894,10 +2888,12 @@ def _power(b, x, kinds):
     rest += negative
     if not out or len(out) == 1 and not rest and not minus:
         return b ** x
-    if minus and not rest and q is not None and q.denominator == 2 and not b._names():
-        n = q.numerator
-        r = _negative_root(_power(-b, _E.SR(n), kinds))
-        return r if (n - 1) // 2 % 2 == 0 else -r
+    if minus and not rest and q is not None and q.denominator == 2:
+        # (a root of a negative number: this subset has no I, so all but the number stays under it: sqrt(-r**2),
+        # sqrt(-4*pi) is 2*sqrt(-pi))
+        out, rest = [f for f in out if _kind(f) == "num"], [f for f in out if _kind(f) != "num"]
+        if not out:
+            return b ** x
     if minus:
         rest.append(_E.SR(-1))
     try:
@@ -3106,25 +3102,6 @@ def _add_subs(e, old, new):
     return None
 
 
-def _sum_power(b, terms, q, n, positive):
-    """b to the sum of terms, a sum in which n already replaced b**q, with n
-    for b**q as SymPy's: a term that is a number is n's power, for a base
-    that isn't positive only a whole one, and the others leave their b
-    ((X**(Y + 2)).subs(X**2, Z) is Z*X**Y).  None when no term is one."""
-    fq, p, keep = _frac(q), None, []
-    if fq is None:
-        return None
-    for a in terms:
-        v = _frac(a)
-        if v is not None and (positive or (v / fq).denominator == 1):
-            p = (p or 0) + v / fq
-        else:
-            keep.append(a)
-    if p is None:
-        return None
-    return _prod([_power(n, _sr(p), {})] + ([_power(b, _sum(keep), {})] if keep else []))
-
-
 def _pow_subs(e, old, new, b, x):
     """SymPy's Pow._eval_subs for e = b**x: (X**4).subs(X**2, Y) is Y**2,
     (4**X).subs(2**X, Y) is Y**2."""
@@ -3147,7 +3124,8 @@ def _pow_subs(e, old, new, b, x):
             return new ** n
     if _same(b, ob):
         if _kind(ox) == "num" and _kind(x) == "add":
-            return _sum_power(b, [_sub(a, old, new) for a in x.operands()], ox, new, False)
+            # (X**(Y + 1/2) may be sqrt(X)*X**Y, whose factors SymPy's subs takes one by one: the engine keeps one form)
+            raise _subs_refused("of %s in %s (a sum as the exponent)" % (_show(old), _show(e)))
         if _kind(ox) == "num" and _kind(x) != "num":
             return None  # (no whole power of old: only the base and the exponent themselves are looked at)
         if _kind(x) != "num" or _kind(ox) != "num":
@@ -3403,6 +3381,8 @@ def _subs_plain(e, o, n):
             if v is None or not v[1] or not (v[0] == 0 or 2.2250738585072014e-308 <= abs(v[0]) <= 1.7976931348623157e308):
                 raise
             return _E.SR(float(v[0]))
+    if not set(o._names()).issubset(e._names()):
+        return e  # (o isn't in e)
     return _sub(e, o, n)
 
 
@@ -3415,17 +3395,18 @@ def _subs_power(e, t, q, n):
     k = _kind(e)
     if _same(e, t):
         return _power(n, 1 / q, {}) if k == "sym" else e
-    if k in ("num", "sym") or not e._names():
+    if k in ("num", "sym"):
         return e
     args = e.operands()
+    if not args or t._names() and not e._names():
+        return e
     if k == "pow" and _same(args[0], t):
         x = args[1]
         if _kind(x) == "num":
             return n if _same(x, q) else _power(n, x / q, {})
         if _kind(x) == "add":
-            r = _sum_power(t, [_subs_power(a, t, q, n) for a in x.operands()], q, n, True)
-            if r is not None:
-                return r
+            # (as in _pow_subs: t**(x + 1/2) may be sqrt(t)*t**x)
+            raise _subs_refused("of %s in %s (a sum as the exponent)" % (_show(t ** q), _show(e)))
         x = _subs_power(x, t, q, n)
         if _kind(t) != "sym":
             return t ** x
@@ -3440,6 +3421,11 @@ def _subs1(e, o, n, kinds, ko, kn):
     kinds, o's ko and n's kn: the result, in _norm's form, and its symbols'
     assumptions."""
     if not (kinds or ko or kn):
+        if o._s[0] == "P" and not o._names():
+            b, x = o.operands()
+            if _kind(b) != "num" and _kind(x) == "num" and _positive(b, {}):
+                # (a positive constant's power, as a positive t's below: (x/pi).subs(pi**2, 4) is x/2)
+                return _norm(_subs_power(e, b, x, n), {}), None
         return _subs_norm(e, o, n, {}), None
     names = set(e._names())
     if any((ko.get(m) == "positive") != (kinds.get(m) == "positive") for m in names.intersection(o._names())):
@@ -3450,10 +3436,7 @@ def _subs1(e, o, n, kinds, ko, kn):
         b, x = o.operands()
         if _kind(b) != "num" and _kind(x) == "num" and not x.is_zero() and _positive(b, kinds):
             # (a positive t's power, as SymPy's: t**2 -> 9 is t -> 3, so (t**3).subs(t**2, 4) is 8)
-            # (b is gone from the result, but for the t**x of a t**(x + 2))
-            r = _subs_power(e, b, x, n)
-            if b.is_symbol() and str(b) not in _subs_power(e, b, x, _E.SR(2))._names():
-                gone = b
+            r, gone = _subs_power(e, b, x, n), b
     kept = names - set([str(gone)]) if gone.is_symbol() else names
     new = set(n._names())
     out, mixed = {}, []
