@@ -72,8 +72,9 @@ fn stop_in_the_sum_or_the_check_leaves_nothing_recorded() {
     let an = an389(4000);
     let s = CBall::new(Ball::from_f64_exact(0.5).unwrap(), Ball::from_f64_exact(3.0).unwrap());
     // (each case at a precision of its own: no record of one covers the other)
-    // (100 bits first: the record the 128-bit case leaves covers lower precisions)
-    for (prec, in_check) in [(100u64, false), (128, true)] {
+    // (rising precisions: a record covers the lower ones; 100 and 128 bits run
+    // on the fixed-width balls, 200 on the BigInt balls)
+    for (prec, in_check) in [(100u64, false), (128, true), (200, true)] {
         let (main, all) = polls(&an, &s, prec);
         assert!(all > main + 10, "the check makes its own polls: {} vs {}", all, main);
         let at = if in_check { main + (all - main) / 2 } else { main / 2 };
