@@ -176,8 +176,11 @@ impl Embeddings {
             .ok_or_else(|| "the embeddings' precision is past 2^32 bits".to_string())?;
         let hp = emb.roots_hp(&o.f, prec)?;
         let p = prec as usize;
-        let to_f = |x: &BigInt| -> f64 { crate::real::to_f64(x, prec) };
-        let den = o.den.to_f64().unwrap();
+        // (divided by den before the conversion, keeping den's bits: as
+        // doubles both can be infinite, and the quotient was NaN)
+        let dbits = o.den.bits() as usize;
+        let qprec = prec.checked_add(dbits as u32).ok_or_else(|| "the embeddings' precision is past 2^32 bits".to_string())?;
+        let quo = |x: &BigInt| -> f64 { crate::real::to_f64(&((x << dbits) / &o.den), qprec) };
         emb.conj = (0..o.n).map(|i| {
             hp.iter().map(|(zr, zi)| {
                 let (mut vr, mut vi) = (BigInt::zero(), BigInt::zero());
@@ -186,20 +189,26 @@ impl Embeddings {
                     vr = nr;
                     vi = ni;
                 }
-                (to_f(&vr) / den, to_f(&vi) / den)
+                (quo(&vr), quo(&vi))
             }).collect()
         }).collect();
         Ok(emb)
     }
 
     /// The bits of the largest root, at least 1: |root| < 2^root_bits, from
-    /// the certified enclosures (fixed point at iso.prec bits).  (From the
+    /// the certified enclosures.  Proof: a root z lies within rad of its
+    /// center c, all in units of 2^-iso.prec, and |c| < isqrt(|c|^2) + 1,
+    /// so |z| < m = isqrt(re^2 + im^2) + 1 + rad < 2^bits(m).  (The larger
+    /// of |re| and |im| alone is no bound: |7 + 7i| > 8.)  (From the
     /// roots as doubles, a root past them, as for (x + 2^1024 + 3)^2 - 2,
     /// was infinite and its bits u32::MAX: the precision overflowed, and the
     /// roots of unity came out as 0.)
     pub fn root_bits(&self) -> u32 {
         let prec = self.iso.prec as u64;
-        self.iso.roots.iter().map(|r| r.re.bits().max(r.im.bits()).saturating_sub(prec).max(1) as u32).max().unwrap_or(1)
+        self.iso.roots.iter().map(|r| {
+            let m = (&r.re * &r.re + &r.im * &r.im).sqrt() + BigInt::one() + &r.rad;
+            m.bits().saturating_sub(prec).max(1) as u32
+        }).max().unwrap_or(1)
     }
 
     /// sigma_j(x) for x in order coordinates (f64).
