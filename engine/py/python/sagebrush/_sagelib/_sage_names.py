@@ -301,13 +301,12 @@ NAMES = {
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
     '_sage_crystals': ('_sage_lie',),
-    '_sage_dirichlet': ('_sage_ff', '_sage_modular', '_sage_nf'),
+    '_sage_dirichlet': ('_sage_modular',),
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
-    '_sage_modular': ('_sage_ff', '_sage_nf'),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }

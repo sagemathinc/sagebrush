@@ -3,16 +3,15 @@ sums, and the Kronecker characters; loaded the first time one is used.  Their
 values are _sage_modular._Cyc, elements of cyclotomic fields.
 """
 
-from _sage_ff import _check_residue_list
-from _sage_modular import _Cyc, _factor, _gcd, _lcm, _phi, _qfrac, _unit_gens
-from _sage_nf import NumberFieldElement as _NumberFieldElement
+import sys as _sys
+from _sage_modular import _Cyc, _check_list, _factor, _gcd, _is_nf, _lcm, _phi, _qfrac, _unit_gens
 
 
 def _cyclotomic_value(x):
     """The power-basis value for a cyclotomic element, or a rational."""
     if isinstance(x, _Cyc):
         return x
-    if isinstance(x, _NumberFieldElement):
+    if _is_nf(x):
         m = getattr(x.parent(), "_cyclotomic_order", None)
         if m is not None:
             return _Cyc(m, x._c)
@@ -147,13 +146,14 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
-        from _sage_ff import IntegerMod, Zmod
         from fractions import Fraction
         from operator import index
         n = self.modulus()
-        if isinstance(a, IntegerMod):
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(a, ff.IntegerMod):
             a = a._reduce_modulo(n)
         elif isinstance(a, Fraction):
+            from _sage_ff import Zmod
             a = int(Zmod(n)(a))
         else:
             a = index(a % n)
@@ -196,7 +196,6 @@ class DirichletCharacter:
         return self(-1) == -1
 
     def __mul__(self, other):
-        from _sage_ff import _no_coercion
         if not isinstance(other, DirichletCharacter):
             return NotImplemented
         if self._G == other._G:
@@ -205,14 +204,16 @@ class DirichletCharacter:
             for left, right in ((self, other), (other, self)):
                 if left._G._has_coercion_from(right._G):
                     return left * left._G(right)
+        from _sage_ff import _no_coercion
         _no_coercion("*", self, other)
 
     def __pow__(self, n):
-        from _sage_ff import IntegerMod, _parent_name
         lam = self._G._lam
-        if isinstance(n, IntegerMod) and n.modulus() % lam == 0:
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(n, ff.IntegerMod) and n.modulus() % lam == 0:
             n = int(n)
         if not isinstance(n, int):
+            from _sage_ff import _parent_name
             from sage_all import is_prime
             space = "Vector space of dimension" if is_prime(lam) else "Ambient free module of rank"
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'"
@@ -270,7 +271,7 @@ class DirichletCharacter:
             from fractions import Fraction
             from sage_all import I, QQ, SR, exp, pi
             # Each term needs one rational phase, even for large denominators.
-            _check_residue_list(lam * n * a.denominator, n, "The terms of a symbolic Gauss sum")
+            _check_list(lam * n * a.denominator, n, "The terms of a symbolic Gauss sum")
             phase = self._G._root_phase()
             turn = 2 * pi * I
             total = SR(0)
@@ -282,7 +283,7 @@ class DirichletCharacter:
             return total
         m = _lcm(lam, n)
         additive_step = a.numerator * (m // n)
-        _check_residue_list(m, m, "The coefficients of a Gauss sum")
+        _check_list(m, m, "The coefficients of a Gauss sum")
         coeffs = [0] * m
         phase = self._G._root_phase()
         for r in range(n):

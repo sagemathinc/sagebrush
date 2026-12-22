@@ -10,8 +10,6 @@ import operator as _operator
 import re as _re
 import sys as _sys
 from fractions import Fraction
-from _sage_ff import _check_residue_list
-from _sage_nf import NumberFieldElement as _NumberFieldElement
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 
@@ -90,6 +88,13 @@ def _poly_repr(coeffs, name, atomic=True):
     return s
 
 
+def _check_list(n, count, what):
+    """_sage_ff._check_residue_list, not loaded for a list of a few pages."""
+    if count > 4096:
+        from _sage_ff import _check_residue_list
+        _check_residue_list(n, count, what)
+
+
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
     def mul(a, b):
@@ -109,7 +114,7 @@ def _cyclotomic(m):
                 a[i + j] -= q[i] * y
         return q
 
-    _check_residue_list(m, m + 1, "The coefficients of a cyclotomic polynomial")
+    _check_list(m, m + 1, "The coefficients of a cyclotomic polynomial")
     f = [-1] + [0] * (m - 1) + [1]
     for d in range(1, m):
         if m % d == 0:
@@ -134,6 +139,12 @@ def _exact_int(x, what):
     if q.denominator != 1:
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
+
+def _is_nf(x):
+    """Whether x is a number field element (there are none until _sage_nf is loaded)."""
+    m = _sys.modules.get("_sage_nf")
+    return m is not None and isinstance(x, m.NumberFieldElement)
+
 
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
@@ -196,7 +207,8 @@ class _Cyc:
 
     def __getattr__(self, name):
         # (the public methods of the number field element it stands for)
-        if name[:1] == "_" or not hasattr(_NumberFieldElement, name):
+        from _sage_nf import NumberFieldElement
+        if name[:1] == "_" or not hasattr(NumberFieldElement, name):
             raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
         return getattr(self._element(), name)
 
@@ -252,8 +264,8 @@ class _Cyc:
         if not self:
             raise ZeroDivisionError("number field element division by zero")
         if self.m > 2:
-            _check_residue_list(self.m, max(self.m, 2 * len(self.c) - 1),
-                                "The coefficients of a cyclotomic inverse")
+            _check_list(self.m, max(self.m, 2 * len(self.c) - 1),
+                        "The coefficients of a cyclotomic inverse")
             exact = _Cyc(self.m, [_qfrac(c) for c in self.c])
             r = [0] * self.m
             for i, c in enumerate(exact.c):
@@ -304,7 +316,7 @@ class _Cyc:
     def _foreign(self, other, op):
         # (number field elements coerce this one; any other operand meets the
         # number field element it stands for)
-        return NotImplemented if isinstance(other, _NumberFieldElement) else op(self._element(), other)
+        return NotImplemented if _is_nf(other) else op(self._element(), other)
 
     def __neg__(self):
         return _Cyc(self.m, [-x for x in self.c])
@@ -332,9 +344,9 @@ class _Cyc:
         return self * other if isinstance(other, _CYC_SCALARS) else other * self._element()
 
     def __truediv__(self, other):
-        if not isinstance(other, _CYC_SCALARS + (_NumberFieldElement,)):
+        if not isinstance(other, _CYC_SCALARS) and not _is_nf(other):
             return self._foreign(other, _operator.truediv)
-        if not isinstance(other, (_Cyc, _NumberFieldElement)):
+        if not isinstance(other, _Cyc) and not _is_nf(other):
             other = _Cyc(self.m, [other])
         return self * ~other
 
@@ -354,7 +366,7 @@ class _Cyc:
         return r
 
     def __eq__(self, other):
-        if isinstance(other, _NumberFieldElement):
+        if _is_nf(other):
             return NotImplemented
         if isinstance(other, _Cyc):
             a, b = self._common(other)
