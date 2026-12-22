@@ -182,6 +182,36 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
   // (nbformat 1: code and text, prompt_number; nbformat also adds collapsed: false, its default, left out here)
   const v1 = read({ nbformat: 1, cells: [{ cell_type: "code", code: "x", prompt_number: 3 }, { cell_type: "text", text: "hi" }, { cell_type: "code" }] });
   check(J(v1.cells.map((c) => [c.cell_type, c.source.join(""), c.execution_count])) === J([["code", "x", 3], ["markdown", "hi", undefined], ["code", "", null]]), "nbformat 1: a code cell's `code` and a text cell's `text` read", v1.cells);
+  // (as nbformat 1's own writer writes one, nbformat.v1.nbjson.writes: no version, which nbformat reads as 1)
+  const written = `{
+    "cells": [
+        {
+            "cell_type": "code",
+            "code": "print(42)",
+            "prompt_number": 1
+        },
+        {
+            "cell_type": "text",
+            "text": "hello"
+        },
+        {
+            "cell_type": "code"
+        }
+    ]
+}`;
+  const nb1 = [["code", "print(42)", 1], ["markdown", "hello", undefined], ["code", "", null]];
+  const file = toIpynb(fromFile("a.ipynb", written)), put = toIpynb({ mode: "python", ...fromNbformat(JSON.parse(written)) });
+  for (const [how, text] of [["opened and downloaded", file], ["written in the workspace and exported", put], ["...with its version said", toIpynb({ mode: "python", ...fromNbformat({ nbformat: 1, ...JSON.parse(written) }) })]]) {
+    const got = JSON.parse(text);
+    check(J(got.cells.map((c) => [c.cell_type, c.source.join(""), c.execution_count])) === J(nb1) && got.nbformat === 4, `nbformat 1 as its writer writes it, ${how}: its code, text and count kept`, got.cells);
+  }
+  // (no version and other cells: not nbformat 1. Sagebrush's own are left as they are, and nbformat 4's read as 4's, a
+  //  cell with only `code` too: its code is never dropped)
+  const own = { cells: [{ id: "a", code: "x", outputs: [], n: 2 }, { id: "b", type: "markdown", code: "# t" }] };
+  check(J(fromNbformat(own)) === J(own) && J(fromNbformat({ cells: [] })) === J({ cells: [] }), "Sagebrush's own cells, and no cells, with no version: as they are");
+  const err = { output_type: "stream", name: "stderr", text: "E" };
+  const mixed = fromFile("a.ipynb", J({ cells: [{ cell_type: "code", code: "x", metadata: {}, outputs: [err] }, { cell_type: "markdown", metadata: {}, source: ["a", "b"] }] })).cells;
+  check(mixed[0].code === "x" && J(mixed[0].outputs) === J([err]) && mixed[1].code === "ab", "no version, nbformat 4's cells: read as 4's, a cell's `code` kept", mixed);
   for (const [n, d] of [[2, { nbformat: 2, metadata: {}, worksheets: [{ cells: [{ cell_type: "html", source: "<b>x</b>" }] }] }], [3, v3({ cell_type: "html", metadata: {}, source: "<b>x</b>" })]])
     check(J(cells(d)) === J([["markdown", "<b>x</b>", {}]]), `nbformat ${n}: an HTML cell is a Markdown one`, cells(d));
   // (nbformat 4's own cells: none of that)

@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf, checkVersion, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -70,7 +70,7 @@ export function fromFile(name, text, mode = "python") {
     checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
     // (and its outputs as nbformat 4's: the document is exported as 4)
-    const v3 = typeof j.nbformat === "number" && j.nbformat < 4 ? j.nbformat : Array.isArray(j.worksheets) && 3;
+    const v = versionOf(j), v3 = v < 4 && v;
     const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map((c) => cellOf(c, v3));
     const extra = j.metadata && Object.keys(j.metadata).length ? { metadata: j.metadata } : {};
     return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };

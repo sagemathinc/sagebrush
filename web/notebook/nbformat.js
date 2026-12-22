@@ -124,12 +124,21 @@ export function upgradeV3Output(o, v = 3) {
 export function checkVersion(v) {
   if (v !== undefined && v !== null && ![1, 2, 3, 4].includes(v)) throw new Error(`Unsupported nbformat version ${String(JSON.stringify(v)).slice(0, 40)}`);
 }
+const V1_KEYS = ["cell_type", "code", "text", "prompt_number"];
+/** The major version a notebook's cells are read as: the one it gives; with none, 3 for one with worksheets, and 1 for one
+ * whose cells are nbformat 1's, which its writer never named (code and text cells, of its keys only); else undefined. */
+export function versionOf(doc) {
+  if (doc.nbformat !== undefined && doc.nbformat !== null) return doc.nbformat;
+  if (!Array.isArray(doc.cells) || Array.isArray(doc.worksheets)) return 3;
+  const v1 = (c) => !!c && typeof c === "object" && (c.cell_type === "code" || c.cell_type === "text") && Object.keys(c).every((k) => V1_KEYS.includes(k));
+  return doc.cells.length && doc.cells.every(v1) ? 1 : undefined;
+}
 // (Python's str.splitlines, which nbformat joins a heading's lines by)
 const splitLines = (t) => { const l = t.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/); if (l.at(-1) === "") l.pop(); return l; };
 /** One nbformat cell (4, or when `v3` (its version, 1 to 3) an older one's as nbformat upgrades it: 3's input, prompt_number, collapsed, html
  * and heading, 1's code and text, its outputs upgraded) as Sagebrush's; an Error for a heading level not 1 to 6. */
 export function cellOf(c, v3 = false) {
-  const t = joinOld(c.source ?? c.input ?? (v3 ? c.code ?? c.text : undefined), v3), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
+  const t = joinOld(c.source ?? c.input ?? c.code ?? c.text, v3), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
   if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0) {
@@ -162,11 +171,15 @@ const isNbCell = (c) => !!c && typeof c === "object" && typeof c.code !== "strin
  * converted (the others kept as given), nbformat's version fields dropped (a minor past 5 kept, as fromFile keeps
  * it), its metadata kept (a new notebook's mode is its kernel's: kernelMode).  Anything else, as it is. */
 export function fromNbformat(doc) {
-  if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells) || !(doc.nbformat !== undefined || doc.cells.some(isNbCell))) return doc;
+  if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells)) return doc;
+  const v = versionOf(doc);
+  if (doc.nbformat === undefined && v === undefined && !doc.cells.some(isNbCell)) return doc;
   checkVersion(doc.nbformat);
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
-  const v3 = typeof doc.nbformat === "number" && doc.nbformat < 4 && doc.nbformat;
-  return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
+  const v3 = v < 4 && v;
+  // (nbformat 1's code is in `code`, as Sagebrush's is)
+  const nb = (c) => isNbCell(c) || (v === 1 && typeof c?.cell_type === "string");
+  return { ...rest, cells: doc.cells.map((c) => (nb(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
 }
 
 /** The mode a document's metadata names by its kernel, or undefined when it names none. */
