@@ -400,3 +400,15 @@ isn't part of the definition.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## `sys.exit(3)` in a .sage file exits with status 3
+
+The preparser makes the 3 a Sage `Integer`, which isn't a Python int, so Sage 10.10 treats it as a message: it prints
+`3` and exits with status 1. Sagebrush exits with the status that was asked for, as `sys.exit(int(3))` does in both.
+
+| Input, in a `.sage` file | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `import sys; sys.exit(3)` | prints `3`, status 1 | prints nothing, status 3 |
+| `raise SystemExit(99)` | prints `99`, status 1 | prints nothing, status 99 |
+
+Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/sage-deviations.test.ts`.

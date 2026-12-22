@@ -333,3 +333,15 @@ In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's 
 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## SymPy: a nested root rounded once
+
+`evalf` to 2 digits is a float of 10 bits. SymPy 1.14 rounds the inner root first and then the outer one; Sagebrush
+rounds the exact value once, so it gives the nearest 10-bit float.
+
+| Input | SymPy 1.14 | Sagebrush | Exact value |
+|---|---|---|---|
+| `float(N((Rational(132, 5)**Rational(1, 3))**Rational(1, 2), 2))` | `1.7265625` (884/512) | `1.724609375` (883/512) | $26.4^{1/6} = 1.7255755868\ldots$, which is $883.4947\ldots/512$ |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/python-deviations.test.ts`.

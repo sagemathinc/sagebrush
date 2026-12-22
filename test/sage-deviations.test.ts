@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { preparse } from "../src/sagepre";
 
 // The documented deviations from Sage (design/sage-deviations.md), pinned with both texts: a change to any of these
@@ -61,4 +61,11 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
   assert.deepEqual(out.trim().split("\n"), sagebrush);
   // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
+});
+
+test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
+  for (const [src, status] of [["import sys\nsys.exit(3)", 3], ["raise SystemExit(99)", 99], ["import sys\nsys.exit(int(3))", 3]] as const) {
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [status, "", ""]);
+  }
 });

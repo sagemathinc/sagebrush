@@ -154,3 +154,9 @@ test("NumPy: the nearer complex product and power", () => {
   assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
   assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
 });
+
+test("SymPy: a nested root rounded once, to the nearest 10-bit float", () => {
+  const ours = Number(run("from sympy import N, Rational as R\nprint(float(N((R(132, 5)**R(1, 3))**R(1, 2), 2)))"));
+  assert.equal(ours, 883 / 512); // SymPy: 884/512
+  assert.ok(Math.abs(ours - 26.4 ** (1 / 6)) < Math.abs(884 / 512 - 26.4 ** (1 / 6)));
+});
