@@ -73,6 +73,7 @@ test("mod and rem: 0 where the quotient is an integer up to rounding error", () 
     // (just off a multiple by more than rounding error: kept)
     "mod(0.3 + 1e-12, 0.1) > 0 && mod(0.3 - 1e-12, 0.1) > 0.09",
     "isequal(mod([1 2], [Inf 1]), [1 0]) && isequal(rem([1 2], [Inf 1]), [1 0])",
+    "rem(5, Inf) == 5 && rem(-5, -Inf) == -5 && mod(5, Inf) == 5 && isequal(rem(0, Inf), 0) && isnan(rem(Inf, 5))",
     "1/mod(0, -1) == -Inf && isequal(1./rem([-0 -1], 1), [-Inf -Inf]) && 1/rem(-0, 1) == -Inf",
     "isequal(mod(int8([7 -7]), int8(3)), int8([1 2])) && isequal(mod(5, 0), 5) && isnan(rem(5, 0))",
   ]);

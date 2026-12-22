@@ -6542,8 +6542,8 @@ def _rem(A, B, single=False):
 
 
 def _whole_quot1(a, b):
-    """_whole_quot of two finite doubles, b not 0"""
-    if b == _math.floor(b):
+    """_whole_quot of two doubles, a finite, b neither 0 nor NaN"""
+    if not _math.isfinite(b) or b == _math.floor(b):
         return False
     q = abs(a / b)
     return q < _math.inf and abs(q - _math.floor(q + 0.5)) <= q * 2.0 ** -52
