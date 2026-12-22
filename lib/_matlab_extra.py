@@ -558,7 +558,8 @@ def compose_(fmt, *arrays):
         return "".join(out)
 
     if not arrays:
-        texts, shape = [render([])], (1, 1)
+        # (text with conversions: they, %% and \\\\ stay as written)
+        texts, shape = [_m._escapes(_text(fmt), "\\") if specs else render([])], (1, 1)
     elif all(_m._dims(a)[1] == 0 for a in arrays) if all(len(_m._dims(a)) == 2 for a in arrays) else False:
         # (data with no columns: the result is as large as it, empty, as compose('%d', []) is 0-by-0)
         texts, shape = [], tuple(_m._dims(arrays[0]))
