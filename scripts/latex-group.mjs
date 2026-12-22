@@ -248,7 +248,9 @@ export const LATEX_LAZY_CAPS = {
   //  5,598 measured by CI on the shipped build of its merge with master, + 64)
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 14158, gzip: 5765 },
+  // (18,905 / 7,765: Dec 22 2026, natbib labels by style for a bibliography made from a .bib: 18,841 / 7,701 measured
+  //  (bun 1.4.4, Node v26's zlib), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 18905, gzip: 7765 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
