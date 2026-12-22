@@ -1844,6 +1844,10 @@ class Matrix:
 
     T = property(transpose)
 
+    def base_extend(self, R):
+        """This matrix over the larger ring R."""
+        return self.change_ring(R)
+
     def change_ring(self, R):
         """The matrix with its entries converted to the ring R.
 
@@ -2120,6 +2124,10 @@ class Matrix:
             if self._base is _sa().ZZ and self.ncols() == len(other):
                 # (by shape: a matrix with no rows keeps its columns)
                 return _sage_ffmat.matrix(other._base, self.nrows(), self.ncols(), [x for r in self._rows for x in r]) * other
+            if (self._base in (_sa().ZZ, _sa().QQ) and _sage_ffmat._is_ff(other._base)
+                    and other._base.characteristic() == 0 and self.ncols() == len(other)):
+                # (a number field's vector: in its field)
+                return self.change_ring(other._base) * other
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
         if isinstance(other, Vector):
             if self.ncols() != len(other):
@@ -2513,12 +2521,18 @@ class Matrix:
         """X with self X = B (B a matrix or a vector); a particular solution
         (free variables zero) when there are many.
 
+        (Over a number field when B is: the matrix is extended to it.)
+
         EXAMPLES::
 
             sage: A = matrix(QQ, [[1, 2], [3, 4]])
             sage: A.solve_right(vector([5, 6]))
             (-4, 9/2)
         """
+        import _sage_ffmat
+        if (isinstance(B, (_sage_ffmat.FFVector, _sage_ffmat.FFMatrix)) and self._base in (_sa().ZZ, _sa().QQ)
+                and _sage_ffmat._nf_base(B.base_ring())):
+            return self.change_ring(B.base_ring()).solve_right(B)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
@@ -4437,8 +4451,10 @@ def _inferred_field(rows):
     import _sage_ffmat
     from itertools import chain
 
+    nf = _sys.modules.get("_sage_nf")
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
                or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
+               or (nf is not None and type(x) is nf.NumberFieldElement)
                for x in chain.from_iterable(rows)):
         return None
 

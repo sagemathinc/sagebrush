@@ -22,3 +22,8 @@ D(x^2-3/4,x^3-2) == D(x^2-3,x^3-2)  =>  True
 D(x^2-3,2*x^3-1).norm()  =>  48
 NumberField([x^2-3,x^3-2],'u,v').absolute_discriminant() == NumberField(x^3-2,'v').discriminant()^2 * N(x^2-3,x^3-2)  =>  True
 NumberField([x^2+23,x^3-x-1],'u,w3').relative_discriminant() == L3.ideal(-3*w3^2 + w3 + 1)  =>  True
+N(x^4+x^3+x^2+x+1,x^2+11)  =>  15625
+N(x^4-x^2+1,x^3-x-1)  =>  2985984
+[(P.norm(), e) for P, e in D(x^4-x^2+1,x^3-x-1).factor()]  =>  [(8, 4), (27, 2)]
+N(x^4-x^2+1,x^3-2)  =>  2304
+[(P.norm(), e) for P, e in D(x^4-x^2+1,x^3-2).factor()]  =>  [(2, 8), (3, 2)]

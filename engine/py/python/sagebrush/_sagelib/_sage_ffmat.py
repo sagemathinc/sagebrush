@@ -1503,8 +1503,10 @@ class FFVector:
         if isinstance(o, _sage_matrix.Matrix):
             # (times a matrix over ZZ: in GF(q), as Sage coerces; another
             # ring: Sage's TypeError)
-            if o._base is _sa().ZZ and o.nrows() == len(self._e):
-                # (by shape: a matrix with no rows keeps its columns)
+            if (o._base is _sa().ZZ or o._base is _sa().QQ and getattr(self._base, "_is_generic_field", False)
+                    and self._base.characteristic() == 0) and o.nrows() == len(self._e):
+                # (by shape: a matrix with no rows keeps its columns; over QQ
+                # into a field of characteristic 0, a number field)
                 return matrix(self._base, o.nrows(), o.ncols(), [x for r in o._rows for x in r])._vecmat(self)
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), o.parent()))
         c = _admit(self._base, o)
@@ -3305,6 +3307,10 @@ class FFMatrix:
             self._join_field(other, "stacking")
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
         return FFMatrix(self._base, self._rows + other._rows, self._ncols)
+
+    def base_extend(self, R):
+        """This matrix over the larger ring R."""
+        return self.change_ring(R)
 
     def change_ring(self, R):
         """The matrix over R.

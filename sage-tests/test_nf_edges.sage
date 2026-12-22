@@ -468,3 +468,16 @@ _r('yy*ky', lambda: (yy*ky))
 _r('yy-ky*a', lambda: (yy-ky*a))
 _r('yy/ky', lambda: (yy/ky))
 _r('yy//ky', lambda: (yy//ky))
+def _honest(f):
+    # (a refusal is not a wrong answer: CyclotomicField(0) is not of order 1)
+    try:
+        return f()
+    except NotImplementedError:
+        return True
+_r('CyclotomicField(0) is not degree 1', lambda: _honest(lambda: CyclotomicField(0).degree() != 1))
+_r('CyclotomicField() is not degree 1', lambda: _honest(lambda: CyclotomicField().degree() != 1))
+_r('CyclotomicField(0) is not QQ', lambda: _honest(lambda: CyclotomicField(0) != CyclotomicField(1)))
+R3 = NumberField(x^3-2, 'r3'); r3 = R3.gen()
+_r('1 < r3', lambda: (1 < r3))
+_r('r3 > 1', lambda: (r3 > 1))
+_r('sorted([r3, 1, 0])', lambda: (sorted([r3, 1, 0])))
