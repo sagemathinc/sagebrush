@@ -87,6 +87,10 @@ try {
   check(re?.older?.found === true, "the history holds the version with the earlier PNG", re?.older);
   check(re?.older?.saved === true, "a revert to the version with the earlier PNG: the stored raw cell holds that PNG byte for byte", re?.older?.raw);
   check(re?.older?.reloaded === true, "a revert to the version with the earlier PNG: a new store's load holds it", re?.older);
+  check(re?.fewer?.found === true && re?.fewer?.saved === true, "a revert from attachments x and y to the version with x only: only x is stored", re?.fewer);
+  check(re?.fewer?.reloaded === true, "a revert to the version with x only: a new store's load holds only x", re?.fewer);
+  check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
+  check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
