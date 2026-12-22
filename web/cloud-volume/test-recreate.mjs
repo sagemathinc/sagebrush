@@ -329,5 +329,12 @@ for (const [how, o] of [["no", { ask: false }], ["yes, then the passphrase cance
   ok(asked.length === 0 && confirms === 0 && !m.o.first.stopped, "an error, a pull, compaction: never checked, asked or stopped", { asked: asked.length, confirms });
 }
 
+// ---- reopening, the server never answering whether the drive is gone: opened as usual after a bounded wait, not asked
+{
+  const ws = fakeWs(), m = fakeMount(), asked = [];
+  const t0 = Date.now(), first = await Promise.race([boot(ws, m, { ask: (q) => { asked.push(q); return true; }, gone: () => new Promise(() => {}) }), tick(8000).then(() => "still waiting")]);
+  ok(first?.vid === OLD && asked.length === 0 && Date.now() - t0 >= 4900, "no answer whether it's gone: opened as usual after 5 s, nothing asked", { first: first?.vid ?? first, asked: asked.length });
+}
+
 console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: a cloud volume gone from the server, made again only on the person's word, ${checks} checks`);
 process.exit(failures ? 1 : 0);
