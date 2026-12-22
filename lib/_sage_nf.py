@@ -164,6 +164,20 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
+
+def _generator_name(names):
+    """The single name for a simple extension."""
+    if names is None:
+        raise TypeError("You must specify the name of the generator.")
+    if isinstance(names, (list, tuple)):
+        if len(names) != 1:
+            raise IndexError("the number of names must equal the number of generators")
+        names = names[0]
+    if "," in str(names):
+        raise IndexError("the number of names must equal the number of generators")
+    return _sa()._poly_var_name(names)
+
+
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
@@ -549,6 +563,29 @@ class NumberField_absolute(_ParentMethods):
     defining_polynomial = polynomial
     absolute_polynomial = polynomial
 
+    def polynomial_quotient_ring(self):
+        """The presentation QQ[x]/(f), with the field's generator name."""
+        f = self.polynomial()
+        return f.parent().quotient(f, self._name)
+
+    def extension(self, polynomial, name=None, names=None):
+        """Adjoin a root of a polynomial irreducible over this field."""
+        if names is not None:
+            name = names
+        # For an extension the first name is the new generator.
+        name = _generator_name(name[0] if isinstance(name, (list, tuple)) else name)
+        if name == self._name:
+            raise ValueError("base field and extension cannot have the same name '%s'" % name)
+        if _is_nf_polynomial(polynomial):
+            f = self[polynomial.variable_name()](polynomial)
+        else:
+            c, var = _int_coeffs(polynomial)
+            f = self[var](c)
+        if not f.is_irreducible():
+            raise ValueError("defining polynomial (%s) must be irreducible" % f)
+        from _sage_nf_relative import NumberField_relative
+        return NumberField_relative(f.parent(), f, name)
+
     def _nfdata(self):
         if self._data is None:
             self._data = _nf().nf_data(self._f)
@@ -706,14 +743,21 @@ class NumberField_absolute(_ParentMethods):
 
         See lib/_erh.py for the default certificate.
         In rank zero the tuple is empty. In real quadratic fields choose
-        the generator greater than one at the positive square root. As in
+        the generator greater than one at the positive square root. For a
+        cubic with one real place choose the unit in (0, 1) there. As in
         Sage, the generator is determined only up to sign and inversion.
         """
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
+        if self._n == 3 and U.rank() == 1:
+            R = self.regulator(proof=proof, unconditional=unconditional)
+            try:
+                return (self._cubic_unit(float(R)),)
+            except (ArithmeticError, ValueError) as e:
+                raise NotImplementedError("fundamental cubic unit recovery failed: %s" % e) from e
         if self._n != 2:
-            raise NotImplementedError("explicit fundamental units of higher degree are not available yet")
+            raise NotImplementedError("explicit fundamental units outside quadratic and rank-one cubic fields are not available yet")
         # log(epsilon) = R. Allow two bits per nat and room for the
         # convergents and temporary integers before expanding the unit.
         import _capacity, _memguard
@@ -744,6 +788,46 @@ class NumberField_absolute(_ParentMethods):
         index = self._nfdata()["index"]
         sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
         return ((2 * p - t * q + q * sqrt_D) / 2,)
+
+    def _cubic_unit(self, R):
+        # In signature (1,1), a fundamental unit has absolute values
+        # exp(-R), exp(R/2) up to inversion. Balance these embeddings
+        # before LLL, appending the identity to recover integral coordinates.
+        import math, _capacity, _memguard
+        from _sage_qqbar import _separated_roots, _Gen, AlgebraicNumber
+        shift = round(1.5 * R / math.log(2))
+        height = max(abs(c).bit_length() for c in self._f)
+        digits = shift + 3 * height + 20
+        allowance = _capacity.heap_figure() // 4
+        need = 128 * digits
+        if need > allowance:
+            raise _memguard.memory_guard("A cubic fundamental unit", need, allowance, "one unit")
+        roots, prec = _separated_roots(self._f, digits)
+        real = _Gen(self._f, next(z for z in roots if not z[1]), prec)
+        pair = _Gen(self._f, next(z for z in roots if z[1] > 0), prec)
+        basis = self.integral_basis()
+        scale = 1 << (3 * height + 16)
+        weight = round(scale * math.exp(1.5 * R - shift * math.log(2))) << shift
+        rows = []
+        for i, b in enumerate(basis):
+            x = AlgebraicNumber(real, b._c)._ball(prec)[0]
+            y, z, _ = AlgebraicNumber(pair, b._c)._ball(prec)
+            # (y+z)^2 + (y-z)^2 counts the two complex places.
+            rows.append([round(x * weight), round((y + z) * scale), round((y - z) * scale)]
+                        + [int(i == j) for j in range(3)])
+        for row in _nf().lll(rows):
+            u = sum(a * b for a, b in zip(row[3:], basis))
+            norm = u.norm()
+            if abs(norm) != 1:
+                continue
+            # The log of a unit is an integer multiple of the regulator.
+            # Check both ends of the real enclosure to exclude torsion
+            # and proper powers. Choose the sign giving positive norm.
+            x, _, err = AlgebraicNumber(real, u._c)._ball(prec)
+            if abs(x) > err and all(abs(math.log(t.numerator) - math.log(t.denominator) + R) < R / 4
+                                    for t in (abs(x) - err, abs(x) + err)):
+                return u if norm == 1 else -u
+        raise NotImplementedError("could not recover a fundamental cubic unit from the regulator")
 
     def _bnfdata(self):
         if self._bnf is None:
@@ -1286,6 +1370,9 @@ class NumberFieldElement:
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        rel = _sys.modules.get("_sage_nf_relative")
+        if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
+            return NotImplemented  # compare in the extension
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -2141,6 +2228,9 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         name = names[0] if isinstance(names, (list, tuple)) else names
     if name is None:
         raise TypeError("you must specify the name of the generator")
+    mpoly = _sys.modules.get("_sage_mpoly")
+    if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
+        raise ValueError("var must be one of the generators of the parent polynomial ring")
     return _unique(NumberField_absolute(polynomial, str(name)))
 
 

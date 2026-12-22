@@ -34,6 +34,11 @@
   "owner": "number fields",
   "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
  },
+ "lib/_sage_nf.py :: NumberField_absolute._cubic_unit :: raise NotImplementedError(\"could not recover a fundamental cubic unit from the regulator\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
   "owner": "number fields"
@@ -62,10 +67,15 @@
   "owner": "number fields",
   "reason": "A rank-zero regulator is 1 exactly, but a proof still requires a proven maximal order. ERH does not cover its probable primes."
  },
- "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
+ "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units outside quadratic and rank-one cubic fields are not available yet\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
+  "reason": "Explicit generators for positive rank are implemented in real quadratic and rank-one cubic fields."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"fundamental cubic unit recovery failed: %s\" % e) from e #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
  },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
