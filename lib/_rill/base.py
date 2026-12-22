@@ -13,8 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
-from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .gl import gl
+from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -23,12 +22,10 @@ from .access import (option_refused, as_character, as_complex, as_double, as_int
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
-                     sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
@@ -1295,6 +1292,12 @@ def _print_list(sess, v, opts):
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
     write = sess.write_out
+    cls = v.attrs.get("class") if v.attrs else None
+    if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
+        # (hist()'s value: print.default's plain list, then its class attribute, R 4.5.3)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        write('attr(,"class")\n[1] "histogram"\n')
+        return
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
@@ -1666,6 +1669,10 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "vecops":
+            from .vecops import ENTRIES
+        elif module == "gl":
+            from .gl import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1742,6 +1749,10 @@ def _lazy(module, name):
             from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "mkfactor":
+            from .mkfactor import ENTRIES
+        elif module == "formatc":
+            from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
         else:
@@ -1750,6 +1761,9 @@ def _lazy(module, name):
     return run
 
 
+factor_ = _lazy("mkfactor", "factor")
+ordered_ = _lazy("mkfactor", "ordered")
+formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
@@ -1781,6 +1795,10 @@ arrows_g = _lazy("graphics", "arrows")
 rect_g = _lazy("graphics", "rect")
 polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
+# (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
+hist_g = _lazy("graphics", "hist")
+barplot_g = _lazy("graphics", "barplot")
+boxplot_g = _lazy("graphics", "boxplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -1829,6 +1847,25 @@ det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 eigen_ = _lazy("mat", "eigen")
+gl_ = _lazy("gl", "gl")
+which_ = _lazy("vecops", "which")
+which_max_ = _lazy("vecops", "which.max")
+which_min_ = _lazy("vecops", "which.min")
+range_ = _lazy("vecops", "range")
+cumsum_ = _lazy("vecops", "cumsum")
+cumprod_ = _lazy("vecops", "cumprod")
+cummax_ = _lazy("vecops", "cummax")
+cummin_ = _lazy("vecops", "cummin")
+diff_ = _lazy("vecops", "diff")
+unique_ = _lazy("vecops", "unique")
+duplicated_ = _lazy("vecops", "duplicated")
+any_ = _lazy("vecops", "any")
+all_ = _lazy("vecops", "all")
+in_ = _lazy("vecops", "%in%")
+match_ = _lazy("vecops", "match")
+sort_ = _lazy("vecops", "sort")
+order_ = _lazy("vecops", "order")
+rank_ = _lazy("vecops", "rank")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 as_date_ = _lazy("dates", "as.Date")
@@ -2016,6 +2053,17 @@ FORMALS = {
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
     "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
                      required=("expr",)),
+    # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
+    # is its formula method's)
+    "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
+                    "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
+                    "warn.unused", DOTS, required=("x",)),
+    "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
+                       "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
+                       "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
+                       "args.legend", DOTS, required=("height",)),
+    "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
+                       "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2519,8 +2567,8 @@ BUILTINS["df"] = df_
 BUILTINS["pf"] = pf_
 BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
-BUILTINS["factor"] = factor
-BUILTINS["ordered"] = ordered
+BUILTINS["factor"] = factor_
+BUILTINS["ordered"] = ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -2528,7 +2576,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
-BUILTINS["gl"] = gl
+BUILTINS["gl"] = gl_
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2560,6 +2608,9 @@ BUILTINS["arrows"] = arrows_g
 BUILTINS["rect"] = rect_g
 BUILTINS["polygon"] = polygon_g
 BUILTINS["curve"] = curve_g
+BUILTINS["hist"] = hist_g
+BUILTINS["barplot"] = barplot_g
+BUILTINS["boxplot"] = boxplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2582,7 +2633,7 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
-BUILTINS["formatC"] = formatC
+BUILTINS["formatC"] = formatc_
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
@@ -2795,25 +2846,25 @@ BUILTINS["names<-"] = names_assign
 BUILTINS["array"] = array_
 BUILTINS["dim<-"] = dim_assign_
 BUILTINS["is.array"] = is_array_
-# vector operations (vecops.py)
-BUILTINS["which"] = which
-BUILTINS["which.max"] = which_max
-BUILTINS["which.min"] = which_min
+# vector operations (vecops.py, imported at the first call of one)
+BUILTINS["which"] = which_
+BUILTINS["which.max"] = which_max_
+BUILTINS["which.min"] = which_min_
 BUILTINS["range"] = range_
-BUILTINS["cumsum"] = cumsum
-BUILTINS["cumprod"] = cumprod
-BUILTINS["cummax"] = cummax
-BUILTINS["cummin"] = cummin
-BUILTINS["diff"] = diff
-BUILTINS["unique"] = unique
-BUILTINS["duplicated"] = duplicated
+BUILTINS["cumsum"] = cumsum_
+BUILTINS["cumprod"] = cumprod_
+BUILTINS["cummax"] = cummax_
+BUILTINS["cummin"] = cummin_
+BUILTINS["diff"] = diff_
+BUILTINS["unique"] = unique_
+BUILTINS["duplicated"] = duplicated_
 BUILTINS["any"] = any_
 BUILTINS["all"] = all_
 BUILTINS["%in%"] = in_
-BUILTINS["match"] = match
-BUILTINS["sort"] = sort
-BUILTINS["order"] = order
-BUILTINS["rank"] = rank
+BUILTINS["match"] = match_
+BUILTINS["sort"] = sort_
+BUILTINS["order"] = order_
+BUILTINS["rank"] = rank_
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
@@ -2827,11 +2878,16 @@ TABLE_BUILTINS = frozenset((
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
     "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
+    # (pretty.py: a table counts by its values, pretty(table(c("a", "b", "a"))) as pretty(c(2, 1)), and by its
+    # length in nclass.Sturges)
+    "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
+    "barplot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

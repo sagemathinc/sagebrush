@@ -1198,3 +1198,9 @@ def rank(sess, call, args):
             keep = sorted(keys)
             return _with(rtype, [out[k] for k in keep], [nm.data[k] for k in keep] if nm is not None else None)
         return _with(rtype, out, list(nm.data) if nm is not None else None)
+
+
+ENTRIES = {"which": which, "which.max": which_max, "which.min": which_min, "range": range_, "cumsum": cumsum,
+           "cumprod": cumprod, "cummax": cummax, "cummin": cummin, "diff": diff, "unique": unique,
+           "duplicated": duplicated, "any": any_, "all": all_, "%in%": in_, "match": match,
+           "sort": sort, "order": order, "rank": rank}

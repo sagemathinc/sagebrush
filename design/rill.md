@@ -255,16 +255,18 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
+  | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`).
+  - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -330,7 +332,7 @@ For each case, the comparison covers three things, byte for byte:
 
 ### 7.3 Known differences, enforced both ways (T3)
 
-`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
+`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `internal-call`, …), one line of reason, and the sha256 of **our** current output for that case.
 
 A listed case still runs, and the test checks two things:
 
@@ -594,7 +596,7 @@ Each phase ends with its held-out score reported, and with no known corpus diffe
 
 ## 14. Documented deviations from R
 
-R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The one exception is where R's own numeric result is inexact. There Rill is more accurate than R (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason.
+R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The exception is where R's own numeric result is inexact or wrong. There Rill gives the right one (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason.
 
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
@@ -602,10 +604,15 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
+| `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
 
-In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+In the binomial and Poisson row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
 
 In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill's integers are correctly rounded throughout. At non-integers, R's values were up to 2e-13 (relatively) from a 200-bit reference on 2000 sampled points, and Python's within 7e-16, so the two agree to 12 significant digits. For `choose(n, k)` with an integer `n` and `k >= 30`, R's value is up to 3e-11 from the exact binomial coefficient, and Rill rounds the exact one. Below `k = 30`, Rill's `choose` matches R to the last bit.
+
+In the `formatC` row, R pads a left-justified number with zeros on its right, in formats `g`, `f`, `e`, `E`, `G` and `fg` (integers formatted with one of these too), which changes the number (5 becomes 50000000), its exponent (`5.0000e+0000`) or its stated precision (`5.000000`). C's `printf` says that `-` overrides `0`, and R does the same for format `d`, for a flag of `"-0"` and in `sprintf`. Rill pads with spaces throughout.
+
+**Condition calls.** An R error or warning names the call it arose in, and for some builtins that is an expression of the function's own code. Rill doesn't carry such expressions (§2). For `factor` and `formatC` it names the user's call, with R's message. For `Map()`, `mapply()`, `Reduce()`, `Filter()` and `outer()`'s argument errors it gives R's message without a call (`Error: '3' is not a function, character or symbol`), and for a warning `warnings()[[1]]` is then `NULL`; the exception is `Map(warning, …)`, whose warnings keep R's call, `mapply(FUN = f, ..., SIMPLIFY = FALSE)`, as `test/rill-warning.test.ts` records it. Tests that read `conditionMessage()` match exactly. `KNOWN.json` lists those cases under the class `internal-call`.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

@@ -1,5 +1,5 @@
 # a Laurent series over k['y'] in x meeting an element of S['x,y'] (B's variables among o's), as Sage 10.9 (the
-# grader's r760 U9): a field of characteristic 0 with a finite field meets only by * (+, - and o/s refused), QQ or
+# the test review's r760 U9): a field of characteristic 0 with a finite field meets only by * (+, - and o/s refused), QQ or
 # ZZ with a number field meets in it under every operation, and s/o is a RuntimeError. Not here: a number field
 # with GF(p), whose common ring Sage finds as GF(p^d) (QuadraticField(2) with GF(5) is GF(25)).
 K2 = QuadraticField(2, 'r'); K3 = CyclotomicField(3)

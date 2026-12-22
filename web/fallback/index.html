@@ -2,12 +2,12 @@
 <meta charset="utf-8">
 <title>Sagebrush fallback runtimes</title>
 <!--
-The fallback runtimes (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and GNU R
-(webR), chosen explicitly in the notebook's language menu as "Python (CPython)" and "R (GNU R)"; never a fallback
+The fallback runtimes (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide), GNU R
+(webR) and GNU Octave (xeus-octave), chosen explicitly in the notebook's language menu; never a fallback
 taken by itself. A temporary crutch until Sagebrush's own engine covers a course.
 
 A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
-code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
+code reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
 Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
 directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those directories
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
@@ -16,7 +16,8 @@ Unlike stock R, library(), require(), pkg::name and pkg:::name first install mis
 Namespace operators in notebook expressions include arguments forced by package code. Package lookups stay stock.
 Explicit library paths, probes (requireNamespace, loadNamespace), absent packages and offline sessions keep R's usual behavior.
 
-Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
+Octave is self-hosted. The parent sends its verified files (web/vendor/octave/manifest.json) over the port.
+For Python and R, what is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
 (pyodide-lock.json), checked here and given to Pyodide as those bytes, whose sha256 of every package Pyodide checks
 each package download against. Everything else trusts the CDN: the runtime fetches its other files itself (its wasm,
@@ -28,7 +29,8 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
-Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
+Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr" | "octave"} with one MessagePort. Then, on the port:
+Octave also takes {op: "octave-files", files?, error?} (its runtime's own files, once) and {op: "answer", value} for {t: "input", id, prompt}.
 in: {op: "complete", id, line, key, mangle, above}
     | {op: "files", id, files: [[relative name, Uint8Array]], dirs, budget, count} (optional, immediately before run)
     | {op: "run", id, code, key, seed, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
@@ -1398,16 +1400,64 @@ def vectorize(signature=None, **kwargs):
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
+          attempted <- character()
+          # Share the binary index for this R version with automatic installs.
+          # Explicit installs can retry an offline index or name another repository.
+          index <- NULL
+          binary.index <- function(repos) {
+            if (is.null(repos)) repos <- getOption("webr_pkg_repos", repo)
+            default <- identical(unname(repos), repo)
+            if (default && is.matrix(index)) return(index)
+            url <- paste0(sub("/+$", "", repos), "/bin/emscripten/contrib/", getRversion()[, 1:2], recycle0 = TRUE)
+            db <- utils::available.packages(contriburl = url)
+            if (default) index <<- db
+            db
+          }
+          # webR 0.6.1 takes factor labels and one name per list element.
+          # Recursive unlist would also count names inside rejected inputs.
+          # Keep the original argument for dependency resolution and installation.
+          requested <- function(pkgs) {
+            if (is.character(pkgs)) return(pkgs)
+            if (is.factor(pkgs)) return(as.character(pkgs))
+            if (!typeof(pkgs) %in% c("list", "expression")) return(character())
+            result <- character(length(pkgs))
+            n <- 0L
+            for (pkg in pkgs) {
+              if (is.null(pkg)) next
+              if (is.factor(pkg)) pkg <- as.character(pkg)
+              if (!is.character(pkg) || length(pkg) != 1L || is.na(pkg)) break
+              n <- n + 1L
+              result[n] <- pkg
+            }
+            result[seq_len(n)]
+          }
           # webR only provides binaries. Always unpack them, even for the default library:
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
-          install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
-                                       ..., type = "binary", mount = FALSE) {
+          installer <- function(automatic) function(pkgs, lib = NULL, repos = getOption("repos"),
+                                                   dependencies = NA, ..., type = "binary", mount = FALSE,
+                                                   info = NULL) {
             on.exit(settle())
             force(pkgs)
+            # The rule: one automatic install attempt per package per session,
+            # and an explicit install.packages() always installs. Every install,
+            # explicit or automatic, successful or not (even one failing before
+            # the first download), counts for each requested package. A package
+            # removed after installing is not reinstalled automatically.
+            attempted <<- union(attempted, requested(pkgs))
             force(lib)
             force(repos)
-            result <- tryCatch(webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...),
-                               warning = function(w) stop(conditionMessage(w), call. = FALSE))
+            result <- tryCatch({
+              # Count missing dependencies too, even on failure. Use the same
+              # index as webR: quiet installs emit no download messages. If
+              # the index fails, only the requested names above are known.
+              if (is.null(info)) info <- binary.index(repos)
+              deps <- tools::package_dependencies(pkgs, db = info, recursive = TRUE)
+              deps <- unique(unlist(deps, use.names = FALSE))
+              deps <- deps[vapply(deps, needs.install, logical(1))]
+              if (automatic && any(deps %in% attempted)) stop("already attempted", call. = FALSE)
+              attempted <<- union(attempted, deps)
+              webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, info = info, ...)
+            }, warning = function(w) stop(conditionMessage(w), call. = FALSE))
             # webR can silently skip a package already installed in another library.
             target <- if (is.null(lib)) .libPaths()[1L] else lib
             for (pkg in pkgs) {
@@ -1416,35 +1466,19 @@ def vectorize(signature=None, **kwargs):
             }
             invisible(result)
           }
-          # The binary index for this R version. Remember an offline result too, until Restart.
-          index <- NULL
           needs.install <- function(pkg) {
             is.character(pkg) && length(pkg) == 1L && !is.na(pkg) &&
               grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
               !paste0("package:", pkg) %in% search() && !length(find.package(pkg, quiet = TRUE))
           }
-          attempted <- character()
+          install.from.index <- installer(TRUE)
           auto.install <- function(pkg) {
             if (pkg %in% attempted) return()
             if (is.null(index)) {
-              url <- paste0(repo, "bin/emscripten/contrib/", getRversion()[, 1:2])
-              index <<- tryCatch(utils::available.packages(contriburl = url),
-                                 warning = function(w) FALSE, error = function(e) FALSE)
+              index <<- tryCatch(binary.index(repo), warning = function(w) FALSE, error = function(e) FALSE)
             }
             if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
-            attempted <<- c(attempted, pkg)
-            # webR signals each download before fetching, dependencies included.
-            # A failed dependency must not be fetched again under another root.
-            remember <- function(m) {
-              prefix <- "Downloading webR package: "
-              text <- conditionMessage(m)
-              if (!startsWith(text, prefix)) return()
-              dep <- trimws(substring(text, nchar(prefix) + 1L))
-              if (dep == pkg) return()
-              if (dep %in% attempted) stop("already attempted", call. = FALSE)
-              attempted <<- c(attempted, dep)
-            }
-            tryCatch(withCallingHandlers(install.packages(pkg, repos = repo, info = index), message = remember),
+            tryCatch(install.from.index(pkg, repos = repo, info = index),
                      warning = function(w) NULL, error = function(e) NULL)
           }
           flag <- function(x) isTRUE(x) || isFALSE(x)
@@ -1577,7 +1611,7 @@ def vectorize(signature=None, **kwargs):
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
                                  tracer = as.call(list(trace.lookup))))
-          loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
+          loaders <- attach(list(install.packages = installer(FALSE), library = wrap(base::library),
                                  require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
 
           # A package forcing a promise and the same package ignoring it and
@@ -1769,16 +1803,252 @@ def vectorize(signature=None, **kwargs):
     };
   }
 
+  // GNU Octave: xeus-octave (a Jupyter kernel built with emscripten-forge, the one JupyterLite runs), in a worker of
+  // this frame. The parent sends only verified bytes:
+  // the kernel's JS module (imported from a blob: of the checked bytes), its wasm (wasmBinary), its four side modules
+  // (blob: URLs given to its loader by locateFile) and the packed environment (Octave's own .m files and xeus-octave's,
+  // two tar.gz unpacked into its file system here). The kernel speaks the Jupyter protocol (xeus-lite): the worker
+  // sends it an execute_request and turns what it publishes (stream, display_data, execute_result, error) and its
+  // execute_reply into this page's messages. Octave runs synchronously in the worker, so Stop restarts it.
+  function xeusWorker() {
+    const privateNames = new Set();
+    // The worker's own postMessage: the global one is the kernel's, below.
+    const post = postMessage.bind(self);
+    const say = (text) => post({ t: "loading", text: String(text) });
+    let begin, sink = null, asked = null;
+    let chain = new Promise((r) => (begin = r));
+    const gunzip = (buf) => new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    // (a .tar.gz unpacked into the kernel's file system: ustar, GNU long names and pax paths)
+    async function untar(FS, buf) {
+      const u = new Uint8Array(await gunzip(buf));
+      const dec = new TextDecoder();
+      const str = (a, b) => { let e = a; while (e < b && u[e]) e++; return dec.decode(u.subarray(a, e)); };
+      let off = 0, longName = null, n = 0;
+      const mk = (d) => { if (d && !FS.analyzePath(d).exists) FS.mkdirTree(d); };
+      while (off + 512 <= u.length && u[off]) {
+        let name = str(off, off + 100);
+        const size = parseInt(str(off + 124, off + 136).trim() || "0", 8);
+        const type = String.fromCharCode(u[off + 156] || 48);
+        const link = str(off + 157, off + 257);
+        const prefix = str(off + 345, off + 500);
+        if (str(off + 257, off + 262) === "ustar" && prefix) name = prefix + "/" + name;
+        const data = u.subarray(off + 512, off + 512 + size);
+        off += 512 + Math.ceil(size / 512) * 512;
+        if (type === "L") { longName = dec.decode(data).replace(/\0.*$/s, ""); continue; }
+        if (type === "x") { const m = /\d+ path=([^\n]*)\n/.exec(dec.decode(data)); if (m) longName = m[1]; continue; }
+        if (type === "g") continue;
+        if (longName) { name = longName; longName = null; }
+        const path = "/" + name.replace(/^\.?\/+/, "").replace(/\/+$/, "");
+        if (type === "5") { mk(path); continue; }
+        mk(path.slice(0, path.lastIndexOf("/")));
+        if (type === "2") { try { FS.symlink(link, path); } catch { /* (there) */ } continue; }
+        if (type === "0" || type === "7") { FS.writeFile(path, data); n++; }
+      }
+      return n;
+    }
+    // (a display's data as it is: text/plain, text/html, image/png, application/vnd.plotly.v1+json, ...)
+    function bundleOf(c) {
+      const data = c.data ?? {};
+      // xeus labels a displayed variable in text/plain and in the first
+      // heading of a matrix. Never substitute in its value or a stream.
+      const key = /^([A-Za-z_]\w*) =/.exec(data["text/plain"])?.[1];
+      if (!key || !Object.hasOwn(sink.scoped, key)) return data;
+      const label = sink.scoped[key];
+      const out = { ...data, "text/plain": label + data["text/plain"].slice(key.length) };
+      const header = "<table><tr><th><i>";
+      if (data["text/html"]?.startsWith(header + key + "<"))
+        out["text/html"] = header + label + data["text/html"].slice(header.length + key.length);
+      return out;
+    }
+    const plain = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, "");
+    // Only diagnostics, and only whole identifiers scoped for this request.
+    const diagnostic = text => text.replace(/\b[A-Za-z_]\w*\b/g, name => Object.hasOwn(sink.scoped, name) ? sink.scoped[name] : name);
+    // (what the kernel publishes: on its iopub channel, for the request going, and its reply on shell)
+    function heard(m) {
+      const type = m?.header?.msg_type;
+      if (!sink || m?.parent_header?.msg_id !== sink.msgId) return;
+      const c = m.content ?? {};
+      if (sink.completing) {
+        if (type === "complete_reply" && c.status === "ok") sink.matches = c.matches;
+        return;
+      }
+      if (type === "stream") post({ t: "out", id: sink.id, text: String(c.text ?? ""), err: c.name === "stderr" });
+      // (a display with an id (a figure: shown empty, then updated as it is drawn) is kept until the run ends, as it
+      //  is drawn last; an update of an earlier run's display is dropped: that run's outputs are its own)
+      else if (type === "display_data" && c.transient?.display_id) sink.held.set(c.transient.display_id, bundleOf(c));
+      else if (type === "update_display_data") { if (sink.held.has(c.transient?.display_id)) sink.held.set(c.transient.display_id, bundleOf(c)); }
+      else if (type === "display_data" || type === "execute_result") { post({ t: "display", id: sink.id, bundle: bundleOf(c) }); if (type === "execute_result") sink.shown = true; }
+      else if (type === "error") { sink.error = true; const tb = (c.traceback ?? []).map(plain).join("\n"); post({ t: "out", id: sink.id, text: diagnostic(tb || `${c.ename}: ${c.evalue}`) + "\n", err: true }); }
+      else if (type === "execute_reply") { sink.replied = true; if (c.status === "error") sink.error = true; }
+      else if (type === "clear_output") { /* (not kept: the notebook's own outputs are a run's) */ }
+    }
+    let n = 0;
+    const session = "sagebrush-" + Math.random().toString(36).slice(2);
+    const message = (type, content) => ({ header: { msg_id: `${session}-${++n}`, msg_type: type, session, username: "sagebrush", date: new Date().toISOString(), version: "5.3" }, parent_header: {}, metadata: {}, content, buffers: [], channel: "shell" });
+    async function start(t0, files) {
+      say("starting GNU Octave");
+      for (const [name, bytes] of Object.entries(files)) {
+        if (!name.endsWith(".gz")) files[name] = await gunzip(bytes);
+      }
+      const urls = {};
+      for (const [name, bytes] of Object.entries(files)) if (name.endsWith(".so") || name.endsWith(".wasm")) urls[name.slice(name.lastIndexOf("/") + 1)] = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+      // (what the kernel publishes comes to postMessage: heard here, never passed on as it is)
+      self.postMessage = (m) => { if (m && typeof m === "object" && m.header) heard(m); else if (m?._stream) post({ t: "loading", text: String(m._stream.text ?? "") }); };
+      importScripts(URL.createObjectURL(new Blob([files["bin/xoctave.js"]], { type: "text/javascript" })));
+      const t1 = performance.now();
+      const Module = await self.createXeusModule({
+        wasmBinary: files["bin/xoctave.wasm"],
+        locateFile: (f) => {
+          if (!Object.hasOwn(urls, f)) throw new Error("Unpinned Octave module: " + f);
+          return urls[f];
+        },
+        print: (s) => post({ t: "loading", text: `octave: ${s}` }),
+        printErr: (s) => post({ t: "loading", text: `octave (stderr): ${s}` }),
+      });
+      await new Promise((r) => { Module.monitorRunDependencies = (left) => { if (left === 0) r(); }; Module.addRunDependency("sagebrush"); Module.removeRunDependency("sagebrush"); });
+      const t2 = performance.now();
+      let count = 0;
+      for (const f of ["kernel_packages/mount_0.tar.gz", "kernel_packages/mount_1.tar.gz"]) count += await untar(Module.FS, files[f]);
+      const t3 = performance.now();
+      self.Module = Module;
+      // (input(): the kernel asks synchronously (xeus-lite's get_stdin), so the worker waits on shared memory for the
+      //  answer the page's field gives (the frame writes it there); without shared memory, or with no answer (Stop,
+      //  a page that can't ask), input receives an empty answer)
+      self.get_stdin = (req) => {
+        const reply = (value, status) => ({ ...message("input_reply", { value, status }), parent_header: req?.header ?? {}, channel: "stdin" });
+        if (!asked || !sink || sink.completing) return reply("", "error");
+        Atomics.store(asked.flag, 0, 0);
+        post({ t: "input", id: sink.id, prompt: String(req?.content?.prompt ?? ""), password: !!req?.content?.password });
+        const decoder = new TextDecoder();
+        let text = "";
+        for (;;) {
+          Atomics.wait(asked.flag, 0, 0);
+          const len = Atomics.load(asked.flag, 1);
+          if (len < 0) return reply("", "error");
+          const more = Atomics.load(asked.flag, 0) === 2;
+          text += decoder.decode(asked.bytes.slice(0, len), { stream: more });
+          if (!more) return reply(text, "ok");
+          Atomics.store(asked.flag, 0, 0);
+          post({ t: "more" });
+        }
+      };
+      const xkernel = new Module.xkernel(["xoctave", "-f", "{connection_file}"]);
+      const xserver = xkernel.get_server();
+      if (!xserver) throw new Error("the Octave kernel didn't start");
+      xkernel.start();
+      say(`Octave: module ${Math.round(t2 - t1)} ms, ${count} files unpacked in ${Math.round(t3 - t2)} ms, kernel ${Math.round(performance.now() - t3)} ms`);
+      post({ t: "ready", ms: Math.round(performance.now() - t0) });
+      return { Module, xkernel, xserver };
+    }
+    // A native completion request includes workspace names and functions.
+    // Send only the prefix. No execution, diary output or execution count.
+    function complete(rt, o) {
+      const reply = { t: "complete", id: o.id };
+      const prefix = /(?:^|[^.\w])([A-Za-z_]\w*)$/.exec(o.line)?.[1];
+      if (!prefix) return post(reply);
+      const msg = message("complete_request", { code: prefix, cursor_pos: prefix.length });
+      sink = { completing: true, msgId: msg.header.msg_id };
+      try {
+        rt.xserver.notify_listener(msg);
+        if (Array.isArray(sink.matches)) {
+          reply.prefix = prefix;
+          reply.matches = [...new Set(sink.matches.filter(s => s.startsWith(prefix) && !privateNames.has(s)))].slice(0, 500);
+        }
+      } catch { /* unavailable */ }
+      finally { sink = null; }
+      post(reply);
+    }
+    function run(rt, o) {
+      const scoped = o.scoped ?? {};
+      for (const name of Object.keys(scoped)) privateNames.add(name);
+      const msg = message("execute_request", { code: o.code, silent: false, store_history: true, user_expressions: {}, allow_stdin: !!asked, stop_on_error: true });
+      sink = { id: o.id, scoped, msgId: msg.header.msg_id, error: false, shown: false, replied: false, held: new Map() };
+      try {
+        rt.xserver.notify_listener(msg);
+      } catch (e) {
+        sink.error = true;
+        const text = typeof e === "number" && rt.Module.get_exception_message ? rt.Module.get_exception_message(e) : e?.message ?? e;
+        post({ t: "out", id: o.id, text: diagnostic(`${text}\n`), err: true });
+      }
+      const end = sink;
+      sink = null;
+      for (const bundle of end.held.values()) if (Object.keys(bundle).length) post({ t: "display", id: o.id, bundle });
+      if (!end.replied && !end.error) {
+        end.error = true;
+        post({ t: "out", id: o.id, text: "(Octave didn't reply)\n", err: true });
+      }
+      return end;
+    }
+    onmessage = (e) => {
+      const msg = e.data;
+      if (msg.op === "init") {
+        asked = msg.asked ?? null;
+        const started = start(msg.t0, msg.files);
+        started.catch((err) => post({ t: "failed", text: String(err?.message ?? err) }));
+        begin(started);
+        return;
+      }
+      chain = chain.then(async (rt) => {
+        if (msg.op === "complete") { complete(rt, msg); return rt; }
+        if (msg.op === "forget") {
+          // (Octave's clear, of the names a rerun no longer defines)
+          const names = msg.names.filter((x) => /^[A-Za-z_]\w*$/.test(x));
+          for (const name of names) privateNames.delete(name);
+          if (names.length) run(rt, { id: msg.id, code: `clear ${names.join(" ")}` });
+          post({ t: "done", id: msg.id, ms: 0 });
+          return rt;
+        }
+        const s = performance.now();
+        const end = run(rt, msg);
+        post({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown });
+        return rt;
+      });
+      chain.catch(() => {});
+    };
+  }
+
+  function octave(port, say, t0) {
+    // Shared memory only for synchronous input(). Stream answers in chunks.
+    const asked = self.crossOriginIsolated && typeof SharedArrayBuffer === "function"
+      ? { flag: new Int32Array(new SharedArrayBuffer(8)), bytes: new Uint8Array(new SharedArrayBuffer(65536)) } : null;
+    const src = `(${xeusWorker.toString()})();`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    let answer;
+    function next() {
+      if (!asked) return;
+      const chunk = answer?.subarray(0, asked.bytes.length);
+      if (chunk) asked.bytes.set(chunk);
+      answer = answer?.subarray(asked.bytes.length);
+      Atomics.store(asked.flag, 1, chunk?.length ?? -1);
+      Atomics.store(asked.flag, 0, answer?.length ? 2 : 1);
+      Atomics.notify(asked.flag, 0);
+    }
+    w.onmessage = (e) => e.data.t === "more" ? next() : port.postMessage(e.data);
+    w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Octave worker failed: ${e.message ?? "unknown error"}` }); };
+    say("checking GNU Octave files");
+    return {
+      files({ files, error }) {
+        if (error) { w.terminate(); port.postMessage({ t: "failed", text: error }); }
+        else w.postMessage({ op: "init", t0, asked, files }, Object.values(files));
+      },
+      send: (msg) => w.postMessage(msg),
+      answer(value) { answer = typeof value === "string" ? new TextEncoder().encode(value) : null; next(); },
+      interrupt() { port.postMessage({ t: "uninterruptible" }); },
+      close: () => w.terminate(),
+    };
+  }
+
+  const runtimes = { pyodide, webr, octave };
   let started = false;
   // (only ever as a frame of the site's own page (its origin is this URL's): opened by itself, nothing starts)
   if (parent !== self) addEventListener("message", (e) => {
-    if (started || e.source !== parent || e.origin !== location.origin || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !(e.data.runtime in PIN)) return;
+    if (started || e.source !== parent || e.origin !== location.origin || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !Object.hasOwn(runtimes, e.data.runtime)) return;
     started = true;
     const port = e.ports[0];
     const say = (text) => port.postMessage({ t: "loading", text: String(text) });
     const t0 = performance.now();
     let rt;
-    try { rt = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
+    try { rt = runtimes[e.data.runtime](port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
     // (runs in order, one at a time, in the runtime; Stop and closing heard at once, whatever runs)
     let snapshot;
     port.onmessage = (m) => {
@@ -1804,6 +2074,8 @@ def vectorize(signature=None, **kwargs):
       }
       else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
+      else if (msg.op === "octave-files") rt.files?.(msg);
+      else if (msg.op === "answer") rt.answer?.(msg.value);
       else if (msg.op === "close") rt.close();
     };
   });

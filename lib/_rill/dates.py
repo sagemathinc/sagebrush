@@ -10,7 +10,7 @@ import datetime
 import math
 import re
 
-from . import fmt, mem, seqrep, strings, vecops
+from . import fmt, mem, seqrep, strings
 from .eval import NotSupported, RError, Shortened
 from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
@@ -250,6 +250,7 @@ def _bad_date(origin=False):
 
 
 def _character_dates(sess, x, patterns, tries, optional, origin=False):
+    from . import vecops
     formats = tries if patterns is None else patterns
     with mem.reserve(len(formats), "list", extra_bytes=128 * sum(len(s) for s in formats if s is not None)):
         invalid_yeardays = []
@@ -290,6 +291,7 @@ def _character_dates(sess, x, patterns, tries, optional, origin=False):
 
 
 def as_date(sess, call, args):
+    from . import vecops
     x = _arg(args, "x")
     if _is_date(x):
         return x
@@ -505,6 +507,7 @@ def format_date(sess, call, args):
 
 
 def calendar_name(sess, call, args):
+    from . import vecops
     x = _arg(args, "x")
     if not _is_date(x):
         raise NotSupported(call.fn.name + "() of a non-Date value")
@@ -683,6 +686,7 @@ def comparison(sess, call, args):
 
 
 def difftime(sess, call, args):
+    from . import vecops
     from .base import arith
     x, y = _arg(args, "time1"), _arg(args, "time2")
     tz = _arg(args, "tz")
@@ -756,6 +760,7 @@ def julian(sess, call, args):
 
 
 def diff(sess, call, args):
+    from . import vecops
     x = _arg(args, "x")
     if _is_date(x):
         # (in seconds, as difftime: doubles, so integer Dates don't overflow, R 4.5.3)
@@ -822,6 +827,7 @@ def first_is_date(args, controls=("na.rm",)):
 
 
 def range_(sess, call, args):
+    from . import vecops
     def is_data(name):
         return name not in ("na.rm", "finite")
 

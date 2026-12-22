@@ -11,8 +11,8 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import Callback, EMPTY_DOT, LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .eval import EMPTY_DOT, PLAIN, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, settled
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1373,6 +1373,10 @@ def outer(sess, call, args):
                                 (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
         raise _in_outer(RError("missing value where TRUE/FALSE needed",
                                Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
+    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) != 1:
+        # (the same test of a character FUN: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
+        raise RError("'length = %d' in coercion to 'logical(1)'" % len(fun.data) if fun.data
+                     else "missing value where TRUE/FALSE needed", PLAIN)
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
@@ -1387,7 +1391,7 @@ def outer(sess, call, args):
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
-    name = _match_fun(sess, fun)
+    name = _match_fun(sess, fun, _written_fun(sess, call))
     if name == "eigen":
         # ("eigen" by name is refused where track/r, which lacked it, refused it)
         raise NotSupported('outer(FUN = "eigen")')
@@ -1427,8 +1431,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if any((v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) for _, v in extra):
         # (R passes it on to FUN, which dispatches on it or counts it)
         raise NotSupported("outer() with an empty argument for FUN")
-    # Nested outer and warning need their own argument order.
-    lazy = name in ("outer", "warning")
+    # Nested outer, warning and pretty need their own argument order.
+    lazy = name in ("outer", "warning", "pretty")
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
@@ -1450,7 +1454,12 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         from .warnings import warning
         sess.preflight[name](probe, plan)
     if lazy:
-        for j in _argument_order(name, sig, plan, len(actual)):
+        order = _argument_order(name, sig, plan, len(actual))
+        if name == "pretty":
+            # (its own order, and nothing of what falls to its `...`)
+            from .pretty import _FORMALS
+            order = sorted((j for j in order if plan[j] in _FORMALS), key=lambda j: _FORMALS.index(plan[j]))
+        for j in order:
             n, v = actual[j]
             actual[j] = (n, force_arg(sess, v))
     actual = _named(actual, plan)
@@ -1459,7 +1468,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     as_call = Lang(sym(name), fun_call.args)
     seen = len(sess.warnings)
     try:
-        r = warning(sess, as_call, actual, parent=call) if name == "warning" else sess._apply(f, as_call, actual)
+        r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
+            sess._apply(f, as_call, actual))
     except RError as err:
         if err.call is as_call or err.call is None:
             err.call = fun_call
@@ -1524,14 +1534,77 @@ def _outer_result(t, data, nx, ny, xn, yn):
     return RVector(t, data, attrs)
 
 
-def _match_fun(sess, fun):
+def _written_fun(sess, call):
+    """FUN's expression as outer's call writes it, where that is plain: tagged FUN, else the untagged argument after
+    X and Y; None where a partial tag could move it.  A name a `...` passes on counts as the name (R 4.5.3: f <-
+    function(...) outer(...); sum <- 7; f(1, 2, sum) is 3)."""
+    from .eval import _Literal, _Promise
+    if call is None or not isinstance(call, Lang):
+        return None
+    args = call.args
+    if any(isinstance(a, Sym) and a.name == "..." for _, a in args):
+        from .apply import through_dots
+        return _written_fun(sess, Lang(call.fn, through_dots(sess, args)))
+    if any(isinstance(a, (_Promise, _Literal)) for _, a in args):
+        return _written_fun(sess, Lang(call.fn, [(t, a.expr if isinstance(a, _Promise) else a.value if isinstance(a, _Literal)
+                                                  else a) for t, a in args]))
+    tags = [t for t, _ in args if t is not None]
+    if any(t not in ("X", "Y", "FUN") and any(f.startswith(t) for f in ("X", "Y", "FUN")) for t in tags):
+        return None
+    for t, a in call.args:
+        if t == "FUN":
+            return a
+    untagged = [a for t, a in call.args if t is None]
+    at = 2 - sum(t in ("X", "Y") for t in tags)
+    return untagged[at] if len(untagged) > at else None
+
+
+def _bound_function(sess, name):
+    """The function a name is bound to in the caller's frames, as match.fun's get(mode = "function") finds it:
+    a binding that isn't a function is passed over (sum <- NULL; outer(1, 1, sum) is base's sum)."""
+    from .eval import NESTED_TOO_DEEPLY, _Promise
+    scoped = sess._data_function(name)
+    if scoped is not None:
+        return scoped
+    frame = sess.frame
+    while True:
+        target, owner = sess._binding(name, frame)
+        if isinstance(target, _Promise):
+            try:
+                target = sess.evaluate(target)
+            except RecursionError:
+                # (g <- function(h = g()) outer(1, 1, quote(h)): each lookup forces the next)
+                raise RError(NESTED_TOO_DEEPLY) from None
+        if isinstance(target, (RBuiltin, RClosure)):
+            return target
+        if owner is None:
+            return None
+        frame = owner.parent
+
+
+def _match_fun(sess, fun, written=None):
     """Find the builtin that outer can apply to its two extended operands."""
     if isinstance(fun, RBuiltin):
         return fun.name
-    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1 and fun.data[0] is not None:
-        name = fun.data[0]
+    if isinstance(written, Sym) and not isinstance(fun, (Sym, RBuiltin, RClosure)) and not (
+            isinstance(fun, RVector) and fun.type == "character"):
+        # match.fun looks a written name up as a function's whatever its value (x <- NULL; outer(1, 1, x) is
+        # "object 'x' of mode 'function' was not found")
+        fun = written
+    if isinstance(fun, Sym) or (isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1
+                                and fun.data[0] is not None):
+        # A symbol is looked up by its name, as a string is (outer(1:2, 1:2, quote(paste))), in the caller's frames
+        # first: a function bound there masks the builtin (sum <- prod; outer(3, 2, quote(sum)) is 6).
+        name = fun.name if isinstance(fun, Sym) else fun.data[0]
+        bound = _bound_function(sess, name)
+        if isinstance(bound, RBuiltin):
+            return bound.name
+        if bound is not None:
+            raise NotSupported("outer(FUN =) of this kind of value")
         if name in sess.builtins:
             return name
+        if name == "":
+            raise RError("invalid first argument", PLAIN)
         from .eval import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
@@ -1540,7 +1613,8 @@ def _match_fun(sess, fun):
         err = RError("object '%s' of mode 'function' was not found" % name, get)
         err.frames = ["outer", "match.fun", "get"]
         raise err
-    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else None
+    from .apply import deparsed
+    text = None if isinstance(fun, RClosure) else deparsed(fun if written is None or isinstance(written, Sym) else written)
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
     err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
