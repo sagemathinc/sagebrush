@@ -219,6 +219,55 @@ pub fn primes_above(f: &[BigInt], p: u64) -> Result<Vec<PrimeData>, crate::nf::f
     }).collect())
 }
 
+/// The local classes of elements of K = Q[x]/(f) modulo m-th powers (m
+/// prime) at every prime ideal above p: for each prime its (e, f) and the
+/// dimension of K_P^* / K_P^{*m} over F_m, and for each element (power-basis
+/// numerators over a common denominator, nonzero) its coordinates there
+/// (nf::localunits).
+pub struct LocalClassesData {
+    pub primes: Vec<(u32, u32, usize)>,
+    pub coords: Vec<Vec<Vec<u64>>>,
+    pub assumed_primes: Vec<BigInt>,
+}
+
+pub fn nf_local_classes(f: &[BigInt], p: u64, m: u64, elems: &[(Vec<BigInt>, BigInt)]) -> Result<LocalClassesData, crate::nf::factor::FactorError> {
+    monic(f)?;
+    if f.len() < 3 {
+        return Err("the degree must be at least 2".into());
+    }
+    if !crate::relations::is_prime_u64(p) || !crate::relations::is_prime_u64(m) {
+        return Err("p and m must be primes".into());
+    }
+    if p >= 1 << 32 || m >= 1 << 16 {
+        return Err(format!("local classes need p < 2^32 and m < 2^16 (p = {}, m = {})", p, m).into());
+    }
+    let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
+    let n = o.n;
+    for (num, den) in elems {
+        if num.len() != n || den.is_zero() || num.iter().all(|c| c.is_zero()) {
+            return Err("each element must be n power-basis numerators, not all zero, over a nonzero denominator".into());
+        }
+    }
+    let dk = o.disc()?;
+    let ps = crate::nf::prime::decompose(&o, &dk, p)?;
+    let mut lcs = vec![];
+    for q in &ps {
+        lcs.push(crate::nf::localunits::LocalPowerClasses::new(&o, q, m).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+    }
+    let primes = ps.iter().zip(&lcs).map(|(q, l)| (q.e, q.f, l.dim())).collect();
+    let mut coords = vec![];
+    for (num, den) in elems {
+        let v: Vec<sagebrush_bigint::BigRational> = num.iter().map(|c| sagebrush_bigint::BigRational::new(c.clone(), den.clone())).collect();
+        let x = o.from_power(&v);
+        let mut per = vec![];
+        for l in &lcs {
+            per.push(l.coords(&x).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+        }
+        coords.push(per);
+    }
+    Ok(LocalClassesData { primes, coords, assumed_primes })
+}
+
 /// Class group, regulator and roots of unity (GRH).
 pub struct BnfData {
     pub degree: usize,

@@ -34,6 +34,7 @@ fn requests() -> Vec<Value> {
         json!({"fn": "bnf_certify", "f": [5, 0, 1]}),
         json!({"fn": "bnf_certify", "f": [5, 0, 1], "norm_max": 100, "index_max": 100}),
         json!({"fn": "bnf_relations", "f": [5, 0, 1], "extra": [7]}),
+        json!({"fn": "nf_local_classes", "f": [1, 0, 1], "p": 2, "m": 2, "elems": [[[1, 1], 1], [[3, 0], 2]]}),
         json!({"fn": "quadratic_class_group", "d": "-20"}),
         json!({"fn": "hermite_form", "m": [[1, 2], [3, 4]]}),
         json!({"fn": "elementary_divisors", "m": [[1, 2], [3, 4]]}),

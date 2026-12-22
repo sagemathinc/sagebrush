@@ -2141,6 +2141,21 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 o
             }).collect::<Vec<_>>()))
         }
+        "nf_local_classes" => {
+            let bad = || "elems must be a list of [numerators, denominator]".to_string();
+            let mut elems = vec![];
+            for e in v.get("elems").and_then(|x| x.as_array()).ok_or_else(bad)? {
+                let a = e.as_array().filter(|a| a.len() == 2).ok_or_else(bad)?;
+                elems.push((bigs(a.get(0))?, bigs(Some(&json!([a[1].clone()])))?.remove(0)));
+            }
+            let d = typed(sagebrush_classgroup::api::nf_local_classes(&bigs(v.get("f"))?, u(v, "p")?, u(v, "m")?, &elems))?;
+            let mut o = json!({ "primes": d.primes.iter().map(|(e, f, dim)| json!({ "e": e, "f": f, "dim": dim })).collect::<Vec<_>>(),
+                                "coords": d.coords });
+            if !d.assumed_primes.is_empty() {
+                o["assumes"] = json!(d.assumed_primes.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>());
+            }
+            Ok(o)
+        }
         "bnf" => {
             let f = bigs(v.get("f"))?;
             let b = with_rounds(&v, || typed(sagebrush_classgroup::api::bnf(&f)))?;
