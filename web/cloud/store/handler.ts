@@ -443,7 +443,10 @@ async function inventory(req: Request, env: Env, st: State): Promise<Response> {
   const wrong = await misplaced(env, st, bucket, volume, true);
   if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
   const prefix = (b.legacy === true ? "lock/" : "") + volumePrefix(volume);
+  const asked = (env.now ?? Date.now)();
   const page = await env.backend.list(bucket, { prefix, max: 1000, ...(b.cursor ? { cursor: b.cursor } : {}) });
+  // (the ledger remembers a delete of an object it never knew for ten minutes: an older page could bring one back)
+  if ((env.now ?? Date.now)() - asked > 300_000) return jsonErr(503, "SlowDown", "the listing took too long; run this page again");
   const adopted = await st.ledger(bucket, volume).adopt(page.objects.map((o) => ({ key: o.key, etag: o.etag, size: o.size })));
   return jsonResp({ volume, bucket, prefix, seen: page.objects.length, adopted, ...(page.truncated && page.cursor ? { cursor: page.cursor } : {}) });
 }

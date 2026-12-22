@@ -222,8 +222,8 @@ try {
   }
   {
     const l = errorLine(new Error("volume vm-prod is over; host web-1 gone; get vols%2Fvm-prod%2Frepo%2Fx failed"));
-    const q = [errorLine(new Error("open 'it's my secret plan' failed: EIO")), errorLine(new Error("open 'Alice Smith tax return " + "x ".repeat(900) + "'"))];
-    ok(!/secret|plan|Smith|tax/.test(q.join()) && /EIO/.test(q[0]), "a log line leaves out a name with a quote in it, or cut short", q);
+    const q = [errorLine(new Error("open 'it's my secret plan' failed: EIO")), errorLine(new Error("open 'Alice Smith tax return " + "x ".repeat(900) + "'")), errorLine(new Error("rename 'source' to 'Private Project " + "x ".repeat(600) + "'"))];
+    ok(!/secret|plan|Smith|tax|source|Private|Project/.test(q.join()) && /EIO|open/.test(q[0]), "a log line leaves out a name with a quote in it, or cut short", q);
     ok(/is over/.test(l) && /failed/.test(l) && !/prod|web-1/.test(l), "a log line leaves out a short volume or host name, and an encoded key", l);
   }
   {

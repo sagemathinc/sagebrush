@@ -437,7 +437,7 @@ try {
         await L.commit({ id: a.id, etag: "a", size: 100 }); await L.commit({ id: b.id, etag: "b", size: 10 });
         t += 86400_000; await L.reconcile(async () => ({ etag: "a", size: 100 }));
         const u = await L.usage(day), v = await L.usage("2026-12-20"), s = await L.state();
-        ok(v.bytesRemoved === 0 && v.bytesAdded === 90 && u.bytesAdded - u.bytesRemoved + 90 === s.bytes, "usage: a correction past midnight leaves no negative count, and the days add up", { u, v, s });
+        ok(!v && u.bytesAdded === 110 && u.bytesRemoved === 10 && s.bytes === 100, "usage: a correction past midnight is made in the day of the requests", { u, v, s });
       }
       // a delete whose answer is lost is one request; one answered after its mark lapsed isn't counted again
       for (const late of [false, true]) {
@@ -515,6 +515,76 @@ try {
         const u = await L.usage(day); ok(is(u, 2, 110, 10), "usage: a correction is made in the role too", u); }
       { const { L, open } = fresh(), w = await open(5), d = await L.deleting("k", 0); await L.commit({ id: w.id, etag: "w", size: 5 }); await L.deleted("k", d, "r"); await L.reconcile(async () => null);
         const u = await L.usage(day); ok(is(u, 2, 5, 5), "usage: …and so is what a crossing delete took", u); }
+      // a delete marked by a version before this one was counted there: settled here, before its mark lapses or after, it counts nothing
+      { let t2 = Date.UTC(2026, 11, 22, 12); const st = new MemStore(), L = new LedgerCore(st, () => t2, 1000);
+        await st.put("k:k", { size: 4, etag: "a" }); await st.put("q:k", 1); await st.put("meta", { ...(await L.state()), bytes: 4, objects: 1, nextId: 3 }); await st.put("d:k\n2", { at: t2, seq: 1 }); await st.put("c:k", -2);
+        for (let i = 0; i < 4; i++) { await L.reconcile(async () => null); t2 += 600; }
+        const s = await L.state(), u = await L.usage("2026-12-22"); ok(s.bytes === 0 && s.objects === 0 && s.checking === 0 && u === null, "usage: a delete counted by an earlier version isn't counted again when its answer is lost", { s, u }); }
+      // …and so is an overwrite that only a look can tell the order of
+      { const st = new MemStore(), L = new LedgerCore(st, () => Date.UTC(2026, 11, 22, 12), 1000);
+        await st.put("k:k", { size: 4, etag: "a" }); await st.put("q:k", 2); await st.put("meta", { ...(await L.state()), bytes: 4, objects: 1, nextId: 3 }); await st.put("c:k", 2);
+        await L.reconcile(async () => ({ etag: "b", size: 10 })); const s = await L.state(), u = await L.usage("2026-12-22");
+        ok(s.bytes === 10 && s.checking === 0 && u === null, "usage: writes that crossed under an earlier version are settled in the total, and not counted again", { s, u }); }
+      // a write whose answer is lost, met first by the look for another that never landed, is still counted in its role
+      { let t2 = Date.UTC(2026, 11, 22, 12); const L = new LedgerCore(new MemStore(), () => t2, 1000), see = async () => ({ etag: "b", size: 7 }), w = (bytes) => L.reserve({ key: "k", bytes, epoch: 0, limits: lim, role: "r" });
+        await w(5); t2 += 500; await w(7); t2 += 600; await L.reconcile(see); t2 += 600; await L.reconcile(see); await L.reconcile(see);
+        const u = await L.usage("2026-12-22"); ok(u.A === 1 && u.bytesAdded === 7 && u.bytesRemoved === 0 && u.roles.r?.A === 1 && u.roles.r.bytesAdded === 7, "usage: a write found by the look for another one is counted in its own turn, in its role", u); }
+      // many writes crossing: what is kept about them stays small, and the bytes still add up
+      { const st = new MemStore(), L = new LedgerCore(st, () => Date.UTC(2026, 11, 22, 12), 1000), ids = []; for (let i = 1; i <= 80; i++) ids.push((await L.reserve({ key: "k", bytes: i, epoch: 0, limits: { bytes: 1e6, objects: 10 } })).id);
+        for (let i = 1; i <= 80; i++) await L.commit({ id: ids[i - 1], etag: "e" + i, size: i });
+        const kept = (await st.get("x:k")).ev.length; await L.reconcile(async () => ({ etag: "e60", size: 60 })); const s = await L.state(), u = await L.usage("2026-12-22");
+        ok(kept <= 32 && s.bytes === 60 && u.A === 80 && u.bytesAdded === 3240 && u.bytesRemoved === 3180 && (await st.get("x:k")) === undefined, "usage: 80 writes crossing on a key keep at most 32 entries, and are counted right", { kept, s, u }); }
+      // …and of those dropped, one that landed last is told from a write whose answer is lost
+      for (const ghost of [false, true]) {
+        let t2 = Date.UTC(2026, 11, 22, 12); const L = new LedgerCore(new MemStore(), () => t2, 1000), lims = { bytes: 1e6, objects: 10 }, ids = [], size = (i) => (ghost ? 3 + i : 100 - i);
+        if (ghost) await L.reserve({ key: "k", bytes: 3, epoch: 0, limits: lims, role: "ghost" });
+        for (let i = 0; i < 40; i++) ids.push((await L.reserve({ key: "k", bytes: size(i), epoch: 0, limits: lims, role: "r" })).id);
+        for (let i = 0; i < 40; i++) await L.commit({ id: ids[i], etag: "e" + i, size: size(i) });
+        for (let i = 0; i < 2; i++) { t2 += 1100; await L.reconcile(async () => ({ etag: "e0", size: size(0) })); }
+        const u = await L.usage("2026-12-22"); ok(u.A === 40 && u.bytesAdded === (ghost ? 900 : 3220) && u.bytesRemoved === (ghost ? 897 : 3120) && !u.roles.ghost, `usage: of 40 crossing writes the first landed last${ghost ? ", and a write never sent has its length" : ""}: each is counted once`, u);
+      }
+      // a delete answered after its mark lapsed, and after a newer write was counted, took what was there before that write
+      { const { L, open } = fresh(), a = await open(4); await L.commit({ id: a.id, etag: "a", size: 4 }); const d = await L.deleting("k", 0); t += 1100; await L.reconcile(async () => null); const w = await open(5); await L.commit({ id: w.id, etag: "w", size: 5 });
+        await L.deleted("k", d, "r"); await L.reconcile(async () => ({ etag: "w", size: 5 })); const u = await L.usage(day), s = await L.state(); ok(u.A === 3 && u.bytesAdded === 9 && u.bytesRemoved === 4 && s.bytes === 5 && s.checking === 0, "usage: a delete answered late, after a newer write, removes only what it took", { u, s }); }
+      // a write that crossed a delete, over an object: the delete landed first, and is the one that removed it
+      { const { L } = fresh(), w = (bytes, role) => L.reserve({ key: "k", bytes, epoch: 0, limits: many, role }); await L.commit({ id: (await w(3, "o")).id, etag: "o", size: 3 }); const a = await w(5, "a"), d = await L.deleting("k", 0);
+        await L.commit({ id: a.id, etag: "a", size: 5 }); await L.deleted("k", d, "d"); await L.reconcile(async () => ({ etag: "a", size: 5 })); const u = await L.usage(day); ok(u.bytesAdded === 8 && u.bytesRemoved === 3 && u.roles.d.bytesRemoved === 3 && u.roles.a.bytesRemoved === 0, "usage: a delete that landed before the write it crossed is charged with the object that was there", u); }
+      // two deletes on a key with nothing left, one answered, the other never sent
+      { const st = new MemStore(), L = new LedgerCore(st, () => 5e12, 1000), a = await L.reserve({ key: "k", bytes: 5, epoch: 0, limits: lim }); await L.commit({ id: a.id, etag: "a", size: 5 }); await L.deleted("k", await L.deleting("k", 0));
+        const d1 = await L.deleting("k", 0), d2 = await L.deleting("k", 0); await L.deleted("k", d2); await L.undelete("k", d1); await L.reconcile(async () => null); const s = await L.state(); ok((await st.list("x:")).size === 0 && s.checking === 0, "a delete taken back leaves nothing behind of another that crossed it", s); }
+      // requests begun under an earlier version are counted by it, also when they are answered here and cross newer ones
+      { const run = async (steps, look) => { let t2 = Date.UTC(2026, 11, 22, 12); const st = new MemStore(), L = new LedgerCore(st, () => t2, 1000), id = {};
+          for (const [what, n, size, by] of steps) {
+            if (what === "put") { const r = await L.reserve({ key: "k", bytes: size, epoch: 0, limits: many, role: by }); id[n] = r.id; if (by === "old") { const { u: _u, ...o } = await st.get("r:" + r.id); await st.put("r:" + r.id, o); } }
+            else if (what === "del") { id[n] = await L.deleting("k", 0); if (by === "old") { const { u: _u, ...o } = await st.get("d:k\n" + id[n]); await st.put("d:k\n" + id[n], o); await st.put("c:k", -id[n]); } }
+            else if (what === "seq") await st.put("q:k", 9);
+            else if (what === "wait") { t2 += size; await L.reconcile(async () => look); }
+            else if (what === "did") await L.commit({ id: id[n], etag: n, size });
+            else await L.deleted("k", id[n], by);
+          }
+          await L.reconcile(async () => look); const s = await L.state(), u = (await L.usage("2026-12-22")) ?? { A: 0, bytesAdded: 0, bytesRemoved: 0 }; return [u.A, u.bytesAdded, u.bytesRemoved, s.bytes, s.checking, (await st.list("x:")).size].join(); };
+        const AB = [["put", "A", 10, "old"], ["put", "B", 100, "new"]], a = ["did", "A", 10], b = ["did", "B", 100], at = (etag, size) => ({ etag, size });
+        const got = [await run([...AB, b, a], at("B", 100)), await run([...AB, a, b], at("A", 10)), await run([["put", "A", 10, "old"], ["put", "B", 100, "old"], a, b], at("A", 10)),
+          await run([["put", "A", 5, "old"], ["del", "D", 0, "old"], ["did", "A", 5], ["gone", "D", 0, "old"]], null), await run([["put", "A", 4, "old"], ["did", "A", 4], ["del", "D", 0, "old"], ["gone", "D", 0, "old"]], null),
+          // (answered there, before the upgrade, with its delete still out)
+          await run([["put", "A", 5, "old"], ["did", "A", 5], ["del", "D", 0, "old"], ["seq"], ["gone", "D", 0, "old"]], at("A", 5)),
+          // (no answer: met by a look, in its own turn or in another's)
+          await run([["put", "A", 10, "old"], ["put", "B", 100, "old"], a, ["wait", "", 1100]], at("B", 100)),
+          await run([["put", "A", 5, "old"], ["wait", "", 500], ["put", "B", 7, "old"], ["put", "C", 1, "old"], ["did", "C", 1], ["wait", "", 600], ["wait", "", 600]], at("B", 7))];
+        const want = ["1,100,10,100,0,0", "1,100,0,10,0,0", "0,0,0,10,0,0", "0,0,0,0,0,0", "0,0,0,0,0,0", "0,0,0,5,0,0", "0,0,0,100,0,0", "0,0,0,7,0,0"]; ok(got.join(" ") === want.join(" "), "usage: requests begun under an earlier version aren't counted when they are answered here, and newer ones that cross them are", got); }
+      // a crossing that nobody has looked at yet doesn't hide the write after it, whose answer is lost
+      { const { L, open } = fresh(), a = await open(4), b = await open(5); await L.commit({ id: a.id, etag: "a", size: 4 }); await L.commit({ id: b.id, etag: "b", size: 5 }); await open(7); t += 1000; for (let i = 0; i < 2; i++) await L.reconcile(async () => ({ etag: "c", size: 7 }));
+        const u = await L.usage(day); ok(is(u, 3, 16, 9), "usage: a write whose answer is lost, after two that crossed: counted, in its role", u); }
+      // two roles: each is charged with what it replaced in the order they landed, in the day of the request
+      for (const [n, days] of [[0, 0], [0, 1], [64, 0]]) {
+        const { L } = fresh(), res = (bytes, role) => L.reserve({ key: "k", bytes, epoch: 0, limits: many, role });
+        const reads = {}; for (let i = 0; i < n; i++) reads["x" + i] = { bytesAdded: 0, bytesRemoved: 0, A: 0, B: 1 }; if (n) await L.count({ [day]: { bytesAdded: 0, bytesRemoved: 0, A: 0, B: n, roles: reads } });
+        const a = await res(10, "a"), b = await res(100, "b"); await L.commit({ id: b.id, etag: "b", size: 100 }); await L.commit({ id: a.id, etag: "a", size: 10 }); t += days * 86400_000; await L.reconcile(async () => ({ etag: "b", size: 100 }));
+        const u = await L.usage(day), x = n ? u.roles.other : u.roles.b, y = days ? await L.usage("2026-12-20") : null;
+        ok(u.A === 2 && u.bytesAdded === 110 && u.bytesRemoved === 10 && x.bytesRemoved === 10 && (n ? x.bytesAdded === 110 : u.roles.a.bytesRemoved === 0) && !y?.bytesAdded && !y?.bytesRemoved, `usage: two roles' writes that crossed${n ? ", past 64 roles" : ""}${days ? ", settled the day after" : ""}: the later one is charged`, { u, y });
+      }
+      { const { L } = fresh(), w = await L.reserve({ key: "k", bytes: 5, epoch: 0, limits: many, role: "w" }), d = await L.deleting("k", 0); await L.deleted("k", d, "d"); await L.commit({ id: w.id, etag: "w", size: 5 }); await L.reconcile(async () => null); t += 2000; await L.reconcile(async () => null);
+        const u = await L.usage(day), s = await L.state(); ok(u.roles.d.bytesRemoved === 5 && u.roles.w.bytesRemoved === 0 && u.A === 2 && s.checking === 0, "usage: a delete answered before the write it took is charged with it", { u, s }); }
       { const { L, open } = fresh(), w = await open(4); await L.commit({ id: w.id, etag: "w", size: 4 }); t += 500; await L.deleting("k", 0); t += 501; await L.reconcile(async () => null); const r = await L.reconcile(async () => null); t += 500; await L.reconcile(async () => null);
         const u = await L.usage(day); ok(r.remaining > 0 && u.A === 2 && u.bytesRemoved === 4, "usage: a delete whose answer is lost is a request, though a look came before its mark lapsed", { u, r }); }
     }
@@ -522,19 +592,22 @@ try {
     {
       const FUZZ = Number(process.env.LEDGER_FUZZ ?? 1500), bad = [];
       for (let seed = 1; seed <= FUZZ && bad.length < 3; seed++) {
-        let x = seed * 2654435761 >>> 0, t = Date.UTC(2026, 11, 19), etag = 0, sent = 0, lost = 0, added = 0, looking = null, rec = null;
+        let x = seed * 2654435761 >>> 0, t = Date.UTC(2026, 11, 19), etag = 0, sent = 0, lost = 0, added = 0, who = 0, looking = null, rec = null;
         const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
-        const L = new LedgerCore(new MemStore(), () => t, 600_000), there = new Map(), ops = [], trace = [], old = rnd(2) === 0, settle = () => new Promise((r) => setImmediate(r));
+        const role = () => "r" + (who = rnd(3)), is = {}, per = { k0: 0, k1: 0 };
+        const did = (o) => { const x = (is[o.r] ??= { A: 0, bytesAdded: 0, bytesRemoved: 0 }); per[o.k]++; x.A++; x.bytesAdded += o.put ? o.size : 0; x.bytesRemoved += there.get(o.k)?.size ?? 0; };
+        const st = new MemStore(), L = new LedgerCore(st, () => t, 600_000), there = new Map(), ops = [], trace = [], old = rnd(2) === 0, alike = rnd(4) === 0, settle = () => new Promise((r) => setImmediate(r));
         // (the answer to a look is what was there when it was asked, given some steps later)
         const look = (k) => new Promise((r) => { const v = rnd(8) === 0 ? "error" : there.get(k) ?? null; looking = () => { looking = null; r(v); }; });
+        // (alike: equal contents have equal etags, as in S3, and some are empty. Whose write is stored can't always be told then)
         // (half of them start with objects from before the ledger, which inventories count: listed now, adopted some steps later)
         if (old) for (const k of ["k0", "k1"]) if (rnd(3)) there.set(k, { etag: "old" + k, size: 100 });
         let listed = null;
         for (let i = 0; i < 24; i++) {
           if (old && rnd(4) === 0) { trace.push(listed ? "adopt" : "list"); if (listed) await L.adopt(listed); listed = listed ? null : [...there].map(([key, o]) => ({ key, ...o })); }
           const what = rnd(6), k = "k" + rnd(2);
-          if (what === 0) { const size = 1 + rnd(3) * 7, r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many, role: "r" }); if (r.ok) { ops.push({ put: r.id, k, size }); trace.push(`put${r.id} ${k} ${size}`); } }
-          else if (what === 1) { const id = await L.deleting(k, 0, rnd(2) === 0); if (typeof id === "number") { ops.push({ del: id, k }); trace.push(`del${id} ${k}`); } }
+          if (what === 0) { const size = (alike ? 0 : 1) + rnd(3) * 7, r = await L.reserve({ key: k, bytes: size, epoch: 0, limits: many, role: role() }); if (r.ok) { ops.push({ put: r.id, k, size, r: "r" + who }); trace.push(`put${r.id} ${k} ${size}`); } }
+          else if (what === 1) { const id = await L.deleting(k, 0, rnd(2) === 0); if (typeof id === "number") { role(); ops.push({ del: id, k, r: "r" + who }); trace.push(`del${id} ${k}`); } }
           else if (what === 2 && !rec) { trace.push("look"); rec = L.reconcile(look).then(() => { rec = null; }); await settle(); }
           else if (what === 3 && looking) { trace.push("looked"); looking(); await settle(); }
           else if (ops.length) {
@@ -542,8 +615,8 @@ try {
             // (a write given up before it was sent, its reservation left to lapse)
             if (o.put && !o.landed && rnd(6) === 0) { ops.splice(n, 1); trace.push("drop" + o.put); }
             else if (o.del && !o.landed && rnd(6) === 0) { ops.splice(n, 1); trace.push("undelete" + o.del); await L.undelete(o.k, o.del); }
-            else if (!o.landed) { o.landed = true; sent++; if (o.put) added += o.size; trace.push("land" + (o.put ?? o.del)); if (o.put) { o.etag = "e" + ++etag; there.set(o.k, { etag: o.etag, size: o.size }); } else there.delete(o.k); }
-            else { ops.splice(n, 1); if (rnd(5) === 0) { lost++; trace.push("lose" + (o.put ?? o.del)); } else { trace.push("answer" + (o.put ?? o.del)); if (o.put) await L.commit({ id: o.put, etag: o.etag, size: o.size }, o.k); else await L.deleted(o.k, o.del, "r"); } }
+            else if (!o.landed) { o.landed = true; did(o); sent++; if (o.put) added += o.size; trace.push("land" + (o.put ?? o.del)); if (o.put) { o.etag = alike ? "s" + o.size : "e" + ++etag; there.set(o.k, { etag: o.etag, size: o.size }); } else there.delete(o.k); }
+            else { ops.splice(n, 1); if (rnd(5) === 0) { lost++; trace.push("lose" + (o.put ?? o.del)); } else { trace.push("answer" + (o.put ?? o.del)); if (o.put) await L.commit({ id: o.put, etag: o.etag, size: o.size }, o.k); else await L.deleted(o.k, o.del, o.r); } }
           }
           // (time passes the grace only when nothing sent is still on its way, as the deadlines ensure)
           if (rnd(8) === 0 && ops.every((o) => o.landed)) { lost += ops.length; listed = null; t += 601_000; trace.push("grace"); }
@@ -553,8 +626,8 @@ try {
         if (listed) await L.adopt(listed);
         if (old) await L.adopt([...there].map(([key, o]) => ({ key, ...o })));
         for (let i = 0; i < 3; i++) { t += 601_000; await L.reconcile(async (k) => there.get(k) ?? null); }
-        const s = await L.state(), u = (await L.usage("2026-12-19")) ?? { A: 0, bytesAdded: 0, bytesRemoved: 0 }, bytes = [...there.values()].reduce((n, o) => n + o.size, 0);
-        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || (!old && u.bytesAdded - u.bytesRemoved !== bytes) || u.A > sent || (!lost && (u.A !== sent || (!old && (u.bytesAdded !== added || (sent && ["A", "bytesAdded", "bytesRemoved"].some((f) => u.roles.r[f] !== u[f]))))))) bad.push({ seed, bytes, added, s, u, sent, lost, trace: trace.join(", ") });
+        const s = await L.state(), u = (await L.usage("2026-12-19")) ?? { A: 0, bytesAdded: 0, bytesRemoved: 0, roles: {} }, bytes = [...there.values()].reduce((n, o) => n + o.size, 0);
+        if (s.bytes !== bytes || s.objects !== there.size || s.open + s.checking > 0 || (await st.list("x:")).size > 0 || (!old && u.bytesAdded - u.bytesRemoved !== bytes) || u.A > sent || (!lost && (u.A !== sent || (!old && (u.bytesAdded !== added || (!alike && ["A", "bytesAdded", "bytesRemoved"].some((f) => ["r0", "r1", "r2"].some((n) => (f !== "bytesRemoved" || (per.k0 < 3 && per.k1 < 3)) && (u.roles[n]?.[f] ?? 0) !== (is[n]?.[f] ?? 0)) || Object.values(u.roles).reduce((n, x) => n + x[f], 0) !== u[f]))))))) bad.push({ seed, bytes, added, s, u, is, sent, lost, trace: trace.join(", ") });
       }
       ok(bad.length === 0, `${FUZZ} random interleavings: the ledger ends at what is stored, the day adds up to it, and each request is counted once`, bad[0]);
     }

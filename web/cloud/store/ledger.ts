@@ -35,12 +35,17 @@ import { addDay, emptyDay, oneCount, utcDay, type DayCounts, type DayRecord, typ
 export interface Budget { q?: number; b?: number; l?: number; snapshot?: string }
 export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
 export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string; role?: string; u?: 1 }
-// (role: whose write it was; del: whose delete crossed it, until a look tells which came last. was: a look found this
-//  object while writes on the key were open, so it's stored but not yet a day's; `was` bytes are what the days have here.
-//  unsure: it may be a write the days have already)
-export interface KeyRec { size: number; etag: string; h?: string; role?: string; del?: string; was?: number; unsure?: true }
-// (seq: the key's sequence when the delete was marked)
-interface Deleting { at: number; seq: number }
+export interface KeyRec { size: number; etag: string; h?: string }
+// What the days have of a key whose requests crossed, until a look tells which came last: the size before (and its
+// etag), and each request counted since, in the order of the answers. (d: the day it was counted in; r: its role; s: the
+// bytes it left, 0 for a delete; e: the etag it stored; rm: the bytes it was charged with removing; o: from before `u`,
+// so counted elsewhere: kept for the order only. cut: older ones were dropped.)
+interface Crossed { base: number; be?: string; cut?: 1; ev: { d: string; r?: string; s: number; e?: string; rm: number; o?: 1 }[] }
+/** The most requests kept of one crossing: of more, the oldest keep what they were charged. */
+const CROSSED_MAX = 32;
+// (seq: the key's sequence when the delete was marked. `u`, here and in a reservation: its request is counted by the
+//  ledger; one made by a version before was counted elsewhere, its bytes too)
+interface Deleting { at: number; seq: number; u?: 1 }
 export interface Limits { bytes: number; objects: number }
 
 /** Whether anything was ever asked of a ledger in this state. */
@@ -79,9 +84,9 @@ export const ceilingFrom = (b: Budget): number | null =>
 // (prune*: the usage and the limit prune's allowance was last counted from)
 interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; pruneCapObjects?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check;
-//  d: deletes on their way, by key and id; u: a day's usage; w: the usage records changed since they were last copied
+//  d: deletes on their way, by key and id; x: requests on one key that crossed; u: a day's usage; w: the usage records changed since they were last copied
 //  out, by name: a day, or "total")
-const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:", U = "u:", W = "w:";
+const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:", D = "d:", X = "x:", U = "u:", W = "w:";
 
 /** A day's usage; `seeded` once a record copied out before this ledger had the day has been added to it. */
 export interface DayUsage extends DayRecord { seeded?: boolean }
@@ -200,11 +205,12 @@ export class LedgerCore {
     if (!k) return;
     const doubt = !r || (await this.openOn(k, o.id)).length > 0 || (await this.s.get(C + k)) !== undefined;
     // (a commit whose reservation was already settled can't take a record from the host it was bound to since)
-    const late = r ? undefined : await this.s.get<KeyRec>(K + k);
-    // (…and reconcile has counted what it found of this write: only what is stored may need correcting. The request goes
-    //  uncounted if it found nothing of it, never counted twice)
-    const same = late?.etag === o.etag && late.size === o.size;
-    await this.record(k, o.etag, o.size, late?.h ?? o.h ?? r?.h, r ? (r.u ? { role: o.role ?? r.role } : null) : !same ? { fix: true, role: o.role } : late!.was === undefined ? null : { role: o.role });
+    const rec = await this.s.get<KeyRec>(K + k), role = o.role ?? r?.role, now = { etag: o.etag, size: o.size, h: (r ? undefined : rec?.h) ?? o.h ?? r?.h };
+    if (r) await this.write(k, now, role, doubt, !r.u);
+    // (settled already, by a look that found it, and may not have known whose it was. Or by one that didn't find it: a look
+    //  will say what is stored, and the request goes uncounted, never twice)
+    else if (rec?.etag !== o.etag || rec.size !== o.size) await this.store(k, now, "unknown");
+    else if (await this.unclaimed(k, o.etag)) await this.write(k, now, role, true, false);
     if (r) await this.s.delete(R + o.id);
     if (doubt) await this.check(k);
   }
@@ -226,10 +232,10 @@ export class LedgerCore {
     const m = await this.meta();
     if (epoch < m.epoch) return false;
     if (alone && (await this.openOn(key)).length > 0) return "busy";
-    await this.s.put(D + key + "\n" + m.nextId, { at: this.now(), seq: await this.seq(key) } satisfies Deleting);
+    await this.s.put(D + key + "\n" + m.nextId, { at: this.now(), seq: await this.seq(key), u: 1 } satisfies Deleting);
     await this.s.put(META, { ...m, nextId: m.nextId + 1 });
-    // (minus its id: a mark that is this delete's alone, which undelete may take back)
-    if ((await this.s.get(C + key)) === undefined) await this.s.put(C + key, -m.nextId);
+    // (a mark that is this delete's alone, which undelete may take back)
+    if ((await this.s.get(C + key)) === undefined) await this.s.put(C + key, `del ${m.nextId}`);
     return m.nextId;
   }
 
@@ -239,7 +245,7 @@ export class LedgerCore {
     if (!d) return;
     await this.s.delete(D + key + "\n" + id);
     // (its mark is kept if a write was counted since, or is open: another delete, answered since, may have crossed it)
-    if ((await this.s.get(C + key)) === -id && (await this.marks(key)).size === 0 && d.seq === (await this.seq(key)) && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
+    if ((await this.s.get(C + key)) === `del ${id}` && (await this.marks(key)).size === 0 && d.seq === (await this.seq(key)) && (await this.openOn(key)).length === 0) await this.s.delete(C + key);
   }
 
   /**
@@ -252,23 +258,21 @@ export class LedgerCore {
     const seq = await this.seq(key), known = !!k || seq > 0;
     const d = id === undefined ? undefined : await this.s.get<Deleting>(D + key + "\n" + id);
     // (a delete whose mark lapsed was counted as a request then)
-    const A = id !== undefined && !d ? 0 : 1;
+    const A = id !== undefined && !d ? 0 : 1, old = !!d && !d.u, crossed = !!k && id !== undefined && d?.seq !== seq;
     if (id !== undefined) await this.s.delete(D + key + "\n" + id);
     else for (const x of (await this.marks(key)).keys()) await this.s.delete(x);
     // (a write already open when the delete began, or let in once its mark had lapsed, was counted since: only a look can
     //  tell which came last)
-    if (k && id !== undefined && d?.seq !== seq) {
-      // (moved: a look already on its way was made before this answer, and may have seen what the delete took)
-      await this.s.put(K + key, { ...k, ...(role ? { del: role } : {}) } satisfies KeyRec);
-      await this.bump(key);
-      await this.tally(role, { A });
+    if (crossed) {
+      await this.charge(key, { r: role, s: 0 }, A, true, old);
       await this.check(key);
       return null;
     }
-    if (k) await this.unrecord(key, k, role, A);
-    else await this.tally(role, { A });
-    if (!known) await this.check(key, true);
-    if (known && (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0) await this.s.delete(C + key);
+    const alone = (await this.openOn(key)).length === 0 && (await this.marks(key)).size === 0;
+    await this.charge(key, { r: role, s: 0 }, A, !alone || !known, old);
+    if (k) await this.store(key, null, "known", true);
+    if (!known || !alone) await this.check(key, !known);
+    else { await this.settle(key, null); await this.s.delete(C + key); }
     return k ? k.size : null;
   }
 
@@ -289,7 +293,7 @@ export class LedgerCore {
       if (await this.s.get<KeyRec>(K + it.key)) continue;
       // (one the ledger has known and uncounted was perhaps deleted since the listing: looked at too)
       if ((await this.openOn(it.key)).length > 0 || (await this.s.get(C + it.key)) !== undefined || (await this.seq(it.key)) > 0) { await this.check(it.key); continue; }
-      await this.record(it.key, it.etag, it.size, undefined, null);
+      await this.store(it.key, it, "known");
       n++;
     }
     // (what an inventory finds was stored before: prune's allowance is counted from it too)
@@ -333,26 +337,21 @@ export class LedgerCore {
       // (after the look: settled meanwhile, or the key changed under it, means this look says nothing)
       if (l === "error" || !(await this.s.get<Reservation>(R + r.id)) || (await this.seq(r.key)) !== before) { remaining++; continue; }
       const rec = await this.s.get<KeyRec>(K + r.key);
+      const others = await this.openOn(r.key, r.id), theirs = !!l && others.some((x) => x.bytes === l.size), fits = !!l && l.size === r.bytes;
       // An identical overwrite of an inventoried record can lose its commit
       // too. In doubt preserve the only admitted host, even for equal bytes.
       if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size || (r.h && !rec.h))) {
-        const others = await this.openOn(r.key, r.id), fits = l.size === r.bytes;
-        // Whose write is it?
-        const theirs = others.some((x) => x.bytes === l.size), doubt = !!rec && rec.was === undefined && (await this.s.get(C + r.key)) !== undefined;
-        const by =
-          // an object from before: on a key never counted here, and of no open write's length
-          !rec && before === 0 && !fits && !theirs ? null
-          // perhaps another open write's: its commit, or its own turn here, will say (after a crossing, its commit only)
-          : theirs || (others.length > 0 && (doubt || !fits)) ? { found: true as const, unsure: doubt || !!rec?.unsure }
-          // one already counted, which came last after all; never counted twice
-          : doubt || !fits ? { fix: true as const, role: rec?.role }
-          // this one's (one from before `u` was counted elsewhere)
-          : r.u ? { role: r.role } : null;
-        await this.record(r.key, l.etag, l.size, r.h ?? rec?.h, by);
+        const now = { ...l, h: r.h ?? rec?.h }, crossed = await this.s.get<Crossed>(X + r.key);
+        // Whose write is it? One from before `u` was counted elsewhere; and on a key never counted here, an object of no
+        // open write's length was there before. This one's, if the length is right, no other open write's is, and none
+        // that crossed stored it. Else it's stored, and counted once its commit, its own turn here or a look says whose.
+        if (!crossed && (!r.u || (!rec && before === 0 && !fits && !theirs))) await this.store(r.key, now, "known");
+        else if (fits && !theirs && (!crossed || await this.unclaimed(r.key, l.etag))) await this.write(r.key, now, r.role, others.length > 0, !r.u);
+        else { await this.store(r.key, now, "unknown"); await this.check(r.key); }
         committed++;
       } else {
-        // (found by an earlier look, and of this write's length: this write's)
-        if (rec?.was !== undefined && !rec.unsure && rec.size === r.bytes && !(await this.openOn(r.key, r.id)).some((x) => x.bytes === rec.size)) await this.settleFound(r.key, rec, r.u ? { role: r.role } : null);
+        // (found by an earlier look, and of this write's length only: this write's)
+        if (l && fits && !theirs && await this.unclaimed(r.key, l.etag)) await this.write(r.key, { ...l, h: r.h ?? rec?.h }, r.role, true, !r.u);
         released++;
       }
       await this.s.delete(R + r.id);
@@ -360,7 +359,7 @@ export class LedgerCore {
       if ((await this.openOn(r.key)).length > 0) await this.check(r.key);
     }
     // (a delete whose answer never came: its request is counted now, and the look below settles the bytes)
-    for (const [d, x] of await this.s.list<Deleting>(D)) if (this.now() - x.at >= this.graceMs) { await this.s.delete(d); await this.tally(undefined, { A: 1 }); }
+    for (const [d, x] of await this.s.list<Deleting>(D)) if (this.now() - x.at >= this.graceMs) { await this.s.delete(d); if (x.u) await this.tally(undefined, { A: 1 }); }
     for (const [ck, mark] of await this.s.list<number | string>(C)) {
       const key = ck.slice(C.length);
       if ((await this.openOn(key)).length > 0) { remaining++; continue; }
@@ -374,15 +373,16 @@ export class LedgerCore {
       // (a delete marked before or during the look: there, it may land yet; gone, it's uncounted, but an inventory may
       //  have listed it before. Looked at again once the delete's mark is gone)
       if ((await this.marks(key)).size > 0) {
-        if (!l && rec) await this.unrecord(key, rec, rec.del ?? rec.role, 0);
+        if (!l && rec) await this.store(key, null, typeof mark === "number" && !(await this.s.get(X + key)) ? "known" : "unknown");
         remaining++;
         continue;
       }
-      // (a key never counted here, and there: an inventory met it, so it was stored before, not written now)
-      // (every write and delete here was counted as a request when it was answered or lapsed: a look corrects bytes only)
-      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h, before === 0 ? null : { fix: true, role: rec?.role });
-      else if (!l && rec) await this.unrecord(key, rec, rec.del ?? rec.role, 0);
-      else if (l && rec && (rec.was !== undefined || rec.del !== undefined)) await this.settleFound(key, rec, { fix: true, role: rec.role });
+      // (every write and delete here was counted as a request when it was answered or lapsed. A key never counted here, and
+      //  there: an inventory met it, so it was stored before, not written now. A mark that is a number is from a version
+      //  before `u`)
+      const known = ((before === 0 && !rec) || typeof mark === "number") && !(await this.s.get(X + key));
+      if (l ? !rec || rec.etag !== l.etag || rec.size !== l.size : rec) await this.store(key, l && { ...l, h: rec?.h }, known ? "known" : "unknown");
+      await this.settle(key, l);
       if (held) { remaining++; continue; }
       await this.s.delete(C + key);
       checked++;
@@ -442,42 +442,73 @@ export class LedgerCore {
     return true;
   }
 
-  private async unrecord(key: string, rec: KeyRec, role?: string, A = 1) {
-    const m = await this.meta();
-    await this.s.delete(K + key);
+  // What the key holds now, in the stored total. `days`: "known" if the days have it already or needn't (and then nothing
+  // of a crossing is left to settle, unless `keep`); "unknown" if they don't have it yet, so the key is as crossed.
+  private async store(key: string, now: { etag: string; size: number; h?: string } | null, days: "known" | "unknown", keep = false) {
+    const m = await this.meta(), prev = await this.s.get<KeyRec>(K + key);
+    if (days === "unknown") await this.crossed(key);
+    else if (!keep) await this.s.delete(X + key);
+    const h = now?.h ?? prev?.h;
+    if (now) await this.s.put(K + key, { size: now.size, etag: now.etag, ...(h ? { h } : {}) } satisfies KeyRec);
+    else if (prev) await this.s.delete(K + key);
     await this.bump(key);
-    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - rec.size), objects: Math.max(0, m.objects - 1) });
+    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + (now?.size ?? 0)), objects: Math.max(0, m.objects - (prev ? 1 : 0) + (now ? 1 : 0)) });
     await this.s.put(W + "total", 1);
-    await this.tally(role, { A, bytesRemoved: rec.was ?? rec.size });
   }
 
-  // (the object is as recorded, and its key's writes and deletes are settled: count what a look found)
-  private async settleFound(key: string, { was, unsure: _u, del: _d, ...rec }: KeyRec, by: { role?: string; fix?: true } | null) {
-    await this.s.put(K + key, { ...rec, ...(by?.role ? { role: by.role } : {}) } satisfies KeyRec);
-    if (was !== undefined && by) await this.tallyWrite(by, was, rec.size);
+  // A write of ours: stored, and counted. `doubt`: another request on the key may have landed after it. `old`: counted
+  // elsewhere, by the version before.
+  private async write(key: string, now: { etag: string; size: number; h?: string }, role: string | undefined, doubt: boolean, old: boolean) {
+    await this.charge(key, { r: role, s: now.size, e: now.etag }, 1, doubt, old);
+    await this.store(key, now, "known", true);
   }
 
-  // (`fix`: no request, and what was added is counted: only what it replaced. Less may have been removed than counted; no
-  //  count goes below zero, so past midnight it's an addition)
-  private async tallyWrite(by: { role?: string; fix?: true }, before: number, size: number) {
-    if (!by.fix) return this.tally(by.role, { A: 1, bytesAdded: size, bytesRemoved: before });
-    const removed = before - size, day = await this.s.get<DayUsage>(U + utcDay(this.now()));
-    const counted = Math.min(day?.bytesRemoved ?? 0, by.role ? day?.roles[by.role]?.bytesRemoved ?? 0 : Infinity);
-    await this.tally(by.role, removed >= 0 || counted >= -removed ? { bytesRemoved: removed } : { bytesAdded: -removed });
+  private async crossed(key: string): Promise<Crossed> {
+    const was = await this.s.get<Crossed>(X + key);
+    if (was) return was;
+    const rec = await this.s.get<KeyRec>(K + key), x: Crossed = { base: rec?.size ?? 0, ...(rec ? { be: rec.etag } : {}), ev: [] };
+    await this.s.put(X + key, x);
+    return x;
   }
 
-  // (`by`: whose write to count; null for an object that was there already; `fix` when the writes on the key are counted,
-  //  but another of them than recorded came last, so only what was replaced changes; `found`: counted later, KeyRec.was)
-  private async record(key: string, etag: string, size: number, h: string | undefined, by: { role?: string; fix?: true; found?: true; unsure?: boolean } | null) {
-    const m = await this.meta();
-    const prev = await this.s.get<KeyRec>(K + key);
-    const keepH = h ?? prev?.h, before = prev ? prev.was ?? prev.size : 0;
-    const role = by?.role ?? (by?.found ? prev?.role : undefined);
-    await this.s.put(K + key, { size, etag, ...(keepH ? { h: keepH } : {}), ...(role ? { role } : {}), ...(by?.found ? { was: before, ...(by.unsure ? { unsure: true as const } : {}) } : {}) } satisfies KeyRec);
-    await this.bump(key);
-    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + size), objects: m.objects + (prev ? 0 : 1) });
-    await this.s.put(W + "total", 1);
-    if (by && !by.found) await this.tallyWrite(by, before, size);
+  /** Whether a look found this object while requests on the key crossed, and no answer has said whose it is (nor may
+   *  have, among those dropped). */
+  private async unclaimed(key: string, etag: string): Promise<boolean> {
+    const x = await this.s.get<Crossed>(X + key);
+    return !!x && !x.cut && x.be !== etag && !x.ev.some((v) => v.e === etag);
+  }
+
+  // Count a request in its day and role: what it left, and what the days had of the key as removed.
+  private async charge(key: string, v: { r?: string; s: number; e?: string }, A: number, doubt: boolean, old: boolean) {
+    const x = doubt ? await this.crossed(key) : await this.s.get<Crossed>(X + key);
+    const rm = x ? x.ev.at(-1)?.s ?? x.base : (await this.s.get<KeyRec>(K + key))?.size ?? 0, d = utcDay(this.now());
+    if (!old) await this.tally(v.r, { A, bytesAdded: v.s, bytesRemoved: rm });
+    if (!x) return;
+    x.ev.push({ d, ...v, rm, ...(old ? { o: 1 as const } : {}) });
+    if (x.ev.length > CROSSED_MAX) { const [first] = x.ev.splice(0, 1); x.cut = 1; x.base = first.s; if (first.e) x.be = first.e; else delete x.be; }
+    await this.s.put(X + key, x);
+  }
+
+  // Which of the requests that crossed came last is known: `l` is stored, and nothing more is on its way. Each is charged
+  // with what it replaced in that order, in the day it was counted in.
+  private async settle(key: string, l: { etag: string; size: number } | null) {
+    const x = await this.s.get<Crossed>(X + key);
+    if (!x) return;
+    await this.s.delete(X + key);
+    const last = x.ev.findLastIndex((v) => v.e === l?.etag && v.s === (l?.size ?? 0));
+    if (last >= 0) x.ev.push(...x.ev.splice(last, 1));
+    let had = x.base;
+    for (const v of x.ev) {
+      if (had !== v.rm && !v.o) await this.count({ [v.d]: oneCount(v.r, { bytesRemoved: had - v.rm }) });
+      had = v.s;
+    }
+    // (none of them: a write or a delete whose answer was lost. Its bytes are counted, in no role)
+    const more = (l?.size ?? 0) - had;
+    if (!more) return;
+    // (or what was stored before them all, or was dropped: it landed after these, so the first of them didn't replace it)
+    const first = x.ev[0];
+    if (last < 0 && l && first && (x.cut || x.be === l.etag)) { if (!first.o) await this.count({ [first.d]: oneCount(first.r, { bytesRemoved: -more }) }); }
+    else await this.tally(undefined, more > 0 ? { bytesAdded: more } : { bytesRemoved: -more });
   }
 }
 
