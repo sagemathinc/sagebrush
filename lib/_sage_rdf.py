@@ -974,6 +974,9 @@ class ComplexDoubleElement:
             # (a coarser field's number: the operation is in that field, its own
             # reflected one, as Sage's coercion: CDF(1) + ComplexField(20)(1))
             return None
+        if type(o).__name__ == "RealIntervalElement":
+            # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)
+            return None
         try:
             return complex(o)
         except (TypeError, ValueError):

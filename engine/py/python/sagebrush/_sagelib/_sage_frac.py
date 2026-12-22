@@ -359,6 +359,10 @@ class FractionFieldElement:
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
         if _foreign_nf_operand(o, R):
             return None
+        if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("FFVector", "Matrix", "FFMatrix"):
+            # (R([1, 2]) converts a list to a polynomial; arithmetic does not: a vector or matrix
+            # multiplies its entries itself)
+            return None
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):

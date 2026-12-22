@@ -2676,6 +2676,12 @@ class RealNumberMP:
             H = RealField_(R._prec)
             im = H.pi() if base is None else H(H.pi() / RealField_(R._prec + 20)(base).log())
             return _complex_result(R._prec, RealNumberMP(R, 0, 0, "+inf"), im)
+        if base is not None and (self._special == "+inf" or not self._special and self._m == 0):
+            # (-+infinity over the base's logarithm: a base below 1 turns the sign, log 0 = -infinity
+            # over an infinite one is NaN)
+            b = R(base)
+            if b._special == "+inf" or not b._special and b._m >= 0:
+                return self.log() / b.log()
         if self._special:
             return self if self._special == "+inf" else self._nan()
         if self._m <= 0:
@@ -2693,7 +2699,8 @@ class RealNumberMP:
         else:
             d = self._q() - 1
             if d == 0:
-                return R(0) if base is None else R(0)
+                # (log(1) to base 1 is 0/0)
+                return self._nan() if base is not None and base == 1 else R(0)
             extra = max(0, d.denominator.bit_length() - abs(d.numerator).bit_length() + 1)
         W = R._prec + 30 + extra
         if base is not None:
@@ -4869,6 +4876,9 @@ class ComplexNumberMP:
             return None
         if isinstance(o, RealNumberMP):
             return ComplexNumberMP(self._C, self._C._R(o), self._C._R(0))
+        if isinstance(o, RealIntervalElement):
+            # (no coercion between ComplexField(p) and an interval field, as Sage: the conversion takes the midpoint)
+            return None
         try:
             return self._C(o)
         except (TypeError, ValueError):
