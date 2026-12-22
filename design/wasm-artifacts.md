@@ -656,6 +656,9 @@ explicitly empty trees.
 
 **What keeps it true.** `scripts/test-wasm-source-excluded.mjs`, on every ci run, fails if a file that can be built into
 a module reads anything in a crate's `tests/`: an include, `#[path]`, a `build.rs`, a manifest's path, a symlink or a
-build script. Examples and benches may (five of `engine/group`'s do), and no other file may read those.
+build script. Examples and benches may (five of `engine/group`'s do), and no other file may read those. What the test
+can't resolve fails: a build script in a module's crate, unless its content is listed as reviewed (none has one), and
+any string naming a `tests/`, `examples/` or `benches/` directory, however the path is put together, unless it is listed
+or is the plain argument of an include that stays under the file's own directory.
 
 The switch changes the source once: master's pins are pending from the merge to the next pin commit.

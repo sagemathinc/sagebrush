@@ -11,12 +11,18 @@
 //      a path or build script in its Cargo.toml, a tracked symlink of the source, or a build script of the modules.
 //      (A crate's tests/ may read tests/, and so may its examples/ and benches/, which no module is built from either:
 //      so no other file may read those two, or it could reach tests/ through them.)
+//   4. what 3 can't resolve fails closed.  A build script runs any code, so a module crate has none but those in
+//      REVIEWED_BUILD_SCRIPTS, by content.  No source file sits in a crate's own directory, where "mod tests;" would be
+//      the integration tests.  And a string that names a tests/, examples/ or benches/ directory in a file compiled into
+//      a module, however its path is put together ("{root}/tests/a.txt"), fails unless it's in REVIEWED_NAMES or is
+//      the plain argument of an include or #[path] with no "..", which stays under the file's own directory.
 // A failure names the module crate, the crate and the file, and says to remove the exclusion or the new edge.
 // Then the key itself, in a scratch repository: an edit under engine/py leaves the source (and engine-cache.mjs's
 // key) unchanged, and so does one under a crate's tests/; an edit to engine/py/Cargo.toml, or to any other engine path,
 // changes it.  And the ids of trees git can hold but no checkout has: empty ones.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, posix } from "node:path";
 import { ROOT, SOURCE_EXCLUDED, SOURCE_PATHS, SOURCE_RULES, inCrateTests, sourceIds, sourceOf, sourcePathspecs, sourceRulesOf } from "./wasm-modules.mjs";
@@ -28,6 +34,15 @@ const ok = (cond, msg) => {
   if (!cond) failed++;
 };
 const git = (root, ...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30 }).trim();
+
+// Read and found to read nothing the source leaves out; an entry that's no longer there fails too.
+// The build scripts of the modules' crates: { file, sha256 (of its text), why }.  None today.
+const REVIEWED_BUILD_SCRIPTS = [];
+// Strings naming a tests/, examples/ or benches/ directory in a file compiled into a module: { file, lit, why }.
+const REVIEWED_NAMES = [
+  { file: "engine/interrupt/src/progress.rs", lit: "tests", why: "a progress unit, \"12 tests\"" },
+  ...["tests", "examples", "benches"].map((lit) => ({ file: "engine/poly/src/l2.rs", lit, why: "a unit test's list of directories its walk skips" })),
+];
 
 // --- pure parts (exported for the planted cases below) ---
 
@@ -80,7 +95,7 @@ export function manifestReads(text, dir) {
     const s = /^\s*(\[[^\]]*\]+)/.exec(line);
     if (s) section = s[1].replace(/\s/g, "");
     if (/^\s*#/.test(line) || /^\[\[(?:test|example|bench)\]\]$|dev-dependencies/.test(section)) continue;
-    for (const m of line.matchAll(/\b(?:path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out.push(posix.normalize(posix.join(dir, m[1] ?? m[2])));
+    for (const m of line.matchAll(/\b(?:path|build)["']?\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out.push(posix.normalize(posix.join(dir, m[1] ?? m[2])));
   }
   return out;
 }
@@ -89,11 +104,13 @@ export function manifestReads(text, dir) {
 // CARGO_MANIFEST_DIR from the second). Every literal counts, not only an include!'s own argument: a macro or a
 // format!/concat! can carry the path in pieces (Codex #13115 r1), so a literal that only names a piece of an excluded
 // path is reported by `piecesOf` below, which fails closed.
+// (the plain argument of an include or #[path], with no "..", is read from the file's directory alone: isOwnInclude)
 export function readsOf(file, text, crateDir) {
   const out = [];
   const rel = (base, lit) => posix.normalize(posix.join(base, lit));
-  for (const lit of literals(text)) {
+  for (const { lit, own } of literalsAt(text)) {
     if (!/[./]/.test(lit)) continue;
+    if (own) { out.push(rel(posix.dirname(file), lit)); continue; }
     for (const part of [lit, ...(lit.includes("=") ? [lit.slice(lit.lastIndexOf("=") + 1)] : [])]) {
       const p = part.replace(/^\{\}/, "");
       out.push(rel(posix.dirname(file), p), rel(crateDir, p.replace(/^\//, "")));
@@ -109,8 +126,15 @@ export function readsOf(file, text, crateDir) {
 const CHAR_LIT = /'(?:\\(?:u\{[0-9a-fA-F_]{1,8}\}|x[0-9a-fA-F]{2}|[^\n])|[^\\'\n\r])'/uy;
 const RAW_START = /(?:b|c)?r(#*)"/y;
 const STR_START = /(?:b|c)?"/y;
-export function literals(text) {
+export const literals = (text) => literalsAt(text).map((l) => l.lit);
+// Is the literal between `before` and `after` the whole argument of include!/include_str!/include_bytes! or #[path = ...],
+// with no ".."?  rustc reads it from the directory of the file it's in (of the call, for a macro's; of the inline module,
+// for a #[path] in one), so never from a directory above.
+const isOwnInclude = (lit, before, after) =>
+  !/^\/|(?:^|[/\\])\.\.(?:[/\\]|$)|[\\{}]/.test(lit) && (/\binclude(?:_str|_bytes)?\s*!\s*[([{]\s*$/.test(before) ? /^\s*,?\s*[)\]}]/ : /#!?\s*\[\s*path\s*=\s*$/.test(before) ? /^\s*\]/ : /$^/).test(after);
+function literalsAt(text) {
   const out = [];
+  const push = (lit, from, to, raw) => out.push({ lit, raw, own: isOwnInclude(lit, text.slice(Math.max(0, from - 200), from), text.slice(to, to + 200)) });
   const ident = (c) => c !== undefined && /[\p{XID_Continue}]/u.test(c);
   let i = 0;
   while (i < text.length) {
@@ -136,7 +160,7 @@ export function literals(text) {
         const close = '"' + r[1];
         const start = i + r[0].length, end = text.indexOf(close, start);
         if (end < 0) break;
-        out.push(text.slice(start, end));
+        push(text.slice(start, end), i, end + close.length, true);
         i = end + close.length;
         continue;
       }
@@ -146,7 +170,7 @@ export function literals(text) {
         let j = i + s[0].length;
         while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
         if (j >= text.length) break;
-        out.push(text.slice(i + s[0].length, j));
+        push(text.slice(i + s[0].length, j), i, j + 1, false);
         i = j + 1;
         continue;
       }
@@ -171,6 +195,24 @@ export function piecesOf(file, text, excluded = SOURCE_EXCLUDED) {
     }
   }
   return hits;
+}
+
+// Does a string name a tests/, examples/ or benches/ directory: the whole of it, or with a slash or a format
+// placeholder on either side?  (not prose, "12 tests", nor a Rust path, "a::tests::b")
+const NAMES_DIR = /^\s*(?:tests|examples|benches)\s*$|[/\\{}$](?:tests|examples|benches)(?![\w-])|(?<![\w-])(?:tests|examples|benches)[/\\{}$]/;
+// (an ordinary literal's escapes that could hide a letter or a line end: \x74, \u{74}, a backslash at the line's end)
+const unescaped = (lit) => lit.replace(/\\\r?\n\s*/g, "").replace(/\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F_]+)\})/g, (_, x, u) => { const c = parseInt((x ?? u).replace(/_/g, ""), 16); return c <= 0x10ffff ? String.fromCodePoint(c) : ""; });
+export const namedDirs = (text) => literalsAt(text).filter(({ lit, raw, own }) => !own && (NAMES_DIR.test(lit) || (!raw && NAMES_DIR.test(unescaped(lit))))).map(({ lit }) => lit);
+// The build script of a crate whose Cargo.toml is `text`: its [package] build = "...", else build.rs when `has` says the
+// crate has one; null for none or build = false.  A build key that can't be read is reported as it is: it's on no list.
+export function buildScriptOf(text, dir, has) {
+  const pkg = /^\s*\[\s*package\s*\]([\s\S]*?)(?=^\s*\[|(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  const m = /^\s*(?:build|"build"|'build')\s*=\s*(.*)$/m.exec(pkg) ?? /^\s*package\s*\.\s*build\s*=\s*(.*)$/m.exec(text);
+  if (!m) return has(posix.join(dir, "build.rs")) ? posix.join(dir, "build.rs") : null;
+  const v = m[1].replace(/\s+#.*$/, "").trim();
+  if (v === "false") return null;
+  const q = /^(?:"([^"\\]*)"|'([^']*)')$/.exec(v);
+  return q ? posix.normalize(posix.join(dir, q[1] ?? q[2])) : `${dir}/Cargo.toml build = ${v}`;
 }
 
 // A Cargo.toml's [package] name, with either TOML string quote (name = "x" or name = 'x'); null when there is none.
@@ -260,6 +302,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
   const toml = '[package]\nbuild = "tests/build.rs"\n[lib]\npath = "src/lib.rs"\n[[test]]\npath = "tests/a.rs"\n[dev-dependencies]\nh = { path = "tests/helper" }\n[dependencies]\nk = { path = "../group/tests/k" }\n';
   ok(manifestReads(toml, "engine/arith").filter((p) => excludedBy(p)).join() === "engine/arith/tests/build.rs,engine/group/tests/k", "planted: a manifest's build script or dependency in a tests/ is caught; its [[test]] and dev-dependencies aren't");
   ok(isExample("engine/group/examples/a.rs") && isExample("engine/group/benches") && !isExample("engine/group/src/examples/a.rs"), "planted: isExample takes a crate's own examples/ and benches/ only");
+  // (fail closed: Codex on #22517, a build.rs reading format!("{root}/tests/fixtures/rows.txt"))
+  const named = (t) => namedDirs(t).length;
+  for (const [t, what] of [['format!("{root}/tests/fixtures/rows.txt")', "a named placeholder"], ['format!("{}/tests/a", d)', "a positional one"], ['format!("{0}/tests/a", d)', "a numbered one"], ['format!("{root:?}{sep}tests{sep}a")', "placeholders on both sides"],
+    ['dir.join("tests")', "a join's piece"], ['r#"{root}/tests/a"#', "a raw string"], ['concat!("../", "tests/a.txt")', "a concat!'s piece"], ['"/\\x74ests/a"', "an escaped letter"], ['"/te\\\n   sts/a"', "a line continuation"], ['"C:\\\\x\\\\tests\\\\a"', "backslashes"],
+    ['include_str!("../tests/a.txt")', "an include with .."], ['include_str!("/w/tests/a.txt")', "an absolute include"], ['format!("{root}/examples/a.rs")', "examples/"], ['include!(concat!(env!("CARGO_MANIFEST_DIR"), "/benches/a.rs"))', "benches/"]])
+    ok(named(t) > 0, `planted: a string naming the directory is caught: ${what}`);
+  for (const [t, what] of [['include_str!("tests/rows.txt")', "an include under the file's own directory"], ['#[path = "tests/a.rs"] mod a;', "a #[path] there"], ['assert!(x, "{} tests", n)', "prose"], ['"ntt32::tests::a"', "a Rust path"], ['"mytests/a latests/b tests-x/c"', "other words"], ['// "{root}/tests/a"\n', "a comment"]])
+    ok(named(t) === 0, `planted: not caught: ${what}`);
+  ok(!reads("engine/arith/src/wasm.rs", 'const R: &str = include_str!("tests/rows.txt");') && reads("engine/arith/lib.rs", 'const R: &str = include_str!("tests/rows.txt");') && reads("engine/arith/src/a.rs", 'const R: &str = include_str!("../tests/rows.txt");'),
+    "planted: include_str!(\"tests/rows.txt\") reads src/tests/ from src/wasm.rs, and the crate's tests/ from its own directory");
+  const bs = (t, file) => buildScriptOf(t, "engine/a", (f) => f === file);
+  ok(bs("[package]\nname = \"a\"\n", "engine/a/build.rs") === "engine/a/build.rs" && bs("[package]\nname = \"a\"\n") === null && bs('[package]\nbuild = "gen/main.rs" # x\n[lib]\n') === "engine/a/gen/main.rs" && bs("[package]\nbuild = false\n", "engine/a/build.rs") === null &&
+    bs('[package]\n"build" = ["a.rs", "b.rs"]\n')?.includes("a.rs") && bs('[dependencies]\nbuild = "1"\n') === null, "planted: a crate's build script is found by name or by default, and a build key that can't be read isn't none");
   ok(packageName("[package]\nname = 'matrix-shared'\n") === "matrix-shared" && packageName('[package]\nname = "a"\n') === "a" && packageName("[workspace]\n") === null, "planted: a manifest's name is read with either quote");
   ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
 }
@@ -301,6 +356,8 @@ for (const n of pathCrates) {
 ok(edges === 0, "no module crate depends on an excluded crate");
 
 let reads = 0, files = 0;
+const usedNames = new Set(), usedScripts = new Set();
+const sha = (f) => createHash("sha256").update(readFileSync(join(ROOT, f))).digest("hex");
 // (cloud-core/ is a crate of its own, outside engine/'s workspace and lock file: its files are read the same way)
 const scanned = [...pathCrates.map((n) => ({ n, dir: dirOf.get(n), via: reach.get(n).join(" -> ") })), { n: "sagebrush-cloud-core", dir: "cloud-core", via: "sagebrush-cloud-core" }];
 const bad = (what, p, x) => {
@@ -308,7 +365,14 @@ const bad = (what, p, x) => {
   ok(false, `${what} reads ${p}, but scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
 };
 for (const { n, dir, via } of scanned) {
-  for (const p of manifestReads(readFileSync(join(ROOT, dir, "Cargo.toml"), "utf8"), dir)) if (excludedBy(p)) bad(`${dir}/Cargo.toml (built into a module via ${via})`, p, excludedBy(p));
+  const manifest = readFileSync(join(ROOT, dir, "Cargo.toml"), "utf8");
+  const script = buildScriptOf(manifest, dir, (f) => existsSync(join(ROOT, f)));
+  if (script) {
+    const r = REVIEWED_BUILD_SCRIPTS.find((x) => x.file === script && existsSync(join(ROOT, script)) && x.sha256 === sha(script));
+    if (r) usedScripts.add(r);
+    else { reads++; ok(false, `${script} is the build script of ${n} (built into a module via ${via}), and it can read anything: once it's read and found to read no crate's tests/, nor engine/py, list it with its sha256 in REVIEWED_BUILD_SCRIPTS`); }
+  }
+  for (const p of manifestReads(manifest, dir)) if (excludedBy(p)) bad(`${dir}/Cargo.toml (built into a module via ${via})`, p, excludedBy(p));
   for (const f of git(ROOT, "ls-files", "--", `${dir}/*.rs`, `${dir}/**/*.rs`).split("\n").filter(Boolean)) {
     // (a nested crate's files belong to it: it's checked when it's in the closure)
     const owner = [...dirOf.values()].filter((d) => f.startsWith(d + "/")).sort((a, b) => b.length - a.length)[0];
@@ -317,6 +381,14 @@ for (const { n, dir, via } of scanned) {
     files++;
     const example = isExample(f);
     const text = readFileSync(join(ROOT, f), "utf8");
+    if (posix.dirname(f) === dir && f !== script) { reads++; ok(false, `${f} is a source file in the crate's own directory, where a module named tests is its integration tests: move it into src/`); }
+    if (!example)
+      for (const lit of namedDirs(text)) {
+        const r = REVIEWED_NAMES.find((x) => x.file === f && x.lit === lit);
+        if (r) { usedNames.add(r); continue; }
+        reads++;
+        ok(false, `${f} (crate ${n}, built into a module via ${via}) names a tests/, examples/ or benches/ directory in ${JSON.stringify(lit)}: the wasm source leaves out each crate's tests/, so read nothing there; if it reads none, list it in REVIEWED_NAMES`);
+      }
     for (const { lit, x } of piecesOf(f, text, example ? SOURCE_EXCLUDED : [...SOURCE_EXCLUDED, { path: `${dir}/tests`, keep: [] }])) {
       reads++;
       ok(false, `${f} (crate ${n}, built into a module via ${via}) names a piece of ${x.path} in the literal ${JSON.stringify(lit)}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
@@ -338,6 +410,7 @@ for (const l of git(ROOT, "ls-files", "-s", "-z", "--", ...SOURCE_PATHS).split("
 }
 for (const s of SOURCE_PATHS.filter((p) => p.startsWith("scripts/")))
   if (/(?:^|[/"'`])tests(?:[/"'`]|$)/m.test(readFileSync(join(ROOT, s), "utf8"))) bad(s, "a tests/ directory", { path: "engine/<crate>/tests" });
+for (const r of [...REVIEWED_NAMES.filter((x) => !usedNames.has(x)), ...REVIEWED_BUILD_SCRIPTS.filter((x) => !usedScripts.has(x))]) ok(false, `${r.file}${r.lit ? `, ${JSON.stringify(r.lit)}` : ""}: listed as reviewed, but not there any more, or changed: remove or renew the entry`);
 ok(reads === 0, `no file of the modules' crates reads an excluded path (${files} files)`);
 
 // --- the key, in a scratch repository ---
