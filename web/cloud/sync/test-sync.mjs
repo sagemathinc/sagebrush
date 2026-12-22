@@ -6441,76 +6441,91 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(st14 === "settled" && pb2.length === 1 && pb2[0].state === "held", "BH-0a-2 (N14): …and once a lookup answers: settled, the pin held: " + JSON.stringify({ st14, pins: pb2.map((p) => p.state) }));
     ok(await gone(d), "BH-0a-2 (N14): (nothing left)");
   }
-  // ---- P7 and N18, with a session that expires while its checkpoint waits: P7, held in the document after the account
-  // forwarded it: refused at the commit, so the account forwarded the session's attested expiry; N18, held at the
-  // account's forward: refused there, never forwarded (the document's own gate, held too, never reached).  The session
-  // is long (600 s), and its end comes at the step each test chooses, on the checkpoint's clock of the object that
-  // judges it (testCkSessionSkew), not after real seconds: a slow box can't end it before the hold is pinned (#13335)
-  const shortSession = async (sec) => {
+  // ---- P7 and N18, with a session that ends while its checkpoint waits: P7, held in the document after the account
+  // forwarded it: refused at the commit once the session's attested expiry has passed, and committed before it, though
+  // the forward's own deadline has passed on that clock (so the expiry forwarded is the session's, not the pin's); N18,
+  // held at the account's forward: refused there, never forwarded (the document's own gate, held too, never reached).
+  // No row here waits on real time: the session (3 h) and the reservation, pin and upload windows (10 min, 10 min, 1 h)
+  // outlast any setup, the session's clock is stepped on the object that judges it (testCkSessionSkew), and the hold's
+  // final reconcile runs as of its due time (settleCheckpoint) (#13335)
+  const session3h = async () => {
     const st = await signIn(CK4);
     const sess = createHash("sha256").update(decodeURIComponent(st.split("=")[1])).digest("hex");
-    const exp = Math.floor(Date.now() / 1000) + sec;
+    const exp = Math.floor(Date.now() / 1000) + 3 * 3600;
     await db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").bind(exp, sess).run();
     const so = await socket(st);
     await hello(so, dev1);
     return { so, expMs: exp * 1000 };
   };
+  /** Until `f` holds, or `pend` (a request's answer) has come without it: false then */
+  const beforeAnswer = async (pend, f) => {
+    let over = false;
+    pend.then(() => (over = true));
+    for (;;) {
+      if (await f()) return true;
+      if (over) return false;
+      await sleep(50);
+    }
+  };
+  /** `o`'s checkpoint session clock at the moment `t` while `f` runs; the real clock again however it goes (the account is shared by later rows) */
+  const atSessionTime = async (o, t, f) => {
+    await o.testCkSessionSkew({ ms: t - Date.now() });
+    try {
+      return await f();
+    } finally {
+      await o.testCkSessionSkew({ ms: 0 });
+    }
+  };
+  await acct.testReserveMs({ ms: 600_000 });
+  await acct.testPinMs({ ms: 600_000 });
+  await acct.testRealUploadWindow({ on: true });
   {
     const d = "c0a20000003a", i7 = await mk6(d, 2600), D7 = stub(d), H7 = await blob("p7");
-    const { so, expMs } = await shortSession(600);
-    await acct.testPinMs({ ms: 20_000 });
-    await ask(so, { t: "pull", doc: d, epoch: 1, after: 0 });
-    await D7.hold({ name: "snapshot:2" });
-    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H7, cut_patch: i7[1] }).catch(() => null);
-    ok(await until(async () => (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (P7): (forwarded, held in the document)");
-    // (past the session's end, on the document's checkpoint clock; the real clock again however this goes)
-    let settled7;
-    await D7.testCkSessionSkew({ ms: expMs - Date.now() + 1000 });
-    try {
-      await D7.open({ name: "snapshot:2" });
-      await pend;
-      settled7 = await until(async () => !(await holdsOf(d)).some((h) => h.state === "pinned"));
-    } finally {
-      await D7.testCkSessionSkew({ ms: 0 });
-    }
-    const k7 = await D7.testCk();
-    ok(settled7 && k7.kept.length === 0 && !k7.marker, "BH-0a-2 (P7): its session expired while the forward was held in the document: refused at the commit, nothing committed (the forward carried the attested expiry): " + JSON.stringify({ settled7, kept: k7.kept.length }));
-    await acct.testPinMs({ ms: 0 });
-    ok(await goneLong(d), "BH-0a-2 (P7): (nothing left)");
+    const { so, expMs } = await session3h();
+    await so.ask({ t: "pull", doc: d, epoch: 1, after: 0 }, { wait: 30_000 });
+    // (the same checkpoint twice, held in the document each time while its session's clock is stepped; both answers and holds)
+    const held = async (label, when) => {
+      await D7.hold({ name: "snapshot:2" });
+      const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H7, cut_patch: i7[1] }, { wait: 120_000 }).catch(() => null);
+      ok(await beforeAnswer(pend, async () => (await D7.testWaiting()).includes("snapshot:2")), `BH-0a-2 (P7): (forwarded, held in the document: ${label})`);
+      const h = (await holdsOf(d))[0], t = when(Number(h?.expires));
+      const a = await atSessionTime(D7, t, async () => { await D7.open({ name: "snapshot:2" }); return pend; });
+      const k = await D7.testCk(), hs = (await holdsOf(d)).map((x) => x.state);
+      await settleCheckpoint(acct);
+      return { a, t, pin: Number(h?.expires), kept: k.kept.length, marker: !!k.marker, holds: hs };
+    };
+    const end = await held("past the session's end", () => expMs + 1000);
+    ok(end.a?.t === "error" && end.a.code === "forbidden" && end.a.detail?.message === "this session has expired" && end.kept === 0 && !end.marker && JSON.stringify(end.holds) === '["settled"]', "BH-0a-2 (P7): its session expired while the forward was held in the document: refused at the commit, nothing committed: " + JSON.stringify(end));
+    const live = await held("before the session's end", (pin) => (pin + expMs) / 2);
+    ok(live.pin < live.t && live.t < expMs && live.a?.t === "ack" && live.kept === 1, "BH-0a-2 (P7): …and with that clock past the forward's deadline but before the session's end: acknowledged and kept (the forward carried the attested expiry, not its own): " + JSON.stringify(live));
   }
   {
     const d = "c0a20000003b", i18 = await mk6(d, 2700), D18 = stub(d), H18 = await blob("n18");
-    const { so, expMs } = await shortSession(600);
-    await acct.testPinMs({ ms: 20_000 });
-    await ask(so, { t: "pull", doc: d, epoch: 1, after: 0 });
+    const { so, expMs } = await session3h();
+    await so.ask({ t: "pull", doc: d, epoch: 1, after: 0 }, { wait: 30_000 });
     await acct.testCkHold({ name: `forward:${d}` });
     await D18.hold({ name: "snapshot:2" });
-    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H18, cut_patch: i18[1] }).catch(() => null);
-    ok(await until(async () => (await acct.testCkWaiting({ name: `forward:${d}` })) && (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (N18): (held at the account's forward)");
-    // (past the session's end, on the account's checkpoint clock; the account settles the hold before it answers, so
-    // its answer, with the document's gate still held, is when the hold is looked at)
-    // (the account is shared by later rows: its real clock again however this goes; an answer later than the harness's
-    // ask timeout is read off the socket)
-    let h18, a18;
-    await acct.testCkSessionSkew({ ms: expMs - Date.now() + 1000 });
-    try {
+    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H18, cut_patch: i18[1] }, { wait: 120_000 }).catch(() => null);
+    ok(await beforeAnswer(pend, () => acct.testCkWaiting({ name: `forward:${d}` })) && (await holdsOf(d))[0]?.state === "pinned", "BH-0a-2 (N18): (held at the account's forward)");
+    // (the account settles the hold before it answers, so the hold is looked at once, after its answer; or once the
+    // document's gate is reached, which a refusal at the account never does)
+    let reached = false;
+    const a18 = await atSessionTime(acct, expMs + 1000, async () => {
       await acct.testCkOpen({ name: `forward:${d}` });
-      a18 = await pend;
-      for (let j = 0; a18 === null && j < 10; j++) a18 = await so.next((m) => m.t === "error" || m.t === "ack");
-      h18 = (await holdsOf(d)).map((h) => h.state);
-    } finally {
-      await acct.testCkSessionSkew({ ms: 0 });
-    }
-    const settled18 = !h18.includes("pinned");
-    // (the account's own refusal, after its forward gate: not any answer, since a forward the account let through would
-    // also end with the hold settled and nothing kept, once its pin lapsed)
-    const refused18 = a18?.t === "error" && a18.code === "forbidden" && /this session was ended/.test(a18.detail?.message ?? "");
+      reached = await beforeAnswer(pend, async () => (await D18.testWaiting()).includes("snapshot:2"));
+      return reached ? null : pend;
+    });
+    const h18 = (await holdsOf(d)).map((h) => h.state);
     await D18.open({ name: "snapshot:2" });
+    await pend;
     const k18 = await D18.testCk();
-    ok(refused18 && settled18 && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ answer: a18, holds: h18, kept: k18.kept.length }));
-    await acct.testPinMs({ ms: 0 });
-    ok(await goneLong(d), "BH-0a-2 (N18): (nothing left)");
+    // (the account's own refusal, not any answer)
+    ok(!reached && a18?.t === "error" && a18.code === "forbidden" && a18.detail?.message === "this session was ended" && JSON.stringify(h18) === '["settled"]' && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ reached, answer: a18, holds: h18, kept: k18.kept.length }));
+    await settleCheckpoint(acct);
   }
+  await acct.testRealUploadWindow({ on: false });
+  await acct.testPinMs({ ms: 0 });
+  await acct.testReserveMs({ ms: 300 });
   // ---- D18: a commit's reclaim takes a retired epoch's checkpoints before the current epoch's (r9 §6.4 step 2): one
   // checkpoint in epoch 1, a clear (its retirement held), then two in epoch 2 with K = 2: the epoch-1 one goes to debt
   {
