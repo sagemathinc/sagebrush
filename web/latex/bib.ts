@@ -138,11 +138,11 @@ export function bibNames(texts: string[]): string[] {
 
 /** The author-year labels a document's \bibliographystyle writes, where natbib reads them: natbib loaded by \usepackage
  * or \RequirePackage, or by the classes that cite authors and years with it themselves (aastex631 and 701, whose own style
- * is aasjournal, and elsarticle's [authoryear]). `numbers`: natbib's own option asks for numbers. Any other style's list is
- * numbered, plain's; so is one cited by number in a way the preview doesn't follow (\setcitestyle{numbers}, \bibpunct's
- * "n", \citestyle, \PassOptionsToPackage, a class's option or a numeric class), whose labels would be shown as authors. */
+ * is aasjournal, and elsarticle's [authoryear]). `numbers`: natbib's own option asks for numbers, or the last \setcitestyle, \bibpunct or \citestyle that
+ * says does. Any other style's list is numbered, plain's; so is one cited by number in a way the preview doesn't follow
+ * (\PassOptionsToPackage, a class's option or a numeric class), whose labels would be shown as authors. */
 export function bblStyle(texts: string[]): { style: LabelStyle; numbers: boolean } | undefined {
-  let name: string | undefined, nat = false, aas = false, numbers = false;
+  let name: string | undefined, nat = false, aas = false, numbers = false, set: boolean | undefined;
   const num = (o: string) => o.split(",").some((x) => /^\s*(?:numbers|super)\s*$/.test(x));
   // (each pattern's gaps bounded: this runs on whatever text is there)
   for (const t of texts.map((x) => uncomment(x).replace(/\\verb\*?([^A-Za-z\s*])[^\n]{0,300}?\1/g, ""))) {
@@ -152,15 +152,20 @@ export function bblStyle(texts: string[]): { style: LabelStyle; numbers: boolean
       if (numbers && !num(m[1] ?? "")) return undefined;
       nat = true; numbers ||= num(m[1] ?? "");
     }
-    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}|PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\})/g)) if (num(m[1] ?? m[2])) return undefined;
-    if (/\\citestyle\s{0,20}\{/.test(t) || /\\bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{\s?[ns]\s?\}/.test(t)) return undefined;
+    for (const m of t.matchAll(/\\PassOptionsToPackage\s{0,20}\{([^{}]{0,1000})\}\s{0,20}\{\s{0,20}natbib\s{0,20}\}/g)) if (num(m[1])) return undefined;
+    // (the last one that says: authors and years, or numbers)
+    for (const m of t.matchAll(/\\(?:setcitestyle\s{0,20}\{((?:[^{}]|\{[^{}]{0,50}\}){0,1000})\}|citestyle\s{0,20}\{([^{}]{0,100})\}|bibpunct\s{0,20}(?:\[[^\[\]]{0,100}\]\s{0,20})?(?:\{[^{}]{0,20}\}\s{0,20}){3}\{([^{}]{0,20})\})/g)) {
+      if (m[1] !== undefined) { for (const x of m[1].split(",")) if (/^(?:numbers|super|authoryear)$/.test(x)) set = x !== "authoryear"; }
+      else if (m[2] !== undefined) { if (/^(?:plain|abbrv|unsrt|alpha|cospar|esa|nature)$/.test(m[2])) set = true; else if (/^(?:(?:plain|abbrv|unsrt)nat|agu|egu|agsm|dcu|kluwer|named|aa|chicago|nlinproc)$/.test(m[2])) set = false; }
+      else set = /^[ns]$/.test(m[3]);
+    }
     const cls = /\\documentclass\s{0,20}(?:\[([^\[\]]{0,2000})\]\s{0,20})?\{\s{0,20}([\w-]{1,100})\s{0,20}\}/.exec(t), co = cls?.[1] ?? "", c = cls?.[2] ?? "";
     if (num(co) || /^(?:acmart|achemso)$/.test(c) || (/^revtex4/.test(c) && !/\brmp\b/.test(co)) || (c === "elsarticle" && (!/\bauthoryear\b/.test(co) || /\bnonatbib\b/.test(co)))) return undefined;
     if (/^aastex(?:631|701)$/.test(c)) nat = aas = true;
     if (c === "elsarticle") nat = true;
   }
   const style = nat ? labelStyle(name?.replace(/\.bst$/, "") ?? (aas ? "aasjournal" : "")) : undefined;
-  return style && { style, numbers };
+  return style && { style, numbers: set ?? numbers };
 }
 
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX

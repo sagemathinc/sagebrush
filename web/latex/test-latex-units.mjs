@@ -1630,6 +1630,46 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const got = ["", "numbers", "super"].map((o) => new Engine().update("\\documentclass{article}\n\\usepackage[" + o + "]{natbib}\n\\begin{document}\nY \\citeyear{ny}; P \\citeyearpar{ny}; Q \\citeyearpar[see][p. 2]{ny,a}; A \\citeauthor{ny}.\n\\begin{thebibliography}{2}\n\\bibitem[{Ann(2000)}]{a} A.\n\\bibitem[{NoYear()}]{ny} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").match(/Y .*NoYear\./)?.[0]);
       check("natbib-citeyear-without-a-year", got.join(" | ") === "Y ; P (); Q (see ; 2000, p. 2); A NoYear. | Y (year?); P [(year?)]; Q [see (year?), 2000, p. 2]; A NoYear. | Y (year?); P (year?); Q (year?); 2000; A NoYear.", got);
     }
+    // (natbib's \\setcitestyle, \\bibpunct and \\citestyle and elsarticle's \\biboptions, ignored before: each line pdflatex's,
+    //  two passes, its spaces apart; the last with one in a group, one in a footnote and one in the text)
+    {
+      const SBIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob et~al.(2001)Bob, Cy, and Di]{b} B.\n\\bibitem[Eve(2002{\\natexlab{a}})]{c} C.\n\\bibitem[Eve(2002{\\natexlab{b}})]{d} D.\n\\bibitem[Eve(2003)]{e} E.\n\\end{thebibliography}\n";
+      const SBODY = "\\citep{a,b}; \\citet[p. 2]{a}; \\citep{c,d,e}; \\citep[see][p. 2]{b,a}; \\citealp{a,b}";
+      const docOf = (cls, pre, body) => "\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ " + (body || SBODY) + ". QE\n\n" + SBIB + "\\end{document}\n";
+      const lineOf = (r) => /QQ([\s\S]*?)QE/.exec(r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">"))?.[1].replace(/\s+/g, "");
+      for (const [cls, pre, body, want] of [
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{square,comma}", 0, "[Ann, 2000, Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Bob et al., 2001, Ann, 2000, p. 2]; Ann, 2000, Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers,open={(},close={)}}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{super}", 0, "(1;2) ; Ann (1 , p. 2) ; (3;4;5) ; see (2;1) p. 2; 1;2 ."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{notesep={; },round,aysep={},yysep={;}}", 0, "(Ann 2000; Bob et al. 2001); Ann (2000; p. 2); (Eve 2002a;b; 2003); (see Bob et al. 2001; Ann 2000; p. 2); Ann 2000; Bob et al. 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers, square}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{open=<,close=>,citesep={ and},aysep={ in }}", 0, "<Ann in 2000 and Bob et al. in 2001>; Ann <2000, p. 2>; <Eve in 2002a,b, 2003>; <see Bob et al. in 2001 and Ann in 2000, p. 2>; Ann in 2000 and Bob et al. in 2001."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{super}\\setcitestyle{authoryear,curly}", 0, "{Ann, 2000; Bob et al., 2001}; Ann {2000, p. 2}; {Eve, 2002a,b, 2003}; {see Bob et al., 2001; Ann, 2000, p. 2}; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\bibpunct[: ]{[}{]}{,}{a}{}{;}", 0, "[Ann 2000, Bob et al. 2001]; Ann [2000: p. 2]; [Eve 2002a;b; 2003]; [see Bob et al. 2001, Ann 2000: p. 2]; Ann 2000, Bob et al. 2001."],
+      ["{article}", "\\usepackage{natbib}\\bibpunct{(}{)}{;}{n}{,}{,}", 0, "(1; 2); Ann (1, p. 2); (3; 4; 5); (see 2; 1, p. 2); 1; 2."],
+      ["{article}", "\\usepackage{natbib}\\citestyle{agu}", 0, "[Ann, 2000; Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a, b, 2003]; [see Bob et al., 2001; Ann, 2000, p. 2]; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\citestyle{nature}", 0, "1,2 ; Ann 1 , p. 2; 3,4,5 ; see 2,1 p. 2; 1,2 ."],
+      ["{article}", "\\usepackage{natbib}\\setcitestyle{square}\\citestyle{nosuch}", 0, "[Ann, 2000; Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Bob et al., 2001; Ann, 2000, p. 2]; Ann, 2000; Bob et al., 2001."],
+      ["{article}", "\\usepackage{natbib}\\newcommand\\mysty{\\setcitestyle{square,aysep={:}}}\\mysty", 0, "[Ann: 2000; Bob et al.: 2001]; Ann [2000, p. 2]; [Eve: 2002a,b, 2003]; [see Bob et al.: 2001; Ann: 2000, p. 2]; Ann: 2000; Bob et al.: 2001."],
+      ["{article}", "\\usepackage[numbers,sort&compress]{natbib}\\setcitestyle{authoryear,round}", 0, "(Ann, 2000, Bob et al., 2001); Ann (2000, p. 2); (Eve, 2002a,b, 2003); (see Ann, 2000, Bob et al., 2001, p. 2); Ann, 2000, Bob et al., 2001."],
+      ["{article}", "\\usepackage[super]{natbib}\\setcitestyle{authoryear}", 0, "Ann, 2000; Bob et al., 2001; Ann 2000, p. 2; Eve, 2002a,b, 2003; see Bob et al., 2001; Ann, 2000, p. 2; Ann, 2000; Bob et al., 2001."],
+      ["{revtex4-2}", "\\usepackage{natbib}\\setcitestyle{authoryear,round}", 0, "(Ann 2000, Bob et al. 2001); Ann (2000, p. 2); (Eve 2002a,b, 2003); (see Ann 2000, Bob et al. 2001, p. 2); Ann 2000, Bob et al. 2001."],
+      ["{aastex631}", "\\setcitestyle{square}", 0, "[Ann 2000; Bob et al. 2001]; Ann [2000, p. 2]; [Eve 2002a,b, 2003]; [see Bob et al. 2001; Ann 2000, p. 2]; Ann 2000; Bob et al. 2001."],
+      ["[authoryear]{elsarticle}", "\\setcitestyle{numbers,square}", 0, "[1; 2]; Ann [1, p. 2]; [3; 4; 5]; [see 2; 1, p. 2]; 1; 2."],
+      ["{elsarticle}", "\\biboptions{round,sort&compress}", 0, "(1, 2); Ann (1, p. 2); (3–5); (see 1, 2, p. 2); 1, 2."],
+      ["{elsarticle}", "\\biboptions{super}", 0, "1,2 ; Ann 1 , p. 2; 3,4,5 ; see 2,1 p. 2; 1,2 ."],
+      ["[authoryear]{elsarticle}", "\\biboptions{square,comma,sort}", 0, "[Ann, 2000, Bob et al., 2001]; Ann [2000, p. 2]; [Eve, 2002a,b, 2003]; [see Ann, 2000, Bob et al., 2001, p. 2]; Ann, 2000, Bob et al., 2001."],
+      ["{elsarticle}", "\\biboptions{authoryear}", "\\citep{a,b}; \\citet[p. 2]{a}; \\citep[see][p. 2]{b,a}", "(Ann, 2000; Bob et al., 2001); Ann (2000, p. 2); (see Bob et al., 2001; Ann, 2000, p. 2)."],
+      ["{article}", "\\usepackage{natbib}", "\\citep{a}; {\\setcitestyle{square}\\citep{a}}; \\citep{a}\\footnote{F \\citep{a}.} \\setcitestyle{numbers}\\citep{a}", "(Ann, 2000); [Ann, 2000]; (Ann, 2000)1 (1)."],
+      ]) { const got = lineOf(new Engine().update(docOf(cls, pre, body), { cold: true })); check("natbib-setcitestyle " + cls + pre, got === want.replace(/\s+/g, ""), got); }
+      // (an edit of the preamble's, then of one in the text: as a cold run's)
+      const e = new Engine(), D = [docOf("{article}", "\\usepackage{natbib}\\setcitestyle{square}"), docOf("{article}", "\\usepackage{natbib}\\setcitestyle{numbers}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{square}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\setcitestyle{curly}\\citep{a}"), docOf("{article}", "\\usepackage{natbib}", "\\citep{a} \\citep{a}")];
+      const seq = D.map((x, i) => lineOf(e.update(x, i ? {} : { cold: true }))), cold = D.map((x) => lineOf(new Engine().update(x, { cold: true })));
+      check("natbib-setcitestyle-after-an-edit", JSON.stringify(seq) === JSON.stringify(cold) && cold[3] === "(Ann,2000){Ann,2000}." && cold[4] === "(Ann,2000)(Ann,2000).", { seq, cold });
+      // (without natbib these names are the document's own)
+      const own = lineOf(new Engine().update(docOf("{article}", "\\newcommand\\setcitestyle[1]{own-#1}", "\\setcitestyle{square}"), { cold: true }));
+      check("natbib-setcitestyle-a-documents-own", own === "own-square.", own);
+    }
     // (natbib's bracket and separator options, as \citep's: pdflatex's under [square,comma])
     {
       const sq = new Engine().update("\\documentclass{article}\n\\usepackage[square,comma]{natbib}\n\\begin{document}\nE: \\citeyearpar{a}.\n\nF: \\citealp{a,b}.\n\nG: \\citealt{a,b}.\n\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
@@ -1828,9 +1868,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("bib-author-year-only-where-natbib-reads-it", JSON.stringify(styles) === JSON.stringify(["key", "cited", null, null, null, null, "cite&", "title", null, "cite&"]), styles);
     // (cited by number some way the preview doesn't follow: the numbered list, never authors where LaTeX has numbers)
     const PN = "\\bibliographystyle{plainnat}", NAT = "\\usepackage{natbib}";
-    const nums = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\setcitestyle{numbers,open={[},close={]}}" + PN), S(NAT + "\\setcitestyle{super,open={},close={}}" + PN), S(NAT + "\\setcitestyle{square,numbers,citesep={,}}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN), S("\\PassOptionsToPackage{numbers, compress}{natbib}" + NAT + PN), S("\\documentclass[numbers]{article}" + NAT + PN),
+    const nums = [S("\\PassOptionsToPackage{numbers, compress}{natbib}" + NAT + PN), S("\\documentclass[numbers]{article}" + NAT + PN),
       S("\\usepackage[numbers]{natbib}" + NAT + PN), S("\\documentclass{elsarticle}" + NAT + "\\bibliographystyle{elsarticle-harv}"), S("\\documentclass{revtex4-2}" + NAT + PN), S("\\documentclass{acmart}" + NAT + PN), S("\\documentclass{aastex62}" + PN), S("\\documentclass[authoryear,nonatbib]{elsarticle}" + PN), S("\\documentclass{myc}" + PN, "\\ProvidesClass{myc}\\RequirePackage{natbib}")];
     const ays = [S(NAT + "\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\setcitestyle{round,citesep={;}}" + PN), S("\\usepackage[numbers]{natbib}" + PN), S(NAT + "\\verb|\\bibliographystyle{plain}|" + PN)];
+    // (by number as the last of natbib's \\setcitestyle, \\bibpunct and \\citestyle that says so: the labels' authors kept, for \\citet)
+    const lasts = [S(NAT + "\\setcitestyle{numbers,square}" + PN), S(NAT + "\\setcitestyle{numbers,open={[},close={]}}" + PN), S(NAT + "\\setcitestyle{super,open={},close={}}" + PN), S(NAT + "\\setcitestyle{square,numbers,citesep={,}}" + PN), S(NAT + "\\bibpunct{[}{]}{,}{n}{}{;}" + PN), S(NAT + "\\citestyle{nature}" + PN), S("\\usepackage[numbers]{natbib}\\setcitestyle{authoryear}" + PN), S(NAT + "\\setcitestyle{numbers}\\bibpunct{(}{)}{;}{a}{,}{,}" + PN), S(NAT + "\\citestyle{nosuch}" + PN), S(NAT + "\\setcitestyle{round, numbers}" + PN)];
+    check("bib-author-year-by-number-as-natbib-is-told", JSON.stringify(lasts) === JSON.stringify(["key#", "key#", "key#", "key#", "key#", "key#", "key", "key", "key", "key"]), lasts);
     check("bib-author-year-not-where-cited-by-number", nums.every((x) => x === null) && JSON.stringify(ays) === JSON.stringify(["key", "key", "key#", "key"]), { nums, ays });
     // (bounded on text written to be slow: 100,000 options never closed)
     const t0 = performance.now(); for (const x of ["\\documentclass[", "\\usepackage[", "\\bibliographystyle{ ", "\\verb|"]) B.bblStyle([x.repeat(1e5)]);
@@ -1962,7 +2005,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (no bracket or separator option: \\bibliographystyle's, as pdflatex: plainnat's "[ ]" and ",", agu's "[ ]", aa's no comma)
     const bare = ["plainnat", "agu", "aa", "apalike"].map((st) => /A: (.*?) # /.exec(go(doc(st, "\\usepackage{natbib}")).replace(/ ?References/, ""))?.[1].slice(0, 62));
     const opt = go(doc("plainnat", "\\usepackage[semicolon]{natbib}")).includes("A: (Baker et al., 2003)");
-    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
+    check("natbib-brackets-by-style", opt && JSON.stringify(bare) === JSON.stringify(["[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a,b]; You", "[Baker et al., 2003]; Lee and Kim [1999]; [Young, 2005a, b]; You", "(Baker et al. 2003); Lee & Kim (1999); (Young 2005a,b); Young (", "(Baker et al., 2003); Lee and Kim (1999); (Young, 2005b,a); You"].map((x) => x.slice(0, 62))), bare);
     // (whole documents again, each piece as pdflatex and bibtex set it: a parent cited in its child's entry, its authors
     //  once; apalike with an entry without a year, all by number; \\setcitestyle's numbers with braces inside)
     {

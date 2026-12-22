@@ -594,6 +594,7 @@ export class Machine extends CoreMachine {
         if (!off) {
           this.setS("sb:natbib", "1", true);
           if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
+          if (cls === "elsarticle") this.setS("m:biboptions", this.getS("m:sb@biboptions"), true);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
         }
@@ -646,7 +647,19 @@ export class Machine extends CoreMachine {
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself)
     const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
-    const natAlts = (m) => { for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
+    const natAlts = (m) => { for (const nm of [...NAT_ALT, ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (natbib's \setcitestyle, \bibpunct and \citestyle: those in force, [name, 1 in the document, its arguments], kept with
+    //  the group as LaTeX keeps them, and each citation marked with its own (ns; natbib.mjs natSet reads them). One given
+    //  again counts where it is last, so the list never outgrows the source)
+    for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.toks2str(this.readArgRaw()));
+      const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o), ...a]);
+      const ns = JSON.stringify([...JSON.parse(this.getS("sb:nst") || "[]").filter((x) => x !== op), op].slice(-64));
+      this.setS("sb:nst", ns); this.mark({ k: "natset", ns });
+    });
+    // (elsarticle's \biboptions: more of natbib's own options)
+    P.prim("sb@biboptions", function () { this.mark({ k: "natbib", opt: this.toks2str(this.readArgRaw()), more: true }); });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); natAlts(this); }
@@ -748,9 +761,9 @@ export class Machine extends CoreMachine {
       // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
-      const key = this.readArgString();
+      const key = this.readArgString(), ns = CITES.has(nm) && this.getS("sb:nst");
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
