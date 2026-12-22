@@ -1239,6 +1239,17 @@ class IntegerMod:
         return _quadratic_quotient_root(K, self, name)
 
     def square_root(self, extend=True, all=False):
+        """A square root, as sqrt gives it (all=True: all of them).
+
+        EXAMPLES::
+
+            sage: Mod(4, 7).square_root(), Mod(-1, 5).square_root(all=True)
+            (2, [2, 3])
+            sage: Mod(3, 7).square_root(extend=False)
+            Traceback (most recent call last):
+            ...
+            ValueError: self must be a square
+        """
         if self._parent._n == 1 and all:
             return [0]
         return self.sqrt(extend=extend, all=all)
