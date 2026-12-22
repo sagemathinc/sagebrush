@@ -120,7 +120,7 @@ def _drawing(svg, transparent):
     if not transparent:
         out.append("q 1 g 0 0 %s re f Q" % _nums(svg.get("width"), svg.get("height")))
 
-    def draw(e, size, fill, alpha):
+    def draw(e, size, fill, alpha, opacity):
         tag = e.tag.rsplit("}", 1)[-1]
         if tag == "title":
             return
@@ -141,9 +141,12 @@ def _drawing(svg, transparent):
         size = float(e.get("font-size", size))
         fill = e.get("fill", fill)
         alpha *= float(e.get("opacity", 1))
+        # (a group's fill-opacity and stroke-opacity are its children's
+        # unless they set their own; its opacity multiplies theirs)
+        opacity = tuple(float(e.get(k, v)) for k, v in zip(("fill-opacity", "stroke-opacity"), opacity))
         if tag in ("svg", "g"):
             for child in e:
-                draw(child, size, fill, alpha)
+                draw(child, size, fill, alpha, opacity)
         else:
             if "var(--sb-legend-bg" in e.get("style", ""):
                 fill = "white"
@@ -152,9 +155,9 @@ def _drawing(svg, transparent):
                 if color != "none":
                     rgb = rgb_bytes(CSS_COLORS.get(color.lower(), color))
                     out.append(_nums(*(v / 255 for v in rgb)) + " " + op)
-            opacity = (alpha * float(e.get("fill-opacity", 1)), alpha * float(e.get("stroke-opacity", 1)))
-            if opacity != (1, 1):
-                out.append("/A%d gs" % states.setdefault(opacity, len(states)))
+            painted = (alpha * opacity[0], alpha * opacity[1])
+            if painted != (1, 1):
+                out.append("/A%d gs" % states.setdefault(painted, len(states)))
             if stroke != "none":
                 out.append(_num(e.get("stroke-width", 1)) + " w")
                 if e.get("stroke-linecap") == "round":
@@ -181,7 +184,7 @@ def _drawing(svg, transparent):
                     out.append(paint + ("*" if e.get("fill-rule") == "evenodd" else ""))
         out.append("Q")
 
-    draw(svg, 11, "black", 1)
+    draw(svg, 11, "black", 1, (1, 1))
     ext_gstate = " ".join("/A%d << /ca %s /CA %s >>" % (i, _num(f), _num(s)) for (f, s), i in states.items())
     return "\n".join(out), ext_gstate
 

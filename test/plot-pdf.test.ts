@@ -78,3 +78,29 @@ graphics_array([p, g]).save(os.path.join(d, "grid.pdf"), figsize=(8, 3), fig_tig
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The page's drawing operators for each Sage expression, saved as PDF.
+function drawings(...plots: string[]): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "sbpdf-"));
+  try {
+    execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c",
+      plots.map((p, i) => `(${p}).save(${JSON.stringify(join(dir, i + ".pdf"))}, axes=False)`).join("\n")]);
+    return plots.map((_, i) => {
+      const pdf = readFileSync(join(dir, i + ".pdf")).toString("latin1");
+      checkOffsets(pdf);
+      return pdf;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a PDF's points and polygons keep their alpha", () => {
+  const [none, half, full, circle] = drawings("point((0, 0), alpha=0)", "point([(0, 0), (1, 1)], alpha=0.5)",
+    "point((0, 0), alpha=1)", "polygon([(0, 0), (1, 0), (0, 1)], alpha=0.25)");
+  assert.match(none, /\/A0 << \/ca 0 \/CA 0 >>/);
+  assert.match(half, /\/A0 << \/ca 0\.50\d+ \/CA 0\.50\d+ >>/);
+  assert.equal(half.match(/\/A0 gs/g)?.length, 2); // each point on its own
+  assert.doesNotMatch(full, / gs\n/);
+  assert.match(circle, /\/ca 0\.25/);
+});
