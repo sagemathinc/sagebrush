@@ -2009,3 +2009,103 @@ CC [(True, True, False), (False, False, True), (False, False, True), (False, Fal
 CDF [(True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False)]
 QQbar [(True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False)]
 Qp(5) [(True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False)]
+# times a vector: entry by entry (the parents, which Sagebrush has over the Symbolic Ring, are not shown)
+ZZ[y] y, vector over ZZ: [x, 7*x] [x, 7*x] [1/x, 7/x] TypeError TypeError False
+ZZ[y] t, vector over ZZ: [t, 7*t] [t, 7*t] ArithmeticError TypeError TypeError False
+ZZ[y] t, vector over GF(5): [t, 2*t] [t, 2*t] ArithmeticError TypeError TypeError False
+ZZ[y] t, vector over GF(25): [t, 2*t] [t, 2*t] ArithmeticError TypeError TypeError False
+ZZ[y] t, vector over GF(7): [t, 2*t] [t, 2*t] ArithmeticError TypeError TypeError False
+ZZ[y] t, vector over Zmod(6): [t, t] [t, t] ArithmeticError TypeError TypeError False
+ZZ[y] 1/y, vector over ZZ: [1/x, 7/x] [1/x, 7/x] [x, 7*x] TypeError TypeError False
+ZZ[y] 1/y, vector over QQ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+ZZ[y] 1/y, vector over GF(5): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+ZZ[y] 1/y, vector over GF(25): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+ZZ[y] 1/y, vector over GF(7): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+ZZ[y] 1/y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over ZZ: [(x + 1)/(x + 3), (7*x + 7)/(x + 3)] [(x + 1)/(x + 3), (7*x + 7)/(x + 3)] [(x + 3)/(x + 1), (7*x + 21)/(x + 1)] TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over QQ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 6)/(x + 1)] TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over GF(5): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over GF(25): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over GF(7): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 6)/(x + 1)] TypeError TypeError False
+ZZ[y] (y+1)/(y+3), vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] y, vector over ZZ: [x, 7*x] [x, 7*x] [1/x, 7/x] TypeError TypeError False
+QQ[y] y, vector over QQ: [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+QQ[y] y, vector over GF(5): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] y, vector over GF(25): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] t, vector over ZZ: [t, 7*t] [t, 7*t] [-1/2*t, -7/2*t] TypeError TypeError False
+QQ[y] t, vector over QQ: [t, 2*t] [t, 2*t] [-1/2*t, -t] TypeError TypeError False
+QQ[y] t, vector over GF(5): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] t, vector over GF(25): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] t, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] t, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] 1/y, vector over ZZ: [1/x, 7/x] [1/x, 7/x] [x, 7*x] TypeError TypeError False
+QQ[y] 1/y, vector over QQ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+QQ[y] 1/y, vector over GF(5): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] 1/y, vector over GF(25): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] 1/y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] 1/y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over ZZ: [(x + 1)/(x + 3), (7*x + 7)/(x + 3)] [(x + 1)/(x + 3), (7*x + 7)/(x + 3)] [(x + 3)/(x + 1), (7*x + 21)/(x + 1)] TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over QQ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 6)/(x + 1)] TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over GF(5): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over GF(25): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+QQ[y] (y+1)/(y+3), vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] y, vector over ZZ: [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(5)[y] y, vector over GF(5): [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(5)[y] y, vector over GF(25): [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(5)[y] y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] t, vector over ZZ: [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(5)[y] t, vector over GF(5): [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(5)[y] t, vector over GF(25): [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(5)[y] t, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] t, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] 1/y, vector over ZZ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(5)[y] 1/y, vector over QQ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(5)[y] 1/y, vector over GF(5): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(5)[y] 1/y, vector over GF(25): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(5)[y] 1/y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] 1/y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over ZZ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over QQ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over GF(5): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over GF(25): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(5)[y] (y+1)/(y+3), vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] y, vector over ZZ: [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(25)[y] y, vector over GF(5): [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(25)[y] y, vector over GF(25): [x, 2*x] [x, 2*x] [1/x, 2/x] TypeError TypeError False
+GF(25)[y] y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] t, vector over ZZ: [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(25)[y] t, vector over GF(5): [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(25)[y] t, vector over GF(25): [t, 2*t] [t, 2*t] [2*t, 4*t] TypeError TypeError False
+GF(25)[y] t, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] t, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] 1/y, vector over ZZ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(25)[y] 1/y, vector over QQ: [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(25)[y] 1/y, vector over GF(5): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(25)[y] 1/y, vector over GF(25): [1/x, 2/x] [1/x, 2/x] [x, 2*x] TypeError TypeError False
+GF(25)[y] 1/y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] 1/y, vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over ZZ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over QQ: [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over GF(5): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over GF(25): [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), (2*x + 1)/(x + 1)] TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+GF(25)[y] (y+1)/(y+3), vector over Zmod(6): TypeError TypeError TypeError TypeError TypeError False
+Zmod(6)[y] y, vector over ZZ: [x, x] [x, x] TypeError TypeError TypeError False
+Zmod(6)[y] y, vector over GF(5): TypeError TypeError TypeError TypeError TypeError False
+Zmod(6)[y] y, vector over GF(25): TypeError TypeError TypeError TypeError TypeError False
+Zmod(6)[y] y, vector over GF(7): TypeError TypeError TypeError TypeError TypeError False
+Zmod(6)[y] y, vector over Zmod(6): [x, x] [x, x] TypeError TypeError TypeError False
+Zmod(6)[y] t, vector over ZZ: [t, t] [t, t] ArithmeticError TypeError TypeError False
+Zmod(6)[y] t, vector over GF(5): TypeError TypeError ArithmeticError TypeError TypeError False
+Zmod(6)[y] t, vector over GF(25): TypeError TypeError ArithmeticError TypeError TypeError False
+Zmod(6)[y] t, vector over GF(7): TypeError TypeError ArithmeticError TypeError TypeError False
+Zmod(6)[y] t, vector over Zmod(6): [t, t] [t, t] ArithmeticError TypeError TypeError False
+# units of a quotient of ZZ[x]
+[[1], [-1], 'ArithmeticError', 'ArithmeticError', [s - 1], [2*s + 3], 'ArithmeticError', 'ArithmeticError', [3], [-3], 'ArithmeticError', 'ArithmeticError', [3*s - 3], [6*s + 9], 'ArithmeticError', 'ArithmeticError', [s], [-s], 'ArithmeticError', 'ArithmeticError', [-s + 2], [3*s + 4], 'ArithmeticError', 'ArithmeticError', [1], [-1], 'ArithmeticError', 'ArithmeticError', [s - 1], [2*s + 3], 'ArithmeticError', 'ArithmeticError', [s], [-s], 'ArithmeticError', 'ArithmeticError', [-s + 2], [3*s + 4], 'ArithmeticError', 'ArithmeticError']
+[[-1, 1], 'ArithmeticError', [s - 1, -2*s + 3], [2*s + 3, 12*s + 17]] ArithmeticError ArithmeticError [-s - 1]

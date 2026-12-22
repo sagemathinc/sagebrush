@@ -149,3 +149,23 @@ for nb, B in [("K", Rw), ("RDF", RDF), ("CC", CC), ("CDF", CDF), ("QQbar", QQbar
     S = P(QQ).quotient(P(QQ).gen()^2 + 2, 't')
     y = P(B).gen()
     print(nb, [(s == p, p == s, p != s) for s in (S.gen(), -2*S.gen(), S(-2), S(4)) for p in (y, y^2, y^3, y^4)])
+print("# times a vector: entry by entry (the parents, which Sagebrush has over the Symbolic Ring, are not shown)")
+def entries(f):
+    try:
+        return list(f())
+    except TypeError:
+        return "TypeError"
+    except ArithmeticError:
+        return "ArithmeticError"  # (its subclass ZeroDivisionError here)
+for nb, B in [("ZZ", ZZ), ("QQ", QQ), ("GF(5)", GF(5)), ("GF(25)", GF(25, 'b')), ("Zmod(6)", Zmod(6))]:
+    y = P(B).gen()
+    for no, o in [("y", y), ("t", P(B).quotient(y^2 + 2, 't').gen())] + ([] if nb == "Zmod(6)" else [("1/y", 1/y), ("(y+1)/(y+3)", (y + 1)/(y + 3))]):
+        for nv, v in [("ZZ", vector(ZZ, [1, 7])), ("QQ", vector(QQ, [1, 2])), ("GF(5)", vector(GF(5), [1, 7])), ("GF(25)", vector(GF(25, 'b'), [1, 7])), ("GF(7)", vector(GF(7), [1, 2])), ("Zmod(6)", vector(Zmod(6), [1, 7]))]:
+            if nb == "ZZ" and no == "y" and nv not in ("ZZ", "QQ") or nv == "QQ" and no in ("y", "t") and nb != "QQ":
+                continue  # (Sagebrush refuses a polynomial over ZZ times a residue, and one over GF(q) times a rational number)
+            print("%s[y] %s, vector over %s:" % (nb, no, nv), entries(lambda: o * v), entries(lambda: v * o), entries(lambda: v / o), entries(lambda: o + v), entries(lambda: v - o), o == v)
+print("# units of a quotient of ZZ[x]")
+S = ZZ['x'].quotient(ZZ['x'].gen()^2 - 2, 's')
+s = S.gen()
+print([entries(lambda: [a / b]) for a in (S(1), S(3), s, 1, ZZ['x'].gen()) for b in (S(1), S(-1), S(3), s, 1 + s, 3 - 2*s, 2 + s, S(0))])
+print([entries(lambda: [~b, b^-2]) for b in (S(-1), S(3), 1 + s, 3 - 2*s)], entries(lambda: [S(6) / 3]), entries(lambda: [S(3) / 3]), entries(lambda: [(1 + s) / -1]))

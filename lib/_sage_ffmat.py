@@ -1461,6 +1461,8 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
+            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+                return self._times_polynomial(o, False)
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])
 
@@ -1487,8 +1489,25 @@ class FFVector:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
+            if type(o).__name__ in ("FractionFieldElement", "QuotientElement", "Polynomial", "Polynomial_ff"):
+                return self._times_polynomial(o, True)
             return NotImplemented
         return FFVector(self._base, [c * a for a in self._e])
+
+    def _times_polynomial(self, o, left):
+        """self * o (o * self when left) for o a polynomial, a fraction of polynomials or an element of
+        a quotient of a polynomial ring: entry by entry, in o's ring.
+
+        EXAMPLES::
+
+            sage: x = GF(5)['x'].gen(); (1/x) * vector(GF(5), [1, 7]), vector(GF(5), [1, 7]) * x
+            ((1/x, 2/x), (x, 2*x))
+        """
+        try:
+            return _sa().vector([o * a if left else a * o for a in self._e])
+        except TypeError:
+            P, Q = self.parent(), o.parent()
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
 
     def __truediv__(self, o):
         """self / c, as Sage: self * (1/c), the inverse in c's own ring (an

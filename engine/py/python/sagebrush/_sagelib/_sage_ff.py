@@ -4922,6 +4922,8 @@ class Polynomial_ff:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if type(b).__name__ == "FFVector" or isinstance(b, list) and hasattr(b, "base_ring"):
+            return None  # (a vector's entries are no coefficients: the vector decides)
         if isinstance(b, Polynomial_ff):
             if b._ring is R or b._ring == R:
                 return b

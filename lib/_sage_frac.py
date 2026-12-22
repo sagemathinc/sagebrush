@@ -169,6 +169,8 @@ def _pair(a, b, op, reverse=False):
     fraction = isinstance(a, FractionFieldElement)
     if not fraction and type(b) is type(a) and b._S is a._S:
         return a, b
+    if _is_vector_or_matrix(b):
+        return a, None  # (no polynomial's coefficients: the vector or matrix multiplies its entries, or refuses)
     if op == "==" and isinstance(b, (float, complex)) and not hasattr(b, "parent") and not b:
         # (Python's 0.0 and 0j are equal to the zero of every ring, over GF(p) too, as in Sage)
         return a, None if (a._num if fraction else a._p) else a
@@ -236,6 +238,12 @@ def _no_common_parent(a, b, op, reverse):
     if reverse:
         _no_coercion(op, b, a)
     _no_coercion(op, a, b)
+
+
+def _is_vector_or_matrix(b):
+    t = type(b)
+    return t.__module__ in ("_sage_ffmat", "_sage_matrix") and (
+        t.__name__ in ("FFVector", "FFMatrix") or (isinstance(b, list) and hasattr(b, "base_ring")) or hasattr(b, "nrows"))
 
 
 def _not_together(a, b, reverse):
@@ -1665,7 +1673,7 @@ class QuotientElement:
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
-        return self.__add__(o)
+        return NotImplemented if o is None else self.__add__(o)
 
     def __neg__(self):
         return type(self)(self._S, -self._p)
@@ -1678,7 +1686,7 @@ class QuotientElement:
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
-        return (-self) + o
+        return NotImplemented if o is None else (-self) + o
 
     def __mul__(self, o):
         self, o = _pair(self, o, "*")
@@ -1688,7 +1696,7 @@ class QuotientElement:
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
-        return self.__mul__(o)
+        return NotImplemented if o is None else self.__mul__(o)
 
     def __pow__(self, n, mod=None):
         n = int(n)
@@ -1706,7 +1714,14 @@ class QuotientElement:
         return type(self)(self._S, r)
 
     def __invert__(self):
-        return type(self)(self._S, _inverse_mod(self._p, self._S._f))
+        from _sage_poly import ZZ, QQ
+        if self._S.base_ring() is not ZZ:
+            return type(self)(self._S, _inverse_mod(self._p, self._S._f))
+        # (Euclid needs a field: the inverse over QQ is the only one, and it is one over ZZ if it is integral)
+        inv = _inverse_mod(self._p.change_ring(QQ), self._S._f.change_ring(QQ))
+        if any(c.denominator() != 1 if callable(c.denominator) else c.denominator != 1 for c in inv.list()):
+            raise ZeroDivisionError("not invertible")
+        return type(self)(self._S, inv.change_ring(ZZ))
 
     def _divide(self, o, reverse):
         a, b = _pair(self, o, "/", reverse)
