@@ -30,3 +30,14 @@ for name in ("cosine", "correlation"):
     row(name, lambda: distance.pdist(rows, name).tolist())
     row(name, lambda: distance.cdist(rows[:2], rows, name).tolist())
     row(name, lambda: distance.pdist(rows, name, w=np.zeros(4)).tolist())
+
+# The largest difference among the coordinates both rows have.
+rows = np.array([[nan, 1., 5.], [0., 3., nan], [2., nan, 1.], [nan, nan, nan], [inf, 0., 1.]])
+row("chebyshev", lambda: distance.pdist(rows, "chebyshev").tolist())
+row("chebyshev", lambda: distance.cdist(rows[:2], rows, "chebyshev").tolist())
+row("chebyshev", lambda: distance.pdist(rows, "chebyshev", w=[1, 0, 2]).tolist())
+row("chebyshev", lambda: distance.pdist(rows, "minkowski", p=inf).tolist())
+row("chebyshev", lambda: distance.pdist(np.empty((3, 0)), "chebyshev").tolist())
+row("chebyshev", lambda: float(distance.chebyshev(rows[0], rows[1])))
+row("chebyshev", lambda: float(distance.chebyshev(rows[1], rows[2])))
+row("jensenshannon", lambda: distance.pdist([[nan, -1., 2.], [1., 1., 1.], [-1., nan, 2.]], "jensenshannon").tolist())

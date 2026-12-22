@@ -343,7 +343,7 @@ def _dot(x, y):
 
 def _js(x, y):
     sx, sy = _serial_sum(x), _serial_sum(y)
-    if not sx or not sy or min(x) < 0 or min(y) < 0:
+    if not sx or not sy or any(t < 0 for t in x) or any(t < 0 for t in y):
         return math.inf
     total = 0.
     sx, sy = 1 / sx, 1 / sy
@@ -411,7 +411,15 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
     if name == "cityblock":
         return lambda x, y: _serial_sum(t * abs(a-b) for a, b, t in zip(x, y, weights))
     if name == "chebyshev":
-        return lambda x, y: max(abs(a-b) if t else 0. for a, b, t in zip(x, y, weights))
+        def cheb(x, y):
+            # std::max keeps the running value when the other one is NaN.
+            largest = 0.
+            for a, b, t in zip(x, y, weights):
+                d = abs(a - b)
+                if t and d > largest:
+                    largest = d
+            return largest
+        return cheb
     if name == "minkowski":
         return lambda x, y: _serial_sum(t * abs(a-b)**p for a, b, t in zip(x, y, weights)) ** (1/p if p else math.inf)
     if name == "braycurtis":

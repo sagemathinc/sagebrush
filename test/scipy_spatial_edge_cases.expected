@@ -12,3 +12,11 @@ correlation nan
 correlation [nan, 1.9999999999999998, 2.220446049250313e-16, nan, nan, 1.9999999999999998]
 correlation [[2.220446049250313e-16, nan, 1.9999999999999998, 2.220446049250313e-16], [nan, nan, nan, nan]]
 correlation [nan, nan, nan, nan, nan, nan]
+chebyshev [2.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [[0.0, 2.0, 4.0, 0.0, 4.0], [2.0, 0.0, 2.0, 0.0, inf]]
+chebyshev [0.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [2.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [0.0, 0.0, 0.0]
+chebyshev nan
+chebyshev 2.0
+jensenshannon [inf, inf, inf]
