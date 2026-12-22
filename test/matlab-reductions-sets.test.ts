@@ -38,8 +38,8 @@ function errors(rows: [string, string][]) {
   }
 }
 
-// (a script's local function: the second output of a call)
-const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\n";
+// (a script's local functions: the second output of a call; x after a write into its 0th difference)
+const SECOND = "\nfunction r = second(f)\n[~, r] = f();\nend\nfunction x = zeroth(x)\ny = diff(x, 0); y(1) = 9;\nend\n";
 
 test("max and min: linear order of ties, complex values with a NaN part, dimensions past the array's", () => {
   checks([
@@ -77,6 +77,11 @@ test("diff keeps to one dimension at every order", () => {
     "isequal(diff([1 4 9 16], 2), [2 2]) && isequal(diff([0 1], []), 1) && isequal(diff([1 2; 4 8], 1, 2), [1; 4])",
     "isequal(size(diff(ones(2, 2), 1, 3)), [2 2 0]) && isequal(diff(uint8([3 1 5])), uint8([0 4]))",
   ]);
+  // (the 0th difference is a copy: writing into it leaves the input alone)
+  checks([
+    "isequal(diff([1 2], 0), [1 2]) && isequal(diff(int8([3; 5]), 0, 2), int8([3; 5]))",
+    "isequal(zeroth([1 2]), [1 2])",
+  ]);
   errors([
     ["diff(1, -1)", "positive integers"],
   ]);
@@ -108,6 +113,9 @@ test("set functions: NaN in its place, each distinct; complex values with a NaN 
     "isequal(second(@() union([3 NaN 1], [NaN 2])), [3; 1; 2])",
     "numel(unique([complex(NaN, 1) complex(NaN, 1)], 'TreatMissingAsDistinct', false)) == 1 && numel(unique([complex(NaN, 1) complex(NaN, 1)])) == 2",
     "isequal(unique([1i 1 -1 1i 0]), [0 1 1i -1]) && isequal(union(0, 1i, 'stable'), [0 1i]) && isequal(unique([1i; 1i], 'rows'), 1i)",
+    // (a real input with a complex one)
+    "isequal(intersect([1 2], [2 1i]), 2) && isequal(setdiff([1 2], [2 1i]), 1) && isequal(setdiff([2 1i], [1 2]), 1i) && isequal(union([1 2], [1 1i]), [1 1i 2])",
+    "isequal(union([1 2; 3 4], [1 2; 1i 1], 'rows'), [1 2; 1i 1; 3 4])",
   ]);
 });
 
