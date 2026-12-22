@@ -1,0 +1,92 @@
+0
+0
+0 0
+0
+3
+0
+0
+9
+0
+0
+
+P(
+    a: 0
+)
+>>     z := 1 div (a - 1);
+              ^
+Runtime error in 'div': Division by zero
+
+0
+2
+7 8
+8 3
+8 9 <2, 2>
+2
+8
+3
+6
+4
+4
+1
+2
+3
+5
+7 2
+2 8
+4
+10
+4
+4
+8 [ 25 ]
+true
+false 7
+false
+
+>> for a in [1, 2] do a := 5; end for;
+                      ^
+User error: Bad use of identifier 'a'
+
+>> for a in [1, 2] do a +:= 5; end for;
+                      ^
+User error: Illegal reference to loop variable 'a'
+
+>> for a in [[1]] do a[1] := 5; end for;
+                      ^
+User error: Bad use of identifier 'a'
+
+>> for a in [1] do for i in [1] do a := 2; end for; end for;
+                                   ^
+User error: Bad use of identifier 'a'
+
+>> for a in [1] do P<a> := PolynomialRing(Integers()); end for;
+                    ^
+User error: Bad use of identifier 'a'
+
+>> for a in [1] do forward a; end for;
+                   ^
+User error: Illegal forward declaration of identifier 'a'
+
+>> for a in [1, 2] do Q(~a); end for;
+                        ^
+User error: Illegal reference to loop variable 'a'
+
+>> for a in [[1]] do Q(~a[1]); end for;
+                         ^
+User error: Bad use of identifier 'a'
+
+>>     a := 5;
+       ^
+User error: Bad use of identifier 'a'
+
+>>     b, a := Explode([1, 2]);
+          ^
+User error: Bad use of identifier 'a'
+
+>>     Q(~a);
+         ^
+User error: Illegal reference to loop variable 'a'
+
+>>   return qq;
+            ^
+User error: Identifier 'qq' has not been declared or assigned
+end
