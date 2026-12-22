@@ -167,13 +167,25 @@ def _compatible(R, p):
 def _no_map(o, R):
     """Whether o, a series, a polynomial or a fraction, has no canonical map
     into Frac(R) though R(o) converts it: another variable (R(o) renames it),
-    or another characteristic.  An element of R's base ring has one."""
+    or another characteristic, also a scalar's (GF(7)(3), a rational over
+    QQbar).  An element of R's base ring has one."""
     if type(o).__name__ == "Series":
         # (the series' own ring decides: a fraction in its variable expands)
         return True
     fraction = isinstance(o, FractionFieldElement)
-    if isinstance(o, (int, _F)) or not fraction and not type(o).__name__.startswith(("Polynomial", "MPolynomial")):
+    if isinstance(o, (int, _F)):
         return False
+    if not fraction and not type(o).__name__.startswith(("Polynomial", "MPolynomial")):
+        try:
+            q = R.base_ring().characteristic()
+            if isinstance(o, float) or hasattr(o, "_op"):
+                # (no floats and no symbolic expressions in characteristic p)
+                return q != 0
+            k = o.parent()
+            p = 1 if q == 0 or k is _sa().ZZ or k is R.base_ring() else k.characteristic()
+        except (AttributeError, TypeError, ValueError):
+            return False
+        return p == 0 or p > 1 and p % q != 0
     try:
         P = o._num.parent() if fraction else o.parent()
         if P is R:
@@ -185,6 +197,33 @@ def _no_map(o, R):
     except (AttributeError, TypeError, ValueError):
         return False
     return q != 0 and k is not _sa().ZZ and (p == 0 or p % q != 0)
+
+
+def _times_vector(f, v):
+    """f*v entry by entry for a fraction f and v, a vector over GF(q), Z/n or
+    a number field (v was read as a polynomial's coefficients); NotImplemented
+    over RR, CC, ..., since there are no fractions over them here.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); v = vector(GF(5), [1, 7])
+        sage: (1/x)*v, v*(1/x), v/x
+        ((1/x, 2/x), (1/x, 2/x), (1/x, 2/x))
+        sage: (1/ZZ['t'].gen())*v
+        (1/t, 2/t)
+    """
+    import _sage_ffmat, sage_all
+    B, R = v.base_ring(), f._num.parent()
+    if _sage_ffmat._inexact_parent_of(B):
+        return NotImplemented
+    k = R.base_ring()
+    if k is not B and B.is_field() and (k is _sa().ZZ or k is _sa().QQ and B.characteristic() == 0):
+        # (1/x over ZZ or QQ, and v over a larger field: over that field)
+        S = sage_all.PolynomialRing(B, R.variable_name())
+        f = FractionFieldElement(S(f._num), S(f._den))
+    elif not isinstance(f*B.one(), type(f)):
+        return NotImplemented
+    return sage_all.vector([f*a for a in v])
 
 
 def _pair(a, b, op, reverse=False):
@@ -384,8 +423,9 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str)):
-            # (nor a sequence, whose entries R(o) takes for coefficients)
+        if (_foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str))
+                or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)):
+            # (nor a sequence or a vector, whose entries R(o) takes for coefficients)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -416,12 +456,16 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
+        if type(o).__name__ == "FFVector":
+            return _times_vector(self, o)
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
+        if type(o).__name__ == "FFVector":
+            return _times_vector(self, o)
         self, o = _pair(self, o, "*", True)
         return self.__mul__(o)
 
