@@ -10,6 +10,7 @@
   "test_optimize_lbfgsb.py",
   "test_optimize_lbfgsb_memory.py",
   "test_optimize_memory.py",
+  "test_optimize_rosen.py",
   "test_quad.py",
   "test_roots_linalg.py",
   "test_sample_dtypes.py",
