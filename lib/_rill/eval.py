@@ -127,13 +127,18 @@ class _Promise:
 
 class _Method:
     """A method to enter as UseMethod() or NextMethod() does (s3.py): the function, the call that names it, the
-    generic's arguments (promises), and what NextMethod() needs from it: the generic, the classes still to try, the
-    frames methods are looked for in and the object."""
-    __slots__ = ("target", "call", "actuals", "generic", "classes", "frames", "object")
+    generic's arguments (promises), and what NextMethod() needs from it: the generic, the classes from this method's
+    on ([] for a default) and the frame methods are looked for from."""
+    __slots__ = ("target", "call", "actuals", "generic", "classes", "frame")
 
-    def __init__(self, target, call, actuals, generic, classes, frames, obj):
+    def __init__(self, target, call, actuals, generic, classes, frame):
         self.target, self.call, self.actuals, self.generic = target, call, actuals, generic
-        self.classes, self.frames, self.object = classes, frames, obj
+        self.classes, self.frame = classes, frame
+
+
+class _DefaultCall(Lang):
+    """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
+    __slots__ = ()
 
 
 class _ReturnJump(Exception):
@@ -315,6 +320,8 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = {}
+        # (the value a print.default() of the user's NextMethod() shows: its print method isn't looked for again)
+        self.printed_default = None
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -459,9 +466,11 @@ class Session:
             while f is not None and getattr(f, "s3", None) is None:
                 f = getattr(f, "parent", None)
             if f is not None:
-                if name == ".Class":
-                    raise NotSupported(".Class in a method")
-                return chr_([f.s3.generic])
+                if name == ".Generic":
+                    return chr_([f.s3.generic])
+                if not f.s3.classes:
+                    raise NotSupported(".Class in a default method")
+                return chr_(list(f.s3.classes))
         raise RError("object '%s' not found" % name + _later(name))
 
     def lookup(self, name):
@@ -534,7 +543,7 @@ class Session:
                             if isinstance(e.target, RClosure):
                                 mode, expr, val = self._enter_closure(e.target, e.call, konts, method=e)
                             else:
-                                mode, expr, val = self._enter_builtin(e.target.name, Lang(e.call.fn, e.actuals), konts)
+                                mode, expr, val = self._enter_builtin(e.target.name, _DefaultCall(e.call.fn, e.actuals), konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
@@ -636,7 +645,7 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
-                        if i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[["):
+                        if i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[[") and type(e) is Lang:
                             # (a user's own method is called before the index is evaluated, R 4.5.3)
                             from .values import user_marked
                             if user_marked(val):
@@ -957,7 +966,8 @@ class Session:
             return self._resume(Callback(use_method(self, call), preserve_visibility=True), None, konts)
         if name == "NextMethod":
             from .s3 import next_method
-            return self._resume(Callback(next_method(self, call), preserve_visibility=True), None, konts)
+            return self._resume(Callback(next_method(self, call), preserve_visibility=True, frame_call=call,
+                                         frame_names=("NextMethod",)), None, konts)
         if name == "match.call":
             return self._resume(Callback(self._match_call(call)), None, konts)
         if name == "on.exit":
@@ -1760,7 +1770,7 @@ class Session:
             if v is not None:
                 return v
         if any(getattr(v, "attrs", None) for _, v in args):
-            args = _user_attrs_checked(self, f, name, args)
+            args = _user_attrs_checked(self, f, name, args, type(e) is _DefaultCall)
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
@@ -2074,7 +2084,7 @@ def _user_method_refused(sess, name, v):
         raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
 
 
-def _user_attrs_checked(sess, f, name, args):
+def _user_attrs_checked(sess, f, name, args, default=False):
     """A value with attributes or a class of the user's own (attrs.user_marked) reaches only the builtins R 4.5.3 was
     checked to treat as Rill does (attrs.USER_OK); and not one R would dispatch to a method of the user's for its
     class, which Rill can't yet (attrs.user_method).  The arguments, with those the builtin ignores taken off
@@ -2090,7 +2100,9 @@ def _user_attrs_checked(sess, f, name, args):
             name = _builtin_name(sess, f) or name
         if name not in USER_OK:
             raise NotSupported("%s() of a value with attributes or a class of its own" % name)
-        if name in USER_GENERICS and v is dispatched(name, args):
+        if default and name == "print":
+            sess.printed_default = v
+        elif name in USER_GENERICS and not default and v is dispatched(name, args):
             # (these dispatch on one argument only: a method for the index's class isn't called, R 4.5.3)
             _user_method_refused(sess, name, v)
     if not marked:
