@@ -180,6 +180,11 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+ },
  "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
   "class": "none",
   "owner": "Magma compatibility",

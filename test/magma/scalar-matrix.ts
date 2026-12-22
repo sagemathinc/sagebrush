@@ -55,7 +55,9 @@ test("integers enter the matrix algebra before lookup, counting and comparison i
     "true true true true", "true true false true true true", "1 2 2 2",
     "2 true 2 true", "2 true true true true", "2 2 2 true true", "3 true true 4", "true true true true",
   ].join("\n") + "\n";
-  assert.equal(session(lines), expected.repeat(3) + "1 true true 0\n2 FldRatElt true\n");
+  // ({4, 1} eq {I} is false: two elements against one, though both are I modulo 3)
+  const modulo = expected.replace(/true\n$/, "false\n");
+  assert.equal(session(lines), expected.repeat(2) + modulo + "1 true true 0\n2 FldRatElt true\n");
 });
 
 test("Magma 2.18-5 counts a scalar and its matrix once but keeps homogeneous repetitions", () => {
@@ -75,14 +77,15 @@ test("Magma 2.18-5 counts a scalar and its matrix once but keeps homogeneous rep
   ].join("\n"));
 });
 
-test("mixed matrix multisets refuse unverified orders, longer mixtures and other rings", () => {
+test("mixed matrix multisets refuse, after an integer, different elements that become one matrix", () => {
   const out = session([
     "A:=Matrix([[0,1],[1,0]]); I:=A^2;",
-    "#{*I,1*};", "#{*1,A,I*};", "#{*1,1,I*};",
-    "#{*1,Matrix(Rationals(),[[1]])*};", "#{*1,Matrix(GF(3),[[1]])*};",
+    "#{*1,4,Matrix(GF(3),[[2]])*};", "#{*1,A,I*};", "#{*1,1,I*};",
+    "#{*1,Matrix(Rationals(),[[1]])*};", "#{*A,1,1*}, #{*I,1*}, #{*1,1,A*};", "#{*1,Matrix(GF(3),[[1]])*};",
     '"continued";',
   ]).replace(/\s+/g, " ");
   assert.equal(out.match(/this mixture of integers and matrices in a multiset is not supported yet/g)?.length, 5, out);
+  assert.match(out, / 3 2 3 /);
   assert.match(out, /continued $/);
 });
 
@@ -140,7 +143,7 @@ test("matrix collection comparisons handle other orders, integer results and col
   const out = session([
     "F:=GF(3); J:=Matrix(F,[[1]]);",
     "print #{F!1,J,1}, #{F!1,1,J}, #{J,1,F!1}, #{J,F!1,1};",
-    "print [J] eq [1..1], Divisors(1) eq [J], {J} eq Seqset([4]), {J} eq {1,4};",
+    "print [J] eq [1..1], Divisors(1) eq [J], {J} eq Seqset([4]), {J} eq {4};",
     "print 4 in Seqset([J]), F!1 in {J}, Multiplicity({*J,J*},4), Multiplicity({*J,J*},2);",
     "print #{ {*1,2,1*}, {*2,1,2*}, {*2,1,1*} };",
   ]);
@@ -156,4 +159,96 @@ test("multiset hashes use the same counted keys as nested sets", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout, "True\nTrue\nTrue\n");
+});
+
+const SETUP = [
+  "A:=Matrix(2,2,[1,2,3,4]); I:=A^0; S:={1,A}; B:=Matrix(Rationals(),2,2,[1/2,0,0,1]);",
+  "J:=Matrix(GF(3),[[1]]); G:=Matrix(GF(5),2,2,[1,2,3,4]); H:=Matrix(GF(5),2,2,[1,1,0,1]);",
+];
+
+/** Each row's input, and Magma 2.18-5's output for it. */
+function rows(table: [string, string][]) {
+  const out = session([...SETUP, ...table.map(([code]) => `print "@"; ${code}`)]).split("@\n").slice(1);
+  assert.deepEqual(table.map(([code], k) => [code, out[k].trim().split(/\s+/).join(" ")]), table);
+}
+
+test("join and cat put both operands into the matrix algebra, as Magma 2.18-5", () => {
+  rows([
+    ["#(S join {1}); S join {1} eq S; #({1} join S); #(S join {1,2}); #(S join {1..3});", "2 true 2 3 4"],
+    ["T:=S; T join:= {1}; #T; T:={1}; T join:= S; #T;", "2 2"],
+    ["#(&join[{1},{A},{1,A}]); #(&join[{1},{2},{A}]);", "2 3"],
+    ["#({@1,A@} join {@1@}); #({@1@} join {@1,A@}); Type(({@3@} join {@A@})[1]);", "2 2 AlgMatElt"],
+    ["#Seqset([1,A] cat [1]); #Seqset([1] cat [1,A]);", "2 2"],
+    ["T:=[1,A]; T cat:= [1,2]; #Seqset(T); T:=[1..2]; T cat:= [A]; Type(T[1]);", "3 AlgMatElt"],
+    ["#Seqset(&cat[[1],[A],[1,A]]); Type((&cat[[1],[2],[A]])[1]);", "2 AlgMatElt"],
+    ["Universe({1} join {2*A}) eq Parent(A); Universe([1/2] cat [A]) eq Parent(B);", "true true"],
+    ["#({I} join {B^0}); #({I} join {1/1}); Type(([A] cat [B])[1][1,1]);", "1 1 FldRatElt"],
+    ["T:=S meet {}; Include(~T,2); Type(Setseq(T)[1]); T:={} diff S; Include(~T,2); Type(Setseq(T)[1]);", "RngIntElt RngIntElt"],
+    ["T:={} sdiff {A}; Exclude(~T,A); Include(~T,2); Type(Setseq(T)[1]); T:={I} diff S; Include(~T,2); Type(Setseq(T)[1]);", "AlgMatElt AlgMatElt"],
+    ["#({} join {A}); Universe(({A} diff {A}) join {1}) eq Parent(A);", "1 true"],
+    ["#({1,2} meet S); #({1,2} diff S); #({1,2} sdiff S); {1} subset S; {1,2} subset S;", "1 1 2 true false"],
+    ["#({J} join {1,4}); #({1,4} join {J}); #({J} join {1..5}); #({@1,4@} join {@J@}); #([1,4] cat [J]);", "1 1 3 1 3"],
+    ["#({J} meet {1,4}); #({J} diff {1,4}); #({1,4,2} diff {J}); #({1,4} sdiff {2*J});", "1 0 1 2"],
+    ["#({G,H} join {G}); #({G,H} meet {G}); #({G,H} sdiff {G}); {G} subset {G,H};", "2 1 1 true"],
+    ["#({*1,1*} join {*I*}); #({*A,I*} join {*1,2*}); #({*1,2*} meet {*I*}); #({*1,1*} diff {*I*});", "3 4 1 1"],
+    ["#({A} join {GF(5)|1}); [GF(5)|2] cat [G] eq [2,G];", "2 true"],
+  ]);
+});
+
+test("rational matrices and fractions widen the universe of a literal to the rationals", () => {
+  rows([
+    ["Universe([A,B]) eq Parent(B); Universe([1/2,A]) eq Parent(B); Universe({A,B}) eq Parent(B);", "true true true"],
+    ["Universe([A,1,1/2]) eq Parent(B); Type([A,B][1][1,1]); Type([A,1/2][1][1,1]);", "true FldRatElt FldRatElt"],
+  ]);
+});
+
+test("Magma 2.18-5 reduces integer matrices into the algebra over a finite field", () => {
+  rows([
+    ["#{G,A}; #{A,G}; Universe([A,G]) eq Parent(G); [A] cat [G] eq [G,G]; #({G} join {A});", "1 1 true true 1"],
+    ["A in {G}; G in [A]; H in {A}; {A} eq {G}; #{*G,A*}; Append([G],A) eq [G,G];", "true true false true 2 true"],
+    ["K:=Matrix(GF(3),[[2]]); L:=Matrix([[2]]); K in {L}; K in {-1,L}; K in [-1,L]; K in {Matrix([[-1]])};", "true true true false"],
+    ["Matrix([[-1]]) in {K}; -L in {K};", "true false"],
+  ]);
+});
+
+test("collections of different lengths are unequal before their elements meet modulo p, as in Magma 2.18-5", () => {
+  rows([
+    ["{J} eq {1,4}; {1,4} eq {J}; {J,2*J,0*J} eq {1..5}; {@J@} eq {@1,4@}; {J} ne {1,4};", "false false false false true"],
+    ["{J,2*J} eq {4,5}; {J,2*J} eq {1,4}; {1,4} subset {J}; {4} subset {J}; [J,J] eq [1,4];", "true false false true true"],
+    ["{*J*} eq {*4*}; {*J,J*} eq {*4,4*}; {*1,4*} eq {*J,J*};", "true true true"],
+    ["{*J,2*J*} eq {*1,2*}; {*J,2*J*} eq {*2*J,J*}; {*J,2*J*} eq {*1,1*};", "true true false"],
+    ["#{*1,A,A^1*}; Sort([[2,1],[1,5]]); Sort([[A],[1]]) eq [[1],[A]];", "3 [ [ 1, 5 ], [ 2, 1 ] ] true"],
+  ]);
+});
+
+test("multisets of matrices with equal counts modulo p are equal in either order (Magma 2.18-5: false in this one)", () => {
+  // (design/magma-deviations.md)
+  rows([["{*J,J*} eq {*1,4*};", "true"]]);
+});
+
+test("matrices over the integers and the rationals are ordered by their entries, as in Magma 2.18-5", () => {
+  rows([
+    ["X:=[2,3,A]; X[1] gt 1; X[1] lt 3; X[2] gt X[1]; X[1] le 1;", "true true true false"],
+    ["A gt 1; 1 gt A; I ge I; A gt 2*I; -A lt A; B gt 1; 1/2 lt B; A gt 1/2;", "true false true false true false true true"],
+    ["Matrix(1,3,[0,1,2]) lt Matrix(1,3,[0,2,-1]); Matrix(3,1,[1,0,0]) lt Matrix(3,1,[1/2,5,5]);", "true false"],
+    ["[A] gt [1]; [2] gt [A]; <A,1> gt <I,2>;", "true true true"],
+    ["Sort([1,A,0]) eq [0,1,A]; m,k:=Max([2,3,A][[1,2]]); m eq 3, k; Max({I,2*I}) eq 2;", "true true 2 true"],
+  ]);
+});
+
+test("a matrix is no range endpoint, in Magma 2.18-5's words", () => {
+  const out = session([
+    "X:=[2,Matrix(2,2,[1,2,3,4])];", "[1..X[1]];", "[X[1]..3];", "{1..X[1]};", "[1..Vector([1,2])];",
+    '[1.."a"];', "[1..Sym(3)!(1,2)];", "[1..GF(5)!2];", "[1..Integers(5)!2];",
+  ]);
+  assert.equal(out.match(/Runtime error in \[ \.\.\. \]: Sequence range does not consist of integers/g)?.length, 5, out);
+  assert.equal(out.match(/Runtime error in \{ \.\.\. \}: Set range does not consist of integers/g)?.length, 1, out);
+  assert.equal(out.match(/^\[ 1 \.\. 2 \]$/gm)?.length, 2, out);
+});
+
+test("sdiff and subset of multisets count multiplicities, as Magma 2.18-5", () => {
+  rows([
+    ["#({*1,2*} sdiff {*2,0,2,2*}); #({*1,1,2*} sdiff {*1*}); #({*G,G*} sdiff {*G,1,H*});", "4 2 3"],
+    ["{*1,1,2*} subset {*1,2,3,4*}; {*1,1*} subset {*1,1,2*}; {*1,1*} subset {*I,2*I*};", "false true false"],
+  ]);
 });
