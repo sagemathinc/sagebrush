@@ -274,3 +274,30 @@ ${out("sorted(mods)")}`);
   assert.deepEqual(missing, []);
   assert.ok(readFileSync(path.join(LIB, "_sage_names.py"), "utf8").includes("DEPS = {"));
 });
+
+test("reset and restore called through a library work on the session, not on the library's globals (Sage 10.10, in its shell)", () => {
+  const r = sage(`import functools as _ft
+seen = {}
+i = 7
+_ft.partial(restore, 'i')()
+seen["restored"] = [str(i), hasattr(_ft, 'i')]
+i = 7
+_ft.partial(reset, 'i')()
+seen["reset"] = [str(i), hasattr(_ft, 'partial')]
+def f():
+    return _ft.partial(restore, 'ZZ')()
+ZZ = 3
+f()
+seen["inside a function"] = str(ZZ)
+_seen = seen
+j = 5
+_ft.partial(reset)()
+_seen["everything"] = ['j' in globals(), 'seen' in globals(), str(i), hasattr(_ft, 'partial')]
+${out(`_seen`)}`);
+  assert.deepEqual(r, {
+    restored: ["I", false],
+    reset: ["I", true],
+    "inside a function": "Integer Ring",
+    everything: [false, false, "I", true],
+  });
+});

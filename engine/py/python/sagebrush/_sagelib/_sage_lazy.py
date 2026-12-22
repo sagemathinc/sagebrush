@@ -249,6 +249,20 @@ def _session_of(ns):
     return None if hook is None else hook(ns)
 
 
+def _user_globals(frame):
+    """The session namespace a call works on: that of the nearest caller in
+    a session. The frame itself can be a library's, whose globals are not
+    the user's (functools.partial(reset)()). Without a session, the
+    frame's."""
+    f = frame
+    while f is not None:
+        ns = f.f_globals
+        if any(ns is s for s in _SESSIONS) or _session_of(ns) is not None:
+            return ns
+        f = f.f_back
+    return frame.f_globals
+
+
 def _restore(ns, names):
     """Restore session bindings, including deleted and still-lazy names."""
     import sage_all
