@@ -331,6 +331,20 @@ class rv_continuous(_Dist):
             res.append(_done(r, shape))
         return res[0] if len(res) == 1 else tuple(res)
 
+    def entropy(self, *args, **kwds):
+        """the differential entropy, the integral of -pdf log(pdf), in nats: the standard one's plus log(scale)"""
+        args, loc, scale = self._parse(args, kwds)
+        shape, arrs = _flat(loc, scale, *args)
+        loc, scale = arrs[:2]
+        shp = arrs[2:]
+        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc)
+        with np.errstate(all="ignore"):
+            h = self._entropy(*shp) + np.log(scale)
+        return _done(np.where(ok, h, _NAN), shape)
+
+    def _entropy(self, *args):
+        raise _unsupported("%s.entropy" % self.name)
+
     def rvs(self, *args, size=None, random_state=None, **kwds):
         args, loc, scale = self._parse(args, kwds)
         shape, z_args = _rvs_shape(self, args, loc, scale, size, True)
@@ -453,6 +467,9 @@ class norm_gen(rv_continuous):
     def _stats(self):
         return 0.0, 1.0, 0.0, 0.0
 
+    def _entropy(self):
+        return _LOG_SQRT_2PI + 0.5
+
     def _rvs(self, rs, shape):
         return rs.standard_normal(None if shape == () else shape)
 
@@ -461,6 +478,22 @@ norm = norm_gen()
 
 
 # ------------------------------------------------------------------ Student's t
+
+# (t's entropy less the normal's: the coefficients of df^-16, ..., df^-1)
+_T_ENTROPY = (-929569 / 32, -929569 / 30, 5461 / 4, 38227 / 26, -691 / 8, -2073 / 22, 31 / 4, 155 / 18, -17 / 16,
+              -17 / 14, 1 / 4, 3 / 10, -1 / 8, -1 / 6, 1 / 4, 1.0)
+
+
+def _psi_half_step(x):
+    """psi(x + 1/2) - psi(x) for x > 0, without that difference's cancellation: DLMF 5.5.2's steps up to x >= 10, each a
+    positive term, then the derivative of DLMF 5.11.8's series for log Gamma(x + 1/2) - log Gamma(x)"""
+    s = 0.0
+    while x < 10:
+        s += 0.5 / (x * (x + 0.5))
+        x += 1
+    y = 1 / (x * x)
+    return s + 0.5 / x + y * (1 / 8 + y * (-1 / 64 + y * (1 / 128 + y * (-17 / 2048 + y * (31 / 2048 + y * (-691 / 16384 + y * (5461 / 32768 + y * (-929569 / 1048576))))))))
+
 
 class t_gen(rv_continuous):
     """Student's t with df degrees of freedom: its cdf by the incomplete beta
@@ -554,6 +587,25 @@ class t_gen(rv_continuous):
         s = np.where(df > 3, 0.0, _NAN)
         k = np.where(df == _INF, 0.0, np.where(df > 4, 6.0 / np.where(df > 4, fin - 4, 1.0), np.where(df > 2, _INF, _NAN)))
         return m, v, s, k
+
+    def _entropy(self, df):
+        # ((df+1)/2 (psi((df+1)/2) - psi(df/2)) + log(df)/2 + log B(df/2, 1/2); from df = 20 up its asymptotic series
+        # in 1/df (from DLMF 5.11.8's for log Gamma), whose next term is below 1e-16: the normal's entropy, exactly,
+        # at df = inf; 1/df alone below 1e-17)
+        out = np.empty(df.shape)
+        for i, n in enumerate(df.tolist()):
+            if n >= 20:
+                s = 0.0
+                for c in _T_ENTROPY:
+                    s = (s + c) / n
+                v = _LOG_SQRT_2PI + (0.5 + s)
+            elif n > 1e-17:
+                x = n / 2
+                v = (x + 0.5) * _psi_half_step(x) + 0.5 * np.log(n) + _sc.betaln(x, 0.5)
+            else:
+                v = 1 / n if n > 0 else _NAN
+            out[i] = v
+        return out
 
     _rvs = _no_sampler("t", "standard_t")
 

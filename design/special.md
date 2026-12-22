@@ -87,6 +87,11 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
 | `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
 | `poch(-200, -150)`, `poch(-200, 171)` (an integer order: the exact product, correctly rounded) | nan, nan | 0 (6.4e-366 underflows), -inf (-8.9e343 overflows) |
+| `stats.t.entropy(1.1e-308)` (1/df is still finite) | inf | 9.09e307 |
+| `poch(1e4, 0.5)`, `poch(9000, -54.3)` (an order that is not an integer) | 1.9e-12, 3e-11 relative off | within a few units in the last place (mpmath) |
+| `poch(1e-300, 200.5)`, `poch(-52260240925733.6, -8.39507275642334)` (Gamma overflows on the way; a + m only rounds to a pole) | inf, nan | 5.57e73, 6.14e-114 (mpmath's, of the binary64 arguments) |
+| `poch(-3, 1e-20)`, `poch(-1e300, m)` for infinite m or one that is not an integer (1/Gamma(a) is 0) | nan | 0 |
+| `poch(a, nan)` for a = 0, -1, -2, ... | 0 | nan: the value depends on m, `poch(-3, 1)` is -3 |
 | `zetac(x)` = zeta(x) - 1 from x = 127 up | 0 | about 2^-x: `zetac(130)` = 7.346839692639297e-40 |
 | `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, mpmath's 1/Gamma of the binary64 argument, rounded once; past the subnormals, e.g. `rgamma(180.0)`, both 0 |
 | `y1(x)` for large x (Cephes's y1) | 1.2e-8 relative off at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300 | within a few units in the last place of mpmath's |
@@ -95,8 +100,10 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `stats.f.logpdf(1.001, 1e15, 1e15)`, `stats.f.pdf(0.9999999999999999, 2e35, 2e35)` (near the mean, large degrees of freedom) | -124875092.0, 0 | -124875093.62500018, 1.3276251999365848e-117 (mpmath's, within 4e-15 relative of the log's size) |
 
 `poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
-is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,
-its product kept scaled.
+is at most 2^22 bits (`_POCH_EXACT_BITS`); past that Cephes's algorithm as SciPy's, its product kept scaled. Any other order never takes a
+difference of two log Gammas: Stirling's series with its large terms combined, or the quotient of the Gamma functions
+(`_special.poch_frac`). Its largest error found against mpmath, over 60,000 arguments
+of every size and sign, is 2.3e-14 relative; most are within a few units in the last place.
 
 ## Not yet
 

@@ -1200,8 +1200,8 @@ def betaln(a, b):
 
 def _log1pmx(t):
     """log(1 + t) - t, with full relative accuracy near 0 (its series,
-    sum_{n >= 2} (-1)^(n+1) t^n / n, for |t| < 1/4)"""
-    if abs(t) >= 0.25:
+    sum_{n >= 2} (-1)^(n+1) t^n / n, for |t| < 1/2)"""
+    if abs(t) >= 0.5:
         return _math.log1p(t) - t
     s = 0.0
     p = t
@@ -1212,6 +1212,93 @@ def _log1pmx(t):
         if abs(term) <= 1e-18 * abs(s):
             break
     return s
+
+
+def _gamma_frac(x, xe=0.0):
+    """Gamma(x + xe) for x > 0, not far above 330, and |xe| at most about a unit of x, as (m, k) for m 2^k: the math
+    library's to 170, the recurrence DLMF 5.5.1 above (where Gamma leaves the doubles), and xe to first order"""
+    if x < 1e-300:
+        # (Gamma overflows for subnormal arguments: it is 1/x there, to the last place)
+        m, k = _math.frexp(x + xe)
+        return 1.0 / m, -k
+    n = int(x) - 139 if x > 170 else 0
+    m, k = _math.frexp(_math.gamma(x - n))
+    for j in range(n, 0, -1):
+        m, i = _math.frexp(m * (x - j))
+        k += i
+    if xe:
+        m *= 1.0 + xe * _psi1(x)
+    return m, k
+
+
+def _sinpi_over_pi(x, e):
+    # (x itself where pi x would round as a subnormal)
+    return x if abs(x) < 1e-290 else _sinpi_sum(x, e) / _PI
+
+
+def _gamma_quot_frac(a, ae, d, de):
+    """Gamma(a + ae + d + de) / Gamma(a + ae) as (m, k) for m 2^k, a and a + d >= 15, ae and de at most about a unit
+    of a and d: Stirling's series (DLMF 5.11.1) with its large terms combined, b^d exp(a (log(1 + d/a) - d/a)
+    - log(1 + d/a)/2 + mu(b) - mu(a)) for b = a + d.  The offset d enters exactly, b^d is one power (e^(d log b) would
+    round |d log b| times larger), and log(1 + t) - t is formed without its cancellation"""
+    b, be = _two_sum(a, d)
+    t = d / a
+    lt = _math.log1p(t)
+    lb = _math.log(b)
+    E = a * _log1pmx(t) - 0.5 * lt + _stirling_mu(b) - _stirling_mu(a)
+    # (what a, d and the rounded b leave out, to first order)
+    E += d * (be / b) + de * lb + ae * lt
+    s = d * lb + E
+    if abs(s) > 1100:
+        return (_math.inf if s > 0 else 0.0), 0
+    # (the n-th root's two factors, each well inside the doubles, their product perhaps not, then the n-th power)
+    n = 1
+    while abs(d / n * lb) > 700 or abs(E / n) > 700:
+        n *= 2
+    (x, i), (y, j) = _math.frexp(b ** (d / n)), _math.frexp(_math.exp(E / n))
+    return (x * y) ** n, (i + j) * n
+
+
+def _gamma_quot(q, qe, d, de, p, pe, s):
+    """s Gamma(p + pe) / Gamma(q + qe) for p, q > 0, where p + pe = q + qe + d + de"""
+    if q >= _STIRLING_R and p >= _STIRLING_R and (abs(d) <= 0.25 * q or p > 330 or q > 330):
+        m, k = _gamma_quot_frac(q, qe, d, de)
+        return _ldexp_inf(s * m, k)
+    if p > 330 or q > 330:
+        # (Gamma(330) is past 1e690, and s with the other Gamma within 1e-324 .. 1e324)
+        return _math.copysign(_math.inf if p > q else 0.0, s)
+    (x, i), (y, j) = _gamma_frac(p, pe), _gamma_frac(q, qe)
+    sm, sk = _math.frexp(s)
+    return _ldexp_inf(sm * x / y, i - j + sk)
+
+
+def poch_frac(a, m):
+    """Pochhammer's (a)_m = Gamma(a + m) / Gamma(a) (DLMF 5.2.5) for finite real a and a finite m that is not an
+    integer, neither a nor the exact a + m a pole: never a difference of two log Gammas, whose rounding grows with
+    their size (1e-11 relative at (1e4, 0.5)).  With a and a + m from 15 up, and near each other or past 330,
+    Stirling's series with its large terms combined; else the quotient of the Gamma functions themselves; negative ones by the reflection DLMF 5.5.3.  The
+    rounding of a + m is carried throughout"""
+    b, be = _two_sum(a, m)
+    if a > 0 and b > 0:
+        return _gamma_quot(a, 0.0, m, 0.0, b, be, 1.0)
+    p, pe = _two_sum(1.0, -a)
+    q, qe = _two_sum(1.0, -b)
+    qe -= be
+    if a < 0 and b < 0:
+        # (Gamma(b)/Gamma(a) = sin(pi a)/sin(pi b) Gamma(1 - a)/Gamma(1 - b), and (1 - b) + m = 1 - a)
+        return _gamma_quot(q, qe, m, 0.0, p, pe, _sinpi_over_pi(a, 0.0) / _sinpi_over_pi(b, be))
+    # (one negative: Gamma(b) Gamma(1 - a) sin(pi a)/pi, or its like for 1/Gamma(a); past 330 the product is beyond
+    # the doubles, |sin| being above 1e-324 beside a Gamma past 1e690)
+    if a < 0:
+        s, u, ue, v, ve, sign = _sinpi_over_pi(a, 0.0), p, pe, b, be, 1
+    else:
+        s, u, ue, v, ve, sign = _sinpi_over_pi(b, be), q, qe, a, 0.0, -1
+    if u > 330 or v > 330:
+        return _math.copysign(_math.inf if sign > 0 else 0.0, s)
+    (x, i), (y, j) = _gamma_frac(u, ue), _gamma_frac(v, ve)
+    sm, sk = _math.frexp(s)
+    z = sm * x * y
+    return _ldexp_inf(z, i + j + sk) if sign > 0 else _ldexp_inf(1 / z, -i - j - sk)
 
 
 def _lgamma1p(a):
