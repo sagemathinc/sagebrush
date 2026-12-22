@@ -229,6 +229,7 @@ export class LocationDoc {
     const t = Date.now();
     const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);
     this.readMs = Math.max(this.readMs, Date.now() - t);
+    this.form ??= dec(r.bytes); // (text put back over a file not read till now: written with its line endings)
     return r;
   }
 

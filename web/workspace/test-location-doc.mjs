@@ -632,6 +632,12 @@ for (const gone of [false, true]) {
     p = page(L, "/u9.txt"); await p.back; await clean(p.d);
     const want = undo ? "A" : "AB";
     ok(p.d.state().kind === "clean" && p.d.text() === want && L.now("/u9.txt") === want, "L9d: a save from before a reload of the page that lands after it: ours, not changed elsewhere" + (undo ? "; undone meanwhile: undone in the file" : ""), { st: p.d.state(), file: L.now("/u9.txt"), text: p.d.text() }); }
+  // (gone when the page was reloaded, there again by the time of Save as new, then Keep mine: the file's line endings kept)
+  { const L = stand({ "/u10.txt": "a\r\nb\r\n" }); let p = page(L, "/u10.txt"); await clean(p.d);
+    p.type("a\nb2\n"); await L.theirs("/u10.txt", null); await asked(p.d, "missing"); p.d.dispose();
+    p = page(L, "/u10.txt"); await p.back; await asked(p.d, "missing");
+    L.quiet = true; await L.theirs("/u10.txt", "c\r\nb\r\n"); await p.d.saveAsNew(); await asked(p.d, "changed"); await p.d.keepMine(); await clean(p.d);
+    ok(L.now("/u10.txt") === "a\r\nb2\r\n", "L9e: Keep mine over a file first read after a page reload: its line endings kept", { file: L.now("/u10.txt"), st: p.d.state() }); }
   { const L = stand({ "/u8.txt": "A" }); const { d } = open(L, "/u8.txt"); await clean(d);
     d.edit("mine"); await L.theirs("/u8.txt", null); await asked(d, "missing");
     const create = L.create; L.create = async (...x) => { L.create = create; await create(...x); throw new Error("no answer"); };
