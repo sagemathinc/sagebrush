@@ -101,6 +101,10 @@ const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no p
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 const AP = "5e5e7e7e-00a1-4e5e-8e5e-5e5e7e7e00a1"; // allowlisted; one object synced, then an account deletion's purge recorded before the account object got it
 const AQ = "5e5e7e7e-00a2-4e5e-8e5e-5e5e7e7e00a2"; // allowlisted; as AP, with sync's part of the purge failing once, then with no hook at all
+const AR = "5e5e7e7e-00a3-4e5e-8e5e-5e5e7e7e00a3"; // allowlisted; as AQ, sync's part failing once, with a sharing-only purge already draining
+const AS = "5e5e7e7e-00a4-4e5e-8e5e-5e5e7e7e00a4"; // allowlisted; as AR, with no hook at all
+const AT = "5e5e7e7e-00a5-4e5e-8e5e-5e5e7e7e00a5"; // allowlisted; synced data still being deleted when sharing's part of the purge is over
+const AU = "5e5e7e7e-00a6-4e5e-8e5e-5e5e7e7e00a6"; // allowlisted; a sharing-only purge alone: its synced data stays
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -132,6 +136,10 @@ plans.set(A, sync(16 << 20, 60_000));
 plans.set(B, sync(1 << 20, 1 << 20));
 plans.set(AP, sync(1 << 20, 1 << 20));
 plans.set(AQ, sync(1 << 20, 1 << 20));
+plans.set(AR, sync(1 << 20, 1 << 20));
+plans.set(AS, sync(1 << 20, 1 << 20));
+plans.set(AT, sync(1 << 20, 1 << 20));
+plans.set(AU, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -189,7 +197,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${AR}, ${AS}, ${AT}, ${AU}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -1708,8 +1716,10 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AP), AP, Math.floor(Date.now() / 1000)).run();
   // (the control: recorded, and nothing has run it yet: sync still active, its object there)
   ok((await syncRow())?.state === "active" && (await objects()) === 1, "an admin purge recorded as pending, before the account object got it: sync still active, its one object there: " + JSON.stringify(await syncRow()));
+  // (sharing's purge is done only at a run after sync's deletion finished, so both are waited for)
+  const sharingDone = async () => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status === "done";
   let st = null;
-  for (let w = 0; w < 80 && st !== "purged"; w++) {
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharingDone())); w++) {
     await fetchAt(SITE, "/__test/share-scheduled");
     await new Promise((res) => setTimeout(res, 250));
     st = (await syncRow())?.state;
@@ -1745,7 +1755,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // (sync's part fails once: still not done; then the next runs complete it)
   await fetchAt(SITE, "/__test/purge-hook?mode=fail-once");
   let st = null, sawRunning = false;
-  for (let w = 0; w < 80 && st !== "purged"; w++) {
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharing(rid))?.status === "done"); w++) {
     await leaseEnds(rid);
     await fetchAt(SITE, "/__test/share-scheduled");
     await new Promise((res) => setTimeout(res, 250));
@@ -1755,6 +1765,77 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(sawRunning && st === "purged" && (await objects()) === 0 && (await sharing(rid))?.status === "done",
     "sync's part failing once leaves sharing's purge running; a later run completes it: sync purged, zero objects, sharing done: " + JSON.stringify({ sawRunning, st, objects: await objects(), sharing: await sharing(rid) }));
   await fetchAt(SITE, "/__test/purge-hook?mode=on");
+}
+
+// ---- an account deletion's purge beside a sharing-only one of the same account ("Delete my shared data") already
+// draining (Codex on #5593, item 1): the sharing-only one finishes, and must not finish the account deletion whose sync
+// part failed (AR) or was never registered (AS): that one keeps its lease, isn't retried before the lease ends (item 2),
+// is retried after, and only then is done.  AT: sync's part accepted but its deletion still running: not done until it
+// is.  AU: a sharing-only purge alone finishes and leaves the synced data
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const objects = async (id) => (await bucket.list({ prefix: `s/${hashOf(id).slice(0, 32)}/` })).objects.length;
+  const syncState = async (id) => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.state;
+  const purgeOf = (id, kind) => db.prepare("SELECT request_id, status, lease, collections FROM purges WHERE account_hash = ?1 AND kind = ?2").bind(hashOf(id), kind).first();
+  const hook = async (mode) => (await fetchAt(SITE, "/__test/purge-hook" + (mode ? `?mode=${mode}` : ""))).json();
+  const tick = () => fetchAt(SITE, "/__test/share-scheduled");
+  const leaseEnds = (id) => db.prepare("UPDATE purges SET lease = 0 WHERE account_hash = ?1 AND status = 'running'").bind(hashOf(id)).run();
+  const adminPurge = (id) => db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(crypto.randomUUID(), hashOf(id), id, Math.floor(Date.now() / 1000)).run();
+  const synced = async (id, name) => {
+    const s = await signIn(id);
+    ok((await post(s, "/api/sync/v1/enable", {})).status === 200 && (await put(s, Buffer.from(`${name}'s one synced object`))).status === 201, `(${name} turns sync on and uploads one object)`);
+    return s;
+  };
+  // (the sharing-only purge, by its route, held at its files by an upload still running, and then let go)
+  const deleteShared = async (id, s, name) => {
+    await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES (?1, ?2, 1, ?1, ?3)").bind(`res-${name}`, id, Math.floor(Date.now() / 1000) + 3600).run();
+    ok((await post(s, "/api/share/delete-everything", { confirm: "delete" })).status === 200, `(${name}: Delete my shared data)`);
+    ok(await until(async () => (await purgeOf(id, "self"))?.status === "files"), `(${name}'s sharing-only purge is draining: ${JSON.stringify(await purgeOf(id, "self"))})`);
+    await db.prepare("DELETE FROM reservations WHERE id = ?1").bind(`res-${name}`).run();
+  };
+  for (const [id, name, mode, calls] of [[AR, "AR", "fail-once", 1], [AS, "AS", "off", 0]]) {
+    const how = mode === "off" ? "no hook registered" : "sync's part failing once";
+    await deleteShared(id, await synced(id, name), name);
+    await adminPurge(id);
+    await hook(mode);
+    await tick();
+    const t = Math.floor(Date.now() / 1000);
+    const [self, admin] = [await purgeOf(id, "self"), await purgeOf(id, "admin")];
+    ok(self?.status === "done" && admin?.status === "running" && admin.lease > t && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}, beside a sharing-only purge: that one is done, the account deletion still running under its lease, the synced object there: ` + JSON.stringify({ self, admin, t, objects: await objects(id), sync: await syncState(id) }));
+    // (a run before the lease ends: with the real hook in place now, a call would be counted, and would delete)
+    if (mode === "off") await hook("on");
+    await tick();
+    const early = await purgeOf(id, "admin");
+    ok(early?.status === "running" && early.lease === admin?.lease && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}: a run before the lease ends makes no further call and changes nothing: ` + JSON.stringify({ early, hook: await hook(), objects: await objects(id), sync: await syncState(id) }));
+    await leaseEnds(id);
+    await tick();
+    ok((await hook()).calls === calls + 1, `${how}: the first run after the lease ends calls sync's part again: ` + JSON.stringify(await hook()));
+    ok(await until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }) && (await objects(id)) === 0 && (await syncState(id)) === "purged",
+      `${how}: and the account deletion is then done, with no synced object left: ` + JSON.stringify({ admin: await purgeOf(id, "admin"), objects: await objects(id), sync: await syncState(id) }));
+  }
+  await hook("on");
+  // AT: one shared collection, so the record's count is seen to outlive the runs that wait
+  {
+    const s = await synced(AT, "AT");
+    ok((await post(s, "/api/share/collections", { title: "AT's" })).status === 201, "(AT has one shared collection)");
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AT)));
+    await acct.holdPurge({ on: true });
+    await adminPurge(AT);
+    for (let i = 0; i < 3; i++) await tick();
+    const admin = await purgeOf(AT, "admin");
+    ok(admin && admin.status !== "done" && (await objects(AT)) === 1 && (await syncState(AT)) === "deleting", "an account deletion isn't done while sync's part, accepted, is still deleting: " + JSON.stringify({ admin, objects: await objects(AT), sync: await syncState(AT) }));
+    await acct.holdPurge({ on: false });
+    ok(await until(async () => { await tick(); return (await purgeOf(AT, "admin"))?.status === "done"; }) && (await objects(AT)) === 0 && (await syncState(AT)) === "purged" && (await purgeOf(AT, "admin")).collections === 1,
+      "and is done once it has, its record still counting the shared collection: " + JSON.stringify({ admin: await purgeOf(AT, "admin"), objects: await objects(AT), sync: await syncState(AT) }));
+  }
+  // AU
+  await hook("on");
+  await deleteShared(AU, await synced(AU, "AU"), "AU");
+  await tick();
+  ok((await purgeOf(AU, "self"))?.status === "done" && (await hook()).calls === 0 && (await objects(AU)) === 1 && (await syncState(AU)) === "active" && (await fetchAt(SITE, "/api/share/me", { headers: { cookie: await signIn(AU) } })).status === 200,
+    "a sharing-only purge alone is done without sync's part: the synced object stays, and the account can sign in again: " + JSON.stringify({ self: await purgeOf(AU, "self"), hook: await hook(), objects: await objects(AU), sync: await syncState(AU) }));
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
