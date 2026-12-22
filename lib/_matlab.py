@@ -5844,10 +5844,10 @@ def char_(*args):
         x = args[0]
         if type(x) is Char:
             return cp(x)
-        if type(x) is Str:
+        if type(x) is Str and x.s is not None:
             return Char(x.s)
-        if type(x) is StrArr:
-            return _pad_rows(list(x.a))
+        if type(x) is Str or type(x) is StrArr:
+            return _pad_rows([x.s] if type(x) is Str else list(x.a))
         if type(x) is Cell:
             return _pad_rows([r for e in x.a for r in _char_rows(e)])
         a = _farr(x)
@@ -5873,6 +5873,8 @@ def _char_rows(x):
 def _pad_rows(rows):
     if not rows:
         return Char("")
+    if None in rows:
+        raise _err("char of a missing string is not supported in Sagebrush yet.")
     w = max(len(r) for r in rows)
     return _rows_char([r.ljust(w) for r in rows])
 
