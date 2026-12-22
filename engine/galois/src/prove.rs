@@ -11,7 +11,9 @@
 //! - Any other step G > K: a K-orbit B of k-sets that G does not preserve
 //!   (tables for degrees 13, 17, 19 and 23, else a search over all subsets),
 //!   and the factorization certificate h, G, Q (cert.rs), computed p-adically
-//!   at a proven bound on their coefficients and rounded.  The work is
+//!   and rounded: at a fraction of a proven bound on their coefficients, kept
+//!   when they come out well below it (h first), else at the bound.  The
+//!   work is
 //!   organized by the orbits of the Frobenius pi on B: for an orbit O of
 //!   size d with a set S, theta = theta_S lies in Z_(p^d) inside Z_q and
 //!   h_O(y) = prod_(S' in O) (y - theta_S') has its power sums
