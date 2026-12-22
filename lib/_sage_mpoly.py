@@ -4795,17 +4795,56 @@ class MFraction:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
-    def _coerce(self, o):
-        if isinstance(o, MFraction):
-            return o
+    def _meet(self, o):
+        """self and o as fractions that can be combined, o None when Sage's
+        coercion does not join them.  A scalar enters as it does a
+        polynomial's arithmetic: GF(7)(2) never a fraction over GF(5), and a
+        real number takes the fraction to RR.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]
+            sage: 1/x + 1.5, x/y*QQbar(2)
+            ((1.50000000000000*x + 1.00000000000000)/x, 2*x/y)
+        """
         R = self._num._ring
+        one = R.one()
+        if isinstance(o, MPolynomial):
+            o = MFraction(o, o._ring.one(), False)
+        if isinstance(o, MFraction):
+            S = o._num._ring
+            if S is R:
+                return self, o
+            try:
+                S = one._pair(S.one())[0]._ring
+            except TypeError:
+                return self, None
+            if not S.is_integral_domain():
+                # (Zmod(6)[x, y] has no fraction field)
+                return self, None
+            c = S.one()._coerce
+            r = [f if f._ring is S else c(f) for f in (self._num, self._den, o._num, o._den)]
+            if None in r or not r[1] or not r[3]:
+                return self, None
+            return MFraction(r[0], r[1], False), MFraction(r[2], r[3], False)
+        if isinstance(o, _F) and R._base is _sa().ZZ:
+            # (7/3 is in Frac(ZZ[x, y]))
+            return self, MFraction(R(o.numerator), R(o.denominator), False)
         try:
-            return MFraction(o if isinstance(o, MPolynomial) else R(o), R.one(), False)
+            # (a rational number has a value in Frac(GF(5)[x, y]), as Sage)
+            c = one._ring(o) if isinstance(o, _F) else one._coerce(o)
         except (TypeError, ValueError):
-            return None
+            c = None
+        if c is not None:
+            return self, MFraction(c, one, False)
+        p = one._over_larger(o)
+        if p is None or not p[0]._ring.is_integral_domain():
+            return self, None
+        S, c = p[0]._ring, p[1]
+        return MFraction(S(self._num), S(self._den)), MFraction(c, S.one(), False)
 
     def __add__(self, o):
-        o = self._coerce(o)
+        self, o = self._meet(o)
         if o is None:
             return NotImplemented
         return MFraction(self._num * o._den + o._num * self._den, self._den * o._den)
@@ -4816,7 +4855,7 @@ class MFraction:
         return MFraction(-self._num, self._den, False)
 
     def __sub__(self, o):
-        o = self._coerce(o)
+        self, o = self._meet(o)
         if o is None:
             return NotImplemented
         return self + (-o)
@@ -4825,7 +4864,7 @@ class MFraction:
         return (-self) + o
 
     def __mul__(self, o):
-        o = self._coerce(o)
+        self, o = self._meet(o)
         if o is None:
             return NotImplemented
         return MFraction(self._num * o._num, self._den * o._den)
@@ -4833,14 +4872,14 @@ class MFraction:
     __rmul__ = __mul__
 
     def __truediv__(self, o):
-        o = self._coerce(o)
+        self, o = self._meet(o)
         if o is None:
             return NotImplemented
         return MFraction(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
-        o = self._coerce(o)
-        return o / self
+        self, o = self._meet(o)
+        return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
         n, k = _exponent(self._num._ring, n)
@@ -4855,7 +4894,7 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        o = self._coerce(o)
+        self, o = self._meet(o)
         if o is None:
             return False
         return self._num * o._den == o._num * self._den

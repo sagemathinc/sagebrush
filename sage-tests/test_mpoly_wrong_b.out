@@ -570,3 +570,304 @@ True
 (x, 2*x)
 TypeError
 TypeError
+# fractions and scalars or fractions of other rings
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (-x - 1)/y
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x - y - 1)/y
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2.00000000000000 => TypeError
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => TypeError
+(x + 1)/y * 2.0 => TypeError
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => TypeError
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => 0
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2.00000000000000 => TypeError
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => TypeError
+(x + 1)/y * 2.0 => TypeError
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => TypeError
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => x + 1
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => (y^2 - x - 1)/y
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (7/3*x + 7/3)/y
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x + 7/3*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (7*x + 7)/(3*y)
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-3*x + 7*y - 3)/(3*y)
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => x + 1
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => (y^2 - x - 1)/y
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1.00000000000000)/y * 2 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 7/3 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 7/3 => False
+(x + 1.00000000000000)/y r== 7/3 => False
+(x + 1.00000000000000)/y - 7/3 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => (2.00000000000000*x + 2.00000000000000)/y
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => (-x + 2.00000000000000*y - 1.00000000000000)/y
+(x + 1.00000000000000)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2.00000000000000 => False
+(x + 1.00000000000000)/y r== 2.00000000000000 => False
+(x + 1.00000000000000)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2.0 => False
+(x + 1.00000000000000)/y r== 2.0 => False
+(x + 1.00000000000000)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * x => TypeError
+(x + 1.00000000000000)/y == x => False
+(x + 1.00000000000000)/y r== x => False
+(x + 1.00000000000000)/y - x => TypeError
+(x + 1.00000000000000)/y * y => TypeError
+(x + 1.00000000000000)/y == y => False
+(x + 1.00000000000000)/y r== y => False
+(x + 1.00000000000000)/y - y => TypeError
+(x + 1.00000000000000)/y * x => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == x => False
+(x + 1.00000000000000)/y r== x => False
+(x + 1.00000000000000)/y - x => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == y => False
+(x + 1.00000000000000)/y r== y => False
+(x + 1.00000000000000)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * (x + 1)/y => TypeError
+(x + 1.00000000000000)/y == (x + 1)/y => False
+(x + 1.00000000000000)/y r== (x + 1)/y => False
+(x + 1.00000000000000)/y - (x + 1)/y => TypeError
+(x + 1.00000000000000)/y * (x + 1)/y => TypeError
+(x + 1.00000000000000)/y == (x + 1)/y => False
+(x + 1.00000000000000)/y r== (x + 1)/y => False
+(x + 1.00000000000000)/y - (x + 1)/y => TypeError
+(x + 1.00000000000000)/y * (x + 1)/y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == (x + 1)/y => True
+(x + 1.00000000000000)/y r== (x + 1)/y => True
+(x + 1.00000000000000)/y - (x + 1)/y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision

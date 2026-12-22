@@ -229,3 +229,16 @@ for B in [ZZ, QQ, GF(5), QuadraticField(2, 'a')]:
             print(f())
         except TypeError:
             print('TypeError')
+
+print("# fractions and scalars or fractions of other rings")
+P5, P7, PQ, PZ, PR = [B['x,y'].gens() for B in (GF(5), GF(7), QQ, ZZ, RR)]
+F = [(x + 1)/y for x, y in (P5, P7, PQ, PZ, PR)]
+for f in F:
+    for c in (2, 7/3, GF(5)(2), GF(7)(2), Zmod(6)(2), QQbar(2), RR(2), RDF(2), P5[0], P7[1], PQ[0], PR[1], F[0], F[1], F[2]):
+        for n, op in (("*", lambda: f*c), ("==", lambda: f == c), ("r==", lambda: c == f), ("-", lambda: c - f)):
+            try:
+                r = op()
+                # (over RR only the parent: Sage does not reduce there)
+                print(f, n, c, "=>", r.parent() if n in "*-" and "Real" in str(r.parent()) else r)
+            except TypeError:
+                print(f, n, c, "=> TypeError")
