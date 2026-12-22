@@ -31,9 +31,11 @@ export interface Files {
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
-  write(path: string, bytes: Bytes): Promise<void>;
-  /** to Trash: recoverable */
-  remove(path: string): Promise<void>;
+  /** `expect` (when given): the file's SHA-256 the sync last saw there, null for none; a Files that can check it refuses
+   *  (throws) when the file changed since, so an edit made a moment before is never written over */
+  write(path: string, bytes: Bytes, expect?: string | null): Promise<void>;
+  /** to Trash: recoverable. `expect`, as write's */
+  remove(path: string, expect?: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   /** called after any change under the folder (to sync soon); returns its unsubscribe */
   watch?(f: () => void): () => void;
@@ -50,7 +52,8 @@ export type SyncState =
   | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
-  | { state: "error"; message: string }
+  /** quota: this device's storage refused a write (full) */
+  | { state: "error"; message: string; quota?: true }
   /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
    *  still work, and no file is to blame */
   | { state: "needs-compaction"; index_files: number }
@@ -67,11 +70,13 @@ const b64 = (bytes: Bytes) => {
   return btoa(s);
 };
 
-/** "dir/name (conflict, device).ext": the extension kept last; a dotfile's leading dot is part of its name. */
+/** "dir/name (conflict, device).ext": the extension kept last; a dotfile's leading dot is part of its name; a board's
+ *  ".board.json" is its extension whole, so its copy is a board too. */
 export function conflictName(path: string, device: string, taken: (p: string) => boolean): string {
   const slash = path.lastIndexOf("/");
   const dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
-  const dot = name.lastIndexOf(".");
+  const board = /\.board\.json$/i.exec(name);
+  const dot = board && board.index > 0 ? board.index : name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   const enc = new TextEncoder();
   for (let n = 1; ; n++) {
@@ -102,7 +107,9 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
 export type VolumeOptions = {
   vid: string;
   client: CloudClient;
-  repo: Repo;
+  /** the volume's repository, unlocked; absent (locked) every sync fails as "locked" until setRepo, while pending() and
+   *  hasBase() still answer */
+  repo?: Repo;
   /** this device's name in conflict copies and snapshots */
   device: string;
   store?: BaseStore;
@@ -124,9 +131,11 @@ export class VolumeSync {
   private running: Promise<SyncState> | null = null;
   private again = false;
   private unwatch: (() => void) | null = null;
+  private repo: Repo | null;
 
   constructor(readonly files: Files, o: VolumeOptions) {
     this.o = o;
+    this.repo = o.repo ?? null;
     this.vid = o.vid;
     this.fetch = volumeFetch(o.client, o.vid);
     // (the page's localStorage by default: its own get and set are getItem and setItem)
@@ -174,9 +183,30 @@ export class VolumeSync {
     return s;
   }
 
+  /** The volume's repository, unlocked (a sync waits for it until then). */
+  setRepo(repo: Repo) {
+    this.repo = repo;
+  }
+  get unlocked(): boolean {
+    return this.repo !== null;
+  }
+
   /** Whether this device has synced this folder with this volume before. */
   hasBase(): boolean {
     return this.loadBase() !== null;
+  }
+
+  /** This device's changes the volume doesn't have yet, as far as this device knows (no request): every file written,
+   *  made or removed here since the last sync agreed. Files over the core's per-file limit count (they never go up). */
+  async pending(): Promise<{ count: number; paths: string[] }> {
+    const base = this.loadBase();
+    const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
+    const skipped = new Set<string>();
+    const local = await this.files.list(skipped);
+    const paths: string[] = [];
+    for (const [p, sha] of local) if (baseFiles[p] !== sha) paths.push(p);
+    for (const p of Object.keys(baseFiles)) if (!local.has(p) && !skipped.has(p)) paths.push(p);
+    return { count: paths.length, paths: paths.sort() };
   }
 
   private baseKey() {
@@ -242,14 +272,17 @@ export class VolumeSync {
     } catch (e) {
       if (e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone")
         return this.tell({ state: "volume-missing", status: e.status });
-      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      const quota = (e as { name?: string })?.name === "QuotaExceededError" || /quota/i.test(String((e as Error)?.message ?? ""));
+      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}) });
     }
   }
 
   /** One pass: pull and merge, then push. "moved" when HEAD moved under the commit (start again); "more" when only
    *  part of our changes fit one push (the core's TooLarge: over its packs or index files per snapshot). */
   private async attempt(): Promise<SyncState | "moved" | "more"> {
-    const { client, repo, device } = this.o;
+    const { client, device } = this.o;
+    const repo = this.repo;
+    if (!repo) throw new CoreError("BadKey", "this volume isn't unlocked here yet");
     this.tell({ state: "pulling" });
     // (any error from here on removes nothing and leaves the base where it was: it propagates to once())
     const head = await client.head(this.vid);
@@ -281,7 +314,7 @@ export class VolumeSync {
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          if (local.has(p) && (await this.files.sha(p)) === local.get(p)) await this.files.remove(p);
+          if (local.has(p) && (await this.files.sha(p)) === local.get(p)) await this.files.remove(p, local.get(p));
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
@@ -294,14 +327,17 @@ export class VolumeSync {
         }
         // (changed on both sides, or changed here since it was listed: both kept, ours under a new name)
         const changedHere = ours.has(p) ? ours.get(p) !== null : now !== null && now !== (baseFiles[p] ?? null);
+        let expect: string | null = now;
         if (now !== null && changedHere) {
           const copy = conflictName(p, device, taken);
           await this.files.rename(p, copy);
           local.set(copy, now);
           ours.set(copy, now);
           conflicts.push(copy);
+          expect = null;
         }
-        await this.files.write(p, bytes);
+        // (written only over what was just checked: a change made here since is refused, kept, and met next time)
+        await this.files.write(p, bytes, expect);
         ours.delete(p);
       }
     }

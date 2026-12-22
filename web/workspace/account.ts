@@ -176,6 +176,13 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       link.className = "sbacct-in";
       link.href = signInUrl(location.pathname + location.search + location.hash);
       link.textContent = "Sign in";
+      // (what the page holds that isn't saved yet (its open files' edits, My files' changes) saved before it goes, at
+      //  most 8 s; a click with a modifier opens the sign-in elsewhere and leaves this page as it is)
+      link.addEventListener("click", (ev) => {
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || !pageHooks().flush) return;
+        ev.preventDefault();
+        void flushPage(8000).finally(() => location.assign(link.href));
+      });
       slot.append(link);
     }
     if (a.state !== "in") return;
@@ -256,7 +263,31 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 /** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
  *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
 const SITE_KEY_DB = "sagebrush-site-key-v1";
+
+/** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
+ *  files' changes; `unsent` counts the changes still not in Cloud after. */
+type PageHooks = { flush?: () => Promise<unknown>; unsent?: () => Promise<number> };
+const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
+const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
+
+/** What a sign-out asks when changes haven't reached Cloud. */
+export const unsentQuestion = (n: number) =>
+  `${n} change${n === 1 ? "" : "s"} in My files ${n === 1 ? "hasn't" : "haven't"} reached Cloud yet (this browser is offline, or still saving). ` +
+  `${n === 1 ? "It stays" : "They stay"} in this browser and ${n === 1 ? "goes" : "go"} up the next time you're signed in here. Sign out anyway?`;
+
+/** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
+ *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number>; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
+  const hooks = pageHooks();
+  const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent;
+  if (flush) await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
+  const n = unsent ? await unsent().catch(() => 0) : 0;
+  if (!(n > 0)) return true;
+  return (o.confirm ?? ((t: string) => confirm(t)))(unsentQuestion(n));
+}
+
 async function signOut(): Promise<void> {
+  if (!(await signOutGuard())) return;
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
   await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();

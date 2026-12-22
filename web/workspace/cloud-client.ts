@@ -122,6 +122,21 @@ export class CloudClient {
     return (await this.parse(await this.call("POST", "volumes", { json: v }))) as { vid: string; generation: number; key?: string };
   }
 
+  /** The account's own volume (its My files), or null if it has none yet (GET own). */
+  async ownVolume(): Promise<string | null> {
+    const v = ((await this.parse(await this.call("GET", "own"))) as { vid?: unknown }).vid;
+    if (v === null) return null;
+    if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
+    return v;
+  }
+  /** Claims `vid` as the account's own volume if it has none: the own volume after (the first claim's, if another browser
+   *  claimed one first). */
+  async claimOwnVolume(vid: string): Promise<string> {
+    const v = ((await this.parse(await this.call("POST", "own", { json: { vid: CloudClient.vid(vid) } }))) as { vid?: unknown }).vid;
+    if (typeof v !== "string" || !VID.test(v)) throw new CloudError(0, "invalid", "the account's own volume: not a volume id");
+    return v;
+  }
+
   /** The ids of the volume's key files (one this week, written at creation), for the passphrase to be tried on. */
   async keys(vid: string): Promise<string[]> {
     return ((await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/keys`))) as { keys: string[] }).keys;
