@@ -1913,14 +1913,13 @@ try {
 
     // (…the same with all but one written over, and a folder that makes way for a file after them: noted down in less room)
     {
-      const mem = memClient(), tight = small(N * 300), d = await pair("memory", { clients: [mem, mem], store: tight });
+      const mem = memClient(), tight = small(N * 230), d = await pair("memory", { clients: [mem, mem], store: tight });
       for (let i = 0; i < N; i++) d.a.put(name("f", i), "one " + i);
-      d.a.put("z/y", "makes way");
+      for (const n of ["a", "f/run-00150x", "z"]) d.a.put(n + "/y", "makes way");
       await d.sa.sync();
       await d.sb.sync();
       for (let i = 0; i < N; i++) d.a.put(name("f", i), "two " + i);
-      d.a.del("z/y");
-      d.a.put("z", "a file now");
+      for (const n of ["a", "f/run-00150x", "z"]) { d.a.del(n + "/y"); d.a.put(n, "a file now"); }
       await d.sa.sync();
       const s = await d.sb.sync();
       ok(s.state === "idle" && all(d.b) === all(d.a), "many files written over, then a folder's file made way, little room here: " + JSON.stringify({ s, files: d.b.paths().length }));
@@ -1978,11 +1977,13 @@ try {
   }
   // (a tab closed in the middle of a pull, a second one saving the older base meanwhile: listing the folder before what the
   // first brought, or after it, and so taking it away again)
-  for (const folder of Object.keys(FOLDERS)) for (const lists of ["before", "after"]) for (const ends of ["closed", "goes on"]) {
+  for (const folder of Object.keys(FOLDERS)) for (const lists of ["before", "after"]) for (const ends of ["closed", "goes on"]) for (const behind of [1, 2]) {
     const d = await pair(folder), f = d.b.sync, list = f.list;
     d.a.put("k", "k");
     await d.sa.sync();
     await d.sb.sync();
+    // (`behind`: how far the second tab's volume is from the first's: the one of its base, or one in between)
+    if (behind === 2) { d.a.put("g", "g"); await d.sa.sync(); }
     d.a.put("p", "one");
     d.a.put("q", "beside it");
     let there, on, close;
@@ -2001,6 +2002,7 @@ try {
     const write = f.write;
     f.write = async (...args) => {
       const out = await write(...args);
+      if (behind === 2 && args[0] !== "q") return out; // (the last of its changes)
       f.write = write;
       on();
       await second;
@@ -2009,9 +2011,9 @@ try {
     };
     const first = await Promise.race([d.sb.sync(), closed]), sb = d.open();
     if (ends === "closed") { d.a.del("p"); await d.sa.sync(); }
-    const s = await rest(sb, d.sa), want = ends === "closed" ? "k=k q=beside it" : "k=k p=one q=beside it";
+    const s = await rest(sb, d.sa), want = (behind === 2 ? "g=g " : "") + (ends === "closed" ? "k=k q=beside it" : "k=k p=one q=beside it");
     ok(first.state === (ends === "closed" ? "closed" : "idle") && s.state === "idle" && all(d.a) === want && all(d.b) === want,
-      `${folder}: a tab's pull (${ends}), a second tab keeping the older base in its middle, the folder listed ${lists} what it brought: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
+      `${folder}: a tab's pull (${ends}), a second tab keeping the older base in its middle (${behind} behind), the folder listed ${lists} what it brought: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
   }
 
   // (a tab with nothing to change here, overtaken just before it keeps its base; what the faster brought, undone there since.
