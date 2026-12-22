@@ -99,7 +99,7 @@ for (const [b, why, err] of [
   [{ pub: k1.jwk, kind: "runner", name: "a\u0007b" }, "a control char in the name", "invalid_name"],
   [{ pub: { ...k1.jwk, kid: "k" }, kind: "runner", name: "x" }, "an extra jwk member", "invalid_key"],
   [{ pub: { ...k1.jwk, d: "AAAA" }, kind: "runner", name: "x" }, "a private member", "invalid_key"],
-  // (deterministic, grader's X9: the same 32 bytes with a padding bit set in x's last character (not canonical); and
+  // (deterministic, the test review's X9: the same 32 bytes with a padding bit set in x's last character (not canonical); and
   // a fixed point off the curve, (0, 0), in canonical form)
   [{ pub: { ...k1.jwk, x: k1.jwk.x.slice(0, -1) + B64[B64.indexOf(k1.jwk.x.at(-1)) | 1] }, kind: "runner", name: "x" }, "x not canonical (a padding bit set, the same bytes)", "invalid_key"],
   [{ pub: { ...k1.jwk, x: "A".repeat(43), y: "A".repeat(43) }, kind: "runner", name: "x" }, "a point off the curve, (0, 0)", "invalid_key"],
@@ -134,7 +134,7 @@ ok(/^[A-Za-z0-9_-]{43}$/.test(d1.device_code) && /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BC
 ok(d1.verification_uri === SITE + "/remote/activate", "device: the verification URI");
 const row = await db.prepare("SELECT device_hash, user_code FROM remote_devices").first();
 ok(row.device_hash !== d1.device_code && /^[0-9a-f]{64}$/.test(row.device_hash), "device: only the device code's hash is stored");
-// (the life it stores is the life it says: a day, both (grader's S2))
+// (the life it stores is the life it says: a day, both (the test review's S2))
 {
   const life = await db.prepare("SELECT created, expires FROM remote_devices WHERE user_code = ?1").bind(d1.user_code.replace("-", "")).first();
   ok(life.expires - life.created === 86400 && d1.expires_in === 86400, `device: stored life = expires_in = a day (${life.expires - life.created}, ${d1.expires_in})`);
@@ -176,7 +176,7 @@ ok(r.status === 405, `connect: POST -> 405 (${r.status})`);
 r = await dispatch(mf, "https://sagebrush.space/remote/connect", { redirect: "manual", headers: { cookie: sa } });
 t = await r.text();
 ok(r.status === 200 && t.includes("<pre>uvx sagebrush@latest remote</pre>") && !t.includes("--origin"), `connect: on sagebrush.space, exactly "uvx sagebrush@latest remote", no --origin (${r.status})`);
-// (and its POST, with a valid code and the approval itself: 403, nothing approved (grader's X20))
+// (and its POST, with a valid code and the approval itself: 403, nothing approved (the test review's X20))
 const dB = await start(await key(), "runner", "b-try");
 r = await form("/remote/activate", sb, { code: dB.user_code, decision: "approve" });
 const tB = await r.text();
@@ -397,13 +397,13 @@ for (const [what, on, off] of [
 }
 ok((await verify(chalC, sigC)).ok === true, "fence: lifted, it authenticates again (the control)");
 // (verifyChallenge is the relay's own gate, outside handleRemote: inert like the routes when any binding is missing
-// (grader's X35))
+// (the test review's X35))
 for (const which of ["preauth", "accounts", "chal"]) {
   const vv = (await json(await post("/__verify", { c: chalC, sig: sigC }, { "x-test-unbound": which }))).body;
   ok(vv.ok === false && vv.why === "disabled", `verify: without ${which} -> disabled (${JSON.stringify(vv)})`);
 }
 
-// ---- b4b: the challenge key derived from SESSION_KEY (DEV, REMOTE_CHAL_DERIVE = "session-hkdf-v1"), astra's conditions
+// ---- b4b: the challenge key derived from SESSION_KEY (DEV, REMOTE_CHAL_DERIVE = "session-hkdf-v1"), the correctness review's conditions
 {
   const { hkdfSync } = await import("node:crypto");
   // (the fixed vector: HKDF-SHA-256(ikm "session-key", salt 32 zero bytes, info "sagebrush/remote/challenge-key/v1", 32),
@@ -444,7 +444,7 @@ for (const which of ["preauth", "accounts", "chal"]) {
   d = await issue({ ...DERIVE, "x-test-no-session": "1" });
   ok(d.status === 404, "derive: no SESSION_KEY -> inert");
   // (an empty SESSION_KEY: a key anyone could compute; inert like none: the challenge, a device flow, the approval page
-  // (grader's r112 K5))
+  // (the test review's r112 K5))
   const EMPTY = { ...DERIVE, "x-test-session-key": JSON.stringify("") };
   d = await issue(EMPTY);
   const dv = await post("/api/remote/v1/device", { pub: kc.jwk, kind: "runner", name: "k5" }, EMPTY);
@@ -505,7 +505,7 @@ for (const [path, init] of [["/api/remote/v1/peers", { headers: { cookie: sc } }
 }
 
 // ---- an approval held at its slot read while C deletes its own shared data, to the end (deleting NULL again), and C
-// signs in again: the held approval's session is gone, so it inserts nothing (astra's self-purge late approval); a
+// signs in again: the held approval's session is gone, so it inserts nothing (the correctness review's self-purge late approval); a
 // fresh session's approval works (the control)
 const df = await start(await key(), "agent", "late-self");
 r = await site("/remote/activate", { method: "POST", headers: { cookie: sc, origin: SITE, "content-type": "application/x-www-form-urlencoded", "x-test-at-count": `selfpurge ${C} 66666666-6666-4666-8666-666666666666` }, body: new URLSearchParams({ code: df.user_code, decision: "approve" }).toString() });
@@ -524,7 +524,7 @@ const dg = await start(await key(), "agent", "after-self");
 r = await form("/remote/activate", sc2, { code: dg.user_code, decision: "approve" });
 ok(r.status === 200 && (await nRemotes(C)) === 1, `self purge: a fresh session's approval works (${r.status})`);
 
-// ---- web/share's own purge, to its end, on a database without 0009 (grader's P6): the remotes' deletes are skipped,
+// ---- web/share's own purge, to its end, on a database without 0009 (the test review's P6): the remotes' deletes are skipped,
 // both the early ones and the completion batch's (remoteDeletes reads sqlite_master), and the purge completes
 const PID3 = "77777777-7777-4777-8777-777777777777";
 ok((await json(await post("/__bindpurge", { account: B, rid: PID3, kind: "admin" }))).body.r === "accepted", "purge (no 0009): bound");
@@ -533,7 +533,7 @@ const p3 = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").b
 const bTomb = await db.prepare("SELECT 1 AS x FROM tombstones WHERE account_hash = ?1").bind(createHash("sha256").update("sagebrush-account\n" + B).digest("hex")).first();
 ok(p3?.status === "done" && !!bTomb, `purge (no 0009): runs to its end, the account tombstoned (${p3?.status}, ${!!bTomb})`);
 
-// ---- last (it deletes C): an approval held at its slot read while an admin purge of C runs to its end (daybreak3's
+// ---- last (it deletes C): an approval held at its slot read while an admin purge of C runs to its end (the hardening review's
 // drain race): the purge's completion deletes the remotes in its own transaction, and the INSERT refuses a deleted
 // account, so none is left
 const de = await start(await key(), "agent", "late-2");

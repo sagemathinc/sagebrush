@@ -67,7 +67,12 @@ const sizes = (ps, s) => new Map(ps.map((p) => [p, s]));
 const build = (ps, s, t) => offlineInventory(ps, sizes(ps, s), sizes(ps, t));
 ok(!refuses(() => build(lazy(OFFLINE_CAPS.files), 1, 1), /./), "K2: exactly the file cap passes");
 ok(refuses(() => build(lazy(OFFLINE_CAPS.files + 1), 1, 1), /files >/), "K2: one file over the cap is refused");
-ok(!refuses(() => build(lazy(4), OFFLINE_CAPS.stored / 4, 1), /./) && refuses(() => offlineInventory(lazy(4), new Map(lazy(4).map((p, i) => [p, OFFLINE_CAPS.stored / 4 + (i === 0 ? 1 : 0)])), sizes(lazy(4), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+{
+  // (split into entries under the entry cap, so only the stored cap is at its boundary)
+  const n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1, each = OFFLINE_CAPS.stored / n;
+  ok(Number.isInteger(each) && each < OFFLINE_CAPS.maxEntry && n <= OFFLINE_CAPS.files, `K2 (setup): ${n} entries of ${each} bytes`);
+  ok(!refuses(() => build(lazy(n), each, 1), /./) && refuses(() => offlineInventory(lazy(n), new Map(lazy(n).map((p, i) => [p, each + (i === 0 ? 1 : 0)])), sizes(lazy(n), 1)), /stored bytes >/), "K2: the stored cap: exactly passes, 1 byte over is refused");
+}
 ok(!refuses(() => build(lazy(2), 1, OFFLINE_CAPS.transfer / 2), /./) && refuses(() => offlineInventory(lazy(2), sizes(lazy(2), 1), new Map(lazy(2).map((p, i) => [p, OFFLINE_CAPS.transfer / 2 + i]))), /transfer bytes >/), "K2: the transfer cap: exactly passes, 1 byte over is refused");
 ok(!refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry, 1), /./) && refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry + 1, 1), /an entry of/), "K2: the largest-entry cap: exactly passes, 1 byte over is refused");
 ok(refuses(() => offlineInventory(["lib/core.src.0123456789abcdef.json", "lib/core.src.0123456789abcdef.json"], sizes(["lib/core.src.0123456789abcdef.json"], 1), sizes(["lib/core.src.0123456789abcdef.json"], 1)), /twice/), "K2: a path listed twice is refused");

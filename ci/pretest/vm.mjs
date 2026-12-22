@@ -86,7 +86,7 @@ export function gcpWhy(r) {
   return parts.join("; ");
 }
 
-// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+// (a worker's boot image, checked before any insert (the security review, Dec 6; defence in depth behind the org policy
 //  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
 //  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
 //  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
@@ -285,7 +285,7 @@ export function pretestVm(opts = {}) {
     return spentSince(Date.parse(`${day}T00:00:00Z`));
   }
   // (the workers' spend since a moment, from the ledger, across days: a replay's window cap reads this, so neither a
-  //  new UTC day nor a restart resets it (cx16 on #9917))
+  //  new UTC day nor a restart resets it (the replay review on #9917))
   function spentSince(start) {
     const runs = ledgerRuns();
     let usd = 0;
@@ -510,7 +510,7 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
-  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (sec2).
+  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (the security review).
   //  On a failure, onItems gets the names check-rules.sh gives each failed check, fixed text the worker relays
   //  (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
   async function check(name, { onItems = null } = {}) {

@@ -146,7 +146,7 @@ SCIPY_WRONG = {("betainc", 0.5, 0.5, 1 - 1e-9), ("betaincc", 0.5, 0.5, 1 - 1e-9)
 INV_Y = [0, 1e-20, 0.001, 0.1, 0.5, 0.9, 1 - 1e-12, 1, -0.1, 1.1]
 for name in ("gammaincinv", "gammainccinv"):
     f = getattr(sc, name)
-    # (and a so large that the quantile rounds to a, up to the largest double: daybreak3's B1)
+    # (and a so large that the quantile rounds to a, up to the largest double: the hardening review's B1)
     for a in [0, 0.05, 0.5, 1, 2.5, 30, 1e4, -1, math.inf, 1e34, 1.7976931348623157e308]:
         for y in INV_Y:
             # (at a = 0 the ends and outside the domain only: inside it SciPy gives nan or 0 by y)
@@ -199,7 +199,7 @@ for z in [complex(1000, 1), complex(1000, -1), complex(1000, 0.0), complex(1000,
 out("zeta(2, -999999.5) bound", lambda: sc.zeta(2, -999999.5))
 out("eval_legendre(1000000, 0.3) bound", lambda: sc.eval_legendre(1000000, 0.3))
 out("eval_legendre(-1000001, 0.3) bound", lambda: sc.eval_legendre(-1000001, 0.3))
-# (the call's total variable work at the bound: daybreak3's R5 ruling; a
+# (the call's total variable work at the bound: the hardening review's R5 ruling; a
 # negative degree is charged after P_{-n-1} = P_n, so 500000 + 499999)
 out("eval_legendre([500000, 500000], 0.3) aggregate", lambda: sc.eval_legendre(np.array([500000, 500000]), 0.3))
 out("eval_legendre([-500001, -500000], 0.3) aggregate", lambda: sc.eval_legendre(np.array([-500001, -500000]), 0.3))

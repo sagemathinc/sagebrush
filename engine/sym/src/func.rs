@@ -188,6 +188,30 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
                 return e;
             }
         }
+        // Sage's symbolic arg of a number: the exact 0 on the positive real axis
+        // (SR('arg(x)').subs(x=2.0) is 0 in ZZ, also for +oo and CDF(1, 0));
+        // zeros below; negatives keep atan2's value (pi in the field)
+        if f == Fun::Arg {
+            let (x, y) = v[0];
+            if y == 0.0 && x > 0.0 {
+                return zero();
+            }
+            // (a zero, as Sage: an RDF or CDF zero is itself, its parent and signs kept; a CC zero with a +0 real
+            // part is itself, one with a -0 real part atan2's (+-pi); RR's zeros atan2's)
+            if x == 0.0 && y == 0.0 {
+                match k {
+                    crate::num::Fk::RDF | crate::num::Fk::CDF => return args[0].clone(),
+                    crate::num::Fk::CC if !x.is_sign_negative() => return args[0].clone(),
+                    _ => {}
+                }
+            }
+        }
+        // (a real float's conjugate is itself, its zero imaginary part kept +0: Sage's arg(conjugate(x)) at
+        // x = RR(-2) is pi, not atan2(-0.0, -2)'s -pi)
+        // (not a NaN: its conjugate keeps the float path, whose NaN never cancels against another NaN term)
+        if f == Fun::Conjugate && matches!(k, crate::num::Fk::RR | crate::num::Fk::RDF) && !v[0].0.is_nan() {
+            return args[0].clone();
+        }
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
         if let Some((re, im)) = float_eval(&f, &v) {

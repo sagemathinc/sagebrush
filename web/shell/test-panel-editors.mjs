@@ -91,7 +91,7 @@ try {
     const B = `document.querySelector(${JSON.stringify(p.btn)})`;
     const END = `document.querySelector(${JSON.stringify(p.menu + " .sb-termend")})`;
     check(!!(await until(`!!${B} && !${B}.hidden`, 60000)), `${p.name}: a Terminal button in its own bar`);
-    // (grader's E8: its place in the bar, before Present on the LaTeX editor, before the File menu on the code page)
+    // (the test review's E8: its place in the bar, before Present on the LaTeX editor, before the File menu on the code page)
     check(await evaluate(`${B}.nextElementSibling?.classList.contains(${JSON.stringify(p.next)})`) === true, `${p.name}: the button sits just before ${p.next}`);
     check(!!(await until(`${B}.getAttribute("aria-pressed") === "false" && !${END} && !document.querySelector(".sb-term")`, 10000)), `${p.name}: closed at first (not pressed); no File ▸ End terminal session…`);
     await evaluate(`(${B}.focus(), ${B}.click(), 1)`);
@@ -104,7 +104,7 @@ try {
     check(typeof out === "string" && out.split("\n").includes(`t1-${p.url.slice(1, 4)}`), `${p.name}: a command runs: ${JSON.stringify(out?.slice(-200))}`);
     const ps = await run("ps");
     check(typeof ps === "string" && ps.includes(p.ps) && ps.includes("[this tab]") && !/Untitled/.test(ps), `${p.name}: ps names the file open here: ${JSON.stringify(ps?.slice(-400))}`);
-    // (grader's 1000-2: this tab's own entry, its kind, name and mode: "other", the file, latex or code; never a notebook)
+    // (the test review's 1000-2: this tab's own entry, its kind, name and mode: "other", the file, latex or code; never a notebook)
     const mine = typeof ps === "string" ? ps.split("\n").find((l) => l.includes(p.ps) && l.includes("[this tab]")) : null;
     check(!!mine && /^\d+\s+\S+\s+other\s/.test(mine) && !ps.split("\n").some((l) => /\snotebook\s/.test(l) && l.includes("[this tab]")), `${p.name}: this tab's entry is kind other, with the file and its mode: ${JSON.stringify(mine)}`);
     await evaluate(`(${B}.click(), 1)`);
@@ -116,7 +116,7 @@ try {
     await pause(100);
     await evaluate(`(${END}.click(), 1)`);
     check(!!(await until(`!document.querySelector(".sb-term") && ${B}.getAttribute("aria-pressed") === "false" && ${END}.hidden && !window.__sbTerm`, 10000)), `${p.name}: File ▸ End terminal session… ends it (the dock gone, End hidden again)`);
-    // (grader's 1000-1: and its File menu closed: hidden, its button not expanded)
+    // (the test review's 1000-1: and its File menu closed: hidden, its button not expanded)
     const menuAfter = await evaluate(`({ hidden: document.querySelector(${JSON.stringify(p.menu)}).hidden, expanded: document.querySelector(${JSON.stringify(p.file)}).getAttribute("aria-expanded") })`);
     check(menuAfter?.hidden === true && menuAfter.expanded !== "true", `${p.name}: after End, the File menu is closed: ${JSON.stringify(menuAfter)}`);
   }

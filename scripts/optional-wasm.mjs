@@ -9,29 +9,65 @@
 // request) skips them too, saying "skipped (new module's pin pending)": they run once the pin lands.  Only that
 // refusal, naming only modules of MODULES: any other failure, or one mixed with it, fails.
 //   node scripts/optional-wasm.mjs     (writes skip=true or skip=false to $GITHUB_OUTPUT when it is set)
+import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fetchModules } from "./wasm-fetch.mjs";
 import { unpublishedOnly } from "./wasm-fetch-or-build.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
-import { MODULES } from "./wasm-modules.mjs";
+import { MODULES, ROOT, parsePins } from "./wasm-modules.mjs";
 
 export const SKIPPED = "skipped (track pin unpublished)";
 export const SKIPPED_PENDING = "skipped (new module's pin pending)";
 // Whether a fetch failed only because pending pins omit a module just added: wasm-fetch's one-line refusal, naming only
 // modules of MODULES, and nothing else
-export function pinPending(error) {
-  const m = /^wasm-fetch: (\S+(?:, \S+)*) has no pin yet \(/.exec(String(error?.message ?? ""));
-  if (!m || String(error.message).includes("\n")) return false;
-  return m[1].split(", ").every((n) => MODULES.includes(n));
+// (the whole message, exactly as wasm-fetch.mjs words it: one line, no carriage return, nothing before or after)
+const PENDING = /^wasm-fetch: ([^\s,]+(?:, [^\s,]+)*) has no pin yet \(a module new in MODULES, pinned by master's pin commit after the merge\): build this commit's modules instead \(node scripts\/build-engine\.mjs\)$/;
+// The modules the refusal names, or null when the error isn't exactly that refusal
+export function pendingNames(error) {
+  const message = String(error?.message ?? "");
+  if (/[\r\n]/.test(message)) return null;
+  const m = PENDING.exec(message);
+  const names = m === null ? null : m[1].split(", ");
+  return names !== null && names.every((n) => MODULES.includes(n)) ? names : null;
+}
+export const pinPending = (error) => pendingNames(error) !== null;
+
+// The modules the BASE branch pins: its wasm/pins.json, fetched at depth 1 (no history needed).  The base is a pull
+// request's base branch, else the run's own branch (a push or the schedule).  A module the base already pins is no new
+// module: a head that lacks its pin dropped it, and that fails (#16691).  Anything unreadable throws: never a skip.
+export function basePinnedNames({ root = ROOT, env = process.env,
+  git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
+  const ref = env.GITHUB_BASE_REF || env.GITHUB_REF_NAME;
+  // (any branch name git takes, "release+fix" too, the Codex review of #16728; none starting "-", and git checks the rest)
+  let valid = typeof ref === "string" && ref !== "" && !ref.startsWith("-");
+  if (valid) try { git(["check-ref-format", `refs/heads/${ref}`]); } catch { valid = false; }
+  if (!valid) throw new Error(`no base branch to read the pins from (${JSON.stringify(ref ?? null)})`);
+  git(["fetch", "--quiet", "--depth=1", "origin", `refs/heads/${ref}`]);
+  return Object.keys(parsePins(git(["show", "FETCH_HEAD:wasm/pins.json"]), MODULES, { partial: true }));
 }
 
-export async function optionalModules({ fetch = fetchModules, env = process.env, log = (line) => console.log(line) } = {}) {
+export async function optionalModules({ fetch = fetchModules, env = process.env, log = (line) => console.log(line),
+  baseNames = () => basePinnedNames({ env }) } = {}) {
   try {
     await fetch({ log });
     return "fetched";
   } catch (error) {
-    if (pinPending(error)) {
+    const pending = pendingNames(error);
+    if (pending !== null) {
+      // (only a module the base doesn't pin either: one it pins was dropped, and fails; an unreadable base fails too)
+      let base;
+      try {
+        base = baseNames();
+      } catch (e) {
+        log(`::error title=optional packages::the base branch's wasm/pins.json can't be read (${e.message}): no skip`);
+        throw error;
+      }
+      const dropped = pending.filter((n) => base.includes(n));
+      if (dropped.length) {
+        log(`::error title=optional packages::${dropped.join(", ")} is pinned on the base branch: its pin was dropped here, not a new module's pending pin`);
+        throw error;
+      }
       log(error.message);
       log(`::notice title=optional packages::${SKIPPED_PENDING}: the package tests run once master's pin commit pins it`);
       return "skipped-pending";

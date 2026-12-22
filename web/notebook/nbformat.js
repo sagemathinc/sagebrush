@@ -132,7 +132,7 @@ export function cellOf(c, v3 = false) {
   }
   if (c.cell_type === "markdown") return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
   // nbformat 3's heading cells are Markdown headings: a level 1 to 6, as Markdown has (none given, 1); any other refused
-  // before any text is made (astra's NBF928-1: a workspace write converts under its lock)
+  // before any text is made (the correctness review's NBF928-1: a workspace write converts under its lock)
   if (c.cell_type === "heading") {
     const level = c.level ?? 1;
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);

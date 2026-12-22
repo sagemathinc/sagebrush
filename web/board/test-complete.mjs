@@ -2,7 +2,7 @@
 // A code item's Tab completions as the board takes them from its
 // interpreter (code.ts admitCompletion): within COMPLETION_LIMITS and the
 // contract (a prefix that ends the code before the caret, names that each
-// begin with it), else refused whole (daybreak2's HARD-CH-1).
+// begin with it), else refused whole (the hardening review's HARD-CH-1).
 //   bun web/board/test-complete.mjs
 import { admitCompletion, COMPLETION_LIMITS as L } from "./code.ts";
 

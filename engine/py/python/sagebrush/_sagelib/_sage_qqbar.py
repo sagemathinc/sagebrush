@@ -541,7 +541,8 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-class _AlgebraicField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _AlgebraicField(_ParentMethods):
     """QQbar, the field of algebraic numbers.
 
     EXAMPLES::
@@ -628,6 +629,36 @@ class _AlgebraicField:
             0
         """
         return _sa().Integer(0)
+
+    def has_coerce_map_from(self, S):
+        """Whether S coerces in: as the parent defaults decide, and a number
+        field with an embedding (QuadraticField, CyclotomicField) too, into
+        QQbar always and into AA when the embedding is real.
+
+        EXAMPLES::
+
+            sage: QQbar.has_coerce_map_from(QuadraticField(-1, 'i')), AA.has_coerce_map_from(QuadraticField(-1, 'i'))
+            (True, False)
+            sage: AA.has_coerce_map_from(QuadraticField(2, 'a')), QQbar.has_coerce_map_from(NumberField(x^2 - 2, 'b'))
+            (True, False)
+        """
+        from _sage_nf import NumberField_absolute
+        if isinstance(S, NumberField_absolute):
+            emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
+            if emb is None and n is None:
+                return False
+            return self is QQbar or (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+        return _ParentMethods.has_coerce_map_from(self, S)
+
+    def base_ring(self):
+        """AA, for both QQbar and AA.
+
+        EXAMPLES::
+
+            sage: QQbar.base_ring(), AA.base_ring()
+            (Algebraic Real Field, Algebraic Real Field)
+        """
+        return AA
 
     def is_field(self, proof=True):
         """True.
@@ -852,7 +883,7 @@ class AlgebraicNumber:
         while True:
             # (checked before _ball(d) asks the root engine for d digits:
             # its own maximum is 100000, and RealField(10^7)(sqrt(2)) leaked
-            # its ValueError, daybreak2's HARD-883-1)
+            # its ValueError, the hardening review's HARD-883-1)
             if d > _ROUND_MAX_DIGITS:
                 raise ArithmeticError("the approximation did not converge within %d digits" % _ROUND_MAX_DIGITS)
             re, im, err = self._ball(d)
@@ -1653,7 +1684,7 @@ def _heap_units(x, seen):
     9300 (degree 6)."""
     # (twice the measured figures: they are where a 96 MiB heap was already
     # spending most of its time in garbage collection, and a build refused
-    # at 1/4 of a 64 MiB heap by them still ran it out once, astra's report
+    # at 1/4 of a 64 MiB heap by them still ran it out once, the correctness review's report
     # on addca792; the runtime's own memory does not shrink with the heap)
     u = 680 + 1100 * max(1, len(x._c))
     g = x._gen
@@ -1722,7 +1753,7 @@ def _root_near(fs, T, a=None, n=None):
 
 
 # The largest degree a conversion may build, or None for no cap: QQ[a] sets
-# it while converting a (daybreak2's HARD-EC1-1: nested radicals double the
+# it while converting a (the hardening review's HARD-EC1-1: nested radicals double the
 # degree at each level, and degree 32 took 8 s and 250 MB).
 _degree_cap = None
 
@@ -1962,6 +1993,72 @@ def _roots_of(f_int, T=AlgebraicNumber):
         gen = _Gen(list(f_int), z, d)
         out.append(T(gen, [0, 1], gen.civ))
     return out
+
+
+def _gaussian_parts(re, im):
+    """Split A + I*B into a common real factor and coprime parts."""
+    P = _sa().QQ["x"]
+    a, b = P(re), P(im)
+    g = a.gcd(b)
+    return g, a.quo_rem(g)[0], b.quo_rem(g)[0]
+
+
+def _polynomial_roots(re, ring, im):
+    """Roots of a promoted polynomial with Gaussian rational coefficients."""
+    from _sage_matrix import numeric_roots, _collect_roots, _norm_member
+    from _sage_real import _cc_mp
+    if not any(im):
+        if ring is QQbar:
+            return _sa().QQ["x"](re).roots(QQbar)
+        return numeric_roots(re, ring)
+    # Switch algorithms before the degree of the norm makes arithmetic
+    # with algebraic numbers expensive.
+    small = len(re) - 1 <= 8
+    if not small and ring is not QQbar:
+        return numeric_roots(re, ring, im)
+    g, a, b = _gaussian_parts(re, im)
+    out = g.roots(QQbar)
+    # Each root of the norm belongs to exactly one conjugate factor.
+    norm = a * a + b * b
+    if small:
+        minus_i = _gaussian(0, -1)
+        for r, e in norm.roots(QQbar):
+            if a(r) / b(r) == minus_i:
+                out.append((r, e))
+    else:
+        # Pick the embeddings numerically before constructing exact values.
+        parts = a.list(), b.list()
+        for f, e in _factor(_primitive(norm.list())):
+            digits = 60
+            while True:
+                # (more digits until each root's factor is decided: a root near the real axis,
+                # x^8*(x + I/2^196), needs more than 60 (Codex review of #13442))
+                rs, d = _separated_roots(f, digits)
+                # (each z is a disk (re, im, radius): its center decides, and
+                # _norm_member's error 20*max(1,|x|,|y|)/scale covers twice the radius)
+                takes = [_norm_member(parts, z[0], z[1], 10**d if not z[2] else
+                                      min(10**d, 10 * max(1, abs(z[0]), abs(z[1])) / z[2]))
+                         for z in rs]
+                if None not in takes or digits > 4000:
+                    break
+                digits *= 2
+            for z, take in zip(rs, takes):
+                if take is None:
+                    raise ArithmeticError("could not separate conjugate factors")
+                if take:
+                    gen = _Gen(f, z, d)
+                    out.append((AlgebraicNumber(gen, [0, 1], gen.civ), e))
+    if ring is QQbar:
+        # A root may occur both in the gcd and in the coprime part.
+        counts = {}
+        for r, e in out:
+            counts[r] = counts.get(r, 0) + e
+        return sorted(counts.items(), key=lambda t: (not t[0]._is_real_gen(), t[0]))
+    roots = []
+    for r, e in out:
+        v = _cc_mp()(r)
+        roots.append((v._re, v._im, e))
+    return _collect_roots(roots, ring)
 
 
 def _embed_nf(c, root):

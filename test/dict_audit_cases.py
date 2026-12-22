@@ -371,3 +371,172 @@ def strenum_key_after_delattr():
     q.name = 3
     return before, after, [type(k).__name__ for k in vars(p)], [type(k).__name__ for k in vars(q)]
 show("str-subclass key object dropped with its attribute", strenum_key_after_delattr)
+
+# A plain instance's state keeps its keys. Deep copies and pickle rebuild a
+# shared key and value as one object, while a shallow copy reuses the key.
+import copy, pickle
+class KeyStr(str): pass
+class P: pass
+def state_key():
+    o = P(); key = KeyStr("x"); o.__dict__[key] = key
+    def check(p):
+        k = next(iter(vars(p)))
+        return type(k).__name__, k is key, k is p.x
+    return (o.__reduce_ex__(4)[2] is vars(o), check(copy.copy(o)),
+            check(copy.deepcopy(o)), check(pickle.loads(pickle.dumps(o))))
+show("str-subclass state key", state_key)
+
+def attr_key():
+    o = P(); key = KeyStr("y")
+    setattr(o, key, 1)
+    first = next(iter(vars(o))) is key
+    setattr(o, KeyStr("y"), 2)
+    kept = next(iter(vars(o))) is key
+    value = getattr(o, KeyStr("y"))
+    present = hasattr(o, key)
+    delattr(o, KeyStr("y"))
+    missing = getattr(o, key, "gone"), hasattr(o, key)
+    o.y = 3
+    return first, kept, value, present, missing, type(next(iter(vars(o)))).__name__
+show("str-subclass attribute names", attr_key)
+
+# An update leaves the first key in place. Deleting it through the dict
+# drops that record, including when the name is later set as an attribute.
+o = P(); o.a = 0; o.__dict__[KeyStr("a")] = 1
+print([type(k).__name__ for k in vars(o)])
+o = P(); o.__dict__[KeyStr("a")] = 1; o.__dict__["a"] = 5
+print([type(k).__name__ for k in vars(o)])
+o = P(); o.__dict__[KeyStr("a")] = 1; del o.__dict__["a"]; o.a = 3
+print([type(k).__name__ for k in vars(o)])
+o = P(); o.__dict__[KeyStr("a")] = 1; o.__dict__.pop("a"); o.a = 2
+print([type(k).__name__ for k in vars(o)])
+
+# Deleting __dict__ detaches it, including its keys and outstanding iterators.
+q = P(); q.b = 2
+old = q.__dict__
+del q.__dict__
+print(vars(q), old)
+def detached():
+    q = P(); key = KeyStr("b"); vars(q)[key] = 2
+    old = vars(q); it = iter(old.items())
+    del q.__dict__
+    q.b = 3; old["b"] = 4
+    k, v = next(it)
+    return old is vars(q), k is key, v, q.b, type(next(iter(vars(q)))).__name__
+show("detached instance dict", detached)
+
+# A failed descriptor delete leaves the shadowed key alone.
+class C:
+    @property
+    def p(self): return "prop"
+c = C(); c.__dict__[KeyStr("p")] = 1
+try: del c.p
+except AttributeError: pass
+print([type(k).__name__ for k in vars(c)])
+class S:
+    __slots__ = ("s", "__dict__")
+s = S(); s.__dict__[KeyStr("s")] = 1
+try: del s.s
+except AttributeError: pass
+print([type(k).__name__ for k in vars(s)])
+
+# Hooks see the actual name. Forwarding it to object stores the same key.
+class Forward:
+    def __setattr__(self, name, value):
+        seen.append(name)
+        object.__setattr__(self, name, value)
+    def __getattribute__(self, name):
+        seen.append(name)
+        return object.__getattribute__(self, name)
+    def __delattr__(self, name):
+        seen.append(name)
+        object.__delattr__(self, name)
+    def __getattr__(self, name):
+        seen.append(name)
+        raise AttributeError
+seen = []
+def forwarded():
+    f = Forward(); key = KeyStr("x")
+    setattr(f, key, 5)
+    value = getattr(f, key)
+    stored = next(iter(object.__getattribute__(f, "__dict__"))) is key
+    delattr(f, key)
+    return value, stored, hasattr(f, key), [k is key for k in seen]
+show("str-subclass name through hooks", forwarded)
+
+class Spelling(str):
+    def __str__(self): return "other"
+    def __hash__(self): return str.__hash__(self)
+    def __eq__(self, other): return str.__eq__(self, other)
+def by_spelling():
+    o = P(); key = Spelling("y")
+    setattr(o, key, 1)
+    before = o.y, next(iter(vars(o))) is key, getattr(o, key)
+    delattr(o, key)
+    return before, hasattr(o, key)
+show("str-compatible hash and equality", by_spelling)
+
+class UnhashableName(str):
+    __hash__ = None
+show("unhashable name", lambda: setattr(P(), UnhashableName("x"), 1))
+def missing_name():
+    o = P(); key = KeyStr("absent")
+    out = []
+    for op in (getattr, delattr, object.__getattribute__, object.__delattr__):
+        try: op(o, key)
+        except AttributeError as e: out.append((e.name is key, e.obj is o))
+    return out
+show("str-subclass missing name", missing_name)
+def plain_missing_delete():
+    o = P(); out = []
+    for op in (lambda: delattr(o, "absent"), lambda: object.__delattr__(o, "absent")):
+        try: op()
+        except AttributeError as e: out.append((e.name, e.obj is o))
+    return out
+show("plain missing delete", plain_missing_delete)
+class Base7:
+    x = 7
+class Sub7(Base7):
+    pass
+def builtin_hooks():
+    s = super(Sub7, Sub7())
+    return (hasattr(s, KeyStr("x")), getattr(s, KeyStr("x"), None),
+            getattr(list[int], KeyStr("__origin__"), None) is list, getattr(list[int], KeyStr("__class__")).__name__)
+show("str-subclass name through builtin hooks", builtin_hooks)
+class NoHash(str):
+    __hash__ = None
+def unhashed_to_hooks():
+    seen = []
+    class H:
+        def __getattribute__(self, n): return n
+        def __setattr__(self, n, v): seen.append(("set", n is u))
+        def __delattr__(self, n): seen.append(("del", n is u))
+    o = H(); u = NoHash("x")
+    r = (getattr(o, u) is u, hasattr(o, u))
+    setattr(o, u, 1); delattr(o, u)
+    return r, seen
+show("unhashable str-subclass name to user hooks", unhashed_to_hooks)
+def meta_forward():
+    class M(type):
+        def __setattr__(cls, n, v): super().__setattr__(n, v)
+        def __delattr__(cls, n): super().__delattr__(n)
+    class C(metaclass=M):
+        x = 1
+    k = KeyStr("x")
+    setattr(C, k, 2); a = C.x
+    delattr(C, k)
+    return a, hasattr(C, "x"), [type(n).__name__ for n in vars(C) if n == "x"]
+show("metaclass hooks forwarding a str-subclass name", meta_forward)
+def strenum_through_builtin_setter():
+    from enum import StrEnum
+    class Field(StrEnum):
+        COLOR = "color"
+    class Options(dict):
+        __setattr__ = dict.__setitem__
+        __delattr__ = dict.__delitem__
+    o = Options()
+    setattr(o, Field.COLOR, "red")
+    kept = [type(k).__name__ for k in o]
+    delattr(o, Field.COLOR)
+    return kept, dict(o)
+show("StrEnum name through a builtin setter", strenum_through_builtin_setter)

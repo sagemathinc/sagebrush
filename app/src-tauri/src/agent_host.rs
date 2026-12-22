@@ -1,7 +1,7 @@
 // The agent the app hosts (design/app-agent-host.md §5; the agent-host interfaces r5 §1, §2c, §3, §4): the app's
 // own child process, started from the app's bundled files only, paired with the app's page by a code that never
 // leaves this process except over the child's stdin and, once, to that page. This module owns everything about the
-// child that matters for security; the launcher (macapp's, in lib.rs) chooses nothing but what to start.
+// child that matters for security; the launcher (the desktop app's, in lib.rs) chooses nothing but what to start.
 //
 // - The pairing code: 32 bytes from the OS's CSPRNG, base64url without padding. It goes to the child as the first
 //   line of its stdin, {"v":1,"pair":"<code>"}, and to the page at most once, for that child's generation only

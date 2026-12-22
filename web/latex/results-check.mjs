@@ -17,12 +17,12 @@ export async function seenOf(ws, e, dir, deps) {
   if (!e || e.trashed) return null;
   const base = dir === "/" ? "" : dir;
   const ds = await Promise.all(deps.map(([rel]) => ws.stat(base + "/" + rel).catch(() => undefined)));
-  // (rev counts every write: `updated` is a time in ms and two writes may share it (daybreak3's ENGINE-SEEN-REV-1))
+  // (rev counts every write: `updated` is a time in ms and two writes may share it (the hardening review's ENGINE-SEEN-REV-1))
   return `${e.fid}:${e.rev}:${e.updated}:${e.size}#` + ds.map((d) => d && !d.trashed ? `${d.fid}:${d.rev}:${d.updated}:${d.size}` : "-").join("|");
 }
 /** A results file `j` (read from `p`, its entry `e`) checked against the files its Run imported: {saved, deps, stale,
  * seen}. `saved`: its items if they may be used, else []; `stale`: why not (sagetex.mjs staleWhy), or null. `seen`
- * is the state checked, or null if anything changed while it was checked (astra's DEP-SEEN-1, daybreak3's
+ * is the state checked, or null if anything changed while it was checked (the correctness review's DEP-SEEN-1, the hardening review's
  * ENGINE-SEEN-COMMIT-1): then nothing is used and nothing counts as seen, so the next read checks again. */
 export async function checkedResults(ws, p, e, j, dir) {
   const deps = depsOf(j);

@@ -7,7 +7,7 @@
 //   - the .zip holds exactly the notebook and the checked files, byte for byte; an unchecked file is never read, a
 //     checked one once; unchecked again, it's gone;
 //   - the names: the notebook's folder is the root when every file is inside it, else the workspace paths;
-//   - astra's DEP2B-ZIPNAME-1: a name with \ or a drive (..\x, C:\x) refuses the download before any file is read,
+//   - the correctness review's DEP2B-ZIPNAME-1: a name with \ or a drive (..\x, C:\x) refuses the download before any file is read,
 //     nothing handed over; a nested helper's name is fine;
 //   - the caps: a listed size over a cap disables the button, with why; actual bytes over a cap, one file's or the
 //     total (a file grew after it was listed), stop the download, nothing handed over;
@@ -237,7 +237,7 @@ try {
     ok(!(await ev("window.__zip")), `closing the dialog during the download hands nothing over: ${await result()}`);
   }
   // ---- the same, with the dialog's "close" event not yet run when the read ends (close() clears `open` at once and only
-  // queues the event): the read itself sees the dialog closed, so nothing is handed over whatever the order (grader's
+  // queues the event): the read itself sees the dialog closed, so nothing is handed over whatever the order (the test review's
   // web-export flake: here the event is swallowed once, so this order is certain)
   {
     await openDialog();
@@ -267,7 +267,7 @@ try {
     ok(r.zip && JSON.stringify(Object.keys(r.zip).sort()) === JSON.stringify(["data/points.csv", "proj/Untitled.ipynb", "proj/_code/h.py"]), `a file outside it: every file at its workspace path: ${JSON.stringify(Object.keys(r.zip ?? {}))}`);
   }
 
-  // ---- astra's DEP2B-OPEN-ID-1, daybreak3's A->B->A: the notebook's path is looked up at the click, with its bytes,
+  // ---- the correctness review's DEP2B-OPEN-ID-1, the hardening review's A->B->A: the notebook's path is looked up at the click, with its bytes,
   // and the notebook checked after the lookup: a rename before the click is followed, a switch during the lookup stops it
   const HOLDPATH = "(() => { let go; const p = new Promise((r) => (go = r)); window.__pathGo = go; window.__pathHeld = false; window.sagebrush.downloadTest.afterPath = async () => { window.sagebrush.downloadTest.afterPath = null; window.__pathHeld = true; await p; }; return 1; })()";
   const renameNb = (from, to) => ev(`(async () => { const w = await ${W}; await w.rename(${JSON.stringify(from)}, ${JSON.stringify(to)}); return 1; })()`);

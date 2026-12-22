@@ -26,6 +26,7 @@ import { startDemoAgent } from "./demo-agent.ts";
 import { conversation, type AgentSession } from "./session.ts";
 import { sceneTools } from "./space-tools.ts";
 import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
+import { mathObjects, seconds } from "./math.ts";
 import { textures } from "./textures.ts";
 import { preset, defaults } from "./patterns.ts";
 import { EDIT, keepEdit } from "./keep.ts";
@@ -129,6 +130,7 @@ sky.visible = false;
 sky.name = "sky";
 sky.renderOrder = 2;
 scene.add(sky);
+let math: ReturnType<typeof mathObjects>;
 let layers: ReturnType<typeof textures>;
 const patternsPanel = part<HTMLDetailsElement>("patterns");
 const skyStyle = decorateSky(sky.material);
@@ -415,6 +417,7 @@ function makeObject(nd) {
   else gl.position.set(0, h / 2 + 0.9, 0);
   group.add(gl);
   group.userData.glyph = gl;
+  if (nd.kind === "math") return group;
   if (nd.scene) setPlot(group, sceneObject(nd.scene));
   else if (nd.kind === "plot3d" && nd.surface) setPlot(group, surfaceMesh(nd));
   return group;
@@ -465,6 +468,71 @@ function setPlot(group, obj) {
   group.userData.plot = obj;
 }
 
+// A surface stands at the object's centre, with Sage's z axis pointing up.
+// Grids generally have different topology. Fade the previous drawables out
+// from their current opacities, including when a third pass arrives mid-fade.
+const fading = new Map();
+function attachMath(o, plot) {
+  const u = o.userData;
+  if (!u.plot) {
+    for (const m of [o.children[0], u.glyph]) {
+      m.visible = false;
+      pickables.splice(pickables.indexOf(m), 1);
+    }
+  }
+  plot.traverse((m) => {
+    if (m.isMesh) { m.userData.node = u.node; pickables.push(m); }
+  });
+  o.add(plot);
+  u.plot = plot;
+}
+function showMath(o, scene) {
+  const u = o.userData;
+  const plot = sceneObject(scene, Math.min(...sizeOf(u.node)), true);
+  plot.rotation.x = -Math.PI / 2;
+  const previous = fading.get(o)?.old ?? [];
+  if (u.plot) previous.push(u.plot);
+  attachMath(o, plot);
+  if (!previous.length) return;
+  const materials = [];
+  for (const g of [...previous, plot]) g.traverse((m) => {
+    const mat = m.material;
+    if (!mat) return;
+    const from = g === plot ? 0 : mat.opacity, to = g === plot ? mat.opacity : 0;
+    materials.push({ mat, from, to, transparent: mat.transparent });
+    mat.opacity = from;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.needsUpdate = true;
+  });
+  fading.set(o, { old: previous, materials, progress: 0 });
+}
+// Move the live mesh and any unfinished cross-fade before disposing the old slab.
+function moveMath(from, to) {
+  const fade = fading.get(from);
+  if (fade) {
+    fading.set(to, fade);
+    for (const old of fade.old) attachMath(to, old);
+  }
+  attachMath(to, from.userData.plot);
+}
+function stepMath(dt) {
+  for (const [o, fade] of fading) {
+    const t = fade.progress = Math.min(1, fade.progress + dt / 0.3);
+    for (const { mat, from, to, transparent } of fade.materials) {
+      mat.opacity = from + (to - from) * t;
+      if (t === 1) { mat.transparent = transparent; mat.depthWrite = true; mat.needsUpdate = true; }
+    }
+    if (t < 1) continue;
+    for (const old of fade.old) {
+      old.traverse((m) => { const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); });
+      o.remove(old);
+      dispose(old);
+    }
+    fading.delete(o);
+  }
+}
+
 // semantic zoom: 0 far (a block in its group's color), 1 its title, 2 its face; textures made lazily, a few a frame
 const LEVEL_DIST = { file: [14, 45], note: [26, 90], code: [26, 90], plot3d: [26, 90], fn: [16, 50], class: [18, 60], block: [16, 50], import: [10, 32], dir: [16, 55] };
 // (where you see from: the camera's place in the world, which in a headset is your head's)
@@ -473,6 +541,7 @@ const eye = () => camera.getWorldPosition(eyeV);
 function stepZoom() {
   const cam = eye().clone(), pending = [];
   for (const o of objects) {
+    if (o.userData.node.kind === "math" && o.userData.plot) continue;
     if (o.userData.pattern) {
       if (o.userData.level !== 3) setLevel(o, 3);
       continue;
@@ -595,13 +664,14 @@ function clear() {
   hovered = null; ui.hover.textContent = ""; renderer.domElement.style.cursor = "";
   for (const o of objects) {
     o.userData.side.map = null; // (the palette belongs to the viewer, shared across rooms)
+    fading.delete(o);
     scene.remove(o); dispose(o);
   }
   for (const l of landmarks) { scene.remove(l.sprite); dispose(l.sprite); }
   if (edgeLines) { scene.remove(edgeLines); dispose(edgeLines); }
   if (floorEdges) { scene.remove(floorEdges); dispose(floorEdges); }
   if (arrowHeads) { scene.remove(arrowHeads); arrowHeads.material.dispose(); arrowHeads.dispose(); }
-  objects = []; pickables = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
+  objects = []; edgeLines = null; floorEdges = null; landmarks = []; arrowHeads = null;
 }
 
 // Arrows, in a space whose links have a direction (`directed`: a room's calls and imports): each link runs from the
@@ -743,7 +813,7 @@ function placePosts() {
   const show = onGround() && !morph;
   objects.forEach((o, i) => {
     const [post, foot] = o.userData.post, [, h] = sizeOf(space.nodes[i]);
-    const len = show ? o.position.y - h / 2 - groundAt(o.position.x, o.position.z) : 0;
+    const len = show && space.nodes[i].kind !== "math" ? o.position.y - h / 2 - groundAt(o.position.x, o.position.z) : 0;
     post.visible = foot.visible = len > 0.3;
     if (!post.visible) return;
     post.position.y = -h / 2; post.scale.y = len;
@@ -807,8 +877,12 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
-  runAbort?.abort();
+  if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
   layers?.close();
+  if (!opts.edit) {
+    math?.close();
+    math = mathObjects({ show: showMath, status: runState });
+  }
   hover(null);
   // Keep an unmodified file model. Rendering adds cyclic links and replaces previews with
   // downloaded text. Only shallow copies of the nodes enter that path.
@@ -816,7 +890,6 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   editing.available(outer && next.tree?.base !== "workspace:");
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
-  clear();
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
   for (const nd of nodes) {
     const p = preset(nd);
@@ -824,7 +897,11 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   }
   const stored = opening || (opts.room && (!outer || part("edit").hidden));
   if (stored) restore(nodes, outer);
-  objects = nodes.map(makeObject);
+  pickables = [];
+  const nextObjects = nodes.map(makeObject);
+  math.redraw(nextObjects, moveMath);
+  clear();
+  objects = nextObjects;
   objects.forEach((o) => scene.add(o));
   // The room stack holds a rendered space. The editor owns the current outer
   // bindings and programs, even when the saved snapshot differs after Undo.
@@ -842,7 +919,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     },
     space, name: JSON.stringify([spaceName, scopes.length ? roomPath() : ""]), objects, ground, sky, panel: patternsPanel,
     horizon() { paintGround(); if (hovered) showHover(); },
-    open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
+    open: (nd) => showOverlay(nd), runnable: (n) => n.kind !== "math" && runnable(n), sideColor, maxSize: renderer.capabilities.maxTextureSize,
     refresh(nd, message) {
       if (outer && extra.includes(nd) && (nd.png || nd.svg) && !nd.outputError) editing.picture(nd);
       const box = shownRunner(nd);
@@ -1007,6 +1084,10 @@ function viewOf(i, dist) {
   const nd = space.nodes[i];
   const p = new THREE.Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
   let d = dist ?? (Array.isArray(nd.size) ? Math.max(9, nd.size[1] * 1.7) : nd.kind === "file" ? 5 : 9);
+  if (nd.kind === "math") {
+    const offset = new THREE.Vector3(0.38, 0.32, 1).setLength(dist ?? Math.max(12, d));
+    return { to: p.clone().add(offset), toT: p };
+  }
   // (on the ground: standing in front of it, on whatever is there, looking at it; in a room, on the stairs before its
   //  row, short of the row in front)
   if (onGround() && positions === PG) {
@@ -1234,8 +1315,8 @@ function openOverlay(nd) {
 const linkLabels = (nd) => (space.room?.kind === "notebook" ? (nd.kind === "note" ? ["Explains", "Explained by"] : ["Read by", "Uses names from"]) : space.room && ROOM_KINDS.has(nd.kind) ? ["Calls and uses", "Called or used by"] : nd.kind === "file" || nd.kind === "dir" ? ["Imports", "Imported by"] : ["Links to", "Linked from"]);
 const RUNS = ["python", "sage", "matlab", "magma"];
 // (a notebook's cell in its room is read, not run here: it ran in its notebook, with the cells before it)
-const language = (nd) => RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
-const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d") && !nd.cell;
+const language = (nd) => nd.kind === "math" ? nd.mode ?? "sage" : RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
+const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d" || nd.kind === "math") && !nd.cell;
 let drawerNode = null;
 function showOverlay(nd) {
   drawerNode = nd;
@@ -1266,12 +1347,14 @@ function showOverlay(nd) {
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
   } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
   else if (runnable(nd)) {
-    const mode = language(nd);
-    body += `<div class="runbar"><select class="mode" title="The language">${RUNS.map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
+    const isMath = nd.kind === "math", mode = language(nd);
+    body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
       `<button class="run" title="Run (Shift+Enter)">▶ Run</button><button class="stop" title="Stop" hidden>■ Stop</button><span class="runstate"></span></div>` +
-      `<div class="code-edit"></div><div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
+      `<div class="code-edit"></div>` + (isMath ?
+        `<p class="hint">Up to ${nd.resolution ?? 40} points · ${seconds(nd)} s budget. Each pass runs the code again. Finish with a 3D surface.</p>` :
+      `<div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
       `<p class="hint kept">Your edits and runs here are kept in this browser, on this site.</p><div class="label">Output</div><div class="output">${outputHtml(nd)}</div>` +
-      (nd.kind === "plot3d" || nd.scene ? `<p class="hint">A 3D plot is a real object in the space: drag to turn around it. Edit its code and run it to change it.</p>` : "");
+      (nd.kind === "plot3d" || nd.scene ? `<p class="hint">A 3D plot is a real object in the space: drag to turn around it. Edit its code and run it to change it.</p>` : ""));
   } else {
     // (a file whose text is elsewhere (`src`): fetched now, and the drawer drawn again when it comes; not a notebook's
     //  or a board's, which are read only when entered)
@@ -1301,6 +1384,7 @@ function showOverlay(nd) {
   if (runnable(nd)) mountRunner(nd);
   typeset(ui.overlay);
   ui.overlay.hidden = false;
+  if (nd.kind === "math") math.refresh(nd);
   root.classList.add("reading");
   ui.overlay.scrollTop = 0;
   viewOffset();
@@ -1309,7 +1393,7 @@ function showOverlay(nd) {
   for (const b of ui.overlay.querySelectorAll<HTMLElement>("button[data-tour]")) b.onclick = () => tourAction(b.dataset.tour);
   // A default program has no board to select or report to an embedding page.
   setSelected(space.nodes.includes(nd) ? nd.id : null);
-  if (runningNode === nd) runState(nd, "running…", true);
+  if (runningNode === nd && nd.kind !== "math") runState(nd, "running…", true);
 }
 // ---------------------------------------------------------------- guided tours (the space's `tours`)
 // i is the stop last shown (-1 at launch). Back revisits a stop without losing earned progress.
@@ -1782,6 +1866,27 @@ function outputHtml(nd) {
 function mountRunner(nd) {
   const box = ui.overlay, out = box.querySelector<HTMLElement>(".output"), state = box.querySelector<HTMLElement>(".runstate");
   const mode = box.querySelector<HTMLSelectElement>(".mode"), runB = box.querySelector<HTMLElement>(".run"), stopB = box.querySelector<HTMLElement>(".stop");
+  if (nd.kind === "math") {
+    const ed = editor(box.querySelector<HTMLElement>(".code-edit"), {
+      value: nd.code, lang: mode.value, onRun: go, onChange: () => change(),
+    });
+    function change(modeChanged = false) {
+      const next = { code: ed.value, mode: mode.value };
+      if (modeChanged ? next.mode === language(nd) : next.code === nd.code) return;
+      if (editing.loading || (!scopes.length && editing.code(space.nodes.indexOf(nd), next, modeChanged) === false)) {
+        ed.value = nd.code; mode.value = language(nd);
+        return;
+      }
+      if (modeChanged) nd.mode = ed.lang = mode.value;
+      else nd.code = ed.value;
+      clearOutput(nd);
+      math.edited(nd);
+    }
+    mode.onchange = () => change(true);
+    runB.onclick = go;
+    stopB.onclick = () => math.cancel(nd);
+    return;
+  }
   const use = box.querySelector<HTMLButtonElement>(".use");
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
   const ed = editor(box.querySelector<HTMLElement>(".code-edit"), {
@@ -1839,6 +1944,7 @@ function runState(nd, text, busy) {
   box.querySelector<HTMLButtonElement>(".run").disabled = busy;
   box.querySelector<HTMLElement>(".stop").hidden = !busy;
   const use = box.querySelector<HTMLButtonElement>(".use");
+  if (!use) return;
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
@@ -1847,9 +1953,15 @@ async function runNode(nd) {
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
   runAbort?.abort();
-  current.cancel(nd, "Running");
   runningNode = nd;
   const abort = runAbort = new AbortController();
+  if (nd.kind === "math") {
+    const currentMath = math;
+    abort.signal.addEventListener("abort", () => currentMath.cancel(nd));
+    try { return await currentMath.compute(nd); }
+    finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
+  }
+  current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
     const r = await run(text, mode, {
@@ -1915,7 +2027,7 @@ ui.runall.onclick = async () => {
     const r = await runNode(nd);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
-    if (r.failed) { failed++; break; }
+    if ("failed" in r && r.failed) { failed++; break; }
     if (r.ok) done++; else if (!r.stopped) failed++;
   }
   const stopped = runAll.stop;
@@ -1956,6 +2068,7 @@ function keep(nd) {
 }
 function restore(nodes, outer = false, extra = false) {
   for (const [i, nd] of nodes.entries()) {
+    if (nd.kind === "math") continue;
     nd._file = { text: String(nd.text ?? ""), lang: nd.lang };
     try {
       const key = keyOf(nd), v = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -2598,7 +2711,7 @@ const editing = editSpace(root, {
     void load(spaceName, doc, true, { edit: true }).catch(fail);
     if (doc.textures !== prev.textures) draftKeys.add(layers.keepBindings());
     for (const n of [...space.nodes, ...layers.extra]) {
-      if (!runnable(n)) continue;
+      if (!runnable(n) || n.kind === "math") continue;
       const old = before.get(n.id);
       n._file = old?._file ?? { text: String(n.text ?? ""), lang: n.lang };
       if (old && (old.text !== n.text || old.lang !== n.lang)) keep(n);
@@ -2606,7 +2719,7 @@ const editing = editSpace(root, {
   },
   saved() {
     forgetDrafts();
-    for (const n of [...space.nodes, ...layers.extra]) if (runnable(n)) n._file = { text: String(n.text ?? ""), lang: n.lang };
+    for (const n of [...space.nodes, ...layers.extra]) if (runnable(n) && n.kind !== "math") n._file = { text: String(n.text ?? ""), lang: n.lang };
     layers.saved(JSON.stringify([spaceName, ""]));
   },
   copied(path) {
@@ -2855,7 +2968,7 @@ start().catch(fail);
 //  click enters at once, as the browser asks of a session; until then, and elsewhere, never presenting)
 let xr: any = { presenting: false, step(_dt: number) {}, roomChanged() {} };
 const xrApi = {
-  renderer, scene, camera, controls, runnable, startAgent,
+  renderer, scene, camera, controls, runnable, language, startAgent,
   chat: () => agent?.chat,
   agentFigure: () => agent?.figure.group,
   pickables: () => pickables,
@@ -3000,6 +3113,7 @@ function tick(now) {
     if (space) chart.draw(camera, controls.target);
   }
   stepMorph(now);
+  stepMath(dt);
   const motion = reduced.matches ? 0 : dt;
   sky.visible = !!sky.material.map && !!scene.background;
   if (sky.visible) {

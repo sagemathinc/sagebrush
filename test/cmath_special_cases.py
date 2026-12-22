@@ -2,7 +2,7 @@
 # finite values, infinities and NaNs, as CPython's Modules/cmathmodule.c
 # (special-value tables, large-argument formulas, errno): each result's parts
 # in hex, or the exception raised (CORR-ABC-3, -4, -5; the points are
-# sagebrush-astra's hunt's). phase is left out where its result underflows to
+# the correctness review's hunt's). phase is left out where its result underflows to
 # zero: glibc's atan2 then sets errno, which CPython raises on Linux only.
 import cmath
 values = [float('-inf'), -1e308, -2., -1.0000000000000002, -1., -0.9999999999999999, -1e-300, -5e-324, -0., 0., 5e-324, 1e-300,

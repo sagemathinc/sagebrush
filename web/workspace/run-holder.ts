@@ -1,7 +1,7 @@
 // An agent's runs of code in this page (chat plan PR 4a): the page's one run, its line with Stop, and the loader of the
 // verbs themselves (/sagebrush-agent-run.js, run-verbs.ts), fetched at the first run. Only in the pages that offer runs
 // (the notebook page, through agent-entry.ts): the pairing chunk of a page without them (the LaTeX page's) carries none
-// of this (daybreak2's placement: the pairing keeps only the holder, Stop and the loader).
+// of this (the hardening review's placement: the pairing keeps only the holder, Stop and the loader).
 import type { RunVerbs, RunSide } from "./agent-pair";
 import { grantProblem, type Grant } from "./agent-grant";
 import type { RunHost, RunHolder } from "./run-verbs";
@@ -54,7 +54,7 @@ export function runVerbsFor(runs: { load(): Promise<typeof import("./run-verbs")
         if (c.loading) { c.stop(); return { stopped: true }; }
         return (await runs.load()).stop(ctx, holder);
       }
-      // (a run: held here while its chunk loads, so the page's Stop and run_stop work on it already (daybreak2's
+      // (a run: held here while its chunk loads, so the page's Stop and run_stop work on it already (the hardening review's
       //  placement); the chunk then takes it over, or ends it at once if it was stopped meanwhile)
       let pre: RunHolder["current"] = null, timer: ReturnType<typeof setTimeout> | undefined, unwatch = () => {};
       if (!holder.current) {
@@ -63,7 +63,7 @@ export function runVerbsFor(runs: { load(): Promise<typeof import("./run-verbs")
         const deadlineAt = performance.now() + (Number.isInteger(params?.timeout_s) ? params.timeout_s : 120) * 1000;
         pre = { owner: ctx.grant.id, view: String(params?.path ?? ""), loading, deadlineAt, stop: () => { loading.stopped = true; loading.wake?.(); holder.hide(); } };
         // (until the run holds itself (holder.current its own), this record's deadline and grant watch are its; a lookup
-        //  it waits on ends with them (run-verbs.ts run(), daybreak3's RUN-DEADLINE-HANDOFF-1))
+        //  it waits on ends with them (run-verbs.ts run(), the hardening review's RUN-DEADLINE-HANDOFF-1))
         const mine = () => holder.current === pre;
         timer = setTimeout(() => { if (mine()) { loading.cause ??= "timeout"; pre!.stop(); } }, Math.max(0, deadlineAt - performance.now()));
         unwatch = ctx.onChange(() => { if (mine() && !ctx.live()) pre!.stop(); });

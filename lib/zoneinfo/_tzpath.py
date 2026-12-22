@@ -158,7 +158,7 @@ def available_timezones():
     for tz_root in TZPATH:
         # (Sagebrush: each root spends a name and its characters before it
         # is looked at, so that a TZPATH of many empty or missing roots is
-        # bounded too: daybreak2's HARD-TZB-2)
+        # bounded too: the hardening review's HARD-TZB-2)
         _spend_names(budget, 1)
         _spend(budget, len(tz_root))
         if not os.path.exists(tz_root):
@@ -201,7 +201,7 @@ def available_timezones():
 # any size (the host's /usr/share/zoneinfo has about 2000)
 _MAX_ENTRIES = 1 << 16
 # (and the most characters the walk keeps: the names it lists, the paths of
-# the directories it has yet to walk and the keys it returns; daybreak2's
+# the directories it has yet to walk and the keys it returns; the hardening review's
 # HARD-TZB-1: 65536 keys near PATH_MAX each are a quarter of a billion)
 _MAX_CHARS = 1 << 21
 

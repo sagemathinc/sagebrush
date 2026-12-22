@@ -8,6 +8,8 @@ import type { ToolTarget } from "./agent-tools";
 import { applyStep, stepsOf } from "./overlay";
 // (latex_build's engine driver, here, out of the page module; its shared rules handed in: page.ts buildDeps)
 export { latexBuild } from "./build";
+// (the source's marks, the editor's when a check has one: diags.ts, here out of the page module)
+export { place, sourceMarks } from "./diags";
 
 type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
 const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40;
@@ -28,7 +30,7 @@ export function latexCheck(t: ToolTarget, format?: string): { content: Content }
 
 export async function latexRender(t: ToolTarget, frames?: number[], steps?: boolean): Promise<{ content: Content }> { return shots(t, frames, !!steps); }
 
-/** latex_build's pages (chat plan PR 4b, packet §8 as daybreak2's Q3 amends it, f376e681; astra's and daybreak3's
+/** latex_build's pages (chat plan PR 4b, packet §8 as the hardening review's Q3 amends it, f376e681; the correctness review's and the hardening review's
  * acceptance), each in turn, serially:
  *   - its natural scale s0 = min(1, maxPx/w, maxPx/h); under `minScale` it is omitted (`overflow`), never drawn;
  *   - `room(kept)`: the exact base64 bytes the next page's PNG may take, the result as serialized with what is kept;
@@ -36,7 +38,7 @@ export async function latexRender(t: ToolTarget, frames?: number[], steps?: bool
  *     output pixel (seeded `bpp`, raised by every PNG measured, dropped ones too); under `minScale`, dropped unencoded;
  *   - encoded at s and measured: kept if it fits; else one retry at s·(0.95·room/B), from the scale used (linear: text
  *     costs more per pixel as it shrinks, about s^1.3, so for any exponent of at least 1 it lands within 0.95·room;
- *     daybreak2's measured amendment), only if that is at least `minScale` (always below s); still too large, dropped.
+ *     the hardening review's measured amendment), only if that is at least `minScale` (always below s); still too large, dropped.
  *     At most 2 encodes a page;
  *   - `alive()` asked before and after each encode: false, and nothing more is drawn or returned (null). */
 export type PageFit = { maxPx: number; minScale: number; bpp: number; room(kept: { n: number; w: number; h: number; png: string }[]): number; alive(): boolean };
