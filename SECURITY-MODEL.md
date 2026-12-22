@@ -428,7 +428,8 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
 
 **Requirements:**
 
-1. **Keys.** Keys are made on endpoints and never leave them in the clear.
+1. **Keys.** Secret keys are made on endpoints and never leave them in the clear. Public keys are stored and published
+   by design.
    - A key that must reach another endpoint travels wrapped to that endpoint's key, or through a channel this goal
      already protects.
    - No Sagebrush system ever holds a key that can decrypt the content, or a key that wraps one: not a Worker secret, not
@@ -442,7 +443,8 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
    A Sagebrush server can never add an endpoint or a key, or swap one. A compromised server can at most deny service.
    Trust on first use, with warnings when a known key changes, is weaker than this and must be listed as a gap where it
    is used.
-   **Revocation:** removing an endpoint rotates every key it held, and a server can't hide or undo a removal.
+   **Revocation:** removing an endpoint rotates every key it held. A server can't undo a removal, or hide one from an
+   endpoint that has already seen it. It can withhold a removal the endpoint hasn't seen yet (requirement 4).
 3. **Channels.** Live channels authenticate both ends against enrolled keys, give forward secrecy, and fail closed. A
    message that is altered, replayed, reordered or dropped ends the channel; it is never skipped. Today that means
    Noise IK, with the responder's key pinned from enrollment.
@@ -519,7 +521,7 @@ means useful controls exist but the whole goal is not a supported guarantee.
 | G8 | **Partial** | Documents use a single-owner, copy-and-propose model; publication and sync have selection and secret-removal controls. Exact-snapshot, hidden-file, symlink, output, and cross-origin assertions are not yet one end-to-end acceptance gate for every disclosure path. |
 | G9 | **Partial** | Normal share and sync object derivation, document-owner equality, agent-token binding, LTI transaction binding, remote ownership checks, content-origin separation, signed admin routes, and audited admin reads provide substantial enforcement. Legacy CoCalc authentication, privileged integration keys, deployment and operator control, supply-chain compromise, self-hosted operator access, and deliberately granted remote and agent capabilities remain trust boundaries. A complete production object-lookup registry and shipped-deployment two-account adversarial suite do not yet exist. |
 | G10 | **Not yet** | Administrative actions use a fresh two-factor grant with a 5-minute lifetime. The other listed dangerous actions do not yet share a complete, tested fresh-authentication gate. |
-| G11 | **Partial** (as of December 17, 2026) | Workspace sync has an end-to-end key chain and sealed objects ([design/e2e-encryption.md](design/e2e-encryption.md)), on DEV behind `SYNC_E2E`. Its device enrollment compares codes on both devices (tested, with an "unconfirmed" state). Recipient-key discovery for sharing uses trust on first use with key-change warnings (§5), not verification. The agent log mirror is not end-to-end encrypted and is being removed. CoCalc-managed VMs and their volumes (the GPU `/home` restores) are outside G11, because CoCalc is centralized by design (confirmed December 17, 2026). sb-cloud used from the person's own enrolled endpoints stays in scope; its key custody and its search index are still to be classified. The agent-host relay prototype carries every page-to-host and host-to-host message inside Noise IK, but it isn't shipped and isn't in this repository. There is no inventory of content paths yet, so "every path" can't be checked. |
+| G11 | **Partial** (as of December 17, 2026) | Workspace sync has an end-to-end key chain and sealed objects ([design/e2e-encryption.md](design/e2e-encryption.md)), on DEV behind `SYNC_E2E`. Its device enrollment compares codes on both devices (tested, with an "unconfirmed" state). Recipient-key discovery for sharing is designed but not built: the plan is trust on first use with key-change warnings (§5 of the design), not verification. The agent log mirror is not end-to-end encrypted and is being removed. CoCalc-managed VMs and their volumes (the GPU `/home` restores) are outside G11, because CoCalc is centralized by design (confirmed December 17, 2026). sb-cloud used from the person's own enrolled endpoints stays in scope; its key custody and its search index are still to be classified. The agent-host relay prototype carries every page-to-host and host-to-host message inside Noise IK, but it isn't shipped and isn't in this repository. There is no inventory of content paths yet, so "every path" can't be checked. |
 
 No row is **met** today. The product must not advertise the unqualified claim
 that an unread malicious notebook is safe to run.
@@ -531,12 +533,12 @@ an explicit grant; its UI must name the dropped goals before execution.
 
 | Mode | Goals deliberately dropped | Goals that still apply |
 |---|---|---|
-| Network on | G1c for the approved destinations and request shapes | G1a, G1b, G1d, G1e, and G2–G10 |
-| Files on | G1a beyond the notebook's non-root directory, and G1d for the selected write handles or paths (on the desktop, a granted file and the plain, non-hidden files beside it) | G1b, G1c, G1e, and G2–G10 |
-| Connected computer | G1a, G1c, and G1d within the connected host's displayed grant; G5 and G6 unless that host proves the same limits | G1b, G1e, G2, G3, G4, and G7–G10 |
-| Native mode without an OS sandbox | G1a–G1e and G4's no-more-authority package clause for any runtime or compiled-code escape; G5 and G6 beyond controls the native host independently proves | G2, G3, and G7–G10 |
-| External compiled package | G4's no-more-authority clause; in an unsandboxed native host also G1a–G1e, G5, and G6 | Package identity and integrity in G4, plus G2, G3, and G7–G10 |
-| Publishing | G1a confidentiality and G8 privacy only for the exact previewed snapshot | G1b–G1e, G2–G7, G8 ownership and isolation, G9, and G10 |
+| Network on | G1c for the approved destinations and request shapes | G1a, G1b, G1d, G1e, and G2–G11 |
+| Files on | G1a beyond the notebook's non-root directory, and G1d for the selected write handles or paths (on the desktop, a granted file and the plain, non-hidden files beside it) | G1b, G1c, G1e, and G2–G11 |
+| Connected computer | G1a, G1c, and G1d within the connected host's displayed grant; G5 and G6 unless that host proves the same limits | G1b, G1e, G2, G3, G4, and G7–G11 |
+| Native mode without an OS sandbox | G1a–G1e and G4's no-more-authority package clause for any runtime or compiled-code escape; G5 and G6 beyond controls the native host independently proves; G11's key custody on that endpoint for any such escape | G2, G3, G7–G10, and G11 otherwise |
+| External compiled package | G4's no-more-authority clause; in an unsandboxed native host also G1a–G1e, G5, G6, and G11's key custody on that endpoint | Package identity and integrity in G4, plus G2, G3, G7–G10, and G11 otherwise |
+| Publishing | G1a confidentiality, G8 privacy, and G11, each only for the exact previewed snapshot | G1b–G1e, G2–G7, G8 ownership and isolation, G9, G10, and G11 for everything else |
 
 Combining modes combines their dropped goals. A saved choice must not silently
 apply to a copied notebook, another document, a changed destination, or a new
