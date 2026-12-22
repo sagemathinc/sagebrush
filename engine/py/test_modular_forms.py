@@ -79,11 +79,36 @@ def check_indices():
     assert str(h.qexp(9)) == "q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 + O(q^9)"
     assert h.is_cuspidal() and f.coefficient(0) == 0
     raises(IndexError, lambda: h.coefficient(0))
-    for n, p, k2, k4 in [(11, 11, 1, 2), (22, 2, 0, 3), (44, 2, 4, 9), (72, 3, 3, 26),
-                          (99, 11, 9, 30), (100, 5, 5, 34), (105, 7, 11, 40), (169, 13, 8, 33)]:
-        assert Gamma0(n).dimension_new_cusp_forms(2, p=p) == k2
-        assert dimension_new_cusp_forms(n, 4, p=p) == k4
-    assert dimension_new_cusp_forms(44, 4, p=3) == 3
+    # p-new dimensions.  Sage 10.10 has two values: its subspace,
+    # CuspForms(N, k).new_subspace(p).dimension() (the first of each pair),
+    # which is right, and its formula, Gamma0(N).dimension_new_cusp_forms(k, p)
+    # (the second), which is dim S_k(N) - 2 dim S_k^new(N/p) and so misses the
+    # old forms of level N/p, and the overlap of the two lifts when p^2 | N.
+    # Sagebrush's formula gives the subspace's dimension.
+    for n, p, k2, k4 in [
+        (11, 11, (1, 1), (2, 2)),
+        (22, 2, (0, 0), (3, 3)),
+        (22, 11, (2, 2), (7, 7)),
+        (44, 2, (1, 4), (3, 9)),
+        (48, 2, (1, 1), (5, 16)),
+        (72, 2, (3, 3), (9, 26)),
+        (72, 3, (3, 3), (13, 26)),
+        (75, 5, (3, 3), (16, 20)),
+        (54, 3, (4, 4), (12, 19)),
+        (66, 2, (3, 7), (12, 20)),
+        (66, 11, (9, 9), (30, 30)),
+        (60, 2, (2, 5), (6, 26)),
+    ]:
+        assert Gamma0(n).dimension_new_cusp_forms(2, p=p) == k2[0], (n, p)
+        assert dimension_new_cusp_forms(n, 4, p=p) == k4[0], (n, p)
+        assert CuspForms(n, 4).dimension() - 2 * dimension_new_cusp_forms(n // p, 4) == k4[1], (n, p)
+    # (the echelon basis of the lifts themselves, not their count)
+    from _sage_modular import _qbasis
+    for n, k, p in [(44, 2, 2), (44, 4, 2), (66, 2, 11), (54, 4, 3), (100, 4, 5)]:
+        assert len(_qbasis(n, k, "cusp", 40, new_at=p)) == dimension_new_cusp_forms(n, k, p=p), (n, k, p)
+    # Sage gives the new dimension for a prime off the level, where p-new has no meaning
+    raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=3))
+    raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=4))
     # At level one Sage 10.10 refuses the subspace even though Delta exists.
     for space in (CuspForms(1, 12), ModularForms(1, 12)):
         raises(NotImplementedError, space.new_subspace)

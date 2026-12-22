@@ -6,16 +6,29 @@ importing Magma's elliptic curve support need not load these algorithms.
 
 from _sage_modular import (
     _Fr, _FormBasis, _cusp_hecke, _divisors, _eis_components, _eis_pairs,
-    _eis_rows, _gcd, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
+    _eis_rows, _gcd, _mf_engine_dims, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
     _rref_exact, _solve_rows, _sturm_bound, _subs_qd, _unit_gens,
-    EtaGroup, EtaProduct, Gamma0, ModularFormElement, Newform,
+    EtaGroup, EtaProduct, ModularFormElement, Newform,
 )
 
 
-def _p_new_dimension(group, k, p):
-    # Sage 10.10 subtracts two copies of the *new* dimension
-    # downstairs, even when the lower level has old forms.
-    return group.dimension_cusp_forms(k) - 2 * Gamma0(group._N // p).dimension_new_cusp_forms(k)
+def _p_new_levels(N, k, p):
+    """The (M, dim S_k^new(M)), M | N, of the newforms whose lifts to level
+    N are p-new.
+
+    S_k(N) is the direct sum of the spans of f(tz), f a newform of level
+    M | N and t | N/M (Atkin and Lehner), and the lifts from level N/p span
+    those with M | N/p.  So the p-new complement comes from the M that
+    contain the entire p-part of N."""
+    levels = [M for M in _divisors(N) if _gcd(N // M, p) == 1]
+    return [(M, d) for M in levels for d in [_mf_engine_dims(M, k)["new"]] if d]
+
+
+def _p_new_dimension(N, k, p):
+    from sage_all import is_prime
+    if not is_prime(p):
+        raise ValueError("p must be prime, not %d" % p)
+    return sum(d * len(_divisors(N // M)) for M, d in _p_new_levels(N, k, p))
 
 
 def _individual_rows(N, k, prec, new):

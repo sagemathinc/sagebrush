@@ -706,12 +706,29 @@ class Gamma0:
             2
             sage: Gamma0(100).dimension_new_cusp_forms(4)
             5
+
+        With a prime p dividing N, the p-new subspace: the forms orthogonal
+        to both lifts from level N/p.  (Sage 10.10's formula, dim S_k(N) -
+        2 dim S_k^new(N/p), gives 4 for the first row; its subspace
+        CuspForms(44).new_subspace(2) has dimension 1.)  A prime that does
+        not divide N is refused (Sage gives the new dimension)::
+
+            sage: Gamma0(44).dimension_new_cusp_forms(2, p=2)  # sagebrush only
+            1
+            sage: Gamma0(22).dimension_new_cusp_forms(4, p=11)
+            7
+            sage: Gamma0(44).dimension_new_cusp_forms(2, p=3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: p must divide the level
         """
         from sage_all import ZZ
         p = int(ZZ(p))
-        if p and self._N % p == 0:
+        if p:
+            if self._N % p:
+                raise ValueError("p must divide the level")
             from _sage_modforms import _p_new_dimension
-            return _p_new_dimension(self, k, p)
+            return _p_new_dimension(self._N, int(ZZ(k)), p)
         return self._dims(k)["new"]
 
 
