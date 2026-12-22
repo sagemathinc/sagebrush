@@ -207,7 +207,8 @@ def _expint_value(v):
             except (ValueError, OverflowError):
                 re = -_math.inf
             re = re.real if isinstance(re, complex) else re
-            return complex(re, -_math.copysign(_math.pi, y) + (_math.copysign(_math.exp(slope), y) if slope > -745 else 0.0))
+            far = _math.inf if slope > 709.78 else _math.exp(slope) if slope > -745 else 0.0
+            return complex(re, -_math.copysign(_math.pi, y) + _math.copysign(far, y))
         else:
             return _sf._e1_c(v)
     if v == 0:

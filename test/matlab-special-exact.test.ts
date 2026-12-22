@@ -69,6 +69,7 @@ test("expint beside its cut, legendre of an empty matrix, and arguments that are
     ["", "imag(expint(complex(-701, 1e-320))) == -pi && imag(expint(complex(-701, -1e-320))) == pi"],
     ["", "abs(real(expint(complex(-701, 1e-320)))/real(expint(-701)) - 1) < 1e-14"],
     ["z = expint(complex(-717, 1e-320));", "real(z) == -Inf && abs(imag(z) + 3.1415926535863763) < 1e-14"],
+    ["z = expint(complex(-1200, 1e-201)); w = expint(complex(-1200, -1e-201));", "imag(z) == Inf && imag(w) == -Inf && real(z) == -Inf"],
     ["", "expint(complex(0, -0.0)) == Inf"],
     ["", "isequal(size(legendre(2, zeros(2,0))), [3 2 0]) && isequal(size(legendre(2, zeros(1,0))), [3 0]) && isequal(size(legendre(2, [0.1 0.2])), [3 2])"],
   ]);
