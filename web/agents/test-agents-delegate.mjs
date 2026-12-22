@@ -541,7 +541,8 @@ try {
     await P.draft(next);
     H.hold.delete("tasks.start");
     H.release();
-    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Original task'`);
+    // (shown, not only there: the view hidden since the last task still has its title, the same one)
+    await P.until(`!document.querySelector('#task-view').hidden && document.querySelector('#task-view h2')?.textContent === 'Original task'`);
     ok((await P.composer()) === next, "late start preserves the draft after Cancel in " + (other ? "another chat" : "this chat"));
   }
   // The page hook supplies context to Pair, while the person's bubble stays as typed.
