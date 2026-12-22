@@ -8,7 +8,8 @@
 //   - the frame is cross-origin isolated inside the isolated app page (CORP same-site, allow="cross-origin-isolated");
 //   - hello goes to the parent at the app origin; a frame loaded on its own, or framed by another origin, says nothing;
 //   - the port is taken only from the parent window at the app origin, once: another origin's connect, a same-origin
-//     window that isn't the parent, and a second connect are all ignored;
+//     window that isn't the parent, one said to be from the parent but at another origin, one with two ports, and a
+//     second connect are all ignored;
 //   - malformed port messages are refused, never acted on;
 //   - the guest's MCP server lists exactly the grant; a call outside the grant, a call for a chat with no running turn,
 //     or by the other agent's server, is refused in the frame and never reaches the page;
@@ -304,12 +305,20 @@ try {
   const S = await frameOf("/sibling");
   ok(!!S && (await evalIn(S, "location.origin")) === APP, "a window of the app origin that isn't the frame's parent");
   await evalIn(S, `(() => { window.__got = []; const ch = new MessageChannel(); ch.port1.onmessage = (e) => __got.push(e.data); parent.frames[0].postMessage({ connect: { v: 1 } }, ${JSON.stringify(LINUX)}, [ch.port2]); })()`);
-  // (from the parent, but the wrong version, or no port, or two)
+  // (from the parent, but the wrong version, or no port, or another key)
   await ev(`(() => { const a = new MessageChannel(), b = new MessageChannel(); window.__bad = []; for (const ch of [a, b]) ch.port1.onmessage = (e) => __bad.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 2 } }, __h.linux, [a.port2]); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux); __h.frame.contentWindow.postMessage({ connect: { v: 1 }, x: 1 }, __h.linux, [b.port2]); })()`);
   await sleep(500);
   ok((await evalIn(O, "JSON.stringify(__got)")) === "[]", "another origin's connect (even with \"*\"): ignored, no port taken");
   ok((await evalIn(S, "JSON.stringify(__got)")) === "[]", "a connect from an app-origin window that isn't the parent: ignored");
   ok((await ev("JSON.stringify(__bad)")) === "[]", "the parent's connect with another version, no port, or another key: ignored");
+  // (the origin alone: the parent window, a good connect with its one port, at any origin but the app's. No page can send
+  //  that here, for frame-ancestors lets only the app's page be the parent, so the event is made in the frame)
+  await evalIn(F, `(() => { window.__elsewhere = []; for (const origin of [${JSON.stringify(OTHER)}, ${JSON.stringify(LINUX)}, "null", ""]) { const ch = new MessageChannel(); ch.port1.onmessage = (e) => __elsewhere.push([origin, e.data]); dispatchEvent(new MessageEvent("message", { data: { connect: { v: 1 } }, origin, source: window.parent, ports: [ch.port2] })); } })()`);
+  // (the parent's own connect, right but for its two ports)
+  await ev(`(() => { const a = new MessageChannel(), b = new MessageChannel(); window.__two = []; for (const ch of [a, b]) ch.port1.onmessage = (e) => __two.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [a.port2, b.port2]); })()`);
+  await sleep(500);
+  ok((await evalIn(F, "JSON.stringify(__elsewhere)")) === "[]", "the parent window's connect at an origin that isn't the app's: ignored, by the origin check alone", await evalIn(F, "JSON.stringify(__elsewhere)"));
+  ok((await ev("JSON.stringify(__two)")) === "[]", "the parent's connect with two ports: refused, neither taken", await ev("JSON.stringify(__two)"));
   // ---- the real connect, then a second one ignored
   await ev("__h.connect()");
   ok(await until(() => ev("__h.log.some((m) => m.ready)")), "the parent's connect: ready on the port");
