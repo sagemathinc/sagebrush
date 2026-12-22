@@ -50,8 +50,7 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
 
 /** Whether this browser can keep one more host record (a full localStorage is found before the host is asked). */
 function roomFor(storage: Storage): boolean {
-  // (tried under a name of its own: the records themselves are never touched, for another tab may be writing them, and
-  //  reads their removal as a sign-out (sign-out.ts))
+  // (tried under a name of its own: the records themselves are never touched, for another tab may be writing them)
   const room = `${KEY}-room`;
   try {
     storage.setItem(room, JSON.stringify([{ id: "a".repeat(26), name: "x".repeat(80), key: "A".repeat(43), relay: "wss://" + "r".repeat(60), port: 65535, paired: Date.now() }]));

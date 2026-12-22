@@ -4,10 +4,13 @@
 // know. (A host still lists the old key until it's removed there, or let go after 90 days unused; nothing can use it.)
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
 // - Every connection host-client.ts opens is tracked here while it's open, so forgetHosts closes it.
-// - The other tabs hear it on a BroadcastChannel (and from the records' removal, a storage event): each drops its
+// - The other tabs hear it on a BroadcastChannel (and from a mark of its own in the storage, FORGET_MARK, set and
+//   taken away again: never from the records' absence, which isn't a sign-out): each drops its
 //   links, and a connection still getting ready when it heard opens no socket. What it wrote in the moment between the
 //   forgetting and hearing of it (a record, a new key) it takes back then (undoOnForget).
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
+
+import { within } from "../../board/idb-open";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -15,6 +18,8 @@ export const HOSTS_KEY = "sb-hosts-v1";
 export const DEVICE_DB = "sagebrush-host-device-v1";
 /** Where a sign-out tells this site's other tabs. */
 export const FORGET_CHANNEL = "sagebrush-hosts-forget";
+/** The localStorage key a sign-out sets for a moment, for a tab that doesn't hear the channel. */
+export const FORGET_MARK = "sb-hosts-forget";
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 
@@ -67,28 +72,30 @@ function listen() {
   try {
     if (typeof window !== "undefined") {
       window.addEventListener("storage", (e) => {
-        // (the records removed, which only a forget does (a Forget of the last host leaves "[]"), or this site's whole
-        //  storage cleared)
-        if ((e.key === HOSTS_KEY && e.newValue === null) || e.key === null) dropLinks(true);
+        // (the mark set, or this site's whole storage cleared)
+        if ((e.key === FORGET_MARK && e.newValue !== null) || e.key === null) dropLinks(true);
       });
     }
   } catch {}
 }
 listen();
 
-export const deleteDb = (name: string) => new Promise<void>((done) => {
+/** Delete a database: done when it is, or in 3 s at most (a deletion queued behind another page's open can go without
+ *  any event at all; only the waiting for it ends then). */
+export const deleteDb = (name: string): Promise<void> => within(new Promise<void>((done) => {
   try {
     const r = indexedDB.deleteDatabase(name);
     // (blocked: another tab has it open for a moment (device-key.ts closes it after each use); the deletion goes on
     //  once it's closed, so sign-out doesn't wait for it)
     r.onsuccess = r.onerror = r.onblocked = () => done();
   } catch { done(); }
-});
+}), 3000, undefined);
 
 /**
  * Forget every host this browser is paired with: this tab's host connections closed, the other tabs told to close
  * theirs, the host records (the pinned host keys) removed, and this browser's device key deleted. Called by sign-out
- * before the page reloads. Never throws; safe with nothing paired, and when called again.
+ * before the page reloads. All but the key's deletion is done as this returns its promise, which settles in a few
+ * seconds at most. Never throws; safe with nothing paired, and when called again.
  */
 export async function forgetHosts(): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
@@ -96,5 +103,6 @@ export async function forgetHosts(): Promise<void> {
   dropLinks();
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)
   try { links.chan?.postMessage("forget"); } catch {}
+  try { localStorage.setItem(FORGET_MARK, String(Date.now())); localStorage.removeItem(FORGET_MARK); } catch {}
   await deleteDb(DEVICE_DB);
 }

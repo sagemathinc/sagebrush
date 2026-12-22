@@ -186,6 +186,14 @@ try {
     ok(await seen(A, `o.result("one") !== null`, 10_000) && (await A.ev(`o.result("one").ok`)) === true, "T-1: …and the first pairing finishes too: nobody signed out", await A.ev(`o.result("one")`));
     const both = [await A.ev(`h.records().length`), await seen(T, `h.records().length === 2`, 5000), (await A.ev(`h.epoch()`)) === e0];
     ok(both[0] === 2 && both[1] && both[2], "T-1: both hosts kept, and no sign-out heard", both);
+    // (the records gone from the storage isn't itself a sign-out)
+    const kept = await T.ev(`localStorage.getItem("sb-hosts-v1")`);
+    await T.ev(`localStorage.removeItem("sb-hosts-v1")`);
+    ok(await seen(A, `h.records().length === 0`, 5000), "T-1: the records taken out of the storage by hand");
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await A.ev(`h.epoch()`)) === e0, "T-1: …isn't heard as a sign-out");
+    await T.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(kept)})`);
+    ok(await seen(A, `h.records().length === 2`, 5000), "T-1: …and they're put back");
     // (another tab's sign-out heard after this tab's writes, as when they land just after it forgot: they're taken back)
     await T.ev(`o.hear()`);
     ok(await seen(T, `h.records().length === 1 && h.records()[0].name === "lab box"`, 5000), "T-2: a sign-out heard late: the record this tab wrote goes, and no other tab's", await T.ev(`h.records()`));
@@ -197,6 +205,35 @@ try {
     await T.ev(`o.hear()`);
     ok(await seen(T, `h.hasDeviceDb().then((x) => !x && h.records().length === 0)`, 5000), "T-3: …which goes with its record when a sign-out is heard late");
     ok(A.errors.length === 0 && T.errors.length === 0, "T-3: no exceptions in either tab", [A.errors, T.errors]);
+  }
+  // ---- a tab that has no BroadcastChannel hears a sign-out too, with nothing paired to see removed
+  {
+    const T = await B.tab();
+    await T.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete window.BroadcastChannel;" });
+    await go(T, site + "/agents/");
+    const A = await B.tab(); await go(A, site + "/agents/");
+    await A.ev(`localStorage.removeItem("sb-hosts-v1")`);
+    ok(await seen(T, `localStorage.getItem("sb-hosts-v1") === null`, 5000), "T-4: nothing paired");
+    await new Promise((r) => setTimeout(r, 200));
+    const e0 = await T.ev(`h.epoch()`);
+    ok((await T.ev(`typeof BroadcastChannel`)) === "undefined", "T-4: …and a tab without BroadcastChannel");
+    await A.ev(`h.forget()`);
+    ok(await seen(T, `h.epoch() > ${e0}`, 5000), "T-4: …hears a sign-out from the storage");
+    ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && k !== "sb-hosts-preview").length`)) === 0, "T-4: …which leaves nothing there", await A.ev(`Object.keys(localStorage)`));
+  }
+  // ---- Sign out where the browser never answers a deletion: the server is asked all the same
+  {
+    signedIn = true; logoutFails = false;
+    const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget().then(() => h.resetKey())`);
+    await A.ev(`o.pair("a", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, false)`);
+    ok(await seen(A, `o.result("a")?.ok === true`, 10_000) && (await A.ev(`h.open()`))?.open === 1 && await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "W-1: signed in, a host paired, a link to it open", await A.ev(`o.result("a")`));
+    const n = A.loads, l0 = logouts;
+    await A.ev(`o.stall()`); await signOut(A);
+    ok(await until(() => logouts === l0 + 1, 2000), "W-1: Sign out asks the server at once, though a deletion gets no answer");
+    ok(await until(() => A.loads > n, 12_000), "W-1: …and the page reloads");
+    await A.until(`window.ready === true`, 10_000);
+    ok((await A.ev(`sessionStorage.getItem("asked")`)) === JSON.stringify({ records: 0, ended: ["signed out"] }), "W-1: …the host records and the open link gone before the server was asked", await A.ev(`sessionStorage.getItem("asked")`));
+    await A.ev(`h.forget()`);
   }
   // ---- a sign-out while a connection or a first pairing is getting ready
   {

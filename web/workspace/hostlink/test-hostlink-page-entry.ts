@@ -88,6 +88,13 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
       return { result, records: hostRecords().length, db: (await indexedDB.databases()).some((x) => x.name === DB) };
     } finally { (crypto.subtle as any).generateKey = real; }
   },
+  /** from now on, a database's deletion here gets no answer; and what this browser keeps as the server's asked to sign out */
+  stall: () => {
+    indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+    const real = window.fetch;
+    // (a turn later: how each link ended is a promise's answer)
+    window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
+  },
   /** the word of another tab's sign-out, alone */
   hear: () => { const c = new BroadcastChannel(FORGET_CHANNEL); c.postMessage("forget"); c.close(); },
 };
