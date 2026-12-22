@@ -282,7 +282,7 @@ export class ShellRun {
     const ctl = (this.stopping = new AbortController());
     const grace = new Promise<null>((res) => (this.onGrace = () => res(null)));
     let o: ShellOutcome | null = null;
-    // (script_ms, r2 (astra2 R2): ONE debit, from dispatch through finalization (the queue's last answer and the
+    // (script_ms, r2 (the correctness review R2): ONE debit, from dispatch through finalization (the queue's last answer and the
     // pending commits of ordinary()), and the watchdog armed for all of it; debited once, on every path)
     let watchdog: ReturnType<typeof setTimeout> | null = null, t0: number | null = null;
     const debit = () => {
@@ -385,7 +385,7 @@ export class ShellRun {
     }
     const c = o.output;
     // (the length bound only: a UTF-16 unit is 1 to 3 UTF-8 bytes; the exact count is the module's, in the worker.
-    // The cap is the allowance and the fixed backstop both (r2, astra5 B3-A5-2), and the two flags must agree with it)
+    // The cap is the allowance and the fixed backstop both (r2, the correctness review B3-A5-2), and the two flags must agree with it)
     const units = "exit" in o ? o.exit.stdout.length + o.exit.stderr.length : o.rejected.message.length;
     const cap = Math.min(allowance, OUTPUT_BACKSTOP);
     if (!c || c.deliveredBytes > cap || c.deliveredBytes < units || c.deliveredBytes > 3 * units || c.exceeded !== c.producedBytes > allowance || c.truncated !== (!c.exceeded && c.producedBytes > cap)) {
@@ -398,7 +398,7 @@ export class ShellRun {
   }
   // (the last result was an ordinary one cut at the backstop: its outcome says so, never typed)
   private cut = false;
-  // (r3, astra2: the run's time observed apart from its one debit: true once dispatch-to-now reaches the remaining
+  // (r3, the correctness review: the run's time observed apart from its one debit: true once dispatch-to-now reaches the remaining
   // script_ms; checked when the shell's result comes, after the queue's last answer, and before each pending commit,
   // so a run out of time commits nothing more.  A verb already admitted finishes, D8's one allowance)
   private overTime: () => boolean = () => false;
@@ -527,7 +527,7 @@ export class ShellRun {
    * bytes, at the transaction's own admit (a target's, or a rename's or duplicate's destination), inside the verb's
    * locked section, before anything changes, once; refused (LimitHit) past either key.  A duplicate's bytes are its
    * source's size, from the source's admit.  Never refunded, whatever the verb does after.  `snapshot` (cp -r's walk,
-   * r2, daybreak3 BASH3-D3-1): the source must still be the entry the preflight measured, by identity and rev, at its
+   * r2, the hardening review BASH3-D3-1): the source must still be the entry the preflight measured, by identity and rev, at its
    * own admit under the lock; one changed since (grown, replaced) is refused, so no byte beyond the reservation is
    * copied.
    */
@@ -772,7 +772,7 @@ export class ShellRun {
       turn: <T,>(p: string, fn: () => Promise<T>) => this.turn(n, p, fn),
       canon: (p: unknown) => this.canon(p),
       check: this.check,
-      mutating: (p: string) => this.mutating(p),
+      mutating: (p: string, _what?: string) => this.mutating(p),
       ws: () => this.ws,
       readCapped: (p: string) => this.readCapped(p),
       commit: (p: string, b: Uint8Array, o: { fid: string; rev: number } | null) => this.commitAt(p, b, o),

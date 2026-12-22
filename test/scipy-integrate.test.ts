@@ -127,6 +127,63 @@ print(max(calls[:info['nfe'][0]])<=1.5,float(max(calls)).hex(),len(calls),info['
     "True 0x1.07f0f688d34a2p+1 6 Integration successful.\n");
 });
 
+// The explicit solvers accepted these float-convertible grids before
+// dtype-preserving validation. SciPy rejects them, so pin the old results.
+test("solve_ivp: explicit solvers retain float-convertible grids", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import solve_ivp
+for grid in (["0","1"], [0,"1"], np.array(["0","1"],object), np.array([b"0",b"1"],object)):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=grid)
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (bool,np.uint8):
+    r=solve_ivp(lambda t,y:-y,[1,0],[1.],t_eval=np.array([1,0],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+for dtype in (object,complex):
+    r=solve_ivp(lambda t,y:-y,[0,1],[1.],method="DOP853",t_eval=np.array([0,1],dtype))
+    print(r.t.dtype,r.y.dtype,r.y.tolist())
+r=solve_ivp(lambda t,y:-y,[0,1],[1.],t_eval=np.array([0,1+1j]))
+print(r.t.dtype,r.y.dtype,r.y.tolist())
+`), "float64 float64 [[1.0, 0.36809007647621717]]\n".repeat(4)
+    + "float64 float64 [[1.0, 2.718326999501694]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.3678794437656011]]\n".repeat(2)
+    + "float64 float64 [[1.0, 0.36809007647621717]]\n");
+});
+
+// SciPy 1.18.1 / NumPy 2.5.1. The large requested first step forces
+// rejection. Preserve the first interpolant while the solver runs on.
+test("Radau and BDF: dense stiff system, constant and numerical Jacobians", () => {
+  const out = py(`
+from scipy.integrate import solve_ivp, Radau, BDF
+for cls in (Radau,BDF):
+    try:
+        def f(t,y):
+            return [-1000*y[0]+999*y[1],-y[1]]
+        s=cls(f,0,[0,1],1,jac=[[-1000,999],[0,-1]],first_step=.001)
+        s.step()
+        d=s.dense_output()
+        print([round(float(z),10) for z in d([.0001,.0002])[0]])
+        print(cls.__name__, s.status, s.nfev, s.njev, s.nlu, d(.0001).shape, str(s.y.dtype))
+        while s.status=="running":
+            s.step()
+        print(s.status,s.nfev,s.njev,s.nlu,round(float(d(.0001)[0]),10),round(float(s.y[0]),10))
+        r=solve_ivp(f,[0,1],[0,1],method=cls,t_eval=[0,1],dense_output=True)
+        print(r.nfev,r.njev,r.nlu,r.status,r.y.shape,str(r.t.dtype),round(float(r.sol(.1)[0]),10))
+    except Exception as e:print(type(e).__name__,str(e))
+`);
+  assert.equal(out, [
+    "[0.094910193, 0.1809984373]",
+    "Radau running 14 0 4 (2,) float64",
+    "finished 91 0 22 0.094910193 0.3678815716",
+    "120 2 32 0 (2, 2) int64 0.9048373769",
+    "[0.0994362558, 0.1988725116]",
+    "BDF running 14 0 2 (2,) float64",
+    "finished 88 0 14 0.0994362558 0.3680419003",
+    "84 1 14 0 (2, 2) int64 0.905888524",
+    "",
+  ].join("\n"));
+});
+
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
@@ -134,8 +191,8 @@ from scipy.integrate import odeint, solve_ivp, quad
 f = lambda y, t: [-y[0]]
 cases = [
     lambda: odeint(f, [1.0], [0, 1], ml=1, mu=1),
-    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau"),
-    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF"),
+    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau", jac_sparsity=[[1]]),
+    lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF", jac_sparsity=[[1]]),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="LSODA"),
     lambda: quad(lambda x: x, 0, 1, points=[0.5]),
     lambda: quad(lambda x: x, 0, 1, weight="cos", wvar=2),
@@ -149,8 +206,8 @@ for c in cases:
 `);
   assert.equal(out, [
     "NotImplementedError odeint: ml and mu (a banded Jacobian for the stiff method)",
-    "NotImplementedError solve_ivp: method='Radau' (an implicit method for stiff problems)",
-    "NotImplementedError solve_ivp: method='BDF' (an implicit method for stiff problems)",
+    "NotImplementedError Radau: jac_sparsity",
+    "NotImplementedError BDF: jac_sparsity",
     "NotImplementedError solve_ivp: method='LSODA' (an implicit method for stiff problems)",
     "NotImplementedError quad: points (QUADPACK's QAGP)",
     "NotImplementedError quad: weight='cos' (QUADPACK's weighted rules)",
@@ -329,20 +386,82 @@ for y0 in (np.array(1.0,dtype=object),np.array("1.0"),np.array([[1.0]],dtype=obj
   ].join("\n"));
 });
 
-test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
+test("solve_ivp: a NaN derivative ends the run (status -1); a derivative is assigned into y0's shape, as SciPy's (#3820)", () => {
   const out = py(`
 import numpy as np
 from scipy.integrate import solve_ivp
 s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
 print(s.status, s.success)
+seen = []
+s = solve_ivp(lambda t, y: (seen.append(y.shape), -np.reshape(y, (1, 1)))[1], (0.0, 0.25), [1.0])
+print(s.status, s.y.shape[0], seen[:3])
 try:
-    solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
+    solve_ivp(lambda t, y: np.ones((2, 1)), (0.0, 0.25), [1.0, 2.0])
 except ValueError as e:
     print("ValueError", e)
 `);
   assert.equal(out, [
     "-1 False",
-    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "0 1 [(1,), (1, 1), (1,)]", // (SciPy's initial step gives its second call y0 + h0 * f0, of f0's (1, 1) shape)
+    "ValueError could not broadcast input array from shape (2,1) into shape (2,)",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK45/RK23 dense output of a finite solution near the float range does not overflow (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [M/4], (1, 2), [M/4], method=m, first_step=.25, atol=M/2, rtol=.125, dense_output=True)
+    print(m, s.status, [float(s.sol(x)[0]).hex() for x in (1.5, 2.0)], float(s.y[0][-1]).hex())
+`), [
+    "RK45 0 ['0x1.7ffffffffffffp+1022', '0x1.ffffffffffffep+1022'] 0x1.ffffffffffffep+1022",
+    "RK23 0 ['0x1.7ffffffffffffp+1022', '0x1.fffffffffffffp+1022'] 0x1.ffffffffffffep+1022",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK dense output near the float range: complex states, an overflowing magnitude product, no OverflowError (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+kw = dict(rtol=.125, atol=M/2)
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, dense_output=True, **kw)
+    v = s.sol(.5)[0]
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, t_eval=[.5], **kw)
+    print(m, v == complex(2.**1001, 1.), s.y[0][0] == complex(2.**1001, 1.))
+s = solve_ivp(lambda t, y: [2.**1023 * (1-t)], (0, 2), [0.], method="RK23", first_step=2, dense_output=True, **kw)
+print(s.status, float(s.sol(1)[0]).hex())
+d = 11 * 2.**1017
+s = solve_ivp(lambda t, y: [d], (0, 1), [M-d], method="RK45", first_step=1, dense_output=True, **kw)
+print(float(s.y[0][-1]).hex(), float(s.sol(1)[0]) in (M, float("inf")))
+s = solve_ivp(lambda t, y: [2.**1022], (0, 1), [0.], method="RK23", first_step=1, dense_output=True, **kw)
+print(float(s.sol(8)[0]))
+`), [
+    "RK45 True True",
+    "RK23 True True",
+    "0 0x1.0000000000000p+1022",
+    "0x1.fffffffffffffp+1023 True",
+    "inf",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp: RK45 dense output near the float range keeps a tiny finite imaginary part (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023"); u = 2.**-1074
+for d in (2.**1021, 12 * 2.**1017):
+    kw = dict(method="RK45", first_step=1, rtol=.125, atol=M/2)
+    s = solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], dense_output=True, **kw)
+    v = complex(s.sol(1)[0])
+    w = complex(solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], t_eval=[1.], **kw).y[0][0])
+    print(v.real.hex(), v.imag.hex(), w == v)
+`), [
+    "0x1.fffffffffffffp+1023 0x0.0000000000001p-1022 True",
+    "inf 0x0.0000000000001p-1022 True",
     "",
   ].join("\n"));
 });
@@ -392,4 +511,82 @@ with warnings.catch_warnings(record=True) as w:
 print(near(y[-1,1],0.004972899795325013),info["nst"].tolist(),info["message"],len(w))
 `);
   assert.equal(out, "True\nTrue\nTrue [22] Integration successful. 0\n");
+});
+
+// lib/scipy/integrate.py's event handling is master's (merge base 50d09032; PR #12708's Codex rounds restored it),
+// but for one shim: an event value that is a size-1 array is taken as its element before master's float(), as
+// master's NumPy float() took it, ndarray.__float__ being 0-d only now, as NumPy 2.5.1's. Each value float()'d, its
+// sign by Python's comparisons, the root by _brentq on the raw values. These cases give SciPy 1.18.1's output,
+// pinned so: Codex round 2 findings 5 and 6, the narrow check's item 16 (a complex subclass with __float__,
+// converted by it, finishing), np.array([1.]) and np.array([[1.]]) events finishing with no events (as master's
+// too), and a one-element array's crossing refused as SciPy's brentq refuses it.
+test("solve_ivp events: master's event handling, where it is SciPy's", () => {
+  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, fun=lambda t, y: 0*y, y0=(1.,), terminal=False, direction=0):\n    for e in (ev if isinstance(ev, list) else [ev]):\n        e.terminal, e.direction = terminal, direction\n    try:\n        r = solve_ivp(fun, (0, 1), list(y0), first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass I(int):\n    def __float__(self):\n        return 0.0\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\nclass C(complex):\n    def __float__(self):\n        return self.real\nCASES = {\n    \"complex subclass with __float__ (item 16)\": dict(ev=lambda t, y: C(1.), terminal=True),\n    \"complex subclass with __float__ crossing\": dict(ev=lambda t, y: C(t - .4)),\n    \"int subclass with __float__ 0 (narrow 13)\": dict(ev=lambda t, y: I(1), terminal=True),\n    \"positive Decimal (R1 3)\": dict(ev=lambda t, y: Decimal(\"1e-1000\"), terminal=True),\n    \"negative Decimal\": dict(ev=lambda t, y: Decimal(\"-1e-1000\"), terminal=True),\n    \"zero Decimal\": dict(ev=lambda t, y: Decimal(0), terminal=True),\n    \"array beside scalar (R1 9)\": dict(ev=[lambda t, y: np.array([1.]), lambda t, y: 1.]),\n    \"scalar beside array\": dict(ev=[lambda t, y: 1., lambda t, y: np.array([1.])]),\n    \"float subclass __le__ (R2 5)\": dict(ev=lambda t, y: F(t - .2501), terminal=True, direction=1),\n    \"float subclass both\": dict(ev=lambda t, y: G(t - .2501), terminal=True, direction=1),\n    \"object 0-d array (R2 6)\": dict(ev=lambda t, y: np.array(1., dtype=object)),\n    \"object 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4, dtype=object)),\n    \"object 0-d Decimal\": dict(ev=lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object)),\n    \"float 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4)),\n    \"np.float32 crossing\": dict(ev=lambda t, y: np.float32(t - .4)),\n    \"int\": dict(ev=lambda t, y: 1),\n    \"bool\": dict(ev=lambda t, y: True),\n    \"one-element array\": dict(ev=lambda t, y: np.array([1.])),\n    \"2-d one-element array\": dict(ev=lambda t, y: np.array([[1.]])),\n    \"one-element array crossing\": dict(ev=lambda t, y: np.array([y[0] - .5]), fun=lambda t, y: 0*y + 1, y0=(0.,)),\n    \"list value\": dict(ev=lambda t, y: [1.]),\n    \"list value crossing\": dict(ev=lambda t, y: [t - .4]),\n    \"tuple value crossing\": dict(ev=lambda t, y: (t - .4,)),\n    \"two-element list crossing\": dict(ev=lambda t, y: [t - .4, 1.]),\n    \"complex value crossing\": dict(ev=lambda t, y: complex(t - .4, 1)),\n    \"complex state crossing\": dict(ev=lambda t, y: y[0] + t - .5, fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state real part zero\": dict(ev=lambda t, y: y[0], fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state imaginary crossing\": dict(ev=lambda t, y: 1j*(y[0] - .5), fun=lambda t, y: [1+0*y[0]], y0=(0j,)),\n    \"complex NaN imaginary part\": dict(ev=lambda t, y: np.complex128(complex(t - .4, nan)), terminal=True),\n    \"complex NaN real part\": dict(ev=lambda t, y: np.complex128(complex(nan, t - .4)), terminal=True),\n    \"complex finite\": dict(ev=lambda t, y: np.complex128(complex(t - .4, 1.)), terminal=True),\n    \"real NaN\": dict(ev=lambda t, y: nan if t > .3 else t - .4, terminal=True),\n    \"real control\": dict(ev=lambda t, y: t - .4, terminal=True),\n}\nnames = ['complex subclass with __float__ (item 16)', 'float subclass __le__ (R2 5)', 'float subclass both', 'object 0-d array (R2 6)', 'float 0-d array crossing', 'int', 'bool', 'one-element array', '2-d one-element array', 'one-element array crossing', 'complex NaN real part', 'real NaN', 'real control']\nfor k in CASES:\n    if k in names:\n        run(k, **CASES[k])\n").trimEnd().split("\n"), [
+    "complex subclass with __float__ (item 16) (0, 1.0, [[]])",
+    "float subclass __le__ (R2 5) (1, 0.2501, [[0.2501]])",
+    "float subclass both (1, 0.2501, [[0.2501]])",
+    "object 0-d array (R2 6) (0, 1.0, [[]])",
+    "float 0-d array crossing (0, 1.0, [[0.4]])",
+    "int (0, 1.0, [[]])",
+    "bool (0, 1.0, [[]])",
+    "one-element array (0, 1.0, [[]])",
+    "2-d one-element array (0, 1.0, [[]])",
+    "one-element array crossing TypeError: only 0-dimensional arrays can be converted to Python scalars",
+    "complex NaN real part (0, 1.0, [[]])",
+    "real NaN (0, 1.0, [[]])",
+    "real control (1, 0.4, [[0.4]])",
+  ]);
+});
+
+// Backlog: the same handling where it is not SciPy's, pinned at its output here. SciPy 1.18.1's, for each, and
+// master's where it differs from this output (this PR's NumPy float() of a NumPy complex scalar, its real part with
+// a ComplexWarning, as NumPy 2.5.1's, where master's refused it):
+//   complex subclass with __float__ crossing (0, 1.0, [[0.4]])
+//   int subclass with __float__ 0 (narrow 13) (0, 1.0, [[]])
+//   positive Decimal (R1 3) (0, 1.0, [[]])
+//   negative Decimal (0, 1.0, [[]])
+//   zero Decimal TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+//   array beside scalar (R1 9) ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+//   scalar beside array ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+//   object 0-d array crossing TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+//   object 0-d Decimal (0, 1.0, [[]])
+//   np.float32 crossing (0, 1.0, [[0.4]])
+//   list value (0, 1.0, [[]])
+//   list value crossing TypeError: must be real number, not list
+//   tuple value crossing TypeError: must be real number, not tuple
+//   two-element list crossing ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+//   complex value crossing TypeError: must be real number, not complex
+//   complex state crossing (0, 1.0, [[0.5]])
+//     (master: TypeError: float() argument must be a string or a real number, not 'complex128')
+//   complex state real part zero (0, 1.0, [[]])
+//     (master: TypeError: float() argument must be a string or a real number, not 'complex128')
+//   complex state imaginary crossing (0, 1.0, [[0.25]])
+//     (master: TypeError: float() argument must be a string or a real number, not 'complex128')
+//   complex NaN imaginary part (0, 1.0, [[]])
+//     (master: TypeError: float() argument must be a string or a real number, not 'complex128')
+//   complex finite (1, 0.4, [[0.4]])
+//     (master: TypeError: float() argument must be a string or a real number, not 'complex128')
+test("solve_ivp events: master's event handling where SciPy differs (backlog)", () => {
+  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, fun=lambda t, y: 0*y, y0=(1.,), terminal=False, direction=0):\n    for e in (ev if isinstance(ev, list) else [ev]):\n        e.terminal, e.direction = terminal, direction\n    try:\n        r = solve_ivp(fun, (0, 1), list(y0), first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass I(int):\n    def __float__(self):\n        return 0.0\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\nclass C(complex):\n    def __float__(self):\n        return self.real\nCASES = {\n    \"complex subclass with __float__ (item 16)\": dict(ev=lambda t, y: C(1.), terminal=True),\n    \"complex subclass with __float__ crossing\": dict(ev=lambda t, y: C(t - .4)),\n    \"int subclass with __float__ 0 (narrow 13)\": dict(ev=lambda t, y: I(1), terminal=True),\n    \"positive Decimal (R1 3)\": dict(ev=lambda t, y: Decimal(\"1e-1000\"), terminal=True),\n    \"negative Decimal\": dict(ev=lambda t, y: Decimal(\"-1e-1000\"), terminal=True),\n    \"zero Decimal\": dict(ev=lambda t, y: Decimal(0), terminal=True),\n    \"array beside scalar (R1 9)\": dict(ev=[lambda t, y: np.array([1.]), lambda t, y: 1.]),\n    \"scalar beside array\": dict(ev=[lambda t, y: 1., lambda t, y: np.array([1.])]),\n    \"float subclass __le__ (R2 5)\": dict(ev=lambda t, y: F(t - .2501), terminal=True, direction=1),\n    \"float subclass both\": dict(ev=lambda t, y: G(t - .2501), terminal=True, direction=1),\n    \"object 0-d array (R2 6)\": dict(ev=lambda t, y: np.array(1., dtype=object)),\n    \"object 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4, dtype=object)),\n    \"object 0-d Decimal\": dict(ev=lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object)),\n    \"float 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4)),\n    \"np.float32 crossing\": dict(ev=lambda t, y: np.float32(t - .4)),\n    \"int\": dict(ev=lambda t, y: 1),\n    \"bool\": dict(ev=lambda t, y: True),\n    \"one-element array\": dict(ev=lambda t, y: np.array([1.])),\n    \"2-d one-element array\": dict(ev=lambda t, y: np.array([[1.]])),\n    \"one-element array crossing\": dict(ev=lambda t, y: np.array([y[0] - .5]), fun=lambda t, y: 0*y + 1, y0=(0.,)),\n    \"list value\": dict(ev=lambda t, y: [1.]),\n    \"list value crossing\": dict(ev=lambda t, y: [t - .4]),\n    \"tuple value crossing\": dict(ev=lambda t, y: (t - .4,)),\n    \"two-element list crossing\": dict(ev=lambda t, y: [t - .4, 1.]),\n    \"complex value crossing\": dict(ev=lambda t, y: complex(t - .4, 1)),\n    \"complex state crossing\": dict(ev=lambda t, y: y[0] + t - .5, fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state real part zero\": dict(ev=lambda t, y: y[0], fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state imaginary crossing\": dict(ev=lambda t, y: 1j*(y[0] - .5), fun=lambda t, y: [1+0*y[0]], y0=(0j,)),\n    \"complex NaN imaginary part\": dict(ev=lambda t, y: np.complex128(complex(t - .4, nan)), terminal=True),\n    \"complex NaN real part\": dict(ev=lambda t, y: np.complex128(complex(nan, t - .4)), terminal=True),\n    \"complex finite\": dict(ev=lambda t, y: np.complex128(complex(t - .4, 1.)), terminal=True),\n    \"real NaN\": dict(ev=lambda t, y: nan if t > .3 else t - .4, terminal=True),\n    \"real control\": dict(ev=lambda t, y: t - .4, terminal=True),\n}\nnames = ['complex subclass with __float__ crossing', 'int subclass with __float__ 0 (narrow 13)', 'positive Decimal (R1 3)', 'negative Decimal', 'zero Decimal', 'array beside scalar (R1 9)', 'scalar beside array', 'object 0-d array crossing', 'object 0-d Decimal', 'np.float32 crossing', 'list value', 'list value crossing', 'tuple value crossing', 'two-element list crossing', 'complex value crossing', 'complex state crossing', 'complex state real part zero', 'complex state imaginary crossing', 'complex NaN imaginary part', 'complex finite']\nfor k in CASES:\n    if k in names:\n        run(k, **CASES[k])\n").trimEnd().split("\n"), [
+    "complex subclass with __float__ crossing TypeError: '>' not supported between instances of 'complex' and 'int'",
+    "int subclass with __float__ 0 (narrow 13) ValueError: f(a) and f(b) must have different signs",
+    "positive Decimal (R1 3) ValueError: f(a) and f(b) must have different signs",
+    "negative Decimal ValueError: f(a) and f(b) must have different signs",
+    "zero Decimal (1, 0.0, [[0.0]])",
+    "array beside scalar (R1 9) (0, 1.0, [[], []])",
+    "scalar beside array (0, 1.0, [[], []])",
+    "object 0-d array crossing NotImplementedError: this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)",
+    "object 0-d Decimal NotImplementedError: this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)",
+    "np.float32 crossing (0, 1.0, [[0.4000000059604645]])",
+    "list value TypeError: float() argument must be a string or a real number, not 'list'",
+    "list value crossing TypeError: float() argument must be a string or a real number, not 'list'",
+    "tuple value crossing TypeError: float() argument must be a string or a real number, not 'tuple'",
+    "two-element list crossing TypeError: float() argument must be a string or a real number, not 'list'",
+    "complex value crossing TypeError: float() argument must be a string or a real number, not 'complex'",
+    "complex state crossing TypeError: ufunc 'greater' not supported for complex input",
+    "complex state real part zero TypeError: ufunc 'greater' not supported for complex input",
+    "complex state imaginary crossing TypeError: ufunc 'greater' not supported for complex input",
+    "complex NaN imaginary part TypeError: ufunc 'greater' not supported for complex input",
+    "complex finite TypeError: ufunc 'greater' not supported for complex input",
+  ]);
 });

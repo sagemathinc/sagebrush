@@ -67,7 +67,9 @@ function fakeGcp(o: { refuse?: (zone: string, type: string) => number; tamper?: 
       return i ? { status: 200, json: i } : { status: 404, json: {} };
     }
     if (method === "DELETE" && (m = path.match(/^\/zones\/([^/]+)\/instances\/([^/?]+)$/))) {
-      return inst.delete(m[2]) ? { status: 200, json: {} } : { status: 404, json: {} };
+      // (this fake removes the instance at once, so its operation is already DONE: destroy() closes the run then.
+      //  A PENDING delete keeps the run billed until a listing shows it gone (#6309); scripts/test-pretest.mjs has those rows)
+      return inst.delete(m[2]) ? { status: 200, json: { name: "op", status: "DONE" } } : { status: 404, json: {} };
     }
     return { status: 400, json: {} };
   };

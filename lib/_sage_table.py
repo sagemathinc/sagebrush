@@ -309,7 +309,7 @@ class table:
 
     def _repr_html_(self):
         # (none for a row with no entries, where Sage's HTML is an error, so a display falls back to the text;
-        # any other error, a value's own, is raised: daybreak3's TABLE-REPR-1, the class's examples)
+        # any other error, a value's own, is raised: the hardening review's TABLE-REPR-1, the class's examples)
         if any(not r for r in self._rows):
             return None
         return self._html_()

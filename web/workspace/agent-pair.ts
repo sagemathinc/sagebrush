@@ -33,12 +33,11 @@ export type Hello = { protocol: 1; agent: { name: string; client: string; versio
  * the run its numbers belong to); "edit.turn", a notebook.edit that carries the turn it came from (`turn_id`, the
  * agent's server's), applied only while that turn is the chat's running one; "chat.steer", an agent that takes a message
  * into its running turn (Steer, step 3); "egress.turn", a web card (the agent's fetch, the built-in search) that also
- * offers "for this turn", its own action and digest (agent-egress.ts); "chat.resume.tag", an agent that gives a
- * chat.resume's tag back on its chat.replay, so the log mirror reads the agent's log apart from the display (mirror.ts);
+ * offers "for this turn", its own action and digest (agent-egress.ts);
  * "delegate.1", an agent that takes Delegate's tasks.* requests (pair-delegate-plan-r3.3 §2.5; the page's side is
  * tasks-client.ts); "chat.brief", an agent that drafts a Delegate task's brief from a Pair chat (Delegate briefs);
  * "workspace.image", an agent that takes a raster image's read as `{entry, rev, image: {base64}}` (imageOut). */
-export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "chat.resume.tag", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
+export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
 /** The `log` an agent's hello or agent.ready names: its run, as the agent's random hex id; anything else, none. */
 export const logOf = (v: unknown): { instance: string } | undefined => {
   const i = (v as { instance?: unknown } | null)?.instance;
@@ -711,7 +710,7 @@ export class AgentPairing {
         if (!verbs?.holdChange) throw new AgentError("invalid", "this page can't check a notebook's branch");
         hold = () => verbs.holdChange!(np);
       }
-      // (with the check of this very grant, for the page to make right before it changes anything: astra's C1)
+      // (with the check of this very grant, for the page to make right before it changes anything: the correctness review's C1)
       const result = await this.opts.notebookEdit!(e, () => this.current(g, verbs), hold, turnId);
       if (!this.current(g, verbs)) return this.fail(id, "invalid", CHANGED_WHILE_RUNNING);
       g!.lastUsed = this.now();

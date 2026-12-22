@@ -169,15 +169,25 @@ prints them, and the arithmetic runs in the Rust engine
 - factorization by Trager's norm method (Cohen, GTM 138, Algorithm
   3.6.4), checked by multiplying the factors back together.
 
-Class groups and regulators assume GRH, as PARI's do and as Sage's do with
-`proof=False`; the methods are Jacobson's sieve for imaginary quadratic
-fields and Buchmann's subexponential method for general fields (see
-[class groups](/articles/number-theory/04-class-groups)). With
-`proof=True`, the engine returns an unconditional certificate when it can
-find one within its limits; otherwise it raises `NotImplementedError` and
-says why. It never returns the GRH value as proven. `unit_group()` gives
-the rank, proven from the signature by certified root isolation, and the
-roots of unity; fundamental units are not available yet.
+Class groups and regulators use Jacobson's sieve for imaginary quadratic
+fields and Buchmann's method for general fields (see
+[class groups](/articles/number-theory/04-class-groups)). By default
+`proof.number_field()` is true. The fast analytic certificate proves the
+result when only GRH remains in the engine's assumptions (see `lib/_erh.py`).
+The maximal order computation proves large primes with Miller's test
+under GRH. Its work allowance (`poly.work`) is unlimited by default.
+If work or memory limits prevent a prime proof, or if the result relies
+on a stopping estimate, Sagebrush raises `NotImplementedError` unless
+you pass `proof=False` or disable the flag.
+Use `K.class_group(proof=True, unconditional=True)` for the independent
+class group certificate. Both certificates require the same maximal order
+checks. These options also work for `class_number`, `regulator`,
+`unit_group` and `units`.
+
+`unit_group()` reports the rank and torsion order and also checks that all
+roots of unity have been found when proof is enabled. `units()` returns an
+empty tuple for rank zero and a fundamental unit for real quadratic fields.
+Explicit units in higher degree with positive rank are unavailable.
 
 **Algebraic numbers.** `QQbar` and `AA` are exact. An element is a
 polynomial in a chosen root of an irreducible integer polynomial, and it
@@ -286,9 +296,10 @@ as a bug.
 **`proof=True` means proven.** Where Sage distinguishes proven from
 probable results, Sagebrush does too:
 
-- `is_prime(n)` with `proof=True` either proves primality or raises
-  `NotImplementedError`. "Composite" is always proven.
-- Class groups say when they depend on GRH.
+- `is_prime(n)` with `proof=True` proves the answer or raises a resource
+  error if the proof exceeds the available work or memory. "Composite"
+  is always proven.
+- Class groups use the analytic proof by default (see `lib/_erh.py`).
 - Gröbner bases over $\mathbb{Q}$ are proven by default, as Sage expects.
 
 A result is never presented as proven when it rests on an unproven step.

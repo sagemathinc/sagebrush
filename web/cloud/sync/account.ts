@@ -18,7 +18,7 @@ import {
 } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
-import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
+import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
@@ -146,7 +146,7 @@ const EMAIL_PLAN_TTL_MS = 15 * 60_000;
 // dry run)
 const DEV_LIMITS: Limits = { tier: "Dev", upgrade: { storage_bytes: null, max_file_bytes: null }, storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, sync: { enabled: true, version_bytes: 256 << 20, read_bytes_per_day: 4 * 2 ** 30 } };
 /** How long an upload may take before its reservation is reaped (§5.4). */
-const RESERVE_MS = 3600_000;
+const UPLOAD_RESERVE_MS = 3600_000;
 /** Keys knownKeys checks in one statement (LIMIT-268-2). */
 const KNOWN_CHUNK = 100;
 /** Tickets issued a minute, per session and per account (LIMIT-6D6-3). */
@@ -204,6 +204,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eMail = new Bucket(E2E.mailPerMinute, E2E.mailPerMinute / 60);
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
+  private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
@@ -430,18 +431,28 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private planFetch?: { account: string; p: Promise<Limits | null> };
   private planFailed?: { account: string; until: number };
   private planAsks = 0;
+  private planTime: number | null = null;
+  private planLookups = 0;
+  /** Tests only: set the shared lookup clock and return the number of requests to the plan source. */
+  async testPlanClock(a: { now: number | null }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.planTime = a.now;
+    return this.planLookups;
+  }
   private sharedPlan(account: string, remembered: boolean): Promise<Limits | null> {
-    const now = Date.now();
+    const now = this.planTime ?? Date.now();
     const test = testMode(this.env);
     // (tests only: how many asks have arrived here, so a test can wait for them all rather than for a time)
     if (test) this.planAsks++;
     if (remembered && this.planSeen?.account === account && now - this.planSeen.at <= (test ? 1000 : 60_000)) return Promise.resolve(this.planSeen.plan);
     if (this.planFetch?.account === account) return this.planFetch.p;
     if (this.planFailed?.account === account && now < this.planFailed.until) return Promise.resolve(null);
+    if (test) this.planLookups++;
     const p: Promise<Limits | null> = this.planOf(account)
       .then((plan) => {
-        if (plan) this.planSeen = { account, at: Date.now(), plan };
-        else this.planFailed = { account, until: Date.now() + (test ? 500 : PLAN_RETRY_MS) };
+        const at = this.planTime ?? Date.now();
+        if (plan) this.planSeen = { account, at, plan };
+        else this.planFailed = { account, until: at + (test ? 500 : PLAN_RETRY_MS) };
         return plan;
       })
       .finally(() => {
@@ -873,6 +884,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private clearNotify() {
     if (this.notifyTimer) clearTimeout(this.notifyTimer);
     this.notifyTimer = null;
+  }
+
+  /** A cloud volume of this account's moved its HEAD (web/cloud/sync/volume.ts, DEV): its open sockets are told, so a
+   * tab on the volume pulls.  Called only by the volume's own object; nothing a client sends reaches it. */
+  async volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> {
+    if (!this.exists() || this.state() === "deleting") return;
+    const msg = JSON.stringify({ t: "volume_head", vid: a.vid, generation: a.generation, snapshot: a.snapshot, device: a.device });
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue;
+      if (!(ws.deserializeAttachment() as Attachment | null)?.device) continue;
+      try {
+        if (live(ws)) wireText(ws, msg);
+      } catch {}
+    }
   }
 
   /** A client's binding (§5.2 hello, §5.4's headers): the account's hash and its generation, each if given,
@@ -2507,13 +2532,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private ensureCkHolds() {
     this.sql.exec(CK_HOLDS_DDL);
   }
-  /** Tests only: the reserve window (ms) for this object (the deployment's RESERVE_MS otherwise) */
+  /** Tests only: the reserve window (ms) for this object (the deployment's CK_RESERVE_MS otherwise) */
   private testReserve = 0;
   async testReserveMs(a: { ms: number }): Promise<void> {
     if (testMode(this.env)) this.testReserve = a.ms;
   }
   private reserveMs(): number {
-    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : RESERVE_MS;
+    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : CK_RESERVE_MS;
   }
   /** Tests only: a document's snapshot pins, and the account's held bytes (BH-0 r9 §6.4's physical liability) */
   async testCkPins(a: { doc: string }): Promise<{ pins: Row[]; held: number } | null> {
@@ -2539,8 +2564,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return (this.one("SELECT state FROM ck_holds WHERE doc = ?", a.doc)?.state as string | undefined) ?? "gone";
   }
   /** Tests only: run one settlement pass now, as the alarm would (`at`: as if it were then) */
-  async testSettleCks(): Promise<void> {
-    if (testMode(this.env)) await this.settleCks();
+  async testSettleCks(a?: { at: number }): Promise<void> {
+    if (testMode(this.env)) await this.settleCks(a?.at);
   }
   /** Tests only: a candidate's steps held at a gate, for the races (reserve, pin, forward) */
   private ckGates = new Map<string, { wait: Promise<void>; open: () => void }>();
@@ -2687,11 +2712,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** The alarm's settlement pass: rows due now, a few a run */
-  private async settleCks(): Promise<void> {
+  private async settleCks(at?: number): Promise<void> {
     if (!this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'ck_holds'")) return;
-    for (const r of this.sql.exec("SELECT hold FROM ck_holds WHERE due <= ? LIMIT 20", Date.now()).toArray() as Row[]) {
+    for (const r of this.sql.exec("SELECT hold FROM ck_holds WHERE due <= ? LIMIT 20", at ?? Date.now()).toArray() as Row[]) {
       try {
-        await this.settleCk(String(r.hold));
+        await this.settleCk(String(r.hold), at);
       } catch {
         this.sql.exec("UPDATE ck_holds SET due = ? WHERE hold = ?", Date.now() + this.backoff(1), r.hold);
       }
@@ -2708,7 +2733,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * 5. after the fixed window (the hold's expiry): a final reconcile (a late reservation's candidate, if any, released),
    *    then the row goes.
    */
-  private async settleCk(hold: string): Promise<void> {
+  private async settleCk(hold: string, at?: number): Promise<void> {
     const get = () => this.one("SELECT * FROM ck_holds WHERE hold = ?", hold);
     let h = get();
     if (!h) return;
@@ -2743,7 +2768,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       this.sql.exec("UPDATE ck_holds SET acked = 1, due = ? WHERE hold = ?", Number(h.expires) + this.settleMs() + 1, hold);
       h = get()!;
     }
-    if (h.state === "settled" && Number(h.acked) && Date.now() > Number(h.expires)) {
+    if (h.state === "settled" && Number(h.acked) && (at ?? Date.now()) > Number(h.expires)) {
       // (the final reconcile: a reservation delivered late, but before its deadline, made a candidate after the first
       // answer; it can't have been pinned (the row is settled), and is released here)
       const r = unwrap(await this.docStub(doc).settleCheckpoint({ hold }));
@@ -3052,6 +3077,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   // ---- blobs (§5.4)
 
+  // Real uploads in the checkpoint fixture use the deployment's reservation. The short
+  // window is for tests which deliberately let an upload expire.
+  private realUploadWindow = false;
+  private uploadReserveMs(): number {
+    return testMode(this.env) && !this.realUploadWindow ? 3000 : UPLOAD_RESERVE_MS;
+  }
+  async testRealUploadWindow(a: { on: boolean }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.realUploadWindow = a.on;
+    return this.uploadReserveMs();
+  }
+
   /**
    * Reserve the bytes of one upload: one transaction, against the limits,
    * with at most uploadsAtOnce running.  A blob already held needs no upload.
@@ -3101,7 +3138,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (!this.fits(a.size, "file")) throw new SyncError("busy", "try again", { retry_after: 200 });
       const id = randomHex(16);
       const key = `s/${this.get("account_hash")!.slice(0, 32)}/${randomHex(18)}`;
-      const ends = now + (testMode(this.env) ? 3000 : RESERVE_MS);
+      const ends = now + this.uploadReserveMs();
       this.sql.exec("INSERT INTO reservations (id, sha256, bytes, key, expires, ct_sha256) VALUES (?, ?, ?, ?, ?, ?)", id, a.sha256, a.size, key, ends, a.ct_sha256);
       this.addUsed(a.size);
       // (a dead upload's bytes come back at its end, even if nothing else happens here: LIMIT-7FB-1)
@@ -4068,6 +4105,21 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** A storage volume's wrapped master key, signed by a current device of the chain (volume-key.mjs). */
+  async e2eVolumeKeyPut(a: { account: string; bind?: { account?: string; generation?: number }; volume: string; body: Record<string, unknown> }): Promise<Result<Awaited<ReturnType<E2EStore["volumeKeyPut"]>>>> {
+    return attemptAsync(async () => {
+      const store = this.e2e(a.account, a.bind);
+      const wait = this.e2eVolumeKeyPuts.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many volume-key writes; wait", { retry_after: wait });
+      return store.volumeKeyPut(a.volume, a.body);
+    });
+  }
+
+  /** A storage volume's wrapped master keys. */
+  async e2eVolumeKeys(a: { account: string; bind?: { account?: string; generation?: number }; volume: string }): Promise<Result<ReturnType<E2EStore["volumeKeys"]>>> {
+    return attempt(() => this.e2e(a.account, a.bind).volumeKeys(a.volume));
+  }
+
   /** The enrollment mailbox: post one phase's message. */
   async e2eMailPost(a: { account: string; bind?: { account?: string; generation?: number }; session: unknown; phase: unknown; msg: unknown }): Promise<Result<{ expires: number }>> {
     return attempt(() => {
@@ -4123,7 +4175,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_keys"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }

@@ -177,6 +177,7 @@ def _ascending_f64(x, y, axis):
 
 _F64 = np.dtype(np.float64)
 _FINISH_Y = _Interpolator1D._finish_y
+_INF = float("inf")
 _FAST_X_MAX = 16  # (x_new arrays of up to this many points take interp1d's point-by-point path)
 
 
@@ -198,6 +199,42 @@ def _fast_points(x):
     return None
 
 
+def _sub_overflows(d, a, b):
+    """Whether NumPy's subtraction d = a - b of arrays overflowed: a real float d with an infinite difference of finite
+    values (1), or not (0)."""
+    if d.dtype.kind != "f" or not np.isinf(d).any():
+        return 0
+    return int(bool((np.isinf(d) & np.isfinite(a) & np.isfinite(b)).any()))
+
+
+def _overflowed(d, a, b):
+    """_sub_overflows for Python floats."""
+    return abs(d) == _INF and abs(a) < _INF and abs(b) < _INF
+
+
+def _report_overflow(name, count=1):
+    """NumPy's floating-point overflow in count calls of the ufunc name, by the over error mode (np.seterr,
+    np.errstate): each one warned or printed, or the first raised."""
+    if count == 0:
+        return
+    mode = np.geterr()["over"]
+    msg = "overflow encountered in " + name
+    if mode == "warn":
+        import warnings
+        for _ in range(count):
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+    elif mode == "print":
+        import sys
+        for _ in range(count):
+            print("Warning: " + msg, file=sys.stderr)
+    elif mode == "raise":
+        raise FloatingPointError(msg)
+    elif mode == "call":
+        raise NameError("python callback specified for overflow (in  %s) but no function found." % name)
+    elif mode == "log":
+        raise NameError("log specified for overflow (in %s) but no object with write method found." % name)
+
+
 def _fill_row(fill, ncols, dtype):
     """A fill value (below or above) as the row interp1d's masked assignment writes, when that is a plain copy (the
     fill already of the result's dtype, of 1 or ncols entries); else None."""
@@ -217,6 +254,29 @@ class interp1d(_Interpolator1D):
     def __init__(self, x, y, kind='linear', axis=-1,
                  copy=True, bounds_error=None, fill_value=np.nan,
                  assume_sorted=False):
+        # (interp1d itself, kind 'linear', copy=True, not assume_sorted, an int axis: for exact float64 ndarrays, x
+        # 1-d and ascending, the runtime makes the copies and checks in one call (_numpy.interp1d_prep), and the
+        # attributes below are the general path's, set in its order; a delay-equation solver's history, rebuilt every
+        # step, #12139)
+        if type(self) is interp1d and type(kind) is str and kind == 'linear' and copy is True \
+                and assume_sorted is False and type(axis) is int:
+            prep = _numpy.interp1d_prep(x, y, axis)
+            if prep is not None:
+                x, y, ax, extra = prep
+                self._y_axis = ax
+                self._y_extra_shape = extra
+                self.dtype = np.float64
+                self.bounds_error = bounds_error
+                self.copy = copy
+                self.axis = ax
+                self.y = y
+                self._y = self._reshape_yi(y)
+                self.x = x
+                self._kind = kind
+                self._call = interp1d._call_linear_np if len(extra) == 0 and not _do_extrapolate(fill_value) \
+                    else interp1d._call_linear
+                self.fill_value = fill_value
+                return
         _Interpolator1D.__init__(self, x, y, axis=axis)
         self.bounds_error = bounds_error
         self.copy = copy
@@ -357,7 +417,7 @@ class interp1d(_Interpolator1D):
         x = self.x
         call = self._call
         if call is interp1d._call_linear_np:
-            # (np.interp's own steps for each point (its NaN, ends, bisection, exact knots and _interp_part), then the
+            # (np.interp's own steps for each point (its NaN, ends, search, exact knots and slopes), then the
             # fills, below before above, and for 1-d data _finish_y's reshape, in one runtime call; None where x and
             # y are not float64 1-d arrays of one length n >= 2, bounds_error not a bool (whose truth _check_bounds
             # reads at every call) or a bounds error to raise, or a fill not one float64 value)
@@ -405,6 +465,8 @@ class interp1d(_Interpolator1D):
                 dx = x_hi - x_lo
                 if dx == 0:
                     return None, False
+                if _overflowed(dx, x_hi, x_lo) or _overflowed(v - x_lo, v, x_lo) or _overflowed(x_hi - v, x_hi, v):
+                    return None, False  # (an overflowing subtraction: _call_linear's to report, by the over mode)
                 a = (v - x_lo) / dx
                 b = (x_hi - v) / dx
                 row = [a * p + b * q for p, q in zip(_y[hi].tolist(), _y[lo].tolist())]
@@ -422,7 +484,10 @@ class interp1d(_Interpolator1D):
                 return None, False
             search = _bisect_left if self._side == "left" else _bisect_right
             for v in vs:
-                i = min(max(search(bds, v), i_lo), i_hi) + shift
+                # Keep the same NaN order as searchsorted on the array path,
+                # without copying all the boundaries for a few points.
+                pos = search(bds, np._search_key(v), key=np._search_key)
+                i = min(max(pos, i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:
             return None, False
@@ -458,9 +523,17 @@ class interp1d(_Interpolator1D):
         x_hi = self.x[hi]
         y_lo = self._y[lo]
         y_hi = self._y[hi]
+        d_lo = x_new - x_lo
+        dx = x_hi - x_lo
+        d_hi = x_hi - x_new
+        # (SciPy's four subtractions, x_new - x_lo and x_hi - x_lo, then x_hi - x_new and x_hi - x_lo again: each one
+        # that overflows reported as NumPy's subtract reports it, by the over error mode)
+        dx_over = _sub_overflows(dx, x_hi, x_lo)
+        _report_overflow("subtract", _sub_overflows(d_lo, x_new, x_lo) + dx_over)
+        _report_overflow("subtract", _sub_overflows(d_hi, x_hi, x_new) + dx_over)
         y_new = (
-            ((x_new - x_lo) / (x_hi - x_lo))[:, None] * y_hi
-            + ((x_hi - x_new) / (x_hi - x_lo))[:, None] * y_lo
+            (d_lo / dx)[:, None] * y_hi
+            + (d_hi / dx)[:, None] * y_lo
         )
         return y_new
 

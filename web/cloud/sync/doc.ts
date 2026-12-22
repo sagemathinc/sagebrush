@@ -1130,13 +1130,11 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   private expiryNow(now = Date.now()): number {
     return this.frozenExpiry ?? now;
   }
-  /** Tests only (SYNC_TEST_PIN_MS bound): this object's expiry decisions use the time this was called, held, until
-   * it is called with on: false.  Calls and forwards made after the freeze can't expire here meanwhile; nothing else
-   * this object times (fences, alarms, sessions) is affected, and the account object's own pins still lapse on its
-   * real clock. */
-  async testFreezeExpiry(a: { on: boolean }): Promise<void> {
+  /** Tests only (SYNC_TEST_PIN_MS bound): freeze expiry at the given instant or the time of this call.
+   * Fences, alarms and sessions keep their own clocks. Pass on: false to resume. */
+  async testFreezeExpiry(a: { on: boolean; at?: number }): Promise<void> {
     if (!testMode(this.env)) return;
-    this.frozenExpiry = a.on ? Date.now() : null;
+    this.frozenExpiry = a.on ? (a.at ?? Date.now()) : null;
   }
   /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's commit judges its session's end by runs `ms` ahead
    * of the real one (as the account's testCkSessionSkew); 0 restores the real clock. */
@@ -1154,7 +1152,9 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const wait = new Promise<void>((r) => (open = r));
     this.gates.set(a.name, { wait, open });
   }
-  async open(a: { name: string }): Promise<void> {
+  /** (`waiting`: open the request waiting at the gate now, leaving a gate held again for the next one, as #6511's test does) */
+  async open(a: { name: string; waiting?: boolean }): Promise<void> {
+    if (a.waiting) return this.opened.get(a.name)?.open();
     const g = this.gates.get(a.name) ?? this.opened.get(a.name);
     this.gates.delete(a.name);
     g?.open();

@@ -193,6 +193,7 @@
       "suites": [
         "scipy-tests/test_quad.py",
         "scipy-tests/test_ivp.py",
+        "scipy-tests/test_ivp_implicit.py",
         "scipy-tests/test_odeint.py"
       ],
       "search": "scipy.integrate"
@@ -228,14 +229,32 @@
       "id": "optimization",
       "title": "Optimization and root finding (scipy.optimize)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-optimize.json"
+        ],
         "tags": []
       },
       "suites": [
         "scipy-tests/test_optimize.py",
-        "scipy-tests/test_optimize_memory.py"
+        "scipy-tests/test_optimize_assignment.py",
+        "scipy-tests/test_optimize_memory.py",
+        "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.optimize"
+    },
+    {
+      "id": "scipy-linear-algebra",
+      "title": "Linear algebra (scipy.linalg)",
+      "catalog": {
+        "files": [
+          "scipy-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_roots_linalg.py"
+      ],
+      "search": "scipy.linalg"
     },
     {
       "id": "special-functions",
@@ -245,15 +264,30 @@
         "tags": []
       },
       "suites": [
-        "scipy-tests/test_special.py"
+        "scipy-tests/test_special.py",
+        "scipy-tests/test_special_more.py"
       ],
       "search": "scipy.special"
+    },
+    {
+      "id": "spatial",
+      "title": "Spatial data structures (scipy.spatial)",
+      "catalog": {
+        "files": [
+          "scipy-spatial.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.spatial"
     },
     {
       "id": "statistics",
       "title": "Statistics (scipy.stats)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-stats.json"
+        ],
         "tags": []
       },
       "suites": [
@@ -261,6 +295,20 @@
         "scipy-tests/test_stats_funcs.py"
       ],
       "search": "scipy.stats"
+    },
+    {
+      "id": "signal-processing",
+      "title": "Signal processing (scipy.signal)",
+      "catalog": {
+        "files": [
+          "scipy-signal.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_signal.py"
+      ],
+      "search": "scipy.signal"
     },
     {
       "id": "machine-learning",

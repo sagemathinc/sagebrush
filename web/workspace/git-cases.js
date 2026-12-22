@@ -182,7 +182,7 @@ const CASES = {
   },
 
   async canon(check) {
-    // (TESTS row 3, grader's canon rows: outputs only and a board's reordered keys are unchanged; a mode change isn't)
+    // (TESTS row 3, the test review's canon rows: outputs only and a board's reordered keys are unchanged; a mode change isn't)
     const w = await fresh("canon");
     await smallMain(w);
     await make(w, "c");

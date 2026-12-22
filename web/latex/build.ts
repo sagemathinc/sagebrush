@@ -3,8 +3,8 @@
 // here but the snapshot the run gives (`files`), and no editor is involved. In the agent tools' chunk
 // (/sagebrush-latex-tools.js), out of the page module every .tex open fetches; the input and image rules and the
 // page's styles it uses are the page module's own, handed to it (`deps`, page.ts buildDeps), never bundled again here
-// (daybreak2's Q1 ruling: no raise of the LaTeX group's cap, no copy of shared code).
-// daybreak3's Q4 (and its refinement):
+// (the hardening review's Q1 ruling: no raise of the LaTeX group's cap, no copy of shared code).
+// the hardening review's Q4 (and its refinement):
 //   - one worker of its own for the whole build, terminated exactly once, by end();
 //   - one request at a time, each reply taken only for the request it answers (its rev) and only while the build goes;
 //   - a phase is rounds on the same frozen text: each reply's \input and image names are looked up in the snapshot,
@@ -13,7 +13,7 @@
 //     a phase that doesn't settle within them fails;
 //   - the second phase (the code's results) sends the first's closure with the results: one request, unless the code
 //     changed a file the closure holds (its admitted writes, `overlay`): those entries are dropped and the rounds run
-//     again on the snapshot with the code's writes over it (daybreak3's N3), never on the live workspace.
+//     again on the snapshot with the code's writes over it (the hardening review's N3), never on the live workspace.
 // A name not in the snapshot is "not found" whether it is absent or unreadable to the agent (READ-2): the snapshot
 // holds only what the agent may read, and nothing else is looked at.
 import type { Known } from "./inputs";
@@ -35,7 +35,7 @@ const OVER = "changed by the run, and too large to show here";
 //  of its own, and a file read can name the next only in the round after: so a chain of the most files that may be
 //  included, 64 (inputs.ts INPUT_BOUNDS.files, not imported: it would bundle inputs.ts here; test-run-verbs.mjs checks
 //  the two agree), and the main file takes at most 2 rounds a level, plus one for images and the last that asks
-//  nothing new (daybreak3's review))
+//  nothing new (the hardening review's review))
 export const BUILD_ROUNDS = 2 * (64 + 1) + 2;
 const DOC = 1;
 
@@ -74,7 +74,7 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
       const u = bytesAt(p);
       let k: Known = { absent: true };
       if (u === "over") k = { why: OVER };
-      else if (u) { k = admitInput(u, inputBytes, inputTexts); if ("text" in k) { inputBytes += u.length; inputTexts++; inputSizes.set(p, u.length); } }
+      else if (u) { k = admitInput(u, inputBytes, inputTexts, undefined, p); if ("text" in k) { inputBytes += u.length; if (!/\.sty$/i.test(p)) inputTexts++; inputSizes.set(p, u.length); } }
       known.set(p, k); more = true;
     }
     if (more) version++;
@@ -143,7 +143,7 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
       for (const p of changes.keys()) {
         const k = known.get(p);
         if (k === undefined) continue;
-        // (the bytes it was charged, as read: its text may differ (CRLF read as LF; daybreak3's review))
+        // (the bytes it was charged, as read: its text may differ (CRLF read as LF; the hardening review's review))
         if ("text" in k) { inputBytes -= inputSizes.get(p) ?? 0; inputTexts--; inputSizes.delete(p); }
         known.delete(p); version++;
       }

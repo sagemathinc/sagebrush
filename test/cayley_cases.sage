@@ -1,4 +1,4 @@
-# The Cayley graph cases of @sagebrush-astra's review (cayley-graph 7973e80d): test/cayley_oracle.json is native Sage 10.10's output; test/cayley-graph.test.ts compares
+# The Cayley graph cases of the correctness review (cayley-graph 7973e80d): test/cayley_oracle.json is native Sage 10.10's output; test/cayley-graph.test.ts compares
 import json
 
 def encoded(G, kw):

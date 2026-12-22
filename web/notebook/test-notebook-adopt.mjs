@@ -21,6 +21,9 @@ const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 try {
   writeFileSync(join(site, "entry.js"), [
+    `export { fakeSession } from ${J(join(web, "cocalc/fake-session.js"))};`,
+    `export { CocalcProjectStore } from ${J(join(web, "cocalc/store.js"))};`,
+    `export { MemoryPatchStore } from ${J(Bun.resolveSync("patchflow", here))};`,
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
@@ -60,12 +63,16 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
+  check(r?.input?.untrusted === 1, "H-36: a dispatched InputEvent counts once", r?.input);
+  check(J(r?.input?.edits) === J([["insertText", "c1", 3], ["completion", "c1", 2], ["agent:test", "c1", 1],
+    ["agent:test", "c2", 3], ["agent:test", "c2", 3], ["run", "c1", [2]]]), "H-35/38: Tab, named edits and a run at their origins", r?.input);
   check(r?.revert && (r.revert.conflicts > 0 || r.revert.text !== "x = 4"), "(the reference: a revert with applyRemote(doc, false) keeps the old base, so a later change from elsewhere is merged against it: a conflict cell, or a mixed text)", r?.revert);
   check(r?.adopt?.conflicts === 0 && r.adopt.text === "x = 4" && r.adopt.changes === 0, "adopt, then a change from elsewhere: merged with no conflict cell, nothing to save", r?.adopt);
   check(r?.undo?.changes === 0 && r.undo.dirty > 0, "an edit typed then undone before the save: \"dirty\" but no \"change\"", r?.undo);
   check(r?.edit?.changes === 1, "an edit kept: one \"change\"", r?.edit);
   check(r?.replace?.changes === 1 && r.replace.text === "x = 0", "replace (a revert): one \"change\", with the replaced document", r?.replace);
   check(r?.adopt?.total === 0, "the Reload itself (adopt, over an edit not yet saved) fires no \"change\": nothing counted, nothing saved", r?.adopt);
+  check(r?.attached?.seen?.length === 1 && r.attached.seen[0] === true && r.attached.actives === 0 && r.attached.text === "y = 2", "another document attached with no cell active: one \"attached\" event naming its store, fired once nb.store is that store, and no \"active\" event", r?.attached);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

@@ -112,7 +112,7 @@ pub const MAX_OP_BOUND: u128 = 1 << 61;
 /// absolute values of its matrix entries: T_p has nonnegative entries and
 /// row sums N(p) + 1, so L = sum |c_i| (N(p_i) + 1) bounds the row-sum norm,
 /// hence every entry and every eigenvalue. Computed exactly; an Err if L
-/// exceeds MAX_OP_BOUND (daybreak CORR-C4F-1), before any matrix,
+/// exceeds MAX_OP_BOUND (the hardening review CORR-C4F-1), before any matrix,
 /// modular or CRT work.
 pub fn eigenvalue_bound(op: &HeckeOp) -> Result<i64, String> {
     let mut l: u128 = 0;

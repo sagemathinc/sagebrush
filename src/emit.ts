@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -107,6 +107,8 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (whether a class body reads a global through $M)
+  private usesM = false;
   private counter = 0;
   private cells = 0;
 
@@ -252,6 +254,12 @@ export class Emitter {
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
         const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        // (a class body's own read, LOAD_NAME's: $M, R.nameLoad, the globals' storage and then the builtins, read
+        // once each; never an annotation scope's, whose reads are LOAD_GLOBAL's)
+        if (nameLoad && ns === "$G" && !this.fwdMode && this.fn.scope.kind === "class") {
+          this.usesM = true;
+          return `$M(${q(id)})`;
+        }
         // (a builtin's name missed in both: unbound, the builtins read once, as CPython's LOAD_GLOBAL)
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : `R.unboundName(${q(id)})`})`);
         return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
@@ -460,10 +468,10 @@ export class Emitter {
       case "Slice":
         return `new PySlice(${this.opt(e.lower)}, ${this.opt(e.upper)}, ${this.opt(e.step)})`;
       case "List":
-        return this.items(e.elts);
+        return this.items(e.elts, true);
       case "Tuple":
         if (e.elts.every((x) => x.k === "Const")) return this.hoist(`R.tuple(${this.items(e.elts)})`);
-        return `tuple(${this.items(e.elts)})`;
+        return `tuple(${this.items(e.elts, true)})`;
       case "Set":
         return `newSet(${this.items(e.elts)})`;
       case "Dict": {
@@ -500,6 +508,14 @@ export class Emitter {
     return e === null ? "null" : this.ex(e);
   }
 
+  // (whether bool(e) is the plain truth(ex(e)) below, not one of its boolean-context forms)
+  plainTruth(e: A.Expr): boolean {
+    if (e.k === "UnaryOp" && e.op === "not") return false;
+    if (e.k === "BoolOp") return false;
+    if (e.k === "Const" && e.value.t === "bool") return false;
+    if (e.k === "Compare" && e.ops.length === 1 && ["is", "is not", "in", "not in"].includes(e.ops[0])) return false;
+    return true;
+  }
   // A JS boolean for a Python truth test.
   bool(e: A.Expr): string {
     if (e.k === "UnaryOp" && e.op === "not") return `!${this.bool(e.operand)}`;
@@ -509,8 +525,9 @@ export class Emitter {
     return `truth(${this.ex(e)})`;
   }
 
-  items(elts: A.Expr[]): string {
-    return `[${elts.map((x) => (x.k === "Starred" ? `...toArray(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
+  // (hint: a list or tuple display, whose starred items are CPython's LIST_EXTEND, with its length hint)
+  items(elts: A.Expr[], hint = false): string {
+    return `[${elts.map((x) => (x.k === "Starred" ? `...${hint ? "listItems" : "toArray"}(${this.ex(x.value)})` : this.ex(x))).join(", ")}]`;
   }
 
   constant(c: A.Constant): string {
@@ -609,6 +626,8 @@ export class Emitter {
     }
     const consumed = this.consumingCall(e);
     if (consumed !== null) return consumed;
+    const joined = this.joinCall(e);
+    if (joined !== null) return joined;
     return this.plainCall(e);
   }
   // `open(F, M).write(S)` as a statement (an expression statement, a cell's
@@ -647,7 +666,7 @@ export class Emitter {
     // function returning a near-no-op writer, in a tight loop, costs 1.114
     // times the same code without the site (7 rounds of best-of-5, VM1;
     // 15.75 against 14.22 ns a call, 1.53 ns more), over the 1.01 gate;
-    // every other gate passes.  /scratch/sagebrush-reviews/fv-gates-r3-vm1/
+    // every other gate passes.  A review evidence folder, fv-gates-r3-vm1/
     // g6-nosite.json)
     const call = this.site("siteCall", "write", 1);
     const [to, tf, tm, th, tobj, tv] = [this.temp(), this.temp(), this.temp(), this.temp(), this.temp(), this.temp()];
@@ -698,7 +717,9 @@ export class Emitter {
     const fn = callee ?? this.ex(f);
     // (a lone *iterable: unpacked when the call is made, after the keywords, as CPython's CALL_FUNCTION_EX)
     const lone = e.args.length === 1 && e.args[0].k === "Starred" ? this.ex(e.args[0].value) : null;
-    const pos = lone ?? this.items(e.args);
+    // (positional pieces with a *iterable among them: CPython's BUILD_LIST and LIST_EXTEND, so each iterable's length
+    // hint is asked, as list_extend's)
+    const pos = lone ?? this.items(e.args, true);
     const names: string[] = [], codes: string[] = [];
     for (const k of e.keywords) {
       if (k.arg !== null) {
@@ -839,7 +860,15 @@ export class Emitter {
         });
         return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
       }
-      const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      // (in CPython's frame locals' order: the parameters, the other local variables, then the cells sorted by name,
+      // then the free variables, those it reads and those a scope inside it reads, sorted by name; a free name it
+      // binds (nonlocal), a free variable)
+      // (a name an inlined comprehension's own cell shares: where that comprehension begins)
+      const { cells, frees, moved } = closureNames(scope);
+      const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
+      const at = (x: string, i: number) => (!scope.params.has(x) && moved.has(x) ? moved.get(x)! - 0.5 : i);
+      const plain = own.map((x, i) => [x, at(x, i)] as const).filter(([x]) => scope.params.has(x) || moved.has(x) || !cells.has(x));
+      const ls = [...plain.sort((a, b) => a[1] - b[1]).map(([x]) => x), ...sortedNames(own.filter((x) => !scope.params.has(x) && !moved.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -848,12 +877,20 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
-      for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
-          ls.push(x);
-          vs.push(js(x));
-        }
+      // (then the free variables, those it reads and those a scope inside it reads, and __class__ when it reads the
+      // name or super: the class's cell, or a variable a function between binds; an unset cell left out, as CPython's;
+      // all sorted by code point, as its co_freevars)
+      const free = new Map<string, string>();
+      for (const x of frees) if (!ls.includes(x)) free.set(x, js(x));
+      const cc = resolve(scope, "__class__");
+      if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
+        this.useClass(cc.kind === "free" ? cc.scope : null);
+        free.set("__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__"));
+      }
+      for (const x of sortedNames(free.keys())) {
+        ls.push(x);
+        vs.push(free.get(x)!);
+      }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
@@ -864,7 +901,7 @@ export class Emitter {
       // evaluated, as plainCall's: a later keyword's expression runs after it)
       const pt = this.temp(), nt = this.temp(), vt = this.temp();
       const lone = e.args.length === 1 && e.args[0].k === "Starred";
-      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args)}`, `${nt} = []`, `${vt} = []`];
+      const steps = [`${pt} = ${lone ? this.ex((e.args[0] as any).value) : this.items(e.args, true)}`, `${nt} = []`, `${vt} = []`];
       const builtin = `R.introFn(${q(f.id)})`;
       steps.push(...this.kwSteps(e.keywords, (i) => this.ex(e.keywords[i].value), nt, vt, builtin));
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
@@ -906,11 +943,28 @@ export class Emitter {
     const kind = kinds[f.id];
     if (kind === undefined || resolve(this.fn.scope, f.id).kind !== "global" || this.moduleBinds(f.id)) return null;
     const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
     const fn = this.temp();
     const fast = this.comprehension(comp, kind);
     const slow = this.comprehension(comp);
     const wrap: Record<string, string> = { tuple: `tuple(${fast})`, list: fast, set: fast, frozenset: `R.newSet(${fast}, true)`, sum: fast, any: fast, all: fast, sorted: `${fn}(${fast})`, min: `${fn}(${fast})`, max: `${fn}(${fast})` };
     return `((${fn} = ${this.load(f.id)}) === R.originalBuiltins${prop(f.id)} ? ${wrap[f.id]} : callObj(${fn}, [${slow}]))`;
+  }
+
+  // `S.join(x for ...)`: CPython's str.join first makes its argument a list
+  // (PySequence_Fast), so on an exact str (a JS string: str's methods can't be
+  // replaced, and a subclass is an object) the generator expression runs as an
+  // eager list comprehension and join gets the list. Anything else gets the
+  // generator, as before. The receiver is evaluated first in both, then the
+  // first iterable; the method lookup on a str has no effect to reorder.
+  joinCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
+    const f = e.func;
+    if (f.k !== "Attribute" || f.attr !== "join" || e.args.length !== 1 || e.keywords.length !== 0 || e.args[0].k !== "Comp" || e.args[0].kind !== "gen") return null;
+    const comp = e.args[0];
+    if (hasEagerCall(comp)) return null;
+    const s = this.site("siteCall", "join", 1);
+    const t = this.temp();
+    return `((${t} = ${this.attrBase(f.value)}), typeof ${t} === "string" ? ${s}(${t}, ${this.comprehension(comp, "list")}) : ${s}(${t}, ${this.comprehension(comp)}))`;
   }
 
   // super(), with no arguments, naming the builtin
@@ -974,9 +1028,16 @@ export class Emitter {
     // The element is compiled after the targets, so the comprehension
     // variables count as assigned.
     if (eager === "tuple" || eager === "list" || eager === "frozenset") body = `${r}.push(${this.ex(e.elt)});`;
-    else if (eager === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;
-    else if (eager === "sum") body = `${r}.push(${this.ex(e.elt)});`; // (R.sumAcc: the builtin's own total, item by item)
-    else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
+    // (the consumer's own step, the set's hash, the sum's add, any/all's truth, runs outside the generator in CPython:
+    // $c marks it so that a StopIteration from it is not PEP 479's; the element itself is the generator's)
+    else if (eager === "set") body = `$v = ${this.ex(e.elt)}; $c = 1; setAdd(${r}, $v); $c = 0;`;
+    else if (eager === "sum") body = `$v = ${this.ex(e.elt)}; $c = 1; ${r}.push($v); $c = 0;`; // (R.sumAcc: the builtin's own total, item by item)
+    // (any/all over an element whose truth test is a plain truth(elt): that test is the consumer's own step; an
+    // element that is a not, an and/or or an is/in test keeps its boolean-context compile, whose jumps are CPython's,
+    // so a short-circuited operand's __bool__ runs once, and its truth tests are the generator's)
+    else if ((eager === "any" || eager === "all") && this.plainTruth(e.elt)) {
+      body = eager === "any" ? `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;` : `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
+    } else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
     else if (eager === "all") body = `if (!${this.bool(e.elt)}) return false;`;
     else if (e.kind === "gen") body = `yield ${this.ex(e.elt)};`;
     else if (e.kind === "list") body = `${r}.push(${this.ex(e.elt)});`;
@@ -991,7 +1052,10 @@ export class Emitter {
       const decls2 = [...locals, ...this.fn.temps].filter((x) => x !== "$it0");
       const inner2 = `${decls2.length ? `let ${decls2.join(", ")}; ` : ""}${start}${loops.join(" ")} ${body} ${closes.reverse().join(" ")} ${fin[eager]}`;
       this.fn = saved;
-      return `(function $genexpr$$($it0) { ${inner2} })(${first})`;
+      // (PEP 479: a StopIteration from the element, a condition or an inner iterable leaves the generator
+      // expression as RuntimeError, as it would leave the generator it stands for; the first iterable is
+      // evaluated outside, as CPython's is)
+      return `(function $genexpr$$($it0) { let $c = 0, $v; try { ${inner2} } catch ($e) { throw $c ? $e : R.genStopped($e); } })(${first})`;
     }
     const inner = `${decls.length ? `let ${decls.join(", ")}; ` : ""}${e.kind === "gen" ? "" : `const ${r} = ${e.kind === "list" ? "[]" : e.kind === "set" ? "newSet()" : "newDict()"}; `}${loops.join(" ")} ${body} ${closes.reverse().join(" ")}${e.kind === "gen" ? "" : ` return ${r};`}`;
     this.fn = saved;
@@ -1683,6 +1747,7 @@ export class Emitter {
       "const $B = R.builtinsOf($G);",
       // (one function, so each global name's miss is a short call: the pre-compiled library's size)
       "const $N = (k) => R.builtinName($B, k, $G);",
+      ...(this.usesM ? ["const $M = (k) => R.nameLoad($G, $B, k);"] : []),
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);
@@ -1757,7 +1822,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",
@@ -1766,7 +1831,7 @@ const RUNTIME_NAMES = [
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are
-// evaluated in this one, so they count (astra2's CORR-FV-R3-2)
+// evaluated in this one, so they count (the correctness review's CORR-FV-R3-2)
 function suspends(e: any): boolean {
   if (e === null || typeof e !== "object") return false;
   if (Array.isArray(e)) return e.some(suspends);
@@ -1794,3 +1859,25 @@ export function namesStack(e: any): boolean {
 }
 // (a marked function's JS name ends with LIVE_MARK, which no Python name's can: runtime pyFrames reads it)
 export const LIVE_MARK = "$F$";
+
+// A call consumingCall or joinCall would run eagerly: `name(<genexp>)` or `X.join(<genexp>)` (by shape, before any
+// name resolution, so it over-counts, which only lowers less). Each such call emits its generator expression twice
+// (the eager loop and the generator), so one nested inside another would double the code at each level; only the
+// innermost is lowered, and the code stays linear in the nesting.
+const EAGER_NAMES = new Set(["tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max"]);
+function isEagerShape(n: any): boolean {
+  if (n.k !== "Call" || n.args.length !== 1 || n.keywords.length !== 0 || n.args[0].k !== "Comp" || n.args[0].kind !== "gen") return false;
+  return (n.func.k === "Name" && EAGER_NAMES.has(n.func.id)) || (n.func.k === "Attribute" && n.func.attr === "join");
+}
+function hasEagerCall(root: any): boolean {
+  const stack: any[] = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    // (plain AST objects and arrays only: never a Scope or another class instance hung on a node)
+    if (n === null || typeof n !== "object" || (!Array.isArray(n) && Object.getPrototypeOf(n) !== Object.prototype)) continue;
+    if (Array.isArray(n)) { for (const c of n) stack.push(c); continue; }
+    if (n !== root && typeof n.k === "string" && isEagerShape(n)) return true;
+    for (const key in n) if (key !== "line" && key !== "col") stack.push(n[key]);
+  }
+  return false;
+}

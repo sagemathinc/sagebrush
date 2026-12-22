@@ -311,7 +311,8 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   assert.ok(a.longest.length <= 12, a.longest.join(" > "));
   // (the tenth: the operand of !, tightOperand; then #'s operand in cardExpr, a # of a # and a # in a tight
   // operand, and the operands of @ and @@: fourteen)
-  assert.equal(a.charged, 14);
+  // (and a generator's computed index, G.n, G.(n), G.#X: fifteen)
+  assert.equal(a.charged, 15);
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
     ["const a = this.deeper(() => this.selectExpr());", "const a = this.selectExpr();"],
@@ -397,9 +398,15 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   assert.match(py("x := " + terms(34, "1", "-") + " + " + terms(9, "2", "*") + ";"), /_m\._chain\(1, _m\._sub, lambda: 1, \(1, 8\)[^]*_m\._add, lambda: _m\._mul\(/);
   assert.match(py("x := " + terms(35, "true", "or") + ";"), /_m\._chain\(True, "or", lambda: True, None, "or"/);
   assert.match(py("x := " + terms(35, "[1]", "cat") + ";"), /_m\._chain\(_m\._seq\(\[1\], universe=None\), _m\._cat, lambda: _m\._seq\(\[1\], universe=None\), \(1, 10\)/);
-  // (an operand that binds names, a quantifier's witness: the nested form, so the witness stays the statement's)
-  const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0);");
-  assert.doesNotMatch(w, /_m\._chain/);
+  // (an operand that binds names, a quantifier's witness: its step nested, so the witness stays the statement's, and
+  // the runs of steps before and after it flat, #5194)
+  const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0) + 1 + 1;");
+  assert.ok(w.includes("x = _m._own(_m._first(_m._chain(_m._add(_m._chain(1, " + Array.from({ length: 33 }, (_, k) => `_m._add, lambda: 1, (2, ${8 + 4 * k})`).join(", ") + "), ((1 if"), w);
+  assert.match(w, /\(t := _mt\d+\[0\]\)/);
+  assert.doesNotMatch(w, /lambda: \(\(1 if/);
+  assert.match(w, /, \(2, 140\)\), _m\._add, lambda: 1, \(2, 191\), _m\._add, lambda: 1, \(2, 195\)\)\), "x"\)/);
+  // (a binding first operand is no lambda's: the chain all flat)
+  assert.match(py("S := [1, 2];\nx := (exists(t){t : t in S | t gt 1} select 1 else 0) + " + terms(34) + ";"), /_m\._chain\(\(\(1 if [^]*\(t := /);
   // (decided from the parse, not the code's text: a ":=" in a string literal binds nothing, first or later operand,
   // nor does a witness inside a function the operand makes, which binds there: the flat form)
   assert.match(py('x := "a:=b"' + ' cat "c"'.repeat(34) + ";"), /_m\._chain\("a:=b", _m\._cat, lambda: "c"/);
@@ -418,6 +425,20 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // (a preimage, y @@ g, calls g's inverse, a function of the user's: a call, as an application or a call is)
   const pre = py('Z := Integers();\nfunction f(n)\n    g := map< Z -> Z | x :-> x, x :-> $$(x-1) >;\n    return n eq 0 select 0 else (#"a:=" + (n @@ g)' + " + 0".repeat(32) + ");\nend function;\nprint f(150);");
   assert.doesNotMatch(pre, /_m\._chain/);
+  // (but a chain whose nested form alone passes the Python's bound goes flat rather than refused (#5320): a witness
+  // inside a func< > operand that is called, a ":=" string in one, a recursion through 61 operands; 33 stay nested)
+  const fn = "(func< | exists(t){t : t in [1, 2] | t gt 1} select 1 else 0 >)()";
+  const long = [
+    "print " + terms(60) + " + " + fn + ";",
+    "print " + terms(60) + ' + #(func< | ":=" >)();',
+    "print " + fn + " + 1".repeat(60) + ";",
+    'print "a:="' + ' cat "b"'.repeat(59) + " cat Sprint(" + fn + ");",
+    "function g(n)\n    return n" + " + 1".repeat(59) + ' + #(func< | ":=" >)();\nend function;\nprint g(0);',
+    'function f(n)\n    return n eq 0 select "" else ("a:=" cat $$(n-1)' + ' cat ""'.repeat(60) + ");\nend function;\nprint #f(100);",
+  ];
+  for (const s of long) assert.match(py(s), /_m\._chain\(/, s);
+  const ran = spawnSync(process.execPath, [CLI, "--magma"], { input: long.join("\n") + "\n", encoding: "utf8", timeout: 120000 });
+  assert.equal(ran.stdout, "61\n62\n61\na:=" + "b".repeat(59) + "1\n61\n300\n", ran.stderr);
   // a nested chain counts against the Python's bound as brackets do: 32 operators in 14 parentheses or 74 ifs, one
   // more refused; 33 operators, flat, in 45 parentheses or 89 ifs
   const fate = (s: string) => { const p = py(s); return p.includes(TOO_DEEP) ? "deep" : "py"; };

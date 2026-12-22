@@ -1,8 +1,8 @@
 {
- "src/jit/infer.ts :: meet :: if (round >= MAX_ROUNDS) refuse(\"type inference did not settle\"); #0": {
+ "src/jit/infer.ts :: meet :: if (round >= MAX_ROUNDS + slots) refuse(\"type inference did not settle\"); #0": {
   "class": "coverage",
   "owner": "jit phase 1 (design/jit.md)",
-  "reason": "a refusal, never a wrong type: the function runs in the interpreter (its results the same); unreachable with the widening of design/jit.md \u00a73.1, a guard against a contract bug"
+  "reason": "a refusal, never a wrong type: the function runs in the interpreter (its results the same); unreachable with the widening of design/jit.md \u00a73.1, a guard against a contract bug (the cap grows with the block parameters: a type crosses one back edge per round, #6557)"
  },
  "src/jit/infer.ts :: refuse :: export const MAX_TUPLE_DEPTH = 4, MAX_TUPLE_WIDTH = 16, MAX_UNION = 8; #0": {
   "class": "coverage",

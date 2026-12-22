@@ -259,7 +259,7 @@ Runs become records in the same patchflow document as the cells:
 
 **`at` is the key.** Before a run starts, the page commits the history and
 records that version. So the source that actually ran is always recoverable,
-including when the cell is edited afterwards without being run again. Astra's
+including when the cell is edited afterwards without being run again. The correctness review's
 example: `a = 10` runs, then the cell is edited to `a = 20`.
 - **The restored text** shows `a = 20`.
 - **The restored session** has `a == 10`.

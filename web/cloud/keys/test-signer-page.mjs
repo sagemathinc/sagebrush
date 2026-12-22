@@ -49,7 +49,7 @@ const S = {
   account: undefined, otherChain: [], lookupDelay: 0, approveFailBefore: false, dupAnswers: [], switchAfterPost: undefined,
   // (answers held on a gate the test opens: the next GET /hosts (its list read as the request came), the next grant POST
   //  (before it's applied))
-  holdHosts: null, holdGrant: null,
+  holdHosts: null, holdGrant: null, grantDown: false,
 };
 /** A gate for a held answer: `arrived` once the request waits on it, `open()` lets it go. */
 const gate = () => { let open; const p = new Promise((r) => (open = r)); return { p, open, arrived: false }; };
@@ -162,14 +162,20 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     // (S.grantHold: the grant's answer waits until the test releases it, so a case sees the page's in-between status
     //  "Turning on its notebooks and terminals…" every run, as a slow machine does, instead of only sometimes)
     if (S.grantHold) await S.grantHold;
+    // (S.grantDown: the service fails the grant once, so the machine is paired with its notebooks and terminals off)
+    if (S.grantDown) { S.grantDown = false; return json(503, { error: "unavailable" }); }
     if (!expectOk()) return json(409, { error: "session_changed" });
     const row = S.hostRows.get(gm[1]);
     if (!row) return json(404, { error: "not_found" });
+    // (production's postGrant rule, web/cloud/fleet/person.ts reauthCovers: the grant's auth_time_ms is exactly the
+    //  session's reauth_ms, else 401 stale_auth; never only "recent", Codex train #11418 on #10358)
+    const at = core.parseCanonical(body)?.body?.auth_time_ms, ra = reauthMs();
+    if (!(Date.now() - ra <= 900_000 && ra <= Date.now() + 300_000) || at !== ra) return json(401, { error: "stale_auth" });
     const cenv = core.parseCanonical(core.enc(row.cert));
     const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
     try {
       const v = await core.verifyGrant(body, { aud: AUD, fleet: S.fleet, chain: S.state, cert: { body: { host: row.host }, hash }, current: null, now: Date.now(), checkAuthTime: true });
-      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push(core.parseCanonical(body).body);
+      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push({ ...core.parseCanonical(body).body, _host: gm[1] });  // (_host: whose grant, from its URL)
       return json(200, { gen: row.grant_gen, reapply: false });
     } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
   }
@@ -435,6 +441,10 @@ try {
       const hostsReads = () => P.ev(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length`);
       // (the page's tasks for an answer already read run before this: two turns of its event loop)
       const flush = () => P.ev(`new Promise((r) => setTimeout(() => setTimeout(() => r(true), 0), 0))`);
+      // (a held grant's answer read by the page: its POST's resource entry, then two turns of the page's event loop.  The
+      //  status line can't say it: a newer action owns the line by then)
+      const grantPosts = () => P.ev(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length`);
+      const answered = async (n) => { await P.until(`performance.getEntriesByType("resource").filter((e) => /\\/grants$/.test(e.name)).length > ${n}`, 15000); await flush(); };
       const list = () => P.ev(`({ rows: [...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length,
         heads: [...document.querySelectorAll("#app h2")].filter((h) => h.textContent === "Machines with notebooks and terminals off").length,
         off: [...document.querySelectorAll("#app p")].map((p) => p.textContent).filter((t) => t.endsWith(": notebooks and terminals are off.")) })`);
@@ -476,9 +486,9 @@ try {
         await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
         await flush();
         const mid = await list();
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
-        await flush();
+        await answered(gp);
         const v = await list();
         ok(mid.off.filter((t) => t.startsWith(name + ":")).length === 1 && v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 1 && offHosts() === k - 1,
           "P-38/Codex #2: a 'not found''s list read answered while a machine's grant is in flight: the machine's row is kept as it is (not drawn again as off), and gone once it's on", { name, mid, v });
@@ -489,8 +499,9 @@ try {
         await P.click(TURN); await held(gg);
         const gh = S.holdHosts = gate();
         await notFound(); await held(gh);
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+        await answered(gp);
         const r = await hostsReads();
         gh.open();
         // (the held answer, then the read again)
@@ -510,12 +521,53 @@ try {
         await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
         await flush();
         const mid = await list();
+        const gp = await grantPosts();
         gg.open();
-        await P.until(`/notebooks and terminals on|not turned on/.test(document.getElementById("status").textContent)`, 15000);
-        await flush();
+        await answered(gp);
         const v = await list();
-        ok(/with notebooks and terminals on/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
+        // (the "not found" is the newer action: its line stays, never the approval's late "… on" (P-39))
+        ok(/No machine is waiting/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
           "P-38c: Approve's grant in flight when a 'not found''s list read answers: the new machine is never drawn as off (no second 'Turn on')", { name, mid, v, st: await P.status() });
+      }
+      // (the status line follows the person's latest action (the SEC note on #14395): an earlier flow's answer arriving
+      //  late never covers it, and a lookup that finds a machine leaves no stale "Turning on…")
+      {
+        const refusedLookup = async () => {
+          S.tamper = true; S.host = await fakeHost();
+          await type("abcd2345"); await P.click("Find the machine");
+          await P.until(`/fingerprint doesn't match/.test(document.getElementById("status").textContent)`, 15000);
+          S.tamper = false;
+        };
+        // (Approve's grant in flight, then a lookup refused by showHost: the refusal stays the status)
+        await showNew();
+        let gg = S.holdGrant = gate(), n = await grantPosts();
+        await P.click("Approve this machine"); await held(gg);
+        await refusedLookup();
+        gg.open(); await answered(n);
+        ok(/fingerprint doesn't match/.test(await P.status()), "P-39 (SEC note on #14395): Approve's grant answered after a newer lookup was refused: the refusal stays, never the earlier machine's 'Approved … on'", await P.status());
+        // (Approve's grant in flight, then a lookup that finds a machine, which says nothing: no stale line, before or
+        //  after the grant's answer)
+        await showNew();
+        gg = S.holdGrant = gate(); n = await grantPosts();
+        await P.click("Approve this machine"); await held(gg);
+        S.host = await fakeHost(); await type("abcd2345"); await P.click("Find the machine");
+        await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+        const mid = await P.status();
+        gg.open(); await answered(n);
+        const after = await P.status();
+        ok(mid === "" && after === "", "P-40 (SEC note on #14395): a lookup that finds a machine while an earlier one's grant is in flight: no stale 'Turning on…', and none after its answer", { mid, after });
+        // (a list row's Turn on in flight, then a refused lookup: the refusal stays.  The row: a machine approved while
+        //  the service fails its first grant, so it is paired with notebooks and terminals off)
+        await showNew();
+        S.grantDown = true;
+        await P.click("Approve this machine");
+        await P.until(`/not turned on|didn't answer/.test(document.getElementById("status").textContent)`, 15000);
+        await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === ${JSON.stringify(TURN)})`, 15000);
+        gg = S.holdGrant = gate(); n = await grantPosts();
+        await P.click(TURN); await held(gg);
+        await refusedLookup();
+        gg.open(); await answered(n);
+        ok(/fingerprint doesn't match/.test(await P.status()), "P-41 (SEC note on #14395): a list row's Turn on answered after a newer lookup was refused: the refusal stays", await P.status());
       }
     }
   }
@@ -535,7 +587,9 @@ try {
     await P.until(`(() => { const t = document.getElementById("status").textContent; return /^Approved/.test(t) && !/Turning on its notebooks/.test(t); })()`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
-    ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
+    // (the grant is THIS machine's: another approval's grant landing meanwhile never counts, Codex review of #10358)
+    const mine = S.grants.slice(g0).filter((g) => g._host === S.host.host);
+    ok(/with notebooks and terminals on/.test(st) && st.includes(S.host.name) && mine.length === 1 && mine[0].at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
@@ -838,7 +892,26 @@ try {
     const st = await Q.status(), k = await kept(Q);
     ok(/^Not reset/.test(st) && k.keys === 1 && k.pins === 1, "P-26/#1: a reset confirmed after the fleet moved on in another tab: Not reset, the key and pin kept", { st, k });
     Object.assign(S, keep);
+  }  // ---- #6804: the pin moves on in another tab after the first click while this account still has no fleet (GET /fleet
+  // stays 404): only the check inside the deleting transaction can see it; the key and pin are kept, the page says so
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    S.fleet = null;
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    await Q.click("Reset this browser's unfinished fleet");
+    await setPin(Q, 1, "Q".repeat(42) + "A");
+    await Q.click("Click again to reset");
+    await Q.until(`/^Not reset/.test(document.getElementById("status").textContent) || /^Reset/.test(document.getElementById("status").textContent)`);
+    const st = await Q.status(), k = await kept(Q);
+    ok(/^Not reset/.test(st) && /moved on/.test(st) && k.keys === 1 && k.pins === 1, "P-26b/#6804: a pin moved on after the first click, the account still without a fleet: Not reset (the deleting transaction's own check), the key and pin kept", { st, k });
   }
+
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
   {
     fresh();
