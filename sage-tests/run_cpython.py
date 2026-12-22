@@ -4,6 +4,7 @@
     python sage-tests/run_cpython.py -v        # with diffs
     python sage-tests/run_cpython.py --regen   # re-preparse; needs a Python with Sage
     python sage-tests/run_cpython.py --own     # preparse with sagebrush.preparse instead
+    python sage-tests/run_cpython.py --numpy   # only the tests that need NumPy (a plain run skips them without it)
 
 Each test_*.sage is turned into plain Python by Sage's own preparser
 (sage-tests/preparsed/test_*.py, committed: Integer(...) literals, ** for
@@ -11,7 +12,7 @@ Each test_*.sage is turned into plain Python by Sage's own preparser
 import *`, its stdout must equal test_*.out, the output of the .sage file
 under Sage.
 """
-import difflib, os, subprocess, sys, concurrent.futures as cf
+import difflib, importlib.util, os, subprocess, sys, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = os.path.join(HERE, "preparsed")
@@ -30,6 +31,17 @@ if "--regen" in sys.argv:
 
 files = sorted(f for f in os.listdir(PRE) if f.startswith("test_") and f.endswith(".py"))
 own = "--own" in sys.argv
+# These call histogram or pass arrays, which need NumPy, as in Sage. The other files run without it: the Sage layer itself
+# must not depend on it.
+NUMPY = {"test_plot_extras.py", "test_plot_pdf.py"}
+have_numpy = importlib.util.find_spec("numpy") is not None
+if "--numpy" in sys.argv:
+    if not have_numpy or not NUMPY <= set(files):
+        sys.exit("run_cpython: --numpy needs NumPy and " + ", ".join(sorted(NUMPY)))
+    files = sorted(NUMPY)
+elif not have_numpy:
+    print("SKIPPED without NumPy: " + ", ".join(f for f in files if f in NUMPY))
+    files = [f for f in files if f not in NUMPY]
 workers = min(4, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "4"))))
 
 
