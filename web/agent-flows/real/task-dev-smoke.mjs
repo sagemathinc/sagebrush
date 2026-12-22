@@ -1,97 +1,130 @@
-// ci: none (a real model: run nightly on the lane VM, never in CI)
-// Task mode with a real model, as a person does it: start sagebrush-agent on this computer, open the link it prints,
-// Connect, Allow (tasks ticked), type the task in the message box, Task… → Run in background; the proposal arrives;
-// review it; Ask for changes; round 2; Merge; the notebook has both changes. Timed at each step.
+// ci: none (a real model: run nightly on the lane VM, never in CI; its checks are tested by test-real-smoke.mjs)
+// A background task with a real model, as a person does it: start sagebrush-agent on this computer, open the link it
+// prints, Connect, Allow, turn tasks on, type the task in the message box and start it as a task; the proposal arrives;
+// review it; Ask for changes; round 2; Merge; the saved notebook has both changes. Timed at each step.
 //
-//   AGENT="npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-<ver>.tgz" CDP=9333 \
+//   AGENT="npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-<ver>.tgz" [CHROME=chromium] \
 //     [ORIGIN=https://dev.sagebrush.space] node task-dev-smoke.mjs
 //
-// The Claude Code sign-in is the environment's own (CLAUDE_CONFIG_DIR); nothing here reads or passes credentials.
-import { spawn } from "node:child_process";
+// STEP_MS: how long each round may take; BUDGET_MS: the whole run's deadline. The Claude Code sign-in is the
+// environment's own (CLAUDE_CONFIG_DIR); nothing here reads or passes credentials.
+// The page is read by its ids, classes and states, not its labels: those are being renamed (Delegate to Tasks).
+import { randomBytes } from "node:crypto";
+import { launchAgent, linkIn, openBrowser, savedCells, scenario } from "./smoke.mjs";
 
 const ORIGIN = process.env.ORIGIN ?? "https://dev.sagebrush.space";
-const CDP = Number(process.env.CDP ?? 9333);
 const STEP_MS = Number(process.env.STEP_MS ?? 240_000);
+const BUDGET_MS = Number(process.env.BUDGET_MS ?? 2 * STEP_MS + 180_000);
+/** How long the propose call and its turn have to finish once the proposal shows. */
+const SETTLE_MS = Math.min(30_000, STEP_MS);
 const DOC = "Welcome.ipynb";
-const t0 = Date.now(), at = {};
-const mark = (k) => { at[k] ??= Date.now() - t0; };
-const results = [];
-const ok = (c, msg, extra) => { results.push(!!c); console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 400) : "")); return !!c; };
+// (this run's own title, in letters only: no earlier run's cell has it, and it holds none of the numbers looked for)
+const TITLE = "Smoke " + [...randomBytes(12)].map((b) => String.fromCharCode(97 + (b % 26))).join("");
+const SQUARES = [1, 4, 9, 16, 25], CUBES = [1, 8, 27, 64, 125];
+const lists = (text, numbers) => numbers.every((n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(text));
+const VIEW = `document.querySelector("#task-view")`, DIALOG = `document.querySelector("dialog.proposal[open]")`;
+let info = { model: null, tools: [], tokens: null };
 
-async function tab() {
-  const t = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: "PUT" })).json();
-  const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let n = 0; const pend = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
-  const until = async (js, ms = STEP_MS) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(js).catch(() => false)) return true; await new Promise((r) => setTimeout(r, 250)); } return false; };
-  return { send, ev, until, close: async () => { ws.close(); await fetch(`http://127.0.0.1:${CDP}/json/close/${t.id}`).catch(() => {}); } };
-}
-// (page helpers: a visible button by its text, last one wins (the dialog's))
-const H = `window.__b = (t, root = document) => [...root.querySelectorAll("button")].filter((b) => b.offsetParent && b.textContent.trim() === t).pop();
-  window.__dlg = () => [...document.querySelectorAll("dialog")].filter((d) => d.open).pop();`;
+async function body({ ok, must, mark, ending }) {
+  const page = await openBrowser();
+  ending(page.close);
+  // (the person has used the site: its Welcome notebook is in their workspace)
+  await page.navigate(ORIGIN + "/");
+  must(await page.until(`window.sagebrush.workspace.read("/${DOC}").then(() => true)`, 60_000), `the person's workspace has ${DOC}`);
 
-// ---- the agent
-const agent = spawn("bash", ["-c", `${process.env.AGENT ?? "sagebrush-agent"} --origin ${ORIGIN} --port 0`], { env: (({ ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ...e }) => e)(process.env), stdio: ["ignore", "pipe", "pipe"] });
-const link = await new Promise((resolve) => {
-  let out = "";
-  const done = setTimeout(() => resolve(null), 180_000);
-  agent.stdout.on("data", (d) => { out += d; const m = out.match(/https:\/\/\S+\/agents\/\?pair=[A-Z0-9]+&port=\d+/); if (m) { clearTimeout(done); resolve(m[0]); } });
-  agent.on("exit", () => { clearTimeout(done); resolve(null); });
-});
-mark("link");
-let P = null;
-try {
-  if (!ok(!!link, "the agent printed its link")) throw new Error("no link");
-  P = await tab();
-  await P.send("Page.navigate", { url: link });
-  ok(await P.until(`${H} !!__b("Connect", __dlg())`, 60_000), "the link opens Connect");
-  await P.ev(`${H} __b("Connect", __dlg()).click()`);
-  ok(await P.until(`${H} !!__b("Allow")`, 30_000), "Allow this agent?");
-  // (Everything; tasks ticked where the dialog asks)
-  await P.ev(`${H} (() => { const d = [...document.querySelectorAll(".sbag-dlg")].at(-1); const t = [...d.querySelectorAll("label")].find((l) => /^(Tasks|Delegate tasks)$/.test(l.textContent.trim()))?.querySelector("input"); if (t && !t.checked) t.click(); __b("Allow", d).click(); return true; })()`);
-  ok(await P.until(`document.querySelector("#connect")?.textContent === "Connected"`, 30_000), "connected"); mark("connected");
-  // (tasks on: already, from the Allow dialog, or by the switch and its confirmation)
-  if (await P.ev(`/: off$/.test(document.querySelector("#delegate-switch")?.textContent ?? "")`)) {
-    await P.ev(`document.querySelector("#delegate-switch").click()`);
-    await P.until(`${H} !!__b("Turn on", __dlg())`, 10_000);
-    await P.ev(`${H} __b("Turn on", __dlg()).click()`);
+  // ---- the agent
+  const agent = launchAgent("bash", () => ["-c", `${process.env.AGENT ?? "sagebrush-agent"} --origin ${ORIGIN} --port 0`]);
+  ending(agent.close);
+  const link = await new Promise((resolve) => {
+    let out = "";
+    agent.child.stdout.setEncoding("utf8").on("data", (d) => { out = (out + d).slice(-20_000); const l = linkIn(out, ORIGIN, "/agents/"); if (l) resolve(l); });
+    void agent.exited.then(() => resolve(null));
+  });
+  must(link, "the agent printed its link", agent.stderr().slice(-300));
+  mark("link");
+
+  // ---- Connect, Allow, tasks on (from the Allow dialog, or by the switch and its confirmation)
+  await page.navigate(link);
+  const primary = `[...document.querySelectorAll(".sbag-box")].at(-1)?.querySelector("button.primary")`;
+  must(await page.until(`!!(${primary})`, 60_000), "the link opens Connect");
+  await page.ev(`(${primary}.click(), true)`);
+  must(await page.until(`!!document.querySelector(".sbag-box .folders")`, 30_000), "Allow this agent?");
+  await page.ev(`([...document.querySelectorAll(".sbag-box")].at(-1).querySelectorAll("button.primary")).forEach((b) => b.click()), true`);
+  must(await page.until(`document.querySelector("#connect")?.textContent === "Connected"`, 30_000), "connected");
+  mark("connected");
+  const on = `document.querySelector("#delegate-switch")?.getAttribute("aria-pressed")`;
+  must(await page.until(`${on} != null && !!document.querySelector("#delegate-switch").offsetParent`, 30_000), "the page offers tasks with this agent");
+  if (!(await page.until(`${on} === "true"`, 3000))) {
+    await page.ev(`(${on} === "false" && document.querySelector("#delegate-switch").click(), true)`);
+    await page.until(`!!document.querySelector("dialog.delegate-dlg[open] button[value=ok]") || ${on} === "true"`, 10_000);
+    await page.ev(`(${on} === "false" && document.querySelector("dialog.delegate-dlg[open] button[value=ok]")?.click(), true)`);
   }
-  ok(await P.until(`/: on$/.test(document.querySelector("#delegate-switch")?.textContent ?? "")`, 30_000), "tasks on");
-  // ---- the task: typed in the message box, then Task…
-  const TASK = `In ${DOC}, add one markdown cell at the very end titled "Smoke ${new Date().toISOString().slice(0, 16)}" that lists the squares of 1 to 5. Change nothing else.`;
-  await P.ev(`(document.querySelector("#editor textarea") ?? document.querySelector("#editor .mb-block"))?.click?.(), document.querySelector("#editor textarea")?.focus(), true`);
-  await P.send("Input.insertText", { text: TASK });
-  await P.ev(`document.querySelector("#delegate").click()`);
-  ok(await P.until(`!!document.querySelector("dialog.sheet[open]")`, 10_000), "the task dialog");
-  await P.ev(`(() => { const d = document.querySelector("dialog.sheet[open]"); const has = [...d.querySelectorAll(".docs li")].some((l) => l.dataset.path === ${JSON.stringify(DOC)}); if (!has) { const i = d.querySelector("#delegate-add"); i.value = ${JSON.stringify(DOC)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); } d.querySelector("button[type=submit]").click(); return true; })()`);
-  ok(await P.until(`!!document.querySelector("#task-view")?.offsetParent`, 30_000), "the task started: its view"); mark("started");
-  ok(await P.until(`document.querySelector("#task-view .chip")?.textContent === "Proposal ready"`), "Proposal ready"); mark("proposal");
-  const unknown = await P.ev(`[...document.querySelectorAll("#task-view summary")].filter((s) => /propose/.test(s.textContent) && /unknown/.test(s.textContent)).length`);
-  ok(unknown === 0, "the propose step finished (not unknown)");
-  // ---- review, Ask for changes, round 2
-  await P.ev(`document.querySelector("#task-view .proposal-card").click()`);
-  ok(await P.until(`/Smoke \\d{4}-/.test(document.querySelector("dialog.proposal[open]")?.textContent ?? "")`, 30_000), "the proposal's diff shows the new cell (its asked-for title)");
-  await P.ev(`${H} __b("Ask for changes", __dlg()).click()`);
-  await P.until(`!!document.querySelector("#delegate-note")`, 10_000);
-  await P.ev(`(() => { const t = document.querySelector("#delegate-note"); t.value = "Also list the cubes of 1 to 5 in the same cell."; t.dispatchEvent(new Event("input")); return true; })()`);
-  await P.ev(`${H} __b("Send to the task", __dlg()).click()`);
-  // (the new round's own heading, not the "working on round 2" note the send leaves)
-  ok(await P.until(`document.querySelector("dialog.proposal[open] .sbpv h3")?.textContent === "Proposal, round 2"`), "round 2 replaces the proposal in place"); mark("round2");
-  ok(await P.until(`/\\b125\\b/.test(document.querySelector("dialog.proposal[open]")?.textContent ?? "")`, 30_000), "round 2's diff has the asked-for change (5 cubed, 125)");
-  // ---- merge
-  await P.until(`${H} !__b("Merge", __dlg())?.getAttribute("aria-disabled")`, 30_000);
-  await P.ev(`${H} __b("Merge", __dlg()).click()`);
-  ok(await P.until(`document.querySelector("#task-view .chip")?.textContent === "Merged"`, 60_000), "Merged"); mark("merged");
-} catch (e) {
-  ok(false, "the run", String(e));
-} finally {
-  await P?.close();
-  agent.kill("SIGINT");
+  must(await page.until(`${on} === "true"`, 30_000), "tasks on");
+
+  // ---- the task: typed in the message box (its textarea is there once a real click on its block starts it), then started
+  const task = `In ${DOC}, add one markdown cell at the very end titled "${TITLE}" that lists the squares of 1 to 5. Change nothing else.`;
+  must(await page.until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 30_000), "the message box");
+  if (await page.ev(`!!document.querySelector("#editor textarea")`)) await page.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+  else {
+    const p = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 });
+  }
+  await page.until(`!!document.activeElement?.closest("#editor")`, 10_000);
+  await page.send("Input.insertText", { text: task });
+  must(await page.until(`document.querySelector("#editor textarea")?.value === ${JSON.stringify(task)} && document.querySelector("#delegate").getAttribute("aria-disabled") === null`, 10_000), "the task is typed in the message box");
+  await page.ev(`(document.querySelector("#delegate").click(), true)`);
+  must(await page.until(`!!document.querySelector("dialog.sheet[open]")`, 10_000), "the task dialog");
+  await page.ev(`(() => { const d = document.querySelector("dialog.sheet[open]"); if (![...d.querySelectorAll(".docs li")].some((l) => l.dataset.path === ${JSON.stringify(DOC)})) { const i = d.querySelector("#delegate-add"); i.value = ${JSON.stringify(DOC)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); } d.querySelector("button[type=submit]").click(); return true; })()`);
+  const started = await page.until(`!document.querySelector("dialog.sheet[open]") && !!${VIEW}?.offsetParent`, 30_000);
+  must(started, "the task started: its view", started || (await page.ev(`document.querySelector("dialog.sheet[open] .msg")?.textContent`)));
+  mark("started");
+
+  // ---- a round: its proposal, and the call and the turn that made it, finished
+  const chip = `${VIEW}?.querySelector(".task-head .chip")`;
+  const turns = () => page.ev(`(() => { const v = ${VIEW}, name = (d) => { const s = d.querySelector("summary").cloneNode(true); s.querySelectorAll("code, .meta").forEach((x) => x.remove()); return s.textContent.replace(/^\\W+/, "").trim(); };
+    return { tools: [...v.querySelectorAll("details.tool")].map((d) => ({ name: name(d), status: d.classList[1] })), going: v.querySelectorAll(".spinner, .status.working").length, error: v.querySelector(".turn-error")?.textContent ?? null, interrupted: [...v.querySelectorAll(".turn > .status")].some((s) => s.textContent === "Interrupted"),
+      model: v.querySelector(".who-info")?.textContent ?? null, tokens: [...v.querySelectorAll(".status.done summary")].map((s) => s.textContent).filter((t) => /tokens/.test(t)) }; })()`);
+  const finished = async (round) => {
+    let t = null, good = false;
+    for (const end = Date.now() + SETTLE_MS; !good && Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+      t = await turns();
+      const proposes = t.tools.filter((x) => /propose/.test(x.name));
+      good = proposes.at(-1)?.status === "ok" && proposes.filter((x) => x.status === "ok").length >= round && !t.going && !t.error && !t.interrupted;
+    }
+    info = { model: t.model, tools: t.tools.map((x) => x.name), tokens: t.tokens };
+    must(good, `round ${round}: its propose call succeeded, and its turn finished`, t);
+  };
+  // (this run's own cell in the diff shown, as the proposal has it: its kept and added lines)
+  const cell = `[...(${DIALOG}?.querySelectorAll(".sbpv .cell.add, .sbpv .cell.chg") ?? [])].map((c) => [...c.querySelectorAll(".l, .l\\\\+")].map((l) => l.textContent).join("\\n")).filter((t) => t.includes(${JSON.stringify(TITLE)}))`;
+  const cellShown = async () => { await page.until(`(${cell}).length > 0`, 30_000); return page.ev(cell); };
+
+  await page.until(`!!${chip} && !${chip}.classList.contains("working")`, STEP_MS);
+  must(await page.ev(`${chip}.classList.contains("proposal")`), "a proposal is ready", await page.ev(`${chip}?.textContent`));
+  mark("proposal");
+  await finished(1);
+  await page.ev(`(${VIEW}.querySelector(".proposal-card").click(), true)`);
+  const first = await cellShown();
+  must(first.length === 1 && lists(first[0], SQUARES), "the proposal's diff has the new cell, with the squares", first);
+
+  // ---- Ask for changes, round 2 (its own heading, not the "working on round 2" note the send leaves)
+  const act = (name) => `${DIALOG}?.querySelector('button[data-act="${name}"]')`;
+  must(await page.until(`${act("ask")}?.getAttribute("aria-disabled") === null`, 30_000), "Ask for changes is offered");
+  await page.ev(`(${act("ask")}.click(), true)`);
+  must(await page.until(`!!document.querySelector("#delegate-note")`, 10_000), "its note");
+  await page.ev(`(() => { const t = document.querySelector("#delegate-note"); t.value = "Also list the cubes of 1 to 5 in the same cell."; t.dispatchEvent(new Event("input")); t.closest(".ask-block").querySelector("button.primary").click(); return true; })()`);
+  must(await page.until(`${DIALOG}?.querySelector(".sbpv h3")?.textContent.endsWith("round 2")`, STEP_MS), "round 2 replaces the proposal in place", await page.ev(`${chip}?.textContent`));
+  mark("round2");
+  await finished(2);
+  const second = await cellShown();
+  must(second.length === 1 && lists(second[0], SQUARES) && lists(second[0], CUBES), "round 2's diff has the asked-for cubes, in the new cell, beside the squares", second);
+
+  // ---- Merge: said by the page, and there in the saved notebook
+  must(await page.until(`${act("merge")}?.getAttribute("aria-disabled") === null`, 30_000), "Merge is offered");
+  await page.ev(`(${act("merge")}.click(), true)`);
+  must(await page.until(`${chip}?.classList.contains("merged")`, 60_000), "the page says it is merged", await page.ev(`${DIALOG}?.querySelector("[role=status]")?.textContent`));
+  mark("merged");
+  const saved = (await savedCells(page, ORIGIN, "/" + DOC)).filter((c) => c.code.includes(TITLE));
+  ok(saved.length === 1 && saved[0].type === "markdown" && lists(saved[0].code, SQUARES) && lists(saved[0].code, CUBES), "the saved notebook has the new cell once, with the squares and the cubes", saved);
 }
-console.log(JSON.stringify({ origin: ORIGIN, ms: at }));
-const failed = results.filter((x) => !x).length;
-console.log(failed ? `${failed} failed` : "all passed");
-process.exit(failed ? 1 : 0);
+
+await scenario({ ms: BUDGET_MS, body, summary: () => ({ origin: ORIGIN, ...info }) });
