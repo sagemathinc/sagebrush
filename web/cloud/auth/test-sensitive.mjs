@@ -109,10 +109,18 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
     ok(pathsIn("x.ts", src).length === 0, `the census passes over: ${src}`, pathsIn("x.ts", src));
 }
 
-// ---- the gate, for every action in turn (a new one needs no new row)
+// ---- the gate, for every action in turn (a new one needs only its line in the table)
 {
   const now = 1_800_000_000_000, H = 3600_000;
   ok(new Set(SENSITIVE.map((a) => a.id)).size === SENSITIVE.length, "every action has its own id");
+  // (the table itself: a new, changed or removed action is a reviewed change here too)
+  const table = SENSITIVE.map((a) => `${a.id} ${a.methods === "*" ? "*" : a.methods.join(",")} ${a.example} ${a.max_age_ms ?? "grant"}`);
+  const want = [
+    "fleet.chain POST /api/fleet/v1/chain grant", "fleet.host_grant POST /api/fleet/v1/hosts/h1/grants grant", "fleet.pair_approve POST /api/fleet/v1/pairings/approve grant",
+    "e2e.volume_key_put PUT /api/sync/v1/e2e/volume-key/v1 grant",
+    "admin.grants * /api/admin/grants 300000", "admin.classes * /api/admin/classes 300000", "admin.lti POST /admin/lti/codes 300000",
+  ];
+  ok(JSON.stringify(table) === JSON.stringify(want), "SENSITIVE is exactly this table", table);
   for (const a of SENSITIVE) {
     const m = a.methods === "*" ? "GET" : a.methods[0], window = a.max_age_ms ?? FRESH_DEFAULT_MS;
     const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(method, path, { reauthMs, freshUntil }, now);
