@@ -894,7 +894,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
-import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, pyMode, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -979,6 +979,9 @@ const OCTAVE_HERE = __SB_OCTAVE__ && !ENTRY && !tauri();
 if (!OCTAVE_HERE) MODE_TITLE.octave = OCTAVE_UNAVAILABLE;
 // (a new notebook never starts in a language that can't run here)
 const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.base : m;
+// (nor does a file opened from the notebook shown; a .py is a notebook in Python, whatever the language shown, and in
+//  CPython only where that runs: not in the desktop app or the CoCalc entry)
+const fileMode = (name) => /\.py$/i.test(name) ? pyMode(nb.mode, !ENTRY && !tauri()) : newMode(nb.mode);
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
 const offerFallbacks = (selected) => {
@@ -3371,7 +3374,7 @@ async function openDiskFile(o) {
   try {
     nb.flush();
     if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), newMode(nb.mode)), false, "person"); }
+    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), fileMode(name)), false, "person"); }
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
@@ -4917,7 +4920,7 @@ $("#importinput").onchange = async (e) => {
       statusEl.textContent = `opened ${f.name} with its history: TimeTravel can resume its versions`;
       return;
     }
-    const doc = fromFile(f.name, await f.text(), newMode(nb.mode));
+    const doc = fromFile(f.name, await f.text(), fileMode(f.name));
     saveNow();
     await openDocument(doc);
     statusEl.textContent = `opened ${f.name}`;
@@ -5233,7 +5236,7 @@ async function openAs(e, as) {
   if (as === "board") return toBoard("/board/?openas=" + encodeURIComponent(e.path) + "&fid=" + encodeURIComponent(e.fid));
   try {
     let said = "";
-    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: newMode(nb.mode), myst: fromMyst, said: (m) => { said = m; } });
+    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: fileMode(e.path), myst: fromMyst, said: (m) => { said = m; } });
     wsBrowser?.refresh();
     // (what was said, after the notebook opened: its own status lines come first)
     if (!said) return openEntry(made);
@@ -6760,7 +6763,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try {
         const f = await h.getFile();
         saveNow();
-        await openDocument(fromFile(f.name, await f.text(), newMode(nb.mode)));
+        await openDocument(fromFile(f.name, await f.text(), fileMode(f.name)));
       } catch (e) { statusEl.textContent = "could not open the file: " + (e?.message ?? e); }
     }
   });

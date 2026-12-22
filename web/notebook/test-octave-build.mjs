@@ -3,8 +3,8 @@
 // in that language, a reload, a new notebook. In a build without the runtime (CI's), the menu doesn't offer it, and a
 // saved notebook keeps its language and says "GNU Octave isn't available in this build", loading nothing. In a build with
 // it (scripts/vendor-octave.mjs), the menu offers it, and with one of its files missing the cell names the file.
-// Either way, a Python notebook opened next still runs; a Python file opened from an Octave notebook is a notebook that
-// can run here; a board made from one says it is in Python; and the Console, which has only Sagebrush's interpreter,
+// Either way, a Python notebook opened next still runs; a Python file opened from a notebook in another language is a
+// Python notebook; a board made from one says it is in Python; and the Console, which has only Sagebrush's interpreter,
 // refuses the code of GNU Octave, GNU R and CPython notebooks (it ran it as Python).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/notebook/test-octave-build.mjs
@@ -93,17 +93,22 @@ try {
     check(answer ? s.includes("707") : s.includes(name + " can't run here") && !/\b70\d\b(?!\))/.test(s.replace(/print\([^)]*\)/g, "")), answer ? "the Console of a Python notebook still runs" : `the Console of a ${name} notebook says it can't run it`, s);
   }
 
-  // 6. a Python file opened by the installed app while an Octave notebook is shown
+  // 6. a Python file opened by the installed app while a notebook in each language is shown: Python, unless that one is
+  // another Python (Sage, CPython), and its answer Python's (3^2 is 1 there, 9 in the others and in Sage)
   await t.send("Page.enable");
   const hook = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(window, 'launchQueue', { value: { setConsumer(f) { window.__launch = f; } } });" });
-  await open("?nb=" + encodeURIComponent(ref));
-  await t.until(`sagebrush.notebook.store.id === ${J(ref)} && typeof window.__launch === "function"`);
-  await t.ev('window.__launch({ files: [{ getFile: async () => new File(["x = 1\\n"], "foo.py") }] })', 60000);
-  await t.until(`sagebrush.notebook.store.id !== ${J(ref)}`);
-  check(await t.ev("sagebrush.notebook.mode") === (built ? "octave" : "matlab"), "a file opened from an Octave notebook gets a language this build can run", await t.ev("sagebrush.notebook.mode"));
+  for (const [from, to, answer] of [["matlab", "python", "1"], ["octave", "python", "1"], ["magma", "python", "1"], ["r", "python", "1"], ["gnur", "python", "1"], ["python", "python", "1"], ["sage", "sage", "9"], ["cpython", "cpython", null]]) {
+    const at = await t.ev(`sagebrush.workspace.create("/from-${from}.ipynb", { mode: ${J(from)}, content: { mode: ${J(from)}, cells: [{ id: "f", code: "" }] } }).then((e) => e.ref)`);
+    await open("?nb=" + encodeURIComponent(at));
+    await t.until(`sagebrush.notebook.store.id === ${J(at)} && sagebrush.notebook.mode === ${J(from)} && typeof window.__launch === "function"`);
+    await t.ev('window.__launch({ files: [{ getFile: async () => new File(["x = 3^2\\nprint(x)\\n"], "foo.py") }] })', 60000);
+    await t.until(`sagebrush.notebook.store.id !== ${J(at)} && sagebrush.notebook.cells()[0]?.ta.value.includes("3^2")`);
+    const mode = await t.ev("sagebrush.notebook.mode"), out = answer && (await run()).out;
+    check(mode === to && out === answer, `foo.py opened from a notebook in ${from} is in ${to}${answer ? `: 3^2 is ${answer}` : ""}`, { mode, out });
+  }
   await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
   const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  check(!/fromFile\([^\n]*, nb\.mode\)|convertCopy\([^\n]*mode: nb\.mode/.test(src), "...and so do the page's other ways to open one");
+  check(!/fromFile\([^\n]*(newMode\(|, nb\.mode\))|convertCopy\([^\n]*mode: (nb\.mode|newMode)/.test(src) && src.split(/fileMode\((?:f\.)?name\)\)|mode: fileMode\(e\.path\)/).length === 5, "...and so do the page's other ways to open one");
 
   // 7. a new board from a notebook in a language boards don't have: Python's, and it says so; one they have keeps it
   for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["r", "R"], ["matlab", null]]) {

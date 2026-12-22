@@ -179,7 +179,19 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
   const nbRoot = document.createElement("div");
   nbRoot.className = "nb-root";
-  el.append(notice, nbRoot);
+  // (why a Run here did nothing, in a language this pane's interpreter doesn't run: said once, above the cells and kept in
+  // view, never in place of a cell's outputs, nor of the pane's bar, which may hold a choice still to make)
+  const refusal = document.createElement("div");
+  refusal.className = "nb-notice nb-refusal";
+  refusal.setAttribute("role", "alert");
+  refusal.hidden = true;
+  el.append(notice, refusal, nbRoot);
+  const refuseRun = () => {
+    const why = cantRun(nb?.mode) ?? "";
+    if (refusal.textContent !== why) refusal.textContent = why;
+    refusal.hidden = !why;
+    return !!why;
+  };
 
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
@@ -687,7 +699,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (the mounted document's own folder, by its ref: the only one its references may name)
       folder: () => imageFolder("nb", ref),
     };
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click", images }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click", images, refuseRun }));
+    // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for

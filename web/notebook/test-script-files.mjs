@@ -4,7 +4,7 @@
 // notebook (paths.ts openableAs).  R: a .R or .r script opens in R ("# %%" cells, as jupytext writes R), and an R
 // notebook downloads as .R, never as Python's .py.
 //   bun web/notebook/test-script-files.mjs
-import { fromFile, toScript, scriptFile, toIpynb } from "./ipynb.js";
+import { fromFile, pyMode, toScript, scriptFile, toIpynb } from "./ipynb.js";
 import { openableAs } from "../workspace/paths.ts";
 
 let checks = 0;
@@ -20,6 +20,16 @@ for (const name of ["a.R", "a.r"]) {
   check(J(d.cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "x <- 2L"], ["markdown", "The next value"], ["code", "print(x+1L)"]]), `${name}: its cells: ${J(d.cells)}`);
   check(openableAs(name) === "notebook", `the workspace opens ${name} as a notebook: ${openableAs(name)}`);
 }
+// (a .py opened from a notebook in any language: Python, or the Python shown; the other files as before)
+for (const [from, to] of [["python", "python"], ["sage", "sage"], ["cpython", "cpython"], ["matlab", "python"], ["octave", "python"], ["magma", "python"], ["r", "python"], ["gnur", "python"], [undefined, "python"]]) {
+  for (const name of ["foo.py", "FOO.PY"]) {
+    const d = fromFile(name, "x = 1\n\n# %%\nx = 3^2\n", from);
+    check(d.mode === to && J(d.cells.map((c) => c.code)) === J(["x = 1", "x = 3^2"]), `${name} from ${from} opens in ${to}: ${J(d)}`);
+  }
+  const nb = JSON.stringify({ cells: [], metadata: { kernelspec: { name: "matlab" } }, nbformat: 4, nbformat_minor: 5 });
+  check(J([fromFile("a.ipynb", nb, from).mode, fromFile("a.sage", "1", from).mode, fromFile("a.txt", "1", from).mode]) === J(["matlab", "sage", from ?? "python"]), `other files from ${from} open as before`);
+}
+check(pyMode("cpython", false) === "python" && pyMode("sage", false) === "sage", "where CPython doesn't run, a .py from a CPython notebook opens in Python");
 // (each mode's script file: opened again, the same mode and cells)
 const cells = [{ id: "a", code: "1 + 1" }, { id: "b", type: "markdown", code: "Notes" }];
 for (const mode of ["python", "sage", "matlab", "magma", "r"]) {

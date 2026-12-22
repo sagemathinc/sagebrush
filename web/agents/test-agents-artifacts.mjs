@@ -665,13 +665,25 @@ try {
   // ======================================================================== another runtime's notebook: said, never run as Python
   if (want("octave")) for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["gnur", "R (GNU R)"], ["cpython", "Python (CPython)"]]) {
     const path = `/notes/${mode}.ipynb`, n = workerCount();
-    await call("workspace.create", { path, content: docFor(path, [{ code: "disp(6 * 7)" }]), mode: "matlab" });
+    await call("workspace.create", { path, content: docFor(path, [{ code: "disp(6 * 7)" }, { code: "disp(8)" }]), mode: "matlab" });
     // (an agent can only ask for Sagebrush's own languages: the notebook page saves this one, as here)
-    await putRecord({ ...(await record(await refOf(path))), mode });
+    const made = await record(await refOf(path));
+    await putRecord({ ...made, mode, cells: made.cells.map((c, i) => ({ ...c, n: 5 + i, outputs: [{ output_type: "stream", name: "stdout", text: `SAVED-${i}\n` }] })) });
     await openNotebook(path);
-    await ev(`${cellJs(0)}.querySelector('.runb').click()`);
-    await until(`/can't run here/.test(${cellJs(0)}.textContent)`, 30000);
-    ok((await outs()).includes(name + " can't run here, so nothing was run.") && workerCount() === n, `a ${name} notebook says it can't run in the pane, and nothing runs it as Python`, await outs());
+    await until(`/SAVED-1/.test(${cellJs(1)}?.querySelector('.out')?.textContent ?? '')`, 30000);
+    // (a Run, then a Run all: said once, in the pane; the cells and the saved notebook as they were, byte for byte)
+    const saved = async () => JSON.stringify([await record(await refOf(path)), (await call("workspace.read", { path })).content]);
+    const before = await saved(), shownOuts = await outs();
+    const said = () => ev(`[...document.querySelectorAll('${PANE} .nb-refusal')].filter((e) => !e.hidden && e.getBoundingClientRect().height > 0).map((e) => e.textContent)`);
+    const why = name + " can't run here, so nothing was run.";
+    for (const [how, js] of [["Run", `${cellJs(0)}.querySelector('.runb').click()`], ["Run all", `(__sbTestPaneRunAll(), 1)`]]) {
+      await ev(js);
+      await until(`/can't run here/.test(document.querySelector('${PANE}').textContent)`, 30000);
+      await sleep(1500); // (past the component's save after a change)
+      const s = await said(), o = await outs(), all = await ev(`document.querySelector('${PANE}').textContent.split("can't run here").length - 1`);
+      ok(s.length === 1 && s[0].startsWith(why) && all === 1 && workerCount() === n, `${how} on a ${name} notebook: the pane says once that it can't run here, and nothing runs it as Python`, { s, all, o });
+      ok(o === shownOuts && /SAVED-0[^]*SAVED-1/.test(o) && (await saved()) === before, `${how} on a ${name} notebook: its outputs and the saved notebook are unchanged`, { o, shownOuts });
+    }
   }
 
   // ======================================================================== Open in Sagebrush: the file's own page
