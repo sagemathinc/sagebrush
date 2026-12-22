@@ -476,7 +476,8 @@ class _TablePrim(Primitive):
                 py = {"top": Y + H * c.PAD, "bottom": Y + H * (1 - c.PAD)}.get(va, Y + H / 2)
                 rgba = to_rgba(tx.get_color())
                 prim = _TextPrim(tx.get_text(), 0, 0, fontsize=tx.get_fontsize() * 100 / 72, color=to_color(rgba[:3]),
-                                 horizontal_alignment=ha, vertical_alignment="center" if va == "center_baseline" else va)
+                                 horizontal_alignment=ha, vertical_alignment="center" if va == "center_baseline" else va,
+                                 weight="bold" if tx._bold() else None)
                 svg = prim._svg_at(P, (px, py))
                 out.append(svg if rgba[3] >= 1 else '<g fill-opacity="%s">%s</g>' % (_fmt(rgba[3]), svg))
         return "".join(out)

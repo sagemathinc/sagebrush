@@ -125,6 +125,7 @@ class Axes3D(Axes):
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
+        self._labelweight = {a: rcParams["axes.labelweight"] for a in _AXES}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
         # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off') hide them until cla, as
         # Matplotlib's)
@@ -558,7 +559,7 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
-    def _set_label3(self, a, label, labelpad, kw):
+    def _set_label3(self, a, label, labelpad, kw, fontdict=None):
         # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
@@ -567,6 +568,10 @@ class Axes3D(Axes):
         if c is not None:
             from _graphics import to_color
             self._labelcolor[a] = to_color(c)
+        from matplotlib.text import _font_weight, _weight_arg
+        given, weight = _weight_arg(fontdict, kw)
+        if given:
+            self._labelweight[a] = _font_weight(weight)
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
@@ -593,13 +598,13 @@ class Axes3D(Axes):
         return self._ticklabels3("z", minor)
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("x", xlabel, labelpad, kw)
+        self._set_label3("x", xlabel, labelpad, kw, fontdict)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("y", ylabel, labelpad, kw)
+        self._set_label3("y", ylabel, labelpad, kw, fontdict)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("z", zlabel, labelpad, kw)
+        self._set_label3("z", zlabel, labelpad, kw, fontdict)
 
     def get_xlabel(self):
         return self._labels3["x"]
@@ -903,11 +908,12 @@ class Axes3D(Axes):
                     align = ("right" if i == 2 else "left") if cp[i] > pep[oi][i] and even else "right"
                 texts.append(Text(offset, op[0], op[1], fontsize=ts, horizontal_alignment=align,
                                   vertical_alignment="center", rotation=angle,
-                                  color=None if tcol == "currentColor" else tcol))
+                                  color=None if tcol == "currentColor" else tcol, weight=self._tick_weight(a)))
             for major in (True, False):
                 if tds[major]:
                     tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
                     out.append('<path d="%s" fill="none" %s/>' % ("".join(tds[major]), stroke(tcol, 1.0, tw)))
+        from matplotlib.pyplot import _weight_opt
         for i, a in enumerate(_AXES):
             label = self._labels3[a]
             if not label:
@@ -921,7 +927,7 @@ class Axes3D(Axes):
             angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
             texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
                               vertical_alignment="center", rotation=angle,
-                              color=self._labelcolor[a] or st.get("label_color")))
+                              color=self._labelcolor[a] or st.get("label_color"), weight=_weight_opt(self._labelweight[a])))
         # (set_axis_off: none of these drawn, as Matplotlib's)
         if not self._axis3don:
             out, texts = [], []

@@ -23,17 +23,32 @@ def _units(s):
 
 
 _POWERS = {round(k, 6): v for k, v in M.POWERS.items()}
+_BOLD = []
 
 
-def text_metrics(s, size, dpi):
+def _tables(bold):
+    """(SIZES by the size rounded, SIZES, KERN, POWERS by the size rounded) of DejaVu Sans, or of DejaVu Sans Bold
+    (_text_metrics_bold.py, loaded when a bold text is measured)"""
+    if not bold:
+        return _SIZES, M.SIZES, M.KERN, _POWERS
+    if not _BOLD:
+        from matplotlib import _text_metrics_bold as B
+        _BOLD.append(({round(k, 6): v for k, v in B.SIZES.items()}, B.SIZES, B.KERN,
+                      {round(k, 6): v for k, v in B.POWERS.items()}))
+    return _BOLD[0]
+
+
+def text_metrics(s, size, dpi, bold=False):
     """(width, ascent, descent) in pixels of one line of text, as matplotlib's Agg renderer measures it
     (get_text_width_height_descent): the sum of its characters' (and ligatures') hinted advances and the kerning
     between them, and the highest and lowest ink. At a size and dpi the table doesn't have, the 10 pt metrics scaled,
     which are within a pixel or so; a character it doesn't have is measured as a digit. A no-break space is a space
-    (DejaVu Sans gives them one advance; the SVG writes kept spaces as no-break ones, #13693)."""
+    (DejaVu Sans gives them one advance; the SVG writes kept spaces as no-break ones, #13693). bold: in DejaVu Sans
+    Bold."""
+    by_size, sizes, kern, _ = _tables(bold)
     s = s.replace("\u00a0", " ")
     key = round(size * dpi / M.DPI, 6)
-    table = _SIZES.get(key)
+    table = by_size.get(key)
     # (a size the table has: its own, as the formula for kerning was checked at; 11.999999999999998 is 12)
     ppem = (key if table is not None else size * dpi / M.DPI) * M.DPI / 72.0
     w, a, d, prev = 0, None, None, None
@@ -43,11 +58,11 @@ def text_metrics(s, size, dpi):
             adv, asc, des = table[0][i] * 64, table[1][i], table[2][i]
         else:
             # (a size the table lacks: the unit at 10 pt, scaled; a character it lacks: as '0', the typical digit)
-            k, ten, j = ppem / (10.0 * M.DPI / 72.0), M.SIZES[10.0], _INDEX["0"] if i is None else i
+            k, ten, j = ppem / (10.0 * M.DPI / 72.0), sizes[10.0], _INDEX["0"] if i is None else i
             adv, asc, des = round(ten[0][j] * 64 * k), round(ten[1][j] * k), round(ten[2][j] * k)
         if prev is not None:
             kv = table[3].get((prev, u)) if table is not None else None
-            w += kv if kv is not None else round(M.KERN.get(prev + u, 0) * ppem * 64 / M.UPM)
+            w += kv if kv is not None else round(kern.get(prev + u, 0) * ppem * 64 / M.UPM)
         w += adv
         a = asc if a is None else max(a, asc)
         d = des if d is None else max(d, des)
@@ -55,7 +70,7 @@ def text_metrics(s, size, dpi):
     return w / 64.0, (a or 0) / 64.0, (d or 0) / 64.0
 
 
-def _line_extents(s, size, dpi):
+def _line_extents(s, size, dpi, bold=False):
     """(width, ascent, descent) of a text's box as matplotlib 3.11's Text._get_layout makes it with linespacing
     'normal': every line at least the font's typographic ascent and descent (and, with more than one line, half its
     line gap above and below each)."""
@@ -65,7 +80,7 @@ def _line_extents(s, size, dpi):
     gap = M.TYPO_LINEGAP * scale if len(lines) > 1 else 0.0
     width, total, a = 0.0, 0.0, None
     for line in lines:
-        w, la, ld = _measure(line, size, dpi) if line else (0.0, 0.0, 0.0)
+        w, la, ld = _measure(line, size, dpi, bold) if line else (0.0, 0.0, 0.0)
         la, ld = max(la, min_a) + gap / 2, max(ld, min_d) + gap / 2
         if a is None:
             a = la
@@ -75,29 +90,35 @@ def _line_extents(s, size, dpi):
     return width, a, total - a, d
 
 
-def _measure(line, size, dpi):
+def _measure(line, size, dpi, bold=False):
     """A line's (width, ascent, descent): as text_metrics, or for mathtext (an even number of unescaped $, as
     matplotlib's Text decides it) a log axis's tick label 10^k as matplotlib's mathtext lays it out, any other near
     enough, measured as its letters without the markup."""
     n = line.count("$") - line.count("\\$")
     if not (n > 0 and n % 2 == 0):
         # (not mathtext: its escaped dollars measured as dollars, as matplotlib's _preprocess_math gives them)
-        return text_metrics(line.replace("\\$", "$"), size, dpi)
+        return text_metrics(line.replace("\\$", "$"), size, dpi, bold)
     import re
     m = re.match(r"^\$\\mathdefault\{10\^\{([-\u2212]?\d+)\}\}\$$", line)
     key = round(size * dpi / M.DPI, 6)
-    if m and key in _POWERS and -30 <= int(m.group(1).replace("\u2212", "-")) <= 30:
-        a, d, widths = _POWERS[key]
+    powers = _tables(bold)[3]
+    if m and key in powers and -30 <= int(m.group(1).replace("\u2212", "-")) <= 30:
+        a, d, widths = powers[key]
         return float(widths[int(m.group(1).replace("\u2212", "-")) + 30]), a / 64.0, d / 64.0
-    return text_metrics(re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line), size, dpi)
+    plain = lambda t: re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", t)
+    if bold and "\\mathdefault" not in line:
+        # (a bold text's $...$ parts in the regular weight, as matplotlib's mathtext; their widths added)
+        ms = [text_metrics(plain(t), size, dpi, i % 2 == 0) for i, t in enumerate(re.split(r"(?<!\\)\$", line)) if plain(t)]
+        return (sum(m[0] for m in ms), max((m[1] for m in ms), default=0.0), max((m[2] for m in ms), default=0.0))
+    return text_metrics(plain(line), size, dpi, bold)
 
 
-def text_box(s, size, dpi, x, y, ha, va, rotation=0.0, mode="default"):
+def text_box(s, size, dpi, x, y, ha, va, rotation=0.0, mode="default", bold=False):
     """The box (x0, y0, x1, y1) in pixels, y up, of text s placed at (x, y) as matplotlib places a Text (its
     _get_layout): None for no text."""
     if not s:
         return None
-    width, a, below, d = _line_extents(s, size, dpi)
+    width, a, below, d = _line_extents(s, size, dpi, bold)
     # the unrotated box: x from 0 to width, y from -(a + below) to 0; matplotlib's baseline is the last line's,
     # its distance from the top (the whole height less the last line's descent)
     h = a + below
@@ -163,17 +184,18 @@ def axes_tight_bbox(ax, dpi):
         # (an empty label is its point, as matplotlib's Text.get_window_extent: it moves the axis label, and is
         # no extent of its own)
         size, ya = ax["xtick_size"], y0 - (ax["xtick_len"] + ax["xtick_pad"]) * pt
-        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"]) or (px, ya, px, ya)
+        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"], bold=ax.get("xtick_bold", False)) or (px, ya, px, ya)
               for px, t in ax["xticks"]] if ax["xtick_labels"] else []
         if ax.get("xminor") and ax["xminor_labels"]:
             # (the minor labels under their shorter ticks, turned their own angle)
             ym = y0 - (ax["xminor_len"] + ax["xminor_pad"]) * pt
-            xl += [b for b in (text_box(t, size, dpi, px, ym, "center", "top", ax["xminor_rot"]) for px, t in ax["xminor"] if t)
+            xl += [b for b in (text_box(t, size, dpi, px, ym, "center", "top", ax["xminor_rot"], bold=ax.get("xtick_bold", False)) for px, t in ax["xminor"] if t)
                    if b is not None]
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
-            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top")
+            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top",
+                         bold=ax.get("xlabel_bold", False))
             if _sized(b):
                 cx = (b[0] + b[2]) / 2 - 0.5
                 boxes.append((cx, b[1], cx + 1.0, b[3]))
@@ -181,29 +203,34 @@ def axes_tight_bbox(ax, dpi):
         # right of the axes, yright)
         size = ax["ytick_size"]
         xa = x1 + (ax["ytick_len"] + ax["ytick_pad"]) * pt if right else x0 - (ax["ytick_len"] + ax["ytick_pad"]) * pt
-        yl = [text_box(t, size, dpi, xa, py, "left" if right else "right", "center_baseline", ax["yrot"]) or (xa, py, xa, py)
+        yl = [text_box(t, size, dpi, xa, py, "left" if right else "right", "center_baseline", ax["yrot"],
+                       bold=ax.get("ytick_bold", False)) or (xa, py, xa, py)
               for py, t in ax["yticks"]] if ax["ytick_labels"] else []
         if ax.get("yminor") and ax["yminor_labels"]:
             xm = x1 + (ax["yminor_len"] + ax["yminor_pad"]) * pt if right else x0 - (ax["yminor_len"] + ax["yminor_pad"]) * pt
-            yl += [b for b in (text_box(t, size, dpi, xm, py, "left" if right else "right", "center_baseline", ax["yminor_rot"])
+            yl += [b for b in (text_box(t, size, dpi, xm, py, "left" if right else "right", "center_baseline", ax["yminor_rot"],
+                                        bold=ax.get("ytick_bold", False))
                                for py, t in ax["yminor"] if t) if b is not None]
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "top", 90.0, "anchor")
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "top", 90.0, "anchor",
+                         ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         elif ax["ylabel"]:
             left = _union(yl + [sp["left"]])[0]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor")
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor",
+                         ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         out.extend(b for b in (_union(boxes), _union(ybox)) if b is not None)
     for text, loc, size in ax["titles"]:
         x = {"left": x0, "right": x1}.get(loc, (x0 + x1) / 2)
-        b = text_box(text, size, dpi, x, y1 + ax["titlepad"] * pt, {"left": "left", "right": "right"}.get(loc, "center"), "baseline")
+        b = text_box(text, size, dpi, x, y1 + ax["titlepad"] * pt, {"left": "left", "right": "right"}.get(loc, "center"), "baseline",
+                     bold=ax.get("title_bold", False))
         if b is not None and b[2] - b[0] > 0:
             cx = (b[0] + b[2]) / 2 - 0.5
             out.append((cx, b[1], cx + 1.0, b[3]))
@@ -341,6 +368,8 @@ def _layout_input(ax, dpi):
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
+        xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
+        xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"), title_bold=ax._title_bold(),
         xrot=xrot, yrot=yrot,
         xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
@@ -395,10 +424,8 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     W, H = fig._size
     sup = None
     if fig._suptitle:
-        from matplotlib.pyplot import _rc_size, _size_px
-        given = getattr(fig, "_suptitle_size", None)
-        size = _pt(_size_px(given, 12) if given is not None else _rc_size("figure.titlesize", "large"))
-        b = text_box(fig._suptitle, size, dpi, 0.0, 0.0, "center", "top")
+        t = fig._suptitle_text
+        b = text_box(fig._suptitle, t._size, dpi, 0.0, 0.0, "center", "top", bold=t._bold())
         sup = (b[3] - b[1]) / (H * dpi) if b else None
     font = float(rcParams["font.size"])
     kw, why = auto_adjust_subplotpars(W, H, dpi, (rows, cols), cells, pad, h_pad, w_pad, None, font, sup)

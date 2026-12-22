@@ -355,6 +355,16 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+def _v_fontweight(key, v):
+    """A font weight as matplotlib's validate_fontweight reads it: a name (its case kept), or a whole number.  Ported
+    from Matplotlib 3.11.1 (rcsetup.validate_fontweight), Matplotlib License (PSF-based)."""
+    from matplotlib.text import _WEIGHTS
+    try:
+        return v if v in _WEIGHTS else int(v)
+    except (TypeError, ValueError):
+        _bad(key, "%s is not a valid font weight." % (v,))
+
+
 def _v_fontsize_none(key, v):
     """A font size or None (also the string 'None'), as matplotlib's validate_fontsize_None reads
     legend.title_fontsize."""
@@ -596,6 +606,8 @@ def _v_date_epoch(key, v):
 
 
 _VALIDATE = {
+    "font.weight": _v_fontweight, "axes.titleweight": _v_fontweight, "axes.labelweight": _v_fontweight,
+    "figure.titleweight": _v_fontweight, "figure.labelweight": _v_fontweight,
     "date.converter": _v_date_converter, "date.epoch": _v_date_epoch,
     "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
