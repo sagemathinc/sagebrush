@@ -87,6 +87,7 @@ The oracle tables (Magma's `ThreeDescent`/`FourDescent` counts, and ranks and Sh
 
 ## Order of work
 
+0. **A0, local power classes** in number fields (engine op; see "As built").
 1. **A1, harness**: corpus, oracle tables, and the checker (items 1 to 4 and 6 above). Negative runs: break a covering on purpose and check that the checker refuses it.
 2. **A2, 4-descent** on the existing 2-coverings: the quartic algebra, quadric pairs, minimisation and reduction, point search.
 3. **A3, 3-isogeny descent.**
@@ -106,4 +107,13 @@ The oracle tables (Magma's `ThreeDescent`/`FourDescent` counts, and ranks and Sh
 
 ## As built
 
-(filled in as the work lands)
+### A0, found while planning: local power classes in number fields
+
+Both descents need the class of an element $\alpha \in L^*$ in $\prod_{\mathfrak{P} \mid p} L_\mathfrak{P}^*/L_\mathfrak{P}^{*m}$, for $m = 2$ (4-descent) and $m = 3$ (3-descent), at each $p \in S$. The 2-descent through the cubic algebra does this by hand, for cubic algebras only.
+
+The engine already has maximal orders, prime decomposition, valuations and the S-unit relations (`bnf_relations`). What is missing is the structure of $(\mathcal{O}/\mathfrak{P}^k)^*$ with a discrete logarithm. Plan, from the theory in Cohen, "Advanced Topics in Computational Number Theory", ch. 4 (book; no code read):
+
+- **$\mathfrak{P} \nmid m$:** the coordinates are $v_\mathfrak{P}(\alpha) \bmod m$ and the $m$-th power residue character of $\alpha \pi^{-v}$ in $\mathbb{F}_q^*/\mathbb{F}_q^{*m}$.
+- **$\mathfrak{P} \mid m$:** a unit is an $m$-th power in $L_\mathfrak{P}$ if and only if it is one modulo $\mathfrak{P}^k$, with $k = \lfloor e\, m\, v_p(m)/(p-1) \rfloor + 1$. The coordinates are its image in $(\mathcal{O}/\mathfrak{P}^k)^* / (\cdot)^m$, through the filtration $1 + \mathfrak{P}^i$.
+
+This becomes one engine op, `nf_local_classes(f, p, m, elements)`. It returns the coordinates and the dimensions, and the descents call it for every $p \in S$. It replaces direct local solubility tests on candidate coverings, whose number grows like $2^{\dim L(S,2)}$.
