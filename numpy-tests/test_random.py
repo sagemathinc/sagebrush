@@ -98,3 +98,28 @@ bounds(np.int64, [1.9], [1.2], True)
 bounds(np.int64, [0.9], [0.2])
 bounds(np.uint64, [3], [-1])
 bounds(np.uint8, [0, -1], [300, 5])
+
+# 64-bit ranges past 2**53, drawn exactly, between draws of other widths (scalars: an array holds a draw past 2**53
+# only where a double does)
+wide = ((-2**63, 2**63, np.int64), (0, 2**63 - 1, np.int64), (2**62 + 1, 2**63 - 1, np.int64), (-2**63, -2**63 + 2**54 + 1, np.int64),
+        (2**63 - 1, 2**63, np.int64), (0, 2**64, np.uint64), (3, 2**64 - 1, np.uint64), (2**63 - 5, 2**63 + 2**33, np.uint64))
+for seed in range(3):
+    g, r = np.random.default_rng(seed), np.random.RandomState(seed)
+    for f in (g.integers, r.randint):
+        for lo, hi, dt in wide:
+            a = [int(f(lo, hi, dtype=dt)) for _ in range(8)]
+            print(a, all(lo <= x < hi for x in a), f(100), f(200, dtype=np.uint8), f(2**33 + 1, size=2).tolist())
+        # (bounds in a list, exact too: 2**53 + 1 and 2**60 + 1 aren't doubles)
+        print(f(0, [2**53 + 1, 5]).tolist(), f([-2**53 - 1, 2**60, 0], [0, 2**60 + 1, 2**53 + 1]).tolist())
+    print(g.bit_generator.state, r.randint(2**32, size=2).tolist())
+
+# A full-width draw can't reject: it is the stream's next 64 bits, which bytes() gives too (the low word first; the
+# RandomState's high word first)
+for seed in range(3):
+    for f, words in ((np.random.default_rng(seed).integers, np.random.default_rng(seed)),
+                     (np.random.RandomState(seed).randint, np.random.RandomState(seed))):
+        a = [int(f(2**64, dtype=np.uint64)) if i % 2 else int(f(-2**63, 2**63)) + 2**63 for i in range(6)]
+        b = [int.from_bytes(words.bytes(4), "little") for _ in range(12)]
+        b = [x + 2**32 * y if hasattr(words, "integers") else 2**32 * x + y for x, y in zip(b[::2], b[1::2])]
+        print(a == b, a, f(2**64, dtype=np.uint64) == (int.from_bytes(words.bytes(8), "little") if hasattr(words, "integers")
+                                                       else words.randint(2**64, dtype=np.uint64)))

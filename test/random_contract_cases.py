@@ -90,6 +90,11 @@ out = [r.integers(np.array([0, 3], object), np.array([5.5, 9], object), dtype=np
        r.integers(0, np.array([7, '9'], object)).tolist(), r.random()]
 """),
     ("int-object-none", "out = g().integers(0, np.array([None], object))"),
+    ("int-wide-array-bounds", """
+out = []
+for f in (np.random.default_rng(42).integers, np.random.RandomState(42).randint):
+    out += [[str(x) for x in f([0, 0, 2**60], [2**53 + 1, 5, 2**60 + 1])], int(f(100))]
+"""),
     ("int-dtypes", """
 out = []
 for dt, lo, hi in ((np.bool_, 0, 1), (np.int8, -128, 32), (np.uint8, 0, 128),

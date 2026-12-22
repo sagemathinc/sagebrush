@@ -71,6 +71,14 @@ def _bsize(size, *params):
     return size
 
 
+def _bound_array(x):
+    # (bounds an int64 array can't hold, such as 2**53 + 1, stay exact as Python ints)
+    try:
+        return _np.asarray(x)
+    except NotImplementedError:
+        return _np.asarray(x, object)
+
+
 def _wide_bound(x):
     """A 64-bit dtype's bound for the kernel, which truncates and checks it: a
     number array as it is, any other array's elements through int()."""
@@ -115,11 +123,11 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
         return _np.zeros(tuple(shape), dt)
 
     # Keep scalar bounds as Python ints (including an exclusive 2**64).
-    low, high = (int(x) if isinstance(x, (int, _np.integer)) else _np.asarray(x) for x in (low, high))
+    low, high = (int(x) if isinstance(x, (int, _np.integer)) else _bound_array(x) for x in (low, high))
     shapes = [a.shape for a in (low, high) if isinstance(a, _np.ndarray)]
     if any(shapes):
         if dt.itemsize < 8:
-            low, high = _narrow_bounds(_np.asarray(low), _np.asarray(high), dt, endpoint)
+            low, high = _narrow_bounds(_bound_array(low), _bound_array(high), dt, endpoint)
         else:
             low, high = _wide_bound(low), _wide_bound(high)
         if shape is None:

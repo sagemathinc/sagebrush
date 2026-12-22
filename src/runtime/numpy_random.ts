@@ -314,6 +314,18 @@ function masked64(g: Gen, rng: bigint): bigint {
   return v;
 }
 
+// f(), the generator put back as it was when f refuses: a draw past 2**53 that no
+// double holds can't be stored in an int64 or uint64 array
+function orRestore<R>(g: Gen, f: () => R): R {
+  const was = g instanceof MT19937 ? { ...g, key: g.key.slice() } : { ...g };
+  try {
+    return f();
+  } catch (e) {
+    Object.assign(g, was);
+    throw e;
+  }
+}
+
 // Generator's bounded integers: Lemire's method, inclusive range [0, rng]
 function lemireBounded(g: Gen, rng: number): number {
   if (rng === 0) return 0;
@@ -746,7 +758,7 @@ newBuiltinModule("_nprandom", (m) => {
         const start = Number(lo), r = Number(rng);
         return fill(size, name, () => start + draw(r), g, bits < 32 ? -1 : lemire ? 4 : 3, start, r);
       }
-      return fill(size, name, () => admitWide(exact(lo, rng), dt));
+      return orRestore(g, () => fill(size, name, () => admitWide(exact(lo, rng), dt)));
     }
 
     // Validate the entire broadcast before consuming any of the stream. The smaller
@@ -781,10 +793,10 @@ newBuiltinModule("_nprandom", (m) => {
       });
       each((i, j) => checkPair(at(low, i), at(high, j)));
       checkOrder();
-      each((i, j, k) => {
+      orRestore(g, () => each((i, j, k) => {
         const lo = BigInt(at(low, i));
         out.data[k] = admitWide(exact(lo, BigInt(at(high, j)) - adjust - lo), dt);
-      });
+      }));
       return out;
     }
     // (a bool's range is a byte, as NumPy's, and any but 0 draws one bit)
