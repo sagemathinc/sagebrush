@@ -17,10 +17,10 @@ import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { scrubCredentials } from "../secrets.ts";
 
 // (control characters but newline and tab, every format character (bidi controls, zero-width ones, the soft hyphen,
-//  U+061C, the BOM), the tag characters that can spell hidden text, every variation selector (FE00-FE0F, the
-//  supplement E0100-E01EF, the Mongolian ones 180B-180F), the combining grapheme joiner and the Hangul fillers)
-export const INVISIBLE_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0";
-export const INVISIBLE = new RegExp(`[${INVISIBLE_SRC}]`, "gu");
+//  U+061C, the BOM), the tag characters, every variation selector, the grapheme joiner, the Hangul fillers and the
+//  braille blank: one set, kept in checks.ts, so what a wake quotes and what a cross-chat read shows never drift)
+export { INVISIBLE, INVISIBLE_SRC } from "../checks/checks.ts";
+import { INVISIBLE } from "../checks/checks.ts";
 /** a query longer than this is refused (never cut: a cut query matches text it doesn't say) */
 export const QUERY_MAX = 500;
 export const READ_DEFAULT = 40, READ_MAX = 200, SEARCH_MAX = 50, OUT_CHARS = 24_000, SEARCH_MS = 2000, CACHE_CHARS = 32 * 1024 * 1024;
@@ -98,7 +98,7 @@ export function openXchat(o: { dir: string; chats: Chats; handleOf?: (conversati
   function add(c: Cache, e: LogEvent) {
     const p = e.params as any;
     const push = (who: string, text: string) => { if (!text) return; const x = { seq: e.seq, t: e.t, who, text }; c.texts.push(x); c.chars += text.length; return x; };
-    if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : "the person", p.text);
+    if (e.method === "chat.message" && typeof p.text === "string") push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
     else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
       const ev = p.event;
       // (a message's text: a revision starts it again; each delta of that revision is appended)

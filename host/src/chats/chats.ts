@@ -227,6 +227,13 @@ export class Chats {
   }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
+  /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
+   *  ("" for none chosen). null: it isn't on an open model (or isn't open here). */
+  openModelsOf(id: string): string[] | null {
+    const m = this.logs.get(id)?.meta;
+    if (!m || m.agent !== "open") return null;
+    return [...new Set([...(this.running.has(id) ? [this.optsOf(id).model ?? ""] : []), m.model ?? ""])];
+  }
 
   /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). */
@@ -328,6 +335,32 @@ export class Chats {
     const l = this.logs.get(chat);
     if (!l) return;
     l.append("chat.notice", { text: text.slice(0, 2000) });
+  }
+
+  /** A wake from this host (P7: a watch, a sensor or a schedule fired): logged as the host's message and starting a
+   *  turn of its own, given to the agent as the host's (never as the person's words). "busy": a turn runs or messages
+   *  wait, so nothing is written (the caller holds it and tries when the conversation is free); false: there's no
+   *  such conversation (its folder is gone); true: it's in the conversation. A turn that then can't start is said to the person as a
+   *  notice, and the wake counts as delivered (never written again). Throws if it can't be taken now. */
+  wake(chat: string, m: { id: string; text: string }): boolean | "busy" {
+    if (this.paused) throw new Error(this.paused);
+    const l = this.logs.get(chat);
+    // (a conversation whose folder is there but whose log wasn't opened at start isn't gone: the caller keeps the wake)
+    if (!l) { if (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))) throw new Error("its conversation's log isn't open (it couldn't be read at start)"); return false; }
+    if (this.running.has(chat) || this.queued.get(chat)?.length) return "busy";
+    const seen = this.seenIds(l);
+    if (seen.has(m.id)) return true;
+    const text = m.text.slice(0, MAX_MESSAGE);
+    // (as in send: what's owed goes first, or the wake isn't taken; then its line, synced, names the turn it starts, so
+    //  a restart knows it ran)
+    const owing = this.payOwed(l);
+    if (owing) throw new Error(`the wake wasn't taken: the conversation's log can't be written (${owing.message})`);
+    const turnId = newTurnId();
+    l.append("chat.message", { id: m.id, author: "host", text, turn_id: turnId }, true);
+    seen.add(m.id);
+    try { this.queueOrStart(l, chat, { id: m.id, text }, { turnId }); }
+    catch (e) { this.notice(chat, `A wake from this host is above, but its turn couldn't start: ${String((e as Error)?.message ?? e).slice(0, 300)}. Send a message to continue.`); }
+    return true;
   }
 
   /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
