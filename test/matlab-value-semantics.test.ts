@@ -35,6 +35,7 @@ test("a for loop iterates over the value its array had when the loop started", (
     ["a.f = [1 2]; for k = a.f; a.f(2) = 9; end; disp(k)", "2"],
     ["a = {[1 2]}; for k = a{1}; a{1}(2) = 9; end; disp(k)", "2"],
     ["for t = [hours(1) hours(2)], disp(t), end", "1 hr|2 hr"],
+    ["for k = int8([1 2]), k(2) = 5; disp(k), end; for k = [true false], disp(class(k)), end", "1 5|2 5|logical|logical"],
   ]);
 });
 
@@ -83,6 +84,10 @@ test("function arguments, outputs and captured values are not shared", () => {
     ["x = [1 2]; f = holder(x); x(1) = 9; disp(f())", "1 2"],
     ["disp(shares())", "1 2"],
     ["global g; g = [1 2]; reads(g)", "1 2"],
+    // (a global is copied when it is changed while an argument holds its value, and only then)
+    ["global g; g = [1 2]; twice(g); disp(g)", "1 7|1 2|5 6"],
+    ["global g; g = [1 2]; try, fails(g); catch, end; g(1) = 4; disp(g)", "4 2"],
+    ["global g; g = {[1 2],3}; braces(g)", "1 2"],
   ], [
     "function x = same(x)\nend",
     "function varargin = args(varargin)\nend",
@@ -90,6 +95,10 @@ test("function arguments, outputs and captured values are not shared", () => {
     "function f = holder(x)\nf = @h;\n  function r = h()\n  r = x;\n  end\nend",
     "function r = shares()\nx = [1 2]; r = h(x);\n  function r = h(y)\n  x(1) = 9; r = y;\n  end\nend",
     "function reads(x)\nglobal g; g(1) = 9; disp(x)\nend",
+    "function twice(x)\nglobal g; g(2) = 7; other(g); g(2) = 6; disp(x)\nend",
+    "function other(y)\nglobal g; g(1) = 5; disp(y)\nend",
+    "function fails(x)\nerror('no')\nend",
+    "function braces(x)\nglobal g; [g{1:2}] = deal(9); disp(x{1})\nend",
   ].join("\n"));
 });
 
@@ -119,6 +128,8 @@ test("strings joined by + and compared expand to each other's size; a missing st
   rows([
     ["disp([\"a\" \"b\"] + [\"1\";\"2\"])", "\"a1\" \"b1\"|\"a2\" \"b2\""],
     ["disp(\"a\" + [1 2])", "\"a1\" \"a2\""],
+    ["disp(\"a\" + 0.5); disp(-2 + \"b\"); disp(\"a\" + true); disp(\"a\" + 2i)", "a0.5|-2b|atrue|a0+2i"],
+    ["s = \"a\"; s(3) = \"c\"; disp(\"x\" + s(2)); m = s(2)", "<missing>|m =|<missing>"],
     ["disp([\"a\" \"b\"] + [\"c\" \"d\" \"e\"])", "error: Arrays have incompatible sizes for this operation."],
     ["disp([\"a\" \"b\"] == [\"a\";\"b\"])", "1 0|0 1"],
     ["s = \"a\"; s(3) = \"c\"; disp(s == s)", "1 0 1"],

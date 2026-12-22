@@ -1890,10 +1890,10 @@ class Emitter {
     let off = "0";
     s.lhs.forEach((lv, k) => {
       if (lv && csField(lv) && csBrace(lv)) {
-        this.emit(`${pyName(lv.name)} = _m.set_brace_cs(${this.varRead(lv.name, scope)}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
+        this.emit(`${pyName(lv.name)} = _m.set_brace_cs(${this.ownedRead(lv.name, scope)}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
       } else if (lv && csField(lv)) {
         const f = (lv.path[lv.path.length - 1] as Extract<Expr, { k: "field" }>).name;
-        this.emit(`${pyName(lv.name)} = _m.set_field_cs(${this.varRead(lv.name, scope)}, ${JSON.stringify(f)}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
+        this.emit(`${pyName(lv.name)} = _m.set_field_cs(${this.ownedRead(lv.name, scope)}, ${JSON.stringify(f)}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
       } else if (lv) this.store(lv, `${t}[${off}]`, scope);
       off = counts[k] === "1" ? (off === "0" ? "1" : `${off} + 1`) : `${off} + ${counts[k]}`;
     });
@@ -1925,7 +1925,7 @@ class Emitter {
       this.afterAssign(lv.name, scope);
       return;
     }
-    const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope)
+    const base = scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope)
       : scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
     // x(i) = v and x(i, j) = v: the common cases, without the path
     const p0 = lv.path[0];
@@ -2015,6 +2015,11 @@ class Emitter {
    * expression) may have changed it, as MATLAB's global page says */
   varRead(name: string, scope: Scope): string {
     return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : pyName(name);
+  }
+
+  /** a variable's value where an assignment changes it in place: a global's not still an argument (_m.global_own) */
+  ownedRead(name: string, scope: Scope): string {
+    return scope.globals.has(name) ? `_m.global_own(${JSON.stringify(name)})` : pyName(name);
   }
 
   /** the private-folder argument of a lookup at run time (_m.fn, _m.handle), "" for code in no file */

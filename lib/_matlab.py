@@ -1902,6 +1902,10 @@ def columns(v):
     ncol = _numel(v) // r if r else 0
     if t is np.ndarray or t is Char:
         flat = _arr(v).reshape(-1)
+        if r == 1 and t is np.ndarray and flat.dtype.kind in "fiub" and len(d) == 2:
+            # (a row: its elements, without a slice and a check for each)
+            yield from flat.tolist() if flat.dtype == np.float64 or flat.dtype == bool else flat.reshape((ncol, 1, 1)).copy()
+            return
         for j in range(ncol):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
@@ -2024,8 +2028,6 @@ def _str_values(v):
     """v as string() converts it: its strings (None: <missing>), column-major, and its size"""
     t = type(v)
     if t is not Str and t is not StrArr:
-        if _isnumlike(v) and t is not Char and _arr(v).dtype.kind == "c":
-            raise _err("Conversion to string from a complex value is not supported in Sagebrush yet.")
         v = string_(v)
     return ([v.s], (1, 1)) if type(v) is Str else (v.a, v.shape)
 
@@ -2044,6 +2046,10 @@ def _str_pairs(A, da, B, db):
 def _str_plus(a, b):
     if type(a) is Str and type(b) is Str and a.s is not None and b.s is not None:
         return Str(a.s + b.s)
+    if type(a) is Str and a.s is not None and type(b) is float:
+        return Str(a.s + _num2str_g(b))
+    if type(b) is Str and b.s is not None and type(a) is float:
+        return Str(_num2str_g(a) + b.s)
     for v in (a, b):
         if type(v) not in (Str, StrArr, Char, Cell) and not _isnumlike(v):
             raise _err("Operator '+' is not supported for operands of type '%s'." % class_(v))
@@ -2362,8 +2368,15 @@ class Function:
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
         if _globals:
-            # (a global's value given as an argument: the function may change the global while it holds it)
-            args = [own(a, _globals.values()) for a in args]
+            # (a global's value given as an argument: the function may change the global while it holds it, so that
+            # change is then made to a copy, global_own)
+            lent = [n for n, g in _globals.items() if n not in _lent and type(g) is not float and any(a is g for a in args)]
+            if lent:
+                _lent.update(lent)
+                try:
+                    return self.f(nargout, *args)
+                finally:
+                    _lent.difference_update(lent)
         return self.f(nargout, *args)
 
     def __repr__(self):
@@ -2847,12 +2860,22 @@ def ret(nargout, outs, name, varargout):
 
 _globals = {}
 _persistents = {}
+# (the globals whose value is an argument of a function that is running: Function.call)
+_lent = set()
 
 
 def global_get(name):
     if name not in _globals:
         _globals[name] = _empty_double()
     return _globals[name]
+
+
+def global_own(name):
+    """a global's value to change in place: a copy of it while a running function holds it as an argument"""
+    if name in _lent:
+        _lent.discard(name)
+        _globals[name] = cp(_globals[name])
+    return global_get(name)
 
 
 def global_set(name, v):
@@ -4876,7 +4899,7 @@ def _blocks(v):
             return ["  %s char array" % _dimstr(d)], ["\n".join("    '%s'" % r for r in v.rows())], False
         return ["  %s char array" % _dimstr(d)], ["    " + repr(v.text())], False
     if t is Str:
-        return [], ['    "%s"' % v.s], True
+        return [], ['    "%s"' % v.s if v.s is not None else "    <missing>"], True
     if t is StrArr:
         d = v.shape
         if not v.a:
@@ -5016,7 +5039,7 @@ def _disp_text(v):
             return ""
         return "\n".join(v.rows()) + "\n"
     if t is Str:
-        return v.s + "\n"
+        return (v.s if v.s is not None else "<missing>") + "\n"
     head, body, obj = _blocks(v)
     if t is ObjArr:
         return "\n\n".join(head + body) + "\n\n"
@@ -5931,6 +5954,8 @@ def string_(x):
         return _strarr([_text(e) for e in x.a], x.shape)
     if _isnumlike(x):
         a = _arr(x)
+        if a.dtype.kind == "c":
+            return _strarr([_num2str_scalar(complex(v)) for v in a.reshape(-1)], _dims(x))
         return _strarr([_num2str_g(float(v)) if a.dtype.kind != "b" else ("true" if v else "false") for v in a.reshape(-1)], _dims(x))
     raise _err("Conversion to string from %s is not possible." % class_(x))
 
