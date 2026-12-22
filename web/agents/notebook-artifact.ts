@@ -160,7 +160,12 @@ const GONE = Symbol("gone");
 // the document's metadata (seed, autorun, ...) and each cell whole (its metadata, attachments, outputs, counts and
 // times), compared in the form the notebook keeps it (docValue: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
-const sameContent = (a: any, b: any) => docValue(a) === docValue(b);
+// (a document with no cells is shown with one blank cell it doesn't have (web/notebook/notebook.js load): while that
+// cell is blank, the content shown is still the store's, and closing a new notebook left untouched keeps no copy, #21857)
+const BLANK = canonical(cellForm({}));
+const shownFor = (rec: any, snap: any) =>
+  rec?.cells?.length === 0 && snap?.cells?.length === 1 && canonical(cellForm({ ...snap.cells[0], id: undefined })) === BLANK ? { ...snap, cells: [] } : snap;
+const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(shownFor(rec, snap));
 
 /**
  * A notebook artifact, mounted into `box`. The handle is returned at once and owns everything the mount makes, so it

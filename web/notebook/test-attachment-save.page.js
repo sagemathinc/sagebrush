@@ -436,6 +436,7 @@ window.runClose = async () => {
   const att = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
   const raw = (d) => JSON.stringify(d?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
   const store = (id) => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const quiet = (said) => ({ saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) });
   const out = {};
   for (const kind of ["written", "fresh"]) {
     const path = `/raw-close-${kind}.ipynb`;
@@ -449,8 +450,7 @@ window.runClose = async () => {
     const said = [], cycles = [];
     for (let i = 0; i < 3; i++) {
       const before = await get(w.main, "notebooks", id);
-      const ui = { saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) };
-      const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), ui, Promise.resolve(null));
+      const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
       await pane.ready;
       const shown = !!pane.el.querySelector(".cell");
       // (longer than the autosave's delay: a save the editor asks for on its own has been made)
@@ -463,6 +463,26 @@ window.runClose = async () => {
     const s = store(id), again = await s.load(); await s.release();
     out[kind] = { files, said, cycles, reloaded: raw(again) === JSON.stringify(att) };
   }
+  // A notebook just made, no cells yet (the pane shows a blank one), closed untouched (#21857); then the same with that
+  // cell changed, the store refusing the save (a page's tests hook): its own content is still kept as a copy.
+  const made = async (path, change) => {
+    const id = (await w.create(path)).ref, said = [];
+    const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
+    await pane.ready;
+    const shown = pane.el.querySelectorAll(".cell").length;
+    if (change) { globalThis.__sbTestStoreSave = () => "not saved: refused by the test"; await change(pane); }
+    const closed = await pane.release();
+    delete globalThis.__sbTestStoreSave;
+    const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(path.replace(".ipynb", ""))).sort();
+    const copy = files.length > 1 ? (await w.read(files.find((p) => p !== path))).content.cells.map((c) => [c.type ?? "code", c.code]) : null;
+    return { shown, closed: closed.ok, files, said, copy, cells: (await get(w.main, "notebooks", id)).cells.length };
+  };
+  out.untouched = await made("/made-untouched.ipynb");
+  out.typed = await made("/made-typed.ipynb", (pane) => {
+    const ta = pane.el.querySelector(".cell textarea");
+    ta.value = "x = 1";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   return out;
 };
 window.ready = true;
