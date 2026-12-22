@@ -896,6 +896,7 @@ SHIM_NAMES = {
     'Newform': '_sage_modular',
     'NewformOrbit': '_sage_modular',
     'NumberFieldElement': '_sage_nf',
+    'NumberFieldHomomorphism': '_sage_nf',
     'NumberFieldIdeal': '_sage_nf',
     'NumberField_absolute': '_sage_nf',
     'Order': '_sage_nf',
