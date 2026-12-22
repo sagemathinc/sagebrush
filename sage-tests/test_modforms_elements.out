@@ -4,3 +4,12 @@ q + q^3 - 2*q^4 + O(q^6)
 f * 0.5 | ERR TypeError
 f / 0 | ERR ZeroDivisionError
 gen 5 | ERR ValueError
+True False False True False False
+True True True True True
+f + 1 | ERR TypeError
+1 + f | ERR TypeError
+1 - f | ERR TypeError
+f + 0.0 | ERR TypeError
+0.0 == z | False
+None | ERR TypeError
+f == None | (False, False, False, False)

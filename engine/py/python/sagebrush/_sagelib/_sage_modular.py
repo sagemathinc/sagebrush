@@ -2593,7 +2593,10 @@ class ModularFormElement:
 
     def _common(self, other):
         if not isinstance(other, ModularFormElement):
-            raise TypeError("unsupported operand: a modular form and %r" % (other,))
+            # (0 is the zero form, so that sum() works, as in Sage)
+            if _rational_scalar(other) != 0:
+                raise TypeError("unsupported operand: a modular form and %r" % (other,))
+            return self._P, self._c, [0] * len(self._c)
         if other._P is self._P or other._P == self._P:
             return self._P, self._c, other._c
         A = self._P.ambient() if not self._P.is_ambient() else self._P
@@ -2605,9 +2608,14 @@ class ModularFormElement:
         P, a, b = self._common(other)
         return ModularFormElement(P, [x + y for x, y in zip(a, b)])
 
+    __radd__ = __add__
+
     def __sub__(self, other):
         P, a, b = self._common(other)
         return ModularFormElement(P, [x - y for x, y in zip(a, b)])
+
+    def __rsub__(self, other):
+        return -self + other
 
     def __neg__(self):
         return ModularFormElement(self._P, [-x for x in self._c])
@@ -2638,7 +2646,7 @@ class ModularFormElement:
                 other = self._P._amb()(other)
             except (TypeError, ValueError):
                 return False
-        if not isinstance(other, ModularFormElement):
+        if not isinstance(other, ModularFormElement) and _rational_scalar(other) != 0:
             return NotImplemented
         try:
             P, a, b = self._common(other)
@@ -2806,6 +2814,8 @@ class _QSpace:
         """
         from sage_all import ZZ
         b = self.basis()
+        if i is None:  # (ZZ(None) is 0)
+            raise TypeError("a generator's index must be an integer, not None")
         i = int(ZZ(i))  # (from the end if negative, as Sage's)
         if not -len(b) <= i < len(b):
             raise ValueError("generator %d not defined" % i)

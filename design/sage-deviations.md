@@ -384,6 +384,8 @@ On December 22, 2026, the owner's rule was to be better than Sage where the righ
 | `CuspForms(11).0 == Newforms(11)[0]` | False | True | The forms are equal. Sage has True with the sides exchanged. |
 | `Newforms(11)[0] in ModularForms(11)` | False | True | Sage has it in `CuspForms(11)`, a subspace. |
 | `CuspForms(23).q_expansion_basis()` after `q_expansion_basis(20)` | precision 20 | precision 6 | The default precision depends only on the space. Both give 6 in a fresh space. |
+| `z == 0`, with `z = f - f`, `f = CuspForms(23).0` | False | True | 0 is the zero form. Sage has True for `0 == z`. |
+| `QQ(0) + f` | TypeError | `f` | The same 0. Sage has `f` for `0 + f`. |
 | `ModularSymbols(23/2)` | NotImplementedError | TypeError | As `Gamma0(23/2)` in Sage. |
 
 The p-new dimension: `S_k(N)` is the direct sum of the spans of `f(tz)`, with `f` a newform of level `M` dividing `N` and `t`

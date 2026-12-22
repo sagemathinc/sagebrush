@@ -297,6 +297,7 @@ def check_deviations():
         except Exception as e:
             return type(e).__name__
     half5 = QQ(5) / 2
+    z = CuspForms(23).gen(0) - CuspForms(23).gen(0)
     for sage, call, want in [
         # A fractional index names no coefficient and no operator; Sage
         # truncates it here, and refuses it in f[5/2] and T(5/2).
@@ -307,6 +308,11 @@ def check_deviations():
         ("[-2]", lambda: C.hecke_matrix(half5), "TypeError"),
         ("[-2]", lambda: M.hecke_matrix(half5), "TypeError"),
         ("[-2]", lambda: M.hecke_matrix(RR(2.5)), "TypeError"),
+        # 0 is the zero form, on either side (Sage: 0 == z is True).
+        ("False", lambda: z == 0, "True"),
+        ("True", lambda: z != 0, "False"),
+        ("False", lambda: sum([z]) == 0, "True"),
+        ("TypeError", lambda: QQ(0) + z == z, "True"),
         # At level one there is no lower level: every form is new.
         ("NotImplementedError", lambda: CuspForms(1, 24).new_subspace().dimension(), "2"),
         ("NotImplementedError", lambda: ModularForms(1, 12).new_subspace() == ModularForms(1, 12), "True"),
