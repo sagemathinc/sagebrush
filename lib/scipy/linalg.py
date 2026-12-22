@@ -611,6 +611,16 @@ _THETA = ((3, 1.495585217958292e-2), (5, 2.539398330063230e-1), (7, 9.5041789961
 _THETA13 = 5.371920351148152e0
 
 
+def _pade_solve(a, b):
+    if a.dtype.kind != "c":
+        return np.linalg.solve(a, b)
+    # numpy.linalg.solve takes real matrices only: solve the equivalent
+    # system of twice the size for the real and imaginary parts.
+    n = len(a)
+    x = np.linalg.solve(np.block([[a.real, -a.imag], [a.imag, a.real]]), np.vstack((b.real, b.imag)))
+    return x[:n] + 1j * x[n:]
+
+
 def _expm_one(A):
     n = A.shape[0]
     if n == 1:
@@ -632,7 +642,7 @@ def _expm_one(A):
                 P.append(P[-1] @ P[1])
             U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
             V = sum(b[2 * k] * P[k] for k in range(len(P)))
-            return np.linalg.solve(V - U, V + U)
+            return _pade_solve(V - U, V + U)
     s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13))))
     A = A / 2.0 ** s
     b = _PADE[13]
@@ -641,7 +651,7 @@ def _expm_one(A):
     A6 = A4 @ A2
     U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
     V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
-    R = np.linalg.solve(V - U, V + U)
+    R = _pade_solve(V - U, V + U)
     for _ in range(s):
         R = R @ R
     return R
