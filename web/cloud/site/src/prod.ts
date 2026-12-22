@@ -2,9 +2,11 @@
 // web/cloud/design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
 // databaseSize probe (web/cloud/sync/dev-probe.ts) and no test seams (only web/cloud/sync/test-entry.ts sets them).
 // Sync answers first: /api/sync/, and its part of /auth/logout and /api/admin/ (sign-out's revoke, a purge's
-// sync part), before sharing's; then the shared entry answers as it always has.  Who may sync is
-// SYNC_ACCOUNTS, a secret (comma-separated CoCalc account ids; unset or empty, nobody: the kill switch);
-// production binds no SYNC_TEST_ACCOUNTS (test-no-test-accounts-in-prod.mjs).  Its two object classes, and
+// sync part), before sharing's; then the shared entry answers as it always has.  Who may ask to sync is every
+// signed-in account (SYNC_ADMIT "all", a reviewed text binding, sagebrush#4142) or SYNC_ACCOUNTS, a secret
+// (comma-separated account ids); who gets sync is an account with a plan (SYNC_EMAILS or an active class).  The kill
+// switch is both: unset SYNC_ADMIT (a config change) and empty SYNC_ACCOUNTS; production binds no
+// SYNC_TEST_ACCOUNTS (test-no-test-accounts-in-prod.mjs).  Its two object classes, and
 // connected computers' two, are exported here, for the production config's bindings.
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";

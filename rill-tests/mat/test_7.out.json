@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "dims-is-tests",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x     y     z\na FALSE FALSE  TRUE\nb  TRUE FALSE FALSE\n      x     y     z\na  TRUE  TRUE FALSE\nb FALSE FALSE FALSE\n      x     y     z\na FALSE FALSE  TRUE\nb FALSE FALSE FALSE\n      x     y     z\na FALSE FALSE FALSE\nb FALSE  TRUE  TRUE\n      [,1] [,2]\n[1,] FALSE TRUE\n      [,1]\n[1,] FALSE\n[2,] FALSE\n"
+  },
+  {
+   "id": "dims-nchar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    1\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n   c1 c2\nr1  2  3\nr2  3 NA\n"
+  },
+  {
+   "id": "dims-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c1    c2   \nr1 \" A\"  \"CCC\"\nr2 \"BB \" NA   \n   c1    c2   \nr1 \" a\"  \"ccc\"\nr2 \"bb \" NA   \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"Bb\" NA  \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"Bb\" NA  \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"b\"  NA  \n   c1   c2   \nr1 \"a\"  \"ccc\"\nr2 \"Bb\" NA   \n[1] \"abc\" \"e\"   \"c\"  \n"
+  },
+  {
+   "id": "dims-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c1    c2   \nr1 \" a \" \"ccc\"\nr2 \"Bb \" \"NA \"\n   c1    c2   \nr1 \"  a\" \"ccc\"\nr2 \"Bb \" \" NA\"\n     [,1]  [,2] \n[1,] \"1.5\" \"3.0\"\n[2,] \"2.0\" \"4.0\"\n     [,1]  [,2] \n[1,] \"1.5\" \"3.0\"\n[2,] \"2.0\" \"4.0\"\n     [,1]   [,2]  \n[1,] \"TRUE\" \"  NA\"\n     a     b    \n[1,] \"  1\" \"  3\"\n[2,] \"  2\" \"  4\"\n"
+  },
+  {
+   "id": "dims-diff",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n   x   y   z\nb NA Inf NaN\n     [,1] [,2] [,3]\n[1,]    2    2    2\n[2,]    2    2    2\n     [,1] [,2] [,3]\n[1,]    0    0    0\n[2,]    0    0    0\n  v\nb 1\nc 1\n     [,1] [,2]\n[1,]  NaN    0\n     [,1] [,2]\n[1,]   -1    0\n"
+  },
+  {
+   "id": "dims-diff-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ninteger(0)\ninteger(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "dims-diff-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE] :\n  NAs produced by integer overflow\n",
+   "stdout": "     [,1] [,2]\n[1,]   NA    1\n"
+  },
+  {
+   "id": "dims-cumsum-drops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  3  6 10\n"
+  },
+  {
+   "id": "dims-strings-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n  [,1] [,2]\na    1    1\nb    1    1\n  [,1] [,2]\na \"1\"  \"3\" \nb \"2\"  \"4\" \n  [,1] [,2]\na \"1\"  \"3\" \nb \"2\"  \"4\" \n[1] \"TRUE\"  \"FALSE\"\n     [,1] [,2]\n[1,]    4    5\n[1] \"1\"  \"22\"\n[1] \"1\"  \"22\"\n[1] \"1\" \"2\"\na \n3 \n"
+  },
+  {
+   "id": "dims-strings-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"\" \n"
+  },
+  {
+   "id": "dims-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 0 2\nNULL\n[1] 0 2\n[1] 0 2\n[1] 0 2\n"
+  },
+  {
+   "id": "dims-names-with-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "dims-diff-nothing-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named integer(0)\ninteger(0)\ninteger(0)\n[1] 0 0 0\ncharacter(0)\nnamed character(0)\n"
+  },
+  {
+   "id": "dims-formatC-numeric-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n[1] 2 2\n[1] \"a\" \"b\" \"c\" \"d\"\nNULL\n"
+  },
+  {
+   "id": "dims-print-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"1\" \nattr(,\"names\")\n[1] \"a\"\n     [,1]\n[1,]    1\nattr(,\"names\")\n[1] \"a\"\n  u     v  \nr \"1.5\" \"3\"\ns \"2\"   \"4\"\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n  u v\nr 3 1\ns 1 1\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

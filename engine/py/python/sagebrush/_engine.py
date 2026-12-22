@@ -12,10 +12,14 @@ from . import _native
 # default and explicit arguments win.
 _LIMITED = {
     "factor": (("work", "poly.work"),),
-    "bnf": (("rounds", "nf.relation_rounds"),),
-    "bnf_relations": (("rounds", "nf.relation_rounds"),),
+    "miller_bound": (("prime_work", "poly.work"),),
+    "is_prime_proven": (("prime_work", "poly.work"),),
+    "nf_data": (("prime_work", "poly.work"),),
+    "primes_above": (("prime_work", "poly.work"),),
+    "bnf": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
+    "bnf_relations": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
     "quadratic_class_group": (("rounds", "nf.relation_rounds"),),
-    "bnf_certify": (("norm_max", "nf.certify_norm_max"), ("index_max", "nf.certify_index_max")),
+    "bnf_certify": (("prime_work", "poly.work"), ("norm_max", "nf.certify_norm_max"), ("index_max", "nf.certify_index_max")),
 }
 
 
@@ -31,6 +35,44 @@ def _with_limits(fn, args):
         if field not in args and v != float("inf"):
             args[field] = int(v)
     return args
+
+
+import threading as _threading
+
+_MEMGUARD_LOCK = _threading.Lock()
+
+
+class _MemguardFinder:
+    """The import system's finder for _sagelib/_memguard.py as the top-level
+    module _memguard, when the Sage layer's own finder hasn't been
+    installed: so every caller imports it through the import system, under
+    its one module lock."""
+
+    def find_spec(self, name, path=None, target=None):
+        if name != "_memguard" or path is not None:
+            return None
+        import os
+        from importlib import util
+        return util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py"))
+
+
+def _memguard_module():
+    """_sagelib/_memguard.py as the top-level module _memguard, the name the
+    Sage layer imports it by, found whether or not the Sage namespace has
+    been imported (a refusal is typed whatever was imported, B71-F32).
+    Always imported through the import system, never loaded beside it: its
+    module lock makes every concurrent import, the Sage layer's included,
+    wait for the one in progress, so all get one module and one exception
+    class."""
+    import sys
+    from importlib import import_module
+    if not any(isinstance(f, _MemguardFinder) for f in sys.meta_path):
+        with _MEMGUARD_LOCK:
+            if not any(isinstance(f, _MemguardFinder) for f in sys.meta_path):
+                # (last: the Sage layer's finder, when there, finds it first;
+                # both read the same file)
+                sys.meta_path.append(_MemguardFinder())
+    return import_module("_memguard")
 
 
 def call(fn, **args):
@@ -52,10 +94,9 @@ def unwrap_reply(r):
     "error" as ValueError, else the "ok" value (lib/sagebrush/_engine.py's
     unwrap_reply, the WebAssembly side's)."""
     if "memory" in r:
-        # (the package's own loader: _memguard is found whether or not
-        # sagebrush.sage, whose finder serves the Sage layer's names, has
-        # been imported)
-        from . import _memguard_module
+        # (the one loader, _memguard_module above: _memguard is found
+        # whether or not sagebrush.sage, whose finder serves the Sage
+        # layer's names, has been imported, and always one module)
         raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):

@@ -138,6 +138,8 @@ export const jsonSize = (v) => measure(v, { values: Infinity, depth: Infinity, s
 // (a value's size as compact JSON, walked within limits ({ values, depth, string, bytes }): it stops, throwing, at the
 //  first one passed, so a value too large is never walked whole; for what the page around the view reads for it)
 export const jsonSizeWithin = (v, lim: { values: number; depth: number; string: number; bytes: number }) => measure(v, lim);
+// Milliseconds since the Unix epoch, within the JavaScript Date range.
+export const validRunTime = (ms) => Number.isFinite(ms) && ms >= 0 && ms <= 8.64e15;
 // (a space, checked whole, wherever it came from (a URL, the page around, the page's API): a JSON value within the
 //  limits, its size as compact JSON LIMITS.bytes at most (UTF-8: every value and every structural byte), of the
 //  format, with at most LIMITS.nodes objects)
@@ -148,5 +150,20 @@ export function checkSpace(s) {
   if ((s.nodes?.length ?? 0) > LIMITS.nodes) throw new Error(`it has more than ${LIMITS.nodes} objects`);
   if ((s.edges?.length ?? 0) > LIMITS.edges) throw new Error(`it has more than ${LIMITS.edges} links`);
   if (s.tree && !(Array.isArray(s.tree.files) && s.tree.files.length <= LIMITS.files)) throw new Error("its tree is too large");
+  for (const node of s.nodes ?? []) {
+    if (node?.kind === "math") {
+      if (typeof node.code !== "string" || !["sage", "python"].includes(node.mode ?? "sage"))
+        throw new Error("A math object needs code in sage or python mode");
+      if (node.resolution !== undefined && !(Number.isSafeInteger(node.resolution) && node.resolution >= 3))
+        throw new Error("Math resolution must be an integer of at least 3");
+      if (node.budget !== undefined && !(Number.isFinite(node.budget) && node.budget > 0))
+        throw new Error("Math budget must be positive seconds");
+    }
+    if (node?.ranAt !== undefined && !validRunTime(node.ranAt))
+      throw new Error("ranAt needs a finite time in milliseconds since the Unix epoch");
+    const p = node?.groundPosition;
+    if (p !== undefined && !(Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+      throw new Error("groundPosition needs two finite numbers [x, z]");
+  }
   return s;
 }

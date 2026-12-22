@@ -1,5 +1,5 @@
 # Generated from ../test_modular_arithmetic.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105); _sage_const_512 = Integer(512); _sage_const_1009 = Integer(1009); _sage_const_1013 = Integer(1013); _sage_const_1019 = Integer(1019); _sage_const_1021 = Integer(1021); _sage_const_1031 = Integer(1031); _sage_const_1033 = Integer(1033); _sage_const_1039 = Integer(1039); _sage_const_1049 = Integer(1049); _sage_const_1051 = Integer(1051); _sage_const_1061 = Integer(1061); _sage_const_1063 = Integer(1063); _sage_const_1069 = Integer(1069); _sage_const_24 = Integer(24); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_1023 = Integer(1023); _sage_const_19 = Integer(19); _sage_const_64 = Integer(64)# Sage 10.10 modular arithmetic, including the parents of coerced results.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105); _sage_const_512 = Integer(512); _sage_const_1009 = Integer(1009); _sage_const_1013 = Integer(1013); _sage_const_1019 = Integer(1019); _sage_const_1021 = Integer(1021); _sage_const_1031 = Integer(1031); _sage_const_1033 = Integer(1033); _sage_const_1039 = Integer(1039); _sage_const_1049 = Integer(1049); _sage_const_1051 = Integer(1051); _sage_const_1061 = Integer(1061); _sage_const_1063 = Integer(1063); _sage_const_1069 = Integer(1069); _sage_const_24 = Integer(24); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_1023 = Integer(1023); _sage_const_19 = Integer(19); _sage_const_64 = Integer(64); _sage_const_5000 = Integer(5000); _sage_const_11 = Integer(11); _sage_const_700 = Integer(700); _sage_const_1200 = Integer(1200); _sage_const_10 = Integer(10); _sage_const_1e20 = RealNumber('1e20')# Sage 10.10 modular arithmetic, including the parents of coerced results.
 def show(label, f, with_parent=False):
     try:
         value = f()
@@ -152,3 +152,27 @@ show("integer polynomial xgcd clears only necessary factors", lambda: xgcd(m, n)
 show("integer polynomial CRT with scaled Bezout identity", lambda: crt(Z(_sage_const_0 ), _sage_const_2 *z, m, n), True)
 show("integer polynomial CRT list with scaled Bezout identity", lambda: crt([Z(_sage_const_0 ), _sage_const_2 *z], [m, n]))
 show("integer polynomial CRT rejects incompatible residues", lambda: crt(Z(_sage_const_0 ), z, m, n))
+
+# Neighbouring inputs: congruences, inverses and cyclotomic polynomials.
+show("finite-field cyclotomic polynomial of a fractional order", lambda: P.cyclotomic_polynomial(QQ(_sage_const_3 )/_sage_const_2 ), True)
+show("finite-field cyclotomic polynomial", lambda: P.cyclotomic_polynomial(_sage_const_12 ), True)
+show("finite-field cyclotomic polynomial of order zero", lambda: P.cyclotomic_polynomial(_sage_const_0 ))
+show("large finite-field cyclotomic polynomial", lambda: P.cyclotomic_polynomial(_sage_const_5000 ).degree())
+show("single congruence", lambda: crt([_sage_const_3 ], [_sage_const_2 ]), True)
+show("single rational residue", lambda: crt([QQ(_sage_const_1 )/_sage_const_2 ], [_sage_const_3 ]))
+show("incompatible later congruence", lambda: crt([_sage_const_1 , _sage_const_3 , _sage_const_5 ], [_sage_const_4 , _sage_const_6 , _sage_const_9 ]))
+show("four moduli of either sign", lambda: crt([_sage_const_2 , _sage_const_3 , _sage_const_2 , _sage_const_5 ], [-_sage_const_3 , _sage_const_5 , _sage_const_7 , -_sage_const_11 ]), True)
+show("rational polynomial CRT list", lambda: crt([_sage_const_1 , _sage_const_2 , _sage_const_3 ], [q, q+_sage_const_1 , q+_sage_const_2 ]), True)
+show("incompatible polynomial congruences", lambda: crt(q, q+_sage_const_1 , q, q))
+show("large integer inverse", lambda: inverse_mod(_sage_const_3 **_sage_const_700 , _sage_const_2 **_sage_const_1200  + _sage_const_1 ) % _sage_const_10 **_sage_const_9 , True)
+show("finite-field polynomial negative power", lambda: power_mod(p+_sage_const_1 , -_sage_const_3 , p**_sage_const_3 +p+_sage_const_1 ), True)
+show("finite-field polynomial huge exponent", lambda: power_mod(p+_sage_const_1 , _sage_const_10 **_sage_const_20 , p**_sage_const_3 +p+_sage_const_1 ), True)
+show("finite-field polynomial nonunit", lambda: inverse_mod(p, p))
+show("rational polynomial negative power", lambda: power_mod(q+_sage_const_1 , -_sage_const_2 , q**_sage_const_2 +_sage_const_1 ), True)
+show("residue power reduces to the modulus", lambda: power_mod(Mod(_sage_const_3 , _sage_const_14 ), _sage_const_4 , _sage_const_7 ), True)
+show("sum over three quotients", lambda: sum([Mod(_sage_const_1 , _sage_const_4 ), Mod(_sage_const_1 , _sage_const_6 ), Mod(_sage_const_1 , _sage_const_10 )]), True)
+show("coprime quotients do not multiply", lambda: Mod(_sage_const_1 , _sage_const_2 )*Mod(_sage_const_1 , _sage_const_3 ))
+show("denominator divisible by the second prime", lambda: solve_mod(x/_sage_const_3  == _sage_const_1 , _sage_const_12 ))
+show("large real congruence coefficient", lambda: solve_mod(_sage_const_1e20 *x - _sage_const_1 , _sage_const_7 ))
+show("transcendental congruence", lambda: solve_mod(sin(x) == _sage_const_1 , _sage_const_5 ))
+show("congruence from an inequality", lambda: solve_mod(x < _sage_const_2 , _sage_const_5 ))

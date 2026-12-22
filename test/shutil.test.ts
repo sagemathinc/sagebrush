@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // shutil, CPython 3.14's own Lib/shutil.py, lazily embedded, and the os calls it needs (P3b-2: file descriptors,
-// chmod, utime, access, the terminal's size, posix; the design note astra and daybreak2 cleared): test/shutil_cases.py
+// chmod, utime, access, the terminal's size, posix; the design note the correctness and hardening reviews cleared): test/shutil_cases.py
 // prints, on the CLI's real file system, what CPython prints for it, line for line, each run in a fresh folder with
 // nothing in the environment but PATH and HOME. The reference is the newest 3.14 patch release (CI's "3.14").
 // (The browser worker's file system: web/test-shutil-worker.mjs, the same cases, and its refusals.)
@@ -72,14 +72,15 @@ test("os.supports_follow_symlinks has CPython's writable lazy-data lifecycle", (
 });
 
 // The web build's fs itself (web/shims/fs.ts, its types stripped and its SHA-256 import stubbed, as file-once.test
-// runs it): every bound holds before any effect, whatever os passes (astra's OPEN-FLAGS-1: flags with a bit above 31
+// runs it): every bound holds before any effect, whatever os passes (the correctness review's OPEN-FLAGS-1: flags with a bit above 31
 // made the file; design note §Allocations: a descriptor's file is at most a bytes object's 2**32 - 1 bytes)
 test("the web fs's descriptors: flags beyond a C int refused before any effect; seeks and writes past 2**32 - 1 refused, nothing allocated; reads exactly the bytes read; a negative or absent descriptor EBADF, nothing written", () => {
   const d = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "shutil-shim-"));
   try {
     const src = readFileSync(join(__dirname, "..", "..", "web", "shims", "fs.ts"), "utf8").replace('import { sha256Hex } from "../../src/runtime/sha256";', 'const sha256Hex = (_d: Uint8Array): string => "";')
-      .replace('import { gitBlobSha1 } from "../../src/runtime/sha1";', 'const gitBlobSha1 = (_d: Uint8Array): string => "";');
-    assert.ok(src.includes("const sha256Hex = ") && src.includes("const gitBlobSha1 = ") && !/^import /m.test(src), "the shim's imports, stubbed (none left)");
+      .replace('import { gitBlobSha1 } from "../../src/runtime/sha1";', 'const gitBlobSha1 = (_d: Uint8Array): string => "";')
+      .replace('import { listingEpoch } from "../../src/runtime/listing-epoch";', "const listingEpoch = { n: 0 };");
+    assert.ok(src.includes("const sha256Hex = ") && src.includes("const gitBlobSha1 = ") && src.includes("const listingEpoch = ") && !/^import /m.test(src), "the shim's imports, stubbed (none left)");
     writeFileSync(join(d, "fs.mts"), src);
     writeFileSync(join(d, "run.mjs"), `
       const shim = await import(${JSON.stringify(join(d, "fs.mts"))});

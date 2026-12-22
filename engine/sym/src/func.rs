@@ -52,6 +52,7 @@ impl Fun {
             Fun::ImagPart => "imag_part",
             Fun::Arg => "arg",
             Fun::Heaviside => "heaviside",
+            Fun::DiracDelta => "dirac_delta",
             Fun::Psi => "psi",
             Fun::LogGamma => "log_gamma",
             Fun::Zeta => "zeta",
@@ -118,6 +119,7 @@ impl Fun {
             "imag_part" | "imag" => Fun::ImagPart,
             "arg" => Fun::Arg,
             "heaviside" | "unit_step" => Fun::Heaviside,
+            "dirac_delta" => Fun::DiracDelta,
             "psi" => Fun::Psi,
             "log_gamma" => Fun::LogGamma,
             "zeta" => Fun::Zeta,
@@ -185,6 +187,30 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
             if let Some(e) = atan2_float_angle(&v, k) {
                 return e;
             }
+        }
+        // Sage's symbolic arg of a number: the exact 0 on the positive real axis
+        // (SR('arg(x)').subs(x=2.0) is 0 in ZZ, also for +oo and CDF(1, 0));
+        // zeros below; negatives keep atan2's value (pi in the field)
+        if f == Fun::Arg {
+            let (x, y) = v[0];
+            if y == 0.0 && x > 0.0 {
+                return zero();
+            }
+            // (a zero, as Sage: an RDF or CDF zero is itself, its parent and signs kept; a CC zero with a +0 real
+            // part is itself, one with a -0 real part atan2's (+-pi); RR's zeros atan2's)
+            if x == 0.0 && y == 0.0 {
+                match k {
+                    crate::num::Fk::RDF | crate::num::Fk::CDF => return args[0].clone(),
+                    crate::num::Fk::CC if !x.is_sign_negative() => return args[0].clone(),
+                    _ => {}
+                }
+            }
+        }
+        // (a real float's conjugate is itself, its zero imaginary part kept +0: Sage's arg(conjugate(x)) at
+        // x = RR(-2) is pi, not atan2(-0.0, -2)'s -pi)
+        // (not a NaN: its conjugate keeps the float path, whose NaN never cancels against another NaN term)
+        if f == Fun::Conjugate && matches!(k, crate::num::Fk::RR | crate::num::Fk::RDF) && !v[0].0.is_nan() {
+            return args[0].clone();
         }
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
@@ -475,6 +501,10 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
         }
         Fun::Sign => {
             let n = x.as_num()?;
+            if matches!(n, Num::Exact(..)) && !n.is_real() {
+                // (an exact non-real number stays sgn(I), as in Sage)
+                return None;
+            }
             Some(int(if n.is_zero() { 0 } else if n.is_negative() { -1 } else { 1 }))
         }
         Fun::Floor | Fun::Ceil => {
@@ -663,6 +693,16 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
                 return None;
             }
             Some(int(if n.is_negative() { 0 } else { 1 }))
+        }
+        // (0 at a nonzero real number or constant, as Sage: dirac_delta(pi) is 0; dirac_delta(0) stays)
+        Fun::DiracDelta => {
+            if let Some(n) = x.as_num() {
+                return (n.is_real() && !n.is_zero()).then(zero);
+            }
+            if free_symbols(x).is_empty() && matches!(crate::domain::const_sign(x), Some(1) | Some(-1)) {
+                return Some(zero());
+            }
+            None
         }
         Fun::Atan2 => {
             let (y, xx) = (&a[0], &a[1]);
@@ -1023,6 +1063,7 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         Fun::ImagPart => r(z.1),
         Fun::Arg => r(z.1.atan2(z.0)),
         Fun::Heaviside => if real && x != 0.0 { r(if x > 0.0 { 1.0 } else { 0.0 }) } else { None },
+        Fun::DiracDelta => if real && x != 0.0 { r(0.0) } else { None },
         Fun::Binomial => {
             if real && v[1].1 == 0.0 {
                 let (n, k) = (x, v[1].0);

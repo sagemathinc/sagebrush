@@ -108,3 +108,25 @@ integer polynomial xgcd clears only necessary factors -> (2*z, 2, -1)
 integer polynomial CRT with scaled Bezout identity -> 2*z^3 + 4*z | Univariate Polynomial Ring in z over Integer Ring
 integer polynomial CRT list with scaled Bezout identity -> 2*z^3 + 4*z
 integer polynomial CRT rejects incompatible residues !! ValueError no solution to crt problem since gcd(z^3 + 2*z,2*z^3 + 2*z) does not divide 0-z
+finite-field cyclotomic polynomial of a fractional order -> 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field cyclotomic polynomial -> p^4 + 6*p^2 + 1 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field cyclotomic polynomial of order zero !! ArithmeticError n=0 must be positive
+large finite-field cyclotomic polynomial -> 2000
+single congruence -> 3 | Integer Ring
+single rational residue !! TypeError no conversion of this rational to integer
+incompatible later congruence !! ValueError no solution to crt problem since gcd(12,9) does not divide 9-5
+four moduli of either sign -> 863 | Integer Ring
+rational polynomial CRT list -> -q + 1 | Univariate Polynomial Ring in q over Rational Field
+incompatible polynomial congruences !! ValueError no solution to crt problem since gcd(q,q) does not divide q-q + 1
+large integer inverse -> 443480982 | Integer Ring
+finite-field polynomial negative power -> 6*p^2 + 5*p + 5 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial huge exponent -> 4*p^2 + 5*p + 6 | Univariate Polynomial Ring in p over Finite Field of size 7
+finite-field polynomial nonunit !! ArithmeticError element is non-invertible
+rational polynomial negative power -> -1/2*q | Univariate Polynomial Ring in q over Rational Field
+residue power reduces to the modulus -> 4 | Ring of integers modulo 7
+sum over three quotients -> 1 | Ring of integers modulo 2
+coprime quotients do not multiply !! TypeError unsupported operand parent(s) for *: 'Ring of integers modulo 2' and 'Ring of integers modulo 3'
+denominator divisible by the second prime !! ZeroDivisionError inverse of Mod(0, 3) does not exist
+large real congruence coefficient -> [(4,)]
+transcendental congruence !! TypeError self must be a numeric expression
+congruence from an inequality !! ValueError Unable to represent as a polynomial

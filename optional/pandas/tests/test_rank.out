@@ -1,0 +1,1010 @@
+== float.average.keep.asc.n
+(['6.5', '4.5', 'nan', '6.5', '2.5', '2.5', '8.0', 'nan', '1.0', '4.5'], 'float64')
+== int.average.keep.asc.n
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== float.average.keep.asc.pct
+(['0.8125', '0.5625', 'nan', '0.8125', '0.3125', '0.3125', '1.0', 'nan', '0.125', '0.5625'], 'float64')
+== int.average.keep.asc.pct
+(['0.7142857142857143', '0.35714285714285715', '0.35714285714285715', '1.0', '0.14285714285714285', '0.7142857142857143', '0.7142857142857143'], 'float64')
+== float.average.keep.desc.n
+(['2.5', '4.5', 'nan', '2.5', '6.5', '6.5', '1.0', 'nan', '8.0', '4.5'], 'float64')
+== int.average.keep.desc.n
+(['3.0', '5.5', '5.5', '1.0', '7.0', '3.0', '3.0'], 'float64')
+== float.average.keep.desc.pct
+(['0.3125', '0.5625', 'nan', '0.3125', '0.8125', '0.8125', '0.125', 'nan', '1.0', '0.5625'], 'float64')
+== int.average.keep.desc.pct
+(['0.42857142857142855', '0.7857142857142857', '0.7857142857142857', '0.14285714285714285', '1.0', '0.42857142857142855', '0.42857142857142855'], 'float64')
+== float.average.top.asc.n
+(['8.5', '6.5', '1.5', '8.5', '4.5', '4.5', '10.0', '1.5', '3.0', '6.5'], 'float64')
+== int.average.top.asc.n
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== float.average.top.asc.pct
+(['0.85', '0.65', '0.15', '0.85', '0.45', '0.45', '1.0', '0.15', '0.3', '0.65'], 'float64')
+== int.average.top.asc.pct
+(['0.7142857142857143', '0.35714285714285715', '0.35714285714285715', '1.0', '0.14285714285714285', '0.7142857142857143', '0.7142857142857143'], 'float64')
+== float.average.top.desc.n
+(['4.5', '6.5', '1.5', '4.5', '8.5', '8.5', '3.0', '1.5', '10.0', '6.5'], 'float64')
+== int.average.top.desc.n
+(['3.0', '5.5', '5.5', '1.0', '7.0', '3.0', '3.0'], 'float64')
+== float.average.top.desc.pct
+(['0.45', '0.65', '0.15', '0.45', '0.85', '0.85', '0.3', '0.15', '1.0', '0.65'], 'float64')
+== int.average.top.desc.pct
+(['0.42857142857142855', '0.7857142857142857', '0.7857142857142857', '0.14285714285714285', '1.0', '0.42857142857142855', '0.42857142857142855'], 'float64')
+== float.average.bottom.asc.n
+(['6.5', '4.5', '9.5', '6.5', '2.5', '2.5', '8.0', '9.5', '1.0', '4.5'], 'float64')
+== int.average.bottom.asc.n
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== float.average.bottom.asc.pct
+(['0.65', '0.45', '0.95', '0.65', '0.25', '0.25', '0.8', '0.95', '0.1', '0.45'], 'float64')
+== int.average.bottom.asc.pct
+(['0.7142857142857143', '0.35714285714285715', '0.35714285714285715', '1.0', '0.14285714285714285', '0.7142857142857143', '0.7142857142857143'], 'float64')
+== float.average.bottom.desc.n
+(['2.5', '4.5', '9.5', '2.5', '6.5', '6.5', '1.0', '9.5', '8.0', '4.5'], 'float64')
+== int.average.bottom.desc.n
+(['3.0', '5.5', '5.5', '1.0', '7.0', '3.0', '3.0'], 'float64')
+== float.average.bottom.desc.pct
+(['0.25', '0.45', '0.95', '0.25', '0.65', '0.65', '0.1', '0.95', '0.8', '0.45'], 'float64')
+== int.average.bottom.desc.pct
+(['0.42857142857142855', '0.7857142857142857', '0.7857142857142857', '0.14285714285714285', '1.0', '0.42857142857142855', '0.42857142857142855'], 'float64')
+== float.min.keep.asc.n
+(['6.0', '4.0', 'nan', '6.0', '2.0', '2.0', '8.0', 'nan', '1.0', '4.0'], 'float64')
+== int.min.keep.asc.n
+(['4.0', '2.0', '2.0', '7.0', '1.0', '4.0', '4.0'], 'float64')
+== float.min.keep.asc.pct
+(['0.75', '0.5', 'nan', '0.75', '0.25', '0.25', '1.0', 'nan', '0.125', '0.5'], 'float64')
+== int.min.keep.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.2857142857142857', '1.0', '0.14285714285714285', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.min.keep.desc.n
+(['2.0', '4.0', 'nan', '2.0', '6.0', '6.0', '1.0', 'nan', '8.0', '4.0'], 'float64')
+== int.min.keep.desc.n
+(['2.0', '5.0', '5.0', '1.0', '7.0', '2.0', '2.0'], 'float64')
+== float.min.keep.desc.pct
+(['0.25', '0.5', 'nan', '0.25', '0.75', '0.75', '0.125', 'nan', '1.0', '0.5'], 'float64')
+== int.min.keep.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.7142857142857143', '0.14285714285714285', '1.0', '0.2857142857142857', '0.2857142857142857'], 'float64')
+== float.min.top.asc.n
+(['8.0', '6.0', '1.0', '8.0', '4.0', '4.0', '10.0', '1.0', '3.0', '6.0'], 'float64')
+== int.min.top.asc.n
+(['4.0', '2.0', '2.0', '7.0', '1.0', '4.0', '4.0'], 'float64')
+== float.min.top.asc.pct
+(['0.8', '0.6', '0.1', '0.8', '0.4', '0.4', '1.0', '0.1', '0.3', '0.6'], 'float64')
+== int.min.top.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.2857142857142857', '1.0', '0.14285714285714285', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.min.top.desc.n
+(['4.0', '6.0', '1.0', '4.0', '8.0', '8.0', '3.0', '1.0', '10.0', '6.0'], 'float64')
+== int.min.top.desc.n
+(['2.0', '5.0', '5.0', '1.0', '7.0', '2.0', '2.0'], 'float64')
+== float.min.top.desc.pct
+(['0.4', '0.6', '0.1', '0.4', '0.8', '0.8', '0.3', '0.1', '1.0', '0.6'], 'float64')
+== int.min.top.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.7142857142857143', '0.14285714285714285', '1.0', '0.2857142857142857', '0.2857142857142857'], 'float64')
+== float.min.bottom.asc.n
+(['6.0', '4.0', '9.0', '6.0', '2.0', '2.0', '8.0', '9.0', '1.0', '4.0'], 'float64')
+== int.min.bottom.asc.n
+(['4.0', '2.0', '2.0', '7.0', '1.0', '4.0', '4.0'], 'float64')
+== float.min.bottom.asc.pct
+(['0.6', '0.4', '0.9', '0.6', '0.2', '0.2', '0.8', '0.9', '0.1', '0.4'], 'float64')
+== int.min.bottom.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.2857142857142857', '1.0', '0.14285714285714285', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.min.bottom.desc.n
+(['2.0', '4.0', '9.0', '2.0', '6.0', '6.0', '1.0', '9.0', '8.0', '4.0'], 'float64')
+== int.min.bottom.desc.n
+(['2.0', '5.0', '5.0', '1.0', '7.0', '2.0', '2.0'], 'float64')
+== float.min.bottom.desc.pct
+(['0.2', '0.4', '0.9', '0.2', '0.6', '0.6', '0.1', '0.9', '0.8', '0.4'], 'float64')
+== int.min.bottom.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.7142857142857143', '0.14285714285714285', '1.0', '0.2857142857142857', '0.2857142857142857'], 'float64')
+== float.max.keep.asc.n
+(['7.0', '5.0', 'nan', '7.0', '3.0', '3.0', '8.0', 'nan', '1.0', '5.0'], 'float64')
+== int.max.keep.asc.n
+(['6.0', '3.0', '3.0', '7.0', '1.0', '6.0', '6.0'], 'float64')
+== float.max.keep.asc.pct
+(['0.875', '0.625', 'nan', '0.875', '0.375', '0.375', '1.0', 'nan', '0.125', '0.625'], 'float64')
+== int.max.keep.asc.pct
+(['0.8571428571428571', '0.42857142857142855', '0.42857142857142855', '1.0', '0.14285714285714285', '0.8571428571428571', '0.8571428571428571'], 'float64')
+== float.max.keep.desc.n
+(['3.0', '5.0', 'nan', '3.0', '7.0', '7.0', '1.0', 'nan', '8.0', '5.0'], 'float64')
+== int.max.keep.desc.n
+(['4.0', '6.0', '6.0', '1.0', '7.0', '4.0', '4.0'], 'float64')
+== float.max.keep.desc.pct
+(['0.375', '0.625', 'nan', '0.375', '0.875', '0.875', '0.125', 'nan', '1.0', '0.625'], 'float64')
+== int.max.keep.desc.pct
+(['0.5714285714285714', '0.8571428571428571', '0.8571428571428571', '0.14285714285714285', '1.0', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.max.top.asc.n
+(['9.0', '7.0', '2.0', '9.0', '5.0', '5.0', '10.0', '2.0', '3.0', '7.0'], 'float64')
+== int.max.top.asc.n
+(['6.0', '3.0', '3.0', '7.0', '1.0', '6.0', '6.0'], 'float64')
+== float.max.top.asc.pct
+(['0.9', '0.7', '0.2', '0.9', '0.5', '0.5', '1.0', '0.2', '0.3', '0.7'], 'float64')
+== int.max.top.asc.pct
+(['0.8571428571428571', '0.42857142857142855', '0.42857142857142855', '1.0', '0.14285714285714285', '0.8571428571428571', '0.8571428571428571'], 'float64')
+== float.max.top.desc.n
+(['5.0', '7.0', '2.0', '5.0', '9.0', '9.0', '3.0', '2.0', '10.0', '7.0'], 'float64')
+== int.max.top.desc.n
+(['4.0', '6.0', '6.0', '1.0', '7.0', '4.0', '4.0'], 'float64')
+== float.max.top.desc.pct
+(['0.5', '0.7', '0.2', '0.5', '0.9', '0.9', '0.3', '0.2', '1.0', '0.7'], 'float64')
+== int.max.top.desc.pct
+(['0.5714285714285714', '0.8571428571428571', '0.8571428571428571', '0.14285714285714285', '1.0', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.max.bottom.asc.n
+(['7.0', '5.0', '10.0', '7.0', '3.0', '3.0', '8.0', '10.0', '1.0', '5.0'], 'float64')
+== int.max.bottom.asc.n
+(['6.0', '3.0', '3.0', '7.0', '1.0', '6.0', '6.0'], 'float64')
+== float.max.bottom.asc.pct
+(['0.7', '0.5', '1.0', '0.7', '0.3', '0.3', '0.8', '1.0', '0.1', '0.5'], 'float64')
+== int.max.bottom.asc.pct
+(['0.8571428571428571', '0.42857142857142855', '0.42857142857142855', '1.0', '0.14285714285714285', '0.8571428571428571', '0.8571428571428571'], 'float64')
+== float.max.bottom.desc.n
+(['3.0', '5.0', '10.0', '3.0', '7.0', '7.0', '1.0', '10.0', '8.0', '5.0'], 'float64')
+== int.max.bottom.desc.n
+(['4.0', '6.0', '6.0', '1.0', '7.0', '4.0', '4.0'], 'float64')
+== float.max.bottom.desc.pct
+(['0.3', '0.5', '1.0', '0.3', '0.7', '0.7', '0.1', '1.0', '0.8', '0.5'], 'float64')
+== int.max.bottom.desc.pct
+(['0.5714285714285714', '0.8571428571428571', '0.8571428571428571', '0.14285714285714285', '1.0', '0.5714285714285714', '0.5714285714285714'], 'float64')
+== float.first.keep.asc.n
+(['6.0', '4.0', 'nan', '7.0', '2.0', '3.0', '8.0', 'nan', '1.0', '5.0'], 'float64')
+== int.first.keep.asc.n
+(['4.0', '2.0', '3.0', '7.0', '1.0', '5.0', '6.0'], 'float64')
+== float.first.keep.asc.pct
+(['0.75', '0.5', 'nan', '0.875', '0.25', '0.375', '1.0', 'nan', '0.125', '0.625'], 'float64')
+== int.first.keep.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.42857142857142855', '1.0', '0.14285714285714285', '0.7142857142857143', '0.8571428571428571'], 'float64')
+== float.first.keep.desc.n
+(['2.0', '4.0', 'nan', '3.0', '6.0', '7.0', '1.0', 'nan', '8.0', '5.0'], 'float64')
+== int.first.keep.desc.n
+(['2.0', '5.0', '6.0', '1.0', '7.0', '3.0', '4.0'], 'float64')
+== float.first.keep.desc.pct
+(['0.25', '0.5', 'nan', '0.375', '0.75', '0.875', '0.125', 'nan', '1.0', '0.625'], 'float64')
+== int.first.keep.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.8571428571428571', '0.14285714285714285', '1.0', '0.42857142857142855', '0.5714285714285714'], 'float64')
+== float.first.top.asc.n
+(['8.0', '6.0', '1.0', '9.0', '4.0', '5.0', '10.0', '2.0', '3.0', '7.0'], 'float64')
+== int.first.top.asc.n
+(['4.0', '2.0', '3.0', '7.0', '1.0', '5.0', '6.0'], 'float64')
+== float.first.top.asc.pct
+(['0.8', '0.6', '0.1', '0.9', '0.4', '0.5', '1.0', '0.2', '0.3', '0.7'], 'float64')
+== int.first.top.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.42857142857142855', '1.0', '0.14285714285714285', '0.7142857142857143', '0.8571428571428571'], 'float64')
+== float.first.top.desc.n
+(['4.0', '6.0', '1.0', '5.0', '8.0', '9.0', '3.0', '2.0', '10.0', '7.0'], 'float64')
+== int.first.top.desc.n
+(['2.0', '5.0', '6.0', '1.0', '7.0', '3.0', '4.0'], 'float64')
+== float.first.top.desc.pct
+(['0.4', '0.6', '0.1', '0.5', '0.8', '0.9', '0.3', '0.2', '1.0', '0.7'], 'float64')
+== int.first.top.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.8571428571428571', '0.14285714285714285', '1.0', '0.42857142857142855', '0.5714285714285714'], 'float64')
+== float.first.bottom.asc.n
+(['6.0', '4.0', '9.0', '7.0', '2.0', '3.0', '8.0', '10.0', '1.0', '5.0'], 'float64')
+== int.first.bottom.asc.n
+(['4.0', '2.0', '3.0', '7.0', '1.0', '5.0', '6.0'], 'float64')
+== float.first.bottom.asc.pct
+(['0.6', '0.4', '0.9', '0.7', '0.2', '0.3', '0.8', '1.0', '0.1', '0.5'], 'float64')
+== int.first.bottom.asc.pct
+(['0.5714285714285714', '0.2857142857142857', '0.42857142857142855', '1.0', '0.14285714285714285', '0.7142857142857143', '0.8571428571428571'], 'float64')
+== float.first.bottom.desc.n
+(['2.0', '4.0', '9.0', '3.0', '6.0', '7.0', '1.0', '10.0', '8.0', '5.0'], 'float64')
+== int.first.bottom.desc.n
+(['2.0', '5.0', '6.0', '1.0', '7.0', '3.0', '4.0'], 'float64')
+== float.first.bottom.desc.pct
+(['0.2', '0.4', '0.9', '0.3', '0.6', '0.7', '0.1', '1.0', '0.8', '0.5'], 'float64')
+== int.first.bottom.desc.pct
+(['0.2857142857142857', '0.7142857142857143', '0.8571428571428571', '0.14285714285714285', '1.0', '0.42857142857142855', '0.5714285714285714'], 'float64')
+== float.dense.keep.asc.n
+(['4.0', '3.0', 'nan', '4.0', '2.0', '2.0', '5.0', 'nan', '1.0', '3.0'], 'float64')
+== int.dense.keep.asc.n
+(['3.0', '2.0', '2.0', '4.0', '1.0', '3.0', '3.0'], 'float64')
+== float.dense.keep.asc.pct
+(['0.8', '0.6', 'nan', '0.8', '0.4', '0.4', '1.0', 'nan', '0.2', '0.6'], 'float64')
+== int.dense.keep.asc.pct
+(['0.75', '0.5', '0.5', '1.0', '0.25', '0.75', '0.75'], 'float64')
+== float.dense.keep.desc.n
+(['2.0', '3.0', 'nan', '2.0', '4.0', '4.0', '1.0', 'nan', '5.0', '3.0'], 'float64')
+== int.dense.keep.desc.n
+(['2.0', '3.0', '3.0', '1.0', '4.0', '2.0', '2.0'], 'float64')
+== float.dense.keep.desc.pct
+(['0.4', '0.6', 'nan', '0.4', '0.8', '0.8', '0.2', 'nan', '1.0', '0.6'], 'float64')
+== int.dense.keep.desc.pct
+(['0.5', '0.75', '0.75', '0.25', '1.0', '0.5', '0.5'], 'float64')
+== float.dense.top.asc.n
+(['5.0', '4.0', '1.0', '5.0', '3.0', '3.0', '6.0', '1.0', '2.0', '4.0'], 'float64')
+== int.dense.top.asc.n
+(['3.0', '2.0', '2.0', '4.0', '1.0', '3.0', '3.0'], 'float64')
+== float.dense.top.asc.pct
+(['0.8333333333333334', '0.6666666666666666', '0.16666666666666666', '0.8333333333333334', '0.5', '0.5', '1.0', '0.16666666666666666', '0.3333333333333333', '0.6666666666666666'], 'float64')
+== int.dense.top.asc.pct
+(['0.75', '0.5', '0.5', '1.0', '0.25', '0.75', '0.75'], 'float64')
+== float.dense.top.desc.n
+(['3.0', '4.0', '1.0', '3.0', '5.0', '5.0', '2.0', '1.0', '6.0', '4.0'], 'float64')
+== int.dense.top.desc.n
+(['2.0', '3.0', '3.0', '1.0', '4.0', '2.0', '2.0'], 'float64')
+== float.dense.top.desc.pct
+(['0.5', '0.6666666666666666', '0.16666666666666666', '0.5', '0.8333333333333334', '0.8333333333333334', '0.3333333333333333', '0.16666666666666666', '1.0', '0.6666666666666666'], 'float64')
+== int.dense.top.desc.pct
+(['0.5', '0.75', '0.75', '0.25', '1.0', '0.5', '0.5'], 'float64')
+== float.dense.bottom.asc.n
+(['4.0', '3.0', '6.0', '4.0', '2.0', '2.0', '5.0', '6.0', '1.0', '3.0'], 'float64')
+== int.dense.bottom.asc.n
+(['3.0', '2.0', '2.0', '4.0', '1.0', '3.0', '3.0'], 'float64')
+== float.dense.bottom.asc.pct
+(['0.6666666666666666', '0.5', '1.0', '0.6666666666666666', '0.3333333333333333', '0.3333333333333333', '0.8333333333333334', '1.0', '0.16666666666666666', '0.5'], 'float64')
+== int.dense.bottom.asc.pct
+(['0.75', '0.5', '0.5', '1.0', '0.25', '0.75', '0.75'], 'float64')
+== float.dense.bottom.desc.n
+(['2.0', '3.0', '6.0', '2.0', '4.0', '4.0', '1.0', '6.0', '5.0', '3.0'], 'float64')
+== int.dense.bottom.desc.n
+(['2.0', '3.0', '3.0', '1.0', '4.0', '2.0', '2.0'], 'float64')
+== float.dense.bottom.desc.pct
+(['0.3333333333333333', '0.5', '1.0', '0.3333333333333333', '0.6666666666666666', '0.6666666666666666', '0.16666666666666666', '1.0', '0.8333333333333334', '0.5'], 'float64')
+== int.dense.bottom.desc.pct
+(['0.5', '0.75', '0.75', '0.25', '1.0', '0.5', '0.5'], 'float64')
+== float.repr
+
+a    6.5
+b    4.5
+c    NaN
+d    6.5
+e    2.5
+f    2.5
+g    8.0
+h    NaN
+i    1.0
+j    4.5
+Name: v, dtype: float64
+== int.repr
+
+0    0.714286
+1    0.357143
+2    0.357143
+3    1.000000
+4    0.142857
+5    0.714286
+6    0.714286
+Name: i, dtype: float64
+== witness-dense-top-pct
+(['1.0', '0.3333333333333333', '1.0', '0.6666666666666666'], 'float64')
+== one
+
+0    1.0
+dtype: float64
+== empty
+
+Series([], dtype: float64)
+== empty-object
+
+Series([], dtype: float64)
+== all-missing
+(['nan', 'nan'], 'float64')
+== all-missing-dense-top
+(['1.0', '1.0'], 'float64')
+== bool
+(['2.5', '1.0', '2.5'], 'float64')
+== bool-first-desc
+(['1.0', '3.0', '2.0', '4.0'], 'float64')
+== str
+(['3.5', '2.0', 'nan', '3.5', '1.0'], 'float64')
+== str-dense-bottom
+(['2.0', '1.0', '3.0', '2.0'], 'float64')
+== str-first-desc-top
+(['3.0', '1.0', '5.0', '4.0', '2.0'], 'float64')
+== object-numbers
+(['2.5', '4.0', '2.5', 'nan', '1.0'], 'float64')
+== object-mixed
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== datetime
+(['0.8333333333333334', 'nan', '0.3333333333333333', '0.8333333333333334'], 'float64')
+== datetime-min-top
+(['3.0', '1.0', '2.0'], 'float64')
+== float32
+(['3.0', '1.0', 'nan', '3.0'], 'float64')
+== int8
+(['1.0', '2.0', '1.0'], 'float64')
+== big-ints
+(['2.5', '1.0', '2.5'], 'float64')
+== index-and-name
+['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'v']
+== original-kept
+
+a    3.0
+b    1.0
+c    NaN
+d    3.0
+e   -0.0
+f    0.0
+g    inf
+h    NaN
+i   -inf
+j    1.0
+Name: v, dtype: float64
+== axis-index
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== axis-rows
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== axis-1
+!! ValueError: No axis named 1 for object type Series
+== axis-1-before-na-option
+!! ValueError: No axis named 1 for object type Series
+== bad-na-option
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== bad-na-option-and-method
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== bad-method
+!! KeyError: 'bad'
+== bad-method-str
+!! KeyError: 'bad'
+== ascending-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== ascending-array-before-method
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== ascending-none
+(['3.0', '5.5', '5.5', '1.0', '7.0', '3.0', '3.0'], 'float64')
+== ascending-str
+(['5.0', '2.5', '2.5', '7.0', '1.0', '5.0', '5.0'], 'float64')
+== ascending-empty-list
+(['3.0', '5.5', '5.5', '1.0', '7.0', '3.0', '3.0'], 'float64')
+== pct-str
+(['0.7142857142857143', '0.35714285714285715', '0.35714285714285715', '1.0', '0.14285714285714285', '0.7142857142857143', '0.7142857142857143'], 'float64')
+== pct-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== numeric-only-str
+!! TypeError: Series.rank does not allow numeric_only=True with non-numeric dtype.
+== numeric-only-object
+!! TypeError: Series.rank does not allow numeric_only=True with non-numeric dtype.
+== numeric-only-datetime
+!! TypeError: Series.rank does not allow numeric_only=True with non-numeric dtype.
+== numeric-only-bool
+(['1.0'], 'float64')
+== numeric-only-none
+(['1.0'], 'float64')
+== numeric-only-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== frame
+
+      a    b    c    d
+10  1.0  1.5  2.5  3.0
+20  2.5  3.0  NaN  1.0
+30  2.5  NaN  1.0  3.0
+40  4.0  1.5  2.5  3.0
+== frame.dtypes
+['float64', 'float64', 'float64', 'float64']
+== frame.average
+
+      a    b    c    d
+10  4.0  2.5  1.5  2.0
+20  2.5  1.0  4.0  4.0
+30  2.5  4.0  3.0  2.0
+40  1.0  2.5  1.5  2.0
+== frame-axis1.average
+
+          p         q         r
+0  0.333333  0.666667  1.000000
+1  0.666667  0.666667  0.666667
+2  0.750000       NaN  0.750000
+3  0.833333  0.333333  0.833333
+== frame-axis1-top.average
+
+     p    q    r
+0  3.0  2.0  1.0
+1  2.0  2.0  2.0
+2  2.5  1.0  2.5
+3  1.5  3.0  1.5
+== frame.min
+
+      a    b    c    d
+10  4.0  2.0  1.0  1.0
+20  2.0  1.0  4.0  4.0
+30  2.0  4.0  3.0  1.0
+40  1.0  2.0  1.0  1.0
+== frame-axis1.min
+
+          p         q         r
+0  0.333333  0.666667  1.000000
+1  0.333333  0.333333  0.333333
+2  0.500000       NaN  0.500000
+3  0.666667  0.333333  0.666667
+== frame-axis1-top.min
+
+     p    q    r
+0  3.0  2.0  1.0
+1  1.0  1.0  1.0
+2  2.0  1.0  2.0
+3  1.0  3.0  1.0
+== frame.max
+
+      a    b    c    d
+10  4.0  3.0  2.0  3.0
+20  3.0  1.0  4.0  4.0
+30  3.0  4.0  3.0  3.0
+40  1.0  3.0  2.0  3.0
+== frame-axis1.max
+
+          p         q    r
+0  0.333333  0.666667  1.0
+1  1.000000  1.000000  1.0
+2  1.000000       NaN  1.0
+3  1.000000  0.333333  1.0
+== frame-axis1-top.max
+
+     p    q    r
+0  3.0  2.0  1.0
+1  3.0  3.0  3.0
+2  3.0  1.0  3.0
+3  2.0  3.0  2.0
+== frame.first
+
+      a    b    c    d
+10  4.0  2.0  1.0  1.0
+20  2.0  1.0  4.0  4.0
+30  3.0  4.0  3.0  2.0
+40  1.0  3.0  2.0  3.0
+== frame-axis1.first
+
+          p         q    r
+0  0.333333  0.666667  1.0
+1  0.333333  0.666667  1.0
+2  0.500000       NaN  1.0
+3  0.666667  0.333333  1.0
+== frame-axis1-top.first
+
+     p    q    r
+0  3.0  2.0  1.0
+1  1.0  2.0  3.0
+2  2.0  1.0  3.0
+3  1.0  3.0  2.0
+== frame.dense
+
+      a    b    c    d
+10  3.0  2.0  1.0  1.0
+20  2.0  1.0  3.0  2.0
+30  2.0  3.0  2.0  1.0
+40  1.0  2.0  1.0  1.0
+== frame-axis1.dense
+
+          p         q    r
+0  0.333333  0.666667  1.0
+1  1.000000  1.000000  1.0
+2  1.000000       NaN  1.0
+3  1.000000  0.500000  1.0
+== frame-axis1-top.dense
+
+     p    q    r
+0  3.0  2.0  1.0
+1  1.0  1.0  1.0
+2  2.0  1.0  2.0
+3  1.0  2.0  1.0
+== frame-pct
+
+        a    b         c     d
+10  0.250  0.5  0.833333  0.75
+20  0.625  1.0       NaN  0.25
+30  0.625  NaN  0.333333  0.75
+40  1.000  0.5  0.833333  0.75
+== frame-numeric-only
+
+      a    c    d
+10  1.0  2.5  3.0
+20  2.5  NaN  1.0
+30  2.5  1.0  3.0
+40  4.0  2.5  3.0
+== frame-numeric-only-axis1
+
+      a    c    d
+10  1.5  3.0  1.5
+20  2.0  NaN  1.0
+30  3.0  1.0  2.0
+40  3.0  2.0  1.0
+== frame-axis1-mixed
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== frame-axis1-int-bool
+
+     a    b
+0  1.5  1.5
+1  1.5  1.5
+== frame-axis1-int-float
+
+     a    b    c
+0  2.5  2.5  1.0
+== frame-big-int-alone
+
+     a
+0  2.0
+1  1.0
+== frame-int-with-float
+
+     a    f
+0  2.0  1.5
+1  1.0  1.5
+== frame-str-axis1
+
+     a    b
+0  2.0  1.0
+1  1.0  NaN
+== frame-datetime
+
+     t    u
+0  2.0  1.0
+1  NaN  1.0
+2  1.0  2.0
+== frame-empty
+
+Empty DataFrame
+Columns: []
+Index: []
+== frame-no-columns
+
+Empty DataFrame
+Columns: []
+Index: [1, 2]
+== frame-no-rows
+
+Empty DataFrame
+Columns: [a]
+Index: []
+== frame-rank-column
+
+   rank
+0   2.0
+1   1.0
+== frame-rank-column-item
+[3, 1]
+== frame-axis-2
+!! ValueError: No axis named 2 for object type DataFrame
+== frame-axis-2-before-na-option
+!! ValueError: No axis named 2 for object type DataFrame
+== frame-bad-na-option
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== frame-bad-method
+!! KeyError: 'bad'
+== frame-ascending-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== frame-numeric-only-none
+
+      a    b    c    d
+10  1.0  1.5  2.5  3.0
+20  2.5  3.0  NaN  1.0
+30  2.5  NaN  1.0  3.0
+40  4.0  1.5  2.5  3.0
+== frame-original-kept
+
+    a    b    c      d
+10  1    x  1.5   True
+20  2    y  NaN  False
+30  2  NaN  0.5   True
+40  7    x  1.5   True
+== sgb.average.keep
+(['2.5', '1.5', '2.5', 'nan', 'nan', '1.0', '1.5'], 'float64')
+== sgb-desc-pct.average.keep
+(['0.5', '0.75', '0.5', 'nan', 'nan', '1.0', '0.75'], 'float64')
+== sgb.average.top
+(['2.5', '2.5', '2.5', 'nan', '1.0', '1.0', '2.5'], 'float64')
+== sgb-desc-pct.average.top
+(['0.5', '0.8333333333333334', '0.5', 'nan', '0.3333333333333333', '1.0', '0.8333333333333334'], 'float64')
+== sgb.average.bottom
+(['2.5', '1.5', '2.5', 'nan', '3.0', '1.0', '1.5'], 'float64')
+== sgb-desc-pct.average.bottom
+(['0.5', '0.5', '0.5', 'nan', '1.0', '1.0', '0.5'], 'float64')
+== dgb.average
+
+          x         s         i
+A  0.833333  0.500000  0.833333
+B  0.750000  0.833333  0.666667
+C  0.833333       NaN  0.833333
+D       NaN       NaN       NaN
+E       NaN  0.833333  0.333333
+F  0.333333  1.000000  0.333333
+G  0.750000  0.333333  1.000000
+== sgb.min.keep
+(['2.0', '1.0', '2.0', 'nan', 'nan', '1.0', '1.0'], 'float64')
+== sgb-desc-pct.min.keep
+(['0.3333333333333333', '0.5', '0.3333333333333333', 'nan', 'nan', '1.0', '0.5'], 'float64')
+== sgb.min.top
+(['2.0', '2.0', '2.0', 'nan', '1.0', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.min.top
+(['0.3333333333333333', '0.6666666666666666', '0.3333333333333333', 'nan', '0.3333333333333333', '1.0', '0.6666666666666666'], 'float64')
+== sgb.min.bottom
+(['2.0', '1.0', '2.0', 'nan', '3.0', '1.0', '1.0'], 'float64')
+== sgb-desc-pct.min.bottom
+(['0.3333333333333333', '0.3333333333333333', '0.3333333333333333', 'nan', '1.0', '1.0', '0.3333333333333333'], 'float64')
+== dgb.min
+
+          x         s         i
+A  0.666667  0.500000  0.666667
+B  0.500000  0.666667  0.666667
+C  0.666667       NaN  0.666667
+D       NaN       NaN       NaN
+E       NaN  0.666667  0.333333
+F  0.333333  1.000000  0.333333
+G  0.500000  0.333333  1.000000
+== sgb.max.keep
+(['3.0', '2.0', '3.0', 'nan', 'nan', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.max.keep
+(['0.6666666666666666', '1.0', '0.6666666666666666', 'nan', 'nan', '1.0', '1.0'], 'float64')
+== sgb.max.top
+(['3.0', '3.0', '3.0', 'nan', '1.0', '1.0', '3.0'], 'float64')
+== sgb-desc-pct.max.top
+(['0.6666666666666666', '1.0', '0.6666666666666666', 'nan', '0.3333333333333333', '1.0', '1.0'], 'float64')
+== sgb.max.bottom
+(['3.0', '2.0', '3.0', 'nan', '3.0', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.max.bottom
+(['0.6666666666666666', '0.6666666666666666', '0.6666666666666666', 'nan', '1.0', '1.0', '0.6666666666666666'], 'float64')
+== dgb.max
+
+          x         s         i
+A  1.000000  0.500000  1.000000
+B  1.000000  1.000000  0.666667
+C  1.000000       NaN  1.000000
+D       NaN       NaN       NaN
+E       NaN  1.000000  0.333333
+F  0.333333  1.000000  0.333333
+G  1.000000  0.333333  1.000000
+== sgb.first.keep
+(['2.0', '1.0', '3.0', 'nan', 'nan', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.first.keep
+(['0.3333333333333333', '0.5', '0.6666666666666666', 'nan', 'nan', '1.0', '1.0'], 'float64')
+== sgb.first.top
+(['2.0', '2.0', '3.0', 'nan', '1.0', '1.0', '3.0'], 'float64')
+== sgb-desc-pct.first.top
+(['0.3333333333333333', '0.6666666666666666', '0.6666666666666666', 'nan', '0.3333333333333333', '1.0', '1.0'], 'float64')
+== sgb.first.bottom
+(['2.0', '1.0', '3.0', 'nan', '3.0', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.first.bottom
+(['0.3333333333333333', '0.3333333333333333', '0.6666666666666666', 'nan', '1.0', '1.0', '0.6666666666666666'], 'float64')
+== dgb.first
+
+          x         s         i
+A  0.666667  0.500000  0.666667
+B  0.500000  0.666667  0.666667
+C  1.000000       NaN  1.000000
+D       NaN       NaN       NaN
+E       NaN  1.000000  0.333333
+F  0.333333  1.000000  0.333333
+G  1.000000  0.333333  1.000000
+== sgb.dense.keep
+(['2.0', '1.0', '2.0', 'nan', 'nan', '1.0', '1.0'], 'float64')
+== sgb-desc-pct.dense.keep
+(['0.5', '1.0', '0.5', 'nan', 'nan', '1.0', '1.0'], 'float64')
+== sgb.dense.top
+(['2.0', '2.0', '2.0', 'nan', '1.0', '1.0', '2.0'], 'float64')
+== sgb-desc-pct.dense.top
+(['0.5', '1.0', '0.5', 'nan', '0.5', '1.0', '1.0'], 'float64')
+== sgb.dense.bottom
+(['2.0', '1.0', '2.0', 'nan', '2.0', '1.0', '1.0'], 'float64')
+== sgb-desc-pct.dense.bottom
+(['0.5', '0.5', '0.5', 'nan', '1.0', '1.0', '0.5'], 'float64')
+== dgb.dense
+
+     x    s         i
+A  1.0  0.5  1.000000
+B  1.0  1.0  0.666667
+C  1.0  NaN  1.000000
+D  NaN  NaN       NaN
+E  NaN  1.0  0.333333
+F  0.5  1.0  0.500000
+G  1.0  0.5  1.000000
+== sgb.repr
+
+A    2.5
+B    1.5
+C    2.5
+D    NaN
+E    NaN
+F    1.0
+G    1.5
+Name: x, dtype: float64
+== dgb.repr
+
+     x    s    i
+A  2.5  1.0  2.5
+B  1.5  2.5  2.0
+C  2.5  NaN  2.5
+D  NaN  NaN  NaN
+E  NaN  2.5  1.0
+F  1.0  2.0  1.0
+G  1.5  1.0  3.0
+== dgb-dropna-false
+
+     x    s    i
+A  2.5  1.0  2.5
+B  1.5  2.5  2.0
+C  2.5  NaN  2.5
+D  1.0  1.0  1.0
+E  NaN  2.5  1.0
+F  1.0  2.0  1.0
+G  1.5  1.0  3.0
+== dgb-sort-false
+
+     x    s    i
+A  2.0  1.0  2.0
+B  1.0  2.0  2.0
+C  2.0  NaN  2.0
+D  NaN  NaN  NaN
+E  NaN  2.0  1.0
+F  1.0  2.0  1.0
+G  1.0  1.0  3.0
+== dgb-as-index-false
+
+     x    s    i
+A  2.5  1.0  2.5
+B  1.5  2.5  2.0
+C  2.5  NaN  2.5
+D  NaN  NaN  NaN
+E  NaN  2.5  1.0
+F  1.0  2.0  1.0
+G  1.5  1.0  3.0
+== dgb-selected
+
+     i    x
+A  1.5  1.5
+B  2.0  1.5
+C  1.5  1.5
+D  NaN  NaN
+E  3.0  NaN
+F  3.0  3.0
+G  1.0  1.5
+== dgb-by-int-column
+
+     g    x    s
+A  1.0  2.0  2.0
+B  3.0  1.0  1.0
+C  2.0  3.0  NaN
+D  NaN  4.0  3.0
+E  2.0  NaN  1.0
+F  1.0  1.0  2.0
+G  1.0  1.0  1.0
+== sgb-by-series
+
+A    0.625
+B    0.250
+C    0.625
+D    1.000
+E      NaN
+F    1.000
+G    1.000
+Name: x, dtype: float64
+== sgb-by-list
+
+0    2.0
+1    1.0
+2    1.0
+3    2.0
+dtype: float64
+== sgb-one
+
+0    1.0
+dtype: float64
+== dgb-one
+
+     x
+0  1.0
+== sgb-bool
+(['2.0', '1.0', '1.0'], 'float64')
+== sgb-datetime
+(['2.0', '1.0', 'nan', '1.0'], 'float64')
+== sgb-str
+(['2.0', '2.0', '1.0', 'nan', '2.0', '3.0', '1.0'], 'float64')
+== dgb-bad-na-option
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== dgb-bad-method
+!! KeyError: 'x'
+== dgb-axis
+!! TypeError: GroupBy.rank() got an unexpected keyword argument 'axis'
+== sgb-ascending-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== sgb-ascending-str
+(['2.5', '1.5', '2.5', 'nan', 'nan', '1.0', '1.5'], 'float64')
+== dgb-object-mixed
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== decimal-nan
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-frame
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-sgb
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-axis1
+
+     x    y
+0  2.0  1.0
+1  NaN  1.0
+2  1.0  2.0
+== decimal-nan-kw0
+(['3.0', '1.0', '2.0'], 'float64')
+== decimal-nan-sgb-kw0
+(['2.0', '1.0', '1.0'], 'float64')
+== decimal-nan-kw1
+(['0.6666666666666666', '1.0', '0.3333333333333333'], 'float64')
+== decimal-nan-sgb-kw1
+(['1.0', '1.0', '0.5'], 'float64')
+== decimal-nan-kw2
+(['1.0', 'nan', '2.0'], 'float64')
+== decimal-nan-sgb-kw2
+(['1.0', 'nan', '2.0'], 'float64')
+== decimal-nan-kw3
+(['2.0', '3.0', '1.0'], 'float64')
+== decimal-nan-sgb-kw3
+(['2.0', '1.0', '1.0'], 'float64')
+== decimal-nan-mixed-top
+(['2.0', '2.0', '2.0', '5.0', '4.0'], 'float64')
+== decimal-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
+== complex-nan
+
+0    NaN
+1    1.0
+dtype: float64
+== axis-lookup-0-series
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-0-frame
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-1-series
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-1-frame
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-2-series
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== axis-lookup-2-frame
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== axis-lookup-3-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-3-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-4-series
+!! ValueError: No axis named 1 for object type Series
+== axis-lookup-4-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-5-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-5-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-6-series
+!! ValueError: No axis named True for object type Series
+== axis-lookup-6-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-7-series
+!! ValueError: No axis named columns for object type Series
+== axis-lookup-7-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-8-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-8-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-9-series
+!! ValueError: No axis named None for object type Series
+== axis-lookup-9-frame
+!! ValueError: No axis named None for object type DataFrame
+== str-flags-0-series
+(['2.0', '1.0'], 'float64')
+== str-flags-0-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-0-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-0-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-1-series
+(['2.0', '1.0'], 'float64')
+== str-flags-1-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-1-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-1-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-2-series
+(['2.0', '1.0'], 'float64')
+== str-flags-2-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-2-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got StrSub)
+== str-flags-2-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got StrSub)
+== str-flags-3-series
+(['2.0', '1.0'], 'float64')
+== str-flags-3-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-3-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got StrSub)
+== str-flags-3-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got StrSub)
+== str-flags-4-series
+!! KeyError: np.str_('bad')
+== str-flags-4-frame
+!! KeyError: np.str_('bad')
+== str-flags-4-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-4-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-5-series
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-frame
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-sgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-dgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-6-series
+(['2.0', '1.0'], 'float64')
+== str-flags-6-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-6-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-6-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-7-series
+!! KeyError: 1
+== str-flags-7-frame
+!! KeyError: 1
+== str-flags-7-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got int)
+== str-flags-7-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got int)
+== str-flags-8-series
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-frame
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-sgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-dgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-9-series
+!! KeyError: 'bad'
+== str-flags-9-frame
+!! KeyError: 'bad'
+== str-flags-9-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-9-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-10-series
+!! KeyError: None
+== str-flags-10-frame
+!! KeyError: None
+== str-flags-10-sgb
+!! KeyError: None
+== str-flags-10-dgb
+!! KeyError: None
+== str-flags-11-series
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-frame
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-sgb
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-dgb
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-12-series
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-frame
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-sgb
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-dgb
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().

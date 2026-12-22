@@ -66,6 +66,16 @@ impl Admit for Free {
 
 #[test]
 fn a_stop_charges_only_the_work_before_it() {
+    // Farey traversal, sign folding, then the streamed Merel terms.
+    let space = || sagebrush_modsym::farey_space(91, -1, &mut Free).unwrap();
+    let hecke = || sagebrush_modsym::farey_hecke(91, -1, 7, &mut Free).unwrap();
+    let (_, construction) = whole(space);
+    let (_, end) = whole(hecke);
+    assert!(end > construction && construction > 1);
+    for at in [1, construction / 2, construction, end] {
+        assert!(stopped_at(at, hecke).1, "Farey Stop at {}", at);
+    }
+
     // all_pn: its check i comes before P_(i+1), after the work of n <= i
     let fx = pins::fixture(23, 2, 40, &factor);
     for i in [1u64, 2, 7, 20, 38] {

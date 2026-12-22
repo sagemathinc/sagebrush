@@ -33,6 +33,7 @@ import { FakeGateway } from "./remote-fake.js";
 import { pairTunnel, parsePairLink, SYNTHETIC_BASE, TunnelNotSent, PairError } from "./pair-tunnel.js";
 import { relayTunnel } from "./relay-tunnel.js";
 import { streamTunnel } from "./stream-tunnel.js";
+import { canonicalPath, sessionKey, sessionTitle } from "./kernel-session.js";
 
 // (the simulated gateway's address: https, as the client requires; never fetched, its fetch is the fake's)
 const PREVIEW_BASE = "https://compute.preview.invalid/api/compute/v1";
@@ -369,7 +370,7 @@ export function pairedStarter({ WebSocket, helloMs, min } = {}) {
         tunnel = await pairTunnel({ port, jwk: client.jwk, jkt: client.jkt, WebSocket, timeoutMs: helloMs, ...(min !== undefined ? { min } : {}), ...how, onClose: (w) => { tunnel = null; if (!closed) onLost(w); } });
         pending = null; // (a code pairs once)
       } catch (e) {
-        // (a code that may have reached the runner is never sent again (astra's RETRY-2): only one whose hello was
+        // (a code that may have reached the runner is never sent again (the correctness review's RETRY-2): only one whose hello was
         // never handed to a socket (nothing listening, blocked, or no answer before it opened) is kept for Retry)
         if (e?.sent !== false) pending = null;
         r.hint = e?.kind === "unreachable" ? PAIRED.blocked : e?.kind === "old" ? PAIRED.upgrade : e?.kind === "config" ? PAIRED.config : null;
@@ -444,14 +445,20 @@ export function relayedStatusText(name, text) {
  * A runner's start over a tunnel the page opens itself, for remoteSwitch (deps.start): one notebook's kernel on the
  * computer the picker chose.  `answer` is the picker's {remoteId, name}; without one (Retry, Reconnect) it opens the
  * last computer's tunnel again.  `openTunnel({target, jwk, jkt, onClose})` resolves to a paired Tunnel, or rejects
- * with PairError (kind "config": no Retry); `lostNote` is added to a lost tunnel's reason.  Resolves as
- * pairedStarter does: {kernel, failed, retry(), close()}.
+ * with PairError (kind "config": no Retry); `lostNote` is added to a lost tunnel's reason.  `sessionOf(shared)`, when
+ * given, turns the page's {path, name} for a notebook into the stream's {session, title} (or null: a private kernel);
+ * with one the kernel is a shared session's (RemoteKernel's shared mode) and openTunnel gets it as `session`.
+ * Resolves as pairedStarter does: {kernel, failed, retry(), close()}.
  */
-function tunnelStarter({ openTunnel, lostNote = "" }) {
-  let last = null; // {remoteId, name}: the computer this page last chose
-  return async function startOverTunnel({ notebook, answer, onStatus = () => {}, onLost = () => {} }) {
-    if (answer) last = { remoteId: answer.remoteId, name: answer.name };
+function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
+  let last = null; // {remoteId, host, name}: the computer (relayed) or machine (host) this page last chose
+  return async function startOverTunnel({ notebook, shared = null, answer, onStatus = () => {}, onLost = () => {} }) {
+    // (a relayed computer's answer names it by remoteId, a machine of the fleet's by host: both are kept, or a machine's
+    //  kernel stream would be opened to no host at all (Codex #7872 r1, 3))
+    if (answer) last = { remoteId: answer.remoteId, host: answer.host, name: answer.name };
     const target = last;
+    // (fixed for this kernel: its stream names this session, every time it is opened again)
+    const session = sessionOf && shared ? await sessionOf(shared) : null;
     let tunnel = null;
     let closed = false;
     const client = await RemoteClient.create({
@@ -462,7 +469,7 @@ function tunnelStarter({ openTunnel, lostNote = "" }) {
         return tunnel.fetch(url, init);
       },
     });
-    const kernel = new RemoteKernel({ client, notebook: String(notebook ?? "notebook"), requireGate: true });
+    const kernel = new RemoteKernel({ client, notebook: String(notebook ?? "notebook"), requireGate: true, ...(session ? { shared: true, path: shared.path } : {}) });
     kernel.paired = true;
     kernel.relayed = target?.name ?? null;
     let why = "";
@@ -476,7 +483,7 @@ function tunnelStarter({ openTunnel, lostNote = "" }) {
       r.hint = null;
       try {
         tunnel = await openTunnel({
-          target, jwk: client.jwk, jkt: client.jkt,
+          target, session, jwk: client.jwk, jkt: client.jkt,
           onClose: (w) => { tunnel = null; if (!closed) onLost(lostNote ? `${w}; ${lostNote}` : w); },
         });
       } catch (e) {
@@ -544,14 +551,25 @@ export function relayedStarter({ legUrl, WebSocket, helloMs, origin } = {}) {
  * `openKernelSocket(target)` resolves to that host's `kernel` stream, shaped as a WebSocket (the page channel
  * library's streamSocket), or rejects; the host channel has authenticated the person, and the gateway behind the
  * stream pairs with this page's key.  Each stream is its own gateway session, so a lost one names no other page.
- * `helloMs`: tests.
+ * A notebook the page offers to share (remoteSwitch's page.sessionOf) opens its stream as
+ * `openKernelSocket(target, {session, title})`, the open meta's (design/shared-kernel-session.md §1): the key of its
+ * canonical path and its name as a label (left out when it would be empty).  A path with no canonical form (sessionKey's null) opens a private kernel,
+ * as every other notebook does: `openKernelSocket(target)`.  `helloMs`: tests.
  */
 export function hostStarter({ openKernelSocket, helloMs } = {}) {
   return tunnelStarter({
-    openTunnel: async ({ target, jwk, jkt, onClose }) => {
+    sessionOf: async ({ path, name } = {}) => {
+      const key = await sessionKey(path);
+      if (key === null) return null;
+      // (the name, else the file's name, from the canonical path the key is of (so `a/B.ipynb/.` is `B.ipynb`); a host
+      // refuses an empty title, so none is sent then)
+      const title = sessionTitle(name) || sessionTitle(canonicalPath(path).split("/").pop());
+      return title ? { session: key, title } : { session: key };
+    },
+    openTunnel: async ({ target, session, jwk, jkt, onClose }) => {
       let socket;
       try {
-        socket = await openKernelSocket(target);
+        socket = await (session ? openKernelSocket(target, session) : openKernelSocket(target));
       } catch (e) {
         throw new PairError(`couldn't open a kernel stream to your host: ${String(e?.message ?? e).slice(0, 120)}`, { kind: "unreachable", sent: false });
       }
@@ -710,6 +728,8 @@ export function pairSheet(doc = document, prefill = null, userAgent = globalThis
  *     makeLocal()       a fresh interpreter for the simulated gateway
  *     network()         (optional) the simulated network, parseNetwork's
  *     setKernel(k)      make k the shown notebook's kernel
+ *     sessionOf(id)     (optional) {path, name} for a notebook a host may share: its project-relative path and its
+ *                       name; null (or absent) for a private kernel
  *   }
  * `deps` replaces the sheet, its cancellation, startPreview and unboundPreview (tests).
  */
@@ -838,7 +858,7 @@ export function remoteSwitch(page, deps = {}) {
       };
       try {
         local = deps.noLocal ? null : page.makeLocal();
-        r = await start({ notebook: id, local, network: network(), answer: skipSheet ? null : answer, onLost, onStatus: (t) => { if (current()) page.status(t); } });
+        r = await start({ notebook: id, shared: page.sessionOf?.(id) ?? null, local, network: network(), answer: skipSheet ? null : answer, onLost, onStatus: (t) => { if (current()) page.status(t); } });
       } catch (e) {
         local?.close?.(); // (the preview interpreter made for it is not leaked)
         if (!live()) return back();

@@ -2,8 +2,9 @@
 //   node web/cloud/deploy/payload.mjs <decision.json> <run-id> success <artifact-dir> <after.json>
 //   node web/cloud/deploy/payload.mjs <decision.json> <run-id> failure <reason> [<step> <outcome.json>]
 // success: { cloud, core, n, engine, worker_version, stamp, migrations_applied, run_id, manifest_sha256 }, the next
-// baseline (worker_version: the Worker version this run deployed, after.json's; stamp: whether it answers /api/version);
-// failure: { cloud, core, run_id, reason, step, deployed, outcome, halt }, never a baseline (gates.mjs).  step: the deploy
+// baseline (worker_version: the Worker version this run deployed, after.json's; stamp: whether it answers /api/version;
+// adopted_run: the run whose live deploy it replaced, only for a deploy with adopt_run, an audit note);
+// failure: { cloud, core, run_id, reason, step, deployed, outcome, halt, deployed_version? }, never a baseline (gates.mjs).  step: the deploy
 // job's failing step (a review's G-R3-4); deployed: false (DEV unchanged), true, or unknown; outcome: recover's
 // (dev-state.mjs) or "none" for a gate's stop; halt: true unless nothing was deployed (gates.mjs haltOf).
 // A payload is data for the next cycle and for people; promotion to PROD never trusts it over the record's status
@@ -26,7 +27,15 @@ export function successPayload({ decision, runId, artifactDir, afterState }) {
   if (m.cloud !== d.main || m.core !== d.core) throw new Error("the artifact isn't the decision's commits");
   const rel = artifactRelease(artifactDir);
   if (!rel.ok) throw new Error(rel.reason);
-  return { cloud: d.main, core: d.core, n: rel.release.n, engine: m.engine, worker_version: afterState.ours, stamp: d.versionRoute === true, migrations_applied: d.migrations, run_id: String(runId), manifest_sha256: createHash("sha256").update(bytes).digest("hex") };
+  // (adopted: the D1 inventory DEV has includes what the adopted run acknowledged, and the gate let nothing of it go, so
+  // the record's migrations_applied, the next baseline's inventory, holds all of it)
+  if (d.adoption) {
+    const have = new Set(d.migrations.map((x) => `${x?.name} ${x?.sha256}`));
+    if (!Array.isArray(d.adoption.migrations_applied) || !d.adoption.migrations_applied.every((x) => have.has(`${x?.name} ${x?.sha256}`))) throw new Error("the migration list doesn't hold the adopted run's D1 inventory");
+  }
+  // (a deploy with adopt_run notes the run whose live deploy it replaced: an audit note only, which nothing reads back)
+  const adopted = d.adoption ? { adopted_run: String(d.adoption.run_id) } : {};
+  return { cloud: d.main, core: d.core, n: rel.release.n, engine: m.engine, worker_version: afterState.ours, stamp: d.versionRoute === true, migrations_applied: d.migrations, run_id: String(runId), manifest_sha256: createHash("sha256").update(bytes).digest("hex"), ...adopted };
 }
 
 export function failurePayload({ decision, runId, reason, step, outcome }) {
@@ -37,7 +46,9 @@ export function failurePayload({ decision, runId, reason, step, outcome }) {
   if (!["true", "false", "unknown", "none"].includes(o.deployed)) throw new Error(`deployed is true, false, unknown or none, not ${o.deployed}`);
   // (anything deployed, or not known not to be, halts: a missing outcome after the deploy step is unknown)
   const halt = o.outcome === "none" ? false : o.halt !== false || o.deployed !== "false";
-  return { cloud: d.main, core: d.core, run_id: String(runId), reason: `${String(reason).slice(0, 400)}${o.reason ? ` (${String(o.reason).slice(0, 200)})` : ""}`, step: step ?? "none", deployed: o.deployed, outcome: o.outcome, halt };
+  // (deployed_version: the version this run deployed, when recover identified it: gates.mjs adoptionOf reads it)
+  const version = o.deployed === "true" && UUID.test(o.version ?? "") ? { deployed_version: o.version } : {};
+  return { cloud: d.main, core: d.core, run_id: String(runId), reason: `${String(reason).slice(0, 400)}${o.reason ? ` (${String(o.reason).slice(0, 200)})` : ""}`, step: step ?? "none", deployed: o.deployed, outcome: o.outcome, halt, ...version };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

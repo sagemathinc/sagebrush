@@ -1,0 +1,1203 @@
+"""Number theory for Sage mode, loaded on first use: the bodies behind
+sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
+QuadraticForm, ...), kept out of the eagerly loaded prelude."""
+
+from sage_all import (GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction, _Polynomial, _QQ, _Expr, _c_long, _integral_real, _math, _poly_like, _q, _real_kind, _symbolic, binomial, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x, xgcd)
+
+def is_pseudoprime(n):
+    """Whether n passes the probable prime test.
+
+    EXAMPLES::
+
+        sage: is_pseudoprime(2^89-1), is_pseudoprime(2047)
+        (True, False)
+    """
+    return is_prime(ZZ(n), proof=False)
+
+def next_probable_prime(n):
+    """Least probable prime strictly greater than n.
+
+    EXAMPLES::
+
+        sage: next_probable_prime(-7), next_probable_prime(13)
+        (2, 17)
+    """
+    return Integer(next_prime(ZZ(n), proof=False))
+
+def trial_division(n, bound=None):
+    """Least prime factor up to bound, or abs(n) if none was found.
+
+    EXAMPLES::
+
+        sage: trial_division(-91), trial_division(91, 5)
+        (7, 91)
+    """
+    n = ZZ(n)
+    return n.trial_division() if bound is None else n.trial_division(bound)
+
+def carmichael_lambda(n):
+    """Exponent of the multiplicative group of units modulo n.
+
+    EXAMPLES::
+
+        sage: carmichael_lambda(16), carmichael_lambda(45)
+        (4, 12)
+    """
+    n = ZZ(n)
+    if n <= 0:
+        raise ValueError("Input n must be a positive integer.")
+    result = 1
+    for p, e in factor(n):
+        order = (p - 1) * p**(e - 1)
+        if p == 2 and e >= 3:
+            order //= 2
+        result = _math.lcm(result, order)
+    return Integer(result)
+
+def squarefree_part(x):
+    """Squarefree representative of the square class of x.
+
+    EXAMPLES::
+
+        sage: squarefree_part(0), squarefree_part(-12/5)
+        (0, -15)
+    """
+    if isinstance(x, int):
+        x = ZZ(x)
+    if isinstance(x, _Polynomial) and x.base_ring() is QQ:
+        return prod(f for f, e in x.squarefree_decomposition() if e % 2)
+    return x.squarefree_part()
+
+def radical(n, *args, **kwds):
+    """Product of distinct prime factors, with radical(0) = 0.
+
+    EXAMPLES::
+
+        sage: radical(-72), radical(1)
+        (6, 1)
+    """
+    if not n:
+        return Integer(0) if isinstance(n, int) else n
+    if _real_kind(n):
+        return Integer(1)
+    if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
+        raise ValueError("algorithm is not known")
+    result = Integer(1)
+    for p, e in factor(n, *args, **kwds):
+        if e < 1:
+            raise ValueError("all exponents in the factorization must be positive")
+        result *= p
+    return result
+
+def _crt_pair(a, b, m, n):
+    # x with x = a mod m and x = b mod n, and lcm(m, n).
+    if all(isinstance(v, int) for v in (a, b, m, n)):
+        A, B = abs(int(m)), abs(int(n))
+        g = _math.gcd(A, B)
+        if g == 0:
+            raise ZeroDivisionError("Integer division by zero")
+        delta = int(b) - int(a)
+        if delta % g:
+            raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
+        if A == 0 or B == 0:
+            raise ZeroDivisionError("Integer modulo by zero")
+        L = A // g * B
+        s = int(xgcd(A, B)[1])
+        return Integer((int(a) + A * (delta // g * s % (B // g))) % L), Integer(L)
+    from _sage_ff import Polynomial_ff
+    finite_polys = [v for v in (m, n) if isinstance(v, Polynomial_ff)]
+    if finite_polys:
+        coerce = finite_polys[0]._coerce
+        a, b, m, n = (coerce(v) for v in (a, b, m, n))
+        if any(v is None for v in (a, b, m, n)):
+            raise TypeError("crt requires compatible polynomial congruences")
+    polynomials = [v for v in (a, b, m, n) if isinstance(v, _Polynomial)]
+    if polynomials and (any(_poly_like(v) or isinstance(v, _Fraction) for v in (m, n))
+                        or any(v.parent().base_ring() is QQ for v in polynomials)):
+        R = polynomials[0].parent()
+        if any(v.variable_name() != R.variable_name() for v in polynomials):
+            raise TypeError("crt requires polynomials in the same variable")
+        if any(isinstance(v, _Fraction) for v in (a, b, m, n)) or any(
+                v.parent().base_ring() is QQ for v in polynomials):
+            R = polynomials[0]._qq_ring()
+        a, b, m, n = R(a), R(b), R(m), R(n)
+    g, s, _ = xgcd(m, n)
+    delta = b - a
+    if isinstance(delta, _Fraction):
+        delta = QQ(delta)
+    if isinstance(delta, _Polynomial) and isinstance(g, int):
+        q, r = delta // g, delta % g
+    elif isinstance(delta, Polynomial_ff):
+        q, r = delta.quo_rem(g)
+    else:
+        if not g and isinstance(g, int):
+            raise ZeroDivisionError("Integer division by zero")
+        q, r = divmod(delta, g)
+    if r:
+        raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
+    modulus = lcm(m, n)
+    if isinstance(modulus, int) and not modulus:
+        raise ZeroDivisionError("Integer modulo by zero")
+    result = (a + q * s * m) % modulus
+    if isinstance(result, int):
+        result = Integer(result)
+    return result, modulus
+
+def CRT_list(values, moduli=None):
+    """Simultaneous congruences, given residues and moduli or modular elements.
+
+    EXAMPLES::
+
+        sage: CRT_list([1, 3], [4, 6]), CRT_list([Mod(1, 4), Mod(3, 6)])
+        (9, 9)
+    """
+    from _sage_ff import IntegerMod, Mod
+    if not isinstance(values, list) or (moduli is not None and not isinstance(moduli, list)):
+        raise ValueError("arguments to CRT_list should be lists")
+    residue_result = moduli is None
+    if residue_result:
+        if not all(isinstance(v, IntegerMod) for v in values):
+            raise TypeError("if one argument is given, it should be a list of IntegerMod")
+        if not values:
+            return Mod(0, 1)
+        if len(values) == 1:
+            return values[0]
+        pairs = [(v.lift(), v.modulus()) for v in values]
+    else:
+        if len(values) != len(moduli):
+            raise ValueError("arguments to CRT_list should be lists of the same length")
+        if not values:
+            return Integer(0)
+        if len(values) == 1:
+            return parent(moduli[0])(values[0])
+        pairs = list(zip(values, moduli))
+    # Combine adjacent pairs before moving to the next level of the tree.
+    while len(pairs) > 1:
+        merged = []
+        for i in range(0, len(pairs) - 1, 2):
+            a, m = pairs[i]
+            b, n = pairs[i + 1]
+            merged.append(_crt_pair(a, b, m, n))
+        if len(pairs) % 2:
+            merged.append(pairs[-1])
+        pairs = merged
+    a, m = pairs[0]
+    return Mod(a, m) if residue_result else a
+
+def _inverse_mod_general(a, m):
+    # inverse_mod beyond a pair of ints with a nonzero modulus.
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    if (isinstance(a, (Rational, FiniteFieldElement))
+            and isinstance(m, (int, _Fraction)) and hasattr(m, "parent") and m == 1):
+        return a.parent()(1)
+    if isinstance(a, IntegerMod):
+        # A Sage modulus is passed to the element's ideal inversion. A
+        # native Python integer instead selects inversion of the lift in ZZ.
+        if hasattr(m, "parent"):
+            if m == 1:
+                return a.parent().one()
+            if isinstance(m, int):
+                raise TypeError("argument of type 'sage.rings.integer.Integer' is not iterable")
+            if isinstance(m, Rational) and a.is_unit():
+                return ~a
+            raise NotImplementedError("inverse_mod: unsupported ideal for a residue")
+        a = a.lift()
+    if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
+        return a.inverse_mod(m)
+    a, m = Integer(a), Integer(m)
+    if m != 0:
+        return inverse_mod(a, m)
+    if abs(a) == 1:
+        return a
+    raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
+
+def power_mod(a, k, m):
+    """a^k modulo m.
+
+    EXAMPLES::
+
+        sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
+        (1, 5)
+
+        sage: R.<x> = ZZ[]; F.<p> = GF(7)[]
+        sage: power_mod(p + 1, 2^40, p^2 + 1), power_mod(x + 1, 2^12, 7).degree(), power_mod(x + 2, 2^12, x^2 + 1).degree()
+        (4, 4096, 1)
+        sage: def refused(f):  # sagebrush only
+        ....:     try:
+        ....:         f()
+        ....:     except MemoryError as e:
+        ....:         return str(e).splitlines()[1].split(" needs")[0]
+        sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
+        ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
+        sage: def with_allowance(f, size):  # sagebrush only
+        ....:     import _capacity
+        ....:     saved = _capacity.effective_guard_bytes
+        ....:     try:
+        ....:         _capacity.effective_guard_bytes = lambda record: size
+        ....:         return f()
+        ....:     finally:
+        ....:         _capacity.effective_guard_bytes = saved
+        sage: m = x^20 + 1023*x^19 - 1023*x + 1
+        sage: power_mod(x + 2, 4, m).degree(), power_mod(x + 2, 64, m).degree()
+        (4, 19)
+        sage: with_allowance(lambda: power_mod(x + 2, 4, m).degree(), 10000)  # sagebrush only
+        4
+        sage: refused(lambda: with_allowance(lambda: power_mod(x + 2, 64, m), 10000))  # sagebrush only
+        'power_mod with exponent 64'
+        sage: refused(lambda: with_allowance(lambda: power_mod(x, 512, 2*x), 2048))  # sagebrush only
+        'power_mod with exponent 512'
+        sage: q = QQ['q'].gen()
+        sage: b = sum(q^i/p for i,p in enumerate([1009,1013,1019,1021,1031,1033,1039,1049,1051,1061,1063,1069]))
+        sage: refused(lambda: with_allowance(lambda: power_mod(b, 24, q^12 - 1), 2048))  # sagebrush only
+        'power_mod with exponent 24'
+    """
+    from _sage_ff import IntegerMod, Polynomial_ff
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    k = Integer(k)
+    if isinstance(m, IntegerMod) and isinstance(a, int):
+        a = m.parent()(a)
+    if isinstance(a, IntegerMod):
+        b = a._reduce_mod(m)
+        if k >= 0 or m == 1:
+            return b ** k
+        a = inverse_mod(b, m)
+        return a if k == -1 else power_mod(a, -k, m)
+    if isinstance(a, Polynomial_ff) and isinstance(m, _Fraction):
+        raise TypeError("no common canonical parent for objects with parents: '%s' and 'Rational Field'" % a.parent())
+    if isinstance(a, _Polynomial) and isinstance(m, _Fraction):
+        a = a.change_ring(QQ)
+    if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
+        plain = type(a) is int and type(m) is int and not hasattr(a, "parent")
+        m = int(Integer(m))
+        if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
+            if plain:
+                raise AttributeError("'int' object has no attribute 'parent'")
+            return Integer(m != 1)
+        a = (QQ(a) if isinstance(a, _Fraction) else a) % m
+        if k == 0:
+            return Integer(1)
+        if k < 0:
+            a = inverse_mod(a, m)
+            if k == -1:
+                return a
+            k = -k
+        r = pow(int(a), int(k), m)
+        return r if plain else Integer(r)
+    b = a % m
+    if k < 0:
+        b = inverse_mod(b, m)
+        if k == -1:
+            return b
+        k = -k
+    if k >= 2:
+        _admit_power_mod(b, k, m)
+        if isinstance(b, Polynomial_ff):
+            M = b._coerce(m)
+            if M._ring is b._ring and M.degree() > 0:
+                # (one engine call over a prime field)
+                return b._nonnegative_power(int(k), M)
+    r = parent(b)(1) % m
+    while k:
+        if k & 1:
+            r = (r * b) % m
+        k >>= 1
+        if k:
+            b = (b * b) % m
+    return r
+
+def _power_mod_height(coefficients):
+    # Logarithmic bound on the l1 norm after clearing denominators.
+    denominators = set()
+    count = bits = 0
+    for c in coefficients:
+        q = _Fraction(c)
+        if q:
+            count += 1
+            bits = max(bits, abs(q.numerator).bit_length())
+            denominators.add(q.denominator)
+    return bits + max(count - 1, 0).bit_length() + sum(
+        (d - 1).bit_length() for d in denominators
+    )
+
+def _admit_power_mod(b, k, m, what=None):
+    """Bound dense products and remainders before square-and-multiply."""
+    from _sage_ff import Polynomial_ff
+    from _sage_nfpoly import Polynomial_nf
+    if not isinstance(b, (_Polynomial, Polynomial_ff, Polynomial_nf)):
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+
+    what = what or "power_mod with exponent %d" % k
+    B = b.base_ring()
+    d = max(int(b.degree()), 0)
+    modulus = b._coerce(m)
+    if modulus is None:
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+    m = modulus
+    n = int(m.degree())
+    if isinstance(b, Polynomial_ff):
+        # Over finite coefficients the modulus bounds all residues when
+        # polynomial division succeeds.
+        if n == 0:
+            _guard_modular_memory(what, (d * k + 1) * 24)
+        return
+
+    if B is ZZ and n == 0:
+        # A scalar modulus bounds coefficients but leaves the degrees intact.
+        bits = 2 * abs(int(m[0])).bit_length() + (d + 1).bit_length() + k.bit_length()
+        _guard_modular_memory(what, 4 * (d * k + 1) * (24 + (bits + 7) // 8))
+        return
+
+    number_field = isinstance(b, Polynomial_nf)
+    field_degree = B.degree() if number_field else 1
+    field_growth = ((field_degree - 1) * _power_mod_height(B._f)
+                    if number_field else 0)
+
+    def height(p):
+        coefficients = (t for c in p._c for t in c._c) if number_field else p._c
+        return _power_mod_height(coefficients)
+
+    # ZZ division by a nonunit leader can leave high-degree terms. Its
+    # trial division over QQ can also create denominators in the workspace.
+    bounded_degree = B is not ZZ or abs(m.leading_coefficient()) == 1
+    degree = min(d * k, 2 * max(n - 1, 0)) if bounded_degree else d * k
+    bits = k * (height(b) + field_growth)
+    if d * k >= n and n > 0:
+        # Over a field each substitution decreases the polynomial degree
+        # and introduces at most one modulus coefficient times the inverse
+        # of the leader. Along a term in b^k there are at most d*k such
+        # substitutions, including those in intermediate products.
+        lead = m.leading_coefficient()
+        if number_field:
+            if lead != 1 and lead != -1:
+                input_bits = height(m) + field_growth
+                # A field inverse solves a linear system of this dimension.
+                # Bound the rational Euclidean workspace by the minor sizes.
+                inverse_bits = 2 * field_degree * (input_bits + int(field_degree).bit_length())
+                _guard_modular_memory(what, 8 * field_degree * (96 + (inverse_bits + 7) // 8))
+                inv_height = _power_mod_height((~lead)._c)
+            else:
+                inv_height = 0
+        else:
+            inv_height = (abs(_Fraction(lead).numerator) - 1).bit_length()
+        bits += d * k * (height(m) + inv_height + 2 * field_growth)
+    # Include the product, quotient and remainder arrays and both limbs of
+    # each rational coefficient, even when the final answer is integral.
+    width = 96 + 2 * ((bits + 7) // 8)
+    _guard_modular_memory(what, 4 * (max(degree, n) + 1) * field_degree * width)
+
+def _guard_modular_memory(what, need, snapshot=None):
+    from _memguard import memory_guard
+    from _capacity import capacity, effective_guard_bytes
+    if snapshot is None:
+        record = capacity()
+        snapshot = effective_guard_bytes(record), record
+    budget, record = snapshot
+    if budget is None or need > budget:
+        raise memory_guard(what, need, budget, "this computation", record=record,
+                           unmeasured="no memory figure" if budget is None else None)
+    return snapshot
+
+def cyclotomic_polynomial(n, var='x'):
+    """The n-th cyclotomic polynomial over ZZ in the given variable.
+
+    EXAMPLES::
+
+        sage: cyclotomic_polynomial(12), cyclotomic_polynomial(3, 'w')
+        (x^4 - x^2 + 1, w^2 + w + 1)
+    """
+    if not isinstance(var, str):
+        if _poly_like(var) or (isinstance(var, _Expr) and var.is_symbol()):
+            var = str(var)
+        else:
+            raise TypeError("cyclotomic_polynomial: expected a variable name or generator")
+    if not var:
+        raise ValueError("variable name must be nonempty")
+    return ZZ[var].cyclotomic_polynomial(n)
+
+def _cyclotomic_coeffs(n):
+    """Return the integer coefficients of the cyclotomic polynomial."""
+    if n <= 0:
+        raise ArithmeticError("n=%s must be positive" % n)
+    if isinstance(n, _Fraction) and n.denominator != 1:
+        return [1]
+    if _real_kind(n) is not None and n != 1:
+        degree = int(n)
+        if not degree:
+            return [0]
+        _guard_modular_memory("A cyclotomic polynomial of degree %s" % degree, 96 * (degree + 1))
+        return [1] + [0] * (degree - 1) + [-1]
+    n = int(Integer(n))
+    if n == 1:
+        return [-1, 1]
+    factors = [int(p) for p, _ in factor(n)]
+    radical = 1
+    degree = 1
+    for p in factors:
+        radical *= p
+        degree *= p - 1
+    stride = n // radical
+    # Möbius product in Z[[x]] modulo x^(degree + 1). A factor 1-x^d
+    # above the truncation cannot affect the answer. Then Phi_n(x) =
+    # Phi_radical(x^stride).
+    bits = (1 << len(factors)) * (degree + 1).bit_length()
+    _guard_modular_memory("A cyclotomic polynomial of degree %s" % (degree * stride),
+                            (degree + 1) * (64 + (bits + 7) // 8) + 96 * (degree * stride + 1)
+                            + (1 << len(factors)) * (96 + (n.bit_length() + 7) // 8))
+    divisors = [(1, (-1) ** len(factors))]
+    for p in factors:
+        divisors += [(d * p, -sign) for d, sign in divisors if d * p <= degree]
+    coeffs = [1] + [0] * degree
+    for d, sign in divisors:
+        if sign == 1:
+            for i in range(degree, d - 1, -1):
+                coeffs[i] -= coeffs[i - d]
+        else:
+            for i in range(d, degree + 1):
+                coeffs[i] += coeffs[i - d]
+    if stride == 1:
+        return coeffs
+    result = [0] * (degree * stride + 1)
+    for i, c in enumerate(coeffs):
+        result[i * stride] = c
+    return result
+
+def _poly_xgcd_integer(self, other):
+    # xgcd over ZZ: the rational Bezout identity, its denominators cleared.
+    from math import lcm
+    Z, Q = self._ring, self._qq_ring()
+    if not self:
+        return other, Z(0), Z(1)
+    if not other:
+        return self, Z(1), Z(0)
+    if self.degree() == other.degree() == 0:
+        return tuple(Z(c) for c in xgcd(self[0], other[0]))
+    a, b = Q(self), Q(other)
+    g, s, t = a.xgcd(b)
+    if g.degree() > 0 and g.degree() == other.degree():
+        sign = 1 if other.leading_coefficient() > 0 else -1
+        return other * sign, Z(0), Z(sign)
+    if g.degree() > 0 and g.degree() == self.degree():
+        sign = 1 if self.leading_coefficient() > 0 else -1
+        return self * sign, Z(sign), Z(0)
+    if g.degree() > 0:
+        # Clear only the denominators of the Bézout identity. The
+        # resultant of the coprime parts can introduce extra factors.
+        scale = lcm(s._integral()[0], t._integral()[0])
+    else:
+        # Keep the signed resultant when the rational gcd is constant.
+        scale = a.resultant(b)
+    return Z(g * scale), Z(s * scale), Z(t * scale)
+
+def _poly_inverse_mod_integer(self, modulus):
+    from functools import reduce
+    from itertools import islice
+    from math import gcd
+    R = self._ring
+    modulus = abs(int(modulus))
+    if modulus == 1:
+        return R(0)
+    if modulus == 0 and self.degree() > 0:
+        raise ArithmeticError("element is non-invertible")
+    if self.degree() <= 0:
+        return R(inverse_mod(self[0], modulus))
+    # Over ZZ/m a unit has an invertible constant coefficient and all
+    # other coefficients nilpotent. Test the latter without factoring m.
+    common = reduce(gcd, islice(self._c, 1, None), modulus)
+    if gcd(self[0], modulus) != 1 or pow(common, modulus.bit_length(), modulus):
+        raise ArithmeticError("element is non-invertible")
+
+    def centered(c):
+        r = abs(c) % modulus
+        v = r - modulus if 2 * r > modulus else r
+        return -v if c < 0 else v
+
+    def reduce_coefficients(f):
+        return R([centered(c) for c in f._c])
+
+    what = "inverse_mod over ZZ"
+    _admit_power_mod(self, 2, modulus, what)
+    inverse = R(centered(inverse_mod(self[0], modulus)))
+    error = reduce_coefficients(1 - inverse * reduce_coefficients(self))
+    while error:
+        # (1-e)^-1 = (1+e)(1-e^2)^-1 and e is nilpotent.
+        _admit_power_mod(max((error, inverse), key=_Polynomial.degree), 2, modulus, what)
+        inverse = reduce_coefficients(inverse + inverse * error)
+        error = reduce_coefficients(error * error)
+    return inverse
+
+def _poly_inverse_mod(self, modulus):
+    # Polynomial.inverse_mod over ZZ and QQ.
+    m = self._qq_ring()(modulus) if isinstance(modulus, _Fraction) else self._coerce(modulus)
+    if m is None:
+        raise TypeError("inverse_mod requires a polynomial modulus")
+    over_zz = self._ring._base is ZZ and m._ring._base is ZZ
+    if over_zz and m.degree() <= 0:
+        return _poly_inverse_mod_integer(self, m[0])
+    R = self._qq_ring()
+    g, s, _ = R(self).xgcd(R(m))
+    if g.degree() != 0:
+        raise ArithmeticError("element is non-invertible")
+    s = s % R(m) if m else s
+    if over_zz:
+        R = self._ring
+        denominator, coefficients = s._integral()
+        if denominator != 1:
+            if abs(m.leading_coefficient()) == 1:
+                raise ArithmeticError("element is non-invertible")
+            # An integral lift may differ from the field representative
+            # by a rational multiple of m. Resolve the denominator when
+            # m is a unit modulo it.
+            from math import gcd
+            if coefficients[0] % gcd(m[0], denominator):
+                raise ArithmeticError("element is non-invertible")
+            try:
+                inverse = _poly_inverse_mod_integer(m, denominator)
+            except (ArithmeticError, TypeError):
+                raise NotImplementedError("inverse_mod over ZZ: cannot lift the rational inverse") from None
+            shift = (-R(coefficients) * inverse) % denominator
+            s = (R(coefficients) + shift * m) // denominator
+        else:
+            s = R(coefficients)
+        # Compare using exact divisibility over ZZ, since a nonmonic
+        # modulus may leave a remainder of degree at least its own.
+        if (self * s - 1) % m:
+            raise ArithmeticError("element is non-invertible")
+    return s
+
+def quadratic_residues(n):
+    """Sorted squares modulo the absolute value of n, including zero.
+
+    EXAMPLES::
+
+        sage: quadratic_residues(-12)
+        [0, 1, 4, 9]
+    """
+    n = abs(int(n))
+    return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
+
+def _real_coefficient(c):
+    # The floating-point number a symbolic coefficient is, else None.
+    from _sage_expr import _py_number
+    try:
+        value = _py_number(c._s) if isinstance(c, _Expr) else c
+    except (TypeError, ValueError):
+        return None
+    return value if _real_kind(value) is not None else None
+
+def _mod_polynomial(f, variables, p, modulus):
+    # Expand once into integer monomials, so candidate testing does not
+    # need symbolic substitutions or construction of a new polynomial ring.
+    terms = [(f, ())]
+    for v in variables:
+        try:
+            terms = [(c, powers + (k,)) for g, powers in terms for c, k in g.coefficients(v)]
+        except ValueError:
+            raise TypeError("self must be a numeric expression") from None
+    result = []
+    for c, powers in terms:
+        number = _real_coefficient(c)
+        value = QQ(c) if number is None else QQ(_integral_real(number))
+        if value.denominator != 1:
+            if value.denominator % p == 0:
+                raise ZeroDivisionError("inverse of Mod(0, %s) does not exist" % p)
+            value = value.numerator * inverse_mod(value.denominator, modulus)
+        result.append((ZZ(value) % modulus, powers))
+    return result
+
+def _mod_roots(polys, dim, p, e, admit):
+    from itertools import product
+    if dim == 1 and e == 1 and p > 2:
+        # One nonconstant equation of degree at most two suffices to
+        # restrict the candidates, even over a very large prime field.
+        from _sage_ff import _sqrt_mod_prime
+        for f in polys:
+            cs = {k: c % p for c, (k,) in f if c % p}
+            if not cs or max(cs) > 2:
+                continue
+            a, b, c = (cs.get(i, 0) for i in (2, 1, 0))
+            if a:
+                den = inverse_mod(2*a, p)
+                candidates = sorted((d-b)*den % p for d in _sqrt_mod_prime(b*b-4*a*c, p))
+            elif b:
+                candidates = [-c*inverse_mod(b, p) % p]
+            else:
+                return []
+            return [(x,) for x in candidates if all(_mod_zero(g, (x,), p) for g in polys)]
+    roots, q = [(0,) * dim], 1
+    for _ in range(e):
+        # Lift all solutions one base-p digit at a time. The high digits
+        # vary slowest, including when a singular root has several lifts.
+        modulus = q * p
+        lifted = []
+        for digits in product(range(p), repeat=dim):
+            for root in roots:
+                point = tuple(a + q*d for a, d in zip(root, digits))
+                if all(_mod_zero(f, point, modulus) for f in polys):
+                    lifted.append(point)
+                    admit(len(lifted) + len(roots))
+        roots, q = lifted, modulus
+        if not roots:
+            break
+    return roots
+
+def _mod_zero(terms, point, modulus):
+    total = 0
+    for c, powers in terms:
+        for a, k in zip(point, powers):
+            if k:
+                c = c * pow(a, k, modulus) % modulus
+        total += c
+    return total % modulus == 0
+
+def solve_mod(eqns, modulus, solution_dict=False):
+    """Solutions of polynomial congruences modulo a positive integer.
+
+    Coordinates are modular integers in alphabetical variable order.
+    With solution_dict=True each solution maps the variables to their values.
+
+    EXAMPLES::
+
+        sage: solve_mod([x^2 == 1], 8)
+        [(1,), (3,), (5,), (7,)]
+        sage: solve_mod([x^2 - 2], 7, solution_dict=True)
+        [{x: 3}, {x: 4}]
+    """
+    from itertools import product
+    modulus = ZZ(modulus)
+    if modulus < 1:
+        raise ValueError("the modulus must be a positive integer")
+    if not isinstance(eqns, (tuple, list)):
+        eqns = [eqns]
+    variables = sorted({v for f in eqns for v in f.variables()}, key=str)
+    from _sage_ff import Zmod
+    ring = Zmod(modulus)
+    if modulus == 1:
+        return [(ring(0),) * len(variables)]
+    import operator
+    equations = []
+    for f in eqns:
+        if f.is_relational():
+            if f.operator() != operator.eq:
+                raise ValueError("Unable to represent as a polynomial")
+            f = f.lhs() - f.rhs()
+        equations.append(f)
+    what = "Solutions of a polynomial congruence modulo %s" % modulus
+    slot = 384 + len(variables) * (96 + (int(modulus).bit_length() + 7) // 8)
+    snapshot = _guard_modular_memory(what, slot)
+
+    def admit(count):
+        # (the running count against the allowance read once at the start)
+        if slot * count > snapshot[0]:
+            _guard_modular_memory(what, slot * count, snapshot)
+
+    parts, weights = [], []
+    for p, e in factor(modulus):
+        # An impossible component ends the search before any denominator
+        # needs to be inverted in the remaining components.
+        polys = [_mod_polynomial(f, variables, p, p**e) for f in equations]
+        roots = _mod_roots(polys, len(variables), p, e, admit)
+        if not roots:
+            return []
+        parts.append(roots)
+        m = modulus // p**e
+        weights.append(m * inverse_mod(m, p**e))
+    admit(2 * _math.prod(len(roots) for roots in parts))
+    result = []
+    for roots in product(*parts):
+        coords = tuple(ring(sum(w*r[i] for w, r in zip(weights, roots))) for i in range(len(variables)))
+        result.append(dict(zip(variables, coords)) if solution_dict else coords)
+    return result
+
+def rational_reconstruction(a, m, algorithm='fast'):
+    """Recover a reduced fraction congruent to a modulo m with numerator
+    and denominator bounded in absolute value by sqrt(abs(m)/2).
+
+    EXAMPLES::
+
+        sage: rational_reconstruction(26, 101)
+        3/4
+    """
+    if algorithm != 'fast':
+        raise ValueError("unknown algorithm %r" % algorithm)
+    a, m = ZZ(a), abs(ZZ(m))
+    if not m:
+        raise ZeroDivisionError("rational reconstruction with zero modulus")
+    # Each Euclidean remainder is congruent to a times its cofactor.
+    bound = _math.isqrt(m // 2)
+    r, s, u, v = m, a % m, 0, 1
+    while s > bound:
+        q, t = divmod(r, s)
+        r, s, u, v = s, t, v, u - q*v
+    if abs(v) > bound or _math.gcd(s, v) != 1:
+        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % m, m))
+    return _QQ(s, v)
+
+def hilbert_symbol(a, b, p, algorithm='pari'):
+    """Hilbert symbol of two rationals at a prime, or at infinity for p=-1.
+
+    EXAMPLES::
+
+        sage: hilbert_symbol(-3, -2, -1), hilbert_symbol(2, 3, 2)
+        (-1, -1)
+    """
+    p = ZZ(p)
+    if p != -1 and not is_prime(p):
+        raise ValueError("p must be prime or -1")
+    if algorithm == 'all':
+        symbol = hilbert_symbol(a, b, p, 'pari')
+        if symbol != hilbert_symbol(a, b, p, 'direct'):
+            raise ArithmeticError("Hilbert symbol algorithms disagree")
+        return symbol
+    if algorithm not in ('pari', 'direct'):
+        raise ValueError("algorithm %s not defined" % algorithm)
+    a, b = QQ(a), QQ(b)
+    if not a or not b:
+        return Integer(0)
+    if p == -1:
+        return Integer(-1 if a < 0 and b < 0 else 1)
+    # Multiplying by a denominator squared leaves the square class alone.
+    a, b = a.numerator*a.denominator, b.numerator*b.denominator
+    i, j = valuation(a, p), valuation(b, p)
+    u, v = a // p**i, b // p**j
+    if algorithm == 'direct':
+        # Test isotropy of a X^2 + b Y^2 = Z^2 after removing squares.
+        # If both valuations are odd, replace a by -ab (up to squares).
+        if i % 2 and j % 2:
+            u, i = -u*v, 0
+        if i % 2:
+            u, v, j = v, u, i
+        if p == 2:
+            # A primitive solution modulo 8 lifts. Squares of odd entries
+            # are 1 and those of even entries are 0 or 4.
+            w = v * 2**(j % 2)
+            for x in (0, 1, 4):
+                for y in (0, 1, 4):
+                    z = (u*x + w*y) % 8
+                    if z in (0, 1, 4) and 1 in (x, y, z):
+                        return Integer(1)
+            return Integer(-1)
+        return Integer(1 if j % 2 == 0 or pow(u, (p-1)//2, p) == 1 else -1)
+    if p == 2:
+        parity = (u-1)//2 * ((v-1)//2) + i*((v*v-1)//8) + j*((u*u-1)//8)
+        return Integer(-1 if parity % 2 else 1)
+    sign = -1 if i*j % 2 and p % 4 == 3 else 1
+    if i % 2:
+        sign *= legendre_symbol(v, p)
+    if j % 2:
+        sign *= legendre_symbol(u, p)
+    return Integer(sign)
+
+def _prime_squares(p):
+    # Cornacchia's algorithm for a prime congruent to 1 modulo 4.
+    from _sage_ff import _sqrt_mod_prime
+    a, b = p, _sqrt_mod_prime(-1, p)[0]
+    while b*b > p:
+        a, b = b, a % b
+    return _math.isqrt(p - b*b), b
+
+def _two_squares(n):
+    if n % 4 == 3:
+        return None
+    if n < 2**32:
+        for b in range(_math.isqrt(n), -1, -1):
+            r = n - b*b
+            if r > b*b:
+                break
+            a = _math.isqrt(r)
+            if a*a == r:
+                return a, b
+        return None
+    # Absorb squares into the scale. Multiply the remaining representations
+    # as Gaussian integers, taking absolute values only at the end.
+    a, b, scale = 1, 0, 1
+    for p, e in factor(n):
+        scale *= p**(e//2)
+        if e % 2:
+            if p % 4 == 3:
+                return None
+            u, v = (1, 1) if p == 2 else _prime_squares(p)
+            a, b = a*u - b*v, a*v + b*u
+    return tuple(sorted((abs(a)*scale, abs(b)*scale)))
+
+def _three_squares(n, large):
+    if n % 8 == 7:
+        return None
+    top = _math.isqrt(n)
+    if top*top == n:
+        return 0, 0, top
+    if large:
+        # Search for a prime remainder (twice a prime for n = 3 mod 4).
+        # The general search below also handles exceptions to this shortcut.
+        twice = n % 4 == 3
+        parity = 0 if n % 4 == 1 else 1
+        c = top if top % 2 == parity else top - 1
+        for z in range(c, max(-1, c - 20*n.bit_length()**2), -2):
+            p = (n - z*z) // (2 if twice else 1)
+            if p % 4 == 1 and is_pseudoprime(p):
+                a, b = _prime_squares(p)
+                if twice:
+                    a, b = b - a, b + a
+                return tuple(sorted((a, b, z)))
+    for z in range(top, -1, -1):
+        pair = _two_squares(n - z*z)
+        if pair is not None:
+            return tuple(sorted(pair + (z,)))
+
+def _squares(k, n):
+    if k == 0:
+        return () if not n else None
+    if n < 0:
+        return None
+    if not n:
+        return (0,) * k
+    if k == 1:
+        a = _math.isqrt(n)
+        return (a,) if a*a == n else None
+    if k == 2:
+        return _two_squares(n)
+    if k > 4:
+        extra = []
+        while k > 4 and n:
+            z = _math.isqrt(n)
+            extra.append(z)
+            n -= z*z
+            k -= 1
+        return _squares(k, n) + tuple(reversed(extra))
+    # Strip powers of four before choosing the largest summand.
+    scale = 1 << (((n & -n).bit_length()-1)//2)
+    m = n // (scale*scale)
+    if k == 3:
+        roots = _three_squares(m, n >= 2**32)
+        if roots is None:
+            return None
+    else:
+        for z in range(_math.isqrt(m), -1, -1):
+            remainder = m - z*z
+            # For large inputs Sage also skips nontrivial multiples
+            # of four, for which all three remaining roots must be even.
+            if n >= 2**32 and remainder > 4 and remainder % 4 == 0:
+                continue
+            triple = _squares(3, remainder)
+            if triple is not None:
+                roots = tuple(sorted(triple + (z,)))
+                break
+    return tuple(scale*x for x in roots)
+
+def sum_of_k_squares(k, n):
+    """Represent n by k nonnegative squares in increasing order, or raise ValueError.
+
+    EXAMPLES::
+
+        sage: sum_of_k_squares(5, 12), sum_of_k_squares(0, 0)
+        ((0, 1, 1, 1, 3), ())
+    """
+    k, n = _c_long(k), ZZ(n)
+    if k < 0:
+        raise ValueError("k = %s must be nonnegative" % k)
+    roots = _squares(k, n)
+    if roots is None:
+        raise ValueError("%s is not a sum of %s squares" % (n, k))
+    return tuple(Integer(x) for x in roots)
+
+def two_squares(n):
+    """A pair (a, b) with a^2 + b^2 = n.
+
+    EXAMPLES::
+
+        sage: two_squares(65)
+        (1, 8)
+    """
+    return sum_of_k_squares(2, n)
+
+def three_squares(n):
+    """Three nonnegative square roots representing n.
+
+    EXAMPLES::
+
+        sage: three_squares(42)
+        (1, 4, 5)
+    """
+    return sum_of_k_squares(3, n)
+
+def four_squares(n):
+    """Four nonnegative square roots representing n.
+
+    EXAMPLES::
+
+        sage: four_squares(42)
+        (1, 1, 2, 6)
+    """
+    return sum_of_k_squares(4, n)
+
+def _lucas(n, P, Q, second):
+    # Binary doubling of the adjacent terms U_k, U_(k+1).
+    n = ZZ(n)
+    from _sage_ff import IntegerMod
+    # Both parameters are lifted to QQ before the recurrence, including
+    # modular representatives and the simplest rationals for real inputs.
+    P, Q = (a if isinstance(a, int) else QQ(a.lift() if isinstance(a, IntegerMod) else a)
+            for a in (P, Q))
+    u, v = 0, 1
+    for bit in bin(abs(n))[2:]:
+        a = u * (2*v - P*u)
+        b = v*v - Q*u*u
+        u, v = (a, b) if bit == '0' else (b, P*b - Q*a)
+    result = 2*v - P*u if second else u
+    if n < 0:
+        if not Q:
+            raise GAPError("division by zero")
+        result = _QQ(result if second else -result) / Q**(-n)
+    if isinstance(result, _Fraction) and result.denominator != 1:
+        return _q(result)
+    return Integer(result)
+
+def lucas_number1(n, P, Q):
+    """First Lucas sequence with initial terms 0, 1 and recurrence P*u - Q*v.
+
+    EXAMPLES::
+
+        sage: lucas_number1(10, 1, -1), lucas_number1(-2, 3, 2)
+        (55, -3/4)
+    """
+    return _lucas(n, P, Q, False)
+
+def lucas_number2(n, P, Q):
+    """Second Lucas sequence with initial terms 2, P.
+
+    EXAMPLES::
+
+        sage: lucas_number2(5, 3, 2)
+        33
+    """
+    return _lucas(n, P, Q, True)
+
+def _step_factorial(x, a, step):
+    if isinstance(a, int) and a >= 0:
+        if a == 0:
+            return x**0
+        if isinstance(x, (int, _Fraction)) and x == int(x) and 0 <= -step*x < a:
+            return x*0
+        return prod(x + step*i for i in range(a))
+
+    # For other orders the quotient of gamma functions determines which
+    # poles are zeros and which are undefined, even for integral QQ orders.
+    num, den = (x+a, x) if step == 1 else (x+1, x-a+1)
+    if _real_kind(x) or _real_kind(a):
+        if (num <= 0 and num == int(num)) or (den <= 0 and den == int(den)):
+            return RR("NaN")
+        # Round each gamma value before division. Cancelling terms first
+        # can change the final displayed digit.
+        from _sage_lang import _rr_mp, _rr_from_mp
+        R = _rr_mp()
+        return _rr_from_mp(R(num).gamma() / R(den).gamma())
+    if isinstance(num, (int, _Fraction)) and num <= 0 and num == int(num):
+        raise ValueError("factorial quotient has a pole")
+    if isinstance(den, (int, _Fraction)) and den <= 0 and den == int(den):
+        return Integer(0)
+    if isinstance(x, (int, _Fraction)) and x == int(x) and isinstance(a, (int, _Fraction)) and a == int(a):
+        a = int(a)
+        if a >= 0:
+            return _QQ(prod(x + step*i for i in range(a)))
+        return _QQ(1) / prod(x - step*i for i in range(1, 1-a))
+    return gamma(num) / gamma(den)
+
+def falling_factorial(x, a):
+    """Product of a consecutive terms starting at x and decreasing by one.
+
+    EXAMPLES::
+
+        sage: falling_factorial(-3, 4)
+        360
+    """
+    return _step_factorial(x, a, -1)
+
+def rising_factorial(x, a):
+    """Product of a consecutive terms starting at x and increasing by one.
+
+    EXAMPLES::
+
+        sage: rising_factorial(3, 4)
+        360
+    """
+    return _step_factorial(x, a, 1)
+
+def multinomial(*ks):
+    """Multinomial coefficient for a list of counts or separate arguments.
+
+    EXAMPLES::
+
+        sage: multinomial([2, 1, 3]), multinomial(2, 1, 3)
+        (60, 60)
+    """
+    if len(ks) == 1:
+        try:
+            ks = iter(ks[0])
+        except TypeError:
+            pass
+    elif not ks:
+        raise IndexError("tuple index out of range")
+    total, value = 0, Integer(1)
+    for k in ks:
+        if isinstance(k, int) and k < 0:
+            return Integer(0)
+        if _symbolic(k) and isinstance(total, int):
+            total, k = k, total
+        total += k
+        if _symbolic(total) and isinstance(k, int):
+            # The empty product must also support symbolic substitution.
+            value *= prod(total-i for i in range(k)) / factorial(k) if k else SR(1)
+        else:
+            value *= binomial(total, k)
+    return value
+
+def _is_matrix(m):
+    return hasattr(m, "nrows") and hasattr(m, "ncols") and hasattr(m, "base_ring")
+
+
+class QuadraticForm:
+    """A quadratic form with upper triangular coefficients in row order.
+
+    EXAMPLES::
+
+        sage: q = QuadraticForm(ZZ, 2, [3, -1, 2])
+        sage: q([2, -1]), q.is_positive_definite()
+        (16, True)
+    """
+
+    def __init__(self, R, n=None, entries=None, unsafe_initialization=False,
+                 number_of_automorphisms=None, determinant=None):
+        """QuadraticForm(R, n, entries), or from the symmetric matrix M of
+        2Q (the Hessian): QuadraticForm(M) or QuadraticForm(R, M), as Sage.
+        Over ZZ the diagonal of M must be even.
+
+        EXAMPLES::
+
+            sage: M = matrix(ZZ, 2, [2, 1, 1, 2]); Q = QuadraticForm(M); Q
+            Quadratic form in 2 variables over Integer Ring with coefficients: 
+            [ 1 1 ]
+            [ * 1 ]
+            sage: Q([1, 1]), QuadraticForm(ZZ, M)([1, 2]), Q == QuadraticForm(ZZ, 2, [1, 1, 1])
+            (3, 7, True)
+            sage: QuadraticForm(matrix(ZZ, 2, [1, 1, 1, 2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: the matrix is not a symmetric with even diagonal
+        """
+        M = None
+        if n is None and entries is None and _is_matrix(R):
+            M, R = R, R.base_ring()
+        elif entries is None and _is_matrix(n):
+            M = n
+        if M is not None:
+            k = M.nrows()
+            rows = [[R(M[i, j]) for j in range(M.ncols())] for i in range(k)]
+            if M.ncols() != k or any(rows[i][j] != rows[j][i] for i in range(k) for j in range(i)):
+                raise TypeError("the matrix is not a symmetric with even diagonal")
+            if R is ZZ and any(rows[i][i] % 2 for i in range(k)):
+                raise TypeError("the matrix is not a symmetric with even diagonal")
+            n = k
+            entries = [rows[i][i] / R(2) if i == j else rows[i][j] for i in range(k) for j in range(i, k)]
+            if R is ZZ:
+                entries = [ZZ(e) for e in entries]
+        n = ZZ(n)
+        if n < 0:
+            raise ValueError("the size must be a nonnegative integer")
+        size = n*(n+1)//2
+        if entries is None:
+            entries = [0]*size
+        if not isinstance(entries, (list, tuple)) or len(entries) != size:
+            raise TypeError("the entries must be a list of size n(n+1)/2")
+        self._ring, self._n = R, n
+        pairs = ((i, j) for i in range(n) for j in range(i, n))
+        self._coeffs = dict(zip(pairs, map(R, entries)))
+
+    def __repr__(self):
+        rows = ["[ " + " ".join(str(self._coeffs.get((i, j), "*")) for j in range(self._n)) + " ]"
+                for i in range(self._n)]
+        return "Quadratic form in %s variables over %s with coefficients: \n%s" % (
+            self._n, self._ring, "\n".join(rows))
+
+    def matrix(self):
+        """The symmetric Hessian, with doubled diagonal entries.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [3, -1, 2]).matrix()
+            [ 6 -1]
+            [-1  4]
+        """
+        n = self._n
+        entries = [self._coeffs[min(i, j), max(i, j)] * (2 if i == j else 1)
+                   for i in range(n) for j in range(n)]
+        return matrix(self._ring, n, n, entries)
+
+    def Gram_matrix(self):
+        """The Gram matrix, half the Hessian: over ZZ only when it is integral.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [1, 2, 3]).Gram_matrix()
+            [1 1]
+            [1 3]
+            sage: QuadraticForm(ZZ, 2, [1, 1, 1]).Gram_matrix()
+            Traceback (most recent call last):
+            ...
+            TypeError: this form does not have an integral Gram matrix
+        """
+        H = self.matrix()
+        n = self._n
+        if self._ring is ZZ:
+            if any(H[i, j] % 2 for i in range(n) for j in range(n)):
+                raise TypeError("this form does not have an integral Gram matrix")
+            return matrix(ZZ, n, n, [ZZ(H[i, j]) // 2 for i in range(n) for j in range(n)])
+        return matrix(self._ring, n, n, [H[i, j] / self._ring(2) for i in range(n) for j in range(n)])
+
+    def is_positive_definite(self):
+        """Test positivity by Sylvester's criterion on the leading principal minors.
+
+        EXAMPLES::
+
+            sage: QuadraticForm(ZZ, 2, [1, 2, 1]).is_positive_definite()
+            False
+        """
+        if self._ring.characteristic():
+            raise NotImplementedError("positivity requires an ordered base ring")
+        H = self.matrix()
+        return all(H[:i, :i].determinant() > 0 for i in range(1, self._n+1))
+
+    def __eq__(self, other):
+        return (isinstance(other, QuadraticForm) and self._ring == other._ring
+                and self._coeffs == other._coeffs)
+
+    def __hash__(self):
+        return hash(tuple(self._coeffs.values()))
+
+    def det(self):
+        """Determinant of the symmetric matrix of the form."""
+        return self.matrix().determinant()
+
+    determinant = det
+
+    def __call__(self, v):
+        if hasattr(v, "ncols"):
+            if v.nrows() != self._n:
+                raise TypeError("the matrix must have one row per variable")
+            # Polarization avoids dividing the transformed Hessian by two
+            # and also works in characteristic two.
+            cols = [[self._ring(v[i, j]) for i in range(self._n)] for j in range(v.ncols())]
+            diag = [self(col) for col in cols]
+            entries = []
+            for i, a in enumerate(cols):
+                entries.append(diag[i])
+                for j in range(i+1, len(cols)):
+                    entries.append(self([u+w for u, w in zip(a, cols[j])]) - diag[i] - diag[j])
+            return QuadraticForm(self._ring, len(cols), entries)
+        if len(v) != self._n:
+            raise TypeError("your vector needs to have length %s" % self._n)
+        if hasattr(self._ring, "has_coerce_map_from"):
+            for a in v:
+                if not self._ring.has_coerce_map_from(parent(a)):
+                    raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
+        v = [self._ring(a) for a in v]
+        return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
