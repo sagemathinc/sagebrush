@@ -6480,12 +6480,12 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
     return tuple(res)
 
 
-def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
+def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None, bytes1=False):
     # (NumPy 2.5's _isin, step for step: integer and bool operands by a lookup table over the test values' range
     # (kind None or 'table'), else a loop of == / != over the test values when they are few or either side holds
     # objects (so an object's own __eq__ / __ne__ decide, as NumPy's), else a stable sort)
-    ar1 = asarray(ar1).ravel()
-    ar2 = _np._operand_array(ar2).ravel()
+    ar2, bytes2 = _np._isin_operand(ar2)
+    ar1, ar2 = ar1.ravel(), ar2.ravel()
     if kind not in {None, 'sort', 'table'}:
         raise ValueError(f"Invalid kind: '{kind}'. Please use None, 'sort' or 'table'.")
     is_int_arrays = _builtins.all(ar.dtype.kind in ("u", "i", "b") for ar in (ar1, ar2))
@@ -6522,10 +6522,33 @@ def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
     elif kind == 'table':
         raise ValueError("The 'table' method is only supported for boolean or integer arrays. Please select 'sort' "
                          "or None for kind.")
+    few = len(ar2) < 10 * len(ar1) ** 0.145
+    if bytes1 or bytes2:
+        # NumPy compares short test lists elementwise. Its sort path first
+        # concatenates the two arrays, promoting numeric values to text.
+        # Keep the original elements and form just the comparison keys.
+        def byte_key(v):
+            return v.rstrip(b"\0") if isinstance(v, bytes) else str(v).encode("ascii")
+
+        other = ar2 if bytes1 else ar1
+        if (bytes1 and bytes2) or other.dtype.kind != "O":
+            if few and not (bytes1 and bytes2):
+                return full(ar1.shape, _builtins.bool(invert), dtype=bool_)
+            if other.dtype.kind == "U":
+                def key(v):
+                    return byte_key(v).decode("ascii") if isinstance(v, bytes) else str(v)
+            else:
+                key = byte_key
+            tests = {key(v) for v in ar2}
+            return array([(key(v) in tests) != _builtins.bool(invert) for v in ar1], dtype=bool_)
     if "O" in (ar1.dtype.kind, ar2.dtype.kind):
         # Objects need pairwise equality. They may be unhashable, or equal
         # to a different value even when unequal to themselves.
         values, tests = ar1.tolist(), ar2.tolist()
+        if bytes1:
+            values = [byte_key(v) for v in values]
+        if bytes2:
+            tests = [byte_key(v) for v in tests]
         matches = [_builtins.bool(invert)] * len(values)
         for x in tests:
             for i, v in enumerate(values):
@@ -6534,7 +6557,7 @@ def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
                 else:
                     matches[i] |= _builtins.bool(v == x)
         return array(matches, dtype=bool_)
-    if len(ar2) < 10 * len(ar1) ** 0.145:
+    if few:
         if invert:
             mask = ones(len(ar1), dtype=bool_)
             for a in ar2:
@@ -6558,13 +6581,13 @@ def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
 
 
 def isin(element, test_elements, assume_unique=False, invert=False, *, kind=None):
-    element = _np._operand_array(element)
-    return _isin(element, test_elements, assume_unique=assume_unique, invert=invert, kind=kind).reshape(element.shape)
+    element, bytes1 = _np._isin_operand(element)
+    return _isin(element, test_elements, assume_unique=assume_unique, invert=invert, kind=kind, bytes1=bytes1).reshape(element.shape)
 
 
 def _in1d(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
     # (NumPy 1.x's: the first argument flattened, a 1-D result)
-    return isin(ravel(ar1), ar2, assume_unique=assume_unique, invert=invert, kind=kind)
+    return isin(ar1, ar2, assume_unique=assume_unique, invert=invert, kind=kind).ravel()
 
 
 in1d = _removed_alias(_in1d, "in1d", "np.isin")

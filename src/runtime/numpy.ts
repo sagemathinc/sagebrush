@@ -1742,13 +1742,16 @@ function bufferNoCopy(x: any, dtype: any) {
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
   return readArray(x, dtype, copyKw, strOK);
 }
-function readArray(x: any, dtype: any, copyKw: any, strOK: boolean, operands?: WeakMap<ObjArray, number>): NDArray {
+// Keep the source elements for membership until both operands are known.
+// Other consumers need the inferred width and the values a bytes cast yields.
+type ByteOperands = { bytes: boolean } | WeakMap<ObjArray, number>;
+function readArray(x: any, dtype: any, copyKw: any, strOK: boolean, operands?: ByteOperands): NDArray {
   const shape: number[] & { leaf?: number } = [];
   dtype = dtypeSpelling(dtype);
   const given = dtype !== null && dtype !== undefined;
   if (given && compoundSpec(dtype)) refuseCompound(dtype);
   // (objOK: a caller that takes an object array, given no dtype: a value that is no number becomes an element of one)
-  const kinds: { dt: DType | null; bytes?: boolean; objOK: boolean } = { dt: null, objOK: strOK && !given };
+  const kinds = { dt: null as DType | null, objOK: strOK && !given, bytes: false };
   if (x instanceof ObjArray) objRefuse();
   // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
   // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
@@ -1784,7 +1787,7 @@ function readArray(x: any, dtype: any, copyKw: any, strOK: boolean, operands?: W
   const strs = (): NDArray => {
     if (!strOK && !kinds.bytes) strRefuse();
     try {
-      const r = strFromPy(x, dtype, true, operands, copyKw);
+      const r = strFromPy(x, dtype, true, operands instanceof WeakMap ? operands : undefined, copyKw);
       if (!strOK) strRefuse();
       return r as any;
     } catch (e) {
@@ -1817,7 +1820,14 @@ function readArray(x: any, dtype: any, copyKw: any, strOK: boolean, operands?: W
     if (r instanceof ObjArray) protocolLeaves(r, x, y);
     return r;
   }
-  if (kinds.bytes) return strs();
+  if (kinds.bytes) {
+    // Mixed bytes and numbers in isin: defer conversion until comparison.
+    if (operands && "bytes" in operands) {
+      operands.bytes = true;
+      return objFromPy(x, true) as any;
+    }
+    return strs();
+  }
   const dt = given ? toDtype(dtype) : (kinds.dt ?? D.float64);
   const out = empty(shape, dt);
   fill(out, x);
@@ -9765,6 +9775,52 @@ newBuiltinModule("_numpy", (m) => {
   function layoutCopy(a: NDArray, dt: DType, order: string) {
     return dt === D.complex64 ? orderedCopy(a, dt, order) : copyOrder(a, dt, order);
   }
+  const asArray = (obj: any, dtype: any = null, copyKw: any = null, order: any = null, operands?: ByteOperands) => dtypeScope(() => {
+    // (copy=False: only a buffer's checked here, bufferNoCopy)
+    if (copyKw === false) bufferNoCopy(obj, dtype);
+    if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
+    if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
+    // (with a dtype, a new array, as NumPy's for a string array)
+    if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
+    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
+    if (obj instanceof NDArray) {
+      if (dtype !== null && strSpec(dtype) !== null) return numToStr(obj, strSpec(dtype)!);
+      // A numeric cast uses the same order as array (K by default). Its strides decide the next reduction's inner loop.
+      const dt = dtype === null ? obj.dt : toDtype(dtype);
+      if (dt === obj.dt) return obj;
+      // For an asarray cast only explicit C or F forces contiguity. A keeps the stride permutation too.
+      const ord = orderArg(order);
+      return copyOrder(obj, dt, ord === "A" ? "K" : ord);
+    }
+    return readArray(obj, dtype, undefined, true, operands);
+  });
+  fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order: any = null) => asArray(obj, dtype, copyKw, order));
+  // Private temporary operands never escape as an inferred array.
+  // Keep their widths until stack has validated shapes and axis.
+  const byteWidths = new WeakMap<ObjArray, number>();
+  const operandArray = (obj: any) => asArray(obj, null, null, null, byteWidths);
+  fn("_operand_array", operandArray);
+  fn("_isin_operand", (obj: any) => {
+    const info = { bytes: false };
+    const a = asArray(obj, null, null, null, info);
+    return tuple([a, info.bytes]);
+  });
+  function stackOperands(arrays: (ObjArray | StrArray | NDArray)[]) {
+    if (!arrays.some((a) => isO(a) && byteWidths.has(a)) || arrays.some((a) => isO(a) && !byteWidths.has(a))) return arrays;
+    // No object input: bytes can only escape into a Unicode result.
+    if (!arrays.some(isS)) {
+      let width = 1;
+      for (const a of arrays) width = Math.max(width, isO(a) ? byteWidths.get(a)! : defaultLen((a as NDArray).dt));
+      refuseFlexible("S" + width, true);
+    }
+    return arrays.map((a) => {
+      if (!isO(a)) return a;
+      const out = strEmpty(a.shape, strDtype(byteWidths.get(a)!));
+      for (let i = 0; i < a.size; i++) out.data[i] = Ty.decode(a.data[i], "ascii");
+      return out;
+    });
+  }
+  fn("_stack_operands", stackOperands);
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
     const c = orderedCopy(a, a.dt, "K");
@@ -9803,45 +9859,6 @@ newBuiltinModule("_numpy", (m) => {
     while (r.ndim < nmin) r = rs(r, [1, ...r.shape]);
     return r;
   }));
-  const asArray = (obj: any, dtype: any = null, copyKw: any = null, order: any = null, operands?: WeakMap<ObjArray, number>) => dtypeScope(() => {
-    // (copy=False: only a buffer's checked here, bufferNoCopy)
-    if (copyKw === false) bufferNoCopy(obj, dtype);
-    if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
-    if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
-    // (with a dtype, a new array, as NumPy's for a string array)
-    if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
-    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
-    if (obj instanceof NDArray) {
-      if (dtype !== null && strSpec(dtype) !== null) return numToStr(obj, strSpec(dtype)!);
-      // A numeric cast uses the same order as array (K by default). Its strides decide the next reduction's inner loop.
-      const dt = dtype === null ? obj.dt : toDtype(dtype);
-      if (dt === obj.dt) return obj;
-      // For an asarray cast only explicit C or F forces contiguity. A keeps the stride permutation too.
-      const ord = orderArg(order);
-      return copyOrder(obj, dt, ord === "A" ? "K" : ord);
-    }
-    return readArray(obj, dtype, undefined, true, operands);
-  });
-  fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order: any = null) => asArray(obj, dtype, copyKw, order));
-  // Private temporary operands never escape as an inferred array.
-  // Keep their widths until stack has validated shapes and axis.
-  const byteWidths = new WeakMap<ObjArray, number>();
-  fn("_operand_array", (obj: any) => asArray(obj, null, null, null, byteWidths));
-  fn("_stack_operands", (arrays: (ObjArray | StrArray | NDArray)[]) => {
-    if (!arrays.some((a) => isO(a) && byteWidths.has(a)) || arrays.some((a) => isO(a) && !byteWidths.has(a))) return arrays;
-    // No object input: bytes can only escape into a Unicode result.
-    if (!arrays.some(isS)) {
-      let width = 1;
-      for (const a of arrays) width = Math.max(width, isO(a) ? byteWidths.get(a)! : defaultLen((a as NDArray).dt));
-      refuseFlexible("S" + width, true);
-    }
-    return arrays.map((a) => {
-      if (!isO(a)) return a;
-      const out = strEmpty(a.shape, strDtype(byteWidths.get(a)!));
-      for (let i = 0; i < a.size; i++) out.data[i] = Ty.decode(a.data[i], "ascii");
-      return out;
-    });
-  });
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;
     const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
@@ -10334,12 +10351,12 @@ newBuiltinModule("_numpy", (m) => {
   fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
-    const spec = typeof dtype === "string" ? dtype : null;
+    const spec = dtypeSpelling(dtype);
     // (big-endian data read into a native array: its dtype and tobytes are native, a documented deviation from NumPy,
     // whose result keeps the '>' order. The whole string is read as a dtype, so only a valid one is: '><i4' is not
     // understood, as NumPy's)
-    const dt = toDtype(dtype, D.float64, true);
-    const big = spec !== null && spec.startsWith(">");
+    const dt = toDtype(spec, D.float64, true);
+    const big = typeof spec === "string" && spec.startsWith(">");
     // (count and offset as C ssize_t, then NumPy's PyArray_FromBuffer checks in its order, exactly: the offset within
     // the buffer, then the count, its count * itemsize C's, wrapping past intp, before the array's own limit)
     const ssize = (v: any): bigint => {
@@ -10428,16 +10445,13 @@ newBuiltinModule("_numpy", (m) => {
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
   });
   fn("concatenate", (arrays: any, axis: any = 0) => {
-    // (a sequence whose array is an object array, [None] say, is that object array, as np.asarray makes it; not
-    // bytes, which NumPy's 'S' dtype, not here yet, would promote as strings; a numeric array is kept too, so an
-    // __array__ in the sequence is called once, as NumPy's)
-    const given = O.toArray(arrays), anyObj = given.some(isO);
-    const xs = given.map((x: any) => {
-      if (anyObj || anyArray(x) || !isSeq(x) || strArg(x)) return x;
-      const r: any = fromPy(x, null, undefined, true);
-      if (r instanceof NDArray) return r;
-      return r instanceof ObjArray && !r.data.some((v: any) => v instanceof Obj.PyBytes) ? r : x;
-    });
+    // Discover sequences once, including __array__ and object elements.
+    // As in stack, an object input wins before any bytes are decoded.
+    // Keep bare Python numbers for the string promotion error below.
+    const inputs = O.toArray(arrays).map((x: any) => isSeq(x) ? operandArray(x) : x);
+    const xs = inputs.some((x: any) => byteWidths.has(x))
+      ? stackOperands(inputs.map((x: any) => anyArray(x) ? x : operandArray(x)))
+      : inputs;
     // (an object array among them: an object array of every element, as NumPy's)
     if (xs.some(isO)) {
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [objOperand(x).size])), 0);

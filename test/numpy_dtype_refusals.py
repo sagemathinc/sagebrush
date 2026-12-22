@@ -157,6 +157,47 @@ check("np.array([B(b'x'),'a'])", ("<U4", ['x', 'a']))
 check("np.array([B(b'x')])", "ValueError: invalid literal for int() with base 10: b'x'")
 check("np.array([B(b'128')])", "OverflowError: Python integer 128 out of bounds for int8")
 
+# A buffer reader accepts non-native data and returns native values.
+# Array constructors and casts must refuse to claim that byte order.
+for spec in ("b'>i2'", "np.str_('>i2')", "np.array(['>i2'])[0]"):
+    check(r"np.frombuffer(b'\x00\x01\x00\x02',dtype=" + spec + ").tolist()", [1, 2])
+    for expr in ("np.array([1],dtype={})", "np.asarray([1],dtype={})", "np.zeros(1,dtype={})",
+                 "np.ones(1,dtype={})", "np.full(1,2,dtype={})", "np.array([1]).astype({})"):
+        check(expr.format(spec), ">i2", "non-native byte order dtype '>i2' is not supported yet")
+check(r"np.frombuffer(b'\x01\x00',dtype=b'<i2').tolist()", [1])
+check(r"np.frombuffer(b'x\x3f\xc0\x00\x00',dtype=b'>f4',offset=1).tolist()", [1.5])
+
+# The sort path compares in a common dtype. Short lists and actual
+# object operands use pairwise equality without that promotion.
+check("np.isin([1,2,b'NA'],np.arange(20))", ("|b1", [True, True, False]))
+check("np.isin([1,2,b'NA'],np.arange(3))", ("|b1", [False, False, False]))
+check("np.isin([b'1',2,b'NA'],np.arange(20),invert=True)", ("|b1", [False, False, True]))
+check("np.isin(np.arange(3),[1,2,b'NA']*10)", ("|b1", [False, True, True]))
+check("np.isin([1,2,b'NA'],[b'1',b'2'])", ("|b1", [True, True, False]))
+check("np.isin([1,2,b'NA'],np.array([1,b'2'],object))", ("|b1", [False, True, False]))
+check("np.isin([1,2,b'NA',None],np.arange(3))", ("|b1", [True, True, False, False]))
+# NumPy 2.5.1 removed in1d. Compare the compatibility alias with flattened isin.
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    flat = "np.in1d([[1,2,b'NA']],np.arange(20))" if "--sagebrush" in sys.argv else "np.isin([[1,2,b'NA']],np.arange(20)).ravel()"
+    check(flat, ("|b1", [True, True, False]))
+
+# Decimal equality alone would miss a change in scale or even type.
+amount = Decimal("1.20")
+parts = [[b'USD'], [amount], ['paid']]
+check("np.stack(parts,axis=1)", ("|O", [[b'USD', amount, 'paid']]))
+check("np.stack(parts,axis=1)[0,1] is amount", True)
+check("repr(np.concatenate(parts).tolist())", "[b'USD', Decimal('1.20'), 'paid']")
+check("np.concatenate(parts)[1] is amount", True)
+check("np.concatenate([[amount], [b'USD'], ['paid']],axis=None)", ("|O", [amount, b'USD', 'paid']))
+check("np.full(2,[amount,b'USD'],object)[0] is amount", True)
+check("np.full_like(np.array([None,None]),[b'USD',amount])[1] is amount", True)
+check("np.shape([[amount,b'USD']])", (1, 2))
+check("np.ndim([[b'USD',amount]])", 2)
+check("np.size([[b'USD',amount]],axis=1)", 2)
+check("np.array_equal([b'1',2],[b'1',b'2'])", True)
+check("np.array_equiv([[b'1',2]],[b'1',b'2'])", True)
+
 string_field = "TypeError: StringDType is not currently supported for structured dtype fields."
 check("np.dtype([('x','T')])", string_field)
 check("np.dtype([('x',b'T')])", string_field)
