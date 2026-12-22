@@ -166,10 +166,26 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _ff_extension :: Sage's), its construction bounded as GF's (the shared Conway budget). #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ff.py :: _ff_extension :: raise NotImplementedError(\"extension of a finite field by a polynomial is not supported yet\") #1": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ff.py :: _ff_extension :: raise NotImplementedError(\"extension of a finite field by a reducible polynomial is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_ff.py :: _ff_over :: NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet #0": {
   "class": "none",
   "owner": "finite fields",
   "reason": "over(F, gen=...) with a generator other than the field's: an unsupported feature refused rather than ignored (audit B1903 P1 item 2); refuses nothing for size"
+ },
+ "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"%r over a field embedded by a map other than the coercion is not supported yet\" % self) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_ff.py :: _ff_over :: raise NotImplementedError(\"a generator of %r over %r other than %r is not supported yet\" % (self, F, self.gen())) #0": {
   "class": "none",
@@ -184,5 +200,9 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _ring_contains :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
  }
 }

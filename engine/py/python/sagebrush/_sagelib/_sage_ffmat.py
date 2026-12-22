@@ -1440,6 +1440,9 @@ class FFVector:
         return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
 
     def __mul__(self, o):
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, o, False)
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1476,6 +1479,9 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, o, True)
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1801,7 +1807,7 @@ def _ff_index(k, n):
         if k.step == 0:
             raise ValueError("slice step cannot be zero")
         return k
-    if isinstance(k, (list, tuple)):
+    if isinstance(k, (list, tuple, range)):
         # (a list of indices, as before: an empty one selects nothing)
         return k
     import operator
@@ -2005,13 +2011,22 @@ class FFMatrix:
                 raise IndexError("index must be an integer or pair of integers")
             i = _ff_index(_read_key(ij[0]), len(self._rows))
             j = _ff_index(_read_key(ij[1]), self._ncols)
-            if isinstance(i, slice) or isinstance(j, slice):
-                rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
-                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
-            return self._rows[i][j]
-        if isinstance(ij, slice):
-            return FFMatrix(self._base, self._rows[ij], self._ncols)
+            if isinstance(i, int) and isinstance(j, int):
+                return self._rows[i][j]
+            return self._block(i, j)
+        if isinstance(ij, (slice, list, tuple, range)):
+            return self._block(ij, slice(None))
         return FFVector(self._base, self._rows[_read_key(ij)])
+
+    def _block(self, i, j):
+        # (rows and columns each by an index, a slice or a list of indices, as Matrix.__getitem__; the
+        # block's shape is checked before its indices are read, and kept when it has no rows)
+        from _sage_matrix import _count, _select, _shape
+        i, j = (list(k) if isinstance(k, range) else k for k in (i, j))
+        _shape(_count(i, len(self._rows)), _count(j, self._ncols))
+        rs, cs = _select(i, len(self._rows))[0], _select(j, self._ncols)[0]
+        rows = self._rows
+        return FFMatrix(self._base, [[rows[r][c] for c in cs] for r in rs], len(cs))
 
     def __setitem__(self, ij, v):
         from _sage_matrix import _set_matrix_entries
@@ -3021,6 +3036,9 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
+        if isinstance(o, (int, _F)) and o == 0:
+            # (an exact 0, over the inexact fields too, as Sage; RR(0) divides to infinities)
+            raise ZeroDivisionError("rational division by zero")
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")

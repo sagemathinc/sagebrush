@@ -1,0 +1,6 @@
+{
+ "lib/_sage_ff_more.py :: named_modulus :: raise NotImplementedError(\"the modulus %r is not available in sagebrush yet (give the polynomial)\" % (name,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ }
+}

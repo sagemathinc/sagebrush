@@ -1,0 +1,163 @@
+(4, x + 3)
+ValueError the degree of the modulus does not equal the degree of the field
+(2, x + 3, False)
+(2, x + 3)
+(0, True, True, False, False)
+(0, False)
+ValueError no such algorithm for finding an irreducible polynomial: bogus
+([0, 1, 2, 3, 4], 2, 2, 3, 2)
+(2, x + 3)
+(4, x + 1)
+(True, True, True, 0)
+(x^2 + 2*x + 2, True, True)
+(True, 2)
+ValueError no such algorithm for finding an irreducible polynomial: bogus
+x^2 + 1
+x^4 + x + 1
+(True, True, True)
+RuntimeError requested Conway polynomial not in database.
+RuntimeError requested Conway polynomial not in database.
+RuntimeError requested Conway polynomial not in database.
+RuntimeError requested Conway polynomial not in database.
+(True, True, True, False, True)
+(True, True, False, False, True)
+(z2 + 1, Finite Field in z2 of size 2^2)
+(z2, Finite Field in z2 of size 2^2)
+(z2 + 1, Finite Field in z2 of size 2^2)
+(True, True, False, False, True)
+Coercion map:
+  From: Integer Ring
+  To:   Finite Field in z2 of size 2^2
+Ring morphism:
+  From: Ring of integers modulo 4
+  To:   Finite Field in z2 of size 2^2
+  Defn: 1 |--> 1
+Natural morphism:
+  From: Integer Ring
+  To:   Finite Field of size 5
+(Natural morphism:
+  From: Integer Ring
+  To:   Ring of integers modulo 6, Natural morphism:
+  From: Ring of integers modulo 12
+  To:   Ring of integers modulo 6, None)
+1
+Coercion map:
+  From: Set of Python objects of class 'int'
+  To:   Finite Field in z2 of size 2^2
+(False, True, False, False, True)
+(False, True, False, True, False, True, True, False)
+(False, True, False, True, True, False)
+(False, False, False, False, False, True, True, False, False, True, True, False)
+(False, False, False, False, False, False, False, False, True, False)
+(Finite Field in z4 of size 2^4, Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4)
+(Finite Field in b of size 2^4, Ring morphism:
+  From: Finite Field in a of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: a |--> b^2 + b)
+(Finite Field in z3 of size 2^3, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z3 of size 2^3
+  Defn: 1 |--> 1)
+(Finite Field in w4 of size 2^4, Finite Field in z4 of size 2^4, Finite Field in w3 of size 2^3, Finite Field in c of size 2^4)
+(Finite Field in z2 of size 2^2, Identity endomorphism of Finite Field in z2 of size 2^2)
+ValueError no such finite field implementation: 'bogus'
+Finite Field in b of size 5^2
+(Finite Field in b of size 5^2, Ring morphism:
+  From: Finite Field of size 5
+  To:   Finite Field in b of size 5^2
+  Defn: 1 |--> 1)
+Finite Field of size 5
+2*b^3 + 2*b^2 + 1
+(Finite Field in b of size 2^6, Ring morphism:
+  From: Finite Field in a of size 2^3
+  To:   Finite Field in b of size 2^6
+  Defn: a |--> b^4 + b^2 + b)
+ValueError logarithm with base 0 is not defined since it is not a unit modulo 2
+ValueError logarithm with base 0 is not defined since it is not a unit modulo 5
+ValueError logarithm with base 0 is not defined since it is not a unit modulo 5
+ValueError logarithm of 0 is not defined since it is not a unit modulo 5
+ValueError logarithm of 0 is not defined since it is not a unit modulo 5
+ValueError logarithm with base 2 is not defined since it is not a unit modulo 8
+ValueError logarithm with base 0 is not defined since it is not a unit modulo 8
+ValueError logarithm of 2 is not defined since it is not a unit modulo 8
+ValueError logarithm of 0 is not defined since it is not a unit modulo 3
+(Frobenius endomorphism a |--> a^2 on Finite Field in a of size 2^2, a + 1)
+(Frobenius endomorphism z4 |--> z4^2 on Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^(2^2) on Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^(2^3) on Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^2 on Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^(2^3) on Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4)
+(Frobenius endomorphism z4 |--> z4^(2^2) on Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^(2^2) on Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4, Identity endomorphism of Finite Field in z4 of size 2^4, Frobenius endomorphism z4 |--> z4^(2^3) on Finite Field in z4 of size 2^4, 4, 2, 1, 3)
+(True, Finite Field in z4 of size 2^4, Finite Field in z4 of size 2^4, False, True, Frobenius endomorphism z4 |--> z4^(2^3) on Finite Field in z4 of size 2^4)
+Identity endomorphism of Finite Field of size 5
+((Finite Field in z4_fixed of size 2^2, Ring morphism:
+  From: Finite Field in z4_fixed of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z4_fixed |--> z4^2 + z4), True, True)
+(1, z4^2 + z4 + 1, 1)
+TypeError n (=1/2) is not an integer
+Frobenius endomorphism z4 |--> z4^2 on Finite Field in z4 of size 2^4
+TypeError an integer is required
+(True, False, [False, False, False, True])
+[a, a^2, a^2 + a + 1]
+[b^4 + b^2 + b, b^5 + b + 1, b^5 + b^4 + b^2]
+([b + 1, b^2 + 1, b^2 + b + 1], [a + 1, a^2 + 1, a^2 + a])
+[2*b^3 + 2*b^2 + b, b^3 + b^2 + 2*b]
+([2*b + 2, b + 1], [2*a + 2, a + 2])
+[Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4, Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4 + 1]
+[]
+([Ring endomorphism of Finite Field in a of size 2^2
+  Defn: a |--> a, Ring endomorphism of Finite Field in a of size 2^2
+  Defn: a |--> a + 1], [Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z2 of size 2^2
+  Defn: 1 |--> 1])
+[]
+(Finite Field in z2 of size 2^2, Finite Field in c of size 2^2)
+(Finite Field in z2 of size 2^2, Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4)
+ValueError no subfield of order 2^3
+(Finite Field in z4 of size 2^4, Finite Field of size 2, Finite Field in b of size 2^4)
+Finite Field in b2 of size 2^2
+(Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4, Section of Ring morphism:
+  From: Finite Field in z2 of size 2^2
+  To:   Finite Field in z4 of size 2^4
+  Defn: z2 |--> z4^2 + z4)
+(z2, 1, z2)
+ValueError z4 is not in the image of Ring morphism:   From: Finite Field in z2 of size 2^2   To:   Finite Field in z4 of size 2^4   Defn: z2 |--> z4^2 + z4
+(Section of Ring morphism:
+  From: Finite Field in a of size 2^2
+  To:   Finite Field in b of size 2^4
+  Defn: a |--> b^2 + b, a, True, False)
+Section of Ring endomorphism of Finite Field in a of size 3^2
+  Defn: a |--> 2*a + 1
+(Field in z4 with defining polynomial x^2 + x + z2 over its base, x^2 + x + z2)
+(x^2 + x + 1, y^2 + y + 1, y^2 + y + 1, x^2 + x + 1, x^2 + x + 1, y^2 + y + 1)
+ValueError unknown algorithm 'bogus'
+ValueError unknown algorithm 'bogus'
+ValueError variable name must be nonempty
+ValueError variable name must be nonempty
+ValueError variable name '1x' does not start with a letter
+(Finite Field in z2 of size 2^2, Finite Field of size 5, Finite Field in b of size 3^2)
+ValueError the order of a finite field must be a prime power
+ValueError the order of a finite field must be a prime power
+ValueError wrong input for finite field constructor
+ValueError no such finite field implementation: 'bogus'
+ValueError no such finite field implementation: 'bogus'
+ValueError q must be a 2-power
+ValueError variable name '1a' does not start with a letter
+ValueError variable name must be nonempty
+ValueError variable name 'a b' is not alphanumeric
+(True, x^2 + 1)
+(True, 4)
+(True, w4^3)
