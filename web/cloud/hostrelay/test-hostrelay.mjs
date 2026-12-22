@@ -643,6 +643,30 @@ for (const when of ["first", "second"]) {
   ok((await Promise.all([...hs.filter((_, i) => i !== 2), next].map((r) => r.L.closedWith()))).every((x) => x === 4403), "…and a revoke ends all 16");
 }
 
+// ---- many more than 50 rows from before the limit, all their hosts gone: the first to come back is let in at once
+{
+  const t = (await newToken(ca, "far past the limit")).body;
+  const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
+  const fill = async (hosts) => { for (const h of hosts) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A).run(); };
+  await fill(old);
+  const s = newSigner();
+  await fill([idOf(s.pub)]);
+  const r = await register(s, t.token);
+  ok(r.okMsg?.t === "ok" && await count() <= 31, "a token with 131 rows from before the limit, none connected: the last of its hosts registers at its first try", { closed: r.L.closed, n: await count() });
+  // (16 live among them: all the rest are asked, and it's still refused)
+  const live = [r];
+  await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND host <> ?2").bind(t.id, idOf(s.pub)).run();
+  for (let i = 0; i < 15; i++) live.push(await register(newSigner(), t.token));
+  await fill(old);
+  const last = newSigner();
+  await fill([idOf(last.pub)]);
+  const no = await register(last, t.token);
+  ok(live.every((x) => x.okMsg && x.L.closed === null) && no.okMsg === null && (await no.L.closedWith()) === 4429 && await count() === 17, "…with 16 of them live: refused, 4429, once every gone one is out of the list", { closed: no.L.closed, n: await count() });
+  live[3].L.close(); await sleep(100);
+  ok((await register(last, t.token)).okMsg?.t === "ok" && await count() === 16, "…and let in when one of the 16 goes");
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+}
+
 // ---- a client's token is used by the pipe it opens (last_used, "not used yet" in the lists)
 {
   const T1 = (await newToken(ca, "the host")).body, T2 = (await newToken(ca, "a client")).body;

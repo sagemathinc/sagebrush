@@ -108,12 +108,14 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     this.dropping = (async () => { await this.env.SHARE_DB!.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND host = ?2").bind(token, await this.idOfThis()).run(); })();
     try { await this.dropping; } catch {} finally { this.dropping = null; }
   }
-  /** A token's list of hosts is full: the listed hosts with nothing left under it take their rows out */
-  async dropGone(token: string, id: string) {
-    const rows = await this.env.SHARE_DB!.prepare("SELECT host FROM relay_token_hosts WHERE token_id = ?1 AND host <> ?2 ORDER BY rowid LIMIT 50").bind(token, id).all<{ host: string }>();
-    const ns = this.env.HOST_RELAY!;
-    await Promise.all(((rows as { results?: { host: string }[] }).results ?? []).filter((r) => ID_RE.test(r.host)).map((r) =>
+  /** A token's list of hosts is full: the listed hosts with nothing left under it take their rows out, 50 at a time: those
+   *  after the row `after`. The last row asked about, or null: there are no more */
+  async dropGone(token: string, id: string, after: number): Promise<number | null> {
+    const rows = await this.env.SHARE_DB!.prepare("SELECT rowid AS n, host FROM relay_token_hosts WHERE token_id = ?1 AND host <> ?2 AND rowid > ?3 ORDER BY rowid LIMIT 50").bind(token, id, after).all<{ n: number; host: string }>();
+    const ns = this.env.HOST_RELAY!, list = (rows as { results?: { n: number; host: string }[] }).results ?? [];
+    await Promise.all(list.filter((r) => ID_RE.test(r.host)).map((r) =>
       ns.get(ns.idFromName(r.host)).fetch(`https://relay/drop-token?token=${token}`, { headers: { "x-hr-id": r.host } }).catch(() => {})));
+    return list.at(-1)?.n ?? null;
   }
 
   /** What a self-hosted site ends itself (tokens.ts HostRelaySelf; nothing on Cloudflare calls this): the pipes a session
@@ -263,8 +265,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     try {
       wrote = await add();
       if (!wrote && (await tokenById(this.env, who.id))) {
-        await this.dropGone(who.id, id);
-        wrote = await add();
+        // (a token from before the limit can have any number of rows: on until this host has a place, or all were asked)
+        for (let at: number | null = -1; !wrote && (at = await this.dropGone(who.id, id, at)) !== null; ) wrote = await add();
         full = !wrote && !!(await tokenById(this.env, who.id));
       }
     }
