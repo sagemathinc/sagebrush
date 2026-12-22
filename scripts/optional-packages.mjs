@@ -7,6 +7,11 @@
 //
 //   node scripts/optional-packages.mjs check [NAME...]
 //       each package's sagebrush.json, its pins, and the contract lint (§5)
+//   node scripts/optional-packages.mjs pin NAME...
+//       rewrite the SHA-256 of each shipped file in the named packages' sagebrush.json, after an edit or a merge
+//       (take one side of a conflict there, then run this), and print each change for review.  It writes nothing
+//       else, and check still refuses any pin that doesn't match its file.  A js package is refused: its vendored
+//       files' pins are never rewritten from the files
 //   node scripts/optional-packages.mjs build --out DIR [--pre] [--costs FILE] [NAME...]
 //       a package set in DIR: pkg/<sha256>.json chunks, pkgset/<S>.json (S is
 //       the index's own SHA-256), pkgmeta/<S>/uses-<dir>.json; prints S.
@@ -54,6 +59,42 @@ function walkFiles(dir, base = dir, out = []) {
     else throw new Error(`${relative(root, p)} is not a file or a directory`);
   }
   return out;
+}
+
+/** Rewrite one Python package's pins from its files; the changes, as lines "changed|added|removed <file>", and
+ * "not in python.modules: <module>" for a file no listed module names (a merge that took the other side's list loses one
+ * silently: check reads the list to the files, not back). */
+export function repin(dir, rootDir = root) {
+  const at = join(rootDir, "optional", dir), file = join(at, "sagebrush.json");
+  const bad = (why) => {
+    throw new Error(`optional/${dir}: ${why}`);
+  };
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(dir) || !existsSync(file)) bad("no such package");
+  let m;
+  try {
+    m = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    bad(`sagebrush.json is not JSON (${e.message}); after a merge, take one side of its conflicts first`);
+  }
+  if (Object.hasOwn(m, "js")) bad("a js package's pins hold its vendored files: they are never rewritten from the files");
+  if (!safePath(m.python?.root)) bad("python.root must be a directory inside the package");
+  const present = walkFiles(at).filter((f) => !DOCS.test(f) && f.startsWith(m.python.root + "/"));
+  for (const f of present) if (!f.endsWith(".py")) bad(`${f}: shipped files are .py files under python.root`);
+  const old = new Map(Object.entries(m.files ?? {}));
+  const files = new Map(present.sort().map((f) => [f, sha256(readFileSync(join(at, f)))]));
+  const changes = [];
+  for (const f of [...new Set([...old.keys(), ...files.keys()])].sort()) {
+    if (!old.has(f)) changes.push(`added ${f}`);
+    else if (!files.has(f)) changes.push(`removed ${f}`);
+    else if (old.get(f) !== files.get(f)) changes.push(`changed ${f}`);
+  }
+  if (changes.length) writeFileSync(file, JSON.stringify({ ...m, files: Object.fromEntries(files) }, null, 2) + "\n");
+  const listed = new Set(Array.isArray(m.python.modules) ? m.python.modules : []);
+  for (const f of files.keys()) {
+    const mod = f.slice(m.python.root.length + 1, -".py".length).replace(/\/__init__$/, "").replaceAll("/", ".");
+    if (!listed.has(mod)) changes.push(`not in python.modules: ${mod}`);
+  }
+  return changes;
 }
 
 /** The optional packages under root/optional (or just `names`): their manifests and file texts; throws on the first problem. */
@@ -917,6 +958,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         console.log(`${p.id}: ${findings.length ? findings.length + " contract finding(s)" : "ok"}; needs core API ${api.api} level ${level}`);
       }
       process.exit(bad ? 1 : 0);
+    } else if (cmd === "pin") {
+      if (!rest.length) throw new Error("pin needs the names of the packages");
+      for (const dir of rest) {
+        const changes = repin(dir);
+        for (const c of changes) console.log(`optional/${dir}: ${c}`);
+        console.log(`optional/${dir}: ${changes.filter((c) => /^(changed|added|removed) /.test(c)).length} pin(s) rewritten`);
+      }
     } else if (cmd === "build") {
       const out = opt("--out");
       const costsFile = opt("--costs");
@@ -987,7 +1035,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | pin NAME... | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {

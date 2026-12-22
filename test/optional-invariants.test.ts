@@ -366,3 +366,41 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(level("import m\nr = getattr(m, 'f')(1); n = m\n", dyn({ call: [] })), 2, "the same module escaping on the declared line");
   assert.ok(lintPackage(pkg(src, dyn({})), api).uses.some((u: any) => u.target === "m.f" && u.declared), "the declared target is in uses");
 });
+
+test("pin rewrites a package's pins from its files, names each change, and leaves the rest of the manifest alone", async () => {
+  const { repin, readOptional } = await esm("scripts/optional-packages.mjs");
+  const root = mkdtempSync(join(tmpdir(), "sb-repin-"));
+  try {
+    const at = join(root, "optional", "hello"), manifest = join(at, "sagebrush.json");
+    cpSync(join(repo, "optional", "hello"), at, { recursive: true });
+    mkdirSync(join(root, "lib"));
+    const before = readFileSync(manifest, "utf8"), m = JSON.parse(before), [first] = Object.keys(m.files);
+    assert.deepEqual(repin("hello", root), []);
+    assert.equal(readFileSync(manifest, "utf8"), before, "nothing changed: nothing written");
+    // an edit: check refuses it until its pin is rewritten, and only that pin moves
+    writeFileSync(join(at, first), readFileSync(join(at, first), "utf8") + "# edited\n");
+    assert.throws(() => readOptional(root, ["hello"]), /its SHA-256 is/);
+    assert.deepEqual(repin("hello", root), [`changed ${first}`]);
+    const after = JSON.parse(readFileSync(manifest, "utf8"));
+    assert.notEqual(after.files[first], m.files[first]);
+    assert.deepEqual({ ...after, files: { ...after.files, [first]: m.files[first] } }, m);
+    readOptional(root, ["hello"]);
+    // a file added, whose module the list doesn't have, and then removed
+    writeFileSync(join(at, m.python.root, "zz_new.py"), "X = 1\n");
+    assert.deepEqual(repin("hello", root), [`added ${m.python.root}/zz_new.py`, "not in python.modules: zz_new"]);
+    rmSync(join(at, m.python.root, "zz_new.py"));
+    assert.deepEqual(repin("hello", root), [`removed ${m.python.root}/zz_new.py`]);
+    // refused: a conflict left in the file, a shipped file that isn't Python, a js package, a name that isn't one
+    const good = readFileSync(manifest, "utf8");
+    writeFileSync(manifest, "<<<<<<< ours\n" + good);
+    assert.throws(() => repin("hello", root), /not JSON .*take one side of its conflicts first/);
+    writeFileSync(manifest, good);
+    writeFileSync(join(at, m.python.root, "x.bin"), "x");
+    assert.throws(() => repin("hello", root), /x\.bin: shipped files are \.py files/);
+    assert.equal(readFileSync(manifest, "utf8"), good, "a refusal writes nothing");
+    assert.throws(() => repin("bash", repo), /never rewritten from the files/);
+    assert.throws(() => repin("../optional/hello", root), /no such package/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
