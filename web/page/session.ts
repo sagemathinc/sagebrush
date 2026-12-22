@@ -74,6 +74,14 @@ export function pageSession(p: PageContext) {
     return entry.ready;
   }
   async function openHistory(id: string, queue: any[]) {
+    // Listen even while the history DB opens. A version another tab
+    // commits now cannot cover any edits we queue after hearing about it.
+    const observed = new Map<string, number>();
+    const off = p.IdbPatchStore && new p.IdbPatchStore(null, id).subscribe((env: any) => observed.set(env.time, queue.length));
+    try { await loadHistory(id, queue, observed); }
+    finally { off?.(); }
+  }
+  async function loadHistory(id: string, queue: any[], observed: Map<string, number>) {
     const shown = () => p.current.id === id && p.historyQueue === queue;
     const needed = () => shown() || queue.length > 1;
     const hdb = await p.historyDbReady;
@@ -83,18 +91,51 @@ export function pageSession(p: PageContext) {
       if (!p.ttEl.hidden) p.ttRefresh(true);
       return;
     }
-    let NotebookHistory: any;
-    try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
+    const store = new p.IdbPatchStore(hdb, id);
+    const before = await store.latestVersionTime();
+    let NotebookHistory: any, toRecords: any;
+    try { ({ NotebookHistory, toRecords, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
     if (!needed()) return;
     // (one history of a notebook per tab: an agent's write's own, opened while the page didn't show it, closed first)
     await p.agentHistoryIdle?.(id);
     if (!needed()) return;
-    const h = new NotebookHistory(new p.IdbPatchStore(hdb, id));
+    const h = new NotebookHistory(store);
     await h.init();
     if (!needed()) return h.close();
-    // (nothing for one that is the last version; one with no base is not recorded: said, never guessed)
-    let prior: any;
-    for (const { doc, base } of queue.splice(0)) {
+    // Never apply an old opening snapshot to a newer head. A later
+    // committed version can already include a prefix of our saves (e.g.
+    // the other tab opened on the last one). Only merge the remaining
+    // edits, each from its own base. Older repeated text does not count.
+    const edits = queue.splice(0);
+    const times: string[] = h.editTimes();
+    let first = times.lastIndexOf(before) + 1;
+    if (observed.size) {
+      const seen = times.findIndex(t => observed.has(t));
+      if (seen >= 0) first = Math.min(first, seen);
+    }
+    let start = 0;
+    if (first < times.length) {
+      start = 1;
+      const pending = new Map<string, number[]>();
+      for (let i = 1; i < edits.length; i++) {
+        const key = h.versionKey(edits[i].doc);
+        if (!pending.has(key)) pending.set(key, []);
+        pending.get(key)!.push(i);
+      }
+      for (let i = first; i < times.length && start < edits.length; i++) {
+        const time = times[i], limit = observed.get(time) ?? edits.length;
+        const matches = pending.get(h.versionKey(h.docAt(time)));
+        if (!matches) continue;
+        for (let j = matches.length - 1; j >= 0 && matches[j] >= start; j--) {
+          const at = matches[j];
+          if (at >= limit || !h.valueAt(time).isEqual(toRecords(edits[at].doc))) continue;
+          start = at + 1;
+          break;
+        }
+      }
+    }
+    let prior = edits[start - 1];
+    for (const { doc, base } of edits.slice(start)) {
       // (the open's own version, of the notebook as stored: an agent's change whose version was missed, when it is that,
       // recorded as the agent's (S6, agent-history.ts takeMissed))
       if (base === "head") h.record(doc, h.docOfHead(), p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined);
