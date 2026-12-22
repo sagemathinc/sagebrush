@@ -855,13 +855,16 @@ export class CocalcProjectStore {
    *  ending (a running cell's outputs are about to change the document, so it counts as unsaved). */
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
-  runEnded() { this.running = Math.max(0, this.running - 1); }
+  runEnded() { this.running = Math.max(0, this.running - 1); this.settleDirty(); }
   /** This file isn't writable here: the page then locks the notebook's edits (its cells, title and language) while its
    *  cells still run as ever, so nothing is offered as an edit only to be refused as a save (#6276). */
   get runOnly() { return this.session?.caps?.write === false; }
   /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
    *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
-  markTyping(on) { this.typing = !!on; }
+  markTyping(on) { this.typing = !!on; this.settleDirty(); }
+  // (typing or a run that ended with nothing to save may be all that kept the state "dirty", as when access returned
+  //  after a Reload while either was under way: nothing else would say "clean" then, #17692)
+  settleDirty() { if (!this.closed && this.state === "dirty" && !this.hasUnsaved()) this.restoreState(); }
   /** Whether anything here isn't in the project's file. */
   // (this file's own edits not in the project yet, as the store records them; no typing flag, no run under way)
   ownUnsaved() { return !!this.asking || this.queuedDoc != null || this.pending !== null || this.inflight !== null || this.editGen > this.savedGen || this.refusedDoc != null; }

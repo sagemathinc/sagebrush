@@ -2,7 +2,7 @@
 // The S2 session (web/cocalc/session.js) against a fake hub, a fake host connection and a manual clock: landing (the
 // fragment gone before any request), exchange and sliding renew, the token kept out of everything but memory and
 // sessionStorage, the calls' refusals as the contract's codes, re-auth in place with its verifier, and sign-out.
-import { openSession, readFragment, sha256, RENEW_LEAD_MS, CALL_TIMEOUT_MS, REAUTH_WAIT_MS, REAUTH_QUEUE_MAX } from "./session.js";
+import { openSession, readFragment, sha256, RENEW_LEAD_MS, RENEW_MIN_MS, CALL_TIMEOUT_MS, REAUTH_WAIT_MS, REAUTH_QUEUE_MAX } from "./session.js";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };
@@ -1340,6 +1340,151 @@ for (const [what, old, wait] of [["a 429 with retry_after_ms 8000", { status: 42
   ok(ta.token() !== null && tb.token() !== null, "signed in: each connection has its token");
   await A.session.signOut(); await settle();
   ok(ta.token() === null && tb.token() === null, "after a sign-out here and its broadcast there: both connections' tokens read null");
+}
+
+// ---- #17691: a refusal that arrives after a renew was answered during its attempt
+const heldRefusal = (reason) => { let go; const x = { after: new Promise((r) => { go = r; }), err: { code: reason } }; return { x, go: async () => { go(); await settle(); } }; };
+const renewsOf = (w) => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+// (opened, up to a second before the timer's renew; `calls()`: how often the host was asked for `name`)
+async function beforeRenew(caps) {
+  const w = world();
+  if (caps) w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT }, host: w.host, path: "a", caps } }];
+  const asked = [], connect = w.connect;
+  w.connect = (a) => { const c = connect(a); for (const n of ["read", "versions", "writeIfUnchanged", "create"]) { const f = c[n]; c[n] = (...x) => { asked.push(n); return f(...x); }; } return c; };
+  const r = await w.open(), lapses = [];
+  r.session.on("authLapse", (x) => lapses.push(x.reason));
+  await w.advance(900_000 - RENEW_LEAD_MS - 1000);
+  return { w, ...r, lapses, calls: (n) => asked.filter((x) => x === n).length };
+}
+const outcome = (p) => p.then((r) => ({ r }), (e) => ({ code: e.code, reason: e.reason, message: e.message }));
+for (const verb of ["read", "versions", "writeIfUnchanged", "create"]) for (const caps of [undefined, { write: true }, { write: false }]) {
+  // (the renew names no caps, as documented: session.caps stays as the exchange gave it)
+  const t = await beforeRenew(caps), { w } = t, h = heldRefusal("NOT_COLLABORATOR");
+  w.wire[verb] = [h.x];
+  const p = outcome(t.files[verb]("a", new Uint8Array(), "s")); await settle();
+  await w.advance(1000); await h.go();
+  const got = await p, reads = verb === "read" || verb === "versions", ro = caps?.write === false;
+  ok(renewsOf(w) === 1 && t.session.caps.write === !ro && (ro
+    ? got.code === "AUTH_LAPSED" && got.reason === "NOT_COLLABORATOR" && t.lapses.join() === "NOT_COLLABORATOR" && t.calls(verb) === 1
+    : !t.lapses.length && !t.session.lapsed && (reads ? got.r?.name === verb && t.calls(verb) === 2 : got.code === "OFFLINE" && /try again$/.test(got.message) && t.calls(verb) === 1)),
+  `stale refusal of ${verb}, the renew naming no caps, the exchange ${JSON.stringify(caps)}: ${ro ? "read-only, lapsed" : reads ? "asked once more" : "OFFLINE, not sent again"}`, { got, lapses: t.lapses, n: t.calls(verb) });
+}
+{
+  // (a renew sent before the attempt, answered after it began)
+  const t = await beforeRenew(), { w } = t, h = heldRefusal("ARCHIVED");
+  let answer; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { answer = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  await w.advance(1000);
+  const sent = renewsOf(w);
+  w.wire.writeIfUnchanged = [h.x];
+  const p = outcome(t.files.writeIfUnchanged("a", new Uint8Array(), "s")); await settle();
+  answer(); await settle(); await h.go();
+  ok(sent === 1 && renewsOf(w) === 1 && (await p).code === "OFFLINE" && !t.session.lapsed, "a renew sent before a call and answered during it: the call's refusal is stale");
+}
+{
+  // (a renew sent, not answered yet, when the refusal arrives: nothing newer is known, so the refusal is current)
+  const t = await beforeRenew(), { w } = t, h = heldRefusal("ARCHIVED");
+  w.wire.writeIfUnchanged = [h.x];
+  const p = outcome(t.files.writeIfUnchanged("a", new Uint8Array(), "s")); await settle();
+  w.answers["/api/sagebrush/renew"] = ["hang"];
+  await w.advance(1000); await h.go();
+  ok(renewsOf(w) === 1 && (await p).code === "ARCHIVED" && t.lapses.join() === "ARCHIVED", "a renew sent during a call but not answered when it is refused: the refusal is current");
+}
+for (const first of ["stale", "current"]) {
+  // (two writes sent before the renew, one after it: only the later one's refusal lapses; a stale one after that is
+  //  refused as any call of a lapsed session)
+  const t = await beforeRenew(), { w } = t, a = heldRefusal("ARCHIVED"), b = heldRefusal("ARCHIVED"), now = heldRefusal("NOT_COLLABORATOR"), rd = heldRefusal("ARCHIVED");
+  w.wire.writeIfUnchanged = [a.x, b.x, now.x]; w.wire.read = [rd.x];
+  const write = () => outcome(t.files.writeIfUnchanged("a", new Uint8Array(), "s"));
+  const pa = write(), pb = write(), pr = outcome(t.files.read("a")); await settle();
+  await w.advance(1000);
+  const pn = write(); await settle();
+  if (first === "stale") await a.go();
+  const before = t.lapses.length;
+  await now.go(); await b.go(); await rd.go();
+  if (first === "current") await a.go();
+  const [ra, rb, rn, rr] = await Promise.all([pa, pb, pn, pr]);
+  ok(before === 0 && t.lapses.join() === "NOT_COLLABORATOR" && t.session.lapseReason === "NOT_COLLABORATOR" && rn.reason === "NOT_COLLABORATOR" &&
+    ra.code === (first === "stale" ? "OFFLINE" : "ARCHIVED") && rb.code === "ARCHIVED" && rr.code === "ARCHIVED" && t.calls("read") === 1,
+  `calls in flight together, the ${first} refusal first: only the current one lapses, once, with its reason`, { ra, rb, rn, rr, lapses: t.lapses });
+}
+for (const where of ["here", "in another tab", "in another tab, its message missed"]) for (const verb of ["read", "writeIfUnchanged"]) {
+  const t = await beforeRenew(), { w } = t, h = heldRefusal("NOT_COLLABORATOR"), outs = [];
+  t.session.on("signedOut", (x) => outs.push(x));
+  w.wire[verb] = [h.x];
+  const p = outcome(t.files[verb]("a", new Uint8Array(), "s")); await settle();
+  await w.advance(1000);
+  const n = renewsOf(w);
+  if (where === "here") await t.session.signOut();
+  else if (where === "in another tab") w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "signed-out", project: PROJECT, account: ACCOUNT });
+  else w.shared.set(`sb-cocalc-signed-out:${PROJECT}:${ACCOUNT}`, String(w.now()));
+  await settle(); await h.go();
+  const got = await p;
+  // (a write whose tab hasn't heard is answered OFFLINE; the next call finds the sign-out)
+  const unheard = where.endsWith("missed") && verb === "writeIfUnchanged";
+  const next = await code(t.files.read("a"));
+  await w.advance(3_600_000);
+  ok(n === 1 && got.code === (unheard ? "OFFLINE" : "AUTH_LAPSED") && next === "AUTH_LAPSED" && t.calls(verb) === 1 && !t.lapses.length && t.session.lapsed &&
+    outs.length === (where === "here" ? 0 : 1) && renewsOf(w) === 1 && !w.storage.has("sb-cocalc-session"),
+  `signed out ${where} while a ${verb} spans a renew: refused, not sent again, nothing renewed`, { got, next, outs, n: t.calls(verb) });
+}
+for (const [what, wire, want] of [["then an expired token", ["TOKEN_EXPIRED"], "read"], ["then another held past a renew", "held", "OFFLINE"], ["then an expired token and another held past a renew", "expired, held", "OFFLINE"], ["past the call's deadline", null, "OFFLINE"]]) {
+  const t = await beforeRenew(), { w } = t, h = heldRefusal("ARCHIVED"), h2 = heldRefusal("ARCHIVED");
+  const held = typeof wire === "string", expired = { err: { code: "TOKEN_EXPIRED" } };
+  w.wire.read = [h.x, ...(wire === "held" ? [h2.x] : wire ? [expired, ...(held ? [h2.x] : [])] : [])];
+  const p = outcome(t.files.read("a")); await settle();
+  await w.advance(1000);
+  if (!wire) w.jump(CALL_TIMEOUT_MS);
+  await h.go();
+  if (held) { w.wire.versions = [{ err: { code: "TOKEN_EXPIRED" } }]; await t.files.versions(["a"]); await h2.go(); }
+  const got = await p;
+  ok((got.r?.name ?? got.code) === want && !t.session.lapsed && t.calls("read") === (wire ? wire === "held" ? 2 : 3 : 1) && t.calls("versions") === (held ? 2 : 0),
+    `a stale read ${what}: ${want}, asked again at most once for staleness`, { got, n: t.calls("read") });
+}
+
+// ---- a floor between the timer's renews: this computer's clock an hour ahead of the hub's
+// (each renew takes 100 ms; past 200 the hub can't be reached, so a loop with no floor fails here instead of never ending)
+const slowRenews = (w, max = 200) => { const f = w.fetch; w.fetch = async (url, init) => {
+  if (!url.endsWith("/renew")) return f(url, init);
+  if (renewsOf(w) >= max) throw new TypeError("network");
+  const res = await f(url, init);
+  await new Promise((r) => { w.setTimer(r, 100); });
+  return res;
+}; };
+{
+  const w = world(); w.skew = 3_600_000; slowRenews(w);
+  const { files, session } = await w.open();
+  await w.advance(0);
+  const first = renewsOf(w);
+  await w.advance(10 * 60_000);
+  const n = renewsOf(w);
+  ok(first === 1 && n >= 19 && n <= 1 + (10 * 60_000) / RENEW_MIN_MS && !session.lapsed, `the clock an hour ahead: the first renew at once, then one per ${RENEW_MIN_MS / 1000} s (${n} in 10 minutes)`);
+  w.wire.versions = [{ err: { code: "TOKEN_EXPIRED" } }];
+  await w.advance(1000);
+  const p = outcome(files.versions(["a"])); await settle();
+  await w.advance(100);
+  ok((await p).r?.name === "versions" && renewsOf(w) === n + 1, "…and a call's TOKEN_EXPIRED renews at once, inside the floor");
+}
+for (const verb of ["read", "writeIfUnchanged"]) {
+  // (a host that takes a second to refuse, every time)
+  const w = world(); w.skew = 3_600_000; slowRenews(w);
+  const { files, session } = await w.open();
+  w.wire[verb] = { get after() { return new Promise((r) => { w.setTimer(r, 1000); }); }, err: { code: "NOT_COLLABORATOR" } };
+  let tries = 0;
+  while (!session.lapsed && tries < 5) { tries++; void files[verb]("a", new Uint8Array(), "s").catch(() => {}); await w.advance(2000); }
+  ok(session.lapsed && session.lapseReason === "NOT_COLLABORATOR" && tries <= 2, `the clock an hour ahead, a host that keeps refusing ${verb}: lapsed, with its reason (${tries} calls)`);
+}
+for (const [life, gap] of [[20_000, RENEW_MIN_MS], [80_000, RENEW_MIN_MS], [120_000, 60_000]]) {
+  // (a short token life, the clocks agreeing: at most a renew per floor; a token that ends before it renews by its call)
+  const w = world(); slowRenews(w);
+  const f = w.fetch;
+  w.fetch = async (...a) => { const r = await f(...a); return { ...r, json: async () => ({ ...(await r.json()), exp: w.now() + life }) }; };
+  const { files, session } = await w.open();
+  await w.advance(Math.max(0, life - RENEW_LEAD_MS) + 100);
+  const n = renewsOf(w);
+  await w.advance(gap - 1);
+  const early = renewsOf(w) - n;
+  if (life < gap) { w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }]; const p = outcome(files.read("a")); await settle(); await w.advance(100); ok((await p).r?.name === "read" && renewsOf(w) === n + 1, "a token shorter than the floor: the call that finds it expired renews and succeeds"); }
+  else { await w.advance(1); ok(n === 1 && early === 0 && renewsOf(w) === 2 && !session.lapsed, `a token of ${life / 1000} s: renewed every ${gap / 1000} s`); }
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");
