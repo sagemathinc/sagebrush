@@ -33,8 +33,8 @@ This package (`dist/sagebrush.cjs` and `bin/sagebrush.cjs`) bundles:
    The a_p engine ports the genus-1 strategy of Andrew V. Sutherland's
    smalljac, with his permission.
 
-6. **John Cremona's elliptic curves** of conductor below 1000 (embedded as
-   `_cremona_small.py`), from ecdata, under the Artistic License 2.0
+6. **John Cremona's elliptic curves** of conductor below 10000 (embedded as
+   `_cremona_small.py` and `_cremona_10k.py`), from ecdata, under the Artistic License 2.0
    (`LICENSE-Artistic-2.0.txt`).
 
 7. **Google's Turbo colormap**: its 256-entry table (embedded as

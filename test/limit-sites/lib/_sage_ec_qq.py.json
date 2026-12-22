@@ -4,11 +4,6 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
- "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet\" % x) #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
- },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"j construction requires QQ, RR or a finite field\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",

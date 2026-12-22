@@ -1,0 +1,125 @@
+Elliptic Curve defined by y^2 + y = x^3 - 7*x + 6 over Rational Field
+(0, 0, 1, -7, 6) 5077 3 1 5077a1 5077a1
+Elliptic curve isogeny class 5077a ['5077a1']
+Elliptic Curve defined by y^2 + y = x^3 - 7*x + 6 over Rational Field
+(0, 0, 1, -7, 6) 5077 3 1 5077a1 5077a1
+Elliptic curve isogeny class 5077a ['5077a1']
+Elliptic Curve defined by y^2 + y = x^3 - 15*x - 21 over Rational Field
+(0, 0, 1, -15, -21) 9999 1 1 9999b1 9999b1
+Elliptic curve isogeny class 9999b ['9999b1']
+Elliptic Curve defined by y^2 + y = x^3 - x^2 - 15881*x + 778423 over Rational Field
+(0, -1, 1, -15881, 778423) 1001 1 1 1001a1 1001a1
+Elliptic curve isogeny class 1001a ['1001a1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 - x^2 - 9916*x - 377564 over Rational Field
+(1, -1, 1, -9916, -377564) 1001 0 2 1001b3 1001b3
+Elliptic curve isogeny class 1001b ['1001b3', '1001b2', '1001b4', '1001b1']
+Elliptic Curve defined by y^2 + x*y = x^3 + x^2 + 18225*x - 22123125 over Rational Field
+(1, 1, 0, 18225, -22123125) 1050 1 2 1050a8 1050a8
+Elliptic curve isogeny class 1050a ['1050a8', '1050a6', '1050a5', '1050a7', '1050a3', '1050a2', '1050a4', '1050a1']
+Elliptic Curve defined by y^2 + x*y = x^3 - 10907*x - 439343 over Rational Field
+(1, 0, 0, -10907, -439343) 1502 0 2 1502b2 1502b2
+Elliptic curve isogeny class 1502b ['1502b2', '1502b1']
+Elliptic Curve defined by y^2 = x^3 - 6*x + 6 over Rational Field
+(0, 0, 0, -6, 6) 1728 1 1 1728ba1 1728ba1
+Elliptic curve isogeny class 1728ba ['1728ba1']
+Elliptic Curve defined by y^2 + x*y = x^3 - x^2 + 154*x - 1960 over Rational Field
+(1, -1, 0, 154, -1960) 2002 0 4 2002b4 2002b4
+Elliptic curve isogeny class 2002b ['2002b4', '2002b2', '2002b1', '2002b3']
+Elliptic Curve defined by y^2 = x^3 - 94323*x + 11149742 over Rational Field
+(0, 0, 0, -94323, 11149742) 2520 0 2 2520e5 2520e5
+Elliptic curve isogeny class 2520e ['2520e5', '2520e3', '2520e6', '2520e2', '2520e4', '2520e1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 + x^2 + 44065*x + 319790 over Rational Field
+(1, 1, 1, 44065, 319790) 3045 1 4 3045e6 3045e6
+Elliptic curve isogeny class 3045e ['3045e6', '3045e3', '3045e2', '3045e5', '3045e1', '3045e4', '3045e8', '3045e7']
+Elliptic Curve defined by y^2 + x*y = x^3 - 13299866*x - 18656185104 over Rational Field
+(1, 0, 0, -13299866, -18656185104) 3570 0 2 3570v7 3570v7
+Elliptic curve isogeny class 3570v ['3570v7', '3570v6', '3570v4', '3570v8', '3570v3', '3570v2', '3570v5', '3570v1']
+Elliptic Curve defined by y^2 = x^3 + x^2 + 104800*x + 61791348 over Rational Field
+(0, 1, 0, 104800, 61791348) 4080 1 4 4080be8 4080be8
+Elliptic curve isogeny class 4080be ['4080be8', '4080be5', '4080be7', '4080be4', '4080be6', '4080be2', '4080be1', '4080be3']
+Elliptic Curve defined by y^2 + x*y = x^3 - 478*x + 8266 over Rational Field
+(1, 0, 0, -478, 8266) 4502 1 1 4502b2 4502b2
+Elliptic curve isogeny class 4502b ['4502b2', '4502b1']
+Elliptic Curve defined by y^2 = x^3 - 50577483*x - 138447122182 over Rational Field
+(0, 0, 0, -50577483, -138447122182) 5040 1 2 5040bc7 5040bc7
+Elliptic curve isogeny class 5040bc ['5040bc7', '5040bc6', '5040bc4', '5040bc3', '5040bc8', '5040bc2', '5040bc1', '5040bc5']
+Elliptic Curve defined by y^2 + x*y = x^3 + x^2 - 4819482*x + 2776111380 over Rational Field
+(1, 1, 0, -4819482, 2776111380) 5502 0 2 5502c2 5502c2
+Elliptic curve isogeny class 5502c ['5502c2', '5502c1']
+Elliptic Curve defined by y^2 + x*y = x^3 - 16528694*x - 28347018150 over Rational Field
+(1, 0, 0, -16528694, -28347018150) 6006 1 2 6006bd6 6006bd6
+Elliptic curve isogeny class 6006bd ['6006bd6', '6006bd3', '6006bd2', '6006bd5', '6006bd4', '6006bd1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 + x^2 - 12266440*x - 16540801045 over Rational Field
+(1, 1, 1, -12266440, -16540801045) 6510 0 2 6510r5 6510r5
+Elliptic curve isogeny class 6510r ['6510r5', '6510r3', '6510r2', '6510r6', '6510r4', '6510r1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 - x^2 - 485869*x + 130476098 over Rational Field
+(1, -1, 1, -485869, 130476098) 7007 0 2 7007c4 7007c4
+Elliptic curve isogeny class 7007c ['7007c4', '7007c2', '7007c1', '7007c3']
+Elliptic Curve defined by y^2 + x*y = x^3 - x^2 - 40013*x - 3070721 over Rational Field
+(1, -1, 0, -40013, -3070721) 7502 0 2 7502a3 7502a3
+Elliptic curve isogeny class 7502a ['7502a3', '7502a2', '7502a4', '7502a1']
+Elliptic Curve defined by y^2 + x*y = x^3 - x^2 - 5139*x - 119246 over Rational Field
+(1, -1, 0, -5139, -119246) 8001 1 2 8001d2 8001d2
+Elliptic curve isogeny class 8001d ['8001d2', '8001d1']
+Elliptic Curve defined by y^2 + x*y = x^3 + x^2 - 131067*x - 2540379 over Rational Field
+(1, 1, 0, -131067, -2540379) 8670 0 2 8670e8 8670e8
+Elliptic curve isogeny class 8670e ['8670e8', '8670e6', '8670e5', '8670e3', '8670e7', '8670e2', '8670e1', '8670e4']
+Elliptic Curve defined by y^2 + x*y + y = x^3 - 20232*x - 1109306 over Rational Field
+(1, 0, 1, -20232, -1109306) 9006 1 2 9006c3 9006c3
+Elliptic curve isogeny class 9006c ['9006c3', '9006c2', '9006c4', '9006c1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 + x^2 - 6370001*x + 6185446448 over Rational Field
+(1, 1, 1, -6370001, 6185446448) 9555 0 2 9555e7 9555e7
+Elliptic curve isogeny class 9555e ['9555e7', '9555e5', '9555e8', '9555e3', '9555e6', '9555e2', '9555e4', '9555e1']
+Elliptic Curve defined by y^2 + y = x^3 - 471*x - 3911 over Rational Field
+(0, 0, 1, -471, -3911) 9999 1 1 9999m1 9999m1
+Elliptic curve isogeny class 9999m ['9999m1']
+Elliptic Curve defined by y^2 + y = x^3 - 7*x + 6 over Rational Field
+(0, 0, 1, -7, 6) 5077 3 1 5077a1 5077a1
+Elliptic curve isogeny class 5077a ['5077a1']
+Elliptic Curve defined by y^2 + y = x^3 - 7*x + 6 over Rational Field
+(0, 0, 1, -7, 6) 5077 3 1 5077a1 5077a1
+Elliptic curve isogeny class 5077a ['5077a1']
+Elliptic Curve defined by y^2 = x^3 - 6*x + 6 over Rational Field
+(0, 0, 0, -6, 6) 1728 1 1 1728ba1 1728ba1
+Elliptic curve isogeny class 1728ba ['1728ba1']
+Elliptic Curve defined by y^2 + x*y + y = x^3 - x^2 - 621*x - 5764 over Rational Field
+(1, -1, 1, -621, -5764) 1001 0 4 1001b2 1001b2
+Elliptic curve isogeny class 1001b ['1001b2', '1001b4', '1001b1', '1001b3']
+Elliptic Curve defined by y^2 = x^3 + 645*x - 10582 over Rational Field
+(0, 0, 0, 645, -10582) 1008 1 2 1008i3 1008i3
+Elliptic curve isogeny class 1008i ['1008i3', '1008i4', '1008i1', '1008i5', '1008i2', '1008i6']
+Elliptic Curve defined by y^2 + y = x^3 - 11253*x - 832208 over Rational Field
+(0, 0, 1, -11253, -832208) 1089 1 1 1089j2 1089j2
+Elliptic curve isogeny class 1089j ['1089j2', '1089j1', '1089j3']
+Elliptic Curve defined by y^2 + x*y + y = x^3 + x^2 - 187880*x - 31262199 over Rational Field
+(1, 1, 1, -187880, -31262199) 1342 0 5 1342c2 1342c2
+Elliptic curve isogeny class 1342c ['1342c2', '1342c3', '1342c1']
+5077 5077a1 3 1
+5077 5077a1 3 1
+9999 9999m1 1 1
+ValueError There is no elliptic curve with label 11z1 in the database
+ValueError There is no elliptic curve with label 11z1 in the database
+ValueError There is no elliptic curve with label 1000a1 in the database
+ValueError There is no elliptic curve with label 1001a2 in the database
+ValueError There is no elliptic curve with label 9998z1 in the database
+ValueError There is no elliptic curve with label 9999b2 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
+ValueError There is no elliptic curve with label 10000a1 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
+ValueError There is no elliptic curve with label 10001a1 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
+ValueError There is no elliptic curve with label 99999a1 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
+ValueError 5077AB1 is not a valid Cremona label
+ValueError 5077a! is not a valid Cremona label
+'11a1\n' 11a1
+'5077a1\n' 5077a1
+'11\n' 11a1
+'11A1\n' 11a1
+'５０７７a１' 5077a1
+'٥٠٧٧a1' 5077a1
+'5077a١' 5077a1
+'５０７７A' 5077a1
+'11a1\n\n' ValueError '11a1\n\n is not a valid Cremona label'
+'11a1 \n' ValueError '11a1 \n is not a valid Cremona label'
+'11a1\r' ValueError '11a1\r is not a valid Cremona label'
+'\n11a1' ValueError '\n11a1 is not a valid Cremona label'
+'²11a1' ValueError '²11a1 is not a valid Cremona label'
+'11a1²' ValueError '11a1² is not a valid Cremona label'
+'11ａ1' ValueError '11ａ1 is not a valid Cremona label'

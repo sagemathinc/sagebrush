@@ -1646,7 +1646,9 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
+- `packages/cremona-small` and `packages/cremona-10k` contain elliptic
+  curves of conductor below 10000. These curves and the twist tie choices
+  in `lib/_sage_ec_qq.py` come from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm

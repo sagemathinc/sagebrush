@@ -1138,10 +1138,13 @@ gives permission. Nothing else in PSAGE is covered.
 
 ### John Cremona's ecdata (Artistic License 2.0)
 
-The elliptic curves of conductor below 1000 (`_cremona_small.py`) are from
+The elliptic curves of conductor below 10000 in `_cremona_small.py` and
+`_cremona_10k.py` are from
 John Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the
 Artistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):
-label, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.
+label, minimal a-invariants, rank, torsion order and prime-degree isogeny
+graphs, plus integral x-coordinates below conductor 1000. The same data
+supplies twist tie choices through conductor 9999.
 
 ### Google's Turbo colormap (Apache-2.0)
 

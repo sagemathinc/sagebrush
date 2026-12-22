@@ -272,3 +272,65 @@ test("scripts/packages.mjs: a symbolic link is refused, before it is followed (H
 test("the repository's packages/registry.json is current", () => {
   execFileSync(process.execPath, [join(repo, "scripts", "packages.mjs"), "--check"], { encoding: "utf8" });
 });
+
+test("Cremona data through 9999 loads only for in-range label lookups", (t) => {
+  const sage = (code: string) => execFileSync(process.execPath, [join(DIST, "src", "cli.js"), "--sage", "-c", code],
+    { env: { ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1" }, encoding: "utf8" }).trim();
+  const cold = `import sys
+def loaded():
+    return "_cremona_10k" in sys.modules
+assert not loaded()
+`;
+  const times = sage(cold + `
+import time
+for E in [EllipticCurve("11a1"), EllipticCurve("999a"), EllipticCurve([-1,0])]:
+    E.rank(), E.torsion_order(), E.conductor(), E.label(), E.isogeny_class(), E.integral_points()
+    assert not loaded()
+EllipticCurve(j=54000)
+for lab in ["11z1", "10000a1", "10001a1", "5077a!"]:
+    try:
+        EllipticCurve(lab)
+    except ValueError:
+        pass
+    assert not loaded()
+E = EllipticCurve([1,2,3,4,5])
+assert E.conductor() == 10351
+try:
+    E.cremona_label()
+except LookupError:
+    pass
+assert not loaded()
+for i in range(2):
+    start = time.perf_counter()
+    E = EllipticCurve("5077a1")
+    print(time.perf_counter() - start)
+    assert loaded() and E.rank() == 3
+try:
+    E.integral_points()
+except NotImplementedError as err:
+    assert str(err) == "integral_points requires a curve in the Cremona table"
+else:
+    raise AssertionError("the larger table has no integral points data")
+`).split("\n");
+  assert.equal(times.length, 2);
+  t.diagnostic("CLI 5077a1 cold and warm (seconds) " + times.join(", "));
+  // No curves at conductor 1000. Its empty row still belongs to this package.
+  assert.equal(sage(cold + `
+try:
+    EllipticCurve("1000a1")
+except ValueError:
+    print(loaded())
+`), "True");
+  assert.equal(sage(cold + `
+assert EllipticCurve([1,-1,1,-16,-198]).rank() == 0
+E = EllipticCurve([0,0,1,-7,6])
+assert E.conductor() == 5077 and E.torsion_order() == 1
+for method in [E.isogeny_class, E.integral_points]:
+    try:
+        method()
+    except NotImplementedError:
+        pass
+assert not loaded()
+print(E.cremona_label(), loaded(), E.rank(), E.isogeny_class())
+`), "5077a1 True 3 Elliptic curve isogeny class 5077a");
+});

@@ -408,6 +408,12 @@ try {
   // checked against the registry, src/compile.ts)
   const ec = (await run("EllipticCurve('11a1').ainvs()")).trim();
   ok(ec === "(0, -1, 1, -10, -20)", "a package's module imports (Cremona's table, @sagebrush/cremona-small): " + ec);
+  const largeFetches = () => libFetched.filter((g) => g === "pkg-cremona-10k").length;
+  ok(largeFetches() === 0, "small Cremona labels leave the larger package unloaded");
+  for (const phase of ["cold", "warm"]) {
+    const row = (await run("import time\nt0 = time.perf_counter()\nE = EllipticCurve('5077a1')\nprint(E.label(), time.perf_counter() - t0)")).trim();
+    ok(row.startsWith("5077a1 ") && largeFetches() === 1, `Cremona lookup ${phase} (seconds), one fetch total: ${row}`);
+  }
   // (elliptic curves over GF(p), lib/_sage_ec_ff.py, are their own chunk,
   // mod-sage-ec-ff: Sage's start and another Sage extra fetch none of it (a
   // symbolic matrix's determinant, lib/_sage_matrix_sr.py in mod-sage-matrix-sr); the

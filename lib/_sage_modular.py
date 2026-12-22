@@ -2826,12 +2826,25 @@ def CuspForms(group=1, weight=2, base_ring=None):
 _CREMONA = None
 
 
-def _cremona():
-    """Cremona's curves of conductor < 1000 (label -> (ainvs, rank,
-    torsion)) and the reverse map."""
+def _label_conductor(label):
+    return int(_re.match(r"\d+", label).group(0))
+
+
+def _cremona(N=0):
+    """Return label and model indexes and prime-isogeny graphs.
+
+    The default is always the small table, including for twist ties and
+    arithmetic on unlabelled curves. Only explicitly requested conductors
+    can load the second package.
+    """
+    if N >= 10000:
+        return {}, {}, {}
+    if N >= 1000:
+        from _cremona_10k import curves
+        return curves(N)
     global _CREMONA
     if _CREMONA is None:
-        from _cremona_small import DATA
+        from _cremona_small import DATA, ISOGENIES
         by_label, by_ainvs = {}, {}
         for line in DATA.split("\n"):
             if not line:
@@ -2840,7 +2853,12 @@ def _cremona():
             ainvs = tuple(int(x) for x in a.split(","))
             by_label[label] = (ainvs, int(r), int(t))
             by_ainvs.setdefault(ainvs, label)
-        _CREMONA = (by_label, by_ainvs)
+        graphs = {}
+        for line in ISOGENIES.splitlines():
+            graph, *classes = line.split()
+            for name in classes:
+                graphs[name] = graph
+        _CREMONA = (by_label, by_ainvs, graphs)
     return _CREMONA
 
 
@@ -3155,21 +3173,30 @@ class EllipticCurve_rational_field:
     def _cremona_entry(self):
         if self._label is not None:
             return self._label
-        if self._a in _cremona()[1]:
-            return _cremona()[1][self._a]
-        return None
+        return _cremona()[1].get(self._a)
+
+    def _cremona_row(self):
+        lab = self._cremona_entry()
+        if lab is not None:
+            return _cremona(_label_conductor(lab))[0][lab]
 
     def cremona_label(self):
-        """The Cremona label (for conductors below 1000).
+        """The Cremona label (for conductors below 10000).
 
         EXAMPLES::
 
             sage: EllipticCurve([0, 1, 1, -2, 0]).cremona_label()
             '389a1'
         """
-        lab = self._cremona_entry() or self.minimal_model()._cremona_entry()
+        lab = self._cremona_entry()
         if lab is None:
-            raise LookupError("this curve is not in sagebrush's table (Cremona's curves of conductor < 1000)")
+            m = self.minimal_model()
+            lab = m._cremona_entry()
+            if lab is None:
+                lab = _cremona(m.conductor())[1].get(m._a)
+                if lab is None:
+                    raise LookupError("this curve is not in sagebrush's table (Cremona's curves of conductor < 10000)")
+                m._label = lab
         self._label = lab
         return lab
 
@@ -3241,7 +3268,7 @@ class EllipticCurve_rational_field:
         """
         lab = self._cremona_entry()
         if lab is not None:
-            return int(_re.match(r"\d+", lab).group(0))
+            return _label_conductor(lab)
         N = 1
         for p, (kod, f, c) in self._ld().items():
             N *= p ** f
@@ -3864,7 +3891,7 @@ class EllipticCurve_rational_field:
             if lo == hi and (proof is False or not self.descent_assumptions()):
                 r = lo
             elif self._cremona_entry() is not None:
-                r = _cremona()[0][self._cremona_entry()][1]
+                r = self._cremona_row()[1]
             elif proof is False:
                 r = self.analytic_rank()
             else:
@@ -3997,7 +4024,7 @@ class EllipticCurve_rational_field:
         return RR(1) if not gs else self.regulator_of_points(gs)
 
     def rank(self, only_use_mwrank=True, proof=None):
-        """The rank of E(Q): from Cremona's table (conductor < 1000), else the
+        """The rank of E(Q): from Cremona's table for known labels, else the
         analytic rank when it is 0 or 1 (certified on balls), else 2-descent
         (via 2-isogeny, or general) narrowed by parity, when the bounds meet.
         The general 2-descent's upper bound comes from the class group of a
@@ -4029,9 +4056,9 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, -1681, 0]).rank()
             2
         """
-        lab = self._cremona_entry()
-        if lab is not None:
-            return _cremona()[0][lab][1]
+        row = self._cremona_row()
+        if row is not None:
+            return row[1]
         r = self._proven_analytic_rank()
         if r is not None:
             return r
@@ -4201,7 +4228,7 @@ class EllipticCurve_rational_field:
 
 
     def torsion_order(self):
-        """#E(Q)_tors (bounded by #E(F_p), then found by Nagell-Lutz).
+        """#E(Q)_tors from Cremona's table or by Nagell-Lutz.
 
         EXAMPLES::
 
@@ -4210,6 +4237,8 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 0, 1, -19, 26]).torsion_order()
             12
         """
+        if self._label is not None:
+            return self._cremona_row()[2]
         if not self._integral:
             return self.minimal_model().torsion_order()
         if getattr(self, "_tors", None) is None:
@@ -5272,7 +5301,7 @@ def _coefficients(a):
 
 def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
     """Construct from two or five coefficients, a rational j-invariant,
-    or a Cremona label of conductor below 1000. A coefficient list can
+    or a Cremona label of conductor below 10000. A coefficient list can
     be preceded by a base field. Extension-field point counts support
     fields of order at most 4096.
 
@@ -5286,14 +5315,14 @@ def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
         Elliptic Curve defined by y^2 + y = x^3 - x^2 - 10*x - 20 over Rational Field
         sage: EllipticCurve('37a')
         Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field
-        sage: EllipticCurve('99999a1')  # sagebrush only
+        sage: EllipticCurve('99999a1')
         Traceback (most recent call last):
         ...
-        NotImplementedError: Cremona label '99999a1': sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet
-        sage: EllipticCurve('11z1')  # sagebrush only
+        ValueError: There is no elliptic curve with label 99999a1 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
+        sage: EllipticCurve('11z1')
         Traceback (most recent call last):
         ...
-        ValueError: unknown Cremona label '11z1'
+        ValueError: There is no elliptic curve with label 11z1 in the database
     """
     from _sage_ec_qq import construct
     return construct(x, y, j, minimal_twist)

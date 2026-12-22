@@ -231,8 +231,9 @@ const request = async text => {
   await ask(text);
   ok(await until(ready, 40000), text, await ev(last));
 };
-// Sage 10.10 resolves 11.a1 as 11a2. The demo accepts Cremona labels only.
-for (const label of ["11.a1", "1001a", "11z1"]) {
+// Sage 10.10 resolves 11.a1 as 11a2. The demo accepts Cremona labels only, and refuses labels its
+// table does not have: 10001a (beyond conductor 9999) and 11z1 (no class z at conductor 11).
+for (const label of ["11.a1", "10001a", "11z1"]) {
   const count = await ev(`${nodes}.length`);
   await request("plot " + label);
   ok(await ev(`${nodes}.length === ${count} && ${last}.includes("${label}") && ${last}.includes("Cremona")`), "refuse " + label + " by name");

@@ -13,7 +13,7 @@ pairs="$pairs lib/_sage_module_paths.py:$DEST/_sagelib/_sage_module_paths.py"
 for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs="$pairs lib/sagebrush/$f:$DEST/$f"; done
 # (and Sage mode's packages, packages/<name>/py/*.py, which lib/ no longer
 # has: scripts/packages.mjs; the CPython package keeps them as before)
-for f in packages/cremona-small/py/*.py; do pairs="$pairs $f:$DEST/_sagelib/${f##*/}"; done
+for f in packages/cremona-small/py/*.py packages/cremona-10k/py/*.py; do pairs="$pairs $f:$DEST/_sagelib/${f##*/}"; done
 # (and the workspace verbs' schema, for sagebrush-mcp's workspace tools:
 # web/workspace/schema.json, written by web/workspace/verbs.ts)
 [ -f web/workspace/schema.json ] && pairs="$pairs web/workspace/schema.json:$DEST/workspace_schema.json"
