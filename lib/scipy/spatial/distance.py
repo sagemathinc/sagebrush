@@ -145,7 +145,7 @@ def correlation(u, v, w=None, centered=True):
     u, v = [x.astype(float) if x.dtype.kind in "biu" else x for x in (u, v)]
     uw, vw = (u, v) if w is None else (u * w, v * w)
     # Sums of integers below 2**53 are exact in any order.
-    whole = whole and len(u) and len(u) * max(abs(u).max(), abs(v).max())**2 < 2**53
+    whole = whole and len(u) == len(v) > 0 and len(u) * max(abs(u).max(), abs(v).max())**2 < 2**53
     inner = np.dot if whole else _inner
     den = math.sqrt(inner(u, uw) * inner(v, vw))
     if not den:
