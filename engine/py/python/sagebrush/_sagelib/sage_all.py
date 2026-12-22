@@ -3466,6 +3466,10 @@ def lcm(*args):
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
+        if len(args) == 1 and isinstance(r, __import__("_sage_poly").Polynomial):
+            # (one polynomial's lcm is 1's with it, as Sage's: monic over QQ,
+            # itself over ZZ; normalized directly, with no product to clear)
+            return r.monic() if r and r._ring._base is QQ else r
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r

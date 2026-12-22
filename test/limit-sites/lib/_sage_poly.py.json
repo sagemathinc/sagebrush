@@ -19,6 +19,11 @@
   "owner": "univariate polynomials (Sage mode)",
   "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
  },
+ "lib/_sage_poly.py :: Polynomial.lcm :: raise TypeError(\"unsupported operand for lcm\") #0": {
+  "class": "none",
+  "owner": "univariate polynomials (Sage mode)",
+  "reason": "a TypeError for lcm with an operand that is neither a polynomial in the same variable nor an exact number (a power series, a fraction, a multivariate polynomial, a zero included, as Sage refuses); refuses nothing for size"
+ },
  "lib/_sage_poly.py :: Polynomial.xgcd :: ....: except NotImplementedError as e: #0": {
   "class": "none",
   "owner": "Sage kernel",

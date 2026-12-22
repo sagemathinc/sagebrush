@@ -1,0 +1,30 @@
+x^3 + 3*x^2 - 2*x - 6 x^3 - x^2 + 2*x - 2
+x^2 - 1 x^3 + x x^2 - 1
+x^2 1 x + 1/2
+0 0 0
+x^5 - 2/3*x^4 + 11/12*x^3 - 7/12*x^2 - 1/12*x + 1/12 Univariate Polynomial Ring in x over Rational Field True True
+6*y^2 - 6 -6*y y -12
+0 12*y^2 - 12 -12*y^2
+TypeError
+TypeError
+x Univariate Polynomial Ring in x over Rational Field
+x - 2 Univariate Polynomial Ring in x over Rational Field
+-2*y Univariate Polynomial Ring in y over Integer Ring
+-4 Univariate Polynomial Ring in y over Integer Ring
+0 Univariate Polynomial Ring in x over Rational Field
+x Univariate Polynomial Ring in x over Rational Field
+x Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in y over Integer Ring
+TypeError
+TypeError
+TypeError
+TypeError
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+0 Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in x over Rational Field
+False True Univariate Polynomial Ring in x over Rational Field
+True True Univariate Polynomial Ring in y over Integer Ring

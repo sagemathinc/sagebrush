@@ -2109,15 +2109,30 @@ class Polynomial:
         return Polynomial(self._qq_ring(), g).monic()
 
     def lcm(self, other):
-        """The least common multiple.
+        """The least common multiple, as Sage's: monic over QQ; over ZZ the
+        product over the gcd (whose leading coefficient is positive); 0 when
+        either is 0 (#3133).
 
         EXAMPLES::
 
             sage: R.<x> = QQ[]
-            sage: (x^2 - 1).lcm(x^2 + 2*x + 1)
-            x^3 + x^2 - x - 1
+            sage: (x^2 - 1).lcm(x^2 + 2*x + 1), (2*x + 2).lcm(3*x - 3), R(0).lcm(x)
+            (x^3 + x^2 - x - 1, x^2 - 1, 0)
+            sage: S.<y> = ZZ[]
+            sage: (2*y + 2).lcm(3*y - 3), (-2*y).lcm(S(3))
+            (6*y^2 - 6, -6*y)
         """
-        return (self * other).quo_rem(self.gcd(other))[0]
+        # (only a polynomial in the same variable or a number: a power
+        # series, a fraction or a multivariate polynomial is refused, a zero
+        # included, as Sage's)
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand for lcm")
+        p = self * o
+        if not p:
+            return p
+        q = p.quo_rem(self.gcd(o))[0]
+        return q.monic() if q._ring._base is QQ else q
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the
