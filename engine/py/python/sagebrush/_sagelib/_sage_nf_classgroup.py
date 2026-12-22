@@ -456,11 +456,12 @@ class _ClassLog:
             if l == e:
                 return P
         I = self.K.ideal(1)
-        for i, a in enumerate(e):
-            t = self.idx[i]
-            for P, b in zip(self.fb, self.Vi[t]):
-                if (a * b) % self.d[t]:
-                    I = I * P ** ((a * b) % self.d[t])
+        # (modulo the group's exponent: the order of a generator need not kill
+        # the primes that make it up)
+        for j, P in enumerate(self.fb):
+            k = sum(a * self.Vi[t][j] for a, t in zip(e, self.idx)) % self.d[self.idx[0]]
+            if k:
+                I = I * P ** k
         # Twice J -> (c)/J for a short c in J: the same class, a small norm.
         for _ in range(2):
             c = _nf_lll(self._ideal_rows(I))[0]
