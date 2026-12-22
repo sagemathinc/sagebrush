@@ -26,6 +26,7 @@ import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
 import type { Entry, GhSource, Workspace } from "../workspace/api";
 import { loadLti } from "./lti";
+import { readmePath } from "./readme-path";
 import { GhError, ghPath, listGh, parseGh, type GhAddress, type GhListing } from "../gh/source";
 import { gitBlobSha1 } from "../../src/runtime/sha1";
 import { render as renderMarkdown } from "../markdown";
@@ -791,14 +792,7 @@ function ghFolders(list: HTMLElement, gh: GhView, files: File[]) {
 function ghReadme(gh: GhView, text: string, files: File[], fileUrl: (f: File) => string) {
   const box = $("#readme");
   const dir = ghDir(gh), byPath = new Map(files.map((f) => [f.path, f]));
-  const resolve = (href: string) => {
-    const out: string[] = dir ? dir.replace(/\/$/, "").split("/") : [];
-    // (an address whose "%" isn't an encoding, 100%.ipynb, is the name as written)
-    let path = href.replace(/[?#].*$/, "");
-    try { path = decodeURIComponent(path); } catch {}
-    for (const s of path.split("/")) { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); }
-    return out.join("/");
-  };
+  const resolve = (href: string) => readmePath(dir, href);
   const relative = (u: string | null) => !!u && !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u);
   // (a relative picture, ![alt](path), as its listed file's raw URL; one not listed stays as it is, and is shown as its
   // alt text: only an http(s) address is a picture)

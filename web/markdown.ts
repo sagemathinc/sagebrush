@@ -7,6 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
+import { hasMath, scans, type Source } from "./markdown-scan";
 import { Marked, Tokenizer, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
@@ -41,78 +42,47 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
-/** The display equation `src` starts with, `$$...$$`, as JupyterLab reads one, or null: up to the first `$$` that isn't
- * in an escape (`\$` is a dollar sign of the equation, `$$\$$$` is one dollar), and empty for `$$$$`, so an equation
- * never runs into the next one. Where none closes it before a blank line, a `$$` right after a backslash does
- * (`$$a\$$`), the backslash left out of its TeX. */
-function dollarDisplay(src: string): { raw: string; tex: string } | null {
-  if (!src.startsWith("$$")) return null;
-  const blank = /\n[ \t]*(?:\n|$)/y;
-  let escaped = -1;
-  for (let i = 2; i < src.length; i++) {
-    if (src[i] === "\\") {
-      if (escaped < 0 && src.startsWith("$$", i + 1)) escaped = i;
-      i++;
-    } else if (src.startsWith("$$", i)) return { raw: src.slice(0, i + 2), tex: src.slice(2, i) };
-    else if (escaped >= 0 && src[i] === "\n") {
-      blank.lastIndex = i;
-      if (blank.test(src)) break;
-    }
-  }
-  return escaped < 0 ? null : { raw: src.slice(0, escaped + 3), tex: src.slice(2, escaped) };
-}
-/** The same for `\[...\]`: up to the first `\]` whose backslash isn't itself escaped (`\\]` is a row break, then `]`). */
-function bracketDisplay(src: string): { raw: string; tex: string } | null {
-  if (!src.startsWith("\\[")) return null;
-  for (let i = src.indexOf("\\]", 3); i >= 0; i = src.indexOf("\\]", i + 1)) {
-    let before = i;
-    while (before > 2 && src[before - 1] === "\\") before--;
-    if ((i - before) % 2 === 0) return { raw: src.slice(0, i + 2), tex: src.slice(2, i) };
-  }
-  return null;
-}
-const displayMath = (src: string) => bracketDisplay(src) ?? dollarDisplay(src);
-
-function mathExtension() {
-  const inline = (read: (src: string) => { raw: string; tex: string } | null, display: boolean) => ({
-    name: display ? "mathDisplayInline" : "mathInline",
-    level: "inline" as const,
-    start: (src: string) => {
-      const i = src.search(/\$|\\\(|\\\[/);
-      return i < 0 ? undefined : i;
-    },
-    tokenizer(src: string) {
-      const m = read(src);
-      return m ? { type: display ? "mathDisplayInline" : "mathInline", ...m } : undefined;
-    },
-    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
-  });
+/** The equations, as Marked extensions: `$$...$$` and `\[...\]` displayed, `$...$` and `\(...\)` in the line. Where they
+ * are is read in one pass over each text (markdown-scan.ts). (`source`: what the pass reads, counted by the tests) */
+export function mathExtension(source?: (s: string) => Source) {
+  const scanOf = scans(source);
+  const inline = (display: boolean) => {
+    const type = display ? "mathDisplayInline" : "mathInline";
+    return {
+      name: type,
+      level: "inline" as const,
+      start(this: any, src: string) {
+        const s = scanOf(this.lexer, src), i = s ? s.scan.nextOpening(s.at) : -1;
+        return i < 0 ? undefined : i - s!.at;
+      },
+      tokenizer(this: any, src: string) {
+        const s = scanOf(this.lexer, src, true), m = s && (display ? s.scan.display(s.at) : s.scan.inline(s.at));
+        return m ? { type, raw: src.slice(0, m.end - s!.at), tex: src.slice(m.from - s!.at, m.to - s!.at) } : undefined;
+      },
+      renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
+    };
+  };
   return {
     extensions: [
       {
         name: "mathBlock",
         level: "block" as const,
-        start: (src: string) => {
-          // (where a paragraph is cut for a block: `src` is its text from its second character on, so only after a
-          //  newline does a line start; the start of `src` itself is inside the line, and cut `$$$$` in two)
-          const i = src.search(/\n {0,3}(\$\$|\\\[)/);
-          return i < 0 ? undefined : i + 1;
+        // (where a paragraph is cut for a block: the next of its lines with an equation alone on it. `src` is its text
+        //  from its second character on, whose start is no line's)
+        start(this: any, src: string) {
+          const s = scanOf(this.lexer, src), i = s ? s.scan.nextBlock(s.at) : -1;
+          return i < 0 ? undefined : i - s!.at;
         },
-        tokenizer(src: string) {
-          // (an equation alone on its lines: a line holding more than one is left to the inline rule, which takes
-          //  them one at a time)
-          const at = /^ {0,3}/.exec(src)![0].length, m = displayMath(src.slice(at));
-          const end = m && /^[ \t]*(?:\n|$)/.exec(src.slice(at + m.raw.length));
-          return end ? { type: "mathBlock", raw: src.slice(0, at + m!.raw.length + end[0].length), tex: m!.tex } : undefined;
+        // (an equation alone on its lines: a line holding more than one is left to the inline rule, which takes them
+        //  one at a time)
+        tokenizer(this: any, src: string) {
+          const s = scanOf(this.lexer, src, true), m = s && s.scan.block(s.at);
+          return m ? { type: "mathBlock", raw: src.slice(0, m.end - s!.at), tex: src.slice(m.from - s!.at, m.to - s!.at) } : undefined;
         },
         renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
       },
-      inline(displayMath, true),
-      // $x$: no space just inside the dollars, and no digit right after (prices)
-      inline((src) => {
-        const m = /^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/.exec(src);
-        return m && { raw: m[0], tex: m[1] ?? m[2] };
-      }, false),
+      inline(true),
+      inline(false),
     ],
   };
 }
@@ -127,7 +97,8 @@ const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
-  md.use(mathExtension());
+  // (with no equation, Marked's lexer is left as it is, and nests as deep. MyST may show a title from another cell)
+  if (opts.myst || hasMath(src)) md.use(mathExtension());
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
