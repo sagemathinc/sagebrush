@@ -10,7 +10,8 @@
 
 import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
-import { newBuiltinModule, heapLimit, mathHooks } from "./modules";
+import { newBuiltinModule, heapLimit } from "./modules";
+import { mathHooks } from "./modules";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
