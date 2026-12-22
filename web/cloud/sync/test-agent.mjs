@@ -437,13 +437,14 @@ await section("rates: the grant's, then the account's", async () => {
   await seam(RT, { perMinute: 1, perHour: 1, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "(one request spends both)");
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "with the minute and the hour both spent, the refusal names the minute's limit");
-  // (review S4c) retry_after is the time until one request refills: 2 a 60 s window here, so 30 s from the first, less the time
-  // these three requests took, measured (a fixed bound measured the runner's speed, #14395)
-  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 60_000, resetRates: true });
+  // (review S4c) retry_after is the time until one request refills: 2 a 90 s window here (not the 60 s it has
+  // by default, so one fixed at that fails), so 45 s from the first, less the time these three requests took, measured (a
+  // fixed bound measured the runner's speed, #14395)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 90_000, resetRates: true });
   const ra0 = Date.now();
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" })), raTook = Date.now() - ra0;
-  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 30_000 - raTook - 20 && ra.retry_after <= 30_000, `retry_after is the time until a request refills (30 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
+  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000, `retry_after is the time until a request refills (45 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
   // (#5661) and it counts the time already passed, from the first request: 2 a 60 s window (one refills in 30 s, far
   // more than any runner takes here, so nothing refills during the check), the second GAP after the first returned
   // and the third 0.5 s after that.  The server's first request falls between t0 and t1, its third between t2 and t3,

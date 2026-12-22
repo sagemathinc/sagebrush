@@ -445,7 +445,6 @@ try {
     const held = await ev("({ prep: window.sagebrush.shareTest.prep, busy: document.querySelector('#shareupload').getAttribute('aria-busy'), disabled: document.querySelector('#shareupload').disabled })");
     await ev("window.sagebrush.shareTest.release()");
     await until("!!document.querySelector('#shareresult a') || /failed/.test(document.querySelector('#shareresult').textContent)", 60000);
-    await until("document.querySelector('#shareupload').getAttribute('aria-busy') === 'false'").catch(() => {});
     await sleep(300);
     const after = await ev("({ prep: window.sagebrush.shareTest.prep, reads: window.sagebrush.shareTest.reads, busy: document.querySelector('#shareupload').getAttribute('aria-busy'), disabled: document.querySelector('#shareupload').disabled, link: !!document.querySelector('#shareresult a') })");
     ok(held.prep === 1 && held.busy === "true" && held.disabled && after.prep === 1 && after.link && after.busy === "false" && !after.disabled && after.reads.length === new Set(after.reads).size, "Publish clicked twice while the notebook's images are read: reserved at the first, one publish (each file read once), then idle again", { held, after });
