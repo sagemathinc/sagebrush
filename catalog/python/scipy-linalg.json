@@ -472,7 +472,7 @@
       }
     ],
     "differs": [
-      "SciPy uses another algorithm (Al-Mohy and Higham, 2009): results agree to rounding, about 1e-14 relative, not to the last bit.",
+      "Results agree with SciPy's to rounding, not to the last bit. For a triangular matrix with nearly equal diagonal entries SciPy 1.18.1 loses digits, and for some whose powers or exponentials overflow it gives NaN; Sagebrush does neither.",
       "Complex matrices other than diagonal ones are refused (NotImplementedError).",
       "float32 input is computed in float64 and returned as float32."
     ],

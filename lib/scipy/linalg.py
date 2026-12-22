@@ -8,12 +8,14 @@ is refused (check_finite), and SciPy's messages.  (Under CPython, use SciPy
 itself.)
 
 Written for Sagebrush and matched to SciPy 1.18.1 by its behaviour, not its
-code.  Results agree with SciPy's to rounding, and to the last bit for
+code (expm apart).  Results agree with SciPy's to rounding, and to the last bit for
 small matrices; SciPy calls LAPACK's own routines (and picks a solver by the
 matrix's structure), so from about 3 x 3 on the last bits can differ.
 float32 matrices are computed in float64 and given back as float32.  expm
 is the scaling and squaring method with Pade approximants (N. J. Higham,
-SIAM J. Matrix Anal. Appl. 26, 2005).  What is not here (generalized
+SIAM J. Matrix Anal. Appl. 26, 2005; A. H. Al-Mohy and N. J. Higham, ibid.
+31, 2009), its degree and scaling chosen as SciPy's
+scipy/linalg/src/_matfuncs_expm.c does.  What is not here (generalized
 eigenproblems, LAPACK driver choices, assume_a's banded structures, qr's
 pivoting, ...) raises NotImplementedError, never a plausible answer.
 """
@@ -581,8 +583,7 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
 
 # ---------------------------------------------------------------- expm
 
-# (Pade approximants' coefficients b_0..b_m of degree m, and the largest 1-norm each is used for: Higham 2005,
-# Table 2.3 and Algorithm 2.3)
+# (Pade approximants' coefficients b_0..b_m of degree m: Higham 2005)
 _PADE = {
     3: (120., 60., 12., 1.),
     5: (30240., 15120., 3360., 420., 30., 1.),
@@ -591,61 +592,204 @@ _PADE = {
     13: (64764752532480000., 32382376266240000., 7771770303897600., 1187353796428800., 129060195264000.,
          10559470521600., 670442572800., 33522128640., 1323241920., 40840800., 960960., 16380., 182., 1.),
 }
-_THETA = ((3, 1.495585217958292e-2), (5, 2.539398330063230e-1), (7, 9.504178996162932e-1),
-          (9, 2.097847961257068e0))
-_THETA13 = 5.371920351148152e0
+# (the largest scale each degree is used for, and the leading coefficient of its backward error over the unit roundoff:
+# Al-Mohy and Higham 2009, Table 3.1 and equation (5.1))
+_THETA = {3: 1.495585217958292e-2, 5: 2.539398330063230e-1, 7: 9.504178996162932e-1, 9: 2.097847961257068e0, 13: 4.25}
+_LOG2_C = {m: _math.log2(_math.factorial(m) ** 2 / (_math.factorial(2 * m) * _math.factorial(2 * m + 1))) + 53.0
+           for m in _THETA}
 
 
-def _expm_one(A):
-    n = A.shape[0]
-    if n == 1:
-        return np.exp(A)
-    if not np.isfinite(A).all():
-        if not (A - np.diag(np.diag(A))).any():
-            return np.diag(np.exp(np.diag(A)))
-        return np.full(A.shape, np.nan, dtype=A.dtype)
-    off = A - np.diag(np.diag(A))
-    if not off.any():
+def _norm1(A):
+    sums = np.abs(A).sum(axis=0).tolist()
+    return max(sums) if sum(sums) == sum(sums) else _math.nan
+
+
+class _PowerNorms:
+    """log2 of the 1-norms of |A|'s powers"""
+
+    def __init__(self, A):
+        self.absT = np.abs(A).T
+        top = max(self.absT.sum(axis=1).tolist())
+        self.scaled = None
+        if 2.0 ** -1000 < top < _math.inf:
+            # (|A| over a power of 2, of norm at most 1: its powers don't overflow)
+            self.log2 = _math.ceil(_math.log2(top))
+            self.scaled = self.absT * 2.0 ** -self.log2
+            self.first = _math.log2(top)
+        else:
+            self.first = self.stepwise(1)
+
+    def __call__(self, p):
+        if self.scaled is not None:
+            if len(self.absT) <= 16:
+                v = np.linalg.matrix_power(self.scaled, p).sum(axis=1)
+            else:
+                v = np.ones(len(self.absT))
+                for _ in range(p):
+                    v = self.scaled @ v
+            top = max(v.tolist())
+            if top > 2.0 ** -900:
+                return _math.log2(top) + p * self.log2
+        return self.stepwise(p)
+
+    def stepwise(self, p):
+        """by products with a vector, brought back in range after each"""
+        # (from 1 / 2**k, so that no column's sum overflows)
+        k = self.absT.shape[0].bit_length()
+        v, log2 = np.full(self.absT.shape[0], 2.0 ** -k), k
+        for _ in range(p):
+            v = self.absT @ v
+            top = float(v.max())
+            if top == 0:
+                return -_math.inf
+            e = max(_math.frexp(top)[1], -1000)
+            v = v * 2.0 ** -e
+            log2 += e
+        return log2 + _math.log2(float(v.max()))
+
+
+def _extra(norms, log2_first, m, s=0):
+    """how many more halvings degree m needs of A / 2**s for its backward error
+    to be within the unit roundoff (0: none): the rounding errors of |A|'s
+    powers count too"""
+    if log2_first - s + _LOG2_C[m] / (2 * m) <= 0:
+        # (the norm of a power is at most the norm's power)
+        return 0
+    alpha = norms(2 * m + 1) - log2_first - 2 * m * s + _LOG2_C[m]
+    return max(0, _math.ceil(alpha / (2 * m))) if alpha > -_math.inf else 0
+
+
+def _pade(A, m, P):
+    """the degree m Pade approximant of exp(A), P = [I, A^2, A^4, ...]"""
+    # (over a power of 2, exactly, so that the products stay in range as long as A does)
+    b = [x / 2.0 ** _math.frexp(_PADE[m][0])[1] for x in _PADE[m]]
+    if m == 13:
+        I, A2, A4, A6 = P[:4]
+        U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
+        V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
+    else:
+        k = (m + 1) // 2
+        U = A @ sum(b[2 * i + 1] * P[i] for i in range(k))
+        V = sum(b[2 * i] * P[i] for i in range(k))
+    return np.linalg.solve(V - U, V + U)
+
+
+def _exp(x):
+    return _math.exp(x) if x < 709 else float(np.exp(x))
+
+
+def _exp_above(x, y, c):
+    """the entry above the diagonal of exp([[x, c], [0, y]]):
+    c (exp(y) - exp(x)) / (y - x), c exp(x) for y = x, without the
+    cancellation when they are close, and in range whenever it is itself"""
+    if c == 0:
+        return 0.0
+    top, gap = max(x, y), abs(y - x)
+    c = c * (-_math.expm1(-gap) / gap) if gap else c
+    if -700 < top < 709:
+        return c * _exp(top)
+    # (the exponential itself overflows or underflows)
+    half = _exp(top / 2)
+    return c * half * half
+
+
+def _exact_bands(R, d, e, k):
+    """R's diagonal and first superdiagonal, for the upper triangular T / 2**k
+    with diagonal d and superdiagonal e (of T), from the exponentials
+    themselves"""
+    scale = 2.0 ** -k
+    d = [x * scale for x in d]
+    for i, x in enumerate(d):
+        R[i, i] = _exp(x)
+    for i, x in enumerate(e):
+        R[i, i + 1] = _exp_above(d[i], d[i + 1], x * scale)
+
+
+def _expm_one(A, below, above, finite):
+    """exp(A), told whether A has nonzero entries below and above its diagonal,
+    and only finite ones"""
+    if not below and not above:
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
-    I = np.eye(n, dtype=A.dtype)
-    nrm = float(np.abs(A).sum(axis=0).max())
-    for m, theta in _THETA:
-        if nrm <= theta:
-            b = _PADE[m]
-            P = [I, A @ A]
-            while len(P) < (m + 1) // 2:
-                P.append(P[-1] @ P[1])
-            U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
-            V = sum(b[2 * k] * P[k] for k in range(len(P)))
-            return np.linalg.solve(V - U, V + U)
-    s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13))))
-    A = A / 2.0 ** s
-    b = _PADE[13]
+    if not finite:
+        return np.full(A.shape, np.nan, dtype=A.dtype)
+    if A.dtype.kind != "c" and not above:
+        return _expm_one(A.T, above, below, finite).T
+    triangular = A.dtype.kind != "c" and not below
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        m, s, P = _degree(A)
+        if s:
+            A0, A = A, A * 2.0 ** -s
+            P = [P[0]] + [X * 2.0 ** (-2 * k * s) for k, X in enumerate(P[1:], 1)]
+            if not all(np.isfinite(X).all() for X in P):
+                # (A's own powers overflow: A / 2**s's)
+                A2 = A @ A
+                P = [P[0], A2, A2 @ A2, A2 @ A2 @ A2]
+        R = _pade(A, m, P)
+        if triangular:
+            T = A0 if s else A
+            d, e = np.diag(T).tolist(), np.diag(T, 1).tolist()
+            large = max(d)
+            R = np.triu(R)
+            _exact_bands(R, d, e, s)
+        for i in range(s - 1, -1, -1):
+            R = R @ R
+            if triangular:
+                # (inf * 0 below the diagonal)
+                R = R if large * 2.0 ** -i < 709 else np.triu(R)
+                _exact_bands(R, d, e, i)
+    return R
+
+
+def _degree(A):
+    """(m, s, P): the Pade degree and the number of halvings for A, and A's
+    even powers.  From the norms of the powers, which tell how large A really
+    is: a large entry above the diagonal of a triangular matrix is no reason
+    to halve it (Al-Mohy and Higham 2009, Algorithm 5.1)."""
+    I = np.eye(A.shape[0], dtype=A.dtype)
+    norms = _PowerNorms(A)
+    first = norms.first
     A2 = A @ A
     A4 = A2 @ A2
     A6 = A4 @ A2
-    U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
-    V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
-    R = np.linalg.solve(V - U, V + U)
-    for _ in range(s):
-        R = R @ R
-    return R
+    P = [I, A2, A4, A6]
+    d4, d6 = _norm1(A4) ** 0.25, _norm1(A6) ** (1 / 6)
+    eta = max(d4, d6)
+    for m in (3, 5):
+        if eta < _THETA[m] and not _extra(norms, first, m):
+            return m, 0, P
+    A8 = A4 @ A4
+    d8 = _norm1(A8) ** 0.125
+    eta = max(d6, d8)
+    for m in (7, 9):
+        if eta < _THETA[m] and not _extra(norms, first, m):
+            return m, 0, P + [A8]
+    d10 = _norm1(A4 @ A6) ** 0.1
+    eta = min(eta, max(d8, d10))
+    if not eta < _math.inf:
+        # (a power overflows: by the 1-norm)
+        s = first - _math.log2(_THETA[13])
+    else:
+        s = _math.log2(eta / _THETA[13]) if eta else 0
+    s = max(0, _math.ceil(s))
+    return 13, s + _extra(norms, first, 13, s), P
 
 
 def expm(A):
     """The matrix exponential of the square matrix A (of each, for a stack):
-    scaling and squaring with a Pade approximant."""
+    scaling and squaring with a Pade approximant, the scaling from the norms
+    of A's powers.  A triangular A's first two diagonals are its
+    exponentials' own to rounding."""
     a = np.asarray(A)
     if a.dtype == object:
         a = a.astype(np.float64)
+    if a.size == 1 and a.ndim < 2 and a.dtype.kind in "biufc":
+        # (SciPy's exponential of the Python number)
+        return np.array([[np.exp(a.item() if a.dtype.kind != "b" else float(a.item()))]])
     if a.dtype.kind not in "biufc":
         raise TypeError("ufunc 'exp' not supported for the input types, and the inputs could not be safely coerced "
                         "to any supported types according to the casting rule ''safe''")
     if a.ndim < 2:
-        if a.size == 1:
-            a = a.reshape(1, 1)
-        else:
-            raise LinAlgError("The input array must be at least two-dimensional")
+        raise LinAlgError("The input array must be at least two-dimensional")
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
     single = a.dtype in (np.float32, np.float16, np.complex64)
@@ -654,7 +798,9 @@ def expm(A):
     if n == 0:
         return _back(w, single)
     stack = w.reshape((-1, n, n))
-    out = np.array([_expm_one(stack[i]) for i in range(stack.shape[0])]).reshape(a.shape)
+    parts = zip(stack, (np.tril(stack, -1) != 0).any(axis=(1, 2)).tolist(), (np.triu(stack, 1) != 0).any(axis=(1, 2)).tolist(),
+                np.isfinite(stack).all(axis=(1, 2)).tolist())
+    out = np.array([_expm_one(*p) for p in parts]).reshape(a.shape)
     return _back(out, single)
 
 
