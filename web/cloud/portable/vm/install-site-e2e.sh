@@ -102,6 +102,27 @@ U
 b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
 grep -q "own check" "$W/out"; r=$?; ! run --download "$b" && [ $r != 0 ] && grep -q "runs $(name "$OLD") again" "$W/out" && grep -q "own check finds a problem" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && answers sage.test / 200; ok $? "…one that changed the database first: the release before runs, and the person is told to restore the backup (not said before)"
 sudo rm -r "$S/releases/$(name "$NEW")" "$W/dead"; sudo -u sagebrush python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("DELETE FROM portable_migrations WHERE name LIKE \"%9999%\""); c.commit()'
+# (the site answers and the files don't, so Caddy's new files are put back too; the Caddyfile is a link)
+cat > "$W/stub" <<'U'
+#!/bin/bash
+case $1 in
+  check) exit 0 ;;
+  serve) exec python3 -c 'import http.server as h
+class A(h.BaseHTTPRequestHandler):
+    def do_GET(s): s.send_response(200); s.end_headers()
+h.HTTPServer(("127.0.0.1", 8787), A).serve_forever()' ;;
+  *) exec "${0%/*}/real" "$@" ;;
+esac
+U
+b=$(changed "$NEW" "$W/half" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
+sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile
+was=$(state); ! run --download "$b" --cert "$W/own.crt" --key "$W/own.key" && grep -q "NOT UP" "$W/out" && grep -q "Putting Caddy's files from before back" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")" "$W/half"
+[ $r = 0 ] && as_was "$was" && [ "$(readlink /etc/caddy/Caddyfile)" = Caddyfile.e2e ]; ok $? "the site goes on as it was: a release that answers for the site and not for the files, with a new certificate; the Caddyfile still a link"
+sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile
+sudo mv $UNIT /etc/sagebrush-e2e.service; sudo ln -s /etc/sagebrush-e2e.service $UNIT
+keeps "a service file that's a link" "is a link, to /etc/sagebrush-e2e.service" --download "$NEW" && [ -L $UNIT ]; ok $? "…which is still a link"
+sudo mv -T /etc/sagebrush-e2e.service $UNIT; sudo chmod 0666 $UNIT; run --download "$OLD" && [ "$(sudo stat -c '%F %a %U' $UNIT)" = "regular file 644 root" ]; ok $? "a service file all could write: after a run, only root can"
+sudo chmod 0600 $UNIT
 keeps "a certificate that's none" "isn't a certificate" --download "$NEW" --cert "$W/empty" --key "$W/empty"
 sudo cp /etc/hosts "$W/hosts"; sudo sed -i 's/ files.test//' /etc/hosts; sleep 5   # (systemd-resolved reads it again after a moment)
 keeps "the files' name gone from DNS" "files.test isn't in DNS" --download "$NEW"; sudo cp "$W/hosts" /etc/hosts; sleep 5

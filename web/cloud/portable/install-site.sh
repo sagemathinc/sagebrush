@@ -76,6 +76,7 @@ if [ -e "$D/site/config.json" ] && [ -z "$RESUME" ]; then
   [ -z "$SITE$FILES$EMAIL" ] || refuse "there's a site here already ($D/site): leave out --site, --files and --admin-email to upgrade it"
   [ -L "$S/current" ] && [ -d "$S/current/" ] || refuse "there's a site here ($D/site), but $S/current isn't a release: this script upgrades only a site set up as RUNBOOK.md says"
   OLD=$(readlink -f "$S/current")
+  [ ! -L "$UNIT" ] || refuse "$UNIT is a link, to $(readlink "$UNIT"): this script changes only a service file of its own. Put the file itself there, or upgrade by hand (RUNBOOK.md, section 11)"
   [ "$(grep -c "^ExecStart=" "$UNIT" 2> /dev/null)" = 1 ] && grep -q "^ExecStart=$S/current/bin/sagebrush-server serve --data $D/site\( \|\$\)" "$UNIT" || refuse "$UNIT doesn't run $S/current on $D/site, as RUNBOOK.md, section 5 has it: this script doesn't change it"
 else
   AGAIN=''; [ -z "$RESUME" ] || AGAIN=" (the first install here didn't finish: run the same command again)"
@@ -290,23 +291,25 @@ ReadWritePaths=$D
 WantedBy=multi-user.target
 U
 fi
-install -m "$(stat -c %a "$UNIT" 2> /dev/null || echo 644)" "$T/own/unit.new" "$UNIT"; ln -sfn "$R" "$S/current"
+# (as private as it was, and never for others to write)
+MODE=$(stat -c %a "$UNIT" 2> /dev/null || echo 644); install -m "$(printf %o $((8#$MODE & 8#644)))" "$T/own/unit.new" "$UNIT"; ln -sfn "$R" "$S/current"
 restart || { journalctl -u sagebrush -n 15 --no-pager -o cat | cut -c1-300 >&2; die "the server doesn't start (above)"; }
 systemctl enable -q sagebrush
 echo "It runs."
 
 step "HTTPS (Caddy)"
-MINE=("$CADDY" "$OURS" "$CRT" "$PEM")
+# (the Caddyfile itself, where that's a link to it)
+MINE=("$(readlink -f "$CADDY")" "$OURS" "$CRT" "$PEM")
 undo_caddy() {
   echo "Putting Caddy's files from before back." >&2
   local f
-  for f in "${MINE[@]}"; do if [ -e "$T/keep/$(basename "$f")" ]; then cp -a "$T/keep/$(basename "$f")" "$f"; else rm -f "$f"; fi; done
+  for f in "${MINE[@]}"; do if [ -e "$T/own/was/$(basename "$f")" ]; then cp -a "$T/own/was/$(basename "$f")" "$f"; else rm -f "$f"; fi; done
   if [ -d "$T/agent-host.old" ]; then rm -rf "$S/agent-host"; mv "$T/agent-host.old" "$S/agent-host"; elif [ -n "$HOSTDIR" ] && [ ! -d "$T/agent-host" ]; then rm -rf "$S/agent-host"; fi
   systemctl reload-or-restart caddy || echo "Caddy doesn't take them: journalctl -u caddy says why." >&2
 }
 if [ -n "$HAND" ]; then echo "$CADDY has this site's names in it already: left as it is."
 else
-  for f in "${MINE[@]}"; do [ ! -e "$f" ] || cp -a "$f" "$T/keep/"; done
+  mkdir "$T/own/was"; for f in "${MINE[@]}"; do [ ! -e "$f" ] || cp -a "$f" "$T/own/was/"; done
   UNDO_CADDY=1
   if [ -n "$HOSTDIR" ]; then [ ! -d "$S/agent-host" ] || mv "$S/agent-host" "$T/agent-host.old"; mv "$T/agent-host" "$S/agent-host"; fi
   if [ -n "$CERT" ]; then cp -a "$T/keep/crt" "$CRT"; cp -a "$T/keep/key" "$PEM"; fi
