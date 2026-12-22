@@ -4,7 +4,7 @@ import math
 import re
 from xml.etree.ElementTree import fromstring
 
-from _graphics import CSS_COLORS, rgb_bytes
+from _graphics import CSS_COLORS
 
 
 def _num(v):
@@ -115,12 +115,41 @@ def _text(e, size):
     return " ".join(out) + " ET"
 
 
+def _paint(color):
+    """A CSS color's (r, g, b) in [0, 1] and its own alpha."""
+    c = color.strip().lower()
+    if c == "currentcolor":
+        return (0, 0, 0), 1
+    c = CSS_COLORS.get(c, c)
+    if re.fullmatch("#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})", c):
+        h = c[1:] if len(c) > 5 else "".join(d * 2 for d in c[1:])
+        v = [int(h[i:i + 2], 16) / 255 for i in range(0, len(h), 2)]
+        return tuple(v[:3]), v[3] if len(v) == 4 else 1
+    m = re.fullmatch(r"rgba?\(([^()]*)\)", c)
+    if m:
+        try:
+            v = [float(t) for t in m.group(1).split(",")]
+        except ValueError:
+            v = []
+        if len(v) in (3, 4):
+            v = [min(max(t / 255, 0), 1) for t in v[:3]] + [min(max(t, 0), 1) for t in v[3:]]
+            return tuple(v[:3]), v[3] if len(v) == 4 else 1
+    raise NotImplementedError("PDF: unsupported color %r; use .svg" % color)
+
+
+# The properties an SVG group hands down to its shapes, unless they set their
+# own. (opacity isn't one: it multiplies.)
+_INHERITED = {"font-size": "11", "fill": "black", "stroke": "none", "fill-opacity": "1", "stroke-opacity": "1",
+              "stroke-width": "1", "stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-dasharray": "none",
+              "fill-rule": "nonzero"}
+
+
 def _drawing(svg, transparent):
     out, clips, states = [], {}, {}
     if not transparent:
         out.append("q 1 g 0 0 %s re f Q" % _nums(svg.get("width"), svg.get("height")))
 
-    def draw(e, size, fill, alpha):
+    def draw(e, inherited, alpha):
         tag = e.tag.rsplit("}", 1)[-1]
         if tag == "title":
             return
@@ -138,33 +167,34 @@ def _drawing(svg, transparent):
             a = math.radians(angle)
             c, s = math.cos(a), math.sin(a)
             out.append(_nums(c, s, -s, c, x - c * x + s * y, y - s * x - c * y) + " cm")
-        size = float(e.get("font-size", size))
-        fill = e.get("fill", fill)
+        style = {k: e.get(k, v) for k, v in inherited.items()}
         alpha *= float(e.get("opacity", 1))
         if tag in ("svg", "g"):
             for child in e:
-                draw(child, size, fill, alpha)
+                draw(child, style, alpha)
         else:
+            fill, stroke = style["fill"], style["stroke"]
             if "var(--sb-legend-bg" in e.get("style", ""):
                 fill = "white"
-            stroke = e.get("stroke", "none")
-            for color, op in ((fill, "rg"), (stroke, "RG")):
+            opacity = [alpha * float(style["fill-opacity"]), alpha * float(style["stroke-opacity"])]
+            for i, (color, op) in enumerate(((fill, "rg"), (stroke, "RG"))):
                 if color != "none":
-                    rgb = rgb_bytes(CSS_COLORS.get(color.lower(), color))
-                    out.append(_nums(*(v / 255 for v in rgb)) + " " + op)
-            opacity = (alpha * float(e.get("fill-opacity", 1)), alpha * float(e.get("stroke-opacity", 1)))
+                    rgb, own = _paint(color)
+                    opacity[i] *= own
+                    out.append(_nums(*rgb) + " " + op)
+            opacity = tuple(opacity)
             if opacity != (1, 1):
                 out.append("/A%d gs" % states.setdefault(opacity, len(states)))
             if stroke != "none":
-                out.append(_num(e.get("stroke-width", 1)) + " w")
-                if e.get("stroke-linecap") == "round":
+                out.append(_num(style["stroke-width"]) + " w")
+                if style["stroke-linecap"] == "round":
                     out.append("1 J")
-                if e.get("stroke-linejoin") == "round":
+                if style["stroke-linejoin"] == "round":
                     out.append("1 j")
-                if e.get("stroke-dasharray"):
-                    out.append("[%s] 0 d" % _nums(*e.get("stroke-dasharray").replace(",", " ").split()))
+                if style["stroke-dasharray"] != "none":
+                    out.append("[%s] 0 d" % _nums(*style["stroke-dasharray"].replace(",", " ").split()))
             if tag == "text":
-                out.append(_text(e, size))
+                out.append(_text(e, float(style["font-size"])))
             else:
                 if tag == "rect":
                     out.append(_rect(e))
@@ -178,10 +208,10 @@ def _drawing(svg, transparent):
                     out.append("S" if stroke != "none" else "n")
                 else:
                     paint = "B" if stroke != "none" else "f"
-                    out.append(paint + ("*" if e.get("fill-rule") == "evenodd" else ""))
+                    out.append(paint + ("*" if style["fill-rule"] == "evenodd" else ""))
         out.append("Q")
 
-    draw(svg, 11, "black", 1)
+    draw(svg, _INHERITED, 1)
     ext_gstate = " ".join("/A%d << /ca %s /CA %s >>" % (i, _num(f), _num(s)) for (f, s), i in states.items())
     return "\n".join(out), ext_gstate
 

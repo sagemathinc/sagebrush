@@ -9,6 +9,11 @@
   "owner": "Sage graphics",
   "reason": "The PDF writer supports a subset of SVG drawing commands and glyphs."
  },
+ "lib/_pdf.py :: _paint :: raise NotImplementedError(\"PDF: unsupported color %r; use .svg\" % color) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "The PDF writer reads the color forms _graphics writes: names, hex and rgb()/rgba()."
+ },
  "lib/_pdf.py :: _path :: raise NotImplementedError(\"PDF: unsupported SVG path command \" + op) #0": {
   "class": "coverage",
   "owner": "Sage graphics",

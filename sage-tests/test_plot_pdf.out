@@ -9,3 +9,14 @@ TypeError MultiGraphics.save() missing 1 required positional argument: 'filename
 TypeError expected str, bytes or os.PathLike object, not NoneType
 ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
 ValueError figsize should be positive numbers, not 4.0 and 0.0
+([(0.0, 0.0, 1.0), (1.0, 0.0, 0.0)], [0.5])
+([(0.0, 0.0, 1.0), (1.0, 0.0, 0.0)], [])
+([(0.0, 0.0, 1.0), (1.0, 0.0, 0.0)], [])
+([(0.0, 0.0, 1.0), (1.0, 0.0, 0.0)], [])
+([(0.0, 0.0, 1.0), (1.0, 0.0, 0.0)], [])
+([(0.0, 0.5, 0.5), (1.0, 0.53, 0.0)], [])
+([(0.0, 0.5, 1.0), (1.0, 0.0, 0.0)], [])
+([(0.0, 1.0, 0.0)], [0.3])
+([(1.0, 0.0, 0.0)], [0.2])
+([(0.0, 0.5, 0.0)], [0.8])
+([(0.0, 1.0, 1.0)], [])
