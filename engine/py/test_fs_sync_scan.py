@@ -1086,6 +1086,30 @@ def test_renamed_in_case_while_scanned():
         shutil.rmtree(base)
 
 
+def test_known_and_raw():
+    out = S.ScanResult(files={"\u00e9/x": S.LocalFile("a" * 64, 1, 0, 0, 1, 1, raw="e\u0301/X"), "bare": S.LocalFile("a" * 64, 1, 0, 0, 2, 1)},
+                       folders={"\u00e9": "e\u0301", "\u00e9/\u00e9": "e\u0301/\u00e9", "f": "f"},
+                       skipped=[("d/", S.UNREADABLE), ("e/big", S.TOO_BIG)])
+    for p, raw in (("\u00e9/x", "e\u0301/X"), ("bare", "bare"), ("\u00e9/new", "e\u0301/new"), ("\u00e9/\u00e9/n", "e\u0301/\u00e9/n"),
+                   ("\u00e9/b/\u00e9/n", "e\u0301/b/\u00e9/n"), ("\u00e9", "\u00e9"), ("g/\u00e9/n", "g/\u00e9/n"), ("n", "n")):
+        assert out.raw(p) == raw, (p, out.raw(p))
+    side = {p: 1 for p in ("d", "d/a", "d/b/c", "dd", "dd/a", "e", "e/big", "e/bigger", "e/big/x", "a/d", "a/d/x")}
+    assert sorted(out.known(side)) == ["a/d", "a/d/x", "dd", "dd/a", "e", "e/bigger"], out.known(side)
+    out.skipped = []
+    assert out.known(side) == side and out.known(side) is not side
+    # the folders of a scan: each by its spelling, and none under a name spelled twice
+    base = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-scan-"))
+    try:
+        for d in ("e\u0301/e\u0301", "two/\u00fc/in", "two/u\u0308/in", "node_modules/x"):
+            os.makedirs(os.path.join(base, d))
+        got = S.scan(S.refuse_overlap(base, []))
+        # (on a disk that keeps one of the two spellings only, there is no clash)
+        if len(os.listdir(os.path.join(base, "two"))) == 2:
+            assert got.folders == {"\u00e9": "e\u0301", "\u00e9/\u00e9": "e\u0301/e\u0301", "two": "two"}, got.folders
+    finally:
+        shutil.rmtree(base)
+
+
 def test_names_of_what_is_not_synced():
     # every entry that isn't one of the files is in `names`: folders, empty, ignored and unreadable ones too, ignored
     # files, links and files over the size limit

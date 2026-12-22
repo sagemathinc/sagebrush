@@ -175,7 +175,7 @@ class Pair:
         local = {p: P.Local(f.sha256) for p, f in self.scan.files.items()}
         remote = {p: P.Remote(e.kind, e.fid, e.sha256, e.revision) for p, e in self.listing.items()}
         base = {p: P.Base(r.sha256, r.fid, r.snapshot, r.revision) for p, r in self.base.rows().items()}
-        return P.plan(local, remote, base, computer=COMPUTER, names=self.scan.names)
+        return P.plan(*map(self.scan.known, (local, remote, base)), computer=COMPUTER, names=self.scan.names)
 
     def sync(self, plan=None, hooks=None, now=NOW, free_space=lambda fd: (os.fstat(fd).st_dev, 2**40)):
         plan = plan or self.plan()
@@ -2202,6 +2202,68 @@ class CasePair(Pair):
         for d in (self.ws.files, self.ws.kinds, self.ws.revs):
             if old in d:
                 d[new] = d.pop(old)
+
+
+def test_folder_here_spelled_decomposed():
+    # a folder stored decomposed (e and its accent as two characters, as an old Mac disk's): a workspace file new in it
+    # goes into it, not into a second, composed folder that the next scan would find to be the same name
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    for here, there, want in (
+            ({nfd + "/x": b"X"}, {nfc + "/new": b"N"}, {nfd + "/x", nfd + "/new"}),
+            ({nfd + "/a/" + nfd + "/x": b"X"}, {nfc + "/a/" + nfc + "/b/" + nfc + "/new": b"N", nfc + "/a/new": b"N"},
+             {nfd + "/a/" + nfd + "/x", nfd + "/a/" + nfd + "/b/" + nfc + "/new", nfd + "/a/new"}),
+            (None, {nfc + "/new": b"N"}, {nfd + "/new"})):
+        p = Pair(here or {}, there)
+        try:
+            if here is None:
+                os.mkdir(p.path(nfd))                               # (an empty one)
+            p.sync()
+            got = lambda: {os.path.relpath(os.path.join(d, f), p.local) for d, _, fs in os.walk(p.local) for f in fs}
+            assert got() == want and in_sync(p) and not p.scan.skipped, (sorted(map(ascii, got())), p.scan.skipped)
+            # (and it goes on: changed there, a notebook's snapshot, deleted there)
+            new = next(iter(there))
+            p.ws.put(new, b"N2")
+            p.ws.put_doc(new.rpartition("/")[0] + "/N.ipynb", b"doc")
+            p.sync(now=NOW + 100)
+            assert in_sync(p) and p.read(p.scan.raw(new)) == b"N2" and len(got()) == len(want) + 1 and not p.scan.skipped
+            del p.ws.files[new]
+            p.sync(now=NOW + 200)
+            assert in_sync(p) and len(got()) == len(want) and not p.scan.skipped
+        finally:
+            p.close()
+
+
+def test_room_measured_in_the_folder_as_spelled():
+    # (the free space asked is of the folder the file will be in, a mount perhaps)
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({}, {nfc + "/new": b"N"})
+    try:
+        os.mkdir(p.path(nfd))
+        want, asked = os.stat(p.path(nfd)).st_ino, []
+
+        def space(fd):
+            asked.append(os.fstat(fd).st_ino)
+            return "one", 2**40
+        p.sync(free_space=space)
+        assert want in asked, (want, asked)
+    finally:
+        p.close()
+
+
+def test_folders_doubled_already_delete_nothing():
+    # two folders here that are one name composed: both skipped, and what the base and the workspace have under that name is
+    # left alone, not taken for deleted here
+    nfd, nfc = "e\u0301t", "\u00e9t"
+    p = Pair({nfc + "/x": b"X", "k": b"k"})
+    try:
+        p.sync()
+        p.write(nfd + "/y", b"Y")
+        p.ws.put("k", b"k2")
+        p.sync(now=NOW + 100)
+        assert p.kinds() == [(P.DOWNLOAD, "k", A.DONE, None)] and in_sync(p), p.kinds()
+        assert sorted(p.ws.files) == ["k", nfc + "/x"] and nfc + "/x" in p.base.rows()
+    finally:
+        p.close()
 
 
 def test_empty_folder_here_in_another_case():

@@ -217,6 +217,35 @@ class ScanResult:
     case_insensitive: bool = False
     hashed: int = 0                                 # files whose contents were read (the rest kept a known hash)
     temps: list = field(default_factory=list)       # download temps met (on-disk spelling), for move.sweep_temps
+    #: NFC relative path -> the on-disk spelling, for every folder walked: a new file in one goes there, not into a second
+    #: folder that is the same name composed
+    folders: dict = field(default_factory=dict)
+
+    def raw(self, path):
+        """Where `path` is, or would be made, as spelled on disk: a file here by its own spelling, else the deepest of its
+        folders that is here by its own, and the rest as `path` has it (NFC)."""
+        if path in self.files:
+            return self.files[path].raw or path
+        i = path.rfind("/")
+        while i > 0:
+            if path[:i] in self.folders:
+                return self.folders[path[:i]] + path[i:]
+            i = path.rfind("/", 0, i)
+        return path
+
+    def known(self, side):
+        """`side` ({path: anything}: this computer's files, the workspace's, or the base's rows) without what the scan
+        skipped and everything under it (design/fs-sync.md §2.2: skipped here means unknown, never deleted). Each of the
+        three goes through this before it is given to `plan`."""
+        skipped = {p.rstrip("/") for p, _ in self.skipped}
+
+        def is_known(p):
+            while p not in skipped:
+                p = p.rpartition("/")[0]
+                if not p:
+                    return True
+            return False
+        return {p: v for p, v in side.items() if is_known(p)} if skipped else dict(side)
 
 
 # ---------------------------------------------------------------------------- refusals before anything (§1)
@@ -583,8 +612,9 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     def clash(rel):
         """A second spelling of `rel` (as NFC): drop what the first one brought, and list both."""
         clashes.add(rel)
-        for p in [p for p in out.files if p == rel or p.startswith(rel + "/")]:
-            del out.files[p]
+        for d in (out.files, out.folders):
+            for p in [p for p in d if p == rel or p.startswith(rel + "/")]:
+                del d[p]
         out.skipped.append((rel, NFC_CLASH))
         out.skipped.append((rel, NFC_CLASH))
 
@@ -663,6 +693,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             except OSError:
                 out.skipped.append((rel + "/", UNREADABLE))
                 return
+            out.folders[rel] = raw
             try:
                 walk(sub, rel, raw, depth + 1, ignore)
             finally:

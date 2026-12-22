@@ -697,7 +697,7 @@ def _over_space(steps, scan, listing, root_fd, local_dir, report, free_space):
         if s.kind not in (P.DOWNLOAD, P.CONFLICT, P.SNAPSHOT):
             continue
         loc = scan.files.get(s.path)
-        folders = ((loc.raw or s.path) if loc else s.path).split("/")[:-1]
+        folders = scan.raw(s.path).split("/")[:-1]
         fd, depth = os.dup(root_fd), 0
         try:
             for part in folders:
@@ -818,7 +818,7 @@ def _move_aside(root_fd, raw, loc, hold, part, step, hooks):
 
 def _act(step, k, scan, listing, root_fd, ws, hold, report, computer, hooks):
     loc = scan.files.get(step.path)
-    raw = (loc.raw or step.path) if loc else step.path
+    raw = scan.raw(step.path)
     snapshot = P.is_snapshot_name(step.path)
     if step.kind == P.RECORD:
         return Outcome(step, DONE, row=_scan_row(loc, listing[step.path].fid))
