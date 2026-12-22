@@ -39,15 +39,20 @@
   "owner": "MATLAB graphics (axis limits)",
   "reason": "docstrings and properties about plot axis limits (XLim/YLim, XLimitMethod 'tight'/'tickaligned', axis tight/image/equal/square): no resource limit or refusal"
  },
- "lib/_matlab_plot.py :: Colorbar.defaults :: return {\"Location\": _m.Char(\"eastoutside\"), \"Label\": None, \"Limits\": np.array([[0.0], [1.0]]), \"Direction\": _m.Char(\"normal\")} #0": {
+ "lib/_matlab_plot.py :: Colorbar.defaults :: return {\"Location\": _m.Char(\"eastoutside\"), \"Label\": None, \"Limits\": np.array([[0.0], [1.0]]), \"Direction\": _m.Char(\"normal\"), #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "axis limit properties and their messages, not resource limits"
+  "reason": "axis and colorbar limits and their messages, not resource limits"
  },
  "lib/_matlab_plot.py :: Colorbar.get_prop :: if k == \"Limits\" and isinstance(self.parent, Axes): #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
+ },
+ "lib/_matlab_plot.py :: Colorbar.get_prop :: l = _vec(self.get_prop(\"Limits\")) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis and colorbar limits and their messages, not resource limits"
  },
  "lib/_matlab_plot.py :: Colorbar.set_prop :: if k == \"Limits\" and isinstance(self.parent, Axes): #0": {
   "class": "none",
@@ -63,6 +68,11 @@
   "class": "none",
   "owner": "MATLAB graphics (axis limits)",
   "reason": "docstrings and properties about plot axis limits (XLim/YLim, XLimitMethod 'tight'/'tickaligned', axis tight/image/equal/square): no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: _decades :: \"\"\"the powers of 10 in [lo, hi], at most ten, evenly thinned; none for limits that aren't positive\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis and colorbar limits and their messages, not resource limits"
  },
  "lib/_matlab_plot.py :: _equal :: \"\"\"An equal aspect as MATLAB's axes keep it: with a limit automatic (the #0": {
   "class": "none",
@@ -200,5 +210,10 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_matlab_plot.py :: zoom_ :: \"\"\"zoom(factor): the current axes' limits, factor times closer about their middle; zoom reset: these limits are the #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis and colorbar limits and their messages, not resource limits"
  }
 }
