@@ -193,7 +193,7 @@ export function install(proto, CMDS, deps) {
         if (th.style === "example") kind = "exampleblock";
         id = ' id="' + target.id + '"';
         const template = ctx.btpl?.theorems, ams = template === "ams style";
-        const number = (ams || template === "numbered") && target.num ? " " + esc(target.num) : "";
+        const number = (ams || template === "numbered") && target.num ? " " + this.numHtml(target.num) : "";
         title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
         ctx.st.i = th.style === "plain";
       } else if (th?.proof) {

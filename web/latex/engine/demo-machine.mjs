@@ -9,8 +9,9 @@ import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern
 import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
-// (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+// (the formats LaTeX defines for the numbers the renderer gives (headings, items, equations, floats, footnotes) and for
+//  items' labels, which it fills in: markFormat)
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theequation", "thefigure", "thetable", "thefootnote", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
 const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
@@ -140,7 +141,7 @@ const INPUT_NEST = 16;
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
-const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "parentequation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
@@ -149,9 +150,25 @@ export class Machine extends CoreMachine {
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.installDemoPrimitives();
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin");
   }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (\numberwithin[\format]{c}{p}: \the<c> is \the<p>.\format{c} from here on, globally; then on to the renderer, which
+  //  counts)
+  formatWithin() {
+    const f = this.readOptRaw(), c = this.readArgString().trim(), p = this.readArgString().trim(), n = "the" + c;
+    if (this.isFormat(n)) {
+      const before = this.getS("m:" + n);
+      const body = [this.csTok("the" + p), mkChar(CAT.OTHER, 46), ...(f ?? [this.csTok("arabic")]), mkChar(CAT.BGROUP, 123), ...this.str2toks(c), mkChar(CAT.EGROUP, 125)];
+      this.setS("m:" + n, meaning("macro", { pre: [], delims: [], body, long: false, prot: false }), true);
+      this.markFormat(n, before);
+    }
+    this.put(this.nwTok); this.pushArg(p); this.pushArg(c);
+  }
+  // (a number's format the renderer reads: LaTeX's own, or a theorem's, \the<name>, as \newtheorem declares it)
+  isFormat(n) { return FORMAT_NAMES.test(n) || (n.startsWith("the") && this.getS("thm:" + n.slice(3)) !== undefined); }
+  // (amsmath's \numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded)
+  emit(t) { if (t === this.nwTok) this.formatWithin(); else this.put(t); }
+  put(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -262,7 +279,7 @@ export class Machine extends CoreMachine {
   //  and fills it in, in reading order, so a definition in a group ends with it; only when the definition changed
   //  (\providecommand of one that exists doesn't); a format with arguments is passed as none, LaTeX's own then)
   markFormat(name, before) {
-    if (!FORMAT_NAMES.test(name)) return;
+    if (!this.isFormat(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
@@ -272,12 +289,14 @@ export class Machine extends CoreMachine {
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own)
   endGroup(kind) {
-    const before = FORMAT_LIST.map((n) => this.getS("m:" + n));
+    const saved = this.groups[this.groups.length - 1]?.saved, names = [];
+    if (saved) for (const k of saved.keys()) if (k.startsWith("m:") && this.isFormat(k.slice(2))) names.push(k.slice(2));
+    const before = names.map((n) => this.getS("m:" + n));
     if (kind === "brace") this.mark({ k: "c" });
     super.endGroup(kind);
     // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
-    FORMAT_LIST.forEach((n, i) => {
+    names.forEach((n, i) => {
       const d = this.getS("m:" + n); if (d === before[i]) return;
       // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
       //  for it (\theenumii is \alph in LaTeX))
@@ -558,6 +577,13 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (amsmath's subequations: \theequation in it is the parent's number, \theparentequation, and a letter)
+      if (env === "subequations" && this.getS("m:" + env) === undefined) {
+        if (this.counterReg("parentequation") < 0) this.newCounter("parentequation", null);
+        const before = this.getS("m:theequation");
+        this.setS("m:theequation", meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\theparentequation\\alph{equation}"), long: false, prot: false }), false);
+        this.markFormat("theequation", before);
+      }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -648,6 +674,7 @@ export class Machine extends CoreMachine {
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      if (book) for (const c of ["equation", "figure", "table"]) def(c, "\\thechapter.\\arabic{" + c + "}");
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
       const none = meaning("data", { data: "none" });
@@ -802,6 +829,34 @@ export class Machine extends CoreMachine {
       coreNew.call(this, t);
       this.markFormat(this.intern.name(cs), before);
     });
+    // (\newtheorem{c}[shared]{Title}[within], read by the renderer: \the<c> defined as LaTeX's, a format it fills in)
+    P.prim("newtheorem", function () {
+      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      // (half typed, a braced argument missing: what follows isn't taken for it)
+      const braced = () => { const t = this.skipSpacesRaw(); if (t !== null) this.back(t); return t !== null && !isCs(t) && catOf(t) === CAT.BGROUP; };
+      const a = braced() ? this.readArgShortRaw() : null, sh = a && this.readOptRaw(), title = a && braced() ? this.readArgShortRaw() : null, w = title && !sh ? this.readOptRaw() : null;
+      const c = a ? this.toks2str(a).trim() : "", n = "the" + c;
+      if (!star && /^[A-Za-z]+$/.test(c) && this.getS("m:" + n) === undefined) {
+        const of = (o) => this.csTok("the" + this.toks2str(o).trim()), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
+        const m = meaning("macro", { pre: [], delims: [], body: sh ? [of(sh)] : [...(w ? [of(w), mkChar(CAT.OTHER, 46)] : []), this.csTok("arabic"), B, ...this.str2toks(c), E], long: false, prot: false });
+        this.setS("thm:" + c, 1, true); this.setS("m:" + n, m, true); this.setS("fmtbase:" + n, m, true);
+      }
+      this.emit(this.csTok("newtheorem"));
+      if (star) this.emit(s);
+      const g = (x, o, e) => (x ? [o, ...x, e] : []), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), L = mkChar(CAT.OTHER, 91), R = mkChar(CAT.OTHER, 93);
+      this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
+    });
+    // (and \def and \let of one, \def\theequation{\thesection.\arabic{equation}})
+    for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
+      const coreDef = core(nm);
+      P.prim(nm, function (t) {
+        const cs = this.nextRaw(); if (cs === null) return;
+        this.back(cs);
+        const n = isCs(cs) ? this.intern.name(cs) : "", before = this.isFormat(n) ? this.getS("m:" + n) : null;
+        coreDef.call(this, t);
+        if (before !== null) this.markFormat(n, before);
+      });
+    }
     // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
     for (const nm of ["renewcommand", "providecommand"]) {
       const coreDef = core(nm);
@@ -809,7 +864,7 @@ export class Machine extends CoreMachine {
         const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
         const cs = this.csArg(); if (cs === null) return;
         // (\providecommand of a format LaTeX always defines, \labelenumi, \thesection: it exists, so nothing changes)
-        if (nm === "providecommand" && FORMAT_NAMES.test(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
+        if (nm === "providecommand" && this.isFormat(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
         this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
         if (star) this.back(mkChar(CAT.OTHER, 42));
         const before = this.getS("m:" + this.intern.name(cs));
