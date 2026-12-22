@@ -769,6 +769,22 @@ export class IdbPatchStore {
   async pending(main, through) {
     return idb(main, "pendingHistory", "readonly", st => st.get(pendingRange(this.id, through)));
   }
+  // An opener must observe both the end of replay and the record at
+  // that point in one snapshot. Otherwise a newer save can jump the queue.
+  // Read the full record only when no unprocessed revision remains.
+  pendingOrRecord(main, after) {
+    return new Promise((resolve, reject) => {
+      const tx = main.transaction(["pendingHistory", "notebooks"], "readonly");
+      const range = IDBKeyRange.bound([this.id, after], [this.id, Infinity], true);
+      const next = tx.objectStore("pendingHistory").get(range);
+      let record;
+      next.onsuccess = () => {
+        if (!next.result) record = tx.objectStore("notebooks").get(this.id);
+      };
+      tx.oncomplete = () => resolve({ row: next.result, record: record?.result });
+      tx.onabort = () => reject(tx.error ?? new Error("history snapshot stopped"));
+    });
+  }
   // A crash after the history commit leaves an already-kept id. Delete
   // only the same entry: a recreated notebook can reuse a revision.
   async acknowledge(main, entry) {

@@ -737,7 +737,7 @@ try {
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       await nb.saved();
     };
-    return { page, show, type, ids, close() { nb.destroy(); page.nbHistory?.close(); } };
+    return { page, kernel, show, type, ids, close() { nb.destroy(); page.nbHistory?.close(); } };
   }`;
   for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop", "repeat", "legacy", "fresh", "both", "together", "mid", "mid3", "readyAuthor", "readyAuthorTwo", "race"]) {
     const repeat = kind === "repeat" || kind === "legacy";
@@ -907,9 +907,10 @@ try {
   check(claimed, "one autosave id admits exactly one patch across independent writers");
   // The durable queue must work without cooperation from the originating
   // page. Keep its history import paused, or close that browser tab outright.
-  for (const kind of ["raw", "headless", "freshAgent", "closed", "plainWrite"]) {
+  for (const kind of ["raw", "headless", "freshAgent", "closed", "plainWrite", "abortAck"]) {
+    const plain = kind === "plainWrite" || kind === "abortAck";
     let origin = A, target;
-    if (kind === "closed" || kind === "plainWrite") {
+    if (kind === "closed" || plain) {
       target = await A.send("Target.createTarget", { url: "about:blank" });
       const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       origin = await tab(tabs.find(t => t.id === target.targetId).webSocketDebuggerUrl);
@@ -950,17 +951,27 @@ try {
         await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] },
           { base: (await w.read("${path}")).rev });
       } else {
-        if (${kind === "plainWrite"}) {
+        if (${plain}) {
           const rd = await w.read("${path}");
           await w.write("${path}", { ...rd.content, cells: [{ ...rd.content.cells[0], code: "print(4)" }] }, { base: rd.rev });
         }
         const replay = await (${editor})();
-        await replay.show(ref);
+        const proto = IDBObjectStore.prototype, remove = proto.delete;
+        let stopped = false;
+        if (${kind === "abortAck"}) proto.delete = function(key) {
+          const r = remove.call(this, key);
+          if (!stopped && this.name === "pendingHistory" && key[0] === ref) {
+            stopped = true;
+            r.onsuccess = () => this.transaction.abort();
+          }
+          return r;
+        };
+        try { await replay.show(ref); } finally { proto.delete = remove; }
         const h = replay.page.nbHistory;
         await h.store.appending;
-        if (${kind === "plainWrite"}) {
+        if (${plain}) {
           const v = h.versions().at(-1);
-          const ok = replay.page.nb.cells()[0].ta.value === "print(4)" &&
+          const ok = (stopped === ${kind === "abortAck"}) && replay.page.nb.cells()[0].ta.value === "print(4)" &&
             h.docAt(v.time).cells[0].code === "print(4)" && !h.metaOf(v.time)?.autosaveId && !h.metaOf(v.time)?.author;
           await replay.type("print(5)");
           replay.close();
@@ -989,12 +1000,94 @@ try {
     const text = (await B.ev(`versionsOf(${JSON.stringify(info.ref)})`)).map(v => v.cells[0]);
     const expected = ["print()", "print(2)", "print(3)"];
     if (kind !== "closed") expected.push(kind === "raw" ? "print(2)" : "print(4)");
-    if (kind === "plainWrite") expected.push("print(5)");
+    if (plain) expected.push("print(5)");
     check(result.ok && JSON.stringify(text) === JSON.stringify(expected) &&
       (!result.text || JSON.stringify(result.text) === JSON.stringify(expected)) &&
-      (kind === "closed" || kind === "raw" || kind === "plainWrite" || result.step === "after"),
+      (kind === "closed" || kind === "raw" || plain || result.step === "after"),
       "durable replay " + kind + " " + JSON.stringify({ result, text }));
   }
+  // An opener may pause with an empty queue while the editor saves twice.
+  const ordered = await A.ev(`(async () => {
+    const { ref } = await w.create("/opening-race.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } });
+    const seed = await (${editor})();
+    await seed.show(ref);
+    seed.close();
+    const e = await (${editor})();
+    const proto = T.IdbPatchStore.prototype, latest = proto.latestVersionTime;
+    let resume, paused;
+    const waiting = new Promise(r => { paused = r; }), gate = new Promise(r => { resume = r; });
+    proto.latestVersionTime = async function() {
+      if (this.id === ref) { paused(); await gate; }
+      return latest.call(this);
+    };
+    const opening = e.show(ref);
+    try {
+      await waiting;
+      await e.type("print(3)");
+      await e.type("print(4)");
+    } finally { proto.latestVersionTime = latest; resume(); }
+    await opening;
+    const h = e.page.nbHistory;
+    const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+    e.close();
+    const reopened = await (${editor})();
+    await reopened.show(ref);
+    reopened.close();
+    return [live, (await versionsOf(ref)).map(v => v.cells[0])];
+  })()`);
+  check(ordered.every(v => JSON.stringify(v) === '["print()","print(3)","print(4)"]'),
+    "opening preserves committed order " + JSON.stringify(ordered));
+
+  // Finish two runs before their autosaves can append. The second flush
+  // changes only unversioned state, so its ID will never name a version.
+  const positions = await A.ev(`(async () => {
+    const { ref } = await w.create("/run-order.ipynb", { content: { mode: "python",
+      cells: [{ id: "x", code: "x = 0" }, { id: "y", code: "y = 2" }] } });
+    const e = await (${editor})();
+    await e.show(ref);
+    const { nb, nbHistory: h } = e.page, before = h.head();
+    const kernel = e.kernel;
+    const journal = T.createJournal({ kernel, nb, history: () => h, notebookId: () => ref,
+      textHash: () => T.textHash, reproducible: () => true });
+    journal.workerName();
+    const execute = cell => {
+      const r = { gen: kernel.generation, kind: "code", mode: "python", cell: cell.id,
+        code: cell.ta.value, ms: 1, t: Date.now(), out: "test" };
+      kernel.emit("execute", r);
+      kernel.emit("run", r);
+    };
+    await navigator.locks.request("sagebrush-history-replay:" + ref, () => {
+      nb.setInput(nb.cells()[0], "x = 1");
+      execute(nb.cells()[0]);
+      nb.setMeta({ name: "unversioned" });
+      execute(nb.cells()[1]);
+    });
+    await nb.saved();
+    await h.store.appending;
+    const plans = history => [before, history.head()].map(t => history.replayPlan(t).events.map(ev => ev.code));
+    const live = plans(h);
+    e.close();
+    const fresh = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    const reopened = plans(fresh);
+    // Deliberately insert out of order, with an earlier position for run
+    // 11. Resume must take a prefix in numeric run order, even without IDs.
+    fresh.close();
+    const sid = "prefix";
+    const other = await new T.NotebookHistory(new T.IdbPatchStore(hdb, "prefix-order")).init();
+    const first = await other.keepVersion({ mode: "python", cells: [{ id: "x", code: "1" }] });
+    const second = await other.keepVersion({ mode: "python", cells: [{ id: "x", code: "2" }] });
+    other.journal([{ type: "session", id: sid, t: 0, seed: "seed" },
+      ...[11, 2, 10].map(n => ({ type: "run", id: sid + ":" + n, sid, n, kind: "code",
+        code: String(n), at: n === 10 ? second : first, t: 0 }))]);
+    const prefix = [first, second].map(t => other.replayPlan(t).events.map(ev => ev.code));
+    await other.store.appending;
+    other.close();
+    return { live, reopened, prefix, ids: e.ids.length };
+  })()`);
+  check(positions.ids >= 2 && [positions.live, positions.reopened].every(v => JSON.stringify(v) === '[[],["x = 1","y = 2"]]'),
+    "Resume excludes both pending runs from the preceding version " + JSON.stringify(positions));
+  check(JSON.stringify(positions.prefix) === '[["2"],["2","10","11"]]',
+    "Resume keeps a prefix in session order " + JSON.stringify(positions.prefix));
   // An upgrade can leave a stamped record with no queue. An untracked
   // record put can also follow a queued revision. Reconcile both exactly once.
   for (const stamped of [true, false]) {
