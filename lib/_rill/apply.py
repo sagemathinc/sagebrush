@@ -430,7 +430,7 @@ def _do_call(sess, call, vals):
             keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
         tagged = _tagged(arguments, keep)
         # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2)
-        invocation = Callback.call(target, tagged, written=[v for _, v in tagged])
+        invocation = Callback.call(target, tagged, values=not quote, written=[v for _, v in tagged])
         if not quote:
             for i, (tag, v) in enumerate(tagged):
                 if isinstance(v, (Lang, Sym)):

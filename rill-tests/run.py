@@ -209,6 +209,21 @@ def record_results(prov, paths, cases, results, everything):
     by_file = {}
     for r in results:
         by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": r["stdout"], "stderr": r["stderr"], "status": r["status"]})
+    # (every selected file is checked before any output is written: a rejected regeneration leaves every output and
+    # PROVENANCE.json as they were, #16065)
+    more = results[0].get("extra") or {}
+    packaged = {}
+    for p in paths:
+        f = rel(p)
+        if not by_file.get(f):
+            raise SystemExit("the oracle returned no results for %s" % f)
+        if uses_packages(f, p):
+            # (a case file that attaches packages: their versions, the C library and the locale it was recorded
+            # with, oracle.py's extra record)
+            need = [k for k in PACKAGE_NEEDS if not more.get("packages", {}).get(k)]
+            if need:
+                raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
+            packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
     if everything:
         prov["files"] = {}
     # (entries for case files that no longer exist are dropped: a renamed or removed file)
@@ -217,14 +232,8 @@ def record_results(prov, paths, cases, results, everything):
         f = rel(p)
         write_json(out_path(p), {"format": "rill-out", "v": 1, "file": f, "cases": by_file[f]})
         prov["files"][f] = {"r_sha256": sha256(p), "out_sha256": sha256(out_path(p)), "cases": len(by_file[f])}
-        if uses_packages(f, p):
-            # (a case file that attaches packages: their versions, the C library and the locale it was recorded
-            # with, oracle.py's extra record)
-            more = results[0].get("extra") or {}
-            need = [k for k in PACKAGE_NEEDS if not more.get("packages", {}).get(k)]
-            if need:
-                raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
-            prov["files"][f].update({"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]})
+        if f in packaged:
+            prov["files"][f].update(packaged[f])
     prov["oracle"] = {"host": "local" if LOCAL else HOST, "rscript": "Rscript (local)" if LOCAL else RSCRIPT, "env": {"LC_ALL": "C.UTF-8", "TZ": "UTC"},
                       "record": record, "oracle_py_sha256": sha256(os.path.join(HERE, "oracle.py")),
                       "run_py_sha256": sha256(os.path.abspath(__file__))}
