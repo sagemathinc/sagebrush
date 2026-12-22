@@ -39,6 +39,7 @@ import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
+import { hasRawAttachments } from "../../workspace/notebook-form";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
@@ -73,7 +74,7 @@ export type FileToolsDeps = {
 export type CellRun = { ok: boolean; error?: string };
 
 const ADDR = "an address: browser:/notes.md (this browser) or cloud:/My files/x.tex (a Cloud volume)";
-const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were, each with the sagebrush-output comment after it as read shows it, keep their outputs; a cell without its comment, a changed one or a new one has none.";
+const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were, each with the sagebrush-output comment after it as read shows it, keep their outputs; a cell without its comment, a changed one or a new one has none. Keep each +++ id= line with its cell when moving or editing it. Its ID, metadata and attachments follow that marker. Delete the marker and cell together to remove them. New cells have no ID line. Never invent or duplicate a marker.";
 const S = { type: "string" }, I = { type: "integer", minimum: 1 };
 /** This browser's folder where Cloud volumes are mounted (cloud-boot.ts cloudFolder: /Cloud/<volume>): what's in it is
  *  synced to a Cloud volume, so it's Cloud's, not only this browser's. */
@@ -84,7 +85,7 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "ls", args: { path: S }, required: ["path"], doc: `What's in a folder, by its address. Give ${ADDR}.` },
   { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. Binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
   { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
-  { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it.` },
+  { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
   { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
 ];
@@ -203,6 +204,11 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     const cells = Array.isArray(j?.cells) ? j.cells : null;
     if (!cells) throw new EditError(`${r.shown} isn't a notebook it can read (no cells)`);
     const ipynb = j.nbformat !== undefined || cells.some((c: any) => c && typeof c === "object" && "cell_type" in c);
+    // nbformat has no attachment field for code cells. Never discard
+    // a nonstandard attachment before the marker check can inspect it.
+    if (!ipynb && cells.some((c: any) => c?.attachments && c.type !== "markdown" && c.type !== "raw" && Object.keys(c.attachments).length)) {
+      throw new EditError(`${r.shown}: cannot convert a code cell with attachments safely`);
+    }
     return ipynb ? t : toIpynb({ name: nameOf(r.path).replace(/\.ipynb$/i, ""), ...j });
   };
   /** A notebook's .ipynb text as the bytes its location keeps (this browser's: its document's JSON, with the fields
@@ -210,6 +216,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   const notebookBytes = (r: Resolved, ipynb: string, old: Uint8Array | null): Uint8Array => {
     if (r.loc.kind !== "browser") return enc.encode(ipynb);
     const next = fromFile(nameOf(r.path), ipynb);
+    if (r.loc.caps?.history && hasRawAttachments(next)) {
+      throw new EditError(`${r.shown}: TimeTravel cannot preserve raw cell attachments in the attributed history version. Nothing was written.`);
+    }
     let was: any = null;
     if (old) { try { const j = JSON.parse(asUtf8(old)); if (j && typeof j === "object" && Array.isArray(j.cells) && j.nbformat === undefined && !j.cells.some((c: any) => c && typeof c === "object" && "cell_type" in c)) was = j; } catch { was = null; } }
     return enc.encode(JSON.stringify(was ? keepPageFields(was, next) : next));
@@ -228,7 +237,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     let ipynb: string;
     try { ipynb = notebookFromText(nameOf(r.path), text, old ? ipynbOf(r, old) : null); }
     catch (e) { if (e instanceof NotebookTextError || e instanceof EditError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
-    try { return notebookBytes(r, ipynb, old); } catch (e) { throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`); }
+    try { return notebookBytes(r, ipynb, old); } catch (e) {
+      if (e instanceof EditError) throw e;
+      throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`);
+    }
   };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
@@ -322,7 +334,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         //  open; and an edit that changes no cell (only read-only text) is said so, never reported done)
         let same: boolean;
         try {
-          if (!preservesOutputComments(nameOf(r.path), text, next)) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written: change only the cells (a code cell's outputs go when its code changes).`);
+          if (!preservesOutputComments(nameOf(r.path), text, next)) throw new EditError(`${r.shown}: that edit changes a sagebrush-output comment, which is read only (the last run's outputs). Nothing was written. Keep each comment with its original code. Move and edit in two separate operations.`);
           same = sameCells(cellsOfText(nameOf(r.path), text), cellsOfText(nameOf(r.path), next));
         } catch (e) { if (e instanceof NotebookTextError) throw new EditError(`${r.shown}: ${e.message}. Nothing was written.`); throw e; }
         if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
