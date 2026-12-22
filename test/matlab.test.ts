@@ -2643,6 +2643,19 @@ test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where
     "4.9406564584124657e-24 1", "0 1", "single 1.40129842e-07 1", "single 0 1"]);
 });
 
+test("trapz returns Inf and NaN without NumPy reduction warnings", () => {
+  const { spawnSync } = require("node:child_process");
+  const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "-c", [
+    "disp(trapz([1e308 0 1e308]))", // test_sweep50.matlab.out
+    "disp(trapz([0 1 2 3], [8e307 8e307 8e307 8e307]))",
+    "disp(trapz([Inf 0 -Inf]))",
+  ].join("\n")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(r.stdout.trim().split(/\s+/), ["Inf", "Inf", "NaN"]);
+});
+
 test("trapz in single admits its steps' work before making them: refused in words past the budget, made below it", () => {
   const { execFileSync } = require("node:child_process");
   const path = require("node:path");

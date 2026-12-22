@@ -193,6 +193,7 @@
       "suites": [
         "scipy-tests/test_quad.py",
         "scipy-tests/test_ivp.py",
+        "scipy-tests/test_ivp_implicit.py",
         "scipy-tests/test_odeint.py"
       ],
       "search": "scipy.integrate"
@@ -254,6 +255,18 @@
         "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.linalg"
+    },
+    {
+      "id": "physical-constants",
+      "title": "Physical constants (scipy.constants)",
+      "catalog": {
+        "files": [
+          "scipy-constants.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.constants"
     },
     {
       "id": "special-functions",
