@@ -244,7 +244,8 @@ header, including one for an entry that would be skipped, refuses the whole arch
   3. else every `.tex` file with `\documentclass` or `\documentstyle` outside comments. If one, it's the main file;
      if several, the one no other file `\input`s or `\include`s, then the first by name (arXiv's order), and the
      editor's file list shows the others. A file with `\begin{document}` whose `\documentclass` is in a preamble it
-     `\input`s (`main.tex` with `preamble.tex`) counts as one with it.
+     `\input`s (`main.tex` with `preamble.tex`) is the main file where no complete one is, or where it is named as
+     papers are and the complete one isn't (`main.tex` beside `supp.tex`).
 
   A name from a 00README is only a hint. It must equal, after the same normalization, a regular `.tex` file this
   import kept; otherwise it's ignored and step 3 decides. A hint file over 64 KiB is ignored unread (L2). A

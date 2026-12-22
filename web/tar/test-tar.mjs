@@ -578,6 +578,13 @@ const sniffRecorded = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", 
     [{ "main.tex": "\\input{preamble}% \\begin{document}\n", "preamble.tex": cls, "supp.tex": whole }, "supp.tex", ["preamble.tex"], "nor a commented-out \\begin{document} a document"],
     [{ "notes.tex": body("\\input{paper}"), "paper.tex": whole, "supp.tex": whole }, "supp.tex", ["paper.tex"], "a whole document \\input by a fragment is no preamble (as before)"],
     [{ "main.tex": body("\\input{a}"), "a.tex": "\\input{b}\\input{p}", "b.tex": "\\input{a}", "p.tex": cls, "supp.tex": whole }, "main.tex", ["p.tex", "supp.tex"], "files that \\input each other end"],
+    [{ "fig1.tex": body("\\input{figpre}"), "figpre.tex": "\\documentclass{standalone}", "ms.tex": whole }, "ms.tex", ["fig1.tex", "figpre.tex"], "a split figure isn't the paper"],
+    [{ "cover.tex": body("\\input{letterpre}"), "letterpre.tex": cls, "smith.tex": whole }, "smith.tex", ["cover.tex", "letterpre.tex"], "nor a split letter, whatever the paper's name"],
+    [{ "main.tex": body("\\input{preamble}"), "ms.tex": whole, "preamble.tex": cls }, "ms.tex", ["main.tex", "preamble.tex"], "both named as papers: the complete one"],
+    [{ "notes.tex": body("\\input{paper}"), "paper.tex": cls + "\\begin\n{document}Paper\\end{document}" }, "paper.tex", [], "\\begin and {document} on two lines"],
+    [{ "body.tex": body(""), "notes.tex": body("\\input{paper}"), "paper.tex": cls + "\\input{body}" }, "paper.tex", [], "a paper whose \\begin{document} is in its \\input"],
+    [{ "src/main.tex": body("\\input{preamble}"), "src/preamble.tex": cls }, "src/main.tex", ["src/preamble.tex"], "a preamble beside it in a folder"],
+    [{ "a/main.tex": body("\\input{preamble}"), "a/preamble.tex": cls, "preamble.tex": "x", "zpaper.tex": whole }, "zpaper.tex", ["a/main.tex", "a/preamble.tex"], "a folder's main.tex isn't before a complete paper at the top"],
   ]) {
     m = mainFileOf(Object.entries(files).map(([p, b]) => f(p, b)));
     ok(m.main === main && m.via === "tex" && JSON.stringify(m.others) === JSON.stringify(others), "split preamble: " + msg, m);
