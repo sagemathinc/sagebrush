@@ -61,7 +61,7 @@ export function byteToCharOffset(line: string, col: number): number {
   if (col < 0) col = 0;
   // CPython decodes col bytes of the C string, so an offset one past the
   // end also counts its terminating NUL.
-  const n = [...new TextDecoder().decode(bytes.subarray(0, Math.min(col, bytes.length)))].length;
+  const n = [...new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(0, Math.min(col, bytes.length)))].length;
   return n + (col > bytes.length ? 1 : 0);
 }
 

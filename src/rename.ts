@@ -51,7 +51,7 @@ type Shadow = boolean | "store" | "maybe";
 // the scopes a class body's names are not visible in
 const SCOPES = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
 // CPython's columns are UTF-8 byte offsets
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { ignoreBOM: true }); // (a slice's leading U+FEFF is text)
 const bytesLen = (s: string) => enc.encode(s).length;
 const byteSlice = (s: string, a: number, b?: number) => dec.decode(enc.encode(s).subarray(a, b));
 
