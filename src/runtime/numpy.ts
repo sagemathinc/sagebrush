@@ -137,6 +137,8 @@ function constructorArgs(name: string, params: string[], pos: any[], names: stri
 
 // Interpret text before looking for a scalar's dtype attribute (np.str_).
 function dtypeSpelling(x: any): any {
+  // (a dtype with an empty shape, ('f8', ()), is that dtype)
+  while (Array.isArray(x) && x.length === 2 && Obj.typeOf(x) === T.tuple && Obj.typeOf(x[1]) === T.tuple && !(x[1] as any).length) x = x[0];
   if (strLike(x)) return Obj.unbox(x);
   if (x instanceof Obj.PyBytes && !(x instanceof Obj.PyByteArray)) {
     try {
@@ -213,9 +215,7 @@ function compoundSpec(x: any): boolean {
 function dtypeLayout(x: any, align = false): [number, number, boolean] {
   return Obj.callObj(Obj.getattr(Obj.hooks.importModule("numpy._dtype_checks"), "layout"), [x, align]);
 }
-function refuseCompound(x: any, align = false): DType {
-  // (a dtype with an empty shape is that dtype)
-  if (!align && Obj.typeOf(x) === T.tuple && x.length === 2 && Obj.typeOf(x[1]) === T.tuple && !x[1].length) return anySpec(x[0]) as DType;
+function refuseCompound(x: any, align = false): never {
   dtypeLayout(x, align);
   const subarray = Obj.typeOf(x) === T.tuple || (typeof x === "string" && !x.replace(/\([^)]*\)/g, "").includes(","));
   const what = subarray ? "subarray dtype" : "structured dtype";
@@ -8474,6 +8474,7 @@ function objSpec(x: any): boolean {
 // What np.dtype(x) gives: a number dtype, a string or the object dtype (toDtype refuses the last two); a class
 // (classSpec) or another object with a dtype attribute as NumPy's
 function anySpec(x: any): DType | StrDType | ObjDType {
+  if (Array.isArray(x)) x = dtypeSpelling(x);
   if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
   if (x instanceof StrDType || x instanceof ObjDType) return x;
   if (Obj.isType(x)) return classSpec(x);

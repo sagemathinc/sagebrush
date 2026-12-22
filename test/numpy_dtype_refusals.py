@@ -289,6 +289,20 @@ check("np.vectorize(lambda v: v)([1, 'a'])", ("<U1", ['1', 'a']))
 check("np.vectorize(len)([b'b', 3, 'a'])", "TypeError: object of type 'int' has no len()")
 check("type(np.vectorize(len)([b'a', 'b'], ).tolist()[0]) is int", True)
 
+# A dtype with an empty shape is that dtype.
+for spec, want in (("('f8',())", "<f8"), ("(np.int32,())", "<i4"), ("(('f4',()),())", "<f4"), ("('U3',())", "<U3"), ("(object,())", "|O")):
+    check(f"np.dtype({spec}).str", want)
+check("np.zeros(2,dtype=('f4',())).dtype.str", "<f4")
+check("np.array([1,2],dtype=('i4',())).dtype.str", "<i4")
+check("np.dtype(('zz',()))", "TypeError: data type 'zz' not understood")
+
+# An np.str_ names a dtype for np.dtype, but is a string for can_cast's first argument and for result_type.
+for args, want in (("np.str_('f8'),'f8'", False), ("np.str_('f8'),'U5'", True), ("np.str_('f8'),'U1'", False), ("np.str_(''),'U1'", True),
+                   ("np.str_('i4'),'f8','same_kind'", False), ("np.str_('i4'),'f8','unsafe'", True), ("'f8',np.str_('f4')", False),
+                   ("np.str_('d'),object", True), ("'U5','f8','same_kind'", False), ("np.array(['a']).dtype,'?'", False)):
+    check(f"np.can_cast({args})", want)
+check("np.promote_types(np.str_('i4'),'f8').str", "<f8")
+
 print(count, "rows,", failed, "failed")
 if failed:
     sys.exit(1)
