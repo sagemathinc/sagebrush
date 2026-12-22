@@ -576,6 +576,13 @@ class DataFrame(object):
         index_listed = index is not None and not isinstance(index, Index)
         if index is not None:
             idx = ensure_index(index)
+        elif dicts and len(dicts) == len(series):
+            # (dicts alone: their keys as they come, not sorted as Series' labels are)
+            if any(not isinstance(v, Series) and not _is_scalar(v) for k, v in vals.items() if k in keys):
+                raise ValueError("Mixing dicts with non-Series may lead to ambiguous ordering.")
+            from ._pd_series import _keys_index
+            seen = dict((lab, True) for k in keys if isinstance(data.get(k), dict) for lab in data[k])
+            idx = _keys_index(list(seen)) if seen else default_index(0)
         elif series:
             first = series[0].index
             idx = first.copy() if all(s.index.equals(first) for s in series) else _union([s.index for s in series])
@@ -612,7 +619,7 @@ class DataFrame(object):
             elif _is_scalar(v):
                 if not want:
                     pending.append([v])
-                cols.append(column_from([v] * n, want))
+                cols.append(column_from([v] * n, want) if n or want else column_from([v]).take([]))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
@@ -1478,11 +1485,13 @@ class DataFrame(object):
         return out
 
     def _pd_row_series(self, i, cols=None, d=None):
+        # (d given: a row as apply passes it, taken from the whole frame's values: Python's scalars in a mixed one)
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
+        python = d is not None and not any(_is_cat_column(c) for c in sel)
         if d is None:
             d = _common_dtype(sel, i)
-        return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
+        return Series._pd_new(_column_of(_row_values(sel, i, d, python), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
     def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
         if rscalar and cscalar:
@@ -1690,6 +1699,8 @@ class DataFrame(object):
             raise _unsupported("DataFrame.fillna(a %s)" % type(value).__name__)
         else:
             cols = [RS.fill_column(c, value) for c in self._pd_cols]
+            if inplace:
+                RS.check_filled(self._pd_cols, cols, value)
         if inplace:
             self._pd_cols = cols
             return self
@@ -1699,8 +1710,6 @@ class DataFrame(object):
                errors="ignore"):
         """The index's and/or the columns' labels mapped (a dict or a
         function each); `mapper` with axis (the index by default) is the
-            if inplace:
-                RS.check_filled(self._pd_cols, cols, value)
         other spelling."""
         inplace = inplace_given(inplace, "DataFrame.rename")
         if level is not None:
@@ -2766,6 +2775,8 @@ class _FrameLoc(object):
     def __setitem__(self, key, value):
         f = self._pd_obj
         rk, ck = _split(key)
+        X.refuse_bool_setter(f._pd_index, rk)
+        X.refuse_bool_setter(f._pd_columns, ck)
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
             if _is_all(rk):
@@ -2775,8 +2786,6 @@ class _FrameLoc(object):
         if X.is_scalar_key(rk) and rk not in f._pd_index:
             if not isinstance(key, tuple):
                 f._pd_enlarge_row(rk, value)
-        X.refuse_bool_setter(f._pd_index, rk)
-        X.refuse_bool_setter(f._pd_columns, ck)
                 return
             # (df.loc[new_label, columns] = value, ":" too: pandas adds a missing row first, then sets the cells;
             # a list-like value at one column label goes into one cell of an object column as one object, and
