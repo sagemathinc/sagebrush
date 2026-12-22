@@ -12,8 +12,9 @@ ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
 (with its bounds handling) and minimize_scalar, _constraints.py's Bounds, and
 L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
 _lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
-finders are not SciPy's code: they are written from the literature (Brent
-1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  The
+finders are written from the literature (Brent 1973, Ridders 1979) and
+matched to SciPy 1.18.1's behaviour; brentq's, brenth's and
+ridder's steps follow its scipy/optimize/Zeros.  The
 assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
 ported (other methods, constraints, Nelder-Mead's bounds, sparse
 differences) raises NotImplementedError, never a plausible answer.
@@ -4257,14 +4258,13 @@ line_search = line_search_wolfe2
 
 # ---------------------------------------------------------------- scalar root finders: brentq, brenth, bisect, ridder
 #
-# Written for Sagebrush from the literature, and matched to SciPy 1.18.1 by its behaviour alone (its results,
-# iteration and call counts, messages): brentq is Brent's zero procedure (R. P. Brent, "Algorithms for Minimization
+# Written for Sagebrush from the literature, and matched to SciPy 1.18.1 (its results, iteration and call counts,
+# messages): brentq is Brent's zero procedure (R. P. Brent, "Algorithms for Minimization
 # without Derivatives", 1973, ch. 4), brenth the same procedure with the inverse quadratic step replaced by the
 # zero of the rational interpolant (x - r)/(p x + q) through the three points (Bus and Dekker, 1975), bisect plain
 # bisection, and ridder Ridders' exponential step (C. J. F. Ridders, IEEE Trans. Circuits Syst. 26, 1979) from the
-# bracket's midpoint, kept half a tolerance inside the bracket.  Brent's and Ridders' steps are computed in their own
-# arithmetic, not SciPy's: a root can differ from SciPy's in its last bits (always within xtol + rtol*|x| of a sign
-# change), and then, rarely, the count of iterations.
+# bracket's midpoint, kept half a tolerance inside the bracket.  Brent's and Ridders' steps are computed with the
+# arithmetic of scipy/optimize/Zeros, so that every iterate is SciPy's to the last bit.
 
 _ECONVERGED, _ESIGNERR, _ECONVERR, _EVALUEERR, _EINPROGRESS = 0, -1, -2, -3, 1
 _ROOT_FLAGS = {_ECONVERGED: "converged", _ESIGNERR: "sign error", _ECONVERR: "convergence error",
@@ -4380,60 +4380,55 @@ def _root_finish(x, iterations, counter, flag, method, full_output, disp):
 
 
 def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
-    # Brent's zero: b the best estimate, c the point across the root from it, a the previous b; each step tries
-    # secant or inverse quadratic (or hyperbolic) interpolation and falls back to bisection when the step is not
-    # small enough. The tolerance is (xtol + rtol*|b|)/2 on half the bracket, so the bracket ends within
-    # xtol + rtol*|b|.  Returns (root, iterations, flag).
-    fa, fb = f(a), f(b)
-    if _sgn(fa) * _sgn(fb) > 0:
+    # Brent's zero, with SciPy's arithmetic (scipy/optimize/Zeros/brentq.c and brenth.c), so that the iterates are
+    # its to the last bit: cur the best estimate, blk the point across the root from it, pre the previous cur; each
+    # step tries the secant or, through three points, an extrapolation (inverse quadratic or hyperbolic) and falls
+    # back to bisection when the step is not small enough. The tolerance is (xtol + rtol*|cur|)/2 on half the
+    # bracket, so the bracket ends within xtol + rtol*|cur|.  Returns (root, iterations, flag).
+    pre, cur = a, b
+    fpre, fcur = f(pre), f(cur)
+    if fpre == 0:
+        return pre, 0, _ECONVERGED
+    if fcur == 0:
+        return cur, 0, _ECONVERGED
+    if (fpre > 0) == (fcur > 0):
         raise ValueError("f(a) and f(b) must have different signs")
-    if fa == 0:
-        return a, 0, _ECONVERGED
-    if fb == 0:
-        return b, 0, _ECONVERGED
-    c, fc = a, fa
-    d = e = b - a
+    blk = fblk = spre = scur = 0.0
     it = 0
     while it < maxiter:
         it += 1
-        if (fb > 0) == (fc > 0):
-            c, fc = a, fa
-            d = e = b - a
-        if abs(fc) < abs(fb):
-            a, b, c = b, c, b
-            fa, fb, fc = fb, fc, fb
-        tol = (xtol + rtol * abs(b)) / 2
-        m = 0.5 * (c - b)
-        if fb == 0 or abs(m) < tol:
-            return b, it, _ECONVERGED
-        if abs(e) < tol or abs(fa) <= abs(fb):
-            d = e = m
+        if fpre != 0 and fcur != 0 and (fpre > 0) != (fcur > 0):
+            blk, fblk = pre, fpre
+            spre = scur = cur - pre
+        if abs(fblk) < abs(fcur):
+            pre, cur, blk = cur, blk, cur
+            fpre, fcur, fblk = fcur, fblk, fcur
+        delta = (xtol + rtol * abs(cur)) / 2
+        half = (blk - cur) / 2
+        if fcur == 0 or abs(half) < delta:
+            return cur, it, _ECONVERGED
+        step = None
+        if abs(spre) > delta and abs(fcur) < abs(fpre):
+            if pre == blk:
+                step = _ieee_div(-fcur * (cur - pre), fcur - fpre)
+            else:
+                dpre = _ieee_div(fpre - fcur, pre - cur)
+                dblk = _ieee_div(fblk - fcur, blk - cur)
+                if hyperbolic:
+                    step = _ieee_div(-fcur * (fblk - fpre), fblk * dpre - fpre * dblk)
+                else:
+                    step = _ieee_div(-fcur * (fblk * dblk - fpre * dpre), dblk * dpre * (fblk - fpre))
+            # (a NaN step is no step)
+            if not (2 * abs(step) < abs(spre) and 2 * abs(step) < 3 * abs(half) - delta):
+                step = None
+        if step is None:
+            spre = scur = half
         else:
-            s = fb / fa
-            if a == c:
-                p, q = 2 * m * s, 1 - s
-            elif not hyperbolic:
-                q, r = fa / fc, fb / fc
-                p = s * (2 * m * q * (q - r) - (b - a) * (r - 1))
-                q = (q - 1) * (r - 1) * (s - 1)
-            else:
-                # (the step is -p/q: the zero of the interpolant (x - r)/(p x + q) through the three points, from
-                # the divided differences at b)
-                dpre, dblk = (fa - fb) / (a - b), (fc - fb) / (c - b)
-                p, q = fb * (fc - fa), fc * dpre - fa * dblk
-            if p > 0:
-                q = -q
-            else:
-                p = -p
-            s, e = e, d
-            if 2 * p < 3 * m * q - abs(tol * q) and p < abs(0.5 * s * q):
-                d = p / q
-            else:
-                d = e = m
-        a, fa = b, fb
-        b += d if abs(d) > tol else (tol if m > 0 else -tol)
-        fb = f(b)
-    return b, it, _ECONVERR
+            spre, scur = scur, step
+        pre, fpre = cur, fcur
+        cur += scur if abs(scur) > delta else delta if half > 0 else -delta
+        fcur = f(cur)
+    return cur, it, _ECONVERR
 
 
 def _bisect(f, a, b, xtol, rtol, maxiter):
@@ -4469,6 +4464,7 @@ def _ridder(f, a, b, xtol, rtol, maxiter):
     if fb == 0:
         return b, 0, _ECONVERGED
     x = a
+    tol = xtol + rtol * min(abs(a), abs(b))
     it = 0
     while it < maxiter:
         it += 1
@@ -4480,11 +4476,11 @@ def _ridder(f, a, b, xtol, rtol, maxiter):
         r = fm / fa
         # (a zero square root, when fm/fa and fb/fa underflow or fa is infinite, divides as C does: a NaN or
         # infinite step, kept inside the bracket below)
-        dn = _ieee_div((1.0 if fb > fa else -1.0) * (1.0 if fa > 0 else -1.0) * dm * r, sqrt(r * r - fb / fa))
-        lim = abs(dm) - 0.5 * (xtol + rtol * abs(x))
+        dn = _ieee_div(dm * r, sqrt(r * r - fb / fa))
+        lim = abs(dm) - 0.5 * tol
         step = abs(dn) if abs(dn) < lim else lim
         # (a NaN step, from an infinite value, goes the whole way toward a, as SciPy's does)
-        x = xm - (-step if dn < 0 else step)
+        x = xm + step if dn > 0 else xm - step
         fx = f(x)
         if _sgn(fx) * _sgn(fm) < 0:
             a, fa, b, fb = x, fx, xm, fm
@@ -4492,7 +4488,9 @@ def _ridder(f, a, b, xtol, rtol, maxiter):
             b, fb = x, fx
         else:
             a, fa = x, fx
-        if fx == 0 or abs(b - a) < xtol + rtol * abs(x):
+        # (SciPy leaves out the abs, so that a negative root's tolerance is too small, or below 0 and never met)
+        tol = xtol + rtol * abs(x)
+        if fx == 0 or abs(b - a) < tol:
             return x, it, _ECONVERGED
     return x, it, _ECONVERR
 

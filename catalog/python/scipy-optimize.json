@@ -15,9 +15,7 @@
         "expected": "ValueError: f(a) and f(b) must have different signs\n"
       }
     ],
-    "differs": [
-      "Brent's method from Brent (1973), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
-    ],
+    "differs": [],
     "status": "full",
     "see_also": [
       "scipy.optimize.brenth",
@@ -42,9 +40,7 @@
         "expected": "1.5707963267948966\n"
       }
     ],
-    "differs": [
-      "Written from the literature, not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
-    ],
+    "differs": [],
     "status": "full",
     "see_also": [
       "scipy.optimize.brentq"
@@ -91,7 +87,7 @@
       }
     ],
     "differs": [
-      "Ridders' method from the literature (1979), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+      "A negative root is found within xtol + rtol*|x|, as a positive one is; SciPy 1.18.1 leaves out the absolute value there, so it can take more iterations or not converge."
     ],
     "status": "full",
     "see_also": [
