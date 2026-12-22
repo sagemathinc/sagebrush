@@ -5,6 +5,7 @@
 // it; and a length assignment ended by \relax, what follows it text.
 //   bun web/latex/test-latex-tabular-spec.mjs
 import katex from "katex";
+import { readFileSync } from "node:fs";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex } from "./engine/render.mjs";
 
@@ -106,6 +107,37 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/<td colspan="2" class="al-c">A<\/td><td class="al-r">B<\/td>/.test(table(doc("\\begin{tabular}{llrl}\\multicolumn{+2}{c}{A}&B\\\\W&X&Y&Z\\end{tabular}"))), "\\multicolumn{+2}: two columns", null);
   const P = (b) => (/<div class="p">(.*?)<\/div>/.exec(doc(b)) ?? [])[1];
   check(P("\\parskip=\\glueexpr 6pt plus 2pt minus 1pt\\relax Hello") === "Hello" && P("\\parskip=.5\\glueexpr 4pt\\relax plus 1pt minus 1pt Hello") === "Hello", "glue in a \\glueexpr, and a scaled one's plus and minus: read, not printed", [P("\\parskip=\\glueexpr 6pt plus 2pt minus 1pt\\relax Hello"), P("\\parskip=.5\\glueexpr 4pt\\relax plus 1pt minus 1pt Hello")]);
+}
+
+
+// ---- #15088: array's insertion and declarations. The original fixture was compiled with pdfLaTeX:
+// A : B / C : D; BOLD PLAIN / NEXT OTHER (first column bold); AFTER! / LAST!;
+// BAXDC (repeated > and < declarations run in reverse order); X! Y / Z W; x squared.
+// Width witness, 10pt article: ll=38.5834pt, l!{:}l=41.36119pt, l@{:}l=29.36119pt.
+// The ! material adds its width while retaining the normal intercolumn padding.
+{
+  const source = readFileSync(new URL("./test-fixtures/array-material.tex", import.meta.url), "utf8");
+  const r = new Engine({}).update(source, {}), h = r.chunks.join("");
+  const ts = h.match(/<table[\s\S]*?<\/table>/g) || [];
+  check(ts.length === 6 && r.problems.length === 0, "the six pdfLaTeX witnesses render without diagnostics", [ts.length, r.problems]);
+  check((ts[0]?.match(/<td class="tsep" style="padding:0;">:<\/td>/g) || []).length === 2 && !/padding-(?:left|right):0/.test(ts[0]), "!{:}: colon in every row, normal column padding retained", ts[0]);
+  check(/<span class="b">BOLD<\/span><\/td><td class="al-l">PLAIN/.test(ts[1]) && /<span class="b">NEXT<\/span><\/td><td class="al-l">OTHER/.test(ts[1]), ">{\\bfseries}: bold on every row, scoped to its column", ts[1]);
+  check(/>AFTER!<\/td>/.test(ts[2]) && />LAST!<\/td>/.test(ts[2]), "<{!}: text after every cell", ts[2]);
+  check(/>BAXDC<\/td>/.test(ts[3]), "repeated > and < declarations follow pdfLaTeX's reverse order", ts[3]);
+  check(/<span class="b">X!<\/span>/.test(ts[4]) && />Z<\/td>/.test(ts[4]) && !/>Z!/.test(ts[4]), "multicolumn replaces the outer column declarations", ts[4]);
+  check(/class="katex"/.test(ts[5]) && /<msup>/.test(ts[5]), ">{$}l<{$}: paired math shifts wrap the cell", ts[5]);
+  const star = table(doc("\\begin{tabular}{*{2}{>{[}l<{]}}}A&B\\end{tabular}"));
+  check(/>\[A\]<\/td><td class="al-l">\[B\]<\/td>/.test(star), "repeated columns retain their node-backed declarations", star);
+  const p = table(doc("\\begin{tabular}{>{\\bfseries}p{60pt}<{!}l}A&B\\end{tabular}"));
+  check(/style="width:60\.00pt;"><span class="b">A!<\/span><\/td><td class="al-l">B/.test(p), "p column declarations keep width and cell scope", p);
+  const mc = table(doc("\\begin{tabular}{ll}\\multicolumn{2}{!{[}>{\\bfseries}l<{!}!{]}}{A}\\end{tabular}"));
+  check(/>\[<span class="b">A!<\/span>\]<\/td>/.test(mc) && !/padding-(?:left|right):0/.test(mc), "multicolumn's own !, > and < retain padding and scope", mc);
+  const safe = table(doc("\\begin{tabular}{>{<tag>}l<{\\textbf{!}}!{<sep>}}A\\end{tabular}"));
+  check(/&lt;tag&gt;A<span class="b">!<\/span>/.test(safe) && /&lt;sep&gt;/.test(safe) && !/<tag>|<sep>/.test(safe), "inserted text uses the ordinary escaped renderer", safe);
+  const spaces = table(doc("\\begin{tabular}{l!{ to }l!{ }}A&B\\end{tabular}"));
+  check(/>&nbsp;to&nbsp;<\/td>/.test(spaces) && />&nbsp;<\/td>/.test(spaces), "! material keeps its boundary spaces", spaces);
+  const at = table(doc("\\begin{tabular}{l@{\\textbf{>}}l}A&B\\end{tabular}"));
+  check(/<span class="b">&gt;<\/span>/.test(at), "@ material retains its nested command and escaped text", at);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);

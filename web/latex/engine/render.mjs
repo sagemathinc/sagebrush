@@ -1416,17 +1416,35 @@ class Renderer {
     //  its own (a cell of its own in every row, so it lines up down the table, as LaTeX's does), | rules counted on the
     //  slot before them (|| a double rule), a p/m/b width with its sign; a column next to @ material has no padding on
     //  that side)
+    // Keep array's declarations as expanded nodes, including their source positions. The compact placeholders
+    // survive *{n}{...} expansion; their braces contain an index, never document text to parse or execute again.
+    const material = [];
+    const specText = (ns) => {
+      let out = "";
+      for (const x of ns) {
+        if (x.t !== "g") out += this.str([x]);
+        else if (/[><!]\s*$/.test(out)) { material.push(x.kids); out += "{" + (material.length - 1) + "}"; }
+        else out += "{" + (/@\s*$/.test(out) ? this.str(x.kids) : specText(x.kids)) + "}";
+      }
+      return out;
+    };
     const spec = this.str(specN), slots = [], cols = [];
-    let borderL = 0;
-    for (let s = expandStars(spec), p = 0; p < s.length; p++) {
+    let borderL = 0, before = [];
+    for (let s = expandStars(specText(specN)), p = 0; p < s.length; p++) {
       const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
       if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
-      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X" }; slots.push(c); cols.push(c); continue; }
-      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")) }; slots.push(c); cols.push(c); p = q; continue; }
+      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X", before }; slots.push(c); cols.push(c); before = []; continue; }
+      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), before }; slots.push(c); cols.push(c); before = []; p = q; continue; }
       if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
-      if ((ch === ">" || ch === "<" || ch === "!") && q > 0) { p = q; continue; }
+      if ("><!".includes(ch) && q > 0) {
+        const ns = material[Number(s.slice(p + 2, q))] || [];
+        if (ch === ">") before = ns.concat(before);
+        else if (ch === "<" && cols.length) { const c = cols[cols.length - 1]; c.after = ns.concat(c.after || []); }
+        else if (ch === "!") slots.push({ sep: "", nodes: ns });
+        p = q; continue;
+      }
     }
-    slots.forEach((sl, k) => { if (!sl.col) return; if (slots[k - 1]?.sep !== undefined) sl.padL = true; if (slots[k + 1]?.sep !== undefined) sl.padR = true; });
+    slots.forEach((sl, k) => { if (!sl.col) return; if (slots[k - 1]?.sep !== undefined && !slots[k - 1].nodes) sl.padL = true; if (slots[k + 1]?.sep !== undefined && !slots[k + 1].nodes) sl.padR = true; });
     // (@ material's text: plain text, a braced group's, $math$, \textbf / \textit / \emph of text; anything else, its
     //  room only)
     const atText = (t) => {
@@ -1467,7 +1485,11 @@ class Renderer {
     let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
     // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
-    const sepTd = (sl, blank) => '<td class="tsep" style="padding:0;' + (sl.br && !blank ? "border-right:" + rule(sl.br) + ";" : "") + '">' + (blank ? "" : atText(sl.sep)) + "</td>";
+    const insertHtml = (ns) => {
+      const text = this.str(ns), h = this.inline(ns, cctx);
+      return /^\s+$/.test(text) ? "&nbsp;" : (/^\s/.test(text) ? "&nbsp;" : "") + h + (/\s$/.test(text) ? "&nbsp;" : "");
+    };
+    const sepTd = (sl, blank) => '<td class="tsep" style="padding:0;' + (sl.br && !blank ? "border-right:" + rule(sl.br) + ";" : "") + '">' + (blank ? "" : sl.nodes ? insertHtml(sl.nodes) : atText(sl.sep)) + "</td>";
     // (the @ material between column k's slot and the next column's (or the end): column k's own, as LaTeX's
     //  template has it; the leading material, before the first column, the first column's)
     const sepsAfter = (k, blank) => { let o = ""; for (let q = colAt[k] + 1; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
@@ -1479,6 +1501,7 @@ class Renderer {
       for (const cell of r.cells) {
         let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
         const mcLead = [], mcTrail = [];
+        let pre = (cols[ci] || {}).before || [], post = (cols[ci] || {}).after || [];
         // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
         // rest's); n a TeX number (texCount); a blank line before it skipped, as TeX skips it there; its spec's rules
         // (its @ material dropped first) and width in place of the columns'
@@ -1487,11 +1510,17 @@ class Renderer {
           const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3, q3] = this.arg(cell, q2);
           span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1));
           // (its own @ material kept: before its column's letter, drawn before the text; after it, after the text, with no
-          //  padding on that side (an r@{\%} span's 100 is 100%); its > < ! material dropped)
-          const raw = expandStars(this.str(a2)); let sp = "", seen = false;
+          //  padding on that side (an r@{\%} span's 100 is 100%); ! keeps the padding, > and < wrap the cell)
+          const raw = expandStars(specText(a2)); let sp = "", seen = false; pre = []; post = [];
           for (let p = 0; p < raw.length; p++) {
             const ch = raw[p], q = "@><!".includes(ch) && raw[p + 1] === "{" ? braceEnd(raw, p + 1) : -1;
-            if (q > 0) { if (ch === "@") (seen ? mcTrail : mcLead).push(raw.slice(p + 2, q)); p = q; continue; }
+            if (q > 0) {
+              const text = raw.slice(p + 2, q), ns = material[Number(text)] || [];
+              if (ch === "@" || ch === "!") (seen ? mcTrail : mcLead).push(ch === "@" ? { text } : { nodes: ns });
+              else if (ch === ">") pre = ns.concat(pre);
+              else post = ns.concat(post);
+              p = q; continue;
+            }
             if ("lcrpmbX".includes(ch)) seen = true;
             sp += ch;
           }
@@ -1512,10 +1541,10 @@ class Renderer {
         //  widens the column that needs it, as TeX widens an overfull one)
         const style = (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
           + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
-          + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
+          + (mc ? (mcLead.some((x) => x.text !== undefined) ? "padding-left:0;" : "") + (mcTrail.some((x) => x.text !== undefined) ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, cctx) + mcTrail.map(atText).join("") + "</td>";
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + this.inline(pre.concat(content, post), cctx) + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + "</td>";
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
         if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
