@@ -121,29 +121,6 @@
   },
   {
     "suite": "web",
-    "name": "web/agents/pilot/chat/test-chat.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49021416725,
-      46947833964
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/agents/pilot/test-pilot.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49042235380,
-      47925780027,
-      47769703936
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/agents/test-agents-artifacts.mjs",
     "issue": 14394,
     "since": "2026-12-21",
@@ -159,19 +136,6 @@
       46842158148,
       46850367067,
       46607866904
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/agents/test-agents-chat-here.mjs",
-    "issue": 14394,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49123796818,
-      48958298788,
-      48498802663,
-      47303895701
     ]
   },
   {
