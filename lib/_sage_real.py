@@ -1508,6 +1508,10 @@ def _to_real(R, x, base=10):
         _rational_bits(x)
         m, e = _round_q(x.numerator, x.denominator, prec, rnd) if x else (0, 0)
         return RealNumberMP(R, m, e)
+    nf = _sys.modules.get("_sage_nf")
+    if nf is not None and isinstance(x, nf.NumberFieldElement):
+        from _sage_nf_embed import _real_image
+        return _real_image(x, R)
     lit = None if same else _lit_of(x)
     if lit is not None:
         return _parse(R, lit)
@@ -4569,6 +4573,12 @@ class ComplexField_(_ParentMethods):
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(x, nf.NumberFieldElement) and any(x._c[1:]) and (x._K._emb is not None or hasattr(x._K, "_cyclotomic_order")):
+            from _sage_nf_embed import _cyclotomic_parts, _exact_image
+            if hasattr(x._K, "_cyclotomic_order"):
+                return ComplexNumberMP(self, *_cyclotomic_parts(x, R))
+            x = _exact_image(x)
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
@@ -5053,6 +5063,9 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement):
+            return NotImplemented  # (by its field's embedding)
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -6054,6 +6067,10 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(x, nf.NumberFieldElement):
+            from _sage_nf_embed import _exact_image
+            x = _exact_image(x)
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined

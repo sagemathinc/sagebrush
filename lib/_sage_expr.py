@@ -3291,6 +3291,23 @@ class _SymbolicRing:
     def __repr__(self):
         return "Symbolic Ring"
 
+    def __contains__(self, x):
+        """Whether x converts to a symbolic expression (no string does).
+
+        EXAMPLES::
+
+            sage: 3 in SR, I in SR, 'x' in SR, GF(5)(1) in SR, None in SR
+            (True, True, False, False, False)
+        """
+        if isinstance(x, (str, bytes)) or x is None:
+            return False
+        if getattr(x, "_s", None) is not None:
+            return True
+        try:
+            return _to_s(x) is not None
+        except (TypeError, ValueError):
+            return False
+
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)
         return "SR_parent"

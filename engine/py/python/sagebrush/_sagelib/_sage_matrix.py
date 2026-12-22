@@ -1254,6 +1254,14 @@ def _set_column(M, j, values):
                             % (parent(values[i]), M.base_ring())) from None
 
 
+def _joins(A, B):
+    """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
+    over a field or Z/nZ of its own, or one of A and B, not both, over SR."""
+    if getattr(B, "_is_ffmatrix", False):
+        return True
+    return isinstance(B, Matrix) and A._base is not B._base and _sa().SR in (A._base, B._base)
+
+
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -1473,7 +1481,7 @@ class Matrix:
         entries are then handed out with parent QQ)."""
         v = Vector(entries)
         sa = _sa()
-        if self._base is sa.QQ or self._base is sa.ZZ:
+        if self._base is sa.QQ or self._base is sa.ZZ or self._base is sa.SR:
             v._ring = self._base
         return v
 
@@ -1835,6 +1843,10 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        if _is_ffvector(right):
+            right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
+        if _joins(self, right):
+            return _ffmat()._joined(self, right, "augment")
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1860,6 +1872,10 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        if _is_ffvector(bottom):
+            bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)])
+        if _joins(self, bottom):
+            return _ffmat()._joined(self, bottom, "stack")
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
@@ -1966,8 +1982,13 @@ class Matrix:
         return self.change_ring(F), other
 
     def _sr_number(self, other):
-        """other, a Python float or complex made symbolic when self is over SR
-        (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
+        """other, a Python float or complex, or a matrix or vector over a number
+        field with an embedding, made symbolic when self is over SR (as Sage
+        keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
+        if self._base is _sa().SR and (type(other).__name__ == "FFMatrix" or _is_ffvector(other)):
+            S = _ffmat()._symbolic_side(other, self)
+            if S is not None:
+                return S
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):

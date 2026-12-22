@@ -1066,6 +1066,9 @@ class ComplexDoubleElement:
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement):
+            return NotImplemented  # (by its field's embedding)
         v = self._c(o)
         return v is not None and v == self._z
 

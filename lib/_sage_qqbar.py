@@ -1992,9 +1992,9 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    """The image of a number field's element by the field's embedding."""
+    from _sage_nf_embed import _exact_image
+    return _exact_image(x)
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

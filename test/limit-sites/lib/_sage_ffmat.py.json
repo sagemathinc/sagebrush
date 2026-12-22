@@ -324,10 +324,5 @@
  "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
   "class": "2",
   "owner": "python"
- },
- "lib/_sage_ffmat.py :: _vector_pushout :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
-  "class": "coverage",
-  "owner": "Sage-mode matrices",
-  "reason": "The fraction field of a polynomial ring with inexact coefficients isn't available, whatever the size."
  }
 }

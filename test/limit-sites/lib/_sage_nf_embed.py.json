@@ -3,5 +3,15 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Only real, complex and algebraic target fields are supported."
+ },
+ "lib/_sage_nf_embed.py :: _image_of_generator :: raise NotImplementedError(\"whether %r lies in %r is not decided in sagebrush yet\" % (K, L)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Decided by factoring one field's polynomial over the other; not attempted when the product of the two degrees is above 64."
+ },
+ "lib/_sage_nf_embed.py :: _symbolic_image :: raise NotImplementedError(\"%r has no symbolic form in sagebrush yet: the generator of %r is no real root of a rational number\" % (x, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A generator has a symbolic form when its field is quadratic or cyclotomic or it is a real root of a rational number."
  }
 }
