@@ -126,6 +126,7 @@ TABLE = {
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
     "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
+    "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
@@ -665,6 +666,10 @@ FF""",
 { 1, 2, 5 }""",
     "Multiplicity": """\
 > Multiplicity({* 1, 1, 2 *}, 1);
+2""",
+    "Explode": """\
+> a, b := Explode([1, 2]); a; b;
+1
 2""",
     "Exclude": """\
 > Exclude({1, 2, 5}, 2);

@@ -324,5 +324,26 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "Explode",
+    "kind": "function",
+    "signature": "(<SeqEnum> Q) -> ...",
+    "summary": "The elements of the sequence Q as separate return values, for a multiple assignment.",
+    "examples": [
+      {
+        "code": "a, b := Explode([1, 2]); a; b;",
+        "expected": "1\n2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "Append"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
   }
 ]
