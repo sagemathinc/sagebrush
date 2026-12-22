@@ -185,10 +185,10 @@ try {
     ok(v.length === 2 && r.out && !times(saved, N).some((t) => v.includes(t)), `a history cleared on purpose${other ? " in another tab" : ""} never comes back in the project (${r.status}, ${JSON.stringify(saved[N])})`);
   }
 
-  // Two tabs, one signing out while the other still has versions (#22277). A's sign-out is stopped once its own look at
-  // the history is over, just before it clears; B then makes a version A never saw.
+  // Two tabs, one signing out while the other still has versions (#22277). A's sign-out is stopped once its last look at
+  // the history is over, just before it clears (or, `at`, after its first look); B then makes a version A never saw.
   const SIGNED = /^Signed out of Sagebrush on this computer/, OTHER = /^Not signed out: edit history in another tab of this project hasn't been saved to the project yet\. This computer's drafts were cleared\. Reload this page to go on recording edit history\. Try again, or sign out and discard unsaved history\.$/;
-  const start = (t) => t.ev(`new Promise((ready) => { T.beforeClear = () => new Promise((go) => { T.beforeClear = null; T.go = go; ready(); }); T.run = T.signOut(); T.run.then(() => ready()); })`);
+  const start = (t, at = "beforeClear") => t.ev(`new Promise((ready) => { T.${at} = () => new Promise((go) => { T.${at} = null; T.go = go; ready(); }); T.run = T.signOut(); T.run.then(() => ready()); })`);
   const finish = (t) => t.ev(`(async () => { const t0 = performance.now(); T.go(); return { ...(await T.run), ms: performance.now() - t0 }; })()`);
   const two = async (fail = null) => {
     const [a, b] = await fresh(M, N);
@@ -202,6 +202,15 @@ try {
     const { a, b, v } = await two();
     const r = await finish(a), saved = await a.ev("T.saved()");
     ok(SIGNED.test(r.status) && r.ms < 5000 && same(times(saved, N), v) && (await b.ev("T.signedOut")) === 1, `tab A signs out with versions only tab B has: B saves them, then both are signed out (${JSON.stringify([v, saved[N], r])})`);
+  }
+  {
+    // (B closed before it saved it: only this browser's history has it)
+    const [a, b] = await fresh(M, N);
+    await start(a, "beforeLook");
+    const v = await b.ev(`(async () => { T.fail = "DISK_FULL"; T.edit("x = 1"); T.edit("x = 2"); await T.kept(); return T.versions(); })()`);
+    await b.gone(); open.splice(open.indexOf(b), 1);
+    const r = await finish(a), saved = await a.ev("T.saved()");
+    ok(SIGNED.test(r.status) && v.length === 3 && same(times(saved, N), v), `tab B makes versions while A is signing out, and is closed: A saves them before the clearing (${JSON.stringify([v, saved[N], r.status])})`);
   }
   {
     const { a, b, v } = await two("DISK_FULL");

@@ -1429,6 +1429,32 @@ for (const first of ["stale", "current"]) {
   await outcome(t.files.read("a"));
   ok(last.code === "AUTH_LAPSED" && t.lapses.join() === "EXAM_MODE" && w.hosts.length === 3, "…and one with no renew since lapses the session, no new connection", { last, lapses: t.lapses, hosts: w.hosts.length });
 }
+{
+  // (a call begun on a refused connection is made on a new one; if that one finds the token expired, the retry after the
+  //  renew gets a newer one still. A refusal of an old connection arriving late leaves the new one alone)
+  const t = await beforeRenew(), { w } = t, fail = (x) => async () => { throw Object.assign(new Error("x"), x); };
+  const make = w.connect; let next = null;
+  w.connect = (a) => { const c = make(a); if (next) { c.read = next; next = null; } return c; };
+  w.hosts.at(-1).read = fail({ code: 429, signIn: true });
+  await outcome(t.files.read("a"));
+  next = fail({ code: "TOKEN_EXPIRED" });
+  const got = await outcome(t.files.read("a"));
+  ok(got.r?.name === "read" && w.hosts.length === 3 && w.hosts[1].closed, "#22263 …a new connection whose token has expired is replaced after the renew too", { got, hosts: w.hosts.length });
+  const old = w.hosts.at(-1); let go; const late = new Promise((r) => { go = r; });
+  old.versions = async () => { await late; throw Object.assign(new Error("x"), { code: 429, signIn: true }); };
+  const p = outcome(t.files.versions(["a"])); await settle();
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  await outcome(t.files.read("a"));
+  const n = w.hosts.length;
+  go(); await p; await outcome(t.files.read("a"));
+  ok(n === 4 && w.hosts.length === 4, "…an old connection's late refusal doesn't replace the new one", { n, hosts: w.hosts.length });
+  // (#22267: the connection gets the caller's check too)
+  const wanted = () => true;
+  let given;
+  w.hosts.at(-1).writeIfUnchanged = async (...x) => { given = x; return { ok: true, version: "1", sha256: "s" }; };
+  await t.files.writeIfUnchanged("a", new Uint8Array(), "s", { wanted });
+  ok(given?.[3]?.wanted === wanted, "#22267 a write's own check reaches the connection");
+}
 for (const where of ["here", "in another tab", "in another tab, its message missed"]) for (const verb of ["read", "writeIfUnchanged"]) {
   const t = await beforeRenew(), { w } = t, h = heldRefusal("NOT_COLLABORATOR"), outs = [];
   t.session.on("signedOut", (x) => outs.push(x));

@@ -1393,7 +1393,7 @@ for (const how of ["fails", "hangs"]) {
   const versions = t.f.files.versions;
   t.f.files.versions = async (ps) => { if (ps.includes("a.ipynb")) asked++; return versions(ps); };
   await t.signOut().done;
-  ok(t.looked === 1 && t.f.signedOut && !asked && t.begun.filter((b) => b === "a").length === 1, "a version this page has put in the project, still marked: the project isn't asked");
+  ok(t.looked === 2 && t.f.signedOut && !asked && t.begun.filter((b) => b === "a").length === 1, "a version this page has put in the project, still marked: the project isn't asked");
 }
 {
   // (a fresh client: nothing remembered of the folder)
@@ -1406,7 +1406,16 @@ for (const how of ["fails", "hangs"]) {
   const r = await t.leave("a.ipynb", "a");
   await t.until(() => r.closed);
   await t.signOut().done;
-  ok(looked === 1 && t.f.signedOut && t.begun.filter((b) => b === "a").length === 1, "a version the project already has: not written again");
+  ok(looked === 2 && t.f.signedOut && t.begun.filter((b) => b === "a").length === 1, "a version the project already has: not written again");
+}
+for (const full of [false, true]) {
+  // (made by another tab after sign-out looked, that tab closed before it saved it: nobody else has it)
+  const t = await localCase({}, ["a.ipynb", ["late"]]), found = t.found;
+  Object.defineProperty(t, "found", { get: () => (t.looked === 1 ? [] : found) });
+  if (full) t.failing.set("late", "DISK_FULL");
+  await t.signOut().done;
+  ok(full ? t.cleared === null && !t.f.signedOut && !t.discardButton().hidden && /of "a\.ipynb" \(disk full\).* This computer's drafts were cleared\./.test(t.status()) : t.f.signedOut && t.cleared === "late,o",
+    "a version another tab made while sign-out was saving: found right before the clearing, and " + (full ? "refused, its history kept, when it can't be saved" : "saved"));
 }
 {
   // (left here with a version the database never took, and others an earlier page marked)
@@ -1421,7 +1430,7 @@ for (const how of ["fails", "hangs"]) {
 {
   const t = await localCase({}, ["open.ipynb", ["o"]]);
   await t.signOut().done;
-  ok(t.looked === 1 && t.f.signedOut && t.cleared === "o" && t.begun.length === 1, "the open notebook's own marks: its recorder saves them, once");
+  ok(t.looked === 2 && t.f.signedOut && t.cleared === "o" && t.begun.length === 1, "the open notebook's own marks: its recorder saves them, once");
 }
 {
   const t = await localCase({}, ["open.ipynb", ["o"]]);
@@ -1458,7 +1467,7 @@ for (const how of ["fails", "hangs"]) {
     return JSON.stringify([t.f.signedOut, Object.fromEntries(Object.entries(t.f.calls).map(([k, n]) => [k, n - (before[k] ?? 0)]))]);
   };
   const [a, b, c] = [await calls(null), await calls([]), await calls(["o"])];
-  ok(looked === 2 && a === b && a === c && a.startsWith("[true"), "nothing marked, or only the open notebook's: sign-out asks the project nothing more " + b);
+  ok(looked === 4 && a === b && a === c && a.startsWith("[true"), "nothing marked, or only the open notebook's: sign-out asks the project nothing more " + [a, b, c]);
 }
 for (const discard of [false, true]) {
   const t = await localCase({}, ["a.ipynb", ["a"]]);

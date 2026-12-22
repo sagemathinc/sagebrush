@@ -400,10 +400,13 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       //  read, refuses sign-out; the edit stays in the page and saves as usual)
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
+      // (looked at again right before it goes: another tab may have made a version since, and be closed by now)
+      if (others.local) await step(sealHistories(session, store, { strict: true, ...others }));
+      if (outElsewhere) return;
       const asked = performance.now();
       await step(clearLocal());
       // (another tab's versions, if that deletion left it the only one with them, within what is left of the same wait)
-      if (files) await step(othersSaved(session, Math.max(0, LOCAL_HISTORY_WAIT_MS - (performance.now() - asked))));
+      if (files) await step(othersSaved(session, Math.max(1000, LOCAL_HISTORY_WAIT_MS - (performance.now() - asked))));
       // (the session marker goes before the last check (web/cocalc/drafts.js): no tab keeps a draft after it, so what
       //  the check finds is all there is; refused, the marker comes back)
       if (d) { await step(d.endSession()); ended = true; }

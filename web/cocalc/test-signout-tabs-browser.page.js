@@ -21,7 +21,7 @@ const store = async (mode) => {
 const get = async (path) => req((await store("readonly")).get(path));
 const versionOf = (f) => ({ size: f.bytes.length, mtime_ns: f.mtime, ino: 1 });
 // (`fail`: the code this tab's writes in the project end with; `slow`: ms each takes; `writes`, `reads`: the paths it has written, and read)
-const T = { fail: null, slow: 0, writes: [], reads: [], bar: null, beforeClear: null, signedOut: 0 };
+const T = { fail: null, slow: 0, writes: [], reads: [], bar: null, beforeLook: null, beforeClear: null, signedOut: 0 };
 const put = async (path, bytes, allowed) => {
   if (T.fail === "HANG") await new Promise(() => {});
   if (T.slow) await new Promise((r) => setTimeout(r, T.slow));
@@ -54,6 +54,14 @@ const p = {
   historyDbReady: openHistoryDb({ onVersionChange: () => { const held = T.bar?.holdHistory?.(); p.nbHistory?.close(); p.nbHistory = null; return held; } }),
 };
 const page = pageSession(p);
+// (sign-out's last look over, the history's deletion about to be asked for: held back while `beforeClear` waits)
+const deleteDatabase = indexedDB.deleteDatabase.bind(indexedDB);
+indexedDB.deleteDatabase = (name) => {
+  if (name !== "sagebrush-history" || !T.beforeClear) return deleteDatabase(name);
+  const asked = {};
+  T.beforeClear().then(() => { const r = deleteDatabase(name); for (const on of ["onsuccess", "onerror", "onblocked"]) r[on] = (e) => asked[on]?.(e); });
+  return asked;
+};
 const channel = new BroadcastChannel("test-session");
 const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.startsWith(text));
 
@@ -72,9 +80,9 @@ Object.assign(T, {
       { root: document.body, writes: true, flushEdits: async () => {}, onSignedOut: () => { T.signedOut++; }, open: async (st, path) => { T.main = st; await T.open(path, true, st); } });
     if (e.failed) throw e.failed;
     T.bar = e.bar;
-    // (sign-out's own look at the history over, its clearing about to begin)
+    // (sign-out's first look at the history over; it looks again before it deletes it)
     const clear = T.main.clearOrigin.bind(T.main);
-    T.main.clearOrigin = async () => { await T.beforeClear?.(); await clear(); };
+    T.main.clearOrigin = async () => { await T.beforeLook?.(); await clear(); };
   },
   /** `path` shown, its history begun; ready: also open. */
   async open(path, ready = true, st = new CocalcProjectStore({ files, session: T.session, path, writes: true })) {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { fakeSession } from "./fake-session.js";
-import { HistoryRecorder } from "./history-recorder.js";
+import { HistoryRecorder, holdHistories, sealHistories } from "./history-recorder.js";
 import { toIpynb } from "../notebook/ipynb.js";
 import { CocalcProjectStore } from "./store.js";
 import { ENTRY_WRITES } from "./entry-boot.js";
@@ -1410,6 +1410,44 @@ await row("retire when the seal can't land: the next writer preserves the existi
   assert.deepEqual(ids, []);
   assert.deepEqual(t.open().data.envs.map((e) => e.time), ["id1"]);
   r2.close();
+});
+// (another tab's sign-out deletes this browser's history: holdHistories)
+const holding = (t) => {
+  const store = { env: t.env, recorder: t.r, historyReady: Promise.resolve(t.history), closed: false, path, sealHistory: () => t.r.seal() }, said = [];
+  return { store, said, hold: () => { holdHistories(t.session, store, (saved) => said.push(saved)); } };
+};
+const real = async (done) => { for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 5)); return done(); };
+await row("history held while a write is under way: the write goes on in the notebook's own folder", async () => {
+  const t = setup({ initial: [envelope(1)] }), h = holding(t), { list } = t.files;
+  t.touch("null/x", "x"); // (a project folder of that name)
+  let release, at;
+  const held = new Promise((r) => { release = r; }), reached = new Promise((r) => { at = r; });
+  t.files.list = async (d) => { const e = await list(d); if (t.calls.mkdir) { at(); await held; } return e; };
+  const seal = t.r.seal();
+  await reached;
+  h.hold();
+  release(); await seal;
+  assert.ok(await real(() => h.said.at(-1) === true));
+  assert.deepEqual([...t.disk.keys()].filter((p) => /(seg|open)-/.test(p) && !p.startsWith(dir)), []);
+  assert.deepEqual(t.sealed().flatMap((f) => f.data.envs.map((e) => e.time)), ["id1"]);
+  h.store.closed = true;
+});
+await row("history held: another account's versions, found by an earlier sign-out here, are not waited for", async () => {
+  const t = setup(), h = holding(t);
+  const local = async () => [{ id: "cocalc:other.ipynb", envs: [{ time: "b", wall: 1 }], marks: [{ time: "b", owner: { project: t.session.projectId, account: "b" } }] }];
+  await assert.rejects(sealHistories(t.session, h.store, { strict: true, files: t.files, local }), /kept by another account/);
+  h.hold();
+  assert.deepEqual(h.said, [true]);
+  await assert.rejects(sealHistories(t.session, h.store, { strict: true, files: t.files, local }), /kept by another account/);
+});
+await row("history held and the project refusing it: tried again after 5 s, 10 s, 20 s …, at most a minute apart", async () => {
+  const t = setup({ initial: [envelope(1)] }), h = holding(t), waits = [], { setTimeout: set } = t.env;
+  t.env.setTimeout = (f, ms) => { if (ms >= 5000 && ms <= 60_000) waits.push(ms); return set.call(t.env, f, ms); };
+  t.r.seal = t.r.flush = async () => {}; // (nothing lands)
+  h.hold();
+  for (let i = 0; i < 7; i++) { await real(() => waits.length > i); await t.env.advance(waits[i] ?? 0); }
+  h.store.closed = true;
+  assert.deepEqual(waits.slice(0, 6), [5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
 });
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);

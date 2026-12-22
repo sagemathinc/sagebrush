@@ -307,6 +307,14 @@ async function wired(opts = {}, wireOpts = {}) {
   ok(r?.code === "TOKEN_EXPIRED" && e?.code === "TOKEN_EXPIRED" && e.sent === false && e.signIn === true && !S.connects, "R1-4: after a TOKEN_EXPIRED refusal and its disconnect, ready() and requests still get TOKEN_EXPIRED (sent false), and no reconnect is tried", { r: r?.code, e: e?.code, connects: S.connects });
   wire.close();
 }
+// (every refusal of the sign-in itself is marked, for the session to connect again, #22263)
+for (const [what, go] of [["no reply prefix", (S) => S.info({ account_id: "a" })], ["the inbox refused", (S) => { S.holdSubscribe = Promise.resolve({ error: "forbidden", code: 403 }); return S.connect(); }]]) {
+  const { S, wire } = await wired();
+  go(S); await settle();
+  const e = await soon(pend(wire.request("fs.project-p", "exists", ["a"])));
+  ok(e?.signIn === true && e.sent === false, `R1-4: ${what}: refused, marked signIn`, e && { code: e.code, signIn: e.signIn });
+  wire.close();
+}
 // (5) abort or close during an admission backoff ends the call at once: OFFLINE, sent false
 {
   const { S, wire } = await wired();

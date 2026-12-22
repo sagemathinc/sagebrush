@@ -312,7 +312,7 @@ export async function openSession(o) {
     const g = gen, n = renewN, c = connN;
     try { return await conn[name](...args); } catch (e) {
       if (e?.signIn && c === connN) refusedN = c;
-      const err = contractError(e);
+      const err = Object.assign(contractError(e), { conn: c }); // (conn: the connection that refused it)
       if (needsPerson(err) && live(g) && !lapsed && renewN !== n && session.caps.write) throw fault("OFFLINE", RENEWED, { stale: true });
       throw err;
     }
@@ -345,7 +345,6 @@ export async function openSession(o) {
       }
     };
     try {
-      const n = connN;
       try { return await ask(); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
@@ -361,7 +360,7 @@ export async function openSession(o) {
         }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (past()) throw fault("OFFLINE", "past the call's deadline");
-        if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
+        if (connN === e.conn) connectNow(); // (the renew kept the host: a fresh connection all the same)
         if (wanted && !wanted()) throw fault("OFFLINE", "no longer wanted");
         try { return await ask(); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;

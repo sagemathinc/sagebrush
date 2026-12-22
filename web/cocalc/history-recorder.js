@@ -121,6 +121,9 @@ function unsavedIn({ running, left }) {
 }
 // (a project notebook's id in this browser's history, before its path)
 const ID = "cocalc:";
+const dropForeign = ({ left }) => {
+  for (const [queue, o] of left) if (o.foreign) { if (o.prev) left.set(queue, o.prev); else left.delete(queue); }
+};
 // What this browser has of the project's notebooks and no recorder does (`local`, web/notebook/stores.js
 // readUnsavedHistories: left before their history opened, or by an earlier page): each is left as a retirement's would
 // be, for the same retry (#22262). Another account's or project's is never written: only refused.
@@ -129,7 +132,7 @@ async function leaveLocal(kept, session, store, files, local) {
   let timer;
   const late = new Promise((_, reject) => { timer = env.setTimeout(reject, env.historyReadyMs ?? 3000); });
   const all = await Promise.race([local(), late]).finally(() => env.clearTimeout(timer));
-  for (const [queue, o] of left) if (o.foreign) { if (o.prev) left.set(queue, o.prev); else left.delete(queue); }
+  dropForeign(kept);
   for (const { id, marks, envs } of all) {
     const path = id.slice(ID.length), queue = folderQueue(files, path);
     // (the open notebook's recorder has its own)
@@ -200,7 +203,7 @@ export async function sealHistories(session, store, { strict = false, files = nu
 // Held, shared, by each of the project's tabs with versions that only its memory has, once this browser's history is
 // being deleted (#22277): a sign-out asks for it alone before it ends the session. A tab that dies lets go of it.
 const HELD = (session) => `sb-cocalc-history:${session.projectId}`;
-const HOLD_RETRY_MS = 5000;
+const HOLD_RETRY_MS = 5000, HOLD_RETRY_MAX_MS = 60_000; // (twice as long after each try, up to a minute)
 /** This browser's history is about to be deleted, by another tab's sign-out: the open notebook's is copied into its
  *  recorder now, and saved, as are the notebooks left, for as long as the session lasts. Resolves when the database may
  *  be let go of, at most a second later; `say(saved)` once it is known whether anything is to be saved, and once it is. */
@@ -208,6 +211,9 @@ export function holdHistories(session, store, say = () => {}) {
   const kept = keptOf(session), env = store?.env ?? globalThis;
   kept.held = store?.recorder;
   kept.held?.hold();
+  // (another account's, found by an earlier sign-out here, are not this tab's to save, so never to be waited for; a later
+  //  sign-out here reads what is left of them again)
+  dropForeign(kept);
   const unsaved = () => !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
   if (!unsaved()) { say(true); return Promise.resolve(); }
   say(false);
@@ -215,10 +221,10 @@ export function holdHistories(session, store, say = () => {}) {
     let off, over = false;
     const out = new Promise((resolve) => { off = session.on("signedOut", () => { over = true; resolve(); }); });
     try {
-      while (!over && !store?.closed) {
+      for (let wait = HOLD_RETRY_MS; !over && !store?.closed; wait = Math.min(2 * wait, HOLD_RETRY_MAX_MS)) {
         await Promise.race([sealHistories(session, store, { strict: true }).catch(() => {}), out]);
         if (!unsaved()) return say(true);
-        await Promise.race([new Promise((resolve) => env.setTimeout(resolve, HOLD_RETRY_MS)), out]);
+        await Promise.race([new Promise((resolve) => env.setTimeout(resolve, wait)), out]);
       }
     } finally { off?.(); }
   };
@@ -361,8 +367,9 @@ export class HistoryRecorder {
     this.input?.flush();
     this.off?.(); this.off = null;
     this.finalPatches = [...this.history.patches()];
-    // (the tab signing out may have saved some of them: the folder's new files are read before anything is written)
-    this.dir = null;
+    // (the tab signing out may have saved some of them: the folder's new files are read before the next write begins; one
+    //  under way goes on in its folder)
+    this.reseed = true;
   }
   takeFlushed() {
     const made = this.history.patches();
@@ -702,7 +709,10 @@ export class HistoryRecorder {
   }
 
   async record(reason) {
-    if (!this.dir && (this.finalPatches ?? this.history.patches()).length) await this.seed();
+    if ((!this.dir || this.reseed) && (this.finalPatches ?? this.history.patches()).length) {
+      this.reseed = false;
+      try { await this.seed(); } catch (e) { this.reseed = true; throw e; }
+    }
     // A transport failure may have lost just the reply. Resolve that exact write
     // before batching more edits under the same name or advancing the chain.
     if (this.uncertain) {
