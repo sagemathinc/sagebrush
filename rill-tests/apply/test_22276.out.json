@@ -275,6 +275,66 @@
    "status": 1,
    "stderr": "Error in mapply(sum, 1:2, MoreArgs = factor(\"a\")) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mapply-use-names-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a \n\"a\" \n[1] 1\n$a\n[1] 1\n\n"
+  },
+  {
+   "id": "map-use-names-factor",
+   "status": 1,
+   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: Map -> mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-use-names-factor",
+   "status": 1,
+   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-use-names-empty",
+   "status": 1,
+   "stderr": "Error in if (USE.NAMES && length(dots)) { : \n  missing value where TRUE/FALSE needed\nCalls: Map -> mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-use-names-null",
+   "status": 1,
+   "stderr": "Error in USE.NAMES && length(dots) : invalid 'x' type in 'x && y'\nCalls: Map -> mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-coercion-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\nWarning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NAs introduced by coercion\n",
+   "stdout": "$`1`\n[1] 1\n\n$b\n[1] NA\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] NA\n\n"
+  },
+  {
+   "id": "map-base-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn mapply(FUN = f, ..., SIMPLIFY = FALSE) : NaNs produced\n",
+   "stdout": "[[1]]\n[1] NaN\n\n"
+  },
+  {
+   "id": "mapply-moreargs-vector-inside",
+   "status": 1,
+   "stderr": "Error in mapply(sum, 1, MoreArgs = m) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: f -> mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-moreargs-function",
+   "status": 1,
+   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : \n  argument 'MoreArgs' of 'mapply' is not a list or pairlist\nCalls: Map -> mapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-moreargs-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\" \"formula\"\n"
   }
  ],
  "file": "rill-tests/apply/test_22276.R",

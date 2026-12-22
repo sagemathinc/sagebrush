@@ -384,7 +384,14 @@ def _use_names(sess, vals, call, map_only, vectors, callback):
     callback.frame_call = written
     test = Lang(sym("&&"), [(None, sym("USE.NAMES")), (None, Lang(sym("length"), [(None, sym("dots"))]))])
     try:
-        use = sess._flag(value, "x", "&&", test)
+        if isinstance(value, RVector) and value.type == "complex" and len(value) == 1:
+            use = None if value.data[0] is None else bool(value.data[0])
+        elif isinstance(value, RVector) and value.type != "character" and not len(value):
+            use = None  # (R 4.5.3: Map(sum, 1, USE.NAMES = logical(0)) is the missing value error too)
+        else:
+            if value is not NULL and has_class(value, "factor"):
+                value = chr_(["factor"])  # (a factor isn't a logical value, for all its integer codes)
+            use = sess._flag(value, "x", "&&", test)
         if use is None and vectors:
             raise RError("missing value where TRUE/FALSE needed",
                          Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, NULL)]))]))
@@ -416,11 +423,17 @@ def _multi(sess, call, args, map_only, callback=None):
         more = RList([])
     if written is not None:
         callback.frame_call = written
+    if isinstance(more, Lang):
+        raise NotSupported("%s() with a call or a formula as MoreArgs" % name)
     if not isinstance(more, RList):
         err = RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", MAP_CALL if map_only else call)
-        if map_only:
-            err.frames = [*_aliased(call, ["Map", "mapply"])]
+        err.frames = [*_aliased(call, ["Map", "mapply"] if map_only else ["mapply"])]
         raise err
+    if any(isinstance(v, Sym) or isinstance(v, Lang) and not v.attrs for v in more.data):
+        # (R evaluates it, in mapply's own frame, when the function uses it, R 4.5.3: a <- 5; mapply(function(x, e)
+        # length(e), 1:2, MoreArgs = list(e = quote(a + a))) is 1 1, and a caller's local variable isn't found.  A
+        # formula is its own value)
+        raise NotSupported("%s() with quoted code in MoreArgs" % name)
     if not sizes or not min(sizes):
         use_names = yield from _use_names(sess, vals, call, map_only, vectors, callback)
         named = False
@@ -445,7 +458,7 @@ def _multi(sess, call, args, map_only, callback=None):
     with mem.reserve(n, "list"):
         extra = _tagged(more, (yield from _na_tag_target(sess, target, sess.frame, "mapply()")) if _has_na_name(more) else False)
         data = []
-        if map_only and isinstance(target, RBuiltin) and target.name == "warning":
+        if map_only and isinstance(target, RBuiltin):
             callback.frame_call = MAP_CALL
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]

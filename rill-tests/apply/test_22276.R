@@ -104,3 +104,26 @@ c(a = 1, b = 4) |> Map(f = function(x, p) x^p, MoreArgs = list(p = 0.5)) |> prin
 print(mapply(function(x, a) sum(x, a), 1:2, MoreArgs = data.frame(a = 1:3)))
 #-- mapply-moreargs-factor
 mapply(sum, 1:2, MoreArgs = factor("a"))
+#-- mapply-use-names-complex
+mapply(function(x) x, "a", USE.NAMES = 1i)
+mapply(sum, c(a = 1), USE.NAMES = 0i)
+Map(sum, c(a = 1), USE.NAMES = 1i)
+#-- map-use-names-factor
+Map(toupper, "a", USE.NAMES = factor("a"))
+#-- mapply-use-names-factor
+mapply(function(x) x, "a", USE.NAMES = factor("a"))
+#-- map-use-names-empty
+Map(function(x) x, c("a", "b"), USE.NAMES = logical(0))
+#-- map-use-names-null
+Map(sum, 1, USE.NAMES = NULL)
+#-- map-coercion-warning
+Map(as.integer, c("1", "b"), MoreArgs = list())
+f <- function(x) Map(as.numeric, x, USE.NAMES = FALSE); f(c("1", "b"))
+#-- map-base-warning
+Map(log, -1, MoreArgs = list(2))
+#-- mapply-moreargs-vector-inside
+f <- function(m) mapply(sum, 1, MoreArgs = m); f(1)
+#-- map-moreargs-function
+Map(sum, 1:2, MoreArgs = sum)
+#-- mapply-moreargs-formula
+mapply(function(x, f) class(f), 1:2, MoreArgs = list(f = y ~ x))
