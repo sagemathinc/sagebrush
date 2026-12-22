@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "Certificates for Galois groups (engine/galois): the certificate type, its generator (factorization certificates of orbits of sets for steps of huge index, such as A23 > M23, with tables of the orbits for degrees 13, 17, 19 and 23) and the independent checker, with its own F_q, Z_q and word-prime arithmetic. The pinned toolchain built the engine module at 9378540 bytes on the base and 9648670 with this change: 270130 bytes, + 64. The CLI row is provisional (4/3 of that, the Python docstring's 305 bytes and 64) until CI's size table; the library group holding lib/sage_permgroup.py grows by that docstring.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 270194,
+    "cli/pyjs.cjs": 360542
+  }
+}
