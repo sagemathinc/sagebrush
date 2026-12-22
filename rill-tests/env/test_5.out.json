@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "match-arg-default-choices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"linear\"\n[1] \"quadratic\"\n[1] \"cubic\"\n[1] \"linear\"\n"
+  },
+  {
+   "id": "match-arg-no-match",
+   "status": 1,
+   "stderr": "Error in match.arg(type) : \n  'arg' should be one of “linear”, “quadratic”, “cubic”\nCalls: f -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-arg-length",
+   "status": 1,
+   "stderr": "Error in match.arg(type) : 'arg' must be of length 1\nCalls: f -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-arg-not-character",
+   "status": 1,
+   "stderr": "Error in match.arg(type) : 'arg' must be NULL or a character vector\nCalls: f -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-arg-ambiguous-prefix",
+   "status": 1,
+   "stderr": "Error in match.arg(m) : 'arg' should be one of “ab”, “ac”, “b”\nCalls: f -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-arg-several-ok",
+   "status": 1,
+   "stderr": "Error in match.arg(m, several.ok = TRUE) : 'arg' must be of length >= 1\nCalls: g -> match.arg\nExecution halted\n",
+   "stdout": "[1] \"ab\" \"ac\" \"b\" \n[1] \"b\"\n[1] \"b\" \"b\"\n[1] \"ab\"\n"
+  },
+  {
+   "id": "match-arg-explicit-choices",
+   "status": 1,
+   "stderr": "Error in match.arg(\"me\", c(\"mean\", \"median\")) : \n  'arg' should be one of “mean”, “median”\nExecution halted\n",
+   "stdout": "[1] \"a\"\n[1] \"x\"\n[1] \"median\"\n"
+  },
+  {
+   "id": "match-arg-plain-quotes",
+   "status": 1,
+   "stderr": "Error in match.arg(m) : 'arg' should be one of \"ab\", \"b\"\nCalls: f -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-call-named-in-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h(x = 1)\nh(x = 1, y = 3)\nh(x = 1, y = 2, 3, z = 4)\nh(x = 1 + 2)\nn()\nn(1, b = 2)\nk(x = 2, yy = 1)\n"
+  },
+  {
+   "id": "match-arg-and-call-together",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fit(formula = y ~ x, data = d)\n[1] \"qr\"\nfit(formula = y ~ x, data = d, method = \"ch\")\n[1] \"chol\"\n"
+  },
+  {
+   "id": "match-arg-order-names-na",
+   "status": 1,
+   "stderr": "Error in match.arg(\"z\", c(\"a\", NA_character_)) : \n  'arg' should be one of “a”, “NA”\nExecution halted\n",
+   "stdout": "[1] \"ab\"\n   a \n\"aa\" \n[1] \"b\"\n[1] \"a\"  \"NA\"\n[1] NA\n[1] \"'arg' must be NULL or a character vector\"\n"
+  },
+  {
+   "id": "match-call-empty-arguments-and-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(y = 2)\ng(x = 1)\nh(x = 1, , 3)\n(function (x) \nmatch.call())(x = 1)\nk(x = 2)\n[1] TRUE\n(function (x) \nmatch.call())(x = \"a\")\nk(x = a)\n"
+  }
+ ],
+ "file": "rill-tests/env/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}
