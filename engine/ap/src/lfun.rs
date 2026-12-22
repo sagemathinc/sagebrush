@@ -1175,7 +1175,9 @@ mod tests {
             }
             let s2 = CBall::real(Ball::from_i64(2)).sub(&s, 100);
             let f = part_sum_fast::<FBall>(&c389, m, &s, true, &la, &b, 3, 100).unwrap();
-            let f3 = part_sum_fast::<FBall3>(&c389, m, &s, true, &la, &b, 3, 160).unwrap();
+            let a200 = Ball::from_i64(389).sqrt(200).unwrap().div(&pi(200).mul_2exp(1), 200).unwrap();
+            let (la3, b3) = (a200.log(200).unwrap(), Ball::exact(BigInt::from(9), -3).div(&a200, 200).unwrap());
+            let f3 = part_sum_fast::<FBall3>(&c389, m, &s, true, &la3, &b3, 3, 160).unwrap();
             for j in 0..3 {
                 assert!(f3[j].overlaps(&f[j]), "three limbs, 2-s, s {} j {}: {} {}", s, j, f3[j], f[j]);
                 assert!(f3[j].re.rad_f64_approx() < 1e-40, "{}", f3[j]);
