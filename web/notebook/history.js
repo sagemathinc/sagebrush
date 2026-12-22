@@ -169,7 +169,6 @@ export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
   close() {
-    this.peerSaves = null;
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
     const pending = this.pendingKeep;
@@ -180,30 +179,37 @@ export class NotebookHistory extends PatchHistory {
     }
     super.close();
   }
-  // A peer saved these while its history was loading. Wait until our
-  // editor actually builds on them before taking over the recording.
-  queueSaved(doc, base, autosaveId) {
-    if (!this.session || !autosaveId) return;
-    (this.peerSaves ??= []).push({ doc: fromRecords(toRecords(doc)), base, rev: doc.rev, meta: { autosaveId } });
-  }
-  // Different tabs can deliver the same save via the editor, its store
-  // and the history channel. Only an explicit patch id acknowledges it.
-  recordBatch(edits, seen = new Set()) {
-    if (!edits.length) return;
-    for (const time of this.editTimes()) {
-      const id = this.metaOf(time)?.autosaveId;
-      if (id) seen.add(id);
-    }
-    let prior;
-    for (const edit of edits) {
-      const id = edit.meta?.autosaveId;
-      if (!id || !seen.has(id)) {
-        // Fast consecutive flushes can share a synced base until storage catches up.
-        this.record(edit.doc, prior?.base === edit.base ? prior.doc : edit.base, edit.meta);
-        if (id) seen.add(id);
+  // The editor, an opener and a headless agent can all arrive after
+  // the same record put. Serialize their reads of the committed head.
+  // Each append also checks the id in its own IndexedDB transaction.
+  async drain(main, through = Infinity, finish = null) {
+    const run = async () => {
+      await this.store.appending;
+      let row = await this.store.pending(main, through);
+      const latest = await this.store.latestVersionTime();
+      if (!this.session) throw new Error("TimeTravel closed during replay");
+      if (latest && !this.editTimes().includes(latest)) {
+        const { patches } = await this.store.loadInitial();
+        this.session?.applyRemoteBatch(patches);
       }
-      prior = edit;
-    }
+      let count = 0;
+      const seen = row && new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
+      while (row) {
+        count++;
+        if (!seen.has(row.autosaveId)) {
+          if (!this.head()) await this.keepVersion(row.base);
+          await this.keepVersion(row.doc, { autosaveId: row.autosaveId });
+          seen.add(row.autosaveId);
+        }
+        // The two databases cannot share a transaction. Leave the row
+        // intact on failure, including a crash before acknowledgement.
+        await this.store.acknowledge(main, row);
+        row = await this.store.pending(main, through);
+      }
+      return finish?.(count);
+    };
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request("sagebrush-history-replay:" + this.store.id, run) : run();
   }
   /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
@@ -221,11 +227,6 @@ export class NotebookHistory extends PatchHistory {
       const before = base.noVersions ? null : toRecords(base);
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
-    }
-    if (this.peerSaves) {
-      const edits = this.peerSaves;
-      this.peerSaves = null;
-      this.recordBatch(edits);
     }
     const next = this.mergedWith(doc, base);
     if (!meta?.autosaveId || this.paused || this.tail || this.admit) return this.commit(next, meta);
@@ -276,41 +277,25 @@ export class NotebookHistory extends PatchHistory {
    * saying why, when it can't be kept: no session, TimeTravel paused, the store refusing (allowed(): the fence, the
    * page's gate), the patch too large to sync with its author, or its row not stored once the store's queue is done.
    * Classic stores only: a journal's versions are its saves' (web/journal/store.js). */
-  async keep(doc, meta) {
+  async keep(doc, meta, main) {
+    if (!main) return this.keepVersion(doc, meta);
+    return this.drain(main, doc.rev, () => this.keepVersion(doc, meta));
+  }
+  async keepVersion(doc, meta = undefined) {
     const paused = () => !this.session || this.paused || !!this.tail;
     if (paused()) throw new Error(this.session ? "TimeTravel is paused for this notebook" : "its TimeTravel isn't open");
     await this.store.allowed?.();
     if (paused()) throw new Error("TimeTravel is paused for this notebook");
-    if (meta?.step === "before") {
-      // The notebook record can precede its history. Adopt received
-      // saves through this exact revision, in order, before staging the
-      // agent's edit. Use their saved documents, never a three-way merge
-      // of stale input into the agent's result.
-      const pending = this.peerSaves ?? [];
-      while (pending.length && pending[0].rev <= doc.rev) {
-        const edit = pending[0];
-        await this.keep(edit.doc, edit.meta);
-        pending.shift();
-      }
-      if (doc.historyAutosaveId) meta = { ...meta, autosaveId: doc.historyAutosaveId };
-    }
-    if (meta?.autosaveId) {
-      await this.store.appending;
-      const latest = await this.store.latestVersionTime?.();
-      if (paused()) throw new Error("TimeTravel is paused for this notebook");
-      if (latest && !this.editTimes().includes(latest)) {
-        const { patches } = await this.store.loadInitial();
-        if (paused()) throw new Error("TimeTravel is paused for this notebook");
-        this.session.applyRemoteBatch(patches);
-      }
-      if (this.editTimes().some(t => this.metaOf(t)?.autosaveId === meta.autosaveId)) return null;
+    if (meta?.step === "before" && doc.historyAutosaveId) {
+      if (this.editTimes().some(t => this.metaOf(t)?.autosaveId === doc.historyAutosaveId)) return null;
+      meta = { ...meta, autosaveId: doc.historyAutosaveId };
     }
     // (the state before a change, not kept again only when it is the immediately preceding version: this history's
     // head, or the version an agent's change kept last in this browser (any tab's, which this history may not have
     // merged yet) while it is still the latest one stored. An older version with the same content is no reason: a
     // change made again (A to B, back to A, to B again) is kept each time. Told by content keys, before any merge,
     // which costs on a large notebook)
-    const key = this.versionKey(doc);
+    const key = meta?.step ? this.versionKey(doc) : null;
     if (meta?.step === "before" && (this.headKey() === key || (await this.lastKeptIsLatest(key)))) return null;
     const previous = this.docOfHead();
     const next = this.mergedWith(doc, previous);
@@ -478,11 +463,16 @@ export class NotebookHistory extends PatchHistory {
     return plan;
   }
   /** Forget every version; the history starts again from `doc`. */
-  async clear(doc) {
-    this.peerSaves = null;
-    await super.clear();
-    if (doc) this.record(doc, NO_VERSIONS);
-    this.emit();
+  async clear(doc, main = null) {
+    const reset = async () => {
+      await super.clear();
+      if (doc) this.record(doc, NO_VERSIONS);
+      this.emit();
+    };
+    // Keep replay and Clear in one turn so an old pending edit cannot
+    // reappear after the history has been forgotten.
+    if (main) return this.drain(main, Infinity, reset);
+    return reset();
   }
 }
 
