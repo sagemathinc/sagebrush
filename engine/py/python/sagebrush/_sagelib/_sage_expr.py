@@ -1967,17 +1967,17 @@ class Expression:
                     if len(names) != 1:
                         raise ValueError("No differentiation variable specified.")
                     # (in the only variable: diff(1 + x^2/2, 2) is 1)
-                    r = _one("diff", r._s, names[0], str(a))
+                    r = _diff_steps(r, names[0], a)
                     continue
                 if a == 0:
                     r = before
                 elif a > 1:
-                    r = _one("diff", r._s, last, str(a - 1))
+                    r = _diff_steps(r, last, a - 1)
                 last = None
                 continue
             last = _var_name(a)
             before = r
-            r = _one("diff", r._s, last, "1")
+            r = _diff_steps(r, last, 1)
         return r
 
     derivative = differentiate = diff
@@ -2035,20 +2035,43 @@ class Expression:
         return matrix([[self.diff(u).diff(v) for v in vs] for u in vs])
 
     def taylor(self, *args):
-        """taylor(x, a, n) or taylor((x, a), (y, b), n) (one variable here).
+        """taylor(x, a, n), at a = oo in powers of 1/x, or
+        taylor((x, a), (y, b), n), to total degree n.
 
         EXAMPLES::
 
             sage: exp(x).taylor(x, 0, 4), sin(x).taylor(x, pi, 3)
             (1/24*x^4 + 1/6*x^3 + 1/2*x^2 + x + 1, 1/6*(x - pi)^3 - x + pi)
+            sage: (1/(x + 1)).taylor(x, oo, 2), x.taylor(x, 0, 0)
+            (1/x - 1/x^2, 0)
+            sage: y = var('y'); f = cos(x + y).taylor((x, 0), (y, 0), 2); bool(f == 1 - (x + y)^2/2)
+            True
+            sage: exp(x).taylor(x, 0, 3/2)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: Wrong arguments passed to taylor. See taylor? for more details.
         """
-        if len(args) == 3:
-            v, a, n = args
-        elif len(args) == 2 and isinstance(args[0], (tuple, list)):
-            (v, a), n = args
+        if len(args) == 3 and not isinstance(args[0], (tuple, list)):
+            points, n = [(args[0], args[1])], args[2]
+        elif len(args) >= 2 and all(isinstance(p, (tuple, list)) and len(p) == 2 for p in args[:-1]):
+            points, n = [tuple(p) for p in args[:-1]], args[-1]
         else:
             raise ValueError("taylor(x, a, n): expected a variable, a point and an order")
-        return _one("taylor", self._s, _var_name(v), _expr(a)._s, str(int(n)))
+        q = n if isinstance(n, int) else _py_number(_expr(n)._s)
+        if q is None or isinstance(q, complex) or q != q or q in (_INF, -_INF) or q != int(q):
+            # (an order that isn't an integer was cut to one)
+            raise NotImplementedError("Wrong arguments passed to taylor. See taylor? for more details.")
+        n = int(q)
+        points = [(_var_name(v), _expr(a)) for v, a in points]
+        if len(points) == 1 and _INFINITIES.get(repr(points[0][1])) is None:
+            v, a = points[0]
+            t = _one("taylor", self._s, v, a._s, str(n))
+            if n <= 0 and v in t._names():
+                # (the engine keeps x itself at order 0)
+                t = _below_order(t, Expression(_sym_s(v)), a, n + 1)
+            return t
+        import _sage_expr_more
+        return _sage_expr_more._taylor_beyond(self, points, n)
 
     def series(self, v, n):
         """The series to order n (in x - a for v = (x == a)), with an O-term.
@@ -2098,7 +2121,12 @@ class Expression:
              "-": "-", "minus": "-", "left": "-", "below": "-"}.get(dir)
         if d is None:
             raise ValueError("dir must be one of None, 'plus', '+', 'above', 'right', 'minus', '-', 'below', 'left'")
-        return _one("limit", self._s, v, _expr(a)._s, d)
+        if _ASSUMPTIONS:
+            eqs = _assumed_values(v)
+            if eqs:
+                import _sage_expr_more
+                return _sage_expr_more._limit_assumed(self, v, _expr(a), d, eqs)
+        return _limit_of(self, v, _expr(a)._s, d)
 
     limit_ = limit
 
@@ -2917,6 +2945,93 @@ def _min_order(a, b):
     return b if a is None else a if b is None else min(a, b)
 
 
+def _diff_steps(r, name, k):
+    """The k-th derivative of r in the variable name.  A variable assumed real
+    is its own conjugate, put back after each step: abs(x)'s second derivative
+    kept the derivative of conjugate(x)."""
+    if not _ASSUMPTIONS:
+        return _one("diff", r._s, name, str(k))
+    for _ in range(k):
+        r = _one("diff", r._s, name, "1")
+        if ":conjugate1{" in r._s:
+            real = {v for v in r.variables() if _assumed_real(str(v))}
+            if real:
+                r = r.subs({Expression("F9:conjugate1{%s}" % v._s): v for v in real})
+    return r
+
+
+def _limit_of(f, v, a, d):
+    """The engine's limit, with the powers of 0 in f put in first: 0^g is 0
+    where g > 0 near the point (it was read as exp(g*log(0)), 0^x -> 1)."""
+    s = f._s
+    if "P{n0/1;}{" in s:
+        import _sage_expr_more
+        s = _sage_expr_more._zero_powers(f, v, a, d)._s
+    if a in ("n0/1;", "c+", "c-"):
+        changed = _limit_in_power(s, v, a, d)
+        if changed != (s, a, d):
+            try:
+                l = _limit_at(changed[0], v, changed[1], changed[2])
+                if v not in l._names():
+                    return l
+            except (ValueError, NotImplementedError):
+                pass
+            # (not found with v^g as the variable: the answer, or the refusal,
+            # is the one for f itself, never one that shows the other limit)
+    return _limit_at(s, v, a, d)
+
+
+def _limit_at(s, v, a, d):
+    """The engine's limit of the expression string s, by way of 1/v where
+    exponentials meet negative powers at 0."""
+    if a == "n0/1;" and "{n-" in s and "P{ce}{" in s:
+        import _sage_expr_more
+        return _sage_expr_more._limit_essential(s, v, d)
+    return _one("limit", s, v, a, d)
+
+
+def _limit_in_power(s, v, a, d):
+    """(s, a, d) of the same limit at 0 or +-oo with v^g as the variable, when
+    v occurs only in powers v^(g*k), g > 1: sin(x^256)/x^256 needs the series
+    of sin(x)/x, not 256 orders of one in x."""
+    x = _sym_s(v)
+    power = _re.compile(r"P\{%s\}\{n(-?\d+)/1;\}" % _re.escape(x))
+    ks = [int(k) for k in power.findall(s)]
+    g = _m.gcd(*ks) if ks else 1
+    if g < 2 or len(ks) != s.count("{%s}" % x) or len(ks) != len(_re.findall(r"(?<!\w)%s(?!\w)" % _re.escape(x), s)):
+        return s, a, d
+    t = Expression(power.sub(lambda m: x if int(m[1]) == g else "P{%s}{n%d/1;}" % (x, int(m[1]) // g), s)) + 0
+    if g % 2 == 0:
+        # (v^g goes to its limit from the right, or to +oo)
+        a, d = (a, "+") if a == "n0/1;" else ("c+", d)
+    return t._s, a, d
+
+
+def _below_order(t, v, a, order):
+    """The terms of t, a Laurent polynomial in v - a, of degree below order
+    (t itself when it is not one)."""
+    try:
+        N, cs = _SeriesExpr(t, v, a, order)._laurent()
+    except ValueError:
+        return t
+    return sum((c * (v - a) ** (i - N) for i, c in enumerate(cs) if i - N < order and not c.is_trivial_zero()), _expr(0))
+
+
+def _assumed_values(v):
+    """{symbol: expression} of the assumed equalities symbol == expression,
+    for symbols other than the one named v."""
+    out = {}
+    for r in _ASSUMPTIONS:
+        if isinstance(r, Expression) and r._op()[0] == "rel:Eq":
+            for s, e in ((r.lhs(), r.rhs()), (r.rhs(), r.lhs())):
+                n = str(s)
+                if s.is_symbol() and n != v and n not in e._names() and v not in e._names() \
+                        and not any(n in x._names() or str(k) in e._names() for k, x in out.items()) and s not in out:
+                    out[s] = e
+                    break
+    return out
+
+
 class _SeriesExpr(Expression):
     """A truncated series: prints the polynomial part plus O(x^n)."""
 
@@ -2930,12 +3045,23 @@ class _SeriesExpr(Expression):
         """(N, [c_0, c_1, ...]): the body is sum c_i (x - a)^(i - N)."""
         v, a = self._var, self._at
         body = Expression(self._s).subs({v: v + a}).expand()
-        for N in range(0, 2000):
-            try:
-                return N, (body * v ** N).expand().list(v) if N else body.list(v)
-            except ValueError:
-                continue
-        raise ValueError("not a Laurent polynomial")
+        try:
+            return 0, body.list(v)
+        except ValueError:
+            pass
+        # (N from the terms' own powers of v: multiplying by v again and again
+        # never made y*e^y a polynomial, and took all the memory)
+        N, name = 0, str(v)
+        for t in body.operands() if body._op()[0] == "add" else [body]:
+            for u in t.operands() if t._op()[0] == "mul" else [t]:
+                if name not in u._names():
+                    continue
+                b, k = u.operands() if u._op()[0] == "pow" else (u, 1)
+                k = int(k) if isinstance(k, int) or k.is_integer() else None
+                if k is None or str(b) != name:
+                    raise ValueError("not a Laurent polynomial")
+                N = max(N, -k)
+        return N, (body * v ** N).expand().list(v)
 
     def _valuation(self):
         N, cs = self._laurent()
@@ -3121,6 +3247,9 @@ class _SeriesExpr(Expression):
                 val = _expr(val)
                 if val._op()[0] != "symbol":
                     raise NotImplementedError("subs: substituting %s for the series variable loses the O-term; use truncate() first" % val)
+                if str(val) != str(self._var) and str(val) in self._names():
+                    # (a variable the coefficients hold: no series in it)
+                    raise NotImplementedError("subs: %s occurs in the series' coefficients; use truncate() first" % val)
                 newvar = val
         body = Expression(self._s).subs(d)
         return _SeriesExpr(body, newvar, _expr(self._at).subs(d), self._order)
@@ -3555,6 +3684,11 @@ def _special_raw(name, a):
     if name == "psi":
         return _sf.psi(a[0]) if len(a) == 1 else _sf.polygamma(_int_param(a[0], "n"), a[1])
     if name == "log_gamma":
+        if isinstance(a[0], float) and _m.isfinite(a[0]) and a[0] > 0:
+            # (correctly rounded, in the MP field: the double formula lost every
+            # digit near the zeros 1 and 2, log_gamma(1 - 2^-51) < 0)
+            import sage_all
+            return float(sage_all.RR(a[0]).log_gamma())
         if isinstance(a[0], float) and _m.isfinite(a[0]) and a[0] < 0 and a[0] != _m.floor(a[0]):
             # (a negative real: RR's own principal branch, correctly rounded as
             # Sage's, where the double formula lost several units: _sage_real._log_gamma_neg)
@@ -3681,7 +3815,14 @@ def _special_value(name, a, kinds=True):
     cx = [isinstance(t, complex) for t in a] if kinds else None
     a = [t.real if isinstance(t, complex) and t.imag == 0 else t for t in a]
     try:
-        return _special_raw(name, a)
+        v = _special_raw(name, a)
+        if name in ("gamma", "erf", "erfc", "erfi") and (any(cx) if cx is not None else isinstance(a[0], complex)):
+            # (CC's own range is wider than the doubles: a value past it was
+            # an infinity, a zero or a subnormal, given as if it were the answer)
+            m = abs(v)
+            if _m.isinf(m) and _cmath.isfinite(a[0]) or name in ("gamma", "erfc") and m < _NORMAL_MIN:
+                raise _sf.NotCovered("%s(%s): the value in CC, past the double range, is not available in sagebrush yet" % (name, a[0]))
+        return v
     except _sf.PoleError:
         return _pole_value(name, a, cx)
     except _sf.NotCovered:
@@ -5326,6 +5467,7 @@ def _function(name, numeric=None, cnumeric=None):
             args, kw = (_floor_ceil_bind(name, args, kw),), {}
         else:
             _check_call(name, args, kw)
+            _no_strings(args)
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -5424,6 +5566,13 @@ def _rr_special(name, args):
                               % (name, ", ".join(map(str, args))))
 
 
+def _no_strings(args):
+    """Sage's refusal of a string as a function's argument (it was read as an
+    expression)."""
+    if any(isinstance(a, str) for a in args):
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
+
+
 def _special_function(name, nargs=(1,)):
     """A Sage special function (engine/sym special.rs for exact values and
     derivatives, lib/_special.py for numerical ones): a number at Python
@@ -5432,6 +5581,10 @@ def _special_function(name, nargs=(1,)):
     def f(*args):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
+        _no_strings(args)
+        if name == "zeta" and type(args[0]) is not bool and isinstance(args[0], int) and args[0] < 0 and args[0] % 2 == 0:
+            import sage_all
+            return sage_all.Integer(0)   # (the trivial zeros, however large)
         if name == "zeta" and _is_mp_real(args[0]):
             return args[0].zeta()
         if all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args) \
@@ -7115,7 +7268,11 @@ def diff(f, *args):
     if not isinstance(f, Expression):
         if hasattr(f, "derivative"):
             return f.derivative(*args)
-        return 0
+        try:
+            # (no differentiation asked for, a count of 0: the number itself)
+            return f if args and bool(_expr(f).diff(*args) == f) else 0
+        except (TypeError, ValueError):
+            return 0
     return f.diff(*args)
 
 
@@ -7635,6 +7792,7 @@ def solve(f, *args, **kw):
     alg = kw.pop("algorithm", None)
     if kw.pop("to_poly_solve", None) == "force":
         alg = None
+    explicit = kw.pop("explicit_solutions", False)
     if kw.pop("conditions", False) or kw.get("_raw"):
         return _solve_full(f, *args, **kw)
     if alg not in (None, "maxima"):
@@ -7742,6 +7900,9 @@ def solve(f, *args, **kw):
             if counted is not None:
                 new = [(s, k) for (s, _), k in zip(new, counted)]
         new = [(s, _root_mult(eq, x, s) if m is None else m) for s, m in new]
+    if explicit:
+        # (only the solutions x == value with no x in the value)
+        new = [(s, m) for s, m in new if str(s.lhs()) == str(x) and str(x) not in s.rhs()._names()]
     sols = [s for s, _ in new]
     if sd:
         bad = [s for s in sols if str(s.lhs()) != str(x)]
@@ -8257,7 +8418,12 @@ def integrate(f, *args, **kw):
     from _sage_matrix import Vector
     if isinstance(f, Vector):
         return Vector(integrate(e, *args, **kw) for e in f)
+    hold = kw.pop("hold", False)
     f, v, a, b = _int_args(f, args)
+    if hold:
+        # (the call itself, as the engine writes an integral it can't do)
+        parts = [f._s, _sym_s(v)] + ([] if a is None else [_expr(a)._s, _expr(b)._s])
+        return Expression("F9:integrate%d%s" % (len(parts), "".join("{%s}" % p for p in parts)))
     if a is None:
         return _one("integrate", f._s, v)
     a, b = _expr(a), _expr(b)

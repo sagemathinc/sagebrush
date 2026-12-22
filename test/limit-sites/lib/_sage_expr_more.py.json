@@ -4,10 +4,25 @@
   "owner": "Sage kernel",
   "reason": "bool() of algebraic constants: the exact conversion's degree cap is an algorithm switch (past it the relation is decided at 400 bits, as Sage decides such identities), not a limit on a computation; nothing is refused (or a docstring/except line of it)"
  },
+ "lib/_sage_expr_more.py ::  :: _ZeroPower.__name__ = _ZeroPower.__qualname__ = \"NotImplementedError\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
  "lib/_sage_expr_more.py ::  :: algebraic number under a degree cap, after factors proven 0 are pruned.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "the lazy exact-sign module's docstring: it names the degree cap (32) of the exact conversion, registered on its lines in this file; nothing raises"
+ },
+ "lib/_sage_expr_more.py :: _ZeroPower :: \"\"\"A power 0^g whose exponent isn't positive near the point of a limit.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _ZeroPower :: class _ZeroPower(NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  },
  "lib/_sage_expr_more.py :: _exact_degree_bound :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
@@ -69,6 +84,86 @@
   "owner": "Sage kernel",
   "reason": "bool() of algebraic constants: the exact conversion's degree cap (32, from the tree's bound, before anything is built) bounds the automatic proof's work; past it the relation stays undecided (bool False), as it was before the exact path existed; nothing raises (or a docstring/except line of it)"
  },
+ "lib/_sage_expr_more.py :: _irrational.algebraic :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: \"\"\"The limit of f at v = a under the assumed equalities eqs: f's own limit #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: (assume(a == 0): a^x tends to 0 as x -> 0+, where the limit for a general #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: def _limit_assumed(f, v, a, d, eqs): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: except (ValueError, ZeroDivisionError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: except (ValueError, ZeroDivisionError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: general = _E._limit_of(f, v, a._s, d) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: special = _E._limit_of(g, v, b._s, d) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_assumed :: when the equalities agree with it, else the limit of f with them put in #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential :: \"\"\"The limit at v = 0 of an expression with exponentials and negative #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential :: def _limit_essential(s, v, d): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential :: powers: from one side as the limit at +oo of the same expression in 1/v #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential :: return _one(\"limit\", s, v, \"n0/1;\", d) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_essential.side :: return _one(\"limit\", Expression(s).subs({x: sign / x})._s, v, \"c+\", \"\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
  "lib/_sage_expr_more.py :: _log_base :: k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -124,9 +219,49 @@
   "owner": "Sage kernel",
   "reason": "an unsupported solve feature (refused, not a cap)"
  },
+ "lib/_sage_expr_more.py :: _taylor_beyond :: raise NotImplementedError(\"taylor at an unsigned infinity is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
+ "lib/_sage_expr_more.py :: _taylor_beyond :: raise NotImplementedError(\"taylor in several variables at infinity is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
  "lib/_sage_expr_more.py :: _zero3 :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: l = _one(\"limit\", g._s, v, a, d) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: near v = a (its limit is positive, or 1/g tends to +oo).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: raise _ZeroPower(\"limit: a power of 0 inside %s\" % (f,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: raise _ZeroPower(\"limit: a power of 0 whose exponent %s is not known to be positive near the point\" % (g,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
+ "lib/_sage_expr_more.py :: _zero_powers :: up = 1 if _E._decide(l > 0) is True else _E._INFINITIES.get(repr(_one(\"limit\", (1 / g)._s, v, a, d))) if l.is_trivial_zero() else None #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  }
 }

@@ -2169,6 +2169,8 @@ class Matrix:
             sage: matrix(ZZ, [[1, 2], [3, 4]]).charpoly(), matrix(ZZ, [[2, 0], [0, 3]]).characteristic_polynomial()
             (x^2 - 5*x - 2, x^2 - 5*x + 6)
         """
+        if algorithm not in (None, "flint", "linbox", "generic", "hessenberg", "df"):
+            raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("matrix must be square")
         from _sagebrush_lib import linalg
@@ -2291,8 +2293,8 @@ class Matrix:
 
     kernel = left_kernel
 
-    def right_kernel(self):
-        """{v : self v = 0}.
+    def right_kernel(self, basis="echelon"):
+        """{v : self v = 0}, with its echelon basis.
 
         EXAMPLES::
 
@@ -2305,21 +2307,43 @@ class Matrix:
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.right_kernel(self)
+        if _kernel_format(basis, self._base, self._base is _sa().ZZ) != "echelon":
+            raise NotImplementedError("right_kernel(basis=%r) over %s is not available in sagebrush yet" % (basis, self._base))
         return _kernel(self, self._base)
 
-    def right_kernel_matrix(self):
+    def right_kernel_matrix(self, basis=None):
         """A matrix whose rows are a basis of the right kernel: over QQ the
-        echelon basis, as Sage's default.
+        echelon basis, as Sage's default, or with basis="pivot" the one that
+        is the identity in the columns without a pivot; over ZZ the Hermite
+        basis with basis="echelon", an LLL-reduced one with basis="LLL".
 
         EXAMPLES::
 
             sage: matrix(QQ, 2, 4, [1, 0, 2, -1, 0, 1, 1, 1]).right_kernel_matrix()
             [   1    0 -1/3  1/3]
             [   0    1 -1/3 -2/3]
+            sage: matrix(QQ, [[1, 2, 3]]).right_kernel_matrix(basis="pivot")
+            [-2  1  0]
+            [-3  0  1]
+            sage: matrix(ZZ, [[2, 4, 7]]).right_kernel_matrix(basis="echelon")
+            [ 1  3 -2]
+            [ 0  7 -4]
         """
         if self._base is not _sa().QQ:
-            # (Sage's default basis over ZZ is not the Hermite one the kernel prints)
-            raise NotImplementedError("right_kernel_matrix over %s is not available in sagebrush yet" % (self._base,))
+            if self._base is not _sa().ZZ or basis is None or basis in ("default", "computed"):
+                # (Sage's default basis over ZZ is not the Hermite one the kernel prints)
+                raise NotImplementedError("right_kernel_matrix over %s is not available in sagebrush yet" % (self._base,))
+            K = Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
+            return K.LLL() if _kernel_format(basis, self._base, True) == "LLL" else K
+        if basis == "computed":
+            raise NotImplementedError("right_kernel_matrix(basis='computed') over %s is not available in sagebrush yet" % (self._base,))
+        if _kernel_format(basis, self._base) == "pivot":
+            n = self.ncols()
+            R, piv = self._rref() if self._rows and n else ([], [])
+            at = {p: i for i, p in enumerate(piv)}
+            _shape(n - len(at), n)
+            return Matrix(self._base, [[-R[at[j]][f] if j in at else int(j == f) for j in range(n)]
+                                       for f in range(n) if f not in at], n)
         return Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
 
     def is_invertible(self):
@@ -2361,16 +2385,29 @@ class Matrix:
         """
         return all(x == 0 for r in self._rows for x in r)
 
-    def solve_right(self, B):
+    def solve_right(self, B, check=True, *, extend=True):
         """X with self X = B (B a matrix or a vector); a particular solution
-        (free variables zero) when there are many.
+        (free variables zero) when there are many.  The solution is over the
+        ring where self and B meet, a field: over ZZ itself with
+        extend=False, when there is an integral one.
 
         EXAMPLES::
 
             sage: A = matrix(QQ, [[1, 2], [3, 4]])
             sage: A.solve_right(vector([5, 6]))
             (-4, 9/2)
+            sage: matrix(ZZ, [[1, 2], [3, 4]]).solve_right(vector(GF(7), [5, 6]))
+            (3, 1)
+            sage: x = matrix(ZZ, [[4, 6]]).solve_right(vector(ZZ, [10]), extend=False); 4*x[0] + 6*x[1], x.base_ring()
+            (10, Integer Ring)
+            sage: matrix(ZZ, [[4, 6]]).solve_right(vector(ZZ, [5]), extend=False)
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix equation has no solutions
         """
+        if self._base is not _sa().SR and (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)):
+            import _sage_matrix_more
+            return _sage_matrix_more.solve_over(self, B)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
@@ -2389,6 +2426,17 @@ class Matrix:
         from _sagebrush_lib import linalg
         n = self.ncols()
         _shape(n, Bm.ncols())  # (the solution is n x k)
+        ZZ = _sa().ZZ
+        if not extend and self._base is ZZ and B.base_ring() is ZZ:
+            import _sage_matrix_more
+            xs = _sage_matrix_more.solve_integral(self, [[r[j] for r in Bm._rows] for j in range(Bm.ncols())])
+            if is_vec:
+                w = Vector(xs[0])
+                w._ring = ZZ
+                return w
+            return Matrix(ZZ, [[x[i] for x in xs] for i in range(n)], Bm.ncols())
+        if not Bm.ncols():
+            return Matrix(_sa().QQ, [[] for _ in range(n)], 0)
         if self.is_square() and n and self.rank() == n:
             X = linalg.solve(self._rows, Bm._rows)
         else:
@@ -2405,8 +2453,8 @@ class Matrix:
             return w
         return Matrix(_sa().QQ, X, Bm.ncols())
 
-    def solve_left(self, B):
-        """X with X self = B.
+    def solve_left(self, B, check=True, *, extend=True):
+        """X with X self = B (extend as solve_right's).
 
         EXAMPLES::
 
@@ -2414,11 +2462,11 @@ class Matrix:
             sage: A.solve_left(vector([5, 6]))
             (-1, 2)
         """
-        if isinstance(B, Matrix):
+        if isinstance(B, Matrix) or getattr(B, "_is_ffmatrix", False):
             if B.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            return self.transpose().solve_right(B.transpose()).transpose()
-        return self.transpose().solve_right(B)
+            return self.transpose().solve_right(B.transpose(), check, extend=extend).transpose()
+        return self.transpose().solve_right(B, check, extend=extend)
 
     def echelon_form(self):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
@@ -2439,7 +2487,9 @@ class Matrix:
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         m, _ = self._rref()
-        return Matrix(self._base, m, self._nc)
+        E = Matrix(self._base, m, self._nc)
+        E.set_immutable()   # (as Sage's: a change needs a copy)
+        return E
 
     def rref(self):
         """The reduced row echelon form over the fraction field: over ZZ
@@ -2617,13 +2667,18 @@ class Matrix:
         """
         if self._base is _sa().QQ:
             H, U = self._hermite_field(transformation)
-            return (H, U) if transformation else H
+            if transformation:
+                return H, U
+            H.set_immutable()   # (as Sage's: a change needs a copy)
+            return H
         if transformation:
             return self._hermite_transform()
         from _sagebrush_lib import nf
         h = nf.hermite_form(self._integer_rows())
         h += [[0] * self.ncols() for _ in range(self.nrows() - len(h))]
-        return Matrix(_sa().ZZ, h, self._nc)
+        H = Matrix(_sa().ZZ, h, self._nc)
+        H.set_immutable()
+        return H
 
     def _hermite_field(self, transformation=False):
         # Sage's hermite_form over a field: for each column, the first row at
@@ -2832,18 +2887,21 @@ class Matrix:
         rows, _ = linalg.rref(aug)
         return [list(r[:n]) for r in rows], [list(r[n:]) for r in rows]
 
-    def LLL(self, delta=None, **kwds):
-        """An LLL-reduced basis of the lattice spanned by the rows,
-        (eta, delta) = (0.51, 0.99)-reduced and proved so (so also reduced
-        for any smaller delta); a delta above 99/100 is
-        NotImplementedError, one outside (1/4, 1] a ValueError (it was
-        ignored: the systematic review's LIN-F3).
+    def LLL(self, delta=None, eta=None, algorithm=None, transformation=False, **options):
+        """An LLL-reduced basis of the lattice spanned by the rows, over the
+        ring of self (ZZ or QQ), zero rows first when they are dependent:
+        (delta, eta)-reduced, |mu| <= eta and Lovasz's condition with delta,
+        checked in exact arithmetic.  By default it is (0.99, 0.501)-reduced;
+        1/4 < delta <= 1 and 1/2 <= eta < sqrt(delta).
+
+        With transformation=True, (L, U) with U unimodular and U self = L.
 
         This diverges from SageMath: Sagebrush reduces with its own
-        floating-point L^2 algorithm (an exact LLL as its fallback), and a
-        lattice has many LLL-reduced bases, so the basis returned can
-        differ from SageMath's for the same matrix. Both are reduced bases
-        of the same lattice.
+        floating-point L^2 algorithm (an exact LLL as its fallback, and for a
+        sharper delta or eta), whatever algorithm is named, and a lattice has
+        many LLL-reduced bases, so the basis returned can differ from
+        SageMath's for the same matrix. Both are reduced bases of the same
+        lattice.
 
         EXAMPLES::
 
@@ -2851,20 +2909,51 @@ class Matrix:
             [ 0  0  1]
             [-1  1  0]
             [ 2  1  0]
-            sage: matrix(ZZ, [[10, 1], [0, 10]]).LLL(delta=0.999)  # sagebrush only
+            sage: matrix(ZZ, [[10, 1], [0, 10]]).LLL(delta=0.999)
+            [10  1]
+            [ 0 10]
+            sage: A = matrix(ZZ, [[1, 2], [2, 4], [3, 7]]); L, U = A.LLL(transformation=True); U*A == L, U.det() in (1, -1), L[0]
+            (True, True, (0, 0))
+            sage: matrix(QQ, [[1/2, 1/3], [1/5, 3]]).LLL()
+            [   1/2    1/3]
+            [-13/10      2]
+            sage: matrix(ZZ, [[101, 0], [51, 101]]).LLL(eta=0.501)
+            [101   0]
+            [-50 101]
+            sage: matrix(ZZ, [[1]]).LLL(algorithm='bogus')
             Traceback (most recent call last):
             ...
-            NotImplementedError: LLL with delta > 99/100 is not implemented
+            TypeError: algorithm bogus not supported
         """
-        from fractions import Fraction
-        from _sagebrush_lib import nf
-        if delta is not None:
-            d = Fraction(str(delta)) if isinstance(delta, float) else Fraction(delta)
-            if not (Fraction(1, 4) < d <= 1):
-                raise ValueError("delta must be in (1/4, 1]")
-            if d > Fraction(99, 100):
-                raise NotImplementedError("LLL with delta > 99/100 is not implemented")
-        return Matrix(_sa().ZZ, nf.lll(self._integer_rows()), self._nc)
+        import _sage_matrix_more
+        return _sage_matrix_more.lll(self, delta, eta, algorithm, transformation, options)
+
+    def is_LLL_reduced(self, delta=None, eta=None):
+        """Whether the rows are (delta, eta)-LLL-reduced (0.99 and 0.501 by
+        default; zero rows first are allowed), decided exactly.
+
+        EXAMPLES::
+
+            sage: matrix(ZZ, [[10, 0], [5, 10]]).is_LLL_reduced(), matrix(ZZ, [[1000, 0], [502, 1000]]).is_LLL_reduced()
+            (True, False)
+        """
+        import _sage_matrix_more
+        return _sage_matrix_more.is_reduced(self, delta, eta)
+
+    def LLL_gram(self):
+        """For a symmetric positive definite Gram matrix G, a unimodular U
+        with U^t G U LLL-reduced (one of many: Sage's can differ).
+
+        EXAMPLES::
+
+            sage: G = matrix(ZZ, [[5, 3], [3, 2]]); U = G.LLL_gram(); U.det() in (1, -1), U.transpose() * G * U
+            (
+                  [1 0]
+            True, [0 1]
+            )
+        """
+        import _sage_matrix_more
+        return _sage_matrix_more.lll_gram(self)
 
     def kernel_dimension(self):
         """The dimension of the left kernel.
@@ -3787,6 +3876,23 @@ def _poly_at(g, A):
     for c in reversed(g.list()):
         P = P * A + _F(c) * I
     return P
+
+
+def _kernel_format(basis, base, ring=False):
+    """The basis format asked of a kernel over base: "echelon" (also the
+    default) or "pivot" (also "computed"), or over a ring that isn't a field
+    also "LLL"; Sage's ValueErrors for the others."""
+    if basis is None or basis in ("default", "echelon"):
+        return "echelon"
+    if basis == "LLL":
+        if ring:
+            return basis
+        raise ValueError("LLL-reduced basis only available over the integers, not over %s" % (base,))
+    if basis in ("pivot", "computed"):
+        if ring:
+            raise ValueError("%s basis only available over a field, not over %s" % (basis, base))
+        return "pivot"
+    raise ValueError("matrix kernel basis format '%s' not recognized" % (basis,))
 
 
 def _kernel(a, base):
@@ -4721,6 +4827,9 @@ def matrix(*args, **kwds):
     import _sage_ffmat
     if args and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.matrix(*args, **kwds)
+    if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
+        # (one row, over the vector's ring)
+        return _sage_ffmat.FFMatrix(args[0].base_ring(), [args[0]._e])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
         a = args[0]
         return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols())
