@@ -49,12 +49,20 @@ const MESSAGES: Record<string, (name: string) => string> = {
   runaway: (n) => `\\${n}: the paragraph ended before its argument was complete (a missing "}"?)`,
   redefined: (n) => `\\newcommand: \\${n} is already defined (LaTeX would stop here; use \\renewcommand)`,
   toolarge: (n) => `${n}: the preview and Present show a placeholder instead (make it smaller, or split it)`,
+  "image-embed": (n) => `Image omitted from the self-contained HTML: ${n}`,
   toolong: (n) => `${n}: past the preview's 16 MiB, so the preview stops there (sagebrush latex render shows all of it)`,
   // (Magma, a Sagebrush extension: a name the document defines itself turns ours off; each of ours used, said once)
   own: (n) => (n === "magma" ? "This document defines its own \\magma, so Sagebrush's \\magma{} is off here." : `This document defines its own ${n} environment, so Sagebrush's ${n} is off here.`),
   sbonly: (n) => (n === "magma" ? "Sagebrush only: real LaTeX reports \\magma as an undefined control sequence (no package defines it)." : `Sagebrush only: real LaTeX reports environment ${n} as undefined (no package defines it).`),
 };
 const ERRORS = new Set(["math", "runaway", "redefined", "image", "expansion", "input", ...SOURCE_ERRORS]);
+
+/** The line of the first \usepackage or \RequirePackage that names package `name`, in a list or alone. */
+function pkgLine(text: string, name: string): number | null {
+  for (const m of text.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g))
+    if (m[1].split(",").some((x) => x.trim().replace(/^(\.\/)+/, "") === name)) return lineOf(text, m.index ?? 0);
+  return null;
+}
 
 /** The first line naming an image (a missing one has no position of its own). */
 function lineFind(text: string, name: string): number | null {
@@ -90,6 +98,9 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
     // (an environment ended by another's \end, or still open at \end{document}: LaTeX's own error, with the \begin's line
     //  when it is in the main file (#19368))
     if (p.kind === "envend") { const bl = typeof p.bl === "number" ? lineOf(text, p.bl) : null; problems.push({ severity: "error", kind: "envend", name: p.name, line: lineOf(text, p.at), message: `\\begin{${p.name}}${bl ? ` on line ${bl}` : ""} ended by \\end{${p.end}}: LaTeX stops here (${p.end === "document" ? `a missing \\end{${p.name}}` : `\\end{${p.name}} expected`})`, ...(f ?? {}) }); continue; }
+    // (a package beside the .tex that took the expansion past a bound: the document shown without it, as before such
+    //  packages were read)
+    if (p.kind === "localpkg") { problems.push({ severity: "warning", kind: "localpkg", name: p.name, line: pkgLine(text, p.name), message: `\\usepackage{${p.name}}: the preview couldn't follow ${p.name}.sty (${/^E-/.test((p as any).why || "") ? "expansion stopped: " + (p as any).why : (p as any).why || "expansion stopped"}), so it shows the document without it` }); continue; }
     if (p.kind === "input") { problems.push({ severity: "error", kind: "input", name: p.name, line: lineFind(text, p.name) ?? lineOf(text, p.at), message: `\\input{${p.name}}: ${(p as any).why || "not found"}`, ...(f ?? {}) }); continue; }
     problems.push({ severity: ERRORS.has(p.kind) ? "error" : "warning", kind: p.kind, name: p.name, line: lineOf(text, p.at), message: m ? m(p.name) : `${p.kind}: ${p.name}`, ...(f ?? {}) });
   }

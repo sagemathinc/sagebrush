@@ -48,7 +48,7 @@ export async function browserPilot({ record = (r) => console.log(JSON.stringify(
       if (m.method === "Page.javascriptDialogClosed") dialogOpen = null;
       // every attached target, the page's own and, through each iframe's session (auto-attached in turn),
       // the iframe's workers: the interpreter is the /runner/ iframe's worker (or a top-level
-      // sagebrush-worker.js), never the top-level analyzer (workerRoles; astra CORR-168-R4-1)
+      // sagebrush-worker.js), never the top-level analyzer (workerRoles; the correctness review CORR-168-R4-1)
       if (m.method === "Target.attachedToTarget") {
         const ti = m.params.targetInfo;
         if (!attached.has(ti.targetId)) attached.set(ti.targetId, { targetId: ti.targetId, type: ti.type, url: ti.url, sessionId: m.params.sessionId, parent: m.sessionId ?? null });
@@ -58,7 +58,7 @@ export async function browserPilot({ record = (r) => console.log(JSON.stringify(
     };
     const attached = new Map(); // targetId -> { targetId, type, url, sessionId, parent }
     // every CDP call has a deadline (pilot 3 hung about 20 min), clipped to the run's remaining time
-    // (daybreak2 LIMIT-INT168-2): past the deadline a call fails at once with "run budget spent"
+    // (the hardening review LIMIT-INT168-2): past the deadline a call fails at once with "run budget spent"
     const CDP_MS = 30_000;
     const send = (method, params = {}, ms = CDP_MS, sessionId) => new Promise((r, rej) => {
       const left = remainingMs();
@@ -223,7 +223,7 @@ export async function browserPilot({ record = (r) => console.log(JSON.stringify(
           }
           trials.push({ i, cell, delay_ms: delay, outcome, why, ...(outcome === "PASS" ? {} : { out: out.slice(-600) }), latency_ms: t_recog && Math.round(t_recog - t_send), ...(t_recog != null ? { latency_raw_ms: t_recog - t_send } : {}), ...late, poll_ms: 20, same_worker: sameWorker, ...(worker_heap !== undefined ? { worker_heap } : {}), ...(heap_targets ? { heap_targets } : {}), ...(page_total !== undefined ? { page_total } : {}) });
         } catch (e) {
-          // a trial that threw: classified (decision 4, astra CORR-168-6), and the case's other trials skipped
+          // a trial that threw: classified (decision 4, the correctness review CORR-168-6), and the case's other trials skipped
           const f = browserFailure(e?.message ?? e, dialogOpen);
           trials.push({ i, cell, delay_ms: delay, ...f });
           break;
