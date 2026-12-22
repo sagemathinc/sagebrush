@@ -7,6 +7,7 @@
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
 import { qrPanelWork, scipyQR } from "./scipy_qr";
+import { generalizedSchur, reorderSchur } from "./scipy_qz";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
@@ -519,7 +520,7 @@ function qrFactor(A: Float64Array, m: number, n: number): { cols: Float64Array[]
 }
 
 // LAPACK's dlapy2: sqrt(x^2 + y^2) without overflow, a NaN argument returned
-function lapy2(x: number, y: number): number {
+export function lapy2(x: number, y: number): number {
   if (x !== x) return x;
   if (y !== y) return y;
   const xa = Math.abs(x), ya = Math.abs(y), w = Math.max(xa, ya), z = Math.min(xa, ya);
@@ -700,7 +701,7 @@ function lascl(x: Float64Array, cfrom: number, cto: number, o = 0, len = x.lengt
 }
 
 // LAPACK's dlartg (3.10): [c, s, r] with [c s; -s c] [f; g] = [r; 0]
-function lartg(f: number, g: number): [number, number, number] {
+export function lartg(f: number, g: number): [number, number, number] {
   const safmax = 1 / LS_SAFMIN, rtmin = Math.sqrt(LS_SAFMIN), rtmax = Math.sqrt(safmax / 2);
   const f1 = Math.abs(f), g1 = Math.abs(g);
   if (g === 0) return [1, 0, f];
@@ -732,7 +733,7 @@ function las2(f: number, g: number, h: number): number {
 }
 
 // LAPACK's dlasv2: the SVD of [f g; 0 h], [ssmin, ssmax, snr, csr, snl, csl]
-function lasv2(f: number, g: number, h: number): number[] {
+export function lasv2(f: number, g: number, h: number): number[] {
   let ft = f, fa = Math.abs(ft), ht = h, ha = Math.abs(h), pmax = 1;
   const swap = ha > fa;
   if (swap) {
@@ -2633,6 +2634,52 @@ newBuiltinModule("_nplinalg", (m) => {
     t.data.set(tau);
     p.data.set(perm);
     return tuple([h, t, p, Q]);
+  });
+  // scipy.linalg.qz of a square float64 or complex128 pencil: (AA, BB, alpha, beta, Q, Z, info), alpha complex and
+  // beta of the pencil's type. info counts the eigenvalues that didn't converge.
+  const pencil = (what: string, ...xs: NDArray[]): [number, number] => {
+    const [n] = dims(xs[0]), dt = xs[0].dt;
+    if (!["float64", "complex128"].includes(dt.name) || xs.some((x) => x.ndim !== 2 || x.shape[0] !== n || x.shape[1] !== n || x.dt.name !== dt.name))
+      raise(T.TypeError, "expected square float64 or complex128 matrices of one shape");
+    const d = dt.cplx ? 2 : 1;
+    // Contiguous inputs, the four factors, their outputs, and the vectors and small blocks.
+    work(12 * d * n * n + 32 * n + 1024, what);
+    return [n, d];
+  };
+  const packed = (x: NDArray, n: number, d: number): Float64Array =>
+    Float64Array.from(ascontig(x).data.subarray(0, d * n * n));
+  const flipped = (x: Float64Array, n: number, d: number): Float64Array => {
+    const r = new Float64Array(x.length);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let h = 0; h < d; h++) r[d * (j * n + i) + h] = x[d * (i * n + j) + h];
+    return r;
+  };
+  const schurPair = (m: { n: number; d: number; a: Float64Array; b: Float64Array; q: Float64Array; z: Float64Array; alpha: Float64Array; beta: Float64Array }, last: any) => {
+    const { n, d } = m, cdt = toDtype("complex128"), dt = d === 2 ? cdt : F64();
+    const nd = (x: Float64Array, shape: number[], t = dt) => {
+      const r = empty(shape, t);
+      r.data.set(x);
+      return r;
+    };
+    return tuple([
+      nd(m.a, [n, n]), nd(m.b, [n, n]), nd(m.alpha, [n], cdt), nd(m.beta, [n]),
+      nd(flipped(m.q, n, d), [n, n]), nd(flipped(m.z, n, d), [n, n]), last,
+    ]);
+  };
+  fn("scipy_qz", (a: NDArray, b: NDArray) => {
+    const [n, d] = pencil("qz", a, b);
+    const m = generalizedSchur(packed(a, n, d), packed(b, n, d), n, d);
+    return schurPair(m, m.info);
+  });
+  // scipy.linalg.ordqz's exchange: the eigenvalues whose entry of select isn't 0 go first. The same tuple, with
+  // whether every exchange was accepted in place of info.
+  fn("scipy_ordqz", (a: NDArray, b: NDArray, q: NDArray, z: NDArray, select: NDArray) => {
+    const [n, d] = pencil("ordqz", a, b, q, z);
+    if (select.ndim !== 1 || select.shape[0] !== n || select.dt.name !== "float64") raise(T.TypeError, "expected one flag for each eigenvalue");
+    const m = {
+      n, d, a: packed(a, n, d), b: packed(b, n, d), q: flipped(packed(q, n, d), n, d), z: flipped(packed(z, n, d), n, d),
+      alpha: new Float64Array(2 * n), beta: new Float64Array(d * n),
+    };
+    return schurPair(m, reorderSchur(m, ascontig(select).data));
   });
   // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw", "r" and "economic"): (the factored A, m x n, tau)
   fn("qr_raw", (a: NDArray) => {

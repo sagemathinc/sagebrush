@@ -360,6 +360,9 @@ The linear algebra tutorial and docstring examples in
 `test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
 2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
 
+The checks, messages and eigenvalue predicates of `qz` and `ordqz` in `lib/scipy/linalg.py` follow SciPy 1.18.1's
+`scipy/linalg/_decomp_qz.py`, and the "docs" pencils in `test/scipy_qz_cases.py` are its docstring examples.
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
@@ -1447,6 +1450,10 @@ gives permission. Nothing else in PSAGE is covered.
 `src/runtime/scipy_qr.ts` implements single and double precision real and
 complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
 including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
+
+`src/runtime/scipy_qz.ts` adapts DGGES and ZGGES (without their sorting), GGBAL's and GGBAK's permutations, GGHRD,
+DHGEQZ, ZHGEQZ, DLAG2, DLAGV2, ZLARTG, and TGSEN (IJOB = 0), TGEXC, TGEX2, GETC2 and GESC2, with the matrix that
+DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference

@@ -731,6 +731,69 @@
     ]
   },
   {
+    "name": "scipy.linalg.qz",
+    "kind": "function",
+    "signature": "(A, B, output='real', lwork=None, sort=None, overwrite_a=False, overwrite_b=False, check_finite=True)",
+    "summary": "The QZ (generalized Schur) decomposition of a pair of square matrices.",
+    "doc": "Returns `AA, BB, Q, Z` with `A = Q @ AA @ Z*` and `B = Q @ BB @ Z*`, `Q` and `Z` unitary, `BB` upper triangular with a nonnegative diagonal, and `AA` upper triangular, or for real output with 2 x 2 diagonal blocks for the pairs of complex eigenvalues. The generalized eigenvalues are the ratios of the diagonals; a zero in `BB` stands for an infinite one. `B` may be singular. Two zeros at one place show a pencil `A - w B` that is singular for every `w`; as in SciPy that is not an error, and the other ratios then mean nothing.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nA = np.array([[1, 2, -1], [5, 5, 5], [2, 4, -8]])\nB = np.array([[1, 1, -3], [3, 1, -1], [5, 6, -2]])\nAA, BB, Q, Z = linalg.qz(A, B)\nprint(np.allclose(Q @ AA @ Z.T, A), np.allclose(Q @ BB @ Z.T, B))\nprint((AA[2, 0], AA[1, 0]) == (0, 0), (np.diag(BB) >= 0).all())",
+        "expected": "True True\nTrue True\n"
+      },
+      {
+        "code": "from scipy import linalg\n# B is singular: one eigenvalue is infinite\nAA, BB, Q, Z = linalg.qz([[1., 2.], [3., 4.]], [[1., 0.], [0., 0.]])\nint((np.diag(BB) == 0).sum())",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "The order of the eigenvalues and the signs and phases of the vectors can differ from LAPACK's, which also vary with its BLAS.",
+      "float32 and complex64 pencils are computed in double precision and returned in single.",
+      "A few pencils converge that make SciPy warn of a failed iteration, the identity plus a cyclic permutation for one.",
+      "SciPy's deprecation warnings for bool and object arrays aren't given."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.ordqz",
+      "scipy.linalg.schur"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.ordqz",
+    "kind": "function",
+    "signature": "(A, B, sort='lhp', output='real', overwrite_a=False, overwrite_b=False, check_finite=True)",
+    "summary": "The QZ decomposition with chosen generalized eigenvalues first.",
+    "doc": "Returns `AA, BB, alpha, beta, Q, Z`; the eigenvalues are `alpha / beta`. `sort` is `'lhp'` (negative real part), `'rhp'` (positive), `'iuc'` or `'ouc'` (inside or outside the unit circle), or a function of the arrays `alpha` and `beta` that returns one truth value for each. An infinite eigenvalue is only outside the unit circle, and `(0, 0)` is in none of the four.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nA = np.array([[2, 5, 8, 7], [5, 2, 2, 8], [7, 5, 6, 6], [5, 4, 4, 8]])\nB = np.array([[0, 6, 0, 0], [5, 0, 2, 1], [5, 2, 6, 6], [4, 7, 7, 7]])\nAA, BB, alpha, beta, Q, Z = linalg.ordqz(A, B, sort='lhp')\n(alpha / beta).real < 0",
+        "expected": "array([ True,  True, False, False])\n"
+      },
+      {
+        "code": "from scipy import linalg\nr = linalg.ordqz(np.diag([1., 2., 3.]), np.eye(3), sort=lambda alpha, beta: alpha.real > 2*beta)\nr[2].real / r[3]",
+        "expected": "array([3., 1., 2.])\n"
+      }
+    ],
+    "differs": [
+      "The order within each group and the signs and phases of the vectors can differ from LAPACK's.",
+      "BB's diagonal is nonnegative in the 2 x 2 blocks too, where LAPACK can leave negative entries after an exchange.",
+      "Pencils near the ends of the floating-point range, subnormal ones included, are reordered to the accuracy their digits allow, where SciPy can refuse them, return wrong factors, or select wrongly because alpha / beta under- or overflows.",
+      "float32 and complex64 pencils are computed in double precision and returned in single."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.qz"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
     "name": "scipy.linalg.sqrtm",
     "kind": "function",
     "signature": "(A)",

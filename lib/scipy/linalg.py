@@ -16,7 +16,7 @@ from numpy.linalg import LinAlgError
 __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh", "inv", "solve", "det", "norm",
            "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
            "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
-           "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
+           "rsf2csf", "hessenberg", "qz", "ordqz", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
            "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
@@ -25,8 +25,8 @@ _NOT_YET = ("bandwidth", "cdf2rdf", "cho_solve_banded", "cholesky_banded", "clar
             "convolution_matrix", "coshm", "cossin", "dft", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
             "eigvalsh_tridiagonal", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
             "fractional_matrix_power", "hadamard", "helmert", "invpascal", "ishermitian", "issymmetric",
-            "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "ordqz", "orthogonal_procrustes",
-            "pascal", "polar", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "qz", "signm", "sinhm",
+            "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "orthogonal_procrustes",
+            "pascal", "polar", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "signm", "sinhm",
             "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
             "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "subspace_angles",
             "tanhm")
@@ -1572,6 +1572,181 @@ def rsf2csf(T, Z, check_finite=True):
         _similarity(t, z, i, np.array([[c, -s.conjugate()], [s, c.conjugate()]]))
         t[j, i] = 0
     return _back(t, single), _back(z, single)
+
+
+# ---------------------------------------------------------------- generalized Schur form
+
+def _c_int(value, what):
+    """value as the C int an f2py wrapper makes of it: a string is parsed, a number truncated, a complex number's
+    real part taken, and a sequence's first item."""
+    x = value
+    try:
+        while True:
+            if isinstance(x, np.ndarray) and x.ndim == 0:
+                x = x[()]
+            if isinstance(x, (str, bytes)) or not hasattr(x, "__getitem__") or isinstance(x, (dict, np.generic)):
+                break
+            x = x[0]
+        n = int(x.real if isinstance(x, (complex, np.complexfloating)) else x)
+    except (TypeError, ValueError, OverflowError, IndexError) as e:
+        raise type(e)("%s can't be converted to int" % what) from None
+    if not -2**31 <= n < 2**31:
+        raise OverflowError("Python int too large to convert to C int")
+    return n
+
+
+def _gges(A, B, output, lwork, overwrite_a, overwrite_b, check_finite):
+    """(AA, BB, alpha, beta, Q, Z) of one pencil, with SciPy's checks, and whether the QZ iteration converged."""
+    if output not in ("real", "complex", "r", "c"):
+        raise ValueError("argument must be 'real', or 'complex'")
+    a, b = np.asarray(A), np.asarray(B)
+    if check_finite:
+        for x in (a, b):
+            if x.dtype.kind in "fc" and not np.isfinite(x).all():
+                raise ValueError("array must not contain infs or NaNs")
+    a_m, a_n = a.shape
+    b_m, b_n = b.shape
+    if not (a_m == a_n == b_m == b_n):
+        raise ValueError("Array dimensions must be square and agree")
+
+    def lapack(x):
+        if output in ("complex", "c") and x.dtype.char not in ("F", "D"):
+            # (only these are double: SciPy takes unsigned integers of any size to single here)
+            return x.astype(np.complex128 if x.dtype.char in ("i", "l", "d") else np.complex64)
+        # LAPACK's dispatcher computes the integers of up to 16 bits in single precision
+        if x.dtype.kind in "iu":
+            return x.astype(np.float32 if x.dtype.itemsize <= 2 else np.float64)
+        # (An object array counts as real. Paired with a complex matrix the pencil is complex, though; SciPy picks
+        # the real routine and drops the imaginary part.)
+        return x if x.dtype.kind in "bfc" else x.astype(np.float64)
+
+    a, b = lapack(a), lapack(b)
+    n, single = a_n, _single(a) and _single(b)
+    is_complex = "c" in (a.dtype.kind, b.dtype.kind)
+    name = {(True, False): "s", (False, False): "d", (True, True): "c", (False, True): "z"}[single, is_complex] + "gges"
+    least = max(1, 2*n if is_complex else max(8*n, 6*n + 16))
+    if lwork is None or lwork == -1:
+        lwork = least if n else 0  # (0 is what LAPACK's workspace query answers for n = 0)
+    else:
+        lwork = _c_int(lwork, "_flapack.%s() 6th keyword (lwork)" % name)
+    # (a -1 that only the conversion makes, from [-1] say, is a query to SciPy, which returns the inputs as factors)
+    if lwork != -1 and lwork < least:
+        raise _flapack_error("(lwork>=MAX(1,%s)||lwork==-1) failed for 6th keyword lwork: %s:lwork=%d"
+                             % ("2*n" if is_complex else "MAX(8*n, 6*n+16)", name, lwork))
+    if n == 0:
+        raise ValueError("Illegal value in argument 7 of gges")
+    import _nplinalg
+    dt = np.complex128 if is_complex else np.float64
+    *factors, info = _nplinalg.scipy_qz(a.astype(dt), b.astype(dt))
+    aa, bb, alpha, beta, q, z = [np.asfortranarray(_back(x, single)) for x in factors]
+    if info:
+        import warnings
+        warnings.warn("The QZ iteration failed. (a,b) are not in Schur form, but ALPHAR(j), ALPHAI(j), and BETA(j) "
+                      "should be correct for J=%d,...,N" % (info - 1), LinAlgWarning, stacklevel=3)
+    return _reuse(a, aa, overwrite_a), _reuse(b, bb, overwrite_b), alpha, beta, q, z
+
+
+def qz(A, B, output="real", lwork=None, sort=None, overwrite_a=False, overwrite_b=False, check_finite=True):
+    """The generalized Schur form of a pencil: A = Q @ AA @ Z*, B = Q @ BB @ Z*."""
+    A, B = np.asarray(A), np.asarray(B)
+    if A.ndim > 2 or B.ndim > 2:
+        return _batch(lambda a, b: qz(a, b, output, lwork, sort, check_finite=check_finite), (A, 2), (B, 2),
+                      wrapped="qz")
+    if sort is not None:
+        raise ValueError("The 'sort' input of qz() has to be None and will be removed in a future release. "
+                         "Use ordqz instead.")
+    aa, bb, alpha, beta, q, z = _gges(A, B, output, lwork, overwrite_a, overwrite_b, check_finite)
+    return aa, bb, q, z
+
+
+def _pencil_selector(sort):
+    """SciPy's predicates on (alpha, beta), for eigenvalues alpha / beta. (0, 0) is in none of the four sets, and
+    an infinite eigenvalue only outside the unit circle.
+
+    SciPy forms the quotient, which can underflow to 0 or overflow for a pencil of opposite scales. beta is real
+    and not negative here, so signs and sizes decide without it.
+    """
+    if callable(sort):
+        return sort
+    # (compared as SciPy does, so that an array holding the name will do)
+    for name in ("lhp", "rhp", "iuc", "ouc"):
+        if sort == name:
+            break
+    else:
+        raise ValueError("sort parameter must be None, a callable, or one of ('lhp','rhp','iuc','ouc')")
+
+    def select(alpha, beta):
+        x, y, d = alpha.real.astype(np.float64), alpha.imag.astype(np.float64), beta.real.astype(np.float64)
+        if name == "lhp":
+            return (x < 0) & (d != 0)
+        if name == "rhp":
+            return (x > 0) & (d != 0)
+        # (a subnormal modulus has too few digits; one that overflows is larger than any beta)
+        size = np.maximum(np.maximum(abs(x), abs(y)), d)
+        factor = np.where(size < 2.**-500, 2.**600, 1.)
+        r = np.hypot(x * factor, y * factor)
+        if name == "iuc":
+            return r < d * factor
+        return np.where(d != 0, r > d * factor, (x != 0) | (y != 0))
+    return select
+
+
+def _selection(select, n, name):
+    """The callable's answer as one integer per eigenvalue, refused as SciPy's LAPACK wrapper refuses it."""
+    select = np.asarray(select)
+    if select.dtype != bool:
+        select = select.astype(np.int32)
+    fixed = ("_flapack._flapack.%s: failed to create array from the 1st argument `select` -- 0-th dimension must be "
+             "fixed to %d but got %d")
+    if select.ndim == 0 and n > 1:
+        raise ValueError("0-th dimension must be %d but got 0 (not defined).\n" % n)
+    if select.ndim == 1:
+        if len(select) < n:
+            raise ValueError("unexpected array size: new_size=%d, got array with arr_size=%d\n" % (n, len(select)))
+        if len(select) > n:
+            raise ValueError(fixed % (name, n, len(select)))
+    if select.ndim > 1:
+        # one axis longer than 1 is as good as a vector
+        long = [i for i, k in enumerate(select.shape) if k > 1]
+        if len(long) > 1:
+            raise ValueError("too many axes: %d (effrank=%d), expected rank=1\n" % (select.ndim, len(long)))
+        if long and select.shape[long[0]] != n and select.size:
+            raise ValueError((fixed + " (real index=%d)\n") % (name, n, select.shape[long[0]], long[0]))
+        if select.size != n:
+            raise ValueError("unexpected array size: size=%d, arr_size=%d, rank=1, effrank=%d, arr.nd=%d, dims=[ %d ], "
+                             "arr.dims=[ %s ]\n" % (n, select.size, len(long), select.ndim, n,
+                                                   " ".join(str(k) for k in select.shape)))
+    return (select.reshape(n) != 0).astype(np.float64)
+
+
+def ordqz(A, B, sort="lhp", output="real", overwrite_a=False, overwrite_b=False, check_finite=True):
+    """The generalized Schur form with the selected eigenvalues first: (AA, BB, alpha, beta, Q, Z)."""
+    A, B = np.asarray(A), np.asarray(B)
+    if A.ndim > 2 or B.ndim > 2:
+        return _batch(lambda a, b: ordqz(a, b, sort, output, check_finite=check_finite), (A, 2), (B, 2),
+                      wrapped="ordqz")
+    aa, bb, alpha, beta, q, z = _gges(A, B, output, None, overwrite_a, overwrite_b, check_finite)
+    select = _pencil_selector(sort)(alpha, beta)
+    single = _single(aa)
+    is_complex = aa.dtype.kind == "c"
+    name = ("c" if single else "z") if is_complex else "s" if single else "d"
+    import _nplinalg
+    *factors, ok = _nplinalg.scipy_ordqz(*(_work(x) for x in (aa, bb, q, z)), _selection(select, len(aa), name + "tgsen"))
+    if not ok:
+        raise ValueError("Reordering of (A, B) failed because the transformed matrix pair (A, B) would be too far from "
+                         "generalized Schur form; the problem is very ill-conditioned. (A, B) may have been partially "
+                         "reordered.")
+    if single and not is_complex:
+        # The factor alpha and beta share for a complex pair suits double precision. Where it doesn't suit single, take
+        # beta from the diagonal of BB: beta**2 is the product of its two entries.
+        bb, alpha, beta = factors[1:4]
+        size = np.maximum(abs(alpha), beta)
+        for i in range(len(beta) - 1):
+            if alpha[i].imag > 0 and (size[i] > 2.**120 or min(abs(alpha[i]), beta[i]) < 2.**-120):
+                scale = _math.sqrt(bb[i, i]) * _math.sqrt(bb[i+1, i+1])
+                alpha[i:i+2] = alpha[i:i+2] / beta[i] * scale
+                beta[i:i+2] = scale
+    return tuple(np.asfortranarray(_back(x, single)) for x in factors)
 
 
 # ---------------------------------------------------------------- matrix functions
