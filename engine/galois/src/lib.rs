@@ -1201,9 +1201,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         // the arithmetic costs about D^2 per operation and the number of
         // fixed cosets grows with the centralizer: for small degrees (small
         // indices) small D matters most, for large ones few cosets do
-        // (a certificate's arithmetic grows faster with D: one is likely
-        // wanted in large degrees unless the answer is to be unproven)
-        let e: i32 = if n <= 12 { 8 } else if proof == Proof::Never { 2 } else { 3 };
+        let e: i32 = if n <= 12 { 8 } else { 2 };
         // (large degrees: the short coset search needs a power of prime order q
         // with q^2 not dividing |K|, which q >= 5 makes likely)
         let ord = t.iter().fold(1usize, |a, &b| a.lcm(&b));

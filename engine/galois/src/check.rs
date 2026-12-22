@@ -62,7 +62,7 @@ use crate::cert::{Certificate, Chain, Invariant, Kind, Numbering, OrbitProof, St
 use crate::tables::{supported, transitive_groups, TGroup};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
-use sagebrush_bigint::nmod::{Modulus, Primes};
+use sagebrush_bigint::nmod::{mul_shoup, Modulus, Primes};
 use sagebrush_bigint::{BigInt, BigUint, Sign};
 use sagebrush_group::{Group, Perm};
 use std::collections::{HashMap, HashSet};
@@ -94,12 +94,8 @@ pub fn check(f: &[BigInt], cert: &Certificate) -> R<()> {
     if n == 1 {
         return Ok(());
     }
-    let t0 = std::time::Instant::now();
     irreducible(&g)?;
-    eprintln!("[check] irreducible {:.3}s", t0.elapsed().as_secs_f64());
-    let t0 = std::time::Instant::now();
     let disc = discriminant(&g);
-    eprintln!("[check] disc {:.3}s", t0.elapsed().as_secs_f64());
     ensure!(!disc.is_zero(), "the polynomial is not squarefree");
     let even = is_square(&disc);
     match &cert.kind {
@@ -706,6 +702,19 @@ impl<A: Coef> Zq<A> {
         }
         r
     }
+    /// P(x) given the powers x^0, x^1, .. (at least as many as P's coefficients).
+    fn eval_pows(&self, p: &[A::C], pw: &[El<A>]) -> El<A> {
+        let mut r = self.zero();
+        for (c, x) in p.iter().zip(pw) {
+            if self.a.is_zero(c) {
+                continue;
+            }
+            for (ra, xa) in r.iter_mut().zip(x) {
+                *ra = self.a.add(ra, &self.a.mul(c, xa));
+            }
+        }
+        r
+    }
     fn val(&self, x: &El<A>) -> u32 {
         x.iter().map(|c| self.a.val(c)).min().unwrap_or(self.a.j())
     }
@@ -1258,12 +1267,8 @@ fn check_orbit(roots: &Roots, ggens: &[Perm], kgens: &[Perm], o: &OrbitProof) ->
     ensure!(o.g.iter().chain(&o.q).all(|p| p.len() <= m), "a coefficient polynomial has degree >= m");
     let bytes = ((o.h.len() + o.g.iter().chain(&o.q).map(|p| p.len()).sum::<usize>()) as u64).saturating_mul(16);
     let _r = sagebrush_ledger::reserve("a Galois certificate's residues", bytes).map_err(|e| e.to_string())?;
-    let t0 = std::time::Instant::now();
     identify(roots, &b, o)?;
-    eprintln!("[check] identify {:.3}s", t0.elapsed().as_secs_f64());
-    let t0 = std::time::Instant::now();
     identity(g, o)?;
-    eprintln!("[check] identity {:.3}s", t0.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -1318,13 +1323,19 @@ fn identify_in<A: Coef>(roots: &Roots, zq: &Zq<A>, b: &[u64], o: &OrbitProof) ->
         }
         sagebrush_interrupt::check();
         let th = &thetas[bi];
-        let hv = zq.eval(&hc, th);
-        let dv = zq.eval(&dc, th);
+        // theta^0 .. theta^m, shared by h, h' and the G_t
+        let mut pw = vec![zq.scalar(zq.a.of_u64(1))];
+        for _ in 0..hc.len() {
+            let y = zq.mul(pw.last().unwrap(), th);
+            pw.push(y);
+        }
+        let hv = zq.eval_pows(&hc, &pw);
+        let dv = zq.eval_pows(&dc, &pw);
         let es = zq.val(&dv);
         ensure!(zq.is_zero(&hv), "h(theta_S) is not 0 mod p^{}", j);
         ensure!(j > 2 * es, "precision {} too low: v(h'(theta_S)) = {}", j, es);
         // the root set of G(alpha_S, x)
-        let gt: Vec<El<A>> = gcs.iter().map(|p| zq.eval(p, th)).chain(std::iter::once(dv.clone())).collect();
+        let gt: Vec<El<A>> = gcs.iter().map(|p| zq.eval_pows(p, &pw)).chain(std::iter::once(dv.clone())).collect();
         let mut found = 0u64;
         for i in 0..n {
             let mut acc = zq.zero();
@@ -1389,7 +1400,6 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
     }
     big_l += 1;
     ensure!(big_l <= MAX_PRECISION_BITS, "the bound ({} bits) is too large to check", big_l);
-    eprintln!("[check] L = {} bits, m = {}", big_l, m);
     // the coefficients as limbs, once
     let limbs = |p: &[BigInt]| -> Vec<(bool, Vec<u64>)> {
         p.iter()
@@ -1433,21 +1443,14 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
         let hm = red(&hl);
         let dm = red(&dl);
         let fm = red(&fl);
-        let tr = |v: Vec<u64>| -> Vec<u64> {
-            let mut a = v;
-            a.resize(size, 0);
-            ntt.forward(&mut a);
-            a
-        };
+        let tr = |v: Vec<u64>| -> Vec<u64> { ntt.forward(&v) };
         let dt = tr(dm.clone());
         let gt: Vec<Vec<u64>> = gl.iter().map(|p| tr(red(p))).chain(std::iter::once(dt.clone())).collect();
         let qt: Vec<Vec<u64>> = ql.iter().map(|p| tr(red(p))).chain(std::iter::once(dt.clone())).collect();
-        let red_h = Reducer::new(&ntt, &hm, size);
+        let red_h = Reducer::new(&ntt, &hm);
+        let d2: Vec<u64> = dt.iter().map(|&x| md.mul(x, x)).collect();
         for i in 0..=n {
-            let mut u = vec![0u64; size];
-            for z in 0..size {
-                u[z] = md.mul(md.mul(dt[z], dt[z]), fm[i]);
-            }
+            let mut u: Vec<u64> = d2.iter().map(|&x| md.mul(x, fm[i])).collect();
             for a in 0..=k {
                 if i >= a && i - a <= n - k {
                     let (x, y) = (&gt[a], &qt[i - a]);
@@ -1472,6 +1475,11 @@ struct Ntt {
     /// w^j, j < size / 2, for a primitive size-th root w (and its inverse)
     w: Vec<u64>,
     wi: Vec<u64>,
+    /// their Shoup quotients
+    wp: Vec<u64>,
+    wip: Vec<u64>,
+    /// the bit-reversal permutation
+    rev: Vec<u32>,
     inv_size: u64,
 }
 
@@ -1491,18 +1499,17 @@ impl Ntt {
             x = md.mul(x, w1);
             y = md.mul(y, wi1);
         }
-        Ntt { md, size, w, wi, inv_size: md.inv(size as u64 % l).unwrap() }
+        let bits = size.trailing_zeros();
+        let rev: Vec<u32> = (0..size as u32).map(|i| if bits == 0 { 0 } else { i.reverse_bits() >> (32 - bits) }).collect();
+        let wp = w.iter().map(|&x| md.shoup(x)).collect();
+        let wip = wi.iter().map(|&x| md.shoup(x)).collect();
+        Ntt { md, size, w, wi, wp, wip, rev, inv_size: md.inv(size as u64 % l).unwrap() }
     }
-    fn run(&self, a: &mut [u64], w: &[u64]) {
+    fn run(&self, a: &mut [u64], w: &[u64], wp: &[u64]) {
+        let l = self.md.n;
         let n = self.size;
-        let mut j = 0;
-        for i in 1..n {
-            let mut bit = n >> 1;
-            while j & bit != 0 {
-                j ^= bit;
-                bit >>= 1;
-            }
-            j |= bit;
+        for i in 0..n {
+            let j = self.rev[i] as usize;
             if i < j {
                 a.swap(i, j);
             }
@@ -1510,35 +1517,36 @@ impl Ntt {
         let mut len = 2;
         while len <= n {
             let step = n / len;
+            let h = len / 2;
             for st in (0..n).step_by(len) {
-                for q in 0..len / 2 {
+                for q in 0..h {
                     let u = a[st + q];
-                    let v = self.md.mul(a[st + q + len / 2], w[q * step]);
+                    let v = mul_shoup(a[st + q + h], w[q * step], wp[q * step], l);
                     a[st + q] = self.md.add(u, v);
-                    a[st + q + len / 2] = self.md.sub(u, v);
+                    a[st + q + h] = self.md.sub(u, v);
                 }
             }
             len <<= 1;
         }
     }
-    fn forward(&self, a: &mut [u64]) {
-        self.run(a, &self.w);
+    /// The transform of a (padded with zeros to the size).
+    fn forward(&self, a: &[u64]) -> Vec<u64> {
+        let mut x = a.to_vec();
+        x.resize(self.size, 0);
+        self.run(&mut x, &self.w, &self.wp);
+        x
     }
     fn inverse(&self, a: &mut [u64]) {
-        self.run(a, &self.wi);
+        self.run(a, &self.wi, &self.wip);
         for x in a.iter_mut() {
             *x = self.md.mul(*x, self.inv_size);
         }
     }
-    fn mul(&self, a: &[u64], b: &[u64], out: usize) -> Vec<u64> {
-        let mut x = a.to_vec();
-        x.resize(self.size, 0);
-        let mut y = b.to_vec();
-        y.resize(self.size, 0);
-        self.forward(&mut x);
-        self.forward(&mut y);
-        for z in 0..self.size {
-            x[z] = self.md.mul(x[z], y[z]);
+    /// The first `out` coefficients of a * b, given b's transform.
+    fn mul_by(&self, a: &[u64], bt: &[u64], out: usize) -> Vec<u64> {
+        let mut x = self.forward(a);
+        for (u, v) in x.iter_mut().zip(bt) {
+            *u = self.md.mul(*u, *v);
         }
         self.inverse(&mut x);
         x.truncate(out);
@@ -1567,16 +1575,19 @@ fn primitive_root(l: u64) -> u64 {
     (2..l).find(|&g| factors.iter().all(|&q| md.pow(g, (l - 1) / q) != 1)).unwrap()
 }
 
-/// Division by a monic h modulo l: is a (of degree <= 2 deg h - 2) a multiple of h?
+/// Division by a monic h modulo l: is a (of degree <= 2 deg h - 2) a
+/// multiple of h?  (The quotient by a power series inverse, then q h = a.)
 struct Reducer {
     h: Vec<u64>,
     m: usize,
-    /// 1 / rev(h) mod y^(m-1)
+    /// 1 / rev(h) mod y^(m-1), and the transforms of it and of h
     inv: Vec<u64>,
+    inv_t: Vec<u64>,
+    h_t: Vec<u64>,
 }
 
 impl Reducer {
-    fn new(ntt: &Ntt, h: &[u64], _size: usize) -> Reducer {
+    fn new(ntt: &Ntt, h: &[u64]) -> Reducer {
         let md = ntt.md;
         let m = h.len() - 1;
         let s = m.saturating_sub(1);
@@ -1590,7 +1601,9 @@ impl Reducer {
             }
             inv[i] = c;
         }
-        Reducer { h: h.to_vec(), m, inv }
+        let inv_t = ntt.forward(&inv);
+        let h_t = ntt.forward(h);
+        Reducer { h: h.to_vec(), m, inv, inv_t, h_t }
     }
     fn divides(&self, ntt: &Ntt, a: &[u64]) -> bool {
         let m = self.m;
@@ -1606,23 +1619,22 @@ impl Reducer {
         let dq = da - m;
         // rev(q) = rev(a) / rev(h) mod y^(dq+1)
         let ra: Vec<u64> = a.iter().rev().take(dq + 1).copied().collect();
-        let rq = if m <= 32 {
+        let small = m <= 32;
+        let rq = if small {
             let mut v = vec![0u64; dq + 1];
             for i in 0..=dq {
                 let mut c = 0u64;
-                for jj in 0..=i.min(self.inv.len().saturating_sub(1)) {
-                    if jj < self.inv.len() {
-                        c = md.add(c, md.mul(ra[i - jj], self.inv[jj]));
-                    }
+                for jj in 0..=i {
+                    c = md.add(c, md.mul(ra[i - jj], self.inv[jj]));
                 }
                 v[i] = c;
             }
             v
         } else {
-            ntt.mul(&ra, &self.inv[..(dq + 1).min(self.inv.len())], dq + 1)
+            ntt.mul_by(&ra, &self.inv_t, dq + 1)
         };
         let q: Vec<u64> = rq.iter().rev().copied().collect();
-        let qh = if m <= 32 {
+        let mut qh = if small {
             let mut v = vec![0u64; q.len() + self.h.len() - 1];
             for (i, &x) in q.iter().enumerate() {
                 for (jj, &y) in self.h.iter().enumerate() {
@@ -1631,9 +1643,8 @@ impl Reducer {
             }
             v
         } else {
-            ntt.mul(&q, &self.h, q.len() + self.h.len() - 1)
+            ntt.mul_by(&q, &self.h_t, q.len() + self.h.len() - 1)
         };
-        let mut qh = qh;
         while qh.last() == Some(&0) {
             qh.pop();
         }

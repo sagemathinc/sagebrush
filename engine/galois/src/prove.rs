@@ -515,6 +515,22 @@ fn sym(x: &BigInt, pk: &BigInt) -> BigInt {
     }
 }
 
+/// q = f / g over Z_q / p^k for monic f (integer coefficients) and g.
+fn cofactor(zq: &Zq, f: &[BigInt], g: &[Elt]) -> Vec<Elt> {
+    let n = f.len() - 1;
+    let k = g.len() - 1;
+    let mut q = vec![zq.zero(); n - k + 1];
+    q[n - k] = zq.scalar(&BigInt::one());
+    for j in (0..n - k).rev() {
+        let mut acc = zq.scalar(&f[j + k]);
+        for i in 1..=k.min(n - k - j) {
+            acc = zq.sub(&acc, &zq.mul(&g[k - i], &q[j + i]));
+        }
+        q[j] = acc;
+    }
+    q
+}
+
 /// The factorization certificate of the step G > K.
 fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kgens: &[Perm], c: &Perm) -> Result<cert::OrbitProof, String> {
     let n = g.len() - 1;
@@ -535,7 +551,32 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     let ltheta = (k as f64).log2() + lt;
     let per = (1.0 + ltheta.exp2()).log2();
     let lcoef = (m as f64).log2() + n as f64 * (1.0 + lr) + (m as f64) * per;
-    let kbits = lcoef.ceil() as u64 + 64;
+    let full = lcoef.ceil() as u64 + 64;
+    // the coefficients are usually far below the bound: first at a fraction
+    // of it, kept if they are small enough to be trusted (the checker
+    // decides anyway)
+    let ladder = [(full * 45 / 100).max(256).min(full), (full * 3 / 4).max(256).min(full), full];
+    for (step, &kbits) in ladder.iter().enumerate() {
+        if step > 0 && kbits == ladder[step - 1] {
+            continue;
+        }
+        let (h, mut nums) = orbit_data(g, roots, &b, &t, k, kbits)?;
+        let top = h.iter().chain(nums.iter().flatten()).map(|x| x.bits()).max().unwrap_or(0);
+        if kbits < full && top + 48 > kbits {
+            continue;
+        }
+        trace(|| format!("cert: m {} k {} D {} J {}: coefficient bits {} (precision {}, bound {})", m, k, roots.fq.degree(), j, top, kbits, full));
+        let q = nums.split_off(k);
+        let set: Vec<u8> = (0..n as u8).filter(|&i| s0 >> i & 1 == 1).collect();
+        return Ok(cert::OrbitProof { set, tschirnhausen: t, h, g: nums, q, precision: j });
+    }
+    unreachable!()
+}
+
+/// h, and G_0..G_(k-1), Q_0..Q_(n-k-1), from the roots at kbits bits of precision.
+fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kbits: u64) -> Result<(Vec<BigInt>, Vec<Vec<BigInt>>), String> {
+    let n = g.len() - 1;
+    let m = b.len();
     let p = roots.fq.p;
     let dd = roots.fq.degree();
     let lp = (p as f64).log2();
@@ -551,9 +592,9 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     let t0 = clock();
     let (zq, rts) = roots.lifted_with(kk, None);
     trace(|| format!("cert: roots at p^{} in {:.3}s", kk, clock() - t0));
-    let mut tsplit = [0f64; 4];
+    let mut tsplit = [0f64; 2];
     let pk = zq.pk.clone();
-    let trs: Vec<Elt> = rts.iter().map(|r| zq.eval(&t, r)).collect();
+    let trs: Vec<Elt> = rts.iter().map(|r| zq.eval(t, r)).collect();
     let tr: Vec<BigInt> = basis_traces(&roots.fq.m, 2 * dd).into_iter().map(|x| x.mod_floor(&pk)).collect();
     let trace_dot = |x: &Elt, u: &[BigInt]| -> BigInt {
         let mut acc = BigInt::zero();
@@ -593,10 +634,9 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
             }
         }
         let ins: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 1).map(|i| &rts[i]).collect();
-        let outs: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 0).map(|i| &rts[i]).collect();
         let ta = clock();
         let gp = from_roots(&zq, &ins);
-        let qp = from_roots(&zq, &outs);
+        let qp = cofactor(&zq, g, &gp);
         let cs: Vec<&Elt> = gp[..k].iter().chain(qp[..n - k].iter()).collect();
         tsplit[0] += clock() - ta;
         let ta = clock();
@@ -658,28 +698,6 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     let ta = clock();
     let (h, nums) = combine(leaves, &pk);
     trace(|| format!("cert: factors {:.3}s, orbit data {:.3}s, tree {:.3}s", tsplit[0], tsplit[1], clock() - ta));
-    if std::env::var_os("SAGEBRUSH_GALOIS_CERT_DEBUG").is_some() {
-        // naive: prod (y - theta_S) over B in Z_q[y]
-        let mut hp: Vec<Elt> = vec![zq.scalar(&BigInt::one())];
-        for &s in &b {
-            let mut th = zq.zero();
-            for i in 0..n {
-                if s >> i & 1 == 1 {
-                    th = zq.add(&th, &trs[i]);
-                }
-            }
-            let mut nh = vec![zq.zero(); hp.len() + 1];
-            for (i, x) in hp.iter().enumerate() {
-                nh[i + 1] = zq.add(&nh[i + 1], x);
-                nh[i] = zq.sub(&nh[i], &zq.mul(x, &th));
-            }
-            hp = nh;
-        }
-        let pkk = BigInt::from(p).pow(kdig);
-        let ok_zp = hp.iter().all(|c| c[1..].iter().all(|x| x.mod_floor(&pkk).is_zero()));
-        let same = hp.iter().zip(&h).all(|(a, b)| (&a[0] - b).mod_floor(&pkk).is_zero());
-        eprintln!("[cert] p {} D {} J {} m {} k {} kdig {} extra {}: naive h in Z_p {}, equal {}", p, dd, j, m, k, kdig, extra, ok_zp, same);
-    }
     // to the precision that survived the divisions, symmetric
     let pkk = BigInt::from(p).pow(kdig);
     let h: Vec<BigInt> = h.iter().map(|x| sym(x, &pkk)).collect();
@@ -692,7 +710,5 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
             v.pop();
         }
     }
-    let q = nums.split_off(k);
-    let set: Vec<u8> = (0..n as u8).filter(|&i| s0 >> i & 1 == 1).collect();
-    Ok(cert::OrbitProof { set, tschirnhausen: t, h, g: nums, q, precision: j })
+    Ok((h, nums))
 }
