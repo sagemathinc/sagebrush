@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy, Machine, mkChar } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -66,31 +66,6 @@ const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailt
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
 const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : String(n));
 const Alph = (n) => alph(n).toUpperCase();
-// enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
-// reference templates and its start, the other keys (spacing, alignment, fonts) accepted and not drawn. A part without
-// "=" counts only if it is one of enumitem's own keys (nosep, wide, ...): otherwise (a beamer overlay, the enumerate
-// package's [(a)] shorthand) the argument isn't enumitem's, and null leaves it as before
-const ENUMITEM_FLAGS = new Set(["nosep", "noitemsep", "nolistsep", "wide", "resume", "resume*", "first", "first*", "before", "after"]);
-function splitTop(s) {
-  const out = []; let d = 0, cur = "";
-  for (const ch of s) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) { out.push(cur); cur = ""; } else cur += ch; }
-  out.push(cur);
-  return out;
-}
-function enumitemOpts(s) {
-  const o = {};
-  for (const part of splitTop(s)) {
-    const m = /^\s*([A-Za-z]+\*?)\s*(?:=([\s\S]*))?$/.exec(part);
-    if (!m) { if (part.trim() === "") continue; return null; }
-    // (resume and resume*, with or without a series' name: a start= before a plain resume gives way to it, as enumitem has it)
-    if (/^resume\*?$/.test(m[1])) { o.res = m[1]; o.of = (m[2] ?? "").trim().replace(/^\{|\}$/g, ""); if (m[1] === "resume") delete o.start; continue; }
-    if (m[2] === undefined) { if (!ENUMITEM_FLAGS.has(m[1])) return null; continue; }
-    let v = m[2].trim();
-    if (v.startsWith("{") && v.endsWith("}")) v = v.slice(1, -1);
-    o[m[1]] = v;
-  }
-  return o;
-}
 // (a label or reference template with the item's number in place of \arabic*, \alph*, \Alph*, \roman*, \Roman*)
 const labelFill = (t, n) => t.replace(/\\(arabic|alph|Alph|roman|Roman|fnsymbol) *\*/g, (_, f) => f === "arabic" ? String(n) : f === "fnsymbol" ? fnsym(n) : f === "alph" ? alph(n) : f === "Alph" ? Alph(n) : f === "roman" ? roman(n) : roman(n).toUpperCase());
 // a TeX dimension -> CSS (fixed units only), or null; rel = the length of 1\textwidth in CSS (a percentage)
@@ -109,6 +84,10 @@ export function installFigures(m) { m.install(Renderer.prototype); figures = tru
 // document that loads geometry has its class's page and the render says it needs it (needGeometry)
 let geometry = null;
 export function installGeometry(m) { geometry = m.install(); }
+// enumitem's and the enumerate package's lists and calc's expressions (engine/lists.mjs) are a chunk too (installLists):
+// until then a list has LaTeX's own labels and the render says it needs them (needLists)
+let lists = false;
+export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { labelFill, CAT, mkChar, isCs }); lists = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -226,7 +205,8 @@ export function buildTree(events, items = []) {
       case "fmt": top().kids.push({ t: "fmt", name: e.name, tpl: e.tpl }); break;
       case "amsthm": top().kids.push({ t: "amsthm" }); break;
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
-      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt }); break;
+      case "lists": top().kids.push({ t: "lists" }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
       case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text }); break;
@@ -610,8 +590,9 @@ class Renderer {
     this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, parentequation: 0, figure: 0, table: 0, footnote: 0 };
     this.appendix = false;
     this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.eqWithin = null;
-    // (enumitem's resume: the last enumerate ended in this group {n, depth, opts}, and each series, by name, global)
-    this.lastEnum = null; this.series = new Map();
+    // (engine/lists.mjs: what \setlist gave and the last list of each kind ended, in this group; each series, by name,
+    //  global; the lists \newlist made)
+    this.listSt = {}; this.series = new Map(); this.newLists = null;
     this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
@@ -859,16 +840,16 @@ class Renderer {
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": { const t0 = this.target, e0 = this.lastEnum; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.lastEnum = e0; break; }
+        case "g": { const t0 = this.target, e0 = this.listSt; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.listSt = e0; break; }
         case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {
-          const t0e = this.target, e0 = this.lastEnum;
+          const t0e = this.target, e0 = this.listSt;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
           this.groupTarget(t0e);
-          if (n.user || !LIST_ENVS.has(n.env)) this.lastEnum = e0;   // (a list leaves its own: list)
+          if (n.user || !this.isList(n.env)) this.listSt = e0;   // (a list leaves its own: list)
           break;
         }
         case "s": this.sec(n, ctx, flow); break;
@@ -917,7 +898,10 @@ class Renderer {
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
+        case "lists": this.needLists = true; break;
         case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
+          if (n.names.includes("enumitem") || n.names.includes("enumerate")) this.needLists = true;
+          if (/(^|,)\s*shortlabels\s*(,|$)/.test(n.opt ?? "")) this.loads.add("opt:shortlabels");
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
           for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
           // (own: the document's own code, a style beside it, or maybe: it may define anything, LaTeX's names too)
@@ -1145,7 +1129,7 @@ class Renderer {
     const env = n.env;
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
-    if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
+    if (this.isList(env)) return this.list(n, c2, flow);
     if (env === "subequations" && !n.user) return this.subequations(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.ov && !this.noamsthm ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
     switch (env) {
@@ -1349,6 +1333,7 @@ class Renderer {
     flow.block('<div class="dmath" id="' + id + '">' + this.math("\\begin{" + envName + "}" + body + "\\end{" + envName + "}", true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
+  isList(env) { return LIST_ENVS.has(env) || !!this.newLists?.has(env); }
   // (amsmath's subequations: one number stepped, a \label's before any equation, kept as \theparentequation while the
   //  equations in it count from 1; the count then goes on from that number)
   subequations(n, ctx, flow) {
@@ -1360,10 +1345,11 @@ class Renderer {
     try { this.walk(n.kids, ctx, flow); } finally { flow.close(b); this.ctr.equation = this.ctr.parentequation; setParent(old); }
   }
   list(n, ctx, flow) {
-    const env = n.env, e0 = this.lastEnum;
-    const kind = env === "description" ? "desc" : /enum/.test(env) ? "enum" : "item";
-    const depth = this.lists.filter((x) => x.kind === kind).length + 1;
-    const L = { kind, depth, n: 0, li: null };
+    // (a \newlist's: of its type, its counters and depth its own, fam)
+    const env = n.env, e0 = this.listSt, type = this.newLists?.get(env) ?? env;
+    const kind = type === "description" ? "desc" : /enum/.test(type) ? "enum" : "item", fam = type === env ? kind : env;
+    const depth = this.lists.filter((x) => x.fam === fam).length + 1;
+    const L = { kind, fam, env, depth, n: 0, li: null };
     this.lists.push(L);
     const b = flow.open(kind === "enum" ? "ol" : "ul", ' class="list ' + kind + " d" + Math.min(depth, 4) + '"');
     const kids = n.kids;
@@ -1374,16 +1360,10 @@ class Renderer {
     // (beamer: itemize[<+->] gives every item that spec, an item's own <..> instead)
     let lead = kids.slice(0, first), dflt = null;
     if (this.ov) { const [o, oj] = this.opt(lead, -1); if (o && this.isChar(o[0], 60)) { dflt = this.str(o).trim().replace(/^<|>$/g, ""); lead = lead.slice(oj + 1); } }
-    // (enumitem's options: read, not shown; label= and ref= give each item's label and what \ref names it by)
-    let eo = null;
-    if (dflt === null) { const [o, oj] = this.opt(lead, -1); if (o && !this.isChar(o[0], 60)) { eo = enumitemOpts(this.str(o)); if (eo) lead = lead.slice(oj + 1); } }
-    // (enumitem's resume: on from the last enumerate ended in this group, or from the series named, at the same depth;
-    //  resume* with its options too, this list's own over them)
-    const from = kind === "enum" && eo?.res ? (eo.of ? this.series.get(eo.of) : e0) : null, all = eo?.res === "resume*";
-    if (from) { if (from.depth === depth) L.n = from.n; if (all) eo = Object.assign({}, from.opts, { start: undefined }, eo); }
-    const tpl = eo ? eo.label ?? eo["label*"] ?? null : null;
-    L.refTpl = eo?.ref ?? tpl;
-    if (eo && kind === "enum" && eo.start !== undefined && /^\s*-?\d+\s*$/.test(eo.start)) L.n = parseInt(eo.start, 10) - 1;
+    // (enumitem's options, or the enumerate package's label: read by engine/lists.mjs (listOpts), not shown; the items'
+    //  first number, L.label and L.ref, what \ref names an item by, theirs)
+    const [o, oj] = this.opt(lead, -1), s = o && !this.isChar(o[0], 60) ? this.str(o) : null;
+    if (!lists) this.needLists ||= s !== null; else if (this.listOpts(L, s)) lead = lead.slice(oj + 1);
     this.walk(lead, ctx, flow);
     i = first;
     while (i < kids.length) {
@@ -1396,11 +1376,11 @@ class Renderer {
       if (o) lbl = this.inline(o, ctx);
       else if (kind === "enum") {
         L.n = step(L.n);
-        const nums = this.lists.filter((x) => x.kind === "enum").map((x) => x.n);
+        const fams = this.lists.filter((x) => x.fam === fam), nums = fams.map((x) => x.n);
         const d = depth;
         lbl = d === 1 ? nums[0] + "." : d === 2 ? "(" + alph(nums[1]) + ")" : d === 3 ? roman(nums[2]) + "." : Alph(nums[3]) + ".";
         lbl = esc(lbl);
-        if (tpl !== null) { lbl = this.labelHtml(labelFill(tpl, L.n), false); }
+        if (L.label) { lbl = this.labelHtml(L.label(), false); }
         // (the document's own \labelenumi or \theenumi, in force here: filled in; else LaTeX's)
         else {
           const r = ["i", "ii", "iii", "iv"][d - 1];
@@ -1410,11 +1390,11 @@ class Renderer {
         //  label= filled in, else LaTeX's own (1, a, i, A); the prefix is LaTeX's, from the levels above: none, then
         //  \theenumi, then \theenumi(\theenumii), then that and \theenumiii. So T1) above a default list's (a) above i
         //  gives T1)(a)i, and T1) above Sa) above i gives T1)(Sa))i, as pdflatex with enumitem does)
-        const t = this.lists.filter((x) => x.kind === "enum").map((x) => this.theOf(x));
+        const t = fams.map((x) => this.theOf(x));
         const pre = d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "");
         // (an item of a list with its own label= or ref= is that alone, as enumitem gives it: Sa), not T1)Sa))
-        this.setTarget(L.refTpl != null ? t[t.length - 1] : pre + t[t.length - 1], "", "item");
-      } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
+        this.setTarget(L.ref && !L.within ? t[t.length - 1] : pre + t[t.length - 1], "", "item");
+      } else if (kind === "item") lbl = L.label ? this.labelHtml(L.label(), false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
       else lbl = "";
       const id = this.nid("it"); if (kind === "enum" && !o) this.target.id = id;
       L.li = flow.open("li", ' id="' + id + '"' + (spec ? ' class="ov" data-ov="' + esc(spec) + '" data-ovm="uncover"' : ""), kind === "desc" ? (lbl ? '<span class="dlabel">' + lbl + "</span> " : "") : '<span class="lbl">' + lbl + "</span>");
@@ -1425,14 +1405,8 @@ class Renderer {
     if (L.li) flow.close(L.li);
     flow.close(b);
     this.lists.pop();
-    // (what a later resume reads; the options of a resume* are still those of the list it resumed)
-    this.lastEnum = e0;
-    if (kind === "enum") {
-      const { res, of, series, ...opts } = eo ?? {}, end = { n: L.n, depth };
-      this.lastEnum = { ...end, opts: all ? e0?.opts : opts };
-      if (of) this.series.set(of, { ...end, opts: from?.opts });
-      if (series && !res) this.series.set(series, { ...end, opts });
-    }
+    this.listSt = e0;
+    if (lists) this.listEnd(L);
   }
   // Shared by ordinary proofs and beamer's proof blocks. \qedhere places the symbol once, even in math.
   proofBody(kids, ctx, flow, symbol = '<span class="qed">∎</span>', math = "\\blacksquare") {
@@ -1718,14 +1692,14 @@ class Renderer {
   enumVals() { const v = {}; this.lists.filter((x) => x.kind === "enum").forEach((x, k) => { if (k < 4) v["enum" + ["i", "ii", "iii", "iv"][k]] = x.n; }); return v; }
   theOf(X) {
     const r = ["i", "ii", "iii", "iv"][X.depth - 1];
-    if (X.refTpl == null && r && Object.hasOwn(this.fmt, "theenum" + r)) { const s = this.evalFmt("theenum" + r, this.enumVals()); if (s !== null) return s; }
+    if (!X.ref && r && Object.hasOwn(this.fmt, "theenum" + r)) { const s = this.evalFmt("theenum" + r, this.enumVals()); if (s !== null) return s; }
     return this.theOf0(X);
   }
-  theOf0(X) { return X.refTpl != null ? this.labelHtml(labelFill(X.refTpl, X.n), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
+  theOf0(X) { return X.ref ? this.labelHtml(X.ref(), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
   // (a list label from enumitem's template, its number put in: the shape switches \textup, \upshape, \normalfont and the
   //  like dropped, \textbf and \textit or \emph kept, the rest as a citation's note is typeset; plain: the text alone)
   labelHtml(t, plain) {
-    t = t.replace(/\\(?:upshape|normalfont|rmfamily|mdseries|itshape|bfseries|scshape|small|footnotesize)(?![A-Za-z]) */g, "").replace(/\\(?:textup|textnormal|textrm|textmd) *\{([^{}]*)\}/g, "$1");
+    t = t.replace(/\\(?:upshape|normalfont|rmfamily|mdseries|itshape|bfseries|scshape|small|footnotesize|bf|it|rm|sc|em)(?![A-Za-z]) */g, "").replace(/\\(?:textup|textnormal|textrm|textmd) *\{([^{}]*)\}/g, "$1");
     const parts = t.split(/(\\(?:textbf|textit|emph) *\{[^{}]*\})/);
     return parts.map((p) => {
       const m = /^\\(textbf|textit|emph) *\{([^{}]*)\}$/.exec(p);
@@ -2545,5 +2519,5 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry), needGeometry: !geometry && !!R.geom && R.cls !== "beamer", stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry), needLists: !lists && !!R.needLists, needGeometry: !geometry && !!R.geom && R.cls !== "beamer", stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

@@ -7,6 +7,8 @@
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
 //   text KaTeX can't typeset (render.mjs's error, thrown from the main bundle into the chunk's drawing);
 // - a picture a PythonTeX result makes is drawn by the first response (the figures' chunk after PythonTeX's pass);
+// - enumitem's labels and calc's expressions from the lists' chunk, declared or not in the text's first 4,096
+//   characters (the preload), and without it LaTeX's own labels and a notice;
 // - a chunk that failed keeps its notice and problem when another chunk's load renders again: beamer's under the
 //   figures', the figures' under PythonTeX's.
 // Pictures here are made by a macro (\B{tikzpicture}), so the text doesn't declare them and nothing is fetched early.
@@ -26,7 +28,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/lists.mjs", "sagebrush-latex-lists.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -39,7 +41,7 @@ try {
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-lists.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
@@ -54,6 +56,15 @@ try {
   const doc = (b, pre = "") => "\\documentclass{article}\n\\usepackage{tikz}\n" + pre + "\\begin{document}\n" + b + "\n\\end{document}\n";
   const B = "\\def\\B{\\begin}\\def\\E{\\end}\n";
   const pic = (body) => "\\B{tikzpicture}" + body + "\\E{tikzpicture}";
+
+  // ---- the lists' chunk, fetched before the first render or, when the text's start doesn't declare it, after it
+  {
+    const l = (pad) => "\\documentclass{article}\n" + pad + "\\usepackage[shortlabels]{enumitem}\\usepackage{calc}\\newcounter{n}\\setcounter{n}{3*4+1}\n\\begin{document}\n\\begin{enumerate}[(a)]\\item A\\label{a}\\end{enumerate}See \\ref{a}, \\arabic{n}.\n\\end{document}\n";
+    const text = (rep) => html(rep).replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    const early = await ask({ text: l("") }), late = await ask({ text: l("%" + "x".repeat(5000) + "\n") }), none = await ask({ text: l("") }, { fail: ["sagebrush-latex-lists.js"] });
+    check("lists: labels and calc from the chunk, preloaded or asked for", text(early) === "(a)ASee(a),13." && text(late) === text(early), [text(early), text(late)]);
+    check("lists: a chunk that failed: LaTeX's labels and one notice", /1\.A/.test(text(none)) && (html(none).match(/could not be loaded/g) || []).length === 1, text(none));
+  }
 
   // ---- TikZ's problems through the chunk's boundary
   {

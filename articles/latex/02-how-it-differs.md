@@ -38,8 +38,8 @@ the PDF (see [Differences from pdflatex's output](#differences-from-pdflatexs-ou
 | Several files | `\input`, `\include`, a `.sty` file beside the `.tex` | found from the document's folder as TeX finds them, `../` included, never above the workspace's top folder |
 | Structure | `\part` to `\subparagraph`, `\maketitle`, `\tableofcontents`, `abstract`, `\appendix` | |
 | Text | `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsc`, `\underline`, sizes, `\footnote` (also `[n]`), `\marginpar`, `\verb`, `verbatim` | |
-| Lists | `itemize`, `enumerate`, `description` | enumitem's label=, ref= and start= options are followed (with \arabic\*, \alph\*, \roman\* and their capitals), and its spacing options are read and not drawn |
-| Mathematics | `$…$`, `\[…\]`, `equation`, `align`, `gather`, `multline`, `split`, `aligned`, `cases`, matrices, `alignat`, `flalign`; in math `\tag`, `\intertext`, `\text`, `\boxed`, `\cancel`; `\DeclareMathOperator` | typeset by KaTeX |
+| Lists | `itemize`, `enumerate`, `description` | enumitem's label=, ref=, start=, resume and series= options are followed (with \arabic\*, \alph\*, \roman\* and their capitals), its short labels, \setlist and \newlist too, and the enumerate package's labels; spacing options are read and not drawn |
+| Mathematics | `$…$`, `\[…\]`, `equation`, `align`, `gather`, `multline`, `split`, `aligned`, `cases`, matrices, `alignat`, `flalign`, `subequations`; in math `\tag`, `\intertext`, `\text`, `\boxed`, `\cancel`; `\DeclareMathOperator` | typeset by KaTeX |
 | Theorems | `\newtheorem`, `\theoremstyle`, `proof` | |
 | References | `\label`, `\ref`, `\eqref`, `\pageref`, `\nameref`, `\autoref`, `\cref`, `\Cref` | resolved at once, no second run |
 | Floats | `figure`, `table`, `\caption`, `\includegraphics` | shown where they are written |
@@ -65,7 +65,7 @@ each one with its line.
 | siunitx: `\SI`, `\si`, `\num`, `\qty`, `\unit`, `\ang` | a grey chip, then the number or unit as written |
 | biblatex: `\autocite`, `\textcite`, `\parencite`, `\footcite`; natbib: `\citeauthor`, `\citeyear` | a grey chip, then the key as text |
 | babel and csquotes: `\selectlanguage`, `\foreignlanguage`, `otherlanguage`, `\enquote` | a grey chip or a plain box; the text itself is shown |
-| `subfigure`, `subequations`, `algorithm`, `algorithmic`, `tcolorbox`, `mdframed`, `framed`, `landscape` | a plain box with the content |
+| `subfigure`, `algorithm`, `algorithmic`, `tcolorbox`, `mdframed`, `framed`, `landscape` | a plain box with the content |
 | TikZ pictures that use matrices, pics, edges, plots, decorations or a pgfplots axis: `tikzpicture` | a placeholder naming what isn't drawn yet. TikZ's paths (lines, curves, circles and arcs, grids, arrows), clips, styles, transforms, `\foreach`, `\definecolor` and nodes (the text in a picture, its anchors and placement) are drawn |
 | BibTeX and biber: `\bibliography` with a `.bib` file and no .bbl beside the .tex | the .bib is read and its cited entries listed in BibTeX's plain style (sorted by author, numbered), whatever `\bibliographystyle` says; a `\cite` of a key the .bib doesn't have shows [?]. If the .bib isn't found either: the line "[bibliography from refs.bib: BibTeX is not run]", and `\cite` shows the key in brackets, [knuth84]. For your own style, run BibTeX once and keep its .bbl beside the .tex: the preview reads it |
 | PythonTeX's other commands and environments (pyc, pys, pyb, pyconsole, pysub, pyverbatim, and the families other than py) | the code as written, or a "not run" mark where its results would go |

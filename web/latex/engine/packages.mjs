@@ -11,7 +11,7 @@ export const SUPPORTED = new Set([
   "amsmath", "amssymb", "amsfonts", "amsthm", "amscd", "mathtools", "latexsym", "bm", "mathrsfs", "cancel", "gensymb",
   "upgreek", "stmaryrd", "dsfont", "bbm",
   // structure, text, lists, references
-  "enumitem", "verbatim", "url", "hyperref", "cleveref", "nameref", "xspace", "appendix", "makeidx", "todonotes",
+  "enumitem", "enumerate", "verbatim", "url", "hyperref", "cleveref", "nameref", "xspace", "appendix", "makeidx", "todonotes",
   "fancybox", "ulem", "soul",
   // floats, graphics, tables
   "graphicx", "graphics", "float", "caption", "wrapfig", "pdfpages", "booktabs", "tabularx", "longtable", "array",

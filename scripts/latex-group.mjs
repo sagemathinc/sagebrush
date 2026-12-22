@@ -17,6 +17,7 @@ export const LATEX_LAZY = {
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
+  LISTS: "dist/sagebrush-latex-lists.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -218,6 +219,10 @@ export const LATEX_LAZY_CAPS = {
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
   GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
+  // (the lists' options, engine/lists.mjs, the worker's: enumitem's and the enumerate package's labels, resume and
+  //  series, \setlist and \newlist, and calc's expressions; fetched when a document loads one of them: 5,655 / 2,581
+  //  measured + 64 each)
+  LISTS: { label: "the LaTeX lists chunk", raw: 5719, gzip: 2645 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

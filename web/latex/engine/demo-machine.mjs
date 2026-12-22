@@ -156,7 +156,7 @@ export class Machine extends CoreMachine {
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.valTok = this.csTok("value");
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.slTok = this.csTok("setlist"); this.valTok = this.csTok("value");
   }
   // (\numberwithin[\format]{c}{p}: \the<c> is \the<p>.\format{c} from here on, globally; then on to the renderer, which
   //  counts)
@@ -173,7 +173,9 @@ export class Machine extends CoreMachine {
   // (a number's format the renderer reads: LaTeX's own, or a theorem's, \the<name>, as \newtheorem declares it)
   isFormat(n) { return FORMAT_NAMES.test(n) || (n.startsWith("the") && this.getS("thm:" + n.slice(3)) !== undefined); }
   // (amsmath's \numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded)
-  emit(t) { if (t === this.nwTok) this.formatWithin(); else this.put(t); }
+  // (and enumitem's \setlist: what its labels name, \theenumi, \thesection, is read where a list uses it, not here)
+  emit(t) { if (t === this.nwTok || t === this.slTok) this.pushList([this.csTok(t === this.nwTok ? "sb@numberwithin" : "sb@setlist")]); else this.put(t); }
+  asNamed(toks, re) { return toks.flatMap((t) => (isCs(t) && re.test(this.intern.name(t)) ? [this.csTok("noexpand"), t] : [t])); }
   put(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
@@ -296,46 +298,6 @@ export class Machine extends CoreMachine {
   numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
   scanInt() { return this.numeric(() => super.scanInt()); }
   mean(t) { const m = super.mean(t); return m === undefined && this.inNum && t === this.valTok ? VALUE : m; }
-  // (the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,
-  //  parentheses, \maxof and \minof, and * or / by \real{x} or \ratio{len}{len}, whose factor TeX keeps in 65536ths;
-  //  each division and factor cut to a whole number, as pdflatex does; what is left over, a mistake, is dropped)
-  calcInt(d = 0) {
-    const end = this.csTok("sb@calcend"), NAME = (t) => (t !== null && isCs(t) ? this.intern.name(t) : ""), cut = (v) => Math.max(-2147483647, Math.min(2147483647, Math.trunc(v) || 0));
-    const is = (t, ch) => t === mkChar(CAT.OTHER, ch.charCodeAt(0));
-    const len = () => { const m = /^\s*([+-]?\d*\.?\d+)\s*([a-z]{2})\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 1, bp: 1.00375, in: 72.27, cm: 28.45274, mm: 2.845274, pc: 12, sp: 1 / 65536 }[m[2]]; return u ? m[1] * u : 0; };
-    const one = (k) => {
-      const t = this.skipSpacesX(), n = NAME(t);
-      if (is(t, "(") && k < 100) { const v = sum(k + 1), c = this.skipSpacesX(); if (c !== null && !is(c, ")")) this.back(c); return v; }
-      if ((n === "maxof" || n === "minof") && k < 100) { const a = this.calcInt(k + 1), b = this.calcInt(k + 1); return n === "maxof" ? Math.max(a, b) : Math.min(a, b); }
-      if (t !== null) this.back(t);
-      return this.scanInt();
-    };
-    const product = (k) => {
-      for (let v = one(k); ;) {
-        const op = this.skipSpacesX(), by = is(op, "/");
-        if (!by && !is(op, "*")) { if (op !== null) this.back(op); return v; }
-        const t = this.skipSpacesX(), n = NAME(t);
-        let q;
-        if (n === "real") q = Math.round(parseFloat(this.readArgString()) * 65536) / 65536;
-        else if (n === "ratio") { const a = len(); q = Math.trunc((a / len()) * 65536 + 1e-6) / 65536; }
-        else { if (t !== null) this.back(t); q = one(k); }
-        if (q || !by) v = cut(by ? v / q : v * q);
-      }
-    };
-    const sum = (k) => {
-      for (let v = product(k); ;) {
-        const op = this.skipSpacesX(), minus = is(op, "-");
-        if (!minus && !is(op, "+")) { if (op !== null) this.back(op); return v; }
-        v = cut(minus ? v - product(k) : v + product(k));
-      }
-    };
-    this.pushList(this.readArgRaw().concat([end]));
-    const was = this.inCalc; this.inCalc = true;
-    let v; try { v = this.numeric(() => sum(d)); } finally { this.inCalc = was; }
-    for (let t = this.nextRaw(); t !== null && t !== end;) t = this.nextRaw();
-    if (this.valLeft) { this.pushList(this.valLeft); this.valLeft = null; }
-    return v;
-  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
@@ -629,6 +591,8 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (a list's own options: the same for an enclosing list's number, label=\theenumi.\arabic*)
+      if (env.startsWith("enumerate") && this.loaded("pkg", "enumitem")) { const o = this.readOptRaw(); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...this.asNamed(o, /^theenum/), mkChar(CAT.OTHER, 93)]); }
       // (amsmath's subequations: \theequation in it is the parent's number, \theparentequation, and a letter)
       if (env === "subequations" && this.getS("m:" + env) === undefined) {
         if (this.counterReg("parentequation") < 0) this.newCounter("parentequation", null);
@@ -782,7 +746,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where });
+      this.mark({ k: "pkg", names: list, where, ...(opt && list.includes("enumitem") ? { opt: this.toks2str(opt) } : {}) });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
@@ -897,6 +861,12 @@ export class Machine extends CoreMachine {
       if (star) this.emit(s);
       const g = (x, o, e) => (x ? [o, ...x, e] : []), B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), L = mkChar(CAT.OTHER, 91), R = mkChar(CAT.OTHER, 93);
       this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
+    });
+    P.prim("sb@numberwithin", function () { this.formatWithin(); });
+    P.prim("sb@setlist", function () {
+      const o = this.readOptRaw(), a = this.readArgRaw(), c = (n) => mkChar(CAT.OTHER, n);
+      this.put(this.slTok);
+      this.pushList([...(o ? [c(91), ...o, c(93)] : []), mkChar(CAT.BGROUP, 123), ...this.asNamed(a, /^the[A-Za-z]|^(arabic|roman|Roman|alph|Alph)$/), mkChar(CAT.EGROUP, 125)]);
     });
     // (and \def and \let of one, \def\theequation{\thesection.\arabic{equation}})
     for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
@@ -1112,8 +1082,8 @@ export class Machine extends CoreMachine {
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }
-        // (calc's: the value an expression, worked out here, its result left for the core to read)
-        if (this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools")) this.pushArg(String(this.calcInt()));
+        // (calc's: the value an expression, worked out by engine/lists.mjs, a lazy chunk, its result left for the core to read)
+        if (this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools")) { if (this.calcInt) this.pushArg(String(this.calcInt())); else this.mark({ k: "lists" }); }
         const r = this.counterReg(name), v0 = r >= 0 ? this.regGet(r) : 0;
         this.pushArg(name); f.call(this, t);
         // (added to a counter only the renderer steps (an equation's, a caption's, an item's): the amount, not a stale total)
