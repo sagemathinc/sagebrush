@@ -135,11 +135,15 @@ impl FBall {
         if o.m == 0 {
             return self.add_error(o.r);
         }
-        let (hi, lo) = if self.e >= o.e { (self, o) } else { (o, self) };
-        // both below 2^PREC: align at hi.e - 6 (exact for hi, 6 bits of
-        // headroom), truncating lo if it lies lower
-        let e = hi.e - 6;
-        let mh = hi.m << 6;
+        // hi: the one with the higher top bit; aligned so its midpoint fills
+        // 126 bits (exact), lo shifted to the same exponent, exact unless it
+        // reaches below it (then truncated: error below 2^e); the sum stays
+        // below 2^127
+        let top = |x: &FBall| bits(uabs(x.m)) as i64 + x.e;
+        let (hi, lo) = if top(self) >= top(o) { (self, o) } else { (o, self) };
+        let sh = 126 - bits(uabs(hi.m));
+        let e = hi.e - sh as i64;
+        let mh = hi.m << sh;
         let (ml, err) = if lo.e >= e {
             (lo.m << (lo.e - e) as u32, Mag::ZERO)
         } else {
