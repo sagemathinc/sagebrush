@@ -9,3 +9,13 @@ i (True, False)
 j TypeError
 k TypeError
 m (False, True, True)
+n True False True True 0 0 3
+o False True True False 0 None 6
+p False True True False 0 None 4
+p False True True False 0 None 4
+p False True True False 0 None 2
+p False True True False 0 None 8
+q False True True False 0 None 6
+r False True True False 0 None 6
+s True False True True 0 0 4
+t True False True True 0 0 2

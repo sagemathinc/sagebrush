@@ -14,3 +14,10 @@ r('i',lambda:([1,2] in IntegerListsLex(3,length=2,floor=lambda i:i),[3,0] in Int
 r('j',lambda:IntegerListsLex(3,length=2,floor=[oo]).list())
 r('k',lambda:IntegerListsLex(3,length=2,ceiling=[-oo]).list())
 p=SymmetricFunctions(QQ).powersum(); r('m',lambda:(bool(p.sum_of_terms([])),bool(p.sum_of_terms([(Partition([1]),1)])),bool(p.sum_of_terms([(Partition([]),1)]))))
+f=lambda i:i
+def e(n,mk):
+    L,M=mk(),mk(); print(n,L==M,L!=M,L==L,L.first()==M.first(),L.rank(L.first()),L.rank(M.first()),len(set(L.list()+M.list())))
+e('n',lambda:IntegerVectors(3,2,floor=f)); e('o',lambda:IntegerVectors(3,2,floor=lambda i:i))
+for c in [[oo,1],[1,oo],[2,1],[oo]]: e('p',lambda:IntegerListsLex(3,length=2,ceiling=c))
+e('q',lambda:IntegerListsLex(3,length=2,floor=f)); e('r',lambda:IntegerListsLex(3,length=2,floor=[1]))
+e('s',lambda:IntegerListsLex(3,length=2,max_part=oo)); e('t',lambda:IntegerListsLex(3,length=2,max_slope=0))
