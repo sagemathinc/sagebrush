@@ -87,6 +87,8 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
 | `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
 | `poch(-200, -150)`, `poch(-200, 171)` (an integer order: the exact product, correctly rounded) | nan, nan | 0 (6.4e-366 underflows), -inf (-8.9e343 overflows) |
+| `jv(80.5, 0.01)`, `jv(80, 0.01)` (large orders at small x: AMOS and Cephes flush to 0 early) | 0, 0 | 9.094633182301687e-306, 1.1557728553336732e-303 |
+| `jv(0.5, 22)` (half-integer orders) | 4e-15 relative off | within a few units in the last place |
 | `stats.t.entropy(1.1e-308)` (1/df is still finite) | inf | 9.09e307 |
 | `poch(1e4, 0.5)`, `poch(9000, -54.3)` (an order that is not an integer) | 1.9e-12, 3e-11 relative off | within a few units in the last place (mpmath) |
 | `poch(1e-300, 200.5)`, `poch(-52260240925733.6, -8.39507275642334)` (Gamma overflows on the way; a + m only rounds to a pole) | inf, nan | 5.57e73, 6.14e-114 (mpmath's, of the binary64 arguments) |
