@@ -311,7 +311,7 @@ const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
 // (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
 // expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
 // answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
-const callExpired = (r) => r?.t === "error" && r.code === "busy" && /this call expired; send again/.test(r.detail?.message ?? "");
+const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
 async function resendExpired(send, tries = 5) {
   let r;
   for (let i = 0; i < tries; i++) {
@@ -357,6 +357,11 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6156: nor that refusal with more text around it)
+  for (const m of ["this call expired; send again after reconnecting", "note: this call expired; send again"]) {
+    const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
+    ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
+  }
   // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
   const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
   for (const always of [EXP, FWD]) {
@@ -5495,6 +5500,38 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testSettleCks();
   r = await inTime(() => reg(s3, 6, C));
   ok(r?.code === "invalid" && r.detail?.why === "not_materialized", "BH-0a-2: another device's token doesn't count: not_materialized: " + JSON.stringify(r?.detail));
+
+  // ---- r9 §6.4 step 0: hold a valid registration at the reserve gate through the 300 ms window and
+  // final reconcile. A late delivery must use the original deadline, even though its hold is gone.
+  ok(await ckGone(acct, doc), "BH-0a-2 late: the preceding hold is gone");
+  const before = await dd.testCk(), pins = await acct.testCkPins({ doc });
+  const history = (await pull(s, 0)).items;
+  ok(history.length === 6 && (await pull(s2, 0)).items.length === 6, "BH-0a-2 late: both writers saw all six batches");
+  const gate = { name: `reserve:${doc}` };
+  const request = { t: "snapshot", doc, at_seq: 6, ...C, cut_patch: ids[5] };
+  await acct.testCkHold(gate);
+  const pending = s.ask(request, { wait: 30_000 });
+  ok(await until(() => acct.testCkWaiting(gate)), "BH-0a-2 late: stopped before reservation");
+  ok((await acct.testCkPins({ doc })).held > pins.held, "BH-0a-2 late: the hold charged bytes");
+  ok(await ckGone(acct, doc), "BH-0a-2 late: the hold expires without renewal");
+  await acct.testCkOpen(gate);
+  const late = await pending;
+  ok(late?.t === "error" && reserveLate(late), "BH-0a-2 late: the client sees invalid {why: late}: " + JSON.stringify(late));
+  ok(JSON.stringify(await dd.testCk()) === JSON.stringify(before), "BH-0a-2 late: checkpoints, slot, marker, debt and tail unchanged");
+  ok(JSON.stringify((await pull(s, 0)).items) === JSON.stringify(history), "BH-0a-2 late: all six batches unchanged");
+  ok(JSON.stringify(await acct.testCkPins({ doc })) === JSON.stringify(pins), "BH-0a-2 late: pins unchanged and held bytes returned");
+
+  // Pause the retry with the normal window so the second writer definitely overlaps it.
+  await acct.testReserveMs({ ms: 0 });
+  await acct.testCkHold(gate);
+  const retry = s.ask(request, { wait: 30_000 });
+  ok(await until(() => acct.testCkWaiting(gate)), "BH-0a-2 late: the retry acquired the hold");
+  const other = await s2.ask(request);
+  await acct.testCkOpen(gate);
+  ok(other?.code === "busy" && other.detail?.why === "checkpoint_staging", "BH-0a-2 late: second writer refused: " + JSON.stringify(other));
+  ok((await retry)?.t === "ack", "BH-0a-2 late: retry acknowledged");
+  const after = await dd.testCk();
+  ok(after.kept.map((k) => k.at_seq).join() === "3,5,6" && after.kept[2].sha256 === C.sha256 && !after.slot && !after.marker, "BH-0a-2 late: one new checkpoint, no unfinished registration");
   s2.ws.close();
   s3.ws.close();
   s.ws.close();

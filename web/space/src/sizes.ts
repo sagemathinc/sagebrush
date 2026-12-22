@@ -2,7 +2,7 @@
 // (`lines`; a directory by its `files`), so a long one looks long from afar.  main.js draws with it; roomlayout.js
 // spaces a room's objects by it.
 const SIZE = {
-  file: [2.6, 1.6, 0.12], note: [5, 3.8, 0.45], code: [5, 3.8, 0.2], plot3d: [5, 5, 0.15],
+  file: [2.6, 1.6, 0.12], note: [5, 3.8, 0.45], code: [5, 3.8, 0.2], plot3d: [5, 5, 0.15], math: [5, 5, 5],
   fn: [3.4, 2.1, 0.3], class: [4.6, 3, 0.7], block: [3.4, 1.8, 0.2], import: [2.6, 1.0, 0.1], dir: [3.6, 2.4, 0.9],
 };
 // (the length at which an object is its kind's usual size)

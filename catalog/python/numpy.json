@@ -781,6 +781,48 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.mgrid",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds a dense array of coordinates from slices. A complex step specifies the number of evenly spaced points including the endpoint.",
+    "examples": [
+      {
+        "code": "np.mgrid[0:2, 1:4]",
+        "expected": "array([[[0, 0, 0],\n        [1, 1, 1]],\n\n       [[1, 2, 3],\n        [1, 2, 3]]])\n"
+      },
+      {
+        "code": "np.mgrid[0:1:5j]",
+        "expected": "array([0.  , 0.25, 0.5 , 0.75, 1.  ])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric slices are supported. Creating a float16 scalar for a slice raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ogrid",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds open coordinate arrays from slices. A single slice gives a vector. Multiple slices give a tuple of arrays that broadcast together.",
+    "examples": [
+      {
+        "code": "np.ogrid[:2, 1:4]",
+        "expected": "(array([[0],\n       [1]]), array([[1, 2, 3]]))\n"
+      },
+      {
+        "code": "y, x = np.ogrid[0:3, 0:4]\nprint(y.shape, x.shape, (x + y).sum())",
+        "expected": "(3, 1) (1, 4) 30\n"
+      }
+    ],
+    "differs": [
+      "Only numeric slices are supported. Creating a float16 scalar for a slice raises NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.r_",
     "kind": "constant",
     "signature": "",
@@ -818,6 +860,136 @@
     ],
     "differs": [
       "The 'r' and 'c' directives and a string expression make an np.matrix, which Sagebrush does not have: they raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ix_",
+    "kind": "function",
+    "signature": "(*args)",
+    "summary": "Builds an open mesh from vectors of indices or boolean masks for selecting all combinations of positions.",
+    "examples": [
+      {
+        "code": "np.arange(10).reshape(2, 5)[np.ix_([0, 1], [2, 4])]",
+        "expected": "array([[2, 4],\n       [7, 9]])\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.index_exp",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Captures indexing syntax as a tuple, even for one slice.",
+    "examples": [
+      {
+        "code": "np.index_exp[2::2]",
+        "expected": "(slice(2, None, 2),)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.s_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Captures indexing syntax for reuse, leaving a single slice unwrapped.",
+    "examples": [
+      {
+        "code": "np.s_[2::2]",
+        "expected": "slice(2, None, 2)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndindex",
+    "kind": "class",
+    "signature": "(*shape)",
+    "summary": "Iterates over index tuples of a shape with the last coordinate changing fastest.",
+    "examples": [
+      {
+        "code": "list(np.ndindex(2, 2))",
+        "expected": "[(0, 0), (0, 1), (1, 0), (1, 1)]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndenumerate",
+    "kind": "class",
+    "signature": "(arr)",
+    "summary": "Yields index tuples paired with their array elements in row-major order.",
+    "examples": [
+      {
+        "code": "list(np.ndenumerate([5, 8]))",
+        "expected": "[((0,), np.int64(5)), ((1,), np.int64(8))]\n"
+      }
+    ],
+    "differs": [
+      "The underlying flat iterator is not exposed as an iter attribute."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unravel_index",
+    "kind": "function",
+    "signature": "(indices, shape, order='C')",
+    "summary": "Converts flat indices to coordinates in row-major or column-major order.",
+    "examples": [
+      {
+        "code": "np.unravel_index([22, 41, 37], (7, 6))",
+        "expected": "(array([3, 6, 6]), array([4, 5, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ravel_multi_index",
+    "kind": "function",
+    "signature": "(multi_index, dims, mode='raise', order='C')",
+    "summary": "Combines broadcast coordinates into flat indices, with optional wrapping or clipping per axis.",
+    "examples": [
+      {
+        "code": "np.ravel_multi_index(([3, 6, 6], [4, 5, 1]), (7, 6), order='F')",
+        "expected": "array([31, 41, 13])\n"
+      }
+    ],
+    "differs": [
+      "Indices must be representable by Sagebrush's integer arrays."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.block",
+    "kind": "function",
+    "signature": "(arrays)",
+    "summary": "Joins nested lists of array blocks, starting along the last axis and prepending singleton dimensions as needed.",
+    "examples": [
+      {
+        "code": "np.block([[np.eye(2)], [np.ones(2)]])",
+        "expected": "array([[1., 0.],\n       [0., 1.],\n       [1., 1.]])\n"
+      }
+    ],
+    "differs": [
+      "Array subclasses are converted to ordinary arrays."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2084,11 +2256,15 @@
       },
       {
         "code": "np.interp(0.25, [3], [8], period=float('inf'))",
-        "expected": "NotImplementedError: numpy.interp with a period that is not finite is not supported in Sagebrush\n"
+        "expected": "np.float64(8.0)\n"
+      },
+      {
+        "code": "np.interp(0.0, np.array([0.0, np.nan]), np.array([3.0, 4.0]))",
+        "expected": "np.float64(3.0)\n"
       }
     ],
     "differs": [
-      "A period that is not finite (inf, -inf, nan) is refused (NotImplementedError); NumPy gives an answer from its own arithmetic on it.",
+      "With a period, knots equal modulo it are sorted stably; NumPy's default argsort may order them otherwise (it depends on its platform's sort kernel), and then so the values between them.",
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -2880,6 +3056,7 @@
     "differs": [
       "Does not accept the argument sorted, which NumPy 2.5.1 has (a TypeError).",
       "With signed zeros in rows that compare equal, unique(axis=k) without return_index keeps the first occurrence's zeros, where NumPy's unstable sort may keep another's; the values compare equal, and counts, inverse and return_index all match.",
+      "Likewise without an axis: of 0.0 and -0.0, the first one in the array is kept, as NumPy's return_index path keeps it; NumPy's plain path keeps whichever its SIMD sort leaves first, which varies with the CPU. The values compare equal, and counts and return_index match; so does inverse, except that with equal_nan=False and no return_index, which of the equal NaN entries an input NaN maps to may differ from NumPy's.",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",

@@ -39,7 +39,9 @@ export type BookChapter = {
   counts?: [string, number][];
 };
 export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
-export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
+export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>;
+  // (a label's definitions in later chapters, in the TOC's order)
+  more: Map<string, BookLabel[]>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
 
 // ------------------------------------------------------------------ the TOC's closed grammar
@@ -72,7 +74,6 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
   }
   let i = 0;
   const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
-  // (jupyter-book refuses a jb-book without its root; read here, as nothing a valid book shows changes by it)
   const toc: Toc = { root: null, parts: [] };
   // a chapters list under a key at indent `key`: "- file: <name>" items, at one indent, at least the key's (YAML lets a
   // list sit at its key's own indent, as jupyter-book's TOCs do); each item that one key only
@@ -141,7 +142,17 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const bad = badChapterName(name);
     if (bad) return { refused: `a chapter name (${bad})` };
   }
+  // (jupyter-book refuses a jb-book without its root (MalformedError), with or without chapters or parts: so here)
+  if (toc.root === null) return { refused: 'no "root"' };
   if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
+  // (a name listed twice, the root's included, as written: jupyter-book refuses the TOC, "document file used multiple
+  // times"; "a" and "a.md" it takes as two)
+  const docs = new Set<string>();
+  for (const name of [toc.root, ...toc.parts.flatMap((p) => p.chapters)]) {
+    if (name === null) continue;
+    if (docs.has(name)) return { refused: `a document listed twice (${name})` };
+    docs.add(name);
+  }
   return { toc };
 }
 
@@ -200,7 +211,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   if ("refused" in parsed) return parsed.refused === "large" ? { refused: "large", why: `over ${BOUNDS.chapters} chapters` } : { refused: "unsupported", why: parsed.refused };
   const toc = parsed.toc;
   if (cache?.book !== cap.book) cache = { book: cap.book, files: new Map() };
-  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), own: -1 };
+  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), more: new Map(), own: -1 };
   const entries: { entry: string; part: number; root: boolean }[] = [];
   if (toc.root) entries.push({ entry: toc.root, part: -1, root: true });
   toc.parts.forEach((p, k) => { for (const c of p.chapters) entries.push({ entry: c, part: k, root: false }); });
@@ -212,13 +223,18 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !entries.some((e) => e.entry === cap.self || chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  const stem = entries.findIndex((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own);
+  const exact = entries.findIndex((e) => e.entry === cap.self);
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
     const ch: BookChapter = { entry: e.entry, file, number: 0, title: "", present: false, myst: false, part: e.part, root: e.root };
     book.chapters.push(ch);
-    if (file && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
+    // (the .md whose copy the open notebook is, as on master; else a notebook the TOC names as itself, "a.ipynb", that
+    // chapter, present, with its number, never read here (the page indexes its own cells))
+    if (stem >= 0 ? e === entries[stem] : e === entries[exact]) book.own = book.chapters.length - 1;
+    if (stem < 0 && e === entries[exact]) ch.present = true;
     // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read: a folder
     // with some of a published book's chapters numbers them as the book does)
     const n = numbered ? ++number : 0;
@@ -264,8 +280,9 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
     for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
-      if (book.labels.has(l)) book.dups.add(l);
-      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) });
+      const x = { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) };
+      if (book.labels.has(l)) { book.dups.add(l); const m = book.more.get(l); if (m) m.push(x); else book.more.set(l, [x]); }
+      else book.labels.set(l, x);
     }
   }
   return live() ? { book } : null;

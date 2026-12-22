@@ -375,7 +375,12 @@ for name, ia, ib, da, db in [("float-range", [0.0, 1.0], None, None, None), ("fl
                              ("half-range", [0.5, 1.0, 2.0], None, None, None), ("negzero-range", [-0.0, 1.0], None, None, None),
                              ("nan-none", [np.nan, "x", "y"], [None, "x", "y"], "object", "object"),
                              ("none-nans", [None, "x", "y"], [np.nan, np.nan, "x", "y"], "object", "object"),
-                             ("float-nan-object-none", [np.nan, 1.0, 2.0], [None, 1, 2], None, "object")]:
+                             ("float-nan-object-none", [np.nan, 1.0, 2.0], [None, 1, 2], None, "object"),
+                             # (reordered, so joined: two unique indexes through a hash table, where a str index's NaN,
+                             # an object NaN and None are different keys; the same kind matches itself)
+                             ("str-none-reordered", [None, "x", "y"], [None, "y", "x"], None, "object"),
+                             ("nan-none-reordered", [np.nan, "x", "y"], [None, "y", "x"], "object", "object"),
+                             ("none-none-reordered", [None, "x", "y"], [None, "y", "x"], "object", "object")]:
     if ib is None:
         ib = [0, 1, 2]
         mk = lambda ia=ia: (pd.Series([1.0, 3.0, 5.0][:len(ia)], index=pd.Index(ia)), pd.Series([2.0, 5.0, 7.0]))

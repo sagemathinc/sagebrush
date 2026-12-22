@@ -1,4 +1,4 @@
-//! The native host's freshness (no-cliffs C-2a, carrying astra2's #164 r3
+//! The native host's freshness (no-cliffs C-2a, carrying the correctness review's #164 r3
 //! gate): a total left stale by a read that could not ask its source
 //! (HostAnswer::NotAsked) certifies nothing, and a certification-dependent
 //! chain refuses on it.  Its own test binary: the host is registered once

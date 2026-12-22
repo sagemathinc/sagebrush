@@ -6,13 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, versionFromLog, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS, QUEUE_PREFIX } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
+import { pinsStateAt, sourceAt } from "./pins.mjs";
+import { gitOps } from "./git.mjs";
 
 const REPO = "sagemathinc/sagebrush";
 const S = (c) => c.repeat(40);
@@ -570,4 +572,163 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   assert.equal(out.deploy_gate, "true");
   assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
+});
+
+// (#16029: since #13115 core's rule is "wasm-source v2", which only core's own code computes: for a commit whose
+//  scripts/wasm-modules.mjs is the checkout's own, its sourceOf runs, in a child without secrets (the SEC lane's conditions);
+//  any other v2 rule is pending; v1 commits keep the data reader)
+const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const RULE_FILE = join(CHECKOUT, "scripts", "wasm-modules.mjs");
+// (a small real repository whose rule is this checkout's file, its engine with sagebrush-py under it, pins recorded as
+//  core's own sourceOf computes them at the first commit)
+async function v2Repo() {
+  const d = mkdtempSync(join(tmpdir(), "pins-v2-"));
+  const g = (...a) => spawnSync("git", ["-C", d, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  const put = (p, text) => { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), text); };
+  const commit = (m) => { g("add", "-A"); g("commit", "-q", "-m", m); return g("rev-parse", "HEAD").stdout.trim(); };
+  g("init", "-q");
+  put("scripts/wasm-modules.mjs", readFileSync(RULE_FILE, "utf8"));
+  put("engine/Cargo.toml", "[workspace]\n"); put("engine/src/lib.rs", "pub fn f() {}\n");
+  put("engine/py/Cargo.toml", "[package]\n"); put("engine/py/x.py", "x = 1\n");
+  put("Cargo.lock", "# lock\n");
+  commit("source");
+  const { sourceOf, MODULES } = await import(RULE_FILE);
+  const source = sourceOf(d, "HEAD");
+  // (every module of core's MODULES pinned, as master's pin commit writes them; `omit` leaves some out)
+  const pins = (omit = []) => JSON.stringify({ v: 1, source, modules: Object.fromEntries(MODULES.filter((n) => !omit.includes(n)).map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) });
+  put("wasm/pins.json", pins());
+  return { d, put, commit, pins, MODULES };
+}
+
+test("pins (#16029): a real v2 commit with its own source's pins is current; a change only inside engine/py stays current; one elsewhere in engine is pending", async () => {
+  const r = await v2Repo();
+  const ops = gitOps(r.d);
+  const c1 = r.commit("pins");
+  assert.deepEqual(pinsStateAt(ops, c1), { state: "current" });
+  r.put("engine/py/x.py", "x = 2\n");
+  assert.deepEqual(pinsStateAt(ops, r.commit("py only")), { state: "current" });
+  r.put("engine/src/lib.rs", "pub fn g() {}\n");
+  assert.match(pinsStateAt(ops, r.commit("engine")).reason, /records another source's build/);
+});
+
+test("pins (SEC #16034): a commit whose rule isn't the checkout's own blob is pending (v2 is never parsed); a v1 rule is read as data; a v1 line in a later rule isn't", () => {
+  const OTHER = "a".repeat(40), MINE = "b".repeat(40);
+  const v2 = 'export const SOURCE_PATHS = [\n  "engine",\n];\nh.update("wasm-source v2\\n");\n';
+  let ran = 0;
+  const fake = (rule) => git({ ruleBlob: () => MINE, coreSource: () => { ran++; return "c".repeat(64); }, revParse: (spec) => (spec.endsWith("^{commit}") ? M : spec.endsWith(":scripts/wasm-modules.mjs") ? OTHER : "e".repeat(40)), show: (rev, path) => (path === "scripts/wasm-modules.mjs" ? rule : git().show(rev, path)) });
+  assert.match(pinsStateAt(fake(v2), M).reason, /isn't this checkout's/);
+  assert.match(pinsStateAt(fake(PIN_RULE + v2), M).reason, /isn't this checkout's/, "#13115 itself: a v1 line and a v2 one");
+  assert.deepEqual(pinsStateAt(fake(PIN_RULE), M), { state: "current" }, "a v1 rule, as every commit before #13115 has it");
+  assert.equal(ran, 0, "core's code never runs for a rule that isn't the checkout's");
+});
+
+test("pins (SEC #16034): the child's answer is exactly core's state and the source on one line, else pending: other output, a hang, a non-zero exit", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  assert.deepEqual(pinsStateAt(gitOps(r.d), c1), { state: "current" });
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  for (const [what, body] of [
+    ["not hex", 'process.stdout.write("z".repeat(64) + "\\n");'],
+    ["no newline", 'process.stdout.write("0".repeat(64));'],
+    ["more than one line", 'process.stdout.write("0".repeat(64) + "\\n0\\n");'],
+    ["a non-zero exit", 'process.stdout.write("0".repeat(64) + "\\n"); process.exit(3);'],
+    ["a hang", "setInterval(() => {}, 1000);"],
+    ["a signal", 'process.kill(process.pid, "SIGKILL");'],
+  ]) {
+    const t0 = Date.now();
+    assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(body), coreTimeoutMs: 1500 }), c1).reason ?? "", /gave no answer/, what);
+    assert.ok(Date.now() - t0 < 10_000, `${what}: ended in time`);
+  }
+  // (and its environment has none of the parent's: only PATH and HOME)
+  const envOut = join(mkdtempSync(join(tmpdir(), "pins-env-")), "env.json");
+  process.env.PINS_TEST_SECRET = "s";
+  pinsStateAt(gitOps(r.d, { coreScript: stub(`import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(envOut)}, JSON.stringify(Object.keys(process.env).sort()));`) }), c1);
+  delete process.env.PINS_TEST_SECRET;
+  assert.deepEqual(JSON.parse(readFileSync(envOut, "utf8")).filter((k) => !["HOME", "PATH"].includes(k) && !/^(NODE_|__CF|LANG|LC_)/.test(k)), []);
+});
+
+test("pins (#16029): this reader and core's own sourceOf agree on this checkout's real commit (so the two can't drift apart silently)", async () => {
+  const core = await import(RULE_FILE);
+  const ops = gitOps(CHECKOUT), head = ops.revParse("HEAD");
+  const got = sourceAt(ops, head, ops.show(head, "wasm/pins.json"));
+  assert.ok(got.source, got.reason);
+  assert.equal(got.source, core.sourceOf(CHECKOUT, "HEAD"));
+});
+
+test("pins (#16163's rule): pins of the commit's own source that omit a module of core's MODULES are pending, as core's readPins has them", async () => {
+  const r = await v2Repo();
+  const ops = gitOps(r.d);
+  assert.deepEqual(pinsStateAt(ops, r.commit("pins")), { state: "current" });
+  r.put("wasm/pins.json", r.pins([r.MODULES.at(-1)]));
+  const st = pinsStateAt(ops, r.commit("a module left out"));
+  assert.equal(st.state, "pending");
+  // (core's parser says so: a core with partial pins names the module; a stricter one refuses the set)
+  assert.match(st.reason, new RegExp(`omits ${r.MODULES.at(-1).replace(/\./g, "\\.")}|pins refused by core's parser`));
+});
+
+test("pins (#16163's rule): core's own pending verdict is pending, naming the modules it omits; a malformed answer is pending too", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  const src = JSON.parse(r.pins()).source;
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("pending ${src} sagebrush-new.wasm,other.wasm\\n");`) }), c1).reason, /omits sagebrush-new\.wasm, other\.wasm/);
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("pending ${src}\\n");`) }), c1).reason, /core's own pinsState says pending/, "core's own verdict wins even when the source matches");
+  for (const out of ["unpinned x.wasm\\n", `current ${src}`, `pending ${src} a b\\n`, `current ${src.slice(1)}\\n`]) assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write(${JSON.stringify(out)});`) }), c1).reason, /gave no answer/, out);
+  // (the child reads the commit's pins on its stdin: data, as the commit has it)
+  const seen = join(mkdtempSync(join(tmpdir(), "pins-in-")), "in.txt");
+  pinsStateAt(gitOps(r.d, { coreScript: stub(`import { readFileSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(seen)}, readFileSync(0, "utf8"));`) }), c1);
+  assert.equal(readFileSync(seen, "utf8"), r.pins());
+});
+
+test("pins (Codex #16164): a \"current\" reply naming modules contradicts itself: pending; the child leaves no temporary folder, refused or not; pins past 1 MiB are read as core reads them", async () => {
+  const r = await v2Repo();
+  const c1 = r.commit("pins");
+  const src = JSON.parse(r.pins()).source;
+  const stub = (body) => { const f = join(mkdtempSync(join(tmpdir(), "pins-stub-")), "stub.mjs"); writeFileSync(f, body); return f; };
+  assert.match(pinsStateAt(gitOps(r.d, { coreScript: stub(`process.stdout.write("current ${src} ${r.MODULES.at(-1)}\\n");`) }), c1).reason, /gave no answer/);
+  // (the child's temporary folders are /tmp/pins-at-*: its environment has no TMPDIR)
+  const ours = () => readdirSync("/tmp").filter((n) => n.startsWith("pins-at-")).length;
+  const before = ours();
+  const ops = gitOps(r.d);
+  r.put("wasm/pins.json", r.pins([r.MODULES.at(-1)]));
+  const refused = r.commit("a module left out");
+  r.put("wasm/pins.json", JSON.stringify({ ...JSON.parse(r.pins()), extra: 1 }));
+  const unknownKey = r.commit("an unknown key");
+  for (const c of [refused, refused, unknownKey, c1]) pinsStateAt(ops, c);
+  assert.equal(ours(), before, "no pins-at-* folder left behind");
+  // (valid pins padded past 1 MiB: JSON whitespace; core reads them, so does this)
+  r.put("wasm/pins.json", r.pins().padEnd((1 << 20) + 1));
+  assert.deepEqual(pinsStateAt(ops, r.commit("big")), { state: "current" });
+});
+
+// (#5701: the dev-site records past readRecords' two pages: the newest read back to a baseline the workflow wrote decide,
+//  as the whole list would; without one among them, or with only a seed at the cut, it waits)
+const BOT = "github-actions[bot]";
+const baseRec = (id) => ({ id, creator: BOT, payload: { cloud: OLD, core: OLD, n: 70, migrations_applied: MIG, run_id: "7" }, state: "success" });
+const failRec = (id) => ({ id, creator: BOT, payload: { cloud: DEP, core: DEP, run_id: String(1000 + id), reason: "a stop" }, state: "failure" });
+test("plan (#5701): 200 records, two full pages, the workflow's baseline newest: decided, not 'weren't all read'", async () => {
+  const records = [baseRec(5000), ...Array.from({ length: 199 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): 250 records, the workflow's baseline among the newest 200: decided over it", async () => {
+  const records = [...Array.from({ length: 10 }, (_, i) => failRec(6000 - i)), baseRec(5000), ...Array.from({ length: 239 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.equal(d.deploy.baseline.cloud, OLD);
+});
+test("plan (#5701): no baseline the workflow wrote among the newest 200, or only a seed at the cut: waits", async () => {
+  const deep = [...Array.from({ length: 220 }, (_, i) => failRec(6000 - i)), baseRec(5000), SEEDREC];
+  assert.match((await plan(world({ records: deep }))).deploy.reason, /weren't all read, and no baseline the workflow wrote/);
+  // (a seed qualifies only as the oldest record of all: at the cut of a list that goes on, it can't be told)
+  const seedAtCut = [...Array.from({ length: 199 }, (_, i) => failRec(6000 - i)), { ...SEEDREC, id: 3 }, baseRec(2)];
+  assert.match((await plan(world({ records: seedAtCut }))).deploy.reason, /weren't all read/);
+});
+test("plan (#5701): a halt newer than the baseline still halts a list cut short", async () => {
+  const halted = { ...failRec(7000), payload: { ...failRec(7000).payload, halt: true, outcome: "rollback failed" } };
+  const records = [halted, baseRec(5000), ...Array.from({ length: 220 }, (_, i) => failRec(4999 - i))];
+  const d = await plan(world({ records }));
+  assert.equal(d.deploy.action, "skip");
+  assert.match(d.deploy.reason, /halted since run/);
 });

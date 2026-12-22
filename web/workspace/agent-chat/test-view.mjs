@@ -66,7 +66,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "delivered", settled: true }) === "Delivered to the running turn" && tag({ receipt: "queued", settled: true }).startsWith("Queued"), "settled never hides a receipt that says what became of it");
 }
 
-// ---- an agent's ids are keys, never a prototype's (daybreak3's E932-1): "__proto__" and "constructor" as a tool's call
+// ---- an agent's ids are keys, never a prototype's (the hardening review's E932-1): "__proto__" and "constructor" as a tool's call
 // and a prompt's id, in a turn made here and in one kept from before (an ordinary object, as JSON.parse makes it)
 {
   const p = newThread("p", "P");
@@ -104,7 +104,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(Object.getPrototypeOf(bt.tools) === Object.prototype && Object.getPrototypeOf(bt.attention) === Object.prototype && Object.hasOwn(bt.tools, "__proto__") && Object.hasOwn(bt.attention, "__proto__"),
     "a turn kept across a reload, its events going on: __proto__ is an own entry, the records' prototypes unchanged", { tools: Object.keys(bt.tools), att: Object.keys(bt.attention) });
 }
-// (grader's P6, P7 on #932 r2: in a kept turn, inherited names are never entries: a prompt "constructor" becomes a part
+// (the test review's P6, P7 on #932 r2: in a kept turn, inherited names are never entries: a prompt "constructor" becomes a part
 //  and is drawn; tool_output for calls "constructor" and "toString" that never started adds nothing and writes nowhere)
 {
   const k = newThread("k6", "K");
@@ -120,7 +120,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(kt.parts.some((x) => x.kind === "attention" && x.id === "constructor") && /data-attention="constructor"/.test(kh), "a kept turn: a prompt with id constructor becomes a part and is drawn", kt.parts);
   check(Object.keys(kt.tools).length === 0 && Object.output === undefined && Function.prototype.output === undefined && Object.prototype.output === undefined, "a kept turn: tool_output for calls constructor and toString that never started adds nothing, and writes onto no prototype", Object.keys(kt.tools));
 }
-// ---- usage and durations: finite, not negative, numbers (daybreak3's E932-2), as applied and again where drawn
+// ---- usage and durations: finite, not negative, numbers (the hardening review's E932-2), as applied and again where drawn
 {
   const q = newThread("q", "Q");
   let n = 0;
@@ -142,7 +142,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/12 tokens/.test(draw({ output_tokens: 12 }, 1500)) && /1\.5 s/.test(draw({ output_tokens: 12 }, 1500)), "…and good ones shown", draw({ output_tokens: 12 }, 1500).slice(-200));
 }
 
-// ---- grader's rows on #932: a hostile name with no spaces, the 32-character bound, negative and non-finite numbers
+// ---- the test review's rows on #932: a hostile name with no spaces, the 32-character bound, negative and non-finite numbers
 // from the wire (JSON's 1e400 is Infinity), and a tool finished "running"
 {
   const g = newThread("g", "G");
@@ -227,7 +227,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
-  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: a mirrored turn's error (its code only) says the same", null);
+  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);
 }
 
 // ---- #1789: a thinking block whose text isn't shown streams deltas with none: no "Thinking" disclosure until some
@@ -297,6 +297,35 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const t1 = performance.now(), hostile = diffHtml(distinct(20000, "x"), distinct(20000, "y")), ms1 = performance.now() - t1;
   check(noted(hostile) && ms1 < 2000, `diff: 20,000 x 20,000 distinct lines (400 M cells) is refused its table and returns at once (${ms1.toFixed(0)} ms)`);
   check(!/<img/i.test(diffHtml(HOSTILE, HOSTILE + "\n" + HOSTILE)) && !/<img/i.test(diffHtml(distinct(2001, HOSTILE), distinct(2000, HOSTILE))), "diff: lines escaped (no tag survives), in both forms");
+}
+
+// ---- #16907's narrow: a steer that goes in mid-message, then more of that same message: before → steer → after; a
+//      revision starts the message over; an agent's artifact over one the person opened becomes the agent's, with a card
+{
+  const th = newThread("ts", "T");
+  let n = 0;
+  const e2 = (e) => apply(th, { seq: ++n, turn_id: "w1", ...e }, 1000);
+  e2({ type: "turn_started" });
+  e2({ type: "message_revised", message: "m", revision: 1 });
+  e2({ type: "text_delta", message: "m", revision: 1, text: "before" });
+  th.entries.push({ kind: "user", id: "st", text: "the steer", mode: "steer", receipt: "delivered" });
+  const tw = th.entries.find((x) => x.kind === "turn");
+  tw.parts.push({ kind: "steer", id: "st" });
+  e2({ type: "text_delta", message: "m", revision: 1, text: " after" });
+  const order = tw.parts.map((p) => (p.kind === "message" ? "msg:" + p.text : p.kind));
+  check(JSON.stringify(order) === JSON.stringify(["msg:before", "steer", "msg: after"]), "a steer mid-message: the message's later text continues after the steer", order);
+  const html = turnNode(th, tw, hooks).innerHTML;
+  check(html.indexOf("before") < html.indexOf("the steer") && html.indexOf("the steer") < html.indexOf(" after") && html.indexOf("before") >= 0, "…and it's drawn in that order", html);
+  e2({ type: "message_revised", message: "m", revision: 2 });
+  const again = tw.parts.filter((p) => p.kind === "message");
+  check(again.length === 1 && again[0].text === "" && again[0].revision === 2, "a revision starts the message over: its continuation goes, its first part emptied", again);
+  // (an artifact the person opened from the sidebar (turn_id "") that the agent then writes: the agent's, with its card)
+  th.artifacts.push({ id: "/b.board.json", kind: "board", title: "b.board.json", path: "/b.board.json", body: "board", turn_id: "" });
+  e2({ type: "artifact", id: "/b.board.json", kind: "board", title: "b.board.json", path: "/b.board.json", body: "board" });
+  const a = th.artifacts.find((x) => x.id === "/b.board.json");
+  check(a.turn_id === "w1" && tw.parts.some((p) => p.kind === "artifact" && p.id === "/b.board.json"), "an agent's artifact over one the person opened: now the agent's (its turn), with a card in the turn", { a, parts: tw.parts.map((p) => p.kind) });
+  e2({ type: "artifact", id: "/c.md", kind: "markdown", title: "c.md", path: "/c.md", body: "# c" });
+  check(th.artifacts.find((x) => x.id === "/c.md")?.turn_id === "w1", "an agent's artifact whose event names no turn is its turn's", th.artifacts.find((x) => x.id === "/c.md"));
 }
 
 const failed = results.filter(([ok]) => !ok);

@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "same-rows-keep-integer-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x g y\n2  2 a 3\n3  5 c 6\n1 -1 b 0\n  g\n2 a\n3 c\n1 b\n   x g\n2  2 a\n3  5 c\n1 -1 b\n  g\n2 a\n3 c\n1 b\n  y\n2 1\n3 1\n1 1\n[1] 2 3 1\n"
+  },
+  {
+   "id": "same-rows-subset-and-zero-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n4 4 4\n2 2 2\n  x\n4 3\n2 3\ndata frame with 0 columns and 2 rows\n[1] 2 0\n[1] 4 2\n  x y\n3 3 2\n"
+  },
+  {
+   "id": "same-rows-names-and-automatic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\nq 6 6\np 5 5\n  x\nq 6\np 5\n[1] 1 2 3\n"
+  },
+  {
+   "id": "taken-rows-renumber-integer-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x g\n1 2 a\n2 5 c\n   x g\n1 -1 b\n2  2 a\n3  5 c\n  x\nq 2\n  x\nq 2\np 1\n"
+  },
+  {
+   "id": "summarise-renumbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  m\n1 1\n  m\n1 3\n    m\n1 1.5\n"
+  },
+  {
+   "id": "grouped-mutate-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "data-frame-of-a-result-keeps-integer-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n2 1\n  x y\n1 2 2\n2 1 1\n  x\n1 2\n2 1\ninteger : 2 1 \ninteger : 2 1 \ninteger : 2 1 \ninteger : 2 1 \ninteger : 3 1 \ncharacter : p q \ncharacter : u v \ninteger : 3 1 \ncharacter : u v \n  x y\n2 2 3\n1 1 4\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

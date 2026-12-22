@@ -42,10 +42,10 @@ export const ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mi
 export const MAX_RESULT = 1024 * 1024;
 // (a failed run's `detail`: the last line of its failing step's message, PR-controlled text (file and ref names come
 //  from the PR), so redacted and bounded here and again by the controller, kept in result.json and runs.jsonl only,
-//  never posted: sec2's D2, Dec 7)
+//  never posted: the security review's D2, Dec 7)
 export const DETAIL_MAX = 2048;
 // (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
-//  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
+//  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: the security review's T1)
 // (the unquoted key: value rule; a key follows any character that can't be part of one ([api_key: x], "password: x"),
 //  and runs to its colon through any header-token character (X-Api-Key+V2: x); a quoted key with an unquoted value too
 //  ("password": x).  Its keyword ends a word (api_key, apiKey, monkey, passwords), so keyboard: or tokenizer: is no key
@@ -94,34 +94,63 @@ function quoted(s) {
   }
   return out + s.slice(last);
 }
+// (terminal escapes and controls out, a control as a space)
+const plain = (s) => s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
 export function redactLine(text) {
   // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
-  //  long line of keys can't overflow the stack: sec2 on #6379)
-  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
-  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+  //  long line of keys can't overflow the stack: the security review on #6379)
+  const s = plain(typeof text === "string" ? text.trim().slice(0, 4096) : "");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
     .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
-    //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, sec2)
+    //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, the security review)
     .replace(KV, kvValue)
     // (a private key named bare, PEM armour or not: everything after it: #6356)
     .replace(/\bPRIVATE KEY\b.*$/gi, "PRIVATE KEY [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
+// (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it (#5655).  A line past
+//  redactLine's 4 KB isn't cut short there (its ending is often what says what went wrong: Codex on #10209) but redacted
+//  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A piece is redacted
+//  once alone and once with the next words after it (up to PROBE characters): if they differ, a rule reaches across the cut (a key: value's or an
+//  Authorization header's value runs to the line's end, PRIVATE KEY is two words), so the rest of the line isn't logged,
+//  only its length; likewise a piece with no whitespace to cut at.  (Not any keyword: KeyError: ... is no key, and its
+//  message is what the log is for: Codex's final round on #10209)
+const PROBE = 256;
+export const LOG_PIECE = 4096 - PROBE - 1;
+function redactLogLine(line) {
+  const s = plain(line).trim(), out = [];
+  let at = 0;
+  while (s.length - at > LOG_PIECE) {
+    const ws = s.slice(at, at + LOG_PIECE + 1).search(/\s\S*$/);
+    const piece = s.slice(at, at + (ws > 0 ? ws : LOG_PIECE));
+    const alone = redactLine(piece);
+    out.push(alone);
+    at += piece.length;
+    // (the next words, up to PROBE characters cut at whitespace, not only the next one: password | : LEAK1, a spaced
+    //  colon, reaches two words across the cut: Codex's narrow check on #10209)
+    const rest = s.slice(at).trimStart(), cut = rest.length > PROBE ? rest.slice(0, PROBE + 1).search(/\s\S*$/) : -1;
+    const next = rest.length <= PROBE ? rest : rest.slice(0, cut > 0 ? cut : PROBE);
+    if (ws <= 0 || redactLine(`${piece} ${next}`) !== [alone, redactLine(next)].filter(Boolean).join(" ")) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
+  }
+  out.push(redactLine(s.slice(at)));
+  return out.filter(Boolean).join(" ");
+}
+export const redactLines = (text) => (typeof text === "string" ? text : "").split("\n").map(redactLogLine).filter(Boolean).join("\n");
 export function redact(text, max = DETAIL_MAX) {
   const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   return clip(redactLine(last), max);
 }
-// ---- a failing job's tail (sec2's D2 terms, T1-T3): the last TAIL_LINES lines of its own ci-local output, every line
+// ---- a failing job's tail (the security review's D2 terms, T1-T3): the last TAIL_LINES lines of its own ci-local output, every line
 // redacted, at most TAIL_JOB_MAX bytes per job (oldest lines dropped first), TAIL_JOBS jobs and TAIL_ALL_MAX bytes in all;
 // kept in result.json for runs.jsonl only, never posted
 export const TAIL_LINES = 40, TAIL_JOB_MAX = 2048, TAIL_JOBS = 8, TAIL_ALL_MAX = 16384;
 // (node-tests' units only: up to TAIL_WIDE_LINES lines and TAIL_WIDE_MAX bytes, as their failure comes well before the
-//  job's own diagnostics at its end (sec2, Dec 8). Chosen by the UNIT, which comes from the controller's plan (unitOf
+//  job's own diagnostics at its end (the security review, Dec 8). Chosen by the UNIT, which comes from the controller's plan (unitOf
 //  over the --jobs it gave), never from a name the job's output supplies; the total stays TAIL_ALL_MAX)
 export const TAIL_WIDE_LINES = 200, TAIL_WIDE_MAX = 8192;
 const WIDE_UNIT = /^node-tests(?:\.\d{1,4}\+?)?$/;
@@ -272,7 +301,7 @@ with os.fdopen(fd, "w") as f:
     json.dump(out, f)
 os.replace(path + ".tmp", path)
 sys.exit(code if code >= 0 else 128 - code)`;
-// ---- the heartbeat (sec2's closed form): a detached sampler writes heartbeat.json beside the result every HEARTBEAT_MS,
+// ---- the heartbeat (the security review's closed form): a detached sampler writes heartbeat.json beside the result every HEARTBEAT_MS,
 // integers only (unix seconds, MemAvailable and MemTotal kB, load x100, uptime s), the last HEARTBEAT_KEEP samples and the
 // lowest MemAvailable seen; it stops when worker-run is gone.  The controller fetches it when an exec dies.
 export const HEARTBEAT_MS = 60_000, HEARTBEAT_KEEP = 10;
@@ -606,8 +635,9 @@ export function writeResult(out, result) {
 export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, detail: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
-  // (a step that failed: its message logged, and its last line, redacted, kept as the result's detail)
-  const fail = (error, message) => (log(message), (result.detail = redact(message) || null), done(error));
+  // (a step that failed: its message logged, every line redacted (it's PR-controlled text, as the detail is: #5655), and
+  //  its last line, redacted, kept as the result's detail)
+  const fail = (error, message) => (log(redactLines(message)), (result.detail = redact(message) || null), done(error));
   try {
     ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {

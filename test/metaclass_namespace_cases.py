@@ -1,6 +1,6 @@
 # The namespace a class body runs in is the one its metaclass is given (not
 # a copy), as CPython's: a function metaclass, a type subclass, and the
-# class's __classdict__ (astra's lazy-annotations ea4f6a63 note); compared
+# class's __classdict__ (the correctness review's lazy-annotations ea4f6a63 note); compared
 # with CPython by test/metaclass-namespace.test.ts
 saved = []
 

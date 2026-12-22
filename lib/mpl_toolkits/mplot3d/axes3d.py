@@ -26,6 +26,22 @@ except ImportError:  # (this file under CPython, loaded by path: no hook, the pl
         return None
 
 _AXES = "xyz"
+
+
+def _lim_float(v):
+    """a limit as a float, as Matplotlib's 3-D set_xlim takes it: text refused with its numpy error, a one-element
+    array taken"""
+    if isinstance(v, (str, bytes)):
+        raise TypeError("ufunc 'isinf' not supported for the input types, and the inputs could not be safely coerced "
+                        "to any supported types according to the casting rule ''safe''")
+    try:
+        return float(v)
+    except TypeError:
+        import numpy as np
+        arr = np.asarray(v, dtype=float)
+        if arr.size != 1:
+            raise
+        return float(arr.reshape(-1)[0])
 # (the 2-D view a 3-D Axes projects into, Axes3D.set_top_view's: -0.95 / dist to 0.9 / dist)
 _VIEW = (-0.095, 0.09)
 # (the margin autoscaling adds on each side, Matplotlib 3.9's automargin, 1/48)
@@ -33,7 +49,7 @@ _VIEW_MARGIN = 1 / 48
 
 # (what a 3-D Axes doesn't draw yet: each raises NotImplementedError when called)
 _NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
-           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "errorbar", "step",
+           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "step",
            "stem", "stairs", "axhline", "axvline", "axhspan", "axvspan", "axline", "hlines", "vlines", "pie",
            "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
            "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
@@ -171,6 +187,12 @@ class Axes3D(Axes):
 
     clear = cla
 
+    @property
+    def axison(self):
+        """False, as Matplotlib's: its Axes3D turns the 2-D axes off when made (its own panes and axes are
+        _axis3don), and set_axis_on/off, axis('on'/'off') and cla leave that so."""
+        return False
+
     def set_axis_off(self):
         """The panes, grid, axis lines, ticks and labels hidden (the surfaces and title still drawn), as
         Matplotlib's Axes3D.set_axis_off; axis('off') too."""
@@ -182,6 +204,20 @@ class Axes3D(Axes):
 
     def __repr__(self):
         return "<Axes3D: >"
+
+    # (Axes.axis takes and returns the limits of these, as Matplotlib's _axis_names)
+    _axis_names = ("x", "y", "z")
+
+    def _axis3_auto(self, tight):
+        """axis('auto') and axis('tight'): every axis autoscaled again; 'tight' then autoscaled tight and kept, as
+        Matplotlib's"""
+        for a in self._axis_names:
+            self._autos[a][0] = True
+        self.autoscale_view(tight=False)
+        if tight:
+            self.autoscale_view(tight=True)
+            for a in self._axis_names:
+                self._autos[a][0] = False
 
     # the view
     def view_init(self, elev=None, azim=None, roll=None, vertical_axis="z", share=False):
@@ -230,8 +266,8 @@ class Axes3D(Axes):
                                 "Cannot pass both 'top' and '%smax'" % a)
             hi = kmax
         cur = self._lim[a]
-        lo = cur[0] if lo is None else float(lo)
-        hi = cur[1] if hi is None else float(hi)
+        lo = cur[0] if lo is None else _lim_float(lo)
+        hi = cur[1] if hi is None else _lim_float(hi)
         if lo != lo or hi != hi:
             raise ValueError("Axis limits cannot be NaN or Inf")
         if math.isinf(lo) or math.isinf(hi):
@@ -352,7 +388,16 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-            self._put_lim(a, *self._margined(v0, v1))
+                if rcParams.get("axes.autolimit_mode") == "round_numbers" and self._ticker3[a].get("major") is None:
+                    # (out to the outer ticks, as Matplotlib's AutoLocator's view_limits; ticks set (a FixedLocator)
+                    # round nothing, as its view_limits)
+                    t = mpl_ticks(v0, v1, self._nbins3(), three_d=True, round_numbers=True)
+                    v0, v1 = t[0], t[-1]
+            lo, hi = self._margined(v0, v1)
+            # (a decreasing axis stays decreasing, as Matplotlib's set_xbound keeps it)
+            if self._lim[a][0] > self._lim[a][1]:
+                lo, hi = hi, lo
+            self._put_lim(a, lo, hi)
 
     def get_autoscalex_on(self):
         return self._autos["x"][0]
@@ -423,12 +468,14 @@ class Axes3D(Axes):
         if fixed is not None:
             return list(fixed)
         lo, hi = sorted(self._lim[a])
+        return mpl_ticks(lo, hi, self._nbins3(), three_d=True)
+
+    def _nbins3(self):
         # (MaxNLocator's 'auto' bins: the Axes' width in points over 3 tick labels' size, at most 9; an x axis's
         # tick space for all three axes, as Matplotlib's 3-D axes are)
         w_in = self._box_in()[0]
         size = self._style["_sizes"]["tick_size"] / PT
-        nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
-        return mpl_ticks(lo, hi, nbins, three_d=True)
+        return min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
 
     def _minor3(self, a):
         """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs: (location, key)"""
@@ -574,9 +621,10 @@ class Axes3D(Axes):
     # plotting
     def _legend_handles(self):
         """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color),
-        wireframe and line (a line) and scatter (its points), in the order they were added; [(primitive, label)], the
-        label None for none."""
-        return [(art._prim, art.get_label() or None) for art in self._art3d]
+        wireframe and line (a line) and scatter (its points), in the order they were added, but those labelled
+        '_nolegend_' (which a legend of labels alone skips too, as Matplotlib's); [(primitive, label)], the label None
+        for none."""
+        return [(art._prim, art.get_label() or None) for art in self._art3d if art.get_label() != "_nolegend_"]
 
     def _add3d(self, art):
         art.axes = self
@@ -684,6 +732,13 @@ class Axes3D(Axes):
         return col
 
     scatter3D = scatter
+
+    def errorbar(self, x, y, z, zerr=None, yerr=None, xerr=None, fmt="", barsabove=False, errorevery=1, ecolor=None,
+                 elinewidth=None, capsize=None, capthick=None, xlolims=False, xuplims=False, ylolims=False,
+                 yuplims=False, zlolims=False, zuplims=False, axlim_clip=False, *, data=None, **kwargs):
+        """Matplotlib 3.11.1's 3-D errorbar signature (z and zerr; a positional fourth argument is zerr, not the 2-D
+        xerr), so a call binds as Matplotlib's; not drawn yet, NotImplementedError"""
+        raise NotImplementedError("Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far")
 
     def plot_surface(self, X, Y, Z, *, norm=None, vmin=None, vmax=None, lightsource=None, axlim_clip=False, **kwargs):
         """A surface over the grid X, Y (2-D arrays, or broadcast to Z's shape) of heights Z, as Matplotlib's: at

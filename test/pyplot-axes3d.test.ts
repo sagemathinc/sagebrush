@@ -43,12 +43,13 @@ test("plot_surface's strides and counts, a NaN height (its patch kept without th
     "ValueError Either rstride or cstride must be non zero\n");
 });
 
-test("a 3-D Axes is drawn: its description, the surface's patches, tick and axis labels (turned along their axis); its 2-D plotting methods, polar and unknown projections refused", () => {
-  const out = run("import matplotlib.pyplot as plt, numpy as np\nfig = plt.figure()\nax = fig.add_subplot(projection='3d')\nX, Y = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5))\nax.plot_surface(X, Y, X * Y)\nax.plot_wireframe(X, Y, X * Y + 1, rstride=2, cstride=2)\nax.set_xlabel('x'); ax.set_zlabel('height')\nsvg = fig._svg()\nprint(fig.description())\nprint(svg.count('fill=\"#'), '>1.0</text>' in svg, '>height</text>' in svg, 'rotate(' in svg)\nfor name, call in ((\"text\", lambda: ax.text(0, 0, 0, 's')), (\"polar\", lambda: plt.figure().add_subplot(projection='polar')),\n                   (\"unknown\", lambda: plt.subplot(projection='bogus'))):\n    try:\n        call()\n    except Exception as e:\n        print(name, type(e).__name__, e)");
+test("a 3-D Axes is drawn: its description, the surface's patches, tick and axis labels (turned along their axis); its 2-D plotting methods and errorbar (matplotlib's 3-D signature, not drawn yet), polar and unknown projections refused", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nfig = plt.figure()\nax = fig.add_subplot(projection='3d')\nX, Y = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5))\nax.plot_surface(X, Y, X * Y)\nax.plot_wireframe(X, Y, X * Y + 1, rstride=2, cstride=2)\nax.set_xlabel('x'); ax.set_zlabel('height')\nsvg = fig._svg()\nprint(fig.description())\nprint(svg.count('fill=\"#'), '>1.0</text>' in svg, '>height</text>' in svg, 'rotate(' in svg)\nfor name, call in ((\"text\", lambda: ax.text(0, 0, 0, 's')), (\"errorbar\", lambda: ax.errorbar([1], [2], [3], 0.5)), (\"polar\", lambda: plt.figure().add_subplot(projection='polar')),\n                   (\"unknown\", lambda: plt.subplot(projection='bogus'))):\n    try:\n        call()\n    except Exception as e:\n        print(name, type(e).__name__, e)");
   assert.equal(out,
     "Plot: 3-D axes: surface of 16 patches, wireframe of 6 lines; x (x) from -0.07292 to 1.073, y from -0.07292 to 1.073, z (height) from -0.04167 to 2.042\n" +
     "16 True True True\n" +
     "text NotImplementedError Axes3D.text: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far\n" +
+    "errorbar NotImplementedError Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far\n" +
     "polar NotImplementedError add_subplot(projection='polar'): Sagebrush draws rectilinear and 3-D Axes only\n" +
     "unknown ValueError Unknown projection 'bogus'\n");
 });
@@ -207,4 +208,16 @@ test("a surface's colors read before a draw are the projected ones kept from the
 test("a legend keeps no colors of the surfaces it leaves out (a '_' label, or past its labels), and a saved figure's colors read are the ones drawn, and saving again draws them again (the array mapped once, a stateful norm called once), as matplotlib's (#4704)", () => {
   const out = run("import io, re\nimport matplotlib.pyplot as plt, numpy as np\nfrom matplotlib.colors import ListedColormap, Normalize\nx, y = np.meshgrid([0., 1.], [0., 1.])\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(x, y, x + y, color='red', shade=False, label='_hidden')\nax.legend()\ns.set_facecolor('blue')\nprint(s.get_facecolor().tolist())\nax = plt.figure().add_subplot(projection='3d')\na = ax.plot_surface(x, y, x + y, color='red', shade=False)\nb = ax.plot_surface(x, y, x - y, color='red', shade=False)\nax.legend(['first'])\nb.set_facecolor('blue')\nprint(b.get_facecolor().tolist())\nclass Flip(Normalize):\n    n = 0\n    def __call__(self, value, clip=None):\n        Flip.n += 1\n        return np.zeros(np.shape(value)) if Flip.n % 2 else np.ones(np.shape(value))\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(x, y, x + y, cmap=ListedColormap(['red', 'blue']), norm=Flip())\nfor _ in range(2):\n    buf = io.StringIO(); ax.figure.savefig(buf, format='svg')\n    print(re.findall(r'fill=\"(#[0-9a-f]{6})\"', buf.getvalue())[-1], s.get_facecolor().tolist(), s.get_facecolor().tolist())");
   assert.equal(out, "[[0.0, 0.0, 1.0, 1.0]]\n[[0.0, 0.0, 1.0, 1.0]]\n#ff0000 [[1.0, 0.0, 0.0, 1.0]] [[1.0, 0.0, 0.0, 1.0]]\n#ff0000 [[1.0, 0.0, 0.0, 1.0]] [[1.0, 0.0, 0.0, 1.0]]\n");
+});
+
+test("a 3-D Axes' axison is False, as matplotlib 3.11's (its Axes3D turns the 2-D axes off when made); a 2-D Axes' follows set_axis_off", () => {
+  assert.equal(run([
+    "import matplotlib.pyplot as plt",
+    "fig = plt.figure(); ax = fig.add_subplot(projection='3d'); out = [ax.axison]",
+    "ax.set_axis_off(); out.append(ax.axison); ax.set_axis_on(); out.append(ax.axison); ax.axis('off'); out.append(ax.axison)",
+    "ax.axis('on'); out.append(ax.axison); ax.cla(); out.append(ax.axison)",
+    "a2 = plt.axes(projection='3d'); a2.set_axis_off(); out.append(a2.axison)",
+    "f, b = plt.subplots(); out.append(b.axison); b.set_axis_off(); out.append(b.axison)",
+    "print(out)",
+  ].join("\n")), "[False, False, False, False, False, False, False, True, False]\n");
 });

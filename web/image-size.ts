@@ -4,7 +4,7 @@
 // document (a notebook's outputs, Markdown's data: images, a board's
 // pictures) are shown only within MAX_SIDE and MAX_PIXELS each, and
 // LOAD_PIXELS in all for one document; past that, a placeholder says so and
-// the picture is kept as it was.  (daybreak's SEC-B00-1 follow-up.)
+// the picture is kept as it was.  (the hardening review's SEC-B00-1 follow-up.)
 
 export const MAX_SIDE = 8192, MAX_PIXELS = 40_000_000, LOAD_PIXELS = 80_000_000;
 
@@ -100,7 +100,7 @@ export const SVG_MAX_B64 = 2_800_000, SVG_MAX_BYTES = 2_000_000;
 const SVG_URL = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/]*={0,2})$/;
 
 // (a length: a number, unitless or px; anything else, a percentage, another unit or a character
-// reference, is not read, and then the SVG is refused: a browser may size it otherwise, astra's SVG-SIZE-1)
+// reference, is not read, and then the SVG is refused: a browser may size it otherwise, the correctness review's SVG-SIZE-1)
 const svgLength = (v: string): number | null => {
   const m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(px)?\s*$/i.exec(v);
   const x = m ? Number(m[1]) : NaN;
@@ -109,8 +109,29 @@ const svgLength = (v: string): number | null => {
 
 /** An SVG's size from its text: its root <svg>'s width and height, both there and plain lengths, rounded
  * up; null if its root isn't an <svg> or it hasn't both.  (Never from its viewBox: a browser sizes such an
- * SVG otherwise, 300 × 150 shaped by it, daybreak3's SVG-VIEWBOX-SIZE-1.) */
+ * SVG otherwise, 300 × 150 shaped by it, the hardening review's SVG-VIEWBOX-SIZE-1.) */
 export function svgSize(text: string): { w: number; h: number } | null {
+  const attrs = svgRoot(text);
+  if (!attrs) return null;
+  const aw = attrs.get("width"), ah = attrs.get("height");
+  const w = aw === undefined ? null : svgLength(aw), h = ah === undefined ? null : svgLength(ah);
+  if (!w || !h) return null;
+  const W = Math.ceil(w), H = Math.ceil(h);
+  return Number.isFinite(W) && Number.isFinite(H) ? { w: W, h: H } : null;
+}
+
+/** How an SVG is fitted to a box of another shape, as its root <svg> says: its preserveAspectRatio (alignment and
+ * meet or slice) when it has a viewBox and says one of the values it can, else "xMidYMid meet" (the default, and
+ * without a viewBox the attribute does nothing).  An <img> fits the SVG so; an SVG <image> of it may instead fit
+ * it by its own attribute (Firefox does), so the board's SVG export gives the <image> this one. */
+export function svgAspect(text: string): string {
+  const a = svgRoot(text), v = a?.get("preserveAspectRatio")?.trim();
+  const m = a?.has("viewBox") && v !== undefined ? /^(?:defer\s+)?(none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(meet|slice))?$/.exec(v) : null;
+  return !m ? "xMidYMid meet" : m[1] === "none" ? "none" : `${m[1]} ${m[2] ?? "meet"}`;
+}
+
+// (an SVG's root <svg>'s attributes, the first of each name; null if its root isn't an <svg>)
+function svgRoot(text: string): Map<string, string> | null {
   // (before the root: a BOM, an XML declaration, comments and white space; a DOCTYPE is refused)
   let t = text.replace(/^\uFEFF/, "").slice(0, 65536);
   for (;;) {
@@ -124,11 +145,7 @@ export function svgSize(text: string): { w: number; h: number } | null {
   if (!m) return null;
   const attrs = new Map<string, string>();
   for (const a of m[1].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) if (!attrs.has(a[1])) attrs.set(a[1], a[2] ?? a[3]);
-  const aw = attrs.get("width"), ah = attrs.get("height");
-  const w = aw === undefined ? null : svgLength(aw), h = ah === undefined ? null : svgLength(ah);
-  if (!w || !h) return null;
-  const W = Math.ceil(w), H = Math.ceil(h);
-  return Number.isFinite(W) && Number.isFinite(H) ? { w: W, h: H } : null;
+  return attrs;
 }
 
 /** The bytes base64 of this length and padding decodes to, read before it is decoded. */
@@ -140,7 +157,7 @@ export function svgText(base64: string): string | null {
   if (base64.length > SVG_MAX_B64 || b64Bytes(base64) > SVG_MAX_BYTES || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
   try {
     const bin = atob(base64);
-    // (its one form: the base64 its bytes encode to, so no other spelling of them, daybreak3's SVG-BASE64-CANON-1)
+    // (its one form: the base64 its bytes encode to, so no other spelling of them, the hardening review's SVG-BASE64-CANON-1)
     if (bin.length > SVG_MAX_BYTES || btoa(bin) !== base64) return null;
     return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
   } catch {

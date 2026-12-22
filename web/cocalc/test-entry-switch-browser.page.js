@@ -5,6 +5,9 @@ import { createNotebook, WorkerKernel, CocalcProjectStore, fakeSession, wireEntr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PATH = "hw/lab1.ipynb", PATH_B = "hw/lab2.ipynb";
 const nbText = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] });
+// (an attach that a later attach overtakes while it loads shows nothing and rejects with navWon (#6278): true then, false
+//  if it attached; any other error is thrown)
+const overtaken = (p) => p.then(() => false, (e) => { if (e?.navWon) return true; throw e; });
 const codeOf = (text) => { try { const c = JSON.parse(text).cells[0].source; return Array.isArray(c) ? c.join("") : c; } catch { return null; } };
 const waitFor = async (f, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(50); } return false; };
 
@@ -102,9 +105,9 @@ window.run = async () => {
     t.done();
   }
   // (two queued edits: x = 2 written; x = 3, x = 4 and x = 5 typed 700 ms apart; A -> B; once x = 3 lands, the file
-  //  changed outside; back to A: the newest, x = 5, is what's shown and what either choice writes)
+  //  changed outside or left alone; back to A: x = 5 is shown and saved, with or without a question)
   out.twoQueued = {};
-  for (const choice of ["copy", "overwrite"]) {
+  for (const choice of ["unchanged", "copy", "overwrite"]) {
     const t = await setup();
     t.type("x = 2");
     await waitFor(async () => (await t.file()) === "x = 2");
@@ -113,6 +116,14 @@ window.run = async () => {
     t.type("x = 5"); await sleep(700);
     await t.nb.attach(otherStore());
     const landed = await waitFor(async () => (await t.file()) === "x = 3", 12000);
+    if (choice === "unchanged") {
+      await t.nb.attach(t.store);
+      const back = t.editor();
+      const clean = await waitFor(() => t.store.state === "clean" && !t.store.ownUnsaved());
+      out.twoQueued.unchanged = { landed, back, clean, editor: t.editor(), file: await t.file() };
+      t.done();
+      continue;
+    }
     t.project.touch(PATH, nbText("x = 333"));
     await t.nb.attach(t.store);
     const asked = await waitFor(() => !!t.button("Overwrite"), 15000);
@@ -221,15 +232,15 @@ window.run = async () => {
     await t.nb.attach(t.storeB);
     t.project.touch(PATH, nbText("x = 4"));
     t.delayVerb("versions", 1100);
-    const lateA = t.nb.attach(t.store);
+    const lateA = overtaken(t.nb.attach(t.store));
     await sleep(240);
     await t.nb.attach(t.storeB);
     await sleep(550);
     const before = t.editor();
-    await lateA;
+    const lateOvertaken = await lateA;
     t.type("b = 2");
     await waitFor(async () => (await t.file(PATH_B)) === "b = 2", 12000);
-    out.lateAttach = { before, editor: t.editor(), shownB: t.nb.store === t.storeB, fileB: await t.file(PATH_B) };
+    out.lateAttach = { overtaken: lateOvertaken, before, editor: t.editor(), shownB: t.nb.store === t.storeB, fileB: await t.file(PATH_B) };
     t.done();
   }
   // (I2: A asked (x = 2 here, x = 3 on disk); B; A deleted or changed to x = 4; the recheck on return fails (OFFLINE):
@@ -353,7 +364,7 @@ window.run = async () => {
     const poll = t.store.check();
     await sleep(50);
     t.project.touch(PATH, nbText("x = 5"));
-    const a1 = t.nb.attach(t.store);
+    const a1 = overtaken(t.nb.attach(t.store)); // (overtaken or not, by how soon its read comes back: either is fine)
     await sleep(20);
     await t.nb.attach(otherStore());
     const letRecheck = t.holdVerb("read");

@@ -197,7 +197,7 @@ class N5(E2(), E2(), int):
 t(lambda: (len(seen_bases), seen_bases[0] is seen_bases[1], type(seen_bases[0]), len(seen_bases[0]), N5.__bases__))
 
 
-# @sagebrush-astra's review probes of a71b3d50 (CORR-A71-1..6)
+# the correctness review's review probes of a71b3d50 (CORR-A71-1..6)
 
 def show(name, f):
     try:
@@ -318,7 +318,7 @@ show("union issubclass abc", lambda: issubclass(list, collections.abc.Iterable |
 show("union isinstance late", lambda: isinstance("s", int | str | list[int]))
 
 
-# @sagebrush-astra's review probe of 621a4691 (CORR-621-1, 2): metaclass hooks
+# the correctness review's review probe of 621a4691 (CORR-621-1, 2): metaclass hooks
 # Ordinary class attributes under different metaclass hook bindings.
 events=[]
 class Hooked(type):
@@ -385,7 +385,7 @@ show('star iteration again',lambda:(repr(next(iter(star))),next(iter(star)).__un
 show('star nested',lambda:list[star])
 
 
-# @sagebrush-astra's review probe of 6c84d71f (CORR-6C8-1), to its str
+# the correctness review's review probe of 6c84d71f (CORR-6C8-1), to its str
 # subclass names (refused: test/generic-alias.test.ts) and without the
 # wrong-receiver wording
 

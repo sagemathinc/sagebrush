@@ -279,11 +279,11 @@ export async function openTemplate(host: Host): Promise<void> {
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
   // (an outline this code can't read: said from the start, and Remove outline shown only for one it can, so an
   // unreadable one isn't removed before the user has seen why)
-  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
-  // until there is an outline to save)
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, Save outline held
+  // until there is an outline to save, and Remove outline held, as hidden, without a saved outline this page reads)
   saveBtn.disabled = true;
   removeBtn.hidden = !saved;
-  removeBtn.disabled = busy;
+  removeBtn.disabled = busy || !saved;
   note.textContent = withUnread(busy ? "Saving…" : "", true);
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are. One that lands in this document after the dialog read it (made through a store

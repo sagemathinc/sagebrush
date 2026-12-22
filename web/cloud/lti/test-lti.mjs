@@ -305,7 +305,7 @@ ok(r.status === 200, "...and the code still works after that refusal (nothing wa
   ok(rl.status === 200, "a configuration URL with a 1.5 KiB token in its query registers (Canvas)");
   const r5 = await admin("codes", { owner_ref: "ownerL", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
   ok((await reg((await j(r5)).code, `${LMS}/config?t=${"x".repeat(5000)}`)).status === 400, "...but not one over 4 KiB");
-  // astra's note: the bootstrap URL (its query can carry a credential) is never stored, in pending data, audit or anywhere
+  // the correctness review's note: the bootstrap URL (its query can carry a credential) is never stored, in pending data, audit or anywhere
   const inReg = (await db.prepare("SELECT count(*) AS n FROM registrations WHERE bootstrap LIKE '%TOKSECRET%' OR policy LIKE '%TOKSECRET%' OR coalesce(iss, '') LIKE '%TOKSECRET%'").first()).n;
   const inAudit = (await (await mf.getD1Database("LTI_AUDIT", "lti")).prepare("SELECT count(*) AS n FROM audit WHERE detail LIKE '%TOKSECRET%'").first()).n;
   const inCodes = (await db.prepare("SELECT count(*) AS n FROM codes WHERE bootstrap LIKE '%TOKSECRET%'").first()).n;
@@ -909,7 +909,7 @@ async function sessionFor(sub, context) {
   ok(toCocalc().length === cocalc0, `completing parked erasures fetched nothing from a cocalc origin (${toCocalc().map(([u]) => u)})`);
 }
 
-// the three paths @sagebrush asked to cover: collisions, concurrent first launches, erasure admission
+// the three paths the coordinator asked to cover: collisions, concurrent first launches, erasure admission
 {
   const seam = (op) => tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op }) });
   const m0 = await reg1();
@@ -945,7 +945,7 @@ async function sessionFor(sub, context) {
   await seam({ receipts: { n: 0, age_ms: 0 } });
 }
 
-// ================= CORR-LTIA-1 (astra): a lower-role relaunch revokes the elevated session; a delayed older launch can't restore it
+// ================= CORR-LTIA-1 (the correctness review): a lower-role relaunch revokes the elevated session; a delayed older launch can't restore it
 {
   const ticketOf = async (roles) => {
     const { state, nonce, cookie } = await cookieLogin();
@@ -980,7 +980,7 @@ async function sessionFor(sub, context) {
   const sl3 = await j(await redeem((await ticketOf(L)).ticket));
   ok((await renewTok(sl2.token)).status === 200 && (await renewTok(sl3.token)).status === 200 && (await renewTok(si.token)).status === 401, "two learner tabs both live; the instructor session before them is revoked");
 }
-// ================= CORR-LTIA-2 (astra): a policy edit in flight can't undo a revocation
+// ================= CORR-LTIA-2 (the correctness review): a policy edit in flight can't undo a revocation
 {
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "policy_update", on: true }) });
   const edit = admin("policy", { owner_ref: "ownerA", rid: R2.rid, staff_ref: "staff1", policy: { ...R2.policy, framing_origins: [LMS, "https://extra2.vmtest"] } });
@@ -998,7 +998,7 @@ async function sessionFor(sub, context) {
   }
   ok(threw && (await db.prepare("SELECT state FROM registrations WHERE rid = ?").bind(R2.rid).first()).state === "revoked", "CORR-LTIA-2: revoked is terminal for every write path (trigger)");
 }
-// ================= daybreak3's stage-A limits (LIMIT-STAGEA1-1..3), at the caps, against the charge errata
+// ================= the hardening review's stage-A limits (LIMIT-STAGEA1-1..3), at the caps, against the charge errata
 {
   // codes: 16,384 B fixed + 1,536 B a row, by the trigger's byte predicate; the 21st maximum-width code is refused
   const q = async () => db.prepare("SELECT count, bytes, cap_bytes FROM quota WHERE scope = 'env' AND kind = 'codes'").first();
@@ -1042,10 +1042,10 @@ async function sessionFor(sub, context) {
   ok(cn > 0 && cb === cn * 208, `every consumed transaction is charged 208 B (${cn} rows, ${cb} B)`);
   ok(un > 0 && ub === un * 112, `every used ticket is charged 112 B (${un} rows, ${ub} B)`);
 }
-// ================= CORR-LTIA-1, r2 (astra on 7d748910): every downward change is fenced, the strongest fence at one time
+// ================= CORR-LTIA-1, r2 (the correctness review on 7d748910): every downward change is fenced, the strongest fence at one time
 {
   const renewTok = (tok) => tool("/lti/session/renew", { method: "POST", headers: { ...sameOrigin, authorization: `Bearer ${tok}` }, body: "{}" });
-  // astra's case 1: learner, then a guest relaunch, through real launches: the learner session ends
+  // the correctness review's case 1: learner, then a guest relaunch, through real launches: the learner session ends
   const tk = async (roles) => {
     const { state, nonce, cookie } = await cookieLogin();
     const html = await (await launchPost(signJwt(claims(state, nonce, { "https://purl.imsglobal.org/spec/lti/claim/roles": roles, sub: "ltia-r2" })), state, cookie)).text();
@@ -1071,7 +1071,7 @@ async function sessionFor(sub, context) {
     ok(a.ok && b.ok && (await renewS(a.value.sid)).status === 401 && !older.ok && older.code === "stale_launch", `CORR-LTIA-1 r2: ${hi} -> ${lo} ends the ${hi} session, and an older ${hi} launch is refused after it`);
     if (lo !== "guest") ok((await renewS(b.value.sid)).status === 200, `(the ${lo} session lives)`);
   }
-  // astra's case 2: learner then guest at the SAME time: the guest's (lower) fence holds, so a delayed same-time learner is refused
+  // the correctness review's case 2: learner then guest at the SAME time: the guest's (lower) fence holds, so a delayed same-time learner is refused
   {
     const m = mem();
     const L = await j(await sess(m, "learner", T));
@@ -1098,7 +1098,7 @@ async function sessionFor(sub, context) {
     ok(g.ok && L1.ok && I.ok && (await renewS(I.value.sid)).status === 401 && (await renewS(L2.value.sid)).status === 200 && (await renewS(L3.value.sid)).status === 200, "upgrades revoke nothing, a downgrade revokes the generation, same-rank launches after it revoke nothing");
   }
 }
-// ================= amendment 1's erasure: astra's CORR-LTIMAP-1..5 and daybreak3's LIMIT-STAGEA2-1..3
+// ================= amendment 1's erasure: the correctness review's CORR-LTIMAP-1..5 and the hardening review's LIMIT-STAGEA2-1..3
 {
   const gate = (name, on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name, on }) });
   const step = () => tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
@@ -1218,7 +1218,7 @@ async function sessionFor(sub, context) {
   const churn = await j(await tool("/__test/fill", { method: "POST", body: JSON.stringify({ course: cc }) }));
   ok(churn.members === 0 && churn.erased === 300 && churn.sessions === 0, `LIMIT-STAGEA2-3: 300 create/erase cycles leave no member rows or sessions, only the bounded tombstones (${JSON.stringify(churn)})`);
   {
-  // CORR-LTIMAP-1 (astra on 23bec044): no tombstone is evicted early, even hours old; a full table refuses (fail closed)
+  // CORR-LTIMAP-1 (the correctness review on 23bec044): no tombstone is evicted early, even hours old; a full table refuses (fail closed)
   const ce = "6".repeat(32);
   const victim = "c0ffee".padEnd(32, "0");
   await tool("/__test/session", { method: "POST", body: JSON.stringify({ course: ce, rid: R1.rid, sub: "v", member: victim, role: "learner", ago_ms: 0 }) });
@@ -1239,7 +1239,7 @@ async function sessionFor(sub, context) {
   const room = await j(await tool(`/__test/course?course=${cc2}&op=erase&ref=${"9".repeat(32)}`));
   const after4 = await j(await tool("/__test/fill", { method: "POST", body: JSON.stringify({ course: cc2 }) }));
   ok(room.ok === true && after4.erased <= 5000, `tombstones past 400 days are swept, making room (${after4.erased})`);
-  // CORR-LTIMAP-6 (astra's repro): 101 concurrent erasures of distinct subjects against the 100-open-job cap
+  // CORR-LTIMAP-6 (the correctness review's repro): 101 concurrent erasures of distinct subjects against the 100-open-job cap
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "erase_journal", on: true }) });
   const open0 = (await reg1()).erasures.length;
   const calls = Array.from({ length: 101 }, (_, i) => admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: `race-${i}`, erase_id: `erase-race-${String(i).padStart(10, "0")}`, issued_at: Date.now(), actor_ref: "adminA" }));
@@ -1277,7 +1277,7 @@ async function sessionFor(sub, context) {
   await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { admits: 0, receipts: { n: 0, age_ms: 0 } } }) });
   }
 }
-// ================= LIMIT-STAGEA3-1 (daybreak3): the 4 KiB bootstrap bounds are UTF-8 bytes, at every step
+// ================= LIMIT-STAGEA3-1 (the hardening review): the 4 KiB bootstrap bounds are UTF-8 bytes, at every step
 {
   await db.prepare("DELETE FROM codes").run();
   const code = async () => (await j(await admin("codes", { owner_ref: "ownerM", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["mb.vmtest"] }))).code;
@@ -1553,7 +1553,7 @@ async function sessionFor(sub, context) {
     await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "shard_sweep", on: false }) });
     await lvl();
   }
-  // CORR-LTIDL-2 r2 (astra): only SQLite's exact abort forms are confirmed refusals; text that merely mentions the words is not
+  // CORR-LTIDL-2 r2 (the correctness review): only SQLite's exact abort forms are confirmed refusals; text that merely mentions the words is not
   const cls = async (message) => (await j(await tool("/__test/classify", { method: "POST", body: JSON.stringify({ message }) }))).refusal;
   const real = {
     "D1_ERROR: quota: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_TRIGGER)": "quota",
@@ -1957,7 +1957,7 @@ async function sessionFor(sub, context) {
   for (const t of many) await cgate("giveBack", t.id);
   await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
   ok((await cgate("live")) === 0, "(every ticket returned)");
-  // ---- #15 review: regressions (daybreak3's LIMIT-PRIVATE15-A3-1-1, -2; auth's SELF-A3-1-1, -3)
+  // ---- #15 review: regressions (the hardening review's LIMIT-PRIVATE15-A3-1-1, -2; auth's SELF-A3-1-1, -3)
   {
     // SELF-A3-1-1 / LIMIT-PRIVATE15-A3-1-1: with a call unresolved, issue answers 429 at once (never waits), and the
     // one coalesced resolution runs at the gate's internal 1 call/s however many issues ask
@@ -1980,7 +1980,7 @@ async function sessionFor(sub, context) {
     }
     const attempts = (await gstate()).sends - s0, took = Date.now() - t0;
     ok(left === 0 && attempts <= Math.ceil(took / 1000) + 1, `LIMIT-PRIVATE15-A3-1-1: the resolution's attempts stay within 1 call/s while issues keep asking (${attempts} attempts in ${took} ms; resolved ${left === 0})`);
-    // CORR-LTI15-1 (astra3): a pause, or recovering, while issue awaits its startup probe admits nothing
+    // CORR-LTI15-1 (the correctness review): a pause, or recovering, while issue awaits its startup probe admits nothing
     // (the startup probe's first call held on a test gate until the mode has changed: no host speed decides the order)
     const holdProbe = (on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "probe_first_call", on, once: true }) });
     const probeParked = async () => {
@@ -2001,7 +2001,7 @@ async function sessionFor(sub, context) {
       ok(!got.ok && got.code === "paused" && live1 === live0, `CORR-LTI15-1: ${mode} while issue awaits the startup probe: refused, live unchanged (${JSON.stringify(got)}, ${live0} → ${live1})`);
     }
     await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
-    // CORR-LTI15-2 (astra3): a persisted unknown call of an upload ticket (calls_used 1, spent 0, the instance dead
+    // CORR-LTI15-2 (the correctness review): a persisted unknown call of an upload ticket (calls_used 1, spent 0, the instance dead
     // before its answer); the next write on that ticket resolves it first, is then refused as spent, and writes nothing
     await reset();
     const tc = await iss("upload", OW);
@@ -2031,7 +2031,7 @@ async function sessionFor(sub, context) {
     const [a1q, a2q] = await Promise.all([q1, q2]);
     ok(!a1q.ok && !a2q.ok && a2q.code === "ticket_spent", `SELF-A3-1-3: a request queued on a ticket that a resolution then spends is refused at the front of the queue (${a2q.code})`);
     await cgate("giveBack", tq.id);
-    // LIMIT-PRIVATE15-A3-1-1, remainder (daybreak3's ruling 965f621c, option A): the gate's own calls' tombstones
+    // LIMIT-PRIVATE15-A3-1-1, remainder (the hardening review's ruling 965f621c, option A): the gate's own calls' tombstones
     // (the probe's here; checkpoints' and wakes' in A3-2) wait on the internal 1/s bucket; a weighted ticket's
     // tombstone is paid by its weight within R and doesn't
     {
@@ -2092,7 +2092,7 @@ async function sessionFor(sub, context) {
   L = await sbLaunch({ sb_assignment: aidL, sb_rev: "2" }, "rl-pin-1");
   const pin1b = await pinOf("placement", R1.rid, plc("rl-pin-1"));
   ok(L.status === 200 && pin1b.rev === 1, "a second launch never moves an existing placement pin; an old pinned rev still launches after a new revision");
-  // astra's CORR-LTI5A3-4 trace: P pins A/rev2; a stale launch with A/rev1 and deep-link pin J2 inserts and deletes nothing
+  // the correctness review's CORR-LTI5A3-4 trace: P pins A/rev2; a stale launch with A/rev1 and deep-link pin J2 inserts and deletes nothing
   await sbLaunch({ sb_assignment: aidL, sb_rev: "2" }, "rl-pin-2");
   const J2 = "b2".repeat(16);
   await dlPinAt(R1.rid, J2, aidL, 1);
@@ -2293,7 +2293,7 @@ async function sessionFor(sub, context) {
   ok((await ags("charged", `&rid=${R1.rid}`)) === 1, "a stale release removes nothing");
   await rq("release", 3);
   ok((await ags("charged", `&rid=${R1.rid}`)) === 0, "the current incarnation's release removes it");
-  // LIMIT-PR9-1 (daybreak3): every AGS fetch, retries included, takes a day unit and a Fleet unit first, failing closed
+  // LIMIT-PR9-1 (the hardening review): every AGS fetch, retries included, takes a day unit and a Fleet unit first, failing closed
   const outday = (n) => tool(`/__test/ags?op=outday&rid=${R1.rid}&n=${n}`).then(j);
   const fleetT = (t) => tool(`/__test/ags?op=fleet&tokens=${t}`).then(j);
   const counts = () => ({ hits: agsP.hits, tokens: agsP.tokenReqs.length, scores: agsP.scores.length });
@@ -2371,7 +2371,7 @@ async function sessionFor(sub, context) {
   const er = await j(await tool(`/__test/course?course=${course}&op=erase&ref=${ref}`));
   const after = await ags("inspect");
   ok(er.ok && after.state.length === 0 && after.outbox.length === 0 && (await ags("charged", `&rid=${R1.rid}`)) === 0, `erasing the member releases and deletes their score keys (${JSON.stringify(er)})`);
-  // ---- #9's fix round: astra's CORR-AGS-1/-2 probes and daybreak3's LIMIT-PR9-2, as regressions
+  // ---- #9's fix round: the correctness review's CORR-AGS-1/-2 probes and the hardening review's LIMIT-PR9-2, as regressions
   const gate = (name, on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name, on, once: true }) });
   const parked = async (name) => {
     for (let i = 0; i < 500; i++) {

@@ -35,9 +35,11 @@ f.show()
   }
 });
 
-test("mixed missing coordinates emit strict JSON nulls without losing the remaining segment", () => {
+test("mixed missing coordinates emit strict JSON without losing the remaining segment: a float64 typed array with NaN gaps, as plotly 7.1.0's", () => {
   // Node's parser rejects the bare NaN/Infinity literals accepted by Python's
-  // default json.loads. Parse the actual public MIME string here.
+  // default json.loads. Parse the actual public MIME string here. (A list of numbers with a missing value is a
+  // float64 column, as plotly express's DataFrame makes it: the gaps are NaN inside its typed array, which Plotly.js
+  // draws as gaps; each expected x below is plotly 7.1.0's to_json.)
   const figures = py(`
 import plotly.express as px
 for missing in (None, float("nan"), float("inf"), float("-inf")):
@@ -45,14 +47,58 @@ for missing in (None, float("nan"), float("inf"), float("-inf")):
     print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
 `).trim().split("\n").map(line => JSON.parse(line));
   assert.equal(figures.length, 4);
-  for (const figure of figures) {
-    assert.deepEqual(figure.data[0].x, [0, null, null, 3, 4]);
+  const xs = ["AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPh/AAAAAAAACEAAAAAAAAAQQA==", "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPh/AAAAAAAACEAAAAAAAAAQQA==",
+    "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPB/AAAAAAAACEAAAAAAAAAQQA==", "AAAAAAAAAAAAAAAAAAD4fwAAAAAAAPD/AAAAAAAACEAAAAAAAAAQQA=="];
+  for (const [i, figure] of figures.entries()) {
+    assert.deepEqual(figure.data[0].x, { dtype: "f8", bdata: xs[i] });
     assert.equal(figure.data[0].type, "scatter3d");
     assert.equal(figure.data[0].mode, "lines");
     // The existing finite coordinates retain their binary representation.
     assert.deepEqual(figure.data[0].y, { dtype: "i1", bdata: "AAECAwQ=" });
     assert.deepEqual(figure.data[0].z, figure.data[0].y);
   }
+});
+
+test("supported integer dtypes keep their binary dtype; int64 and uint64 are narrowed (#4772)", () => {
+  // plotly.py 7.1.0 emits int16 as i2 and uint8 as u1 even when the values fit in i1.
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+for dt in ("int8", "int16", "int32", "uint8", "uint16", "uint32", "int64", "uint64"):
+    f = px.line_3d(x=np.array([1, 2, 3], dtype=dt), y=[0, 1, 2], z=[0, 1, 2])
+    print(json.dumps(json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"]))
+`).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(out, [
+    { dtype: "i1", bdata: "AQID" },
+    { dtype: "i2", bdata: "AQACAAMA" },
+    { dtype: "i4", bdata: "AQAAAAIAAAADAAAA" },
+    { dtype: "u1", bdata: "AQID" },
+    { dtype: "u2", bdata: "AQACAAMA" },
+    { dtype: "u4", bdata: "AQAAAAIAAAADAAAA" },
+    { dtype: "i1", bdata: "AQID" },
+    { dtype: "u1", bdata: "AQID" },
+  ]);
+});
+
+test("a 2-D integer update serializes as plotly's typed array with its shape, and a figure over 8 MB narrows its integer arrays (#7268)", () => {
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+f = px.line_3d(x=[0,1,2], y=[0,1,2], z=[0,1,2])
+f.update_traces(x=np.array([[1],[2],[3]], dtype="int16"))
+print(json.dumps(json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"]))
+a = np.arange(500_000, dtype="int32") % 120
+t = px.line_3d(x=a, y=a, z=a)._repr_mimebundle_()["application/vnd.plotly.v1+json"]
+d = json.loads(t)["data"][0]
+print(len(t) <= 8_000_000, [d[k]["dtype"] for k in "xyz"], d["x"]["bdata"][:8])
+`).trim().split("\n");
+  // (plotly 7.1.0 writes an N-d array of a dtype plotly.js has a typed array for in C order with its shape,
+  // the int16 kept as i2, as the N-d marker_color rows of plotly-update-traces.test.ts)
+  assert.deepEqual(JSON.parse(out[0]), { dtype: "i2", bdata: "AQACAAMA", shape: "3, 1" });
+  // i1 for 0, 1, 2, 3, 4, 5: the same values; the i4 arrays would exceed the notebook's 8 MB limit
+  assert.equal(out[1], "True ['i1', 'i1', 'i1'] AAECAwQF");
 });
 
 test("public coordinate reassignment wins over cached encoding and retains untouched axes", () => {
@@ -256,11 +302,20 @@ a = np.array([3,4,5,6], dtype="int64")
 f = px.line_3d(x=a, y=a, z=a, color=["a","b","a","b"])
 d = json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
 print([(t["name"], t["x"]["dtype"], list(struct.unpack("<bb", base64.b64decode(t["x"]["bdata"])))) for t in d["data"]])
+# A Series as color is named by its own name, so labels renames it by that name, not by "color" (#4753).
+df = pd.DataFrame(dict(x=[1,2], y=[3,4], z=[5,6], k=["a","b"], color=[7,8]))
+f = px.line_3d(df, x="x", y="y", z="z", color=df["k"], labels={"k": "color", "color": "Group"})
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
+# A standalone Series named as another argument's field (z) is named by its argument, "color" (#4753).
+f = px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=pd.Series(["a","b"], name="z"))
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
 `], { encoding: "utf8", timeout: 60000 });
   assert.equal(out, [
     "[('a', [3.0, 5.0], [30.0, 50.0], [300.0, 500.0]), ('b', [4.0, 6.0], [40.0, 60.0], [400.0, 600.0])]",
     "['i1', 'i1']",
     "[('a', 'i1', [3, 5]), ('b', 'i1', [4, 6])]",
+    "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
+    "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
     "",
   ].join("\n"));
   } finally {
@@ -294,6 +349,46 @@ print(g)
     "grouped xyz [('a', [0.0, 1.0], [1.0, 0.0], [0.0, 1.0]), ('b', [2.0, 3.0], [1.0, 0.0], [2.0, 3.0])]",
     "rabbits J",
     "Figure(2 traces: Scatter3d(name='a', 2 points), Scatter3d(name='b', 2 points))",
+    "",
+  ].join("\n"));
+});
+
+test("labels renames an array color by its argument name, as x/y/z (#4753)", () => {
+  // An array argument is named by the argument, so labels={"color": ...} renames it: legend title and hover prefix.
+  // A color column is renamed by its own name only.
+  const out = py(`
+import numpy as np
+import plotly.express as px
+for f in (px.line_3d(x=[1,2,3], y=[1,2,3], z=[1,2,3], color=["a","b","a"], labels={"color":"Group"}),
+          px.line_3d(x=np.array([1,2]), y=[1,2], z=[1,2], color=np.array([1,2]), labels={"color":"G", "x":"X"}),
+          px.line_3d(x=[1,2], y=[1,2], z=[1,2], color=["a","b"]),
+          px.line_3d({"x":[1,2], "y":[1,2], "z":[1,2], "k":["a","b"]}, x="x", y="y", z="z", color="k", labels={"color":"G"})):
+    print(f.layout.legend.title.text, [t.hovertemplate for t in f.data])
+# A color label that is also an axis's label: one field, the axis's, in the color's (first) place.
+f = px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=["a","b"], labels={"color":"z"})
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
+# A label that is not a str is refused, as plotly does (TypeError).
+for bad in (7, None, ["Group"]):
+    try:
+        px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=["a","b"], labels={"color": bad})
+    except TypeError as e:
+        print("TypeError", e)
+# No values: no traces and no legend title, whatever the label (plotly's empty figure).
+for label in (None, "Group"):
+    f = px.line_3d(x=[], y=[], z=[], color=[], labels={"color": label})
+    print(len(f.data), f.layout.legend.title.text)
+`);
+  assert.equal(out, [
+    "Group ['Group=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'Group=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "G ['G=1<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'G=2<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "color ['color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'color=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "k ['k=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'k=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "z z=%{z}<br>x=%{x}<br>y=%{y}<extra></extra>",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not int",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not NoneType",
+    "TypeError line_3d(labels=...): the label of 'color' must be a str, not list",
+    "0 None",
+    "0 None",
     "",
   ].join("\n"));
 });
@@ -411,19 +506,12 @@ print(json.dumps([f._figure() for f in figures]))
   assert.equal(observed.length, fixture.results.length);
   for (let i = 0; i < observed.length; i++) {
     const expected = structuredClone(fixture.results[i].to_dict);
-    // These four paths are defaults filled by plotly.py (marker.symbol, also
-    // a default, is emitted since update_traces can set markers). Every remaining
-    // key, value and binary dtype/bdata container is compared without coercion.
+    // Only the template is left out (marker.symbol, a default, is emitted since
+    // update_traces can set markers); the layout is plotly express's whole, its
+    // scene domain, legend tracegroupgap and an untitled figure's top margin
+    // included (#16301). Every key, value and binary dtype/bdata container is
+    // compared without coercion.
     delete expected.layout.template;
-    assert.deepEqual(expected.layout.scene.domain, { x: [0, 1], y: [0, 1] });
-    delete expected.layout.scene.domain;
-    assert.equal(expected.layout.legend.tracegroupgap, 0);
-    delete expected.layout.legend.tracegroupgap;
-    if (!Object.keys(expected.layout.legend).length) delete expected.layout.legend;
-    if (expected.layout.margin) {
-      assert.deepEqual(expected.layout.margin, { t: 60 });
-      delete expected.layout.margin;
-    }
     for (const t of expected.data) {
       assert.deepEqual(t.marker, { symbol: "circle" });
     }

@@ -3,5 +3,10 @@
   "class": "none",
   "owner": "engine arithmetic (exact linear algebra)",
   "reason": "test code: the metering test's accounting meter with no upper bound; refuses nothing"
+ },
+ "engine/arith/tests/zmat_meter.rs :: zmat_units_and_stop_checks :: let mut meter = Meter::accounting(u64::MAX); #1": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "The Stop test measures the work charged before an interrupt with an accounting meter."
  }
 }

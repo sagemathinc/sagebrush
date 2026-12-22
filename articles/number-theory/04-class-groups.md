@@ -8,11 +8,15 @@ computation of class groups" (Math. Comp. 1999); Bach's averaging;
 Belabas, Diaz y Diaz and Friedman; Grenié and Molteni (arXiv:1507.00602,
 1607.02430, 2212.09461). PARI was used only as an oracle and benchmark.*
 
-Like PARI's `quadclassunit` and `bnfinit`, the default results assume GRH,
-which makes the bound on the generators small. For small discriminants, an
-unconditional certificate (`nf/proof.rs`, Sage's `proof=True`) plays the
-role of PARI's `bnfcertify`; beyond its limits it refuses rather than
-return the GRH value.
+The fast proof uses a small bound on the generators and a separate
+analytic certificate for $hR$. Sagebrush treats the GRH dependency as
+proven (see `lib/_erh.py`). The maximal order computation uses Miller's
+test under GRH to prove large factors of the defining polynomial's
+discriminant. The work allowance (`poly.work`) is unlimited by default.
+A stopping estimate or a factor left unproven by work or memory limits
+still prevents a proof. In Sage mode,
+`K.class_group(proof=True, unconditional=True)` selects the independent
+certificate in `nf/proof.rs`, which plays the role of PARI's `bnfcertify`.
 
 The certificates combine exact integer arithmetic with floating-point
 estimates, such as the analytic lower bound for $hR$ and the regulator's
@@ -36,9 +40,10 @@ implementation, has not been written yet.
 - a Hermite normal form modulo a multiple of the determinant;
 - the Smith form for the structure.
 
-$\det L$ is a multiple of $h$. The analytic class number formula puts the
-true $h$ within $\sqrt 2$ of an estimate (Bach's weighted Euler product),
-so $\det L$ is $h$ once it falls below $\sqrt 2$ times the estimate.
+$\det L$ is a multiple of $h$. Bach's weighted Euler
+product gives a stopping estimate. To certify the result, the engine
+checks that $\det L$ is strictly below twice a proven lower bound for
+$h$ from Belabas and Friedman. The only possible multiple is then $h$.
 
 **What made it fast:**
 
@@ -55,8 +60,8 @@ so $\det L$ is $h$ once it falls below $\sqrt 2$ times the estimate.
   0.1 s.
 
 **Results.** All 405 random discriminants up to $10^{30}$ and a 64-entry
-benchmark agree with PARI. The default call also certifies the result
-under GRH, which costs 75–150 ms below $10^{25}$. Certified, we are faster
+benchmark agree with PARI. The default analytic certificate
+costs 75–150 ms below $10^{25}$. Certified, we are faster
 than PARI from about $10^{27}$, and 18–32× faster at $10^{41}$–$10^{47}$;
 uncertified, from about $10^{15}$, and 38–58× faster. At $10^{47}$ PARI
 takes 284 s and we take 8.8 s (5.2 s uncertified).

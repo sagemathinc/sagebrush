@@ -50,6 +50,26 @@ def r_structure(value, attrs):
     return "structure(" + value + ", " + ", ".join(f"{key} = {val}" for key, val in attrs.items()) + ")"
 
 
+def r_value(value):
+    """Any stored value (rill-data's trees: vectors, lists, data frames, factors, matrices, tables) as an R literal."""
+    if isinstance(value, RList):
+        literal = "list(" + ", ".join(r_value(v) for v in value.data) + ")"
+    else:
+        literal = r_vector(RVector(value.type, value.data))
+    if not value.attrs:
+        return literal
+    attrs = {}
+    for name, v in value.attrs.items():
+        if name == "row.names" and v.type == "integer" and v.attrs and "automatic" in v.attrs:
+            attrs[name] = "c(NA_integer_, %dL)" % -len(v.data)
+        else:
+            attrs[name] = r_value(v)
+    # (structure() would reorder row.names and names; attributes<- keeps the recorded order)
+    return "`attributes<-`(" + literal + ", list(" + ", ".join(
+        "%s = %s" % (json.dumps(k) if not k.replace(".", "").isalnum() or k[0].isdigit() else
+                     ("`%s`" % k), v) for k, v in attrs.items()) + "))"
+
+
 def r_frame(frame):
     columns = "list(" + ", ".join(r_vector(column) for column in frame.data) + ")"
     attrs = {}
@@ -101,6 +121,11 @@ def main():
             if column.attrs:
                 column.attrs["levels"].data[0] = "changed"
         assert r_frame(make_dataset(name, make_df, auto_rows)) == literal, name
+    from _rill.data import SETS
+    from _rill.datasets import stored
+    for name in sorted(SETS):
+        literal = r_value(stored(name))
+        checks.append(f'check("{name}", {literal})')
     env = dict(os.environ, LC_ALL="C.UTF-8", TZ="UTC")
     subprocess.run([rscript, "--vanilla", "-"], input=R_CHECK + "\n".join(checks) + "\n",
                    text=True, env=env, check=True, timeout=120)

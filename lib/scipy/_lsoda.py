@@ -4,12 +4,16 @@ The core follows scipy/integrate/src/lsoda.c; the odeint driver follows
 scipy/integrate/_odepackmodule.c and _odepack_py.py. See NOTICE.md for the
 copyright, BSD license and ODEPACK attribution. The floating-point order is
 pinned by design/odeint-lsoda.md. Banded Jacobians are not implemented.
+src/runtime/odeint.ts mirrors odeint_drive's loop, _lsoda, _stoda and their
+helpers statement by statement and runs by default (CORE); this port is the
+reference: a change is made here first, then mirrored there.
 """
 import math
 import sys
 import warnings
 from bisect import bisect_right
 import numpy as np
+import _numpy
 
 _EPS = 2.220446049250313e-16
 _SAFE_MIN = 2.2250738585072014e-308
@@ -28,6 +32,18 @@ def _fmax(a, b):
 
 def _fmin(a, b):
     return b if a != a or b < a else a
+
+
+def _sgn(a):
+    # a's sign (+-1.0), or a itself when zero or NaN. ODEPACK's direction
+    # tests (has tn reached tout or tcrit along h?) multiply two differences,
+    # a product that underflows to zero on spans near 1e-170 and so reports
+    # tout reached early (#5052). Products of these signs keep each test's
+    # outcome without the underflow. intdy's range guard and itask 4's tout
+    # tests keep SciPy's product: with tcrit = tout an underflow there takes
+    # tout as reached and intdy's value at tout, as SciPy and master do, where
+    # the tcrit test would return the state at tn for it (#10930 review).
+    return 1.0 if a > 0.0 else -1.0 if a < 0.0 else a
 
 
 def _div(a, b):
@@ -777,6 +793,9 @@ def _output_bytes(n, m, full_output):
 def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm, ipiv):
     """One LSODA call. Only odeint's itask 1/4, istate 1/2 and jt 1/2.
 
+    A continuation counts mxstep from step st.nsout when set (the driver's
+    output interval spans its critical-time calls), else from this call.
+
     The unused itask 2/3/5, istate 3 and banded paths are intentionally
     omitted. Callback exceptions propagate before snapshot/output copying.
     """
@@ -805,7 +824,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.mxstep = opt["mxstep"] or 500
         st.mxordn = min(opt["mxordn"] or 100, 12)
         st.mxords = min(opt["mxords"] or 100, 5)
-        if (tout - t) * h0 < 0.0:
+        if _sgn(tout - t) * _sgn(h0) < 0.0:
             return _mark_error(st, t)
         if opt["hmax"] < 0.0 or opt["hmin"] < 0.0:
             return _mark_error(st, t)
@@ -836,7 +855,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.maxord = st.mxordn
         st.h0_short = False
         if itask == 4:
-            if (tcrit - tout) * (tout - t) < 0.0:
+            if _sgn(tcrit - tout) * _sgn(tout - t) < 0.0:
                 return _mark_error(st, t)
             if h0 != 0.0 and _crosses(t + h0 - tcrit, h0):
                 h0 = tcrit - t
@@ -906,17 +925,18 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         initial_jump = 0
     else:
         initial_jump = 1
-        st.nslast = st.nst
+        st.nslast = st.nst if st.nsout is None else st.nsout
         if itask == 1:
-            if not ((st.tn - tout) * st.h < 0.0):
+            if not (_sgn(st.tn - tout) * _sgn(st.h) < 0.0):
                 if _intdy(st, tout, yh, y) != 0:
                     return _mark_error(st, t)
                 return _finish(st, tout, 2)
         else:  # itask 4
-            if (st.tn - tcrit) * st.h > 0.0:
+            if _sgn(st.tn - tcrit) * _sgn(st.h) > 0.0:
                 return _mark_error(st, t)
-            if (tcrit - tout) * st.h < 0.0:
+            if _sgn(tcrit - tout) * _sgn(st.h) < 0.0:
                 return _mark_error(st, t)
+            # itask 4's tout tests keep SciPy's product (see _sgn).
             if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
@@ -927,7 +947,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                         y[i] = yh[i]
                     return _finish(st, tcrit, 2)
                 tnext = st.tn + st.h * (1.0 + 4.0 * _EPS)
-                if not ((tnext - tcrit) * st.h <= 0.0):
+                if not (_sgn(tnext - tcrit) * _sgn(st.h) <= 0.0):
                     st.h = (tcrit - st.tn) * (1.0 - 4.0 * _EPS)
                     if istate == 2 and st.jstart >= 0:
                         st.jstart = -2
@@ -991,7 +1011,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             st.insufi = min(st.insufi, 1)
             st.jstart = -1
         if itask == 1:
-            if (st.tn - tout) * st.h < 0.0:
+            if _sgn(st.tn - tout) * _sgn(st.h) < 0.0:
                 continue
             if _intdy(st, tout, yh, y) != 0:
                 return _mark_error(st, t)
@@ -1010,7 +1030,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 y[i] = yh[i]
             return _finish(st, tcrit, 2)
         tnext = st.tn + st.h * (1.0 + 4.0 * _EPS)
-        if (tnext - tcrit) * st.h <= 0.0:
+        if _sgn(tnext - tcrit) * _sgn(st.h) <= 0.0:
             continue
         st.h = (tcrit - st.tn) * (1.0 - 4.0 * _EPS)
         if st.jstart >= 0:
@@ -1045,6 +1065,7 @@ class _State:
         self.hu = self.tn = self.tsw = self.tolsf = 0.0
         self.nst = self.nfe = self.nje = self.nqu = self.mused = 0
         self.imxer = 0
+        self.nsout = None
         self.h0_short = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
@@ -1122,54 +1143,65 @@ def _real_values(v):
 
 
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
+# ode_function_thunk's conversion of what func returned: a list of n floats.
+# The native core (_numpy._odeint_drive) reads a plain list of n ints, floats
+# or np.float64s and a float64 ndarray of shape (n,) itself, and calls this for
+# anything else, so the errors are these.
+def _rhs_values(r, n):
+    _safe_float(r)
+    # The common small-RHS list and scalar cases need no temporary
+    # ndarray. Only a list of real scalars (or zero-dimensional real arrays): one
+    # holding an array of values takes the general path, which checks the
+    # rank as SciPy's conversion does; so does a NumPy complex element (its
+    # subclass's __float__ is not its value), with the general path's
+    # safe-scalar error behavior.  A Python complex subclass is tried as a
+    # scalar (its __float__ may give its value, as SciPy reads it); a plain
+    # complex fails float() and takes the general path.
+    if type(r) is list and len(r) == n and all(
+            (isinstance(v, (float, int, complex)) and not isinstance(v, np.complexfloating))
+            or (isinstance(v, np.ndarray) and v.ndim == 0 and v.dtype.kind != "c") for v in r):
+        try:
+            values = [float(v) for v in r]
+        except (TypeError, ValueError):
+            pass
+        else:
+            return values
+    if n == 1 and isinstance(r, (float, int)):
+        return [float(r)]
+    # As SciPy's conversion (NumPy's, without forced casting): an array,
+    # or an object's __array__, is cast safely, so a complex or object
+    # one is refused; NumPy complex scalars, alone or in any sequence,
+    # give their real parts with ComplexWarning (a Python complex stays
+    # refused).
+    # Discovery (shape included) precedes any conversion or warning.
+    if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
+        r = _array_float(r)
+    if isinstance(r, np.ndarray):
+        if r.dtype.kind not in "biuf":
+            raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                            % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+    else:
+        found, complex_found = _discover(r)
+        if complex_found:
+            np.asarray(_shape_probe(found), dtype=float)
+            r = _real_values(found)
+    a = np.asarray(r, dtype=float)
+    if a.ndim > 1:
+        raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
+    if a.size != n:
+        raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)." % (a.size, n))
+    return [float(v) for v in a.reshape(n).tolist()]
+
+
+# Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # ode_function_thunk. A fresh array deliberately isolates solver state.
 def _rhs_thunk(func, args, n, tfirst):
     def f(tv, yv, out):
         ya = np.array(yv, dtype=float)
         r = func(float(tv), ya, *args) if tfirst else func(ya, float(tv), *args)
-        _safe_float(r)
-        # The common small-RHS list and scalar cases need no temporary
-        # ndarray. Convert each original result after checking its container;
-        # the general path retains shape and safe-scalar error behavior.
-        # (not a NumPy complex element: its subclass's __float__ is not its
-        # value)
-        if type(r) is list and len(r) == n and not any(isinstance(v, np.complexfloating) for v in r):
-            try:
-                values = [float(v) for v in r]
-            except (TypeError, ValueError):
-                pass
-            else:
-                for i in range(n):
-                    out[i] = values[i]
-                return
-        if n == 1 and isinstance(r, (float, int)):
-            out[0] = float(r)
-            return
-        # As SciPy's conversion (NumPy's, without forced casting): an array,
-        # or an object's __array__, is cast safely, so a complex or object
-        # one is refused; NumPy complex scalars, alone or in any sequence,
-        # give their real parts with ComplexWarning (a Python complex stays
-        # refused).
-        # Discovery (shape included) precedes any conversion or warning.
-        if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
-            r = _array_float(r)
-        if isinstance(r, np.ndarray):
-            if r.dtype.kind not in "biuf":
-                raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
-                                % ("scalar" if r.ndim == 0 else "array data", r.dtype))
-        else:
-            found, complex_found = _discover(r)
-            if complex_found:
-                np.asarray(_shape_probe(found), dtype=float)
-                r = _real_values(found)
-        a = np.asarray(r, dtype=float)
-        if a.ndim > 1:
-            raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
-        if a.size != n:
-            raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)." % (a.size, n))
-        values = a.reshape(n).tolist()
+        values = _rhs_values(r, n)
         for i in range(n):
-            out[i] = float(values[i])
+            out[i] = values[i]
     return f
 
 
@@ -1202,8 +1234,15 @@ def _lrw_liw(n, mxordn, mxords):
         raise error("Incorrect value for mxordn.")
     if mxords < 0:
         raise error("Incorrect value for mxords.")
-    return max(20 + n*(mxordn + 1) + 3*n,
-               20 + n*(mxords + 1) + 3*n + n*n + 2), 20 + n
+    # Each size is C int arithmetic: past 2**31-1 it wraps, too small for
+    # the core, which then reports illegal input. When the larger one is
+    # negative, allocating the workspace fails at once (#5036).
+    wrap = lambda v: (v + 0x80000000) % 0x100000000 - 0x80000000
+    lrw = max(wrap(20 + n*(mxordn + 1) + 3*n),
+              wrap(20 + n*(mxords + 1) + 3*n + n*n + 2))
+    if lrw < 0:
+        raise MemoryError()
+    return lrw, 20 + n
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -1224,6 +1263,21 @@ def _intdy_batch(st, tt, i0, i1, yh, out):
     return 0
 
 
+_FLOAT_FIELDS = ("hu", "tcur", "tolsf", "tsw")
+_INT_FIELDS = ("nst", "nfe", "nje", "nqu", "mused")
+_TABLES = [_ADAMS[0], _ADAMS[1], _BDF[0], _BDF[1], list(_CM1), list(_CM2)]
+# Which core runs odeint's loop: "native" (src/runtime/odeint.ts, the same
+# float operations in the same order as this port, through _numpy) or
+# "python" (this port, the reference; the tests compare the two).
+CORE = "native"
+
+
+def _info_rows(info, k, end, values):
+    """The infodict slots of outputs k..end-1: the exit block's snapshot."""
+    for key, value in zip(_FLOAT_FIELDS + _INT_FIELDS, values):
+        info[key][k - 1:end - 1] = value
+
+
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # odepack_odeint, with bit-identical intdy batching on itask 1 only.
 def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
@@ -1234,18 +1288,30 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     reserved = _output_bytes(n, m, full_output)
     _admit_workspace(n,False,reserved)
     jac = None if Dfun is None else _jac_thunk(Dfun, args, n, tfirst, col_deriv)
-    st = _State(n, rt, at, itol, 2 if Dfun is None else 1, jac, lrw, liw)
-    st.reserved = reserved
-    yh, ewt, savf, acor, wm, ipiv = ([0.0]*(13*n), [0.0]*n, [0.0]*n,
-                                   [0.0]*n, [], [])
-    f = _rhs_thunk(func, args, n, tfirst)
+    native = CORE == "native" and all(type(v) is int and -2**31 <= v < 2**31 for v in (ixpr, mxstep, mxhnil, mxordn, mxords))
+    if not native:
+        st = _State(n, rt, at, itol, 2 if Dfun is None else 1, jac, lrw, liw)
+        st.reserved = reserved
+        yh, ewt, savf, acor, wm, ipiv = ([0.0]*(13*n), [0.0]*n, [0.0]*n,
+                                       [0.0]*n, [], [])
+        f = _rhs_thunk(func, args, n, tfirst)
     out = np.full((m, n), np.nan)
-    floats = ("hu", "tcur", "tolsf", "tsw")
-    ints = ("nst", "nfe", "nje", "nqu", "mused")
+    floats, ints = _FLOAT_FIELDS, _INT_FIELDS
     info = None
     if full_output:
         info = {key: np.full(m - 1, np.nan) for key in floats}
         info.update({key: np.zeros(m - 1, dtype=np.int32) for key in ints})
+    if native:
+        # The loop below, _lsoda and _stoda natively: every result, call and
+        # slot as this port's (src/runtime/odeint.ts mirrors it).
+        istate, imxer, lenrw, leniw = _numpy._odeint_drive(
+            func, args, bool(tfirst), jac, y, tt, tcrit, out,
+            None if info is None else [info[key] for key in floats + ints],
+            rt, at, itol, lrw, liw, (h0, hmax, hmin, ixpr, mxstep, mxhnil, mxordn, mxords),
+            _TABLES, _rhs_values, lambda n, dense: _admit_workspace(n, dense, reserved), _info_rows)
+        if info is not None:
+            info.update(imxer=imxer, lenrw=lenrw, leniw=leniw, message=_MSGS[istate])
+        return out, info, istate
     times = tt if type(tt) is list else tt.tolist()
     descending = m > 1 and times[-1] < times[0]
     search_times = [-v for v in times] if descending else times
@@ -1266,12 +1332,20 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     imxer = 0
     while k < m and istate > 0:
         tout = float(tt[k])
+        # SciPy makes one LSODA call per output time, so mxstep bounds the
+        # steps to tout across the critical-time calls below too (#5052).
+        st.nsout = st.nst
         # Unlike SciPy's direction-independent wrapper comparison, preserve
         # the critical boundary for decreasing grids too. No RHS call may
         # cross that boundary (the master-parity contract).
         while itask == 4 and (tout - crit[ci])*direction > 0.0:
             boundary = float(crit[ci])
-            if (boundary - cur)*direction > 0.0:
+            # A boundary within LSODA's roundoff threshold of the start is the
+            # start: a first call toward it cannot size its initial step (with
+            # h0=0 it is illegal input), and a continuation treats a tcrit
+            # within its threshold of tn as reached likewise (#5052).
+            if (boundary - cur)*direction > 0.0 and not (
+                    istate == 1 and abs(boundary - cur) < 2.0*_EPS*max(abs(cur), abs(boundary))):
                 cur, istate = _lsoda(st, f, y, cur, boundary, 4, istate, opt, boundary,
                                      yh, ewt, savf, acor, wm, ipiv)
                 if istate < 0:
@@ -1289,7 +1363,7 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
             if math.isfinite(st.tn) and math.isfinite(st.h) and st.h != 0.0:
                 end = bisect_right(search_times, -st.tn if descending else st.tn, end, m)
             else:
-                while end < m and (st.tn - tt[end])*st.h >= 0.0:
+                while end < m and _sgn(st.tn - tt[end])*_sgn(st.h) >= 0.0:
                     end += 1
             if end > k + 1 and _intdy_batch(st, tt, k + 1, end, yh, out) != 0:
                 # This is the scalar driver's illegal-input return. Avoid
@@ -1301,8 +1375,7 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
                 st.nslast = st.nst
         if info is not None:
             hu, tcur, tsw, nst, nfe, nje, nqu, mused = st.snapshot
-            for key, value in zip(floats + ints, (hu, tcur, st.tolsf, tsw, nst, nfe, nje, nqu, mused)):
-                info[key][k - 1:end - 1] = value
+            _info_rows(info, k, end, (hu, tcur, st.tolsf, tsw, nst, nfe, nje, nqu, mused))
         imxer = st.imxer if istate in (-4, -5) else -1
         k = end
     if info is not None:

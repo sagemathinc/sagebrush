@@ -239,7 +239,7 @@ try {
   const kf = [await out(1), await out(2), await out(3), await out(4)];
   ok(JSON.stringify(r?.errors) === "[]" && JSON.stringify(kf) === JSON.stringify(["3", "(7, 11)", "Number Field in a with defining polynomial x^7 - 11", "a^2"]), `K.<a> defined twice: the cells below read the second, named a as written: ${JSON.stringify(kf)}`);
 
-  // review findings (sagebrush-codex, REACT-F1..F3)
+  // review findings (the Codex review, REACT-F1..F3)
   await fileNew();
   await set(["v = []", "x = 1", "v.append(x)", "print(v)", "α = 7", "print(α)"]);
   await run([0, 1, 2, 3, 4, 5]);
@@ -293,13 +293,13 @@ try {
   await set(["import time\ntime.sleep(1.2)\nx = 1", "print('FROM A', x)"]);
   const cellIds = await ev("sagebrush.notebook.cells().map((c) => c.id)");
   await ev("window.__runA = sagebrush.notebook.runAll(); true");
-  await sleep(300);
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000);
   await fileNew();
   // a notebook with the same cell ids (as a copy has)
   await ev(`(() => { sagebrush.notebook.replace({ mode: "python", cells: [{ id: ${JSON.stringify(cellIds[0])}, code: "x = 987" }, { id: ${JSON.stringify(cellIds[1])}, code: "print('FROM B', x)" }] }); return true; })()`);
   await sleep(300);
   await run([0, 1]);
-  await sleep(2000);
+  await ev("window.__runA.then(() => 1, () => 1)");
   ok((await out(1)) === "FROM B 987", `F5: a run of a notebook switched away from does not write into the one shown (${await out(1)})`);
 
   // F14: graph() says how a cell's run ended; F15: a name of the user's own with U+02B9 is shown as written
@@ -378,7 +378,7 @@ try {
   await run([0, 1]);
   await set(["import time\ntime.sleep(1.5)\nx = 2\nprint('NEW')"]);
   await ev("window.__runA5 = sagebrush.notebook.runAll(); true");
-  await sleep(300);
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000);
   await fileNew();
   await set(["b = 987\nprint(b)"]);
   await run(0);
@@ -424,8 +424,8 @@ try {
     await back(a.id);
     const aw = [await out(0), await state0(), await ev("sagebrush.notebook.cells()[0].n.textContent"), await ev("sagebrush.notebook.cells()[0].time.textContent")];
     ok(a.away && e === "ended" && awayAtEnd && /AWAY DONE yes/.test(aw[0]) && aw[1] === "ok" && aw[2] === "[1]" && /^\d+(\.\d)? ms$/.test(aw[3]), `a run that ends while its notebook isn't shown: its output is there when the notebook is shown again, the cell ok (${J({ ...a, e, awayAtEnd, aw })})`);
-    await sleep(1500);
-    const st = await stored(a.id);
+    let st = null;
+    for (let i = 0; i < 100 && !/AWAY DONE yes/.test((st = await stored(a.id))?.outputs ?? ""); i++) await sleep(50);
     ok(/AWAY DONE yes/.test(st?.outputs ?? "") && String(st?.n) === "1" && typeof st?.ms === "number", `...and kept in the document, with its number and time (${J(st).slice(0, 200)})`);
     // (away and back again, no Run: still ok and [1], its interpreter computed it, not stale)
     await fileNew();
@@ -454,7 +454,7 @@ try {
     const e = await ended();
     await back(a.id);
     ok(a.away && e === "ended" && /KeyboardInterrupt/.test(await out(0)) && !/NOT REACHED/.test(await out(0)) && (await state0()) === "interrupted", `a run stopped while away: interrupted when shown again, not ok (${J([await out(0), await state0()])})`);
-    await sleep(1500);
+    await ev("sagebrush.notebook.saved().then(() => 1, () => 1)");
     const stS = await stored(a.id);
     ok(stS?.ms == null, `...and its time isn't remembered: the stored ms is not the interrupted run's (${J(stS)})`);
   }
@@ -486,7 +486,7 @@ try {
     await set(["print('LOADED')"]);
     await run(0);
     const cell = await ev("sagebrush.notebook.cells()[0].id");
-    await sleep(1500);
+    await ev("sagebrush.notebook.saved().then(() => 1, () => 1)");
     await fileNew();
     await ev(`(sagebrush.kernels.get(${J(id)}).kernel.reactive.staleFromElsewhere(${J(cell)}), 1)`);
     await back(id);
@@ -571,7 +571,7 @@ try {
   await run([0, 1, 2, 3]);
   ok((await out(3)) === "division by zero", `except ... as x after a string containing "as x:" (${await out(3)})`);
 
-  // daybreak's review, F25: a renamed class and function keep their names (in this interpreter)
+  // the hardening review's review, F25: a renamed class and function keep their names (in this interpreter)
   await set(["class C:\n    pass\ndef f():\n    pass", "class C:\n    def m(self):\n        pass\ndef f():\n    pass\nprint(C.__name__, C.__qualname__, C.m.__qualname__, f.__name__, C())", "print(C.__name__)"]);
   await run([0, 1, 2]);
   ok(/^C C C\.m f <__main__\.C object at/.test(await out(1)) && (await out(2)) === "C", `renamed definitions keep their names (${await out(1)} | ${await out(2)})`);
@@ -616,13 +616,13 @@ try {
   await set(["import random\nr = random.random()", "with open('f.txt', 'w') as f:\n    f.write(str(r))", "print(open('f.txt').read()[:8])"]);
   await run([0, 1, 2]);
   const x0 = await out(2);
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(1200);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
+  await until(`(() => { const h = sagebrush.history; return h.versions().some((v) => /random\\.random/.test(h.docAt(v.time).cells[0]?.code ?? "")); })()`, 15000);
   await set(["r = 5"]);
   await run(0);
   ok((await out(2)) === "5", "after the edit, the file holds 5");
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(1200);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
+  await until(`(() => { const h = sagebrush.history; return h.versions().some((v) => /^r = 5/.test(h.docAt(v.time).cells[0]?.code ?? "")); })()`, 15000);
   const target = await ev(`(() => { const h = sagebrush.history; const vs = h.versions(); const v = [...vs].reverse().find((v) => /random\.random/.test(h.docAt(v.time).cells[0]?.code ?? "")); return v ? { time: v.time, id: localStorage.getItem('sagebrush-current') } : null; })()`);
   ok(!!target, "TimeTravel has the version before the edit");
   // Revert to this version: the cells as they were, computed again (the same random number, through the file)
@@ -664,8 +664,7 @@ try {
   await set(["u = 2", "v = u * 3", "print(v)"]);
   await run([0, 1, 2]);
   ok((await out(2)) === "6", "u, v, print(v)");
-  await ev("sagebrush.notebook.flush(); true");
-  await sleep(500);
+  await ev("sagebrush.notebook.saved().then(() => 1)");
   await send("Page.reload");
   await until(ready);
   await until(`sagebrush.notebook.cells().length >= 3 && sagebrush.notebook.cells()[2].el.classList.contains('stale')`, 10000);
@@ -715,7 +714,7 @@ try {
   // (the initialization reads no name of the cell's but the previous one:
   // a user's hasattr is not called; it comes after a docstring and a
   // __future__ import; a `global w` outside functions stays legal:
-  // sagebrush-codex's REACT-8C82-1, -2)
+  // the Codex review's REACT-8C82-1, -2)
   await set(["w = 1\nhasattr = 7\n__import__ = 8", "'''doc'''\nfrom __future__ import annotations\nglobal w\nif False:\n    w = 2\nprint('W', w, __doc__)", "print('V', w)"]);
   r = await run([0, 1, 2]);
   ok(JSON.stringify(r?.errors) === "[]" && /^W 1 (doc|None)$/.test(await out(1)) && (await out(2)) === "V 1", `the initialization after the prologue, with a global and a user's hasattr (${await out(1)}, ${await out(2)}; ${JSON.stringify(r)})`);
@@ -770,8 +769,16 @@ try {
   // (a failing R cell doesn't stop the ones below it: they don't wait on it)
   await ev("sagebrush.notebook.setBudget(Infinity); true");
   await set(["stop('oops')", "print(42L)"]);
-  r = await run(0);
+  // (print(42L) reads nothing stop('oops') could bind (the R names analysis, on by default): both run as one action,
+  // the failure stopping nothing)
+  r = await run([0, 1]);
   ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  // (R's names analysis is off by default: rerunning w <- 3 reruns every cell below it)
+  await set(["v <- 1", "w <- 2", "v", "w"]);
+  await run([0, 1, 2, 3]);
+  await set([null, "w <- 3"]);
+  r = await run(1);
+  ok(JSON.stringify(r?.ran) === "[1,2,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R, the names analysis off by default: rerunning w <- 3 reruns every cell below it (${JSON.stringify(r)})`);
 
   // A Run issued while another action is in flight waits, marked queued, and then ends as its own action says: a
   // syntax error is shown (it never queues the cell), and a run right after a language switch (whose reset is in
@@ -781,12 +788,15 @@ try {
   await until("sagebrush.kernel?.ready", 30000);
   await set(["import time\ntime.sleep(2)\nslow = 1", "1 +"]);
   void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)").catch(() => {});
-  await sleep(300);
-  const busy = await ev("!!sagebrush.notebook.reactive?.busy");
+  // (the first cell running, not only queued: reactive.busy is set as soon as its run is queued, so a Run issued then
+  //  could find nothing running and miss a dropped-while-running bug; Codex on #13772)
+  // (and the scheduler busy then too: a Run issued while it wrongly reports idle would skip the queue; Codex on #13772)
+  await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000).catch(() => {});
+  const busy = await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running") && !!sagebrush.notebook.reactive?.busy`);
   const syn = await Promise.race([run(1), sleep(30000).then(() => "hung")]);
   const said = (i, re) => until(`${re}.test(sagebrush.notebook.cells()[${i}].out.textContent) && !sagebrush.notebook.cells()[${i}].el.classList.contains("queued")`, 30000).catch(() => false);
   ok(busy && syn !== "hung" && (await said(1, /SyntaxError/)) && (await has(1, "error")),
-    `a syntax error run while another cell runs shows its error, not a queued mark (${JSON.stringify(await out(1))}; ${JSON.stringify(syn)})`);
+    `a syntax error run while another cell runs (and the scheduler is busy) shows its error, not a queued mark (busy ${busy}; ${JSON.stringify(await out(1))}; ${JSON.stringify(syn)})`);
   // (Magma: switched to and run at once, a syntax error; then R, switched to and run at once)
   await ev("sagebrush.notebook.setMode('magma'); true");
   await set(["x := ;", null]);
@@ -796,6 +806,55 @@ try {
   await set(["1L + 2L", null]);
   const rr = await Promise.race([run(0), sleep(60000).then(() => "hung")]);
   ok(rr !== "hung" && (await said(0, /^\[1\] 3\s*$/)), `R, run right after the switch from Magma: it runs as R (${JSON.stringify(await out(0))})`);
+
+  // The same R pages with R's names analysis OFF (?rnames=0: every R cell opaque, #12615's rule), as #12615 tested them
+  const okOff = (c, msg) => ok(c, "R names off: " + msg);
+  await send("Page.navigate", { url: base + "&rnames=0" });
+  await until(ready);
+  // R (opaque cells until R has a def/use analysis): the reported case. Cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes
+  // `v <- 939393` and is run: cell 2 reruns and shows it (autorun), or is marked stale (budget 0); it never keeps
+  // [1] 5 as if current
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); sagebrush.notebook.setBudget(Infinity); true");
+  // (switching into R starts R's interpreter: the notebook is reactive again once it is ready)
+  okOff(await until("!!sagebrush.notebook.reactive && sagebrush.kernel?.ready", 30000), "an R notebook is reactive");
+  await set(["v <- 5", "v"]);
+  r = await run([0, 1]);
+  okOff((await out(1)) === "[1] 5", `R: cell 2 shows v (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await set(["v <- 939393"]);
+  r = await run(0);
+  okOff(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 939393", `R, autorun: rerunning cell 1 reruns cell 2, which shows [1] 939393 (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await ev("sagebrush.notebook.setBudget(0); true");
+  await set(["v <- 42"]);
+  r = await run(0);
+  okOff(JSON.stringify(r?.ran) === "[0]" && JSON.stringify(r?.stale) === "[1]" && (await has(1, "stale")), `R, no autorun: cell 2 is marked stale, not left showing an old value as current (${JSON.stringify(r)})`);
+  r = await run(1);
+  okOff((await out(1)) === "[1] 42" && !(await has(1, "stale")), `R: running the stale cell shows the new value (${JSON.stringify(await out(1))})`);
+  // (a failing R cell doesn't stop the ones below it: they don't wait on it)
+  await ev("sagebrush.notebook.setBudget(Infinity); true");
+  await set(["stop('oops')", "print(42L)"]);
+  r = await run(0);
+  okOff(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+
+  // R's names analysis ON (?rnames=1, through the analyzer worker): the names R cells use, so rerunning w <- 3 reruns
+  // w's reader, not v's; and the reported case still reruns its reader
+  const okOn = (c, msg) => ok(c, "R names on: " + msg);
+  await send("Page.navigate", { url: base + "&rnames=1" });
+  await until(ready);
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); sagebrush.notebook.setBudget(Infinity); true");
+  okOn(await until("!!sagebrush.notebook.reactive && sagebrush.kernel?.ready", 30000), "an R notebook is reactive");
+  await set(["v <- 5", "v"]);
+  await run([0, 1]);
+  await set(["v <- 939393"]);
+  r = await run(0);
+  okOn(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 939393", `R, autorun: rerunning cell 1 reruns cell 2 (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await set(["v <- 1", "w <- 2", "v", "w"]);
+  await run([0, 1, 2, 3]);
+  await set([null, "w <- 3"]);
+  r = await run(1);
+  okOn(JSON.stringify(r?.ran) === "[1,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R: rerunning w <- 3 reruns w's reader only (${JSON.stringify(r)})`);
+
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

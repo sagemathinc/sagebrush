@@ -1,0 +1,77 @@
+constant (21.0, 0.0)
+floor (-4.0, 5.550866604629029e-14)
+1 (5.33344100438734, 0.1807251790818077)
+2 (5.333371648518044, 0.039598072320229674)
+3 (5.333345338023531, 0.006833844486575386)
+4 (5.333338492760299, 0.0019388845849798936)
+5 (5.333336020973506, 0.0007256184465365105)
+6 (5.333334900609274, 0.0003241197334497973)
+split (5.333333529242825, 4.051496673303507e-05)
+adaptive (5.333333357822019, 5.064370893439787e-06)
+power (0.9912190698420515, 3.003301385321876e-13)
+half line (0.9999999999995186, 1.8429814872446954e-07)
+parameters (2.499999999999999, 2.7755575615628904e-14)
+2 (21, 21, (0.33333333333333337, 3.700743415417189e-15))
+70 (43, 43, (0.014084507042253504, 7.618806248443664e-11))
+150 (87, 87, (0.0066225165562913985, 7.354405927450865e-17))
+exhausted (5.3333334271192765, 5.878450300205771e-06)
+smooth (0.25, 2.775557561562892e-15, 21, 0)
+endpoint (-0.9999999999999999, 1.1102230246251565e-15, 231, 0)
+subintervals (0.6666683599745999, 0.0017500040912244988, 63, 1)
+tolerance (0.0, 0.0, 0, 6)
+held 1.247056058244003
+oscillation -0.0480100352048966
+moment 0.00327070723544
+default subdivisions 10553
+unmet tolerance ((-0.0003661339562170771, 0.6030334146550822), 0)
+nested (0.5000000000000002, 5.551115123125785e-15)
+divergence (-1.0, 9.094947017729282e-13, 231, 5)
+log pole (13.950953452990209, 9.350560373140226, 399, 1)
+positional (0.6666668625761593, 4.0514966681224663e-05)
+keyword (6.0, 6.661338147750939e-14)
+integral f TypeError numerical_integral() got an unexpected keyword argument 'f'
+algorithm TypeError invalid integration algorithm
+trivial ((0.0, 0.0), (3.0, 0.0))
+points TypeError an integer is required
+unsigned OverflowError can't convert negative value to size_t
+rule type TypeError an integer is required
+rule range OverflowError value too large to convert to int
+tolerance type TypeError must be real number, not str
+missing params ValueError Integrand has parameters but no parameters specified
+builtin TypeError must be real number, not Function_sin
+qags (0.6666666666666669, 7.401486830834379e-16)
+workspace ((0.6666683599745999, 0.0017500040912244988), (0.9999997801894638, 0.0035321593051941824))
+backwards (nan, nan)
+midpoint (23213.919887763896, nan)
+domain (nan, nan)
+maximum (0.75, 8.326672684688674e-15)
+fractional count TypeError
+threshold (0.0, 0.0, 0, 6)
+last split (1.0, 1.1102230246251565e-14, 63, 1)
+inverse root (1.9999999999999984, 5.773159728050814e-15, 231, 0)
+fourth root (0.8000000000000003, 8.881784197001256e-16, 231, 0)
+interior pole ValueError Maxima (via quadpack) cannot compute the integral
+variable ValueError Maxima (via quadpack) cannot compute the integral
+Fresnel (0.626657068657750, 0.626657068657750)
+argument order (8.0, 8.881784197001252e-14)
+unused argument (3.0, 3.3306690738754696e-14)
+arity ValueError The function to be integrated depends on 2 variables (x, y), and so cannot be integrated in one dimension. Please fix additional variables with the 'params' argument
+interior (2.6075691455636165, 1.305622276959184e-13)
+interior count (2.6075691455636165, 1.305622276959184e-13, 441, 0)
+two ends (4.50000000000007, 5.631051180898794e-13, 567, 0)
+limited qags (4.499999999999913, 4.991562718714704e-13)
+infinite singular (1.7724538509092056, 1.57185466687082e-06)
+held precision (1.247056058244003, 1.247056058244003, 2.24705605824400)
+nested maximum (5.000000047832366, 2.0074662682481424e-06)
+text TypeError must be real number, not str
+rational tolerance (0.5, 5.551115123125784e-15, 21, 0)
+float infinity (nan, nan)
+moment machine (1.93316631591500e-8, 1.93316631591500e-8)
+moment bits True
+moment digits True
+moment bounds True
+gamma moment True
+erfc tail True
+oscillatory tail True
+tail cancellation True
+held Gaussian tail 1.9333882383505243e-08

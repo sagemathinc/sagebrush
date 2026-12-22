@@ -673,7 +673,7 @@ function renderGradebook(changed) {
 }
 const studentEditors = [], studentComments = [];
 // The open proof drafts' last text, kept on every exit (a switch of student or view, a reload): the editors'
-// onChange is debounced, and destroying an editor drops a pending one (astra QP-A2).
+// onChange is debounced, and destroying an editor drops a pending one (the correctness review's QP-A2).
 const draftFlushers = new Set();
 const flushDrafts = () => { for (const f of draftFlushers) f(); };
 addEventListener("pagehide", () => flushDrafts());
@@ -771,7 +771,7 @@ let graderEditor = null, graderComments = null;
 // the open grade's pending save (the comment's debounce), flushed before anything else is shown
 let flushGrade = () => {}, writeGrade = null, cancelGrade = () => {};
 // (each grading view's writes carry its epoch: a reset, or a newer view, makes an older one's pending
-// write and the comments adapter's save do nothing; astra QP-A1)
+// write and the comments adapter's save do nothing; the correctness review's QP-A1)
 let gradeEpoch = 0;
 addEventListener("pagehide", () => flushGrade());
 addEventListener("beforeunload", () => flushGrade());

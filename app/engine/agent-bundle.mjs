@@ -115,18 +115,14 @@ export function fetchChecked(dest, want, what, fill) {
 }
 
 /**
- * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
- * it is unpacked), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
- * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
- * manifest's SHA-256.
+ * The pinned tarball in `cache` (returned: its path): kept if its SHA-256 is AGENT.sha256, else taken from the committed
+ * fixture, else downloaded, through fetchChecked (a `.part` of this call's own, checked, then renamed into place). Nothing
+ * removes a cached tarball first: the rename replaces one with other bytes, and a checked tarball another build sharing
+ * the cache has just put there is never deleted (#5819).
  */
-export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
-  // (absolute: npm runs in the package's folder)
-  [tauri, cache, nodeBin, npmCli] = [tauri, cache, nodeBin, npmCli].map((p) => resolve(p));
-  mkdirSync(cache, { recursive: true });
+export function fetchAgent(cache) {
   const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
   if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
-    rmSync(archive, { force: true });
     fetchChecked(archive, AGENT.sha256, `sagebrush-agent ${AGENT.version}`, (part) => {
       const fixture = agentFixture(AGENT.version);
       if (existsSync(fixture)) cpSync(fixture, part);
@@ -134,6 +130,20 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
       else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
     });
   }
+  return archive;
+}
+
+/**
+ * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
+ * it is unpacked: fetchAgent), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
+ * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
+ * manifest's SHA-256.
+ */
+export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
+  // (absolute: npm runs in the package's folder)
+  [tauri, cache, nodeBin, npmCli] = [tauri, cache, nodeBin, npmCli].map((p) => resolve(p));
+  mkdirSync(cache, { recursive: true });
+  const archive = fetchAgent(cache);
   const agent = join(tauri, "agent");
   rmSync(agent, { recursive: true, force: true });
   mkdirSync(agent, { recursive: true });
