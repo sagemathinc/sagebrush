@@ -811,5 +811,225 @@
     "tags": [
       "dates and times"
     ]
+  },
+  {
+    "name": "datenum",
+    "kind": "function",
+    "signature": "n = datenum(t)\nn = datenum(DateString)\nn = datenum(DateString, formatIn)\nn = datenum(DateString, formatIn, PivotYear)\nn = datenum(DateVector)\nn = datenum(Y, M, D)\nn = datenum(Y, M, D, H, MN, S)",
+    "summary": "Dates as serial date numbers: days, with the time of day as their fraction.",
+    "doc": "Values past their range carry over, but a month below 1 is January. MathWorks recommends datetime for new code.",
+    "examples": [
+      {
+        "code": "datenum(2001, 12, 19)",
+        "expected": "\nans =\n\n      731204\n\n"
+      },
+      {
+        "code": "datenum('19-May-2001', 'dd-mmm-yyyy')",
+        "expected": "\nans =\n\n      730990\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "datestr",
+      "datevec",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "datevec",
+    "kind": "function",
+    "signature": "V = datevec(t)\nV = datevec(DateString)\nV = datevec(DateString, formatIn)\nV = datevec(DateString, formatIn, PivotYear)\n[Y, M, D, H, MN, S] = datevec(___)",
+    "summary": "Dates as rows of year, month, day, hour, minute and second.",
+    "doc": "MathWorks recommends datetime for new code.",
+    "examples": [
+      {
+        "code": "datevec('28.03.2005', 'dd.mm.yyyy')",
+        "expected": "\nans =\n\n        2005           3          28           0           0           0\n\n"
+      }
+    ],
+    "differs": [
+      "The seconds of a date number are given to the nearest millisecond."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datenum",
+      "datestr",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "datestr",
+    "kind": "function",
+    "signature": "S = datestr(t)\nS = datestr(t, formatOut)\nS = datestr(DateString, formatOut, PivotYear)",
+    "summary": "Dates as text, in a numbered format from 0 to 31 or in symbols such as yyyy-mm-dd.",
+    "doc": "MathWorks recommends datetime for new code.",
+    "examples": [
+      {
+        "code": "datestr(738522, 29)",
+        "expected": "\nans =\n\n    '2022-01-01'\n\n"
+      },
+      {
+        "code": "datestr([2009 4 2 11 7 18])",
+        "expected": "\nans =\n\n    '02-Apr-2009 11:07:18'\n\n"
+      }
+    ],
+    "differs": [
+      "Names are in US English, with 'local' too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datenum",
+      "datevec",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "weekday",
+    "kind": "function",
+    "signature": "N = weekday(D)\n[N, S] = weekday(D)\n[N, S] = weekday(D, DayForm)",
+    "summary": "The day of the week, 1 for Sunday, and its name.",
+    "doc": "DayForm is 'short' (the default) or 'long'.",
+    "examples": [
+      {
+        "code": "[n, s] = weekday('21-Dec-2012')",
+        "expected": "\nn =\n\n     6\n\n\ns =\n\n    'Fri'\n\n"
+      }
+    ],
+    "differs": [
+      "Names are in US English, with 'local' too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "day",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "eomday",
+    "kind": "function",
+    "signature": "E = eomday(Y, M)",
+    "summary": "The last day of a month.",
+    "examples": [
+      {
+        "code": "eomday(2020, 2)",
+        "expected": "\nans =\n\n    29\n\n"
+      },
+      {
+        "code": "eomday(2022, 1:12)",
+        "expected": "\nans =\n\n    31    28    31    30    31    30    31    31    30    31    30    31\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "calendar",
+      "dateshift"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "addtodate",
+    "kind": "function",
+    "signature": "dt = addtodate(d, t, timeUnit)",
+    "summary": "A date number plus a number of years, months, days, hours, minutes, seconds or milliseconds.",
+    "doc": "MathWorks recommends datetime for new code.",
+    "examples": [
+      {
+        "code": "addtodate(738522, 14, \"day\")",
+        "expected": "\nans =\n\n      738536\n\n"
+      }
+    ],
+    "differs": [
+      "Months and years keep the day of the month, or give the month's last day when it has no such day; MATLAB's page does not say what it does there."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datenum",
+      "calmonths"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "calendar",
+    "kind": "function",
+    "signature": "calendar\ncalendar(y, m)\ncalendar(d)\nc = calendar(___)",
+    "summary": "A month's days in six weeks from Sunday, shown or as a 6-by-7 matrix.",
+    "examples": [
+      {
+        "code": "calendar(1999, 12)",
+        "expected": "                   Dec 1999\n     S     M    Tu     W    Th     F     S\n     0     0     0     1     2     3     4\n     5     6     7     8     9    10    11\n    12    13    14    15    16    17    18\n    19    20    21    22    23    24    25\n    26    27    28    29    30    31     0\n     0     0     0     0     0     0     0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "eomday",
+      "weekday"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "now",
+    "kind": "function",
+    "signature": "t = now",
+    "summary": "The local date and time as a serial date number.",
+    "doc": "MathWorks recommends datetime for new code.",
+    "examples": [
+      {
+        "code": "now > datenum(2020, 1, 1)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "datetime",
+      "clock",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "etime",
+    "kind": "function",
+    "signature": "e = etime(t2, t1)",
+    "summary": "The seconds from one date vector to another.",
+    "examples": [
+      {
+        "code": "etime([2012 3 27 11 50 1], [2012 3 26 11 50 0])",
+        "expected": "\nans =\n\n       86401\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "tic",
+      "toc",
+      "clock"
+    ],
+    "tags": [
+      "dates and times"
+    ]
   }
 ]
