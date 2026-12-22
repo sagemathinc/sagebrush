@@ -1318,6 +1318,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const e = new Engine(); e.update(doc("\\frontmatter"), { cold: true });
     const got = ["\\mainmatter", "\\backmatter", "\\mainmatter", "\\frontmatter"].map((m) => heads(e.update(doc(m))));
     check("string-state-after-an-edit", got[0] === "Chapter 1 Zero; Chapter 2 One; Chapter 3 Two" && got[1] === "Chapter 1 Zero; One; Two" && got[2] === got[0] && got[3] === got[1] && got[0] === cold("\\mainmatter") && got[1] === cold("\\backmatter"), got);
+    // (a \let of a symbol to another; a definition made again in a group, the one before it back after the group)
+    setKatex((src) => src);
+    const seq = (...ds) => { const en = new Engine(), f = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); let r; ds.forEach((d, i) => { r = en.update("\\documentclass{article}\n\\begin{document}\n" + d + "\n\\end{document}\n", { cold: !i }); }); return [f(r), f(new Engine().update("\\documentclass{article}\n\\begin{document}\n" + ds.at(-1) + "\n\\end{document}\n", { cold: true }))]; };
+    const sym = seq(...["\\vartheta", "\\Theta"].map((x) => "\\section{A}\n\\let\\theta" + x + "\nText.\n\\section{B}\nAngle $\\theta$.")), loc = seq(...[["one", ""], ["two", ""], ["two", " \\thefoo."]].map(([v, u]) => "\\section{A}\n\\def\\thefoo{" + v + "} text\n\\section{B}\n{\\def\\thefoo{x}} text\n\\section{C}\nend" + u));
+    check("symbol-let-after-an-edit", sym[0] === sym[1] && /Theta/.test(sym[0]) && !/vartheta/.test(sym[0]), sym);
+    check("group-restores-the-edited-definition", loc[0] === loc[1] && /end two\./.test(loc[0]), loc);
+    const t0 = performance.now(), sv = new Engine().update("\\documentclass{article}\n\\usepackage{shortvrb}\n\\begin{document}\n" + "\\MakeShortVerb{\\|}\\DeleteShortVerb{\\|}\n".repeat(8000) + "Last\n\\end{document}\n", { cold: true });
+    check("short-verbs-made-again", /Last/.test(sv.chunks.join("")) && performance.now() - t0 < 2500, Math.round(performance.now() - t0));
     const s = (v) => PMap.empty().set("k", v);
     check("string-state-hash", !s("front").hashEquals(s("main")) && s("main").hashEquals(s("ma" + "in")) && !s("").hashEquals(s("x")) && s("a").set("k", "b").hashEquals(s("b")), "");
   }

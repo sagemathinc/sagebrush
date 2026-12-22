@@ -972,7 +972,7 @@ export class Machine extends CoreMachine {
       const ch = String.fromCodePoint(cp);
       if (m.getS("sv:" + cp) === undefined) {
         m.setS("svcat:" + cp, m.cat(cp), true); m.letTo(m.csTok("sb@sv@" + ch), m.csTok("\u0001" + ch), true);
-        m.setS("svchars", (m.getS("svchars") ?? "") + ch, true);
+        { const s = m.getS("svchars") ?? ""; if (!s.includes(ch)) m.setS("svchars", s + ch, true); }
       }
       m.setS("sv:" + cp, 1, true); m.setS("cat:" + cp, CAT.ACTIVE, true);
       m.letTo(m.csTok("\u0001" + ch), m.csTok("sb@shortverb"), true);

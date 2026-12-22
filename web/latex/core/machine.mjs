@@ -182,7 +182,8 @@ export class Machine {
     const old = map.get(k);
     if (this.groups.length) {
       if (global || this.prefix & 1) { for (const g of this.groups) g.saved.delete(k); }
-      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) g.saved.set(k, { inC, old }); }
+      // (the value kept for the group's end is read: it is what the text after the group sees)
+      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) { g.saved.set(k, { inC, old }); if (inC && this.groups.length > this.docLevel) this.readSet.add(k); } }
     }
     const nm = v === undefined ? map.delete(k) : map.set(k, v);
     if (inC) { this.C = nm; this.writeSet.add(k); } else this.A = nm;
