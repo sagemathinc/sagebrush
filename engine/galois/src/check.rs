@@ -501,6 +501,35 @@ trait Coef {
     fn val(&self, a: &Self::C) -> u32;
     /// the residue in (-p^J/2, p^J/2]
     fn sym(&self, a: &Self::C) -> BigInt;
+    /// The same ring at precision p^j (residues mod p^i, i <= j, are elements).
+    fn at(&self, j: u32) -> Self
+    where
+        Self: Sized;
+    /// x y mod (mu, p^J) for elements of Z_q (D coordinates; mu monic of
+    /// degree D, its lower coefficients given).
+    fn mul_q(&self, x: &[Self::C], y: &[Self::C], mu: &[Self::C]) -> Vec<Self::C> {
+        let d = mu.len();
+        let mut c = vec![self.zero(); 2 * d - 1];
+        for (i, u) in x.iter().enumerate() {
+            if self.is_zero(u) {
+                continue;
+            }
+            for (j, v) in y.iter().enumerate() {
+                c[i + j] = self.add(&c[i + j], &self.mul(u, v));
+            }
+        }
+        for i in (d..2 * d - 1).rev() {
+            let t = c[i].clone();
+            if self.is_zero(&t) {
+                continue;
+            }
+            for jj in 0..d {
+                c[i - d + jj] = self.sub(&c[i - d + jj], &self.mul(&t, &mu[jj]));
+            }
+        }
+        c.truncate(d);
+        c
+    }
 }
 
 /// p^J < 2^62: words.
@@ -557,6 +586,9 @@ impl Coef for Word {
         } else {
             BigInt::from(*a)
         }
+    }
+    fn at(&self, j: u32) -> Word {
+        word_ring(self.p, j).expect("a smaller precision fits in a word")
     }
 }
 
@@ -630,6 +662,66 @@ impl Coef for Big {
             a.clone()
         }
     }
+    fn at(&self, j: u32) -> Big {
+        big_ring(self.p, j)
+    }
+    /// (large D and p^J: one product of packed integers, then mu with the
+    /// coefficients unreduced, mu's coefficients being below p)
+    fn mul_q(&self, x: &[BigInt], y: &[BigInt], mu: &[BigInt]) -> Vec<BigInt> {
+        let d = mu.len();
+        let bits = self.pk.bits();
+        let mut c: Vec<BigInt> = if d >= 6 && bits >= 256 {
+            packed_product(x, y, bits)
+        } else {
+            let mut c = vec![BigInt::zero(); 2 * d - 1];
+            for (i, u) in x.iter().enumerate() {
+                if u.is_zero() {
+                    continue;
+                }
+                for (j, v) in y.iter().enumerate() {
+                    c[i + j] += u * v;
+                }
+            }
+            c
+        };
+        for i in (d..2 * d - 1).rev() {
+            let t = std::mem::take(&mut c[i]);
+            if t.is_zero() {
+                continue;
+            }
+            for jj in 0..d {
+                if !mu[jj].is_zero() {
+                    c[i - d + jj] -= &t * &mu[jj];
+                }
+            }
+        }
+        c.truncate(d);
+        c.into_iter().map(|v| v.mod_floor(&self.pk)).collect()
+    }
+}
+
+/// x y for vectors of nonnegative integers below 2^bits (as polynomials),
+/// by Kronecker substitution into whole 64-bit words.
+fn packed_product(x: &[BigInt], y: &[BigInt], bits: u64) -> Vec<BigInt> {
+    let out = x.len() + y.len() - 1;
+    let lenbits = 64 - (x.len().min(y.len()) as u64).leading_zeros() as u64;
+    let slot = (2 * bits + lenbits + 1).div_ceil(64) as usize;
+    let pack = |v: &[BigInt]| -> BigUint {
+        let mut limbs = vec![0u64; v.len() * slot];
+        for (i, c) in v.iter().enumerate() {
+            let (_, d) = c.to_u64_digits();
+            limbs[i * slot..i * slot + d.len()].copy_from_slice(&d);
+        }
+        BigUint::from_slice_u64(&limbs)
+    };
+    let d = (pack(x) * pack(y)).to_u64_digits();
+    (0..out)
+        .map(|i| {
+            let lo = (i * slot).min(d.len());
+            let hi = ((i + 1) * slot).min(d.len());
+            BigInt::from_biguint(Sign::Plus, BigUint::from_slice_u64(&d[lo..hi]))
+        })
+        .collect()
 }
 
 /// Z_q / p^J = (Z/p^J)[t]/(mu), mu a monic lift of the modulus of F_q.
@@ -666,27 +758,10 @@ impl<A: Coef> Zq<A> {
         x.iter().zip(y).map(|(u, v)| self.a.sub(u, v)).collect()
     }
     fn mul(&self, x: &El<A>, y: &El<A>) -> El<A> {
-        let d = self.d;
-        let mut c = vec![self.a.zero(); 2 * d - 1];
-        for (i, u) in x.iter().enumerate() {
-            if self.a.is_zero(u) {
-                continue;
-            }
-            for (j, v) in y.iter().enumerate() {
-                c[i + j] = self.a.add(&c[i + j], &self.a.mul(u, v));
-            }
+        if self.d == 1 {
+            return vec![self.a.mul(&x[0], &y[0])];
         }
-        for i in (d..2 * d - 1).rev() {
-            let t = c[i].clone();
-            if self.a.is_zero(&t) {
-                continue;
-            }
-            for jj in 0..d {
-                c[i - d + jj] = self.a.sub(&c[i - d + jj], &self.a.mul(&t, &self.mu[jj]));
-            }
-        }
-        c.truncate(d);
-        c
+        self.a.mul_q(x, y, &self.mu)
     }
     fn add_scalar(&self, x: &El<A>, c: &A::C) -> El<A> {
         let mut v = x.clone();
@@ -825,35 +900,43 @@ impl<'a> Roots<'a> {
         let j = zq.a.j();
         let gc = zq.coefs(self.g);
         let dg: Vec<BigInt> = (1..self.g.len()).map(|i| &self.g[i] * BigInt::from(i as u64)).collect();
-        let dgc = zq.coefs(&dg);
-        let steps = 2 + (32 - j.leading_zeros());
-        let newton = |x0: &[u64], f: &[A::C], df: &[A::C], dfq: Vec<u64>| -> R<El<A>> {
+        // the precisions of Newton's steps: J, J/2, ..., 1, doubling up to J
+        let mut precs = vec![j];
+        while *precs.last().unwrap() > 1 {
+            let x = *precs.last().unwrap();
+            precs.push(x.div_ceil(2));
+        }
+        precs.reverse();
+        let levels: Vec<Zq<A>> = precs.iter().map(|&jj| Zq::new(zq.a.at(jj), &self.num.modulus)).collect();
+        let newton = |x0: &[u64], fbig: &[BigInt], dfbig: &[BigInt], dfq: Vec<u64>| -> R<El<A>> {
             let w0 = self.fq.inv(&dfq).ok_or("a root is not simple mod p")?;
             let mut r = zq.of_fq(x0);
             let mut w = zq.of_fq(&w0);
-            let two = zq.scalar(zq.a.of_u64(2));
-            for _ in 0..steps {
-                r = zq.sub(&r, &zq.mul(&zq.eval(f, &r), &w));
-                let dr = zq.eval(df, &r);
+            // (w is good to the previous precision: each step makes r good
+            // to this one, and w with two corrections)
+            for z in levels.iter().skip(1) {
+                let f = z.coefs(fbig);
+                let df = z.coefs(dfbig);
+                let two = z.scalar(z.a.of_u64(2));
+                r = z.sub(&r, &z.mul(&z.eval(&f, &r), &w));
+                let dr = z.eval(&df, &r);
                 for _ in 0..2 {
-                    w = zq.mul(&w, &zq.sub(&two, &zq.mul(&dr, &w)));
+                    w = z.mul(&w, &z.sub(&two, &z.mul(&dr, &w)));
                 }
             }
-            ensure!(zq.is_zero(&zq.eval(f, &r)), "Newton's iteration failed");
+            ensure!(zq.is_zero(&zq.eval(&zq.coefs(fbig), &r)), "Newton's iteration failed");
             Ok(r)
         };
         // phi on Z_q: t -> the root of mu near t^p
         let d = zq.d;
         let phi_cols: Option<Vec<El<A>>> = if d > 1 && j > 1 {
             let mu_big: Vec<BigInt> = self.num.modulus.iter().map(|&c| BigInt::from(c)).collect();
-            let muc = zq.coefs(&mu_big);
             let dmu: Vec<BigInt> = (1..mu_big.len()).map(|i| &mu_big[i] * BigInt::from(i as u64)).collect();
-            let dmuc = zq.coefs(&dmu);
             let mut t = vec![0u64; d];
             t[1] = 1;
             let tp = self.fq.pow(&t, &BigUint::from(self.num.p));
             let dq = self.fq.eval(&dmu, &tp);
-            let phit = newton(&tp, &muc, &dmuc, dq)?;
+            let phit = newton(&tp, &mu_big, &dmu, dq)?;
             let mut cols = vec![zq.scalar(zq.a.of_u64(1)), phit.clone()];
             for _ in 2..d {
                 let x = zq.mul(cols.last().unwrap(), &phit);
@@ -870,7 +953,7 @@ impl<'a> Roots<'a> {
             }
             sagebrush_interrupt::check();
             let dgq = self.fq.eval(&dg, &self.num.roots[i]);
-            let mut r = newton(&self.num.roots[i], &gc, &dgc, dgq)?;
+            let mut r = newton(&self.num.roots[i], self.g, &dg, dgq)?;
             let mut k = i;
             loop {
                 out[k] = Some(r.clone());

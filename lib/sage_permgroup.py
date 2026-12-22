@@ -1974,11 +1974,14 @@ class TransitiveGroups:
 def galois_group(f, proof=None):
     """The Galois group of an irreducible polynomial over QQ (degree <= 13, or 17, 19, 23),
     given by its integer coefficients (constant term first), as a
-    TransitiveGroup.  G.proven tells whether every step was proven
-    (proof=None proves the steps that are cheap to prove, proof=True all of
-    them, however long that takes, raising an error when a step cannot be
-    proven, proof=False none); G.galois_log() says
-    how the group was found.
+    TransitiveGroup.  G.proven tells whether the result is proven
+    (proof=None proves the steps that are cheap to prove, and builds a
+    certificate when one is not; proof=True always builds a certificate,
+    raising an error when it cannot; proof=False proves nothing beyond the
+    cycle types).  A certificate is checked by an independent checker that
+    re-derives every claim from the polynomial (exact arithmetic only);
+    G.certificate is a summary of it, or None.  G.galois_log() says how the
+    group was found.
 
     EXAMPLES::
 
@@ -1994,5 +1997,6 @@ def galois_group(f, proof=None):
     G = TransitiveGroup(r["n"], r["k"])
     G.proven = r["proven"]
     G._log = r["log"]
+    G.certificate = r.get("certificate")
     G.galois_log = lambda: print("\n".join(G._log))
     return G

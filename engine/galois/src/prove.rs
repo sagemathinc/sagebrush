@@ -60,6 +60,17 @@ pub(crate) struct ChainInput<'a> {
     pub rejected: &'a [Rejected],
 }
 
+thread_local! {
+    static FORCE_ORBIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Tests only: prove every step with an orbit structure by the factorization
+/// certificate, small indices included (on this thread).
+#[doc(hidden)]
+pub fn force_orbit_steps(on: bool) {
+    FORCE_ORBIT.with(|f| f.set(on));
+}
+
 /// Steps of at most this index are proven by their integral value.
 const VALUE_INDEX: u128 = 64;
 /// ... or up to this one, when no orbit of sets separates the groups.
@@ -123,7 +134,7 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         let ggens: Vec<Perm> = h.gens.iter().map(|x| conjf(x, &c)).collect();
         let kgens: Vec<Perm> = groups[j - 1].gens.iter().map(|x| conjf(x, &kc)).collect();
         let value = || cert::StepProof::Value(cert::ValueProof { invariant: cert_invariant(&rec.inv), tschirnhausen: rec.tsch.clone().unwrap_or_else(identity_t), value: checker_value(&rec.inv, &rec.value) });
-        let proof = if rec.index <= VALUE_INDEX && std::env::var_os("SAGEBRUSH_GALOIS_CERT_ORBIT").is_none() {
+        let proof = if rec.index <= VALUE_INDEX && !FORCE_ORBIT.with(|f| f.get()) {
             value()
         } else {
             match orbit_proof(inp.g, roots, rec, &ggens, &kgens, &c) {
@@ -555,14 +566,25 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     // the coefficients are usually far below the bound: first at a fraction
     // of it, kept if they are small enough to be trusted (the checker
     // decides anyway)
-    let ladder = [(full * 45 / 100).max(256).min(full), (full * 3 / 4).max(256).min(full), full];
-    for (step, &kbits) in ladder.iter().enumerate() {
-        if step > 0 && kbits == ladder[step - 1] {
-            continue;
-        }
-        let (h, mut nums) = orbit_data(g, roots, &b, &t, k, kbits)?;
+    // (G and Q exceed h by about the elementary symmetric functions of the roots)
+    let extra = (k.max(n - k) as f64 * (lr + 1.0)).ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
+    let mut kbits = (full * 45 / 100).max(256).min(full);
+    loop {
+        let (h, mut nums) = match orbit_data(g, roots, &b, &t, k, kbits, if kbits < full { Some(extra) } else { None })? {
+            Data::Done(h, nums) => (h, nums),
+            Data::Need(bits) if bits > kbits && bits < full => {
+                kbits = bits;
+                continue;
+            }
+            _ if kbits < full => {
+                kbits = (full * 3 / 4).max(kbits + 64).min(full);
+                continue;
+            }
+            _ => return Err("internal: the factorization certificate does not fit its bound".into()),
+        };
         let top = h.iter().chain(nums.iter().flatten()).map(|x| x.bits()).max().unwrap_or(0);
         if kbits < full && top + 48 > kbits {
+            kbits = (full * 3 / 4).max(top + 112).min(full);
             continue;
         }
         trace(|| format!("cert: m {} k {} D {} J {}: coefficient bits {} (precision {}, bound {})", m, k, roots.fq.degree(), j, top, kbits, full));
@@ -570,11 +592,21 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
         let set: Vec<u8> = (0..n as u8).filter(|&i| s0 >> i & 1 == 1).collect();
         return Ok(cert::OrbitProof { set, tschirnhausen: t, h, g: nums, q, precision: j });
     }
-    unreachable!()
 }
 
-/// h, and G_0..G_(k-1), Q_0..Q_(n-k-1), from the roots at kbits bits of precision.
-fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kbits: u64) -> Result<(Vec<BigInt>, Vec<Vec<BigInt>>), String> {
+enum Data {
+    Done(Vec<BigInt>, Vec<Vec<BigInt>>),
+    /// h fits, and G and Q need about this precision
+    Need(u64),
+    /// h does not fit
+    Short,
+}
+
+/// h, and G_0..G_(k-1), Q_0..Q_(n-k-1), from the roots at kbits bits of
+/// precision; on a trial (Some(extra): G and Q exceed h by about extra
+/// bits), first h alone, and nothing more if h or that estimate for G and Q
+/// come too close to the precision.
+fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kbits: u64, trial: Option<u64>) -> Result<Data, String> {
     let n = g.len() - 1;
     let m = b.len();
     let p = roots.fq.p;
@@ -606,7 +638,9 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
     // the orbits of the Frobenius on B
     let bset: HashMap<u64, usize> = b.iter().enumerate().map(|(i, &s)| (s, i)).collect();
     let mut done = vec![false; m];
-    let mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)> = vec![];
+    let pkk = BigInt::from(p).pow(kdig);
+    // first h = prod h_O, the polynomials of the orbits: (S, D/d, theta_S, h_O)
+    let mut orbits: Vec<(u64, u64, Elt, Vec<BigInt>)> = vec![];
     for (bi, &s) in b.iter().enumerate() {
         if done[bi] {
             continue;
@@ -633,13 +667,6 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
                 theta = zq.add(&theta, &trs[i]);
             }
         }
-        let ins: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 1).map(|i| &rts[i]).collect();
-        let ta = clock();
-        let gp = from_roots(&zq, &ins);
-        let qp = cofactor(&zq, g, &gp);
-        let cs: Vec<&Elt> = gp[..k].iter().chain(qp[..n - k].iter()).collect();
-        tsplit[0] += clock() - ta;
-        let ta = clock();
         // power sums over the orbit, then h_O
         let mut pw = theta.clone();
         let mut sums = vec![BigInt::zero(); d + 1];
@@ -667,6 +694,32 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
         for (jj, ej) in e.iter().enumerate() {
             ho[d - jj] = if jj % 2 == 0 { ej.clone() } else { (-ej).mod_floor(&pk) };
         }
+        orbits.push((s, ratio, theta, ho));
+    }
+    if let Some(extra) = trial {
+        let (h, _) = combine(orbits.iter().map(|o| (o.3.clone(), vec![])).collect(), &pk);
+        let top = h.iter().map(|x| sym(x, &pkk).bits()).max().unwrap_or(0);
+        trace(|| format!("cert: h has {} bits at precision {}", top, kbits));
+        if top + 48 > kbits {
+            return Ok(Data::Short);
+        }
+        // (the estimate is generous: within 15% of the precision, try it)
+        if (top + extra + 48) * 100 > kbits * 115 {
+            return Ok(Data::Need(top + extra + 48));
+        }
+    }
+    // then the factors G and Q, by the orbits' traces
+    let mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)> = vec![];
+    for (s, ratio, theta, ho) in orbits {
+        sagebrush_interrupt::check();
+        let d = ho.len() - 1;
+        let ins: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 1).map(|i| &rts[i]).collect();
+        let ta = clock();
+        let gp = from_roots(&zq, &ins);
+        let qp = cofactor(&zq, g, &gp);
+        let cs: Vec<&Elt> = gp[..k].iter().chain(qp[..n - k].iter()).collect();
+        tsplit[0] += clock() - ta;
+        let ta = clock();
         // beta_l: the coefficients of h_O(y) / (y - theta)
         let mut beta: Vec<Elt> = vec![zq.zero(); d];
         beta[d - 1] = zq.scalar(&BigInt::one());
@@ -699,7 +752,6 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
     let (h, nums) = combine(leaves, &pk);
     trace(|| format!("cert: factors {:.3}s, orbit data {:.3}s, tree {:.3}s", tsplit[0], tsplit[1], clock() - ta));
     // to the precision that survived the divisions, symmetric
-    let pkk = BigInt::from(p).pow(kdig);
     let h: Vec<BigInt> = h.iter().map(|x| sym(x, &pkk)).collect();
     if h.len() != m + 1 || !h[m].is_one() {
         return Err("internal: h is not monic of the orbit's size".into());
@@ -710,5 +762,5 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
             v.pop();
         }
     }
-    Ok((h, nums))
+    Ok(Data::Done(h, nums))
 }

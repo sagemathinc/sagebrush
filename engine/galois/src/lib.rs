@@ -51,7 +51,7 @@ mod prove;
 pub mod tables;
 pub mod zq;
 
-pub use prove::find_structure_seed;
+pub use prove::{find_structure_seed, force_orbit_steps};
 
 use fq::{El, Fq};
 use num_integer::Integer;
@@ -1466,8 +1466,3 @@ mod tests {
     }
 }
 
-
-#[doc(hidden)]
-pub fn kron_mul_raw_for_bench(a: &[BigInt], b: &[BigInt], bits: u64) -> Vec<BigInt> {
-    kron::mul_raw(a, b, bits)
-}
