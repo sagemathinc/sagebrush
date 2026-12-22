@@ -1824,9 +1824,10 @@ for (const access of ["reconnect", "reconnect with poll", "caps only"]) {
   ok(blocked && p.writes.length === 1 && await cleanAfterSave(t), "#16583 a current lapse still waits for reconnect");
   store.close();
 }
-// #17691: the real session over the same project. A renew takes write access away at 5 s and another gives it back at
-// 10 s, with no reconnect; the call held since before then is refused only after that. Only the session sees the order.
-async function renewedSession({ access = [false, true] } = {}) {
+// #17691: the real session over the same project. The timer's renew takes write access away at 5 s, and a poll's expired
+// token renews at 10 s and gives it back, with no reconnect; the call held since before then is refused only after that.
+// Only the session sees the order. (access: each renew's caps.write; null: the renew names no caps)
+async function renewedSession({ access = [false, true], load = true } = {}) {
   const p = project(nb("x = 1")), c = clock(), kv = memKv(), hub = { renews: 0, dead: false };
   const caps = [true, ...access];
   const send = (name) => (...a) => p.files[name](...a);
@@ -1841,16 +1842,16 @@ async function renewedSession({ access = [false, true] } = {}) {
         hub.renews++;
         if (hub.dead) return { ok: false, status: 401, json: async () => ({ code: "SID_DEAD" }) };
       }
-      const write = caps.shift() ?? true;
+      const write = caps.length ? caps.shift() : null;
       return { ok: true, status: 200, json: async () => ({ token: `t${hub.renews}`, exp: c.now + RENEW_LEAD_MS + (caps.length ? 5000 : 900_000),
         sid: "sid", project: { id: "p1", title: "Lab" }, account: { account_id: "a1", name: "Student" },
-        host: { id: "host-a", connect_url: "https://host-a.cocalc.test" }, path: "hw/lab1.ipynb", caps: { write } }) };
+        host: { id: "host-a", connect_url: "https://host-a.cocalc.test" }, path: "hw/lab1.ipynb", ...(write === null ? {} : { caps: { write } }) }) };
     },
   });
   const lapses = []; s.on("authLapse", (e) => lapses.push(e));
   const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => c.now });
   const store = new CocalcProjectStore({ files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts, writes: true });
-  await store.load();
+  if (load) await store.load();
   const settle = async () => { for (let i = 0; i < 5; i++) await c.settle(); };
   // (an edit whose write (or the read verifying it) is on the wire, unanswered: `release()` delivers its refusal)
   const hold = async (method, code) => {
@@ -1864,18 +1865,22 @@ async function renewedSession({ access = [false, true] } = {}) {
     return { save, release: async () => { release(); await settle(); } };
   };
   // (past both renews, the store polling after each)
-  const renewals = async () => { for (const at of [5000, 10_000]) { await c.advance(at - c.now); await settle(); await store.check(); await settle(); } };
-  return { p, c, kv, s, hub, lapses, drafts, store, settle, hold, renewals, confirmUnchanged: true };
+  const renewal = async (n) => {
+    if (n === 2) p.fail.versions = [{ code: "TOKEN_EXPIRED" }];
+    await c.advance(n * 5000 - c.now); await settle(); await store.check(); await settle();
+  };
+  const renewals = async () => { await renewal(1); await renewal(2); };
+  return { p, c, kv, s, hub, lapses, drafts, store, settle, hold, renewal, renewals, confirmUnchanged: true };
 }
 for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAPSED", "ARCHIVED"]) {
-  for (const access of [[false, true], [true, true]]) {
+  for (const access of [[false, true], [true, true], [null, null]]) {
     const t = await renewedSession({ access }), { p, c, s, store, hub } = t;
     const { release } = await t.hold(method, code);
     await t.renewals();
     const held = hub.renews === 2 && s.caps.write && !!store.inflight && !p.writes.length;
     await release(); await c.advance(60_000); await t.settle();
     ok(held && !t.lapses.length && !s.lapsed && !store.paused && p.writes.length === 1 && p.text.includes('"mine"') && await cleanAfterSave(t),
-      `#17691 a stale ${code} (${method}, ${access[0] ? "access kept" : "access lost and back"}) never lapses the session: verified again, saved once`);
+      `#17691 a stale ${code} (${method}, ${access[0] === null ? "renews naming no caps" : access[0] ? "access kept" : "access lost and back"}) never lapses the session: verified again, saved once`);
     store.close();
   }
   // Reload discarded the edit: the stale refusal leaves the page clean, and a later edit saves.
@@ -1883,9 +1888,9 @@ for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAP
     const t = await renewedSession(), { p, c, s, store } = t;
     const { release } = await t.hold(method, code);
     p.edit(nb("outside")); await store.check();
-    await c.advance(5000 - c.now); await t.settle(); await store.check();
+    await t.renewal(1);
     const chosen = store.reload();
-    await c.advance(10_000 - c.now); await t.settle(); await store.check();
+    await t.renewal(2);
     await release(); await c.advance(60_000); await t.settle();
     const clean = chosen?.cells[0].code === "outside" && !t.lapses.length && !store.paused && store.state === "clean" &&
       !store.unsynced() && p.text === nb("outside") && !p.writes.length;
@@ -1918,9 +1923,10 @@ for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAP
       p.files.read = refused; p.files.versions = refused; p.files.writeIfUnchanged = refused;
     }
     await t.settle(); await release();
-    const at = t.lapses.length;
+    // (a read is asked again at once by the session, a write only by the store, after its backoff)
+    const at = t.lapses.length, late = what === "still true on the retry" && method !== "read";
     await c.advance(60_000); await t.settle();
-    ok(at === (what === "still true on the retry" ? 0 : 1) && t.lapses.length === 1 && s.lapsed && store.paused && store.unsynced() &&
+    ok(at === (late ? 0 : 1) && t.lapses.length === 1 && s.lapsed && store.paused && store.unsynced() &&
       !p.writes.length && store.newestOwn().cells[0].code === "mine", `#17691 a current ${code} (${method}, ${what}) lapses: paused, the edit kept`);
     store.close();
   }
@@ -1933,6 +1939,26 @@ for (const method of ["writeIfUnchanged", "read"]) for (const code of ["AUTH_LAP
   hub.dead = true;
   await release(); await t.settle();
   ok(t.lapses.length === 1 && t.lapses[0].reason === "SID_DEAD" && s.lapsed && store.paused && !p.writes.length && store.unsynced(), "#17691 a call's own renew refused after earlier renews: lapsed");
+  store.close();
+}
+
+// The first open: nothing retries it, so a stale refusal of its version check or its read is asked again by the session.
+for (const method of ["versions", "read"]) for (const code of ["NOT_COLLABORATOR", "ARCHIVED"]) for (const still of [false, true]) {
+  const t = await renewedSession({ access: [null], load: false }), { p, c, s, store } = t;
+  const release = delayReply(p, method, code);
+  const loading = store.load();
+  await t.settle(); await c.advance(5000); await t.settle();
+  if (still) p.files[method] = async () => { throw { code }; };
+  release(); await t.settle();
+  const doc = await loading;
+  if (still) {
+    ok(t.hub.renews === 1 && t.lapses.length === 1 && t.lapses[0].reason === code && s.lapseReason === code && store.state === "refused" && store.isPlaceholder(doc),
+      `#17691 first open, ${method} refused ${code} again when asked again: lapsed, with its reason`);
+  } else {
+    const opened = t.hub.renews === 1 && doc.cells[0].code === "x = 1" && store.state === "clean" && !t.lapses.length;
+    p.edit(nb("outside")); await c.advance(CHECK_VISIBLE_MS); await t.settle();
+    ok(opened && store.diskText === nb("outside"), `#17691 first open, a stale ${code} (${method}): the file opens, and is checked from then on`);
+  }
   store.close();
 }
 
