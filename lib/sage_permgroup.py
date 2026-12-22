@@ -138,6 +138,9 @@ def _images(g, n=None, exact_domain=False):
             if sorted(im) != list(range(len(im))):
                 raise ValueError("%r is not a permutation of 1..%d" % (g, len(im)))
         else:
+            if exact_domain and not isinstance(g, str):
+                # (a cycle (3,) fixes 3 wherever the domain ends, as in Sage)
+                cyc = [c for c in cyc if len(c) != 1]
             m = max((max(c) for c in cyc if c), default=0)
             if exact_domain and m > n:
                 raise ValueError("invalid list of cycles to initialize a permutation")
@@ -253,7 +256,7 @@ class PermutationGroupElement:
     __invert__ = inverse
 
     def __pow__(self, k):
-        k = int(k)
+        k = _exponent(k)
         base = self if k >= 0 else self.inverse()
         r = PermutationGroupElement._make(range(len(self._im)), self._parent)
         k = abs(k)
@@ -431,6 +434,20 @@ class PermutationGroupElement:
         """
         h = PermutationGroupElement(h)
         return h.inverse() * self * h
+
+
+def _exponent(k):
+    """An exponent as an int: 2, True and GF(5)(2) are, the rational 2 and 2.0
+    are not, as in Sage."""
+    from sage_all import Rational
+    if not isinstance(k, Rational):
+        try:
+            return operator.index(k)
+        except TypeError:
+            # (a residue is its lift; a p-adic number is not an integer)
+            if callable(getattr(k, "lift", None)) and k.parent().characteristic():
+                return int(k.lift())
+    raise TypeError("a permutation's exponent must be an integer, not %r" % (k,))
 
 
 # (is_isomorphic: the largest order it handles, and its search's budget)
