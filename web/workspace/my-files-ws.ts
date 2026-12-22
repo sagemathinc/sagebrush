@@ -30,6 +30,9 @@ export class ChangedHere extends Error {
 
 const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true });
 const abs = (rel: string) => "/" + rel;
+/** A DEV ?cloud= drive's folder (cloud-boot.ts cloudFolder: /Cloud/<volume id>): that drive's own sync carries it, so My
+ *  files leaves it out (never sent, never taken as removed): one sync on any file, never two. */
+export const DRIVE_FOLDER = /^Cloud\/[a-z2-7]{26}(\/|$)/;
 const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1) : null);
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
@@ -120,8 +123,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & { held()
       for (const e of entries) {
         const rel = relOf(e.path);
         if (rel === null || e.kind === "folder" || e.trashed) continue;
+        if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
         // (held, or not here: neither sent nor taken as removed, and its name never taken by a conflict copy)
-        if (h.has(identOf(e)) || (e.remote && !(e.kind === "file" && e.sha256))) { skipped?.add(rel); continue; }
+        // (a file whose contents are on another device (the workspace sync's, never fetched) or missing here: not here
+        //  to send, and never taken as removed either)
+        if (h.has(identOf(e)) || e.remote || e.missing) { skipped?.add(rel); continue; }
         const s = await shaOf(e);
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);

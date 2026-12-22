@@ -23,7 +23,7 @@ import { CloudClient, CloudError } from "./cloud-client";
 import type { Core, Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { passphraseProblem } from "./cloud-mount";
-import { myFilesFiles, identOf } from "./my-files-ws";
+import { myFilesFiles, identOf, DRIVE_FOLDER } from "./my-files-ws";
 import { readMyFiles, updateMyFiles, type MyFilesBinding } from "./my-files-bind";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -64,6 +64,8 @@ export type MyFilesView = {
   conflicts: string[];
   /** files from before, not moved into My files yet */
   held: number;
+  /** files over the volume's per-file limit: kept here, never sent (not counted as waiting) */
+  tooLarge?: string[];
   /** whether this tab is the one that syncs */
   holder: boolean;
   /** the status line's words */
@@ -99,7 +101,7 @@ const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? o
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | "message" | "quota">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | "message" | "quota" | "tooLarge">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -116,6 +118,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "pending" | "conflicts" | 
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
+  if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
   return s;
 }
 
@@ -138,6 +141,7 @@ export class MyFiles {
   private counting: ReturnType<typeof setTimeout> | null = null;
   private syncState: SyncState | null = null;
   private heldSet = new Set<string>();
+  private tooLarge = new Set<string>();
   private unlocking: Promise<boolean> | null = null;
 
   constructor(h: MyFilesHost) {
@@ -234,7 +238,7 @@ export class MyFiles {
   /** This workspace made the account's copy of `vid`, in one transaction: the files here now held back. */
   private async bindNow(account: string, vid: string): Promise<MyFilesBinding | "unreadable" | null> {
     const { ws } = this.h;
-    const here = (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder" && !e.trashed).map((e) => identOf(e));
+    const here = (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder" && !e.trashed && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => identOf(e));
     const after = await updateMyFiles(ws, (cur) => (cur === null ? { account, vid, at: Date.now(), held: here } : undefined));
     // (the workspace sync's owners, in every tab, look again: bound now, they stop)
     this.h.nudgeWorkspaceSync?.();
@@ -352,7 +356,7 @@ export class MyFiles {
   /** This browser's changes My files doesn't have yet (none when this browser isn't a copy). */
   async pendingNow(): Promise<number> {
     if (!this.sync) return 0;
-    try { return (await this.sync.pending()).count; } catch { return this.view.pending; }
+    try { const p = await this.sync.pending(); return p.paths.filter((x) => !this.tooLarge.has(x)).length; } catch { return this.view.pending; }
   }
 
   private async heard(m: Msg) {
@@ -378,6 +382,7 @@ export class MyFiles {
       case "pulling": case "pushing": this.set({ state: "syncing", message: undefined, quota: undefined }); break;
       case "idle":
         if (s.conflicts.length) this.addConflicts(s.conflicts);
+        this.tooLarge = new Set(s.too_large ?? []);
         this.set({ state: "saved", message: undefined, quota: undefined });
         this.recount();
         break;
@@ -411,9 +416,12 @@ export class MyFiles {
         const paths = new Set(entries.map((e) => e.path.slice(1)));
         const conflicts = this.keptConflicts().filter((c) => paths.has(c));
         if (conflicts.length !== this.keptConflicts().length) try { this.store?.set(this.conflictKey(), JSON.stringify(conflicts)); } catch {}
-        const held = entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e))).length;
-        const state = this.view.state === "saved" && p.count > 0 ? "waiting" : this.view.state === "waiting" && p.count === 0 ? "saved" : this.view.state;
-        this.set({ pending: p.count, conflicts, held, state });
+        const held = entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e)) && !DRIVE_FOLDER.test(e.path.slice(1))).length;
+        // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes)
+        const tooLarge = p.paths.filter((x) => this.tooLarge.has(x));
+        const pending = p.count - tooLarge.length;
+        const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
+        this.set({ pending, conflicts, held, state, tooLarge });
       } catch (e) {
         console.warn("my files: count", e);
       } finally {
@@ -425,7 +433,7 @@ export class MyFiles {
   /** The files from before, still held back: their paths. */
   async heldFiles(): Promise<string[]> {
     const entries = await this.h.ws.list("/", { recursive: true });
-    return entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e))).map((e) => e.path).sort();
+    return entries.filter((e) => e.kind !== "folder" && this.heldSet.has(identOf(e)) && !DRIVE_FOLDER.test(e.path.slice(1))).map((e) => e.path).sort();
   }
   /** "Move them to Cloud": the files from before go into My files (uploaded by the next sync; where the volume has a
    *  file at the same path, both are kept). Returns how many. */

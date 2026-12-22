@@ -140,14 +140,15 @@ try {
   const send = async (P) => { await P.ev(`mf.flush()`); await settle(P); };
 
   // ---- 1. the first browser: My files made, claimed, this browser its copy; the files from before held back
-  await a.ev(`open_().then(() => Promise.all([put("/old.txt", "from before"), nb("/old.ipynb", ["x = 1"])]))`);
+  // (and a DEV ?cloud= drive's folder, /Cloud/<volume id>: that drive's own sync's, never My files')
+  await a.ev(`open_().then(() => Promise.all([put("/old.txt", "from before"), nb("/old.ipynb", ["x = 1"]), put("/Cloud/${"a".repeat(26)}/drive.txt", "a DEV drive's")]))`);
   const v1 = await a.ev(`(passes.push("short", ${J(PASS)}), boot({ device: "dev-a" }))`);
   const asked1 = await a.ev(`asked`);
   ok(asked1.length === 2 && asked1[0].creating && asked1[1].again && /12 characters|20 or more/.test(asked1[1].again), "1: no My files yet: a passphrase chosen to make it, a weak one refused", asked1);
   const vid = v1.vid;
   ok(/^[a-z2-7]{26}$/.test(vid ?? "") && (await a.ev(`new m.CloudClient("").ownVolume()`)) === vid, "1: …the volume made and claimed as the account's own", v1);
   const bound = await a.ev(`m.readMyFiles(ws).then(async (b) => ({ account: b.account === await m.accountHash(${J(A)}), vid: b.vid, held: b.held.length }))`);
-  ok(bound.account && bound.vid === vid && bound.held === 2, "1: …this browser bound to it, the two files from before held back", bound);
+  ok(bound.account && bound.vid === vid && bound.held === 2, "1: …this browser bound to it, the two files from before held back (a DEV drive's folder isn't My files')", bound);
   await a.ev(`put("/new.txt", "made after")`);
   await send(a);
   const va = await a.ev(`view()`);
@@ -165,6 +166,7 @@ try {
   await a.until(`settled() && view().held === 0`);
   await b.ev(`mf.flush()`);
   ok((await b.ev(`get("/old.txt")`)) === "from before" && J(await b.ev(`get("/old.ipynb")`)) === J({ kind: "notebook", cells: ["x = 1"] }), "3: …the other browser gets them, the notebook as a notebook, its cells as they were");
+  ok((await b.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === null && (await a.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === "a DEV drive's", "3: …never the DEV drive's folder (one sync on any file), which stays as it was");
 
   // ---- 4. notebooks and boards, both ways, as documents, with no echo
   {
