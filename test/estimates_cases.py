@@ -135,7 +135,7 @@ for s in rec["stages"]:
     print("  %s | work %s %s | %s | success %s" % (
         s["name"], s["work"]["units"], s["work"]["label"], s["condition"],
         None if s["success"] is None else (s["success"]["p_typical"], s["success"]["p_high"])))
-# the invariant (daybreak2): milestone intervals overlap and are never summed:
+# the invariant (the hardening review): milestone intervals overlap and are never summed:
 # each milestone's time is that of its own work, not the sum of the earlier
 # ones, and the total is unknown, not a sum
 ms = [s for s in rec["stages"] if s["success"]]
@@ -145,7 +145,7 @@ print("  no total made of the milestones:", rec["total_time"] is None)
 print("  the model stated:", any("no credit for the curves' torsion" in x for x in rec["assumptions"]),
       "| never added:", any("never add them" in x for x in rec["assumptions"]))
 
-# ---- exact counts and unknown ones (Astra's review of PR 2a, EST-BOUND): a
+# ---- exact counts and unknown ones (the correctness review of PR 2a, EST-BOUND): a
 # count beyond 2^64 stays exact; a null one (beyond the engine's u128) is
 # unknown, with no time and no fit derived from it
 print("exact or unknown")

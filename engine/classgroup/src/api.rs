@@ -32,7 +32,7 @@ pub fn factor_integer_typed(n: &BigInt) -> Result<Vec<(BigInt, u32)>, crate::nf:
 
 /// Whether n is prime: proven below 2^64, Baillie-PSW beyond (no known
 /// counterexample, not a proof; "composite" is proven); false for n < 2
-/// (Astra's audit, F7: -7 was "prime").
+/// (the correctness review's audit, F7: -7 was "prime").
 pub fn is_prime(n: &BigInt) -> bool {
     *n >= BigInt::from(2) && crate::nf::factor::is_probable_prime(n)
 }

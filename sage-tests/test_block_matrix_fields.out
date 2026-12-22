@@ -308,3 +308,11 @@ block_matrix([[Z, GF(5)(2), float(2)]]) | TypeError | no common canonical parent
 block_matrix([[G, float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
 block_matrix([[G, complex(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Complex Double Field'
 block_matrix([[G, int(2)]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[matrix(RR, [[1]]), float(2)]]) | (1, 2) [1.00000000000000, 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 53 bits of precision
+block_matrix([[matrix(RDF, [[1]]), float(2)]]) | (1, 2) [1.0, 2.0] | Full MatrixSpace of 1 by 2 dense matrices over Real Double Field
+block_matrix([[matrix(CDF, [[1]]), complex(2)]]) | (1, 2) [1.0, 2.0] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+block_matrix([[matrix(CC, [[1]]), complex(2)]]) | (1, 2) [1.00000000000000, 2.00000000000000] | Full MatrixSpace of 1 by 2 dense matrices over Complex Field with 53 bits of precision
+block_matrix([[float(2), SR.var('x'), G]]) | TypeError | positive characteristic not allowed in symbolic computations
+block_matrix([[matrix(RealField(10), [[1]]), float(1.0001)]]) | (1, 2) [1.0, 1.0] | Full MatrixSpace of 1 by 2 dense matrices over Real Field with 10 bits of precision
+block_matrix([[matrix(CDF, [[1]]), float(2.5)]]) | (1, 2) [1.0, 2.5] | Full MatrixSpace of 1 by 2 dense matrices over Complex Double Field
+block_matrix([[matrix(RR, [[1]]), 3, 1/2, float(2.5)]]) | (1, 4) [1.00000000000000, 3.00000000000000, 0.500000000000000, 2.50000000000000] | Full MatrixSpace of 1 by 4 dense matrices over Real Field with 53 bits of precision

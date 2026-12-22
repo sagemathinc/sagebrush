@@ -1,5 +1,5 @@
 // A code or text file's highlighting as tokens ([class, text]), for the code page (web/code/page.ts) to draw as text
-// nodes only (astra, 1a: no file's text ever goes through innerHTML). Python and Sage come from the notebook's own
+// nodes only (the correctness review, 1a: no file's text ever goes through innerHTML). Python and Sage come from the notebook's own
 // highlighter (web/notebook/highlight.js), MATLAB and Magma from their own (highlight-matlab.js, highlight-magma.js):
 // their HTML, which has exactly one shape (escaped text, and <span class="hX">escaped text</span>), is read back into
 // tokens, and the tokens must join to the source exactly or the text is drawn plain. JavaScript, JSON and Rust have a

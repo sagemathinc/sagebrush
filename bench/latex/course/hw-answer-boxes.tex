@@ -1,0 +1,59 @@
+\documentclass[12pt]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{xcolor}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcounter{qn}
+\newcommand{\question}[2]{%
+  \stepcounter{qn}%
+  \par\medskip\noindent\textbf{Question \theqn} \hfill [#1 marks]\par
+  #2\par}
+\newcommand{\answerbox}[1]{%
+  \begin{tcolorbox}[colback=white,colframe=black!50,title=Answer,height=#1]
+  \end{tcolorbox}}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Physics 1A --- Problem Sheet 2}\\[4pt]
+Kinematics and Newton's laws
+\end{center}
+
+\begin{tcolorbox}[colback=yellow!10,colframe=orange!70!black,title=Before you start]
+Use $g = 9.8\,\mathrm{m\,s^{-2}}$. Give numerical answers to three significant figures,
+with units.
+\end{tcolorbox}
+
+\question{4}{A ball is thrown vertically upwards at $15\,\mathrm{m\,s^{-1}}$.
+How long does it take to reach its highest point, and how high does it go?}
+\answerbox{3cm}
+
+\question{6}{A block of mass $m = 2\,\mathrm{kg}$ rests on a slope inclined at $30^\circ$.
+\begin{enumerate}[label=(\alph*), nosep]
+  \item Draw a free-body diagram.
+  \item Find the normal force.
+  \item Find the smallest coefficient of static friction that keeps the block at rest.
+\end{enumerate}}
+\answerbox{5cm}
+
+\question{5}{Two forces act on a particle:
+\[
+  \mathbf{F}_1 = (3\,\mathbf{i} + 4\,\mathbf{j})\,\mathrm{N}, \qquad
+  \mathbf{F}_2 = (-1\,\mathbf{i} + 2\,\mathbf{j})\,\mathrm{N}.
+\]
+Find the magnitude and direction of the resultant force.}
+
+\begin{tcolorbox}[colback=white,colframe=blue!40!black,title=Worked answer]
+The resultant is $\mathbf{F} = (2\,\mathbf{i} + 6\,\mathbf{j})\,\mathrm{N}$, with magnitude
+$\sqrt{40} \approx 6.32\,\mathrm{N}$ at $\arctan 3 \approx 71.6^\circ$ above the $x$-axis.
+\end{tcolorbox}
+
+\vspace{1cm}
+\textit{Total: \theqn\ questions.}
+
+\end{document}
