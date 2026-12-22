@@ -598,9 +598,20 @@ def _q_double(q):
 
 
 def _past_doubles(q, a):
-    """Whether the double q nearest the rational a is not a's value in RR or
-    CC, whose exponents have no such bounds: an infinity, 0 or a subnormal."""
-    return q in (float("inf"), float("-inf")) or -2.0**-1022 < q < 2.0**-1022 and a != 0
+    """Whether the double q nearest the rational a may not be a's value in RR
+    or CC, whose exponents have no such bounds: an infinity, 0, a subnormal or
+    the least normal double (which a double below it can round up to)."""
+    return q in (float("inf"), float("-inf")) or -2.0**-1022 <= q <= 2.0**-1022 and a != 0
+
+
+def _round53(a):
+    """The nonzero rational a rounded to 53 bits (ties to even), as in RR."""
+    n, d = abs(a.numerator), a.denominator
+    s = 53 - n.bit_length() + d.bit_length()
+    if n * _Fraction(2)**s >= d * 2**53:
+        s -= 1
+    r = round(_Fraction(n, d) * _Fraction(2)**s) / _Fraction(2)**s
+    return -r if a < 0 else r
 
 
 def _rational_cmp(name):
@@ -630,12 +641,15 @@ def _rational_cmp(name):
                                      or t.__name__ in ("RealNumber", "_RealLiteral", "RealDoubleElement")):
             q = _q_double(a)
             if t.__name__ in ("RealNumber", "_RealLiteral") and _past_doubles(q, a):
-                r = fop(a, b)
+                r = fop(_round53(a), b)
                 return not r if negate else r
             return cmp(q, b if t is float else float.__float__(b))
         if issubclass(t, complex):
             if t.__name__ == "ComplexNumber" and _past_doubles(_q_double(a), a):
-                return negate if negate or cmp is _operator.eq else NotImplemented
+                if not negate and cmp is not _operator.eq:
+                    return NotImplemented
+                re, im = complex.real.__get__(b), complex.imag.__get__(b)
+                return (im == 0 and _round53(a) == re) != negate
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
