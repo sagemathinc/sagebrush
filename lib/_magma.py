@@ -13399,7 +13399,9 @@ def FourDescent(C):
         raise MagmaError("Illegal coercion", "'!'")
     import _sage_ec_four
     try:
-        out = _sage_ec_four.four_descent([int(x) for x in f])
+        # (one per class of the flex algebra, as Magma lists them: classes
+        # related by an automorphism of the quartic are not merged)
+        out = _sage_ec_four.four_descent([int(x) for x in f], merge=False)
     except ValueError as e:
         if "rational root" in str(e):
             raise MagmaError("Quartic has a root!", "'FourDescent'")

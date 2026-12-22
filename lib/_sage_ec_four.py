@@ -446,13 +446,15 @@ def _coset(img):
     return base, W
 
 
-def four_descent(g, verbose=False):
+def four_descent(g, verbose=False, merge=True):
     """The 4-coverings above the 2-covering Y^2 = g(X) (g: integer
     coefficients, constant term first, irreducible of degree 4):
     a dict with 'coverings' (pairs of quadrics, as 4 x 4 symmetric
     matrices of Fractions, one per class of F*/Q* F*^2 that is everywhere
     locally soluble), 'xi' (the classes), 'dim' (of the fiber's subgroup,
-    or None when the fiber is empty) and 'assumes'."""
+    or None when the fiber is empty) and 'assumes'.  With merge=False,
+    one covering per class of F*/Q* F*^2 (as Magma's FourDescent lists
+    them), without merging the classes an automorphism of g relates."""
     from _sagebrush_lib._engine import call
     from _erh import unproven
     g = [int(c) for c in g]
@@ -646,7 +648,7 @@ def four_descent(g, verbose=False):
         size = max(abs(c) for M in (A, B) for r in M for c in r)
         if orbit[i] not in best or size < best[orbit[i]][0]:
             best[orbit[i]] = (size, i)
-    keep = sorted(i for _, i in best.values())
+    keep = sorted(i for _, i in best.values()) if merge else list(range(len(covs)))
     raw = len(covs)
     covs = [tidy[i] for i in keep]
     xis = [xis[i] for i in keep]
