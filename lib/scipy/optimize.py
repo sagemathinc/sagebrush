@@ -4291,6 +4291,27 @@ def _root_complex_real(v):
     return float(v.real)
 
 
+def _root_too_small(v, least, inclusive):
+    # v < least, or v <= least, as SciPy's comparisons with a Python int (xtol's) and a NumPy float (rtol's)
+    if not inclusive and isinstance(v, (int, complex, list, tuple)):
+        if type(v) is int:
+            v = float(v)
+        elif not isinstance(v, np.complexfloating):
+            v = np.complex128(v) if isinstance(v, complex) else np.asarray(v)
+    # (NumPy orders complex numbers by the real part and then the imaginary, and one with a NaN is less than nothing;
+    # but a scalar compared as one, with a Python int or in its own precision, is told by its real part alone)
+    if isinstance(v, np.ndarray) and v.dtype.kind == "c" or isinstance(v, np.complexfloating):
+        scalar = isinstance(v, np.complex128) or inclusive and not isinstance(v, np.ndarray)
+        if np.size(v) != 1:
+            return bool(v.real < least)
+        w = np.asarray(v).reshape(-1)[0]
+        re, im = float(w.real), float(w.imag)
+        if im != im and not scalar:
+            return False
+        return re < least or re == least and (im <= 0 if inclusive else im < 0)
+    return v <= least if inclusive else v < least
+
+
 def _root_real(v):
     # (an endpoint, xtol or rtol as SciPy's C layer reads a double: anything float() takes except text and Python
     # complex numbers, a NumPy complex scalar by its real part; the rest (None, a list, an array of more than one
@@ -4346,10 +4367,10 @@ def _root_value(v):
 
 
 def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
-    if xtol <= 0:
-        raise ValueError("xtol too small (%g <= 0)" % xtol)
-    if rtol < _ROOT_RTOL:
-        raise ValueError("rtol too small (%g < %g)" % (rtol, _ROOT_RTOL))
+    if _root_too_small(xtol, 0, True):
+        raise ValueError(f"xtol too small ({xtol:g} <= 0)")
+    if _root_too_small(rtol, _ROOT_RTOL, False):
+        raise ValueError(f"rtol too small ({rtol:g} < {_ROOT_RTOL:g})")
     maxiter = _operator_index(maxiter)
     if maxiter < 0:
         raise ValueError("maxiter must be >= 0")
