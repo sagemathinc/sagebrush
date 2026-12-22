@@ -25,16 +25,26 @@ class Counted {
 }
 const LIMIT = 250;
 const counted = (s: string) => new Counted(s) as unknown as Source;
-/** `f` run with every table it makes (a typed array) counting its reads and writes, and what fill() writes. */
+/** The entries of every table made since it was set to 0. */
+let entries = 0;
+/** `f` run with every table it makes (a typed array) counting its entries, its reads and writes, and what fill() and set() write. */
 function withTables<T>(f: () => T): T {
   const names = ["Int32Array", "Uint16Array", "Uint8Array"] as const, was = names.map((n) => globalThis[n]);
-  const make = (A: any) => new Proxy(A, { construct: (_, args) => new Proxy(new A(...args), {
-    get(t, k, r) { if (k === "fill") return (v: number) => { tick(t.length); t.fill(v); return r; }; tick(1); return Reflect.get(t, k); },
+  const make = (A: any) => new Proxy(A, { construct: (_, args) => (entries += typeof args[0] === "number" ? args[0] : args[0].length, new Proxy(new A(...args), {
+    get(t, k, r) { if (k === "fill") return (v: number) => { tick(t.length); t.fill(v); return r; }; if (k === "set") return (a: ArrayLike<number>, at?: number) => t.set(a, at); tick(1); return Reflect.get(t, k); },
     set(t, k, v) { tick(1); t[k as any] = v; return true; },
-  }) });
+  })) });
   names.forEach((n, i) => { (globalThis as any)[n] = make(was[i]); });
   try { return f(); } finally { names.forEach((n, i) => { (globalThis as any)[n] = was[i]; }); }
 }
+/** Numbers below n, by mulberry32. (A linear congruential one's last digits, or its product past 2 ** 53, repeat the same few
+ * hundred texts.) */
+const random = (seed: number) => (n: number) => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) % n;
+};
 /** `src` rendered with the equations' extensions counted: the work, and the text Marked itself read (each text its lexer
  * takes, a quote's or a link's inside it again). */
 function work(src: string): { ops: number; read: number } {
@@ -68,8 +78,7 @@ test("equations in Markdown: work linear in the text, for every delimiter alone,
 test("equations in Markdown: work linear in the text, for generated units repeated", () => {
   const atoms = ["$", "\\[", "\\]", "\\(", "\\)", "\\", "a", " ", "\n", "\n\n", "1", "{", "> ", "*", "- "];
   const units = atoms.flatMap((a) => atoms.map((b) => a + b));
-  let seed = 9161;
-  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const rnd = random(9161);
   for (let i = 0; i < 120; i++) units.push(Array.from({ length: 3 + rnd(3) }, () => atoms[rnd(atoms.length)]).join(""));
   for (const u of units) {
     const w = work(repeat(u, 1500));
@@ -89,6 +98,47 @@ test("equations in Markdown: a scan of a million characters reads each a few tim
   }
 });
 
+/** The answers of a scan, each by a plain search from its place. */
+function plain(s: string) {
+  const n = s.length, free = (i: number) => { let k = i; while (k > 0 && s[k - 1] === "\\") k--; return (i - k) % 2 === 0; };
+  const first = (p: number, is: (i: number) => boolean) => { for (let i = p; i < n; i++) if (is(i)) return i; return n; };
+  const over = (p: number) => /^[ \t]*(?:\n|$)/.test(s.slice(p)), blank = (p: number) => first(p, (i) => s[i] === "\n" && over(i + 1));
+  const closed = (p: number, by: string) => { const at = first(p, (i) => s.startsWith(by, i)); return at < blank(p) && at < n ? { from: p, to: free(at) ? at : at - 1, end: at + 2 } : null; };
+  const display = (p: number) => {
+    if (s.startsWith("\\[", p)) return closed(p + 2, "\\]");
+    if (!s.startsWith("$$", p)) return null;
+    const from = p + 2, close = first(from, (i) => s.startsWith("$$", i) && free(i)), loose = first(from, (i) => s.startsWith("\\$$", i) && free(i));
+    if (loose < blank(from) && close >= blank(from)) return { from, to: loose, end: loose + 3 };
+    return close < n ? { from, to: close, end: close + 2 } : null;
+  };
+  const block = (p: number) => {
+    const m = display(p + /^ {0,3}/.exec(s.slice(p))![0].length);
+    return m && over(m.end) ? { ...m, end: Math.min(first(m.end, (i) => s[i] === "\n") + 1, n) } : null;
+  };
+  const inline = (p: number) => {
+    if (s.startsWith("\\(", p)) return closed(p + 2, "\\)");
+    const to = first(p + 1, (i) => s[i] === "\n" || (s[i] === "$" && free(i)));
+    return s[p] === "$" && s[to] === "$" && to > p + 1 && !/\s/.test(s[p + 1] + s[to - 1]) && !/\d/.test(s[to + 1] ?? "") ? { from: p + 1, to, end: to + 1 } : null;
+  };
+  const or = (i: number) => (i < n ? i : -1);
+  const nextOpening = (p: number) => or(first(p, (i) => free(i) && (s[i] === "$" || /^\\[([]/.test(s.slice(i, i + 2)))));
+  const nextBlock = (p: number) => { const at = first(p + 1, (i) => s[i - 1] === "\n" && !!block(i)); return at <= blank(p) ? or(at) : -1; };
+  return { display, inline, block, nextOpening, nextBlock };
+}
+test("equations in Markdown: a scan answers as a plain search from each place does, in whatever order it's asked", () => {
+  const atoms = ["$", "$$", "\\", "\\[", "\\]", "\\(", "\\)", "\\\\", "\\$", "\n", "\n\n", " ", "\t", "   $$", "a", "1", "\r\n"];
+  const rnd = random(1);
+  const texts = new Set<string>();
+  for (let k = 0; k < 6000; k++) {
+    const s = Array.from({ length: rnd(16) }, () => atoms[rnd(atoms.length)]).join(""), scan = new MathScan(s) as any, by = plain(s) as any;
+    texts.add(s);
+    const places = Array.from({ length: s.length + 1 }, (_, i) => i);
+    if (k % 2) places.reverse();
+    for (const p of places) for (const ask of ["display", "inline", "block", "nextOpening", "nextBlock"]) assert.deepEqual(scan[ask](p), by[ask](p), `${ask} at ${p} of ${JSON.stringify(s)}`);
+  }
+  assert.ok(texts.size > 5000, `${texts.size} different texts`);
+});
+
 test("equations in Markdown: quotes in quotes are scanned where an equation can start, not at each level", () => {
   const ext = mathExtension((s) => { scanned.push(s.length); return s; }), scanned: number[] = [], md = new Marked();
   md.use(ext as any);
@@ -106,6 +156,27 @@ test("equations in Markdown: quotes in quotes are scanned where an equation can 
     render("- a\n\n  $1$");
     assert.ok(own.includes(true));
   } finally { proto.blockTokens = was; }
+});
+
+/** `deep` quotes or lists, each with a short paragraph of its own, then `inside` in the innermost. */
+const nested = (kind: string, deep: number, inside: string) => {
+  let s = "";
+  for (let i = 1; i <= deep; i++) {
+    const quoted = kind === "quote" ? i : kind === "both" ? i >> 1 : 0, pad = "> ".repeat(quoted), indent = "  ".repeat(i - quoted);
+    s += kind === "quote" ? `${pad}a\n${pad.trimEnd()}\n` : kind === "list" ? `${indent.slice(2)}- a\n` : "> - ".repeat(i) + "a\n" + "> - ".repeat(i - 1) + ">\n";
+  }
+  return s + (kind === "quote" ? "> ".repeat(deep) : kind === "list" ? "\n" + "  ".repeat(deep) : "> - ".repeat(deep)) + inside + "\n";
+};
+test("equations in Markdown: the tables of a text nested in quotes and lists hold its delimiters, not each level's text", () => {
+  // (each level's text is read again, and its scan kept until the levels in it are read: with tables as long as the text,
+  //  a megabyte 100 quotes deep took 4 GB. Every table made is counted, whether it's still held or not)
+  for (const kind of ["quote", "list", "both"]) for (const deep of [20, 50]) {
+    const src = nested(kind, deep, "$x$ " + "word ".repeat(8000));
+    entries = 0;
+    const html = withTables(() => new Marked().use(mathExtension() as any).parse(src) as string);
+    assert.deepEqual(texOf(html), ["x"], kind);
+    assert.ok(entries <= src.length, `${kind}, ${deep} deep: ${entries} table entries for ${src.length} characters`);
+  }
 });
 
 const texOf = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => decodeHTMLAttribute(m[1]));

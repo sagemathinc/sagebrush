@@ -348,7 +348,13 @@ test("safe links: what is kept is what the browser reads, on this site or http(s
   //  browser to drop; the same URL as the browser makes of the address as it came (but for a backslash, kept as %5C);
   //  and one with no scheme stays on this site)
   let seed = 9161;
-  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  // (mulberry32: the last digits of a linear congruential one repeat the same few hundred addresses)
+  const rnd = (n: number) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % n;
+  };
   const parts = ["/", "\\", ":", "#", "?", "&", "%", "%2F", "%5C", "%3A", "@", ".", "..", " ", "\t", "\n", "\r", "\0", "\x01", "\x7f", "\x85", "\u00a0", "\ufeff", "\u2028", "\ud800", "😀", "é", "a", "x.example", "java", "script", "javascript:", "data:", "https:", "HTTP://", "mailto:", "(", "'", '"', "<", ">", "[", "]", "|", "\u017f", "\u212a", "&#58;", "&colon;"];
   const parse = (u: string) => { try { return new URL(u, BASE); } catch { return null; } };
   let kept = 0;
