@@ -1031,23 +1031,30 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
+        z = self._z
+        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
+            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
+            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
+            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
+            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
+            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
+            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
+            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
+            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
+            if e == -1:
+                nan = float("nan")
+                return ComplexDoubleElement(nan, nan)
+            odd = e % 2 and e > -2 ** 53
+            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
         w = self._c(e)
         if w is None:
             # (no number: the other operand's power, M.__rpow__)
             return NotImplemented
-        z = self._z
         if z == 0:
             # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one is 0.0 (Codex review of #9255))
+            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
-            if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
-                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
-                if e == -1:
-                    nan = float("nan")
-                    return ComplexDoubleElement(nan, nan)
-                return ComplexDoubleElement(float("inf"), 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
