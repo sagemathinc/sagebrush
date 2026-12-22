@@ -516,8 +516,8 @@ pub fn maximal_order(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>), Factor
 }
 
 /// maximal_order, and the factors of the discriminant it relied on that are
-/// only probable primes (Baillie-PSW, above 2^64): maximality assumes they
-/// are prime (the systematic review's NFD-F4).  That includes factors to
+/// still probable primes after work or memory limits prevented a Miller
+/// proof. Maximality assumes they are prime. That includes factors to
 /// the first power: a composite one could hide a square, at whose prime
 /// the order was never enlarged (R2-NFD-F1).
 /// A memory refusal while factoring the discriminants is kept typed.
@@ -525,9 +525,16 @@ pub fn maximal_order_assuming(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>
     let mut o = Order::equation_order(f)?;
     let d = equation_disc(f)?;
     let mut assumed = vec![];
+    let proofs = super::miller::allowance();
     for (p, e) in factor_typed(&d)? {
         if p.bits() > 64 {
-            assumed.push(p.clone());
+            use super::miller::{prove, Error};
+            match prove(&p, &proofs) {
+                Ok(true) => {}
+                Ok(false) => return Err("a discriminant factor failed Miller's test".into()),
+                Err(Error::Limit(_) | Error::Engine(sagebrush_ledger::EngineError::Memory(_))) => assumed.push(p.clone()),
+                Err(e) => return Err(e.into()),
+            }
         }
         if e < 2 {
             continue;

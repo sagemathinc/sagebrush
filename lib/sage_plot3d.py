@@ -626,15 +626,25 @@ class Graphics3d:
             # (the SVG only when the bundle or the page has it: a big scene's page, once written, needs none)
             svg = []
 
+            # (each mesh's edge color read once, for both the page's key and its picture: a color object's rgb()
+            # may give another color each time it is read)
+            edges = _svg_edges(self._primitives)
+
             def picture():
                 if not svg:
-                    svg.append(self._svg())
+                    svg.append(_render_svg(self, edges) if edges else self._svg())
                 return svg[0]
 
             def page():
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
-            out = jupyter_bundle(scene, picture, title, page)
+            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
+            # with the options only the picture reads (a mesh's edge_color, a line's svg=False), which the scene lacks)
+            key = _page_key(self._options)
+            svg_only = _svg_only_key(self._primitives, edges)
+            if svg_only:
+                key += ";svg_only:" + svg_only
+            out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
@@ -729,11 +739,109 @@ def _urlq(s):
     return "".join(c if c in safe else "".join("%%%02X" % b for b in c.encode("utf-8")) for c in s)
 
 
-def jupyter_bundle(scene_json, svg, title, page):
+def _page_key(options):
+    """A figure's options as one string, by their values: a number by its exact
+    value (a NumPy array's, a 0-d array's or a memoryview's elements too, so a
+    size that changed, or two sizes printed alike, never share a key), a dict's
+    items in an order of their own, a cycle marked, an iterator never read (by
+    its identity); anything else by its type and repr. Never raises: any
+    options a figure takes give a key.
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _page_key  # sagebrush only
+        sage: _page_key({"figsize": (7, 5)}) == _page_key({"figsize": [7.0, 5.0]})  # sagebrush only
+        True
+        sage: _page_key({"figsize": (7, 5)}) == _page_key({"figsize": (7, 5.0000000001)})  # sagebrush only
+        False
+        sage: a = []; a.append(a); bool(_page_key({"axes_labels": [{0: "X", "k": "V"}, a]}))  # sagebrush only
+        True
+    """
+    def canon(v, seen, depth):
+        if v is None or isinstance(v, bool):
+            return repr(v)
+        if isinstance(v, int):
+            # (as the float it is when it is one exactly: 7 and 7.0 the same size)
+            return float(v).hex() if abs(v) <= 2**53 else "%d" % v
+        if isinstance(v, float):
+            return v.hex()
+        if isinstance(v, str):
+            return repr(v)
+        if depth > 32 or id(v) in seen:
+            return "<cycle>"
+        seen = seen | {id(v)}
+        try:
+            if isinstance(v, dict):
+                items = sorted((canon(k, seen, depth + 1), canon(x, seen, depth + 1)) for k, x in v.items())
+                return "{" + ",".join("%s:%s" % kv for kv in items) + "}"
+            # (a number: also a NumPy scalar, and a 0-d array, which has __len__ but no length)
+            scalar = getattr(v, "ndim", None) == 0 or not hasattr(v, "__len__")
+            if scalar and hasattr(v, "__index__"):
+                try:
+                    return canon(int(v.__index__()), seen, depth)
+                except Exception:  # (a float array's __index__ refuses: its float, below)
+                    pass
+            if scalar and hasattr(v, "__float__"):
+                return float(v).hex()
+            # (a container by its items; never an iterator (it is its own iter()), which reading would use up: the
+            # display leaves it as it was)
+            if hasattr(v, "__iter__") and iter(v) is not v:
+                return "[" + ",".join(canon(x, seen, depth + 1) for x in list(v)[:4096]) + "]"
+            if hasattr(v, "__iter__"):
+                return "%s@%x" % (type(v).__name__, id(v))
+        except Exception:
+            pass
+        try:
+            return "%s:%r" % (type(v).__name__, v)
+        except Exception:
+            return type(v).__name__
+    return canon(options, frozenset(), 0)
+
+
+def _svg_edges(primitives):
+    """{index: the edge color's hex} of the primitives' edged meshes, as
+    _render_svg resolves them."""
+    out = {}
+    for i, p in enumerate(primitives):
+        if isinstance(p, Mesh):
+            edge = p.options.get("edge_color")
+            if edge:
+                out[i] = _hex3(_rgb(edge))
+    return out
+
+
+def _svg_only_key(primitives, edges=None):
+    """What the SVG picture reads of the primitives and the scene lacks, as
+    _render_svg resolves it now: each edged mesh's edge color (its hex, so a
+    color object whose rgb() changed gives another key) and each line left
+    out of the picture, by the primitive's index, every one of them; "" when
+    there is none. edges: _svg_edges(primitives), when already read.
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _svg_only_key, Mesh  # sagebrush only
+        sage: _svg_only_key([Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)], edge_color=(0, 0, 1))])  # sagebrush only
+        '0:#00f'
+    """
+    if edges is None:
+        edges = _svg_edges(primitives)
+    out = []
+    for i, p in enumerate(primitives):
+        if i in edges:
+            out.append("%d:%s" % (i, edges[i]))
+        elif isinstance(p, Lines) and p.options.get("svg") is False:
+            out.append("%d:hidden" % i)
+    return ",".join(out)
+
+
+def jupyter_bundle(scene_json, svg, title, page, key=""):
     """The Jupyter mime bundle of a 3D scene: the viewer embedded in HTML, or
     for a big scene an iframe on the page page() (a standalone viewer),
     saved as .sagebrush/plot3d-<checksum>.html in the working directory.
     svg: the SVG, or a function giving it, called only if it is needed.
+    key: what else the page depends on (a figure's size), as a string: its
+    checksum is in the page's name beside the scene's, so a page written for
+    another size is never shown for this one.
 
     EXAMPLES::
 
@@ -751,6 +859,11 @@ def jupyter_bundle(scene_json, svg, title, page):
     # (v2: written whole, then renamed, so the name only ever holds a whole
     # page; v1's pages, possibly cut short by a Ctrl-C, are never shown again)
     path = os.path.join(".sagebrush", "plot3d-v2-%08x-%x.html" % (zlib.crc32(scene_json.encode()), len(scene_json)))
+    if key:
+        # (the page's other inputs, its figure's options, in its name too: sha256's first 64 bits, so two keys never
+        # share a name in practice)
+        import hashlib
+        path = path[:-len(".html")] + "-%s.html" % hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:16]
     if not os.path.exists(path):
         os.makedirs(".sagebrush", exist_ok=True)
         _write_page(path, page())
@@ -846,7 +959,7 @@ def _write_page(path, text):
             pass
         raise
     # (published: tmp's name is free, and another writer may have it already, so
-    # nothing from here removes it (astra's PLOT694-OWNERSHIP-2).  The
+    # nothing from here removes it (the correctness review's PLOT694-OWNERSHIP-2).  The
     # temporary's directories, if empty: .sagebrush holds only the pages; an
     # rmdir of a directory another writer uses fails)
     for d in (os.path.dirname(tmp), os.path.dirname(os.path.dirname(tmp))):
@@ -988,7 +1101,8 @@ def _norm(a):
     return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
 
 
-def _render_svg(g):
+def _render_svg(g, edges=None):
+    # (edges: _svg_edges(g._primitives), when already read)
     o = g._options
     fs = o.get("figsize", (5.6, 4.6))
     if isinstance(fs, (int, float)):
@@ -1016,7 +1130,7 @@ def _render_svg(g):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for p in g._primitives:
+    for i_, p in enumerate(g._primitives):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1027,8 +1141,11 @@ def _render_svg(g):
             pv = [proj(d) if d is not None else None for d in dv]
             # (each vertex's "x y" made once, for the polygons around it)
             xy = [_f1(q[0]) + " " + _f1(q[1]) if q is not None else None for q in pv]
-            edge = p.options.get("edge_color")
-            edge = _hex3(_rgb(edge)) if edge else None
+            if edges is not None:
+                edge = edges.get(i_)
+            else:
+                edge = p.options.get("edge_color")
+                edge = _hex3(_rgb(edge)) if edge else None
             for f in faces:
                 a, b, c = dv[f[0]], dv[f[1]], dv[f[2]]
                 n = _norm(_cross((b[0] - a[0], b[1] - a[1], b[2] - a[2]), (c[0] - a[0], c[1] - a[1], c[2] - a[2])))
@@ -1093,7 +1210,7 @@ def _render_svg(g):
                 _f1(pq[0]), _f1(pq[1]), fill, _esc(p.string))))
     labels = []
     if o.get("frame", True):
-        _frame(items, labels, lo, hi, disp, proj, o.get("axes_labels") or ["x", "y", "z"], W, H)
+        _frame(items, labels, lo, hi, disp, proj, o.get("axes_labels") or ["x", "y", "z"], W, H, o.get("_tick_labels"))
     items.sort(key=lambda t: t[0])
     desc = g.description()
     out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s" role="img" aria-label="%s" '
@@ -1177,9 +1294,10 @@ except ImportError:  # (CPython)
     pass
 
 
-def _frame(items, labels, lo, hi, disp, proj, names, W, H):
+def _frame(items, labels, lo, hi, disp, proj, names, W, H, tick_labels=None):
     """The bounding box's 12 edges (depth-sorted with the rest) and tick
-    labels on three of its outer edges."""
+    labels on three of its outer edges (tick_labels: an axis's own
+    (position, text) ticks by its index, for plotly's category and date axes)."""
     P = {}
     for i, a in enumerate((lo[0], hi[0])):
         for j, b in enumerate((lo[1], hi[1])):
@@ -1216,6 +1334,9 @@ def _frame(items, labels, lo, hi, disp, proj, names, W, H):
         s, t = outer(axis)
         a, b = lo[axis], hi[axis]
         ticks, step = nice_ticks(a, b, 4)
+        own = dict((tick_labels or {}).get(axis) or ())
+        if axis in (tick_labels or {}):
+            ticks = list(own)
         pa, pb = P[s], P[t]
         mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
         dx, dy = mx - cx, my - cy
@@ -1230,7 +1351,7 @@ def _frame(items, labels, lo, hi, disp, proj, names, W, H):
                 _f1(x), _f1(y), _f1(x + 4 * ox), _f1(y + 4 * oy)))
             anchor = "middle" if abs(ox) < 0.5 else ("start" if ox > 0 else "end")
             labels.append('<text x="%s" y="%s" text-anchor="%s" dominant-baseline="middle" font-size="10">%s</text>' % (
-                _f1(x + 13 * ox), _f1(y + 11 * oy), anchor, _esc(_num(v, step))))
+                _f1(x + 13 * ox), _f1(y + 11 * oy), anchor, _esc(own[v] if v in own else _num(v, step))))
         name = names[axis] if axis < len(names) else ""
         if name:
             labels.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-style="italic" font-size="12">%s</text>' % (

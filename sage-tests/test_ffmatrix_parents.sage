@@ -1,5 +1,5 @@
 # Matrix arithmetic over two fields uses Sage's common field, or is Sage's TypeError, whatever the entries
-# (a zero, non-overlapping or empty product/sum over QQ(sqrt2) and QQ(sqrt3) succeeded; AA + QQbar was over AA: astra's CORR-ABC-1/2)
+# (a zero, non-overlapping or empty product/sum over QQ(sqrt2) and QQ(sqrt3) succeeded; AA + QQbar was over AA: the correctness review's CORR-ABC-1/2)
 # (only the exception's type is printed: the operand names in the messages differ)
 def T(name, fun):
     try: print(name, '::', fun())

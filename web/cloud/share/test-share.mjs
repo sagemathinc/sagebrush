@@ -213,7 +213,7 @@ for (const [what, b] of [["neither bound (production)", { SHARE_DEV: undefined, 
 const keyOf = async (account, h) => (await db.prepare("SELECT key FROM holdings WHERE account_id = ?1 AND sha256 = ?2").bind(account, h).first())?.key ?? null;
 const stored = async (key) => !!key && !!(await bucket.head(key));
 const tick = async () => (await mf.getWorker()).scheduled({ cron: "17 3 * * *" });
-const fileAt = (col, h, init) => dispatch(mf, `${FILES}/c/${col}/${h}`, init).then((r) => sniffed("files", r));
+const fileAt = (col, h, init) => dispatch(mf, `${FILES}/c/${col}/${h}`, { redirect: "manual", ...init }).then((r) => sniffed("files", r));
 const a = api((await signIn(A)).session);
 await plan(B, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
 const b = api((await signIn(B)).session);
@@ -246,7 +246,7 @@ let colA, keyA;
   const part = await fileAt(col, sha(data), { headers: { range: "bytes=4-6" } });
   ok(part.status === 206 && (await part.text()) === "1,2" && part.headers.get("content-range") === `bytes 4-6/${data.length}`, "range requests");
   ok((await fileAt(col, sha(data), { headers: { range: "bytes=999-" } })).status === 416, "an unsatisfiable range is 416");
-  ok((await dispatch(mf, `${FILES}/b/${sha(data)}`)).status === 404 && (await fileAt(col, sha(data), { method: "POST" })).status === 405, "nothing else on the files domain (no reading by hash alone)");
+  ok((await dispatch(mf, `${FILES}/b/${sha(data)}`, { redirect: "manual" })).status === 404 && (await fileAt(col, sha(data), { method: "POST" })).status === 405, "nothing else on the files domain (no reading by hash alone)");
   const me = await (await a.get("/api/share/me")).json();
   ok(me.usage > data.length + nb.length && me.usage < data.length + nb.length + 1000, "usage counts the files and the manifest: " + me.usage);
 }
@@ -760,7 +760,7 @@ async function purgeStatus(rid) {
     ok(wrong.status === 400 && (await rows(R2)) === n, "S6 a first upload's form sent to the older path is refused (400), making no collection: " + wrong.status);
   }
 
-  // S9 (daybreak3's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
+  // S9 (the hardening review's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
   {
     const X = owner("7");
     await plan(X, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
@@ -802,7 +802,7 @@ async function purgeStatus(rid) {
     ok(JSON.stringify(views) === JSON.stringify([v2]) && JSON.stringify(targets) === JSON.stringify(["h3"]), `S12 the admin log past 365 days goes with its targets; a younger view keeps its own (${JSON.stringify({ views, targets })})`);
   }
 
-  // S11 (daybreak3's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
+  // S11 (the hardening review's S2): a Worker rolled back to before this change (07b50cf5's share server, from git history),
   // and this change's page client (uploadCollection, bundled as the page is): the upload fails, and the old server
   // never makes an empty collection, as nothing reaches the path that would.  Without that history (a shallow
   // clone, as in CI) it is skipped, saying so; test-upload.mjs's U5 checks the same against the old routes' answers.
@@ -934,7 +934,7 @@ async function purgeStatus(rid) {
     post: await fileAt(idN, h, { method: "POST" }),
     options: await fileAt(idN, h, { method: "OPTIONS" }),
     unknown: await fileAt(idN, "0".repeat(64)),
-    otherPath: await dispatch(mf, `${FILES}/robots.txt`).then((r) => sniffed("files", r)),
+    otherPath: await dispatch(mf, `${FILES}/robots.txt`, { redirect: "manual" }).then((r) => sniffed("files", r)),
   };
   const fs = Object.fromEntries(Object.entries(fr).map(([k, r]) => [k, [r.status, r.headers.get("x-robots-tag")]]));
   ok(JSON.stringify(fs) === JSON.stringify({ get: [200, N], head: [200, N], range: [206, N], notModified: [304, N], badRange: [416, N], post: [405, N], options: [204, N], unknown: [404, N], otherPath: [404, N] }), "the files Worker says noindex, nofollow on a file, HEAD, a range, a 304, a bad range, a POST, OPTIONS, an unknown file and any other path: " + JSON.stringify(fs));

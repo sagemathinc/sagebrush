@@ -14,7 +14,7 @@
 // Background loading (web/preload.ts, as on the notebook page): at idle, the library files the open notebook's first
 // Run will fetch, by the page, in the runner broker's request shape (the same cache the runner's requests are answered
 // from; no frame made for it, nothing run); never the collection's data files, nor the copy's chunk (it isn't
-// named by its content, so the site can't let a browser keep it: fetched ahead, it would be fetched again, daybreak2).
+// named by its content, so the site can't let a browser keep it: fetched ahead, it would be fetched again, the hardening review).
 //
 // A talk (a .tex file, S2): where the LaTeX editor is on (a LaTeX build, on one of its hosts), it opens in the LaTeX
 // view's chunk (web/latex/share.ts, fetched on the first talk), drawn with its author's results; its code runs, in the
@@ -34,14 +34,13 @@ import { PixelBudget } from "../image-size";
 
 declare const __SB_PRELOAD__: PreloadTable;
 declare const __SB_LATEX__: boolean;
-declare const __SB_LATEX_HOSTS__: string[];
 
 // (a file is checked by one hash: a share's SHA-256, or a GitHub listing's git blob id, web/gh/source.ts)
 interface File { path: string; sha256?: string; gitSha1?: string; size: number }
 type Mount = [string, { url: string; sha256?: string; gitSha1?: string; size: number }][];
 // (the LaTeX view's chunk, web/latex/share.ts: the interface agreed with its owner, S2-runner.md.  openShared draws the
 // talk and starts no interpreter: the view's Sage starts on its run(), after the view is returned, and its dispose()
-// ends it, whenever called; astra)
+// ends it, whenever called; the correctness review)
 interface TalkView { run(): void; stop(): void; present(): void; dispose(): void }
 interface TalkChunk {
   openShared(root: HTMLElement, o: {
@@ -99,7 +98,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 //  unread)
 const INPUT_READ_MAX = 4 * 2 ** 20;
 const NOTEBOOK = /\.(ipynb|py|sage)$/i;
-const TALKS = __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname);
+const TALKS = __SB_LATEX__;
 const isTalk = (path: string) => TALKS && /\.tex$/i.test(path);
 const openable = (path: string) => NOTEBOOK.test(path) || isTalk(path);
 // (where each reader's copies are: collection id and file path -> the copy's path in the reader's files)
@@ -169,7 +168,7 @@ async function loadGh(rest: string): Promise<Loaded | string> {
 }
 
 // (a folder name from the title: letters, digits, spaces and - _ . only, at most 60 characters, never "." or "..",
-// which no path can hold (workspace/paths.ts): a title of dots alone, as an empty one, is "Shared"; grader's B12)
+// which no path can hold (workspace/paths.ts): a title of dots alone, as an empty one, is "Shared"; the test review's B12)
 const folderOf = (title: string) => {
   const s = title.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim();
   return "/" + (s === "" || s === "." || s === ".." ? "Shared" : s);
@@ -330,7 +329,7 @@ async function main() {
     const target = placed.target;
     if (gh && placed.ref) rememberGh(keyOf(f), placed.ref);
     // (the revision later saves are based on: the one read now, taken only if it holds exactly what this tab wrote;
-    // one another tab wrote meanwhile is a conflict, its contents kept, never written over (astra B1-COPY-1))
+    // one another tab wrote meanwhile is a conflict, its contents kept, never written over (the correctness review B1-COPY-1))
     const made = await ws.read(target);
     const ours = !placed.theirs && sameDoc(made.content, rest);
     if (!placed.theirs) for (const d of data.take) {
@@ -350,7 +349,7 @@ async function main() {
   }
   // (a notebook as written: all of it, cells with their outputs, its language, its metadata, everything a later save
   // replaces; key order aside.  Not the store's own envelope, which the workspace sets on every write (the revision,
-  // the journal's marks, and the name, from the path): astra B1-COPY-1)
+  // the journal's marks, and the name, from the path): the correctness review B1-COPY-1)
   const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
   const asWritten = (d: any) => {
     const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, ...rest } = d ?? {};
@@ -423,12 +422,12 @@ async function main() {
   }
 
   // (what the page shows: each open is a new view, and whatever an earlier one is still waiting for (a file, the chunk,
-  // a talk's start) is dropped when it arrives; astra, S2)
+  // a talk's start) is dropped when it arrives; the correctness review, S2)
   let view = 0;
   // (and what a view starts, one at a time: the interpreter started or stopped, the notebook attached, a talk's view
   // opened.  Fetching goes on beside, but a view's start waits for the one before it to finish, so a start still under
   // way (an attach, an openShared) is never overlapped by the next: the one that finishes stale undoes itself first,
-  // and at no moment are there two interpreters; astra S2-HOST-ATTACH-1, S2-HOST-OPEN-2)
+  // and at no moment are there two interpreters; the correctness review S2-HOST-ATTACH-1, S2-HOST-OPEN-2)
   let lane: Promise<void> = Promise.resolve();
   const turn = async () => { let done!: () => void; const before = lane; lane = new Promise<void>((r) => (done = r)); await before; return done; };
   // (a file opened from the list: brought into view, its bar at the top of the window, and focus moved to its name, so the

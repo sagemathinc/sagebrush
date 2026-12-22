@@ -125,15 +125,48 @@ KIND_KEYS = ("exception", "result", "mark")  # (an event's kind: what _output_ki
 #  their largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and
 #  1 KiB; so at most runEventBytes + KIND_SLACK a run, whatever its kernel sends)
 KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024
+# (a display's metadata (jupyter_child.py: at most its METADATA_MAX each) is charged to no retention either, so the
+# same output is evicted at the same point as without it; a run keeps at most this much of it, an event past it
+# going on without its metadata)
+META_KEY = "metadata"
+RUN_METADATA_MAX = 256 * 1024
+# (one event's frame to the page, at most this: the relay's frame for a kernel page.  A display's bundle is at most
+# child.DISPLAY_MAX as JSON, but the frame carries that JSON again as a string, so quote-heavy text can double past
+# it; such a display goes to that page as its note, the stream going on (#6199).  Measured on the frame itself, its
+# id and seq included, so a display whose frame fits is sent whole)
+DISPLAY_FRAME_MAX = MiB
+
+
+def _event_chunk(rid, e):
+    """An event's frame to the page (subscription rid): its SSE chunk; a display whose frame would be over
+    DISPLAY_FRAME_MAX as its note instead (its text/plain's start and its size), without its metadata."""
+    chunk = frame_text({"id": rid, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
+    if e.get("type") != "display":
+        return chunk
+    n = len(chunk.encode("utf-8", "surrogatepass"))
+    if n <= DISPLAY_FRAME_MAX:
+        return chunk
+    data = e.get("data")
+    plain = data.get("text/plain") if isinstance(data, dict) else None
+    note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (n, DISPLAY_FRAME_MAX)
+    text = (plain[:4096] + "\n" if isinstance(plain, str) else "") + note
+    e = {**{k: v for k, v in e.items() if k != META_KEY}, "data": {"text/plain": text}}
+    return frame_text({"id": rid, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
 
 
 def _charge(e):
-    """An event's (charged, uncharged) encoded bytes: retention charges its base fields only, as before kinds were
-    said, so the same output is evicted at the same point; its kind's bytes are bounded apart (Gateway._emit)."""
+    """An event's (charged, kind, metadata) encoded bytes: retention charges its base fields only, as before kinds and
+    metadata were said, so the same output is evicted at the same point; its kind's bytes and its metadata's are
+    bounded apart (Gateway._emit)."""
+    m = 0
+    if META_KEY in e:
+        rest = {k: v for k, v in e.items() if k != META_KEY}
+        m = enc(e) - enc(rest)
+        e = rest
     if not any(k in e for k in KIND_KEYS):
-        return enc(e), 0
+        return enc(e), 0, m
     n = enc({k: v for k, v in e.items() if k not in KIND_KEYS})
-    return n, enc(e) - n
+    return n, enc(e) - n, m
 
 
 def _output_kind(m):
@@ -211,7 +244,7 @@ class _ChildHandle:
 
     def _exit(self, why):
         # (whatever way the kernel ended, by itself, a pipe error or a spawn failure: its process group is killed,
-        # since a descendant outlives its leader in it (astra's R762-TREE-2); the group is the kernel's pid)
+        # since a descendant outlives its leader in it (the correctness review's R762-TREE-2); the group is the kernel's pid)
         if self.proc is not None:
             _kill_tree(self.proc.pid)
         if not self.gone:
@@ -323,12 +356,12 @@ def _kill_tree(pgid):
 
     def kill():
         # (only a group still ending: one drain_groups already SIGKILLed and took out, or one seen empty, may since be
-        # a reused pgid of an unrelated group, and is never signalled (daybreak3's KILL-1))
+        # a reused pgid of an unrelated group, and is never signalled (the hardening review's KILL-1))
         if pgid not in ENDING_GROUPS:
             return
         # (the group stays in ENDING_GROUPS until it is seen empty: SIGKILL is sent, not yet done, so a drain_groups
         # running now still waits for it; then it is taken out promptly, so no stale pgid is kept for the runner's
-        # lifetime, where a reused one could be mistaken for a later, unrelated group (daybreak3))
+        # lifetime, where a reused one could be mistaken for a later, unrelated group (the hardening review))
         try:
             os.killpg(pgid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -381,6 +414,7 @@ class Run:
         self.wave, self.payload = wave, payload
         self.events, self.event_bytes = [], 0
         self.kind_bytes = 0  # (the retained events' uncharged kind bytes: at most event_bytes + KIND_SLACK)
+        self.meta_bytes = 0  # (the retained events' uncharged metadata bytes: at most RUN_METADATA_MAX)
         self.error_marks = set()  # (marks whose error has said its evalue: later chunks of one say "")
         self.first_seq, self.next_seq = 1, 1
         self.outcome = None
@@ -393,7 +427,7 @@ class Run:
         self.current = -1
         self.stop_latched = False
         self.stop_requested = False  # (a Stop reached it: at its end, what it left in the kernel's group is ended)
-        self.worker_gen = 0  # (the kernel generation it was admitted under: no handoff to any other, astra's R762-FENCE-1)
+        self.worker_gen = 0  # (the kernel generation it was admitted under: no handoff to any other, the correctness review's R762-FENCE-1)
         self.stop = None
         self.record_bytes = 0
 
@@ -880,7 +914,11 @@ class Gateway:
                 return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", "")),
                                  **_output_kind(m)})
             if "display" in m:
-                return on_event({"type": "display", "data": m["display"], **({"result": True} if m.get("result") is True else {})})
+                return on_event({"type": "display", "data": m["display"],
+                                 **({"metadata": m["metadata"]} if isinstance(m.get("metadata"), dict) and m["metadata"] else {}),
+                                 **({"result": True} if m.get("result") is True else {})})
+            if m.get("clear") is True:
+                return on_event({"type": "clear"})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0
@@ -998,13 +1036,17 @@ class Gateway:
                 e["exception"] = {**x, "evalue": ""}
             elif len(run.error_marks) < GATEWAY_LIMITS["eventsPerRun"]:
                 run.error_marks.add(e["mark"])
-        n, kb = _charge(e)
+        n, kb, mb = _charge(e)
         if kb and run.kind_bytes + kb > run.event_bytes + n + KIND_SLACK:
             # (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
             e, kb = {k: v for k, v in e.items() if k not in KIND_KEYS}, 0
+        if mb and run.meta_bytes + mb > RUN_METADATA_MAX:
+            # (past the run's metadata: the display goes on without its metadata, its bundle kept)
+            e, mb = {k: v for k, v in e.items() if k != META_KEY}, 0
         run.events.append(e)
         run.event_bytes += n
         run.kind_bytes += kb
+        run.meta_bytes += mb
         b.event_bytes += n
         while len(run.events) > GATEWAY_LIMITS["eventsPerRun"] or run.event_bytes > GATEWAY_LIMITS["runEventBytes"]:
             self._drop_oldest(b, run)
@@ -1020,16 +1062,17 @@ class Gateway:
 
     def _drop_oldest(self, b, run):
         e = run.events.pop(0)
-        n, kb = _charge(e)
+        n, kb, mb = _charge(e)
         run.event_bytes -= n
         run.kind_bytes -= kb
+        run.meta_bytes -= mb
         b.event_bytes -= n
         run.first_seq = e["seq"] + 1
         # (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
         i = 0
         while run.kind_bytes > run.event_bytes + KIND_SLACK and i < len(run.events):
             x = run.events[i]
-            n2, k2 = _charge(x)
+            n2, k2, _ = _charge(x)
             if k2:
                 run.events[i] = {k: v for k, v in x.items() if k not in KIND_KEYS}
                 run.kind_bytes -= k2
@@ -1061,7 +1104,7 @@ class Gateway:
                 return done()
             if e["seq"] <= after:
                 return
-            chunk = frame_text({"id": req.id, "chunk": "id: %d\ndata: %s\n\n" % (e["seq"], frame_text(e))})
+            chunk = _event_chunk(req.id, e)
             if not c.fits(len(chunk.encode("utf-8", "surrogatepass")), "data"):
                 done()
                 return self._send_control(c, {"id": req.id, "streamError": "slow"})
@@ -1129,6 +1172,7 @@ class Gateway:
         r.events = []
         r.event_bytes = 0
         r.kind_bytes = 0
+        r.meta_bytes = 0
         r.error_marks = set()
         r.first_seq = r.next_seq
         before = r.record_bytes

@@ -2,7 +2,7 @@
 // the format of CoCalc's Jupyter documents (cocalc-ai: jupyter/redux/sync.ts,
 // primary keys type and id, string column input):
 //
-//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab"}
+//   {type: "settings", kernel: "python3" | "sagemath" | "magma" | "matlab" | "ir" | "cpython" | "gnur" | "octave"}
 //   {type: "cell", id, pos, input, cell_type: "code" | "markdown" | "raw"}
 //
 // Outputs are not kept: only what was typed.  Each change is a patch with its
@@ -33,7 +33,8 @@
 // console's).  Only hashes of files are kept; their bytes are elsewhere.
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId } from "./patch-history.js";
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
-import { diffMain, mergeStrings3, MemoryPatchStore } from "patchflow";
+import { diffMain, encodePatchId, mergeStrings3, MemoryPatchStore } from "patchflow";
+import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
 // (this module is the sagebrush-history.js bundle: boards load the shared history from it)
 export { PatchHistory, createImmerDbCodec };
@@ -95,8 +96,11 @@ export function mergeTextAt({ base, local, remote, sel }) {
   const [s, e] = sel;
   return { text, sel: s === e ? [mapPos(d, s, true), mapPos(d, s, true)] : [mapPos(d, s, false), mapPos(d, e, true)] };
 }
-const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir" };
-const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r" };
+// (one kernel name per mode, both ways: a fallback runtime's mode (CPython, GNU R, GNU Octave) has its own, so a
+// journaled notebook in it reads back in it; without one it was kept as Python, and the store refused its first save,
+// #18342)
+const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "matlab", r: "ir", cpython: "cpython", gnur: "gnur", octave: "octave" };
+const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r", cpython: "cpython", gnur: "gnur", octave: "octave" };
 
 function cellRecord(c, i) {
   // (a Markdown cell's attachments are part of its content: restored with it)
@@ -186,12 +190,24 @@ export class NotebookHistory extends PatchHistory {
   }
   /** The head as a document (no outputs): the base of a catch-up of the history to a document that is newer. */
   docOfHead() { const c = this.committed(); return c && (c.get({ type: "settings" }).length || c.get({ type: "cell" }).length) ? fromRecords(c) : NO_VERSIONS; }
+  // Count replacements once per changed span, using the same diff and
+  // textarea offsets as mergeTextAt. No changed text leaves the history.
+  changedChars(from, to) {
+    if (!from || !to) return from.length + to.length;
+    let n = 0, added = 0, removed = 0;
+    for (const [op, text] of diffMain(from, to)) {
+      if (op === 0) { n += Math.max(added, removed); added = removed = 0; }
+      else if (op > 0) added += text.length;
+      else removed += text.length;
+    }
+    return n + Math.max(added, removed);
+  }
   /** Add journal records (one patch, which is not a version). */
-  journal(records) {
+  journal(records, meta) {
     if (!this.session || !records.length) return null;
     let next = this.committed();
     for (const r of records) next = next.set(r);
-    return this.commit(next, { journal: true });
+    return this.commit(next, { ...meta, journal: true });
   }
   /** The document at a version. */
   docAt(time) { return fromRecords(this.valueAt(time)); }
@@ -289,26 +305,54 @@ class PublishedHistory extends NotebookHistory {
   sessionOptions() { return { ...super.sessionOptions(), clientId: PUBLISHED_CLIENT, clock: () => this.at }; }
 }
 /** The history `h` as it is published ("Include edit history"): its versions as TimeTravel shows them, recorded
- * again one after another, each at its own time, by one anonymous writer.  So nothing of any device's or tab's id is
- * in it, nor the execution journal (whose runs name versions by id); each version's notebook is exactly docAt's.
+ * again one after another, each at its own time, by anonymous writers (more than one only for versions in the same
+ * millisecond).  So nothing of any device's or tab's id is in it, nor the execution journal (whose runs name versions
+ * by id); each version's notebook is exactly docAt's.
  * -> {envs (the history's patches), versions (how many)} */
-export async function publishedHistory(h) {
+export async function publishedHistory(h, { empties = true } = {}) {
   const store = new MemoryPatchStore();
   store.clear = async () => {};
   const out = new PublishedHistory(store);
   out.at = 0;
   await out.init();
   // (each version made from the one before it, which is this replay's head: so each is recorded exactly as it was)
-  let prev = NO_VERSIONS;
-  for (const v of h.versions()) {
-    if (!v.time) continue;
+  const vs = h.versions().filter((v) => v.time);
+  // (a version that changed nothing from the one before (two writers' same edit) is kept, as a change of nothing, as
+  // TimeTravel shows it, only where that costs nothing: the history stays within what the share page reads, and its
+  // millisecond is free (after the last version recorded, before the next), so no other version moves for it)
+  const keepEmpty = empties && vs.length <= PUBLISHED_HISTORY_LIMITS.history;
+  // (the session moves a version past the last one recorded, so of versions in one millisecond (two writers' edits)
+  // all but the first would move: each is given back its own millisecond, the tied ones under the next anonymous ids,
+  // S000…0, S000…1, ..., in TimeTravel's order)
+  const ids = new Map();
+  let prev = NO_VERSIONS, lastMs = -Infinity, ties = 0, kept = 0;
+  vs.forEach((v, i) => {
     out.at = v.ms;
     const doc = h.docAt(v.time);
-    out.record(doc, prev);
+    let env = out.record(doc, prev);
+    if (env === null && keepEmpty && v.ms > lastMs && v.ms < (vs[i + 1]?.ms ?? Infinity)) { env = out.session.commit(out.committed()); kept++; }
+    if (env?.time) {
+      ties = v.ms === lastMs ? ties + 1 : 0;
+      ids.set(env.time, encodePatchId(v.ms, PUBLISHED_CLIENT.slice(0, -String(ties).length) + ties));
+      lastMs = v.ms;
+    }
     prev = doc;
-  }
+  });
+  const id = (t) => ids.get(t) ?? t;
   // (no provenance: the session's own user field and source, whatever they hold, left out)
-  const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => e);
+  const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => ({
+    ...e, time: id(e.time), ...(e.parents ? { parents: e.parents.map(id) } : {}), ...(e.mergeParent ? { mergeParent: id(e.mergeParent) } : {}),
+  }));
   out.close();
-  return { envs, versions: envs.length };
+  return { envs, versions: envs.length, empties: kept };
+}
+/** The .sbreplay (notebook/bundle.js's format, not yet gzipped) of `h` published with `notebook` ({name, mode,
+ * cells}), no files of its own: versions that changed nothing kept only while it stays within `limit` bytes unpacked
+ * (the share page's), else left out, so keeping them never makes the share page refuse it.  -> {json, versions} */
+export async function publishedBundle(h, notebook, limit = PUBLISHED_HISTORY_LIMITS.unpacked) {
+  const pack = (a) => JSON.stringify({ format: BUNDLE, version: 1, notebook, history: a.envs, blobs: {} });
+  let a = await publishedHistory(h);
+  let json = pack(a);
+  if (a.empties && new TextEncoder().encode(json).length > limit) json = pack((a = await publishedHistory(h, { empties: false })));
+  return { json, versions: a.versions };
 }

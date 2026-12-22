@@ -14,7 +14,12 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
+    execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
+                                               child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
+    clear_output                            -> {id, clear: true}   (with wait, held until just before the run's
+                                               next output, not an update_display_data; none comes after it:
+                                               the outputs stay, as Jupyter's; inside an ipywidgets Output
+                                               widget's capture, none: the widget's, not the cell's)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -64,18 +69,46 @@ def _out(proto, lock):
     return send
 
 
-def _cap(bundle):
-    """A display's bundle as the page takes it: strings and JSON values, at most DISPLAY_MAX as JSON."""
-    b = {k: v for k, v in bundle.items() if isinstance(k, str)}
+# (a display's metadata, as the relay carries it (encoded twice, the event's JSON inside the frame's), at most this:
+# what Jupyter's outputs carry there is a few dozen bytes (an image's size, "isolated"); more is left out, so metadata
+# never takes an output or a run's replay past what it was without it)
+METADATA_MAX = 2048
+# (and the display with its metadata, as the gateway's frame finally carries it (its event's JSON as the answer's
+# body, that body again as a string in the frame), at most this: DISPLAY_MAX less the frame's own fields, a frame the
+# size of the largest bundle sent alone; past it the metadata is left out, never the bundle)
+DISPLAY_WIRE_MAX = DISPLAY_MAX - 4096
+
+
+def _wire(obj):
+    """obj's bytes as the gateway's frame finally carries them: its compact JSON (the gateway's frame_text), that
+    text again as a JSON string, in UTF-8."""
+    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
+
+
+def _cap(bundle, metadata=None):
+    """A display's bundle and its metadata as the page takes them: (bundle, metadata or None).  The bundle as before:
+    strings and JSON values, at most DISPLAY_MAX as JSON, else its note.  The metadata only when it is a JSON object
+    of at most METADATA_MAX as the relay carries it and the display event with it stays within DISPLAY_WIRE_MAX as
+    the frame finally carries it; else left out, the bundle kept whole."""
+    b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
     try:
         text = json.dumps(b)
     except (TypeError, ValueError):
-        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}
+        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
     if len(text) > DISPLAY_MAX:
         plain = b.get("text/plain")
         note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
-        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}
-    return b
+        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}, None
+    md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
+    if md is not None:
+        try:
+            ok = _wire(md) <= METADATA_MAX and _wire({"type": "display", "data": b, "metadata": md, "result": True}) <= DISPLAY_WIRE_MAX
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            md = None
+    return b, md
 
 
 class JupyterKernel:
@@ -97,6 +130,7 @@ class JupyterKernel:
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
         self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
+        self.outputs = set()  # (the comm ids of the kernel's ipywidgets Output widgets, whichever run made them)
         self.start()
 
     def start(self):
@@ -156,6 +190,8 @@ class JupyterKernel:
         """The kernel's exit status once it has exited, else None, without reaping it (os.waitid's WNOWAIT): until
         close() reaps it, its pid, and so its group's id, can't be another process's, so the group signals below
         never reach an unrelated job of this account (#3813)."""
+        if self.proc is None:  # (none: a close() cut short after its reap, or a start that failed; the next run starts one)
+            return -1
         if not hasattr(os, "waitid"):  # (macOS's CPython has none: poll(), which reaps, as before #3813)
             return self.proc.poll()
         try:
@@ -166,6 +202,21 @@ class JupyterKernel:
             return None
         # (a signal's death as Popen.returncode says it: -N, never the plain N an exit(N) gives)
         return -r.si_status if r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) else r.si_status
+
+    def _reaped(self):
+        """Whether the kernel has been reaped (its group's id free to be reused): Popen's returncode is set, or, when a
+        signal's exit cut Popen.wait() short after its waitpid, the pid is no longer this process's child.  Where
+        there's no os.waitid (macOS), False: _exited()'s poll() reaps there, and close() signals the group after it,
+        as before #3813."""
+        if not hasattr(os, "waitid"):
+            return False
+        if self.proc.returncode is not None:
+            return True
+        try:
+            os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return True
+        return False
 
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
@@ -251,6 +302,11 @@ class JupyterKernel:
         self.send({"id": rid, "start": True})
         t0 = time.perf_counter()
         try:
+            if self.proc is None:
+                # (no kernel: the last start, after it exited, failed (#4291): started again now, or said again)
+                self.start()
+                self.send({"out": "(a new Jupyter kernel was started: earlier variables are gone)\n", "stream": "stderr",
+                           "id": rid})
             was = self._exited()
             if was is not None:
                 # (it exited since the last run: a cell's os._exit, a crash; a new one, said, and this run goes on)
@@ -286,6 +342,8 @@ class JupyterKernel:
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
         error, ename = False, None
+        wait = False  # (a clear_output(wait=True) not yet sent: it goes just before the run's next output)
+        widgets = set()  # (the ipywidgets Output widgets capturing this run's output now: their comm ids)
         while True:
             st = self._exited()
             if st is not None:
@@ -294,19 +352,52 @@ class JupyterKernel:
                 m = self.kc.get_iopub_msg(timeout=0.5)
             except Exception:  # (queue.Empty: nothing yet)
                 continue
+            t, c = m.get("msg_type"), m.get("content", {})
+            if t == "comm_open":
+                # (an Output widget, by its model's name: only its msg_id is a capture, never another widget's)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if isinstance(d.get("state"), dict) else {}
+                if state.get("_model_name") == "OutputModel":
+                    self.outputs.add(c.get("comm_id"))
+            elif t == "comm_close":
+                self.outputs.discard(c.get("comm_id"))
             if m.get("parent_header", {}).get("msg_id") != mid:
                 continue
-            t, c = m.get("msg_type"), m.get("content", {})
             if t == "status" and c.get("execution_state") == "idle":
                 break
             if t == "error":
                 error, ename = True, c.get("ename") or "Exception"
+            if t == "comm_msg":
+                # (an Output widget's `with out:` sets its msg_id to the run's own while it captures, "" after: a
+                #  clear then is the widget's, never the cell's; what it captures is still shown in the cell)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if d.get("method") == "update" and isinstance(d.get("state"), dict) else {}
+                if "msg_id" in state and c.get("comm_id") in self.outputs:
+                    (widgets.add if state["msg_id"] == mid else widgets.discard)(c.get("comm_id"))
+                continue
             if rid is None:
                 continue
+            if t == "clear_output":
+                if widgets:
+                    continue
+                if c.get("wait"):
+                    wait = True
+                else:
+                    wait = False
+                    self.send({"id": rid, "clear": True})
+                continue
+            # (an update of an earlier display is no new output: a deferred clear waits on, as Jupyter's)
+            if wait and not widgets and t in ("stream", "display_data", "execute_result", "error"):
+                wait = False
+                self.send({"id": rid, "clear": True})
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                msg = {"id": rid, "display": _cap(c.get("data", {}))}
+                # (with its metadata, as Jupyter's own outputs keep it: {"text/html": {"isolated": true}}, an image's size)
+                bundle, md = _cap(c.get("data", {}), c.get("metadata"))
+                msg = {"id": rid, "display": bundle}
+                if md:
+                    msg["metadata"] = md
                 if t == "execute_result":
                     msg["result"] = True
                 self.send(msg)
@@ -357,7 +448,7 @@ class JupyterKernel:
                 self.kc.stop_channels()
             except Exception:
                 pass
-        if self.pgid is not None:
+        if self.pgid is not None and not self._reaped():
             # (the kernel's whole group, everything it started too: SIGTERM, up to 1 s for the kernel to go, then
             # SIGKILL to the group always, even once the kernel itself has exited, so a process that ignores SIGTERM
             # ends too; all inside the gateway's 2 s before its own SIGKILL of this child)
@@ -377,6 +468,10 @@ class JupyterKernel:
                 self.proc.wait(1)
             except subprocess.TimeoutExpired:
                 pass
+        if self.proc is not None and (self.proc.returncode is not None or self._reaped()):
+            # (reaped: from now on its group's id may be another process's, so a close() again (a SIGTERM's exit
+            # that cut this one short, then main()'s) signals no group (#3955))
+            self.proc = self.pgid = None
         if self.log is not None:
             self.log.close()
         if self.dir is not None:

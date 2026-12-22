@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session
+from .eval import NotSupported, RError, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -30,18 +30,45 @@ ERROR_LINE = 73
 WARNING_LINE = 75
 
 
-def _error_text(message, call, frames=None):
+def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
     if call is None:
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call)
+    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
+        text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
+
+
+# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
+SHOW_N_CALLS = 50
+
+
+def _calls_line(frames):
+    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
+    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
+    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod"), even when
+    nothing is left out ("with ... with.default -> eval -> eval -> read.csv -> read.table").  A frame already
+    shortened by the code that raised the error (a Shortened, "as.Date ... as.Date.numeric", which knew the frames
+    it leaves out) begins the line whole when it is the outermost, and gives the line its outermost name when the
+    line is shortened further; under other frames (with()'s) only its inner name is listed, and None when the line
+    would need the frames it left out.  Any other name is one frame, " ... " in it or not (`a ... b`)."""
+    line = ""
+    for i in range(len(frames) - 1, -1, -1):
+        if len(line.encode("utf-8")) > SHOW_N_CALLS:
+            outer = frames[0].split(" ... ", 1)[0] if isinstance(frames[0], Shortened) else frames[0]
+            return outer + " ... " + line
+        f = frames[i]
+        if i and isinstance(f, Shortened):
+            f = f.split(" ... ", 1)[1]
+        line = f + " -> " + line if line else f
+        if i and isinstance(frames[i], Shortened) and len(line.encode("utf-8")) <= SHOW_N_CALLS:
+            return None
+    return line
 
 
 def _warning_lines(warnings, scipen=None):
@@ -106,8 +133,10 @@ _FAILED = [False]
 # stderr: host_shows_errors)
 _ERROR = [None]
 _HOST_SHOWS_ERRORS = [False]
-# (whether the host shows figures: host_shows_figures)
+# (whether the host shows figures, and whether as a console, its page kept from one input to the next:
+# host_shows_figures)
 _HOST_SHOWS_FIGURES = [False]
+_HOST_CONSOLE = [False]
 
 
 def run_cell(src):
@@ -117,6 +146,8 @@ def run_cell(src):
     _ERROR[0] = None
     write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.write_err
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
+    sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             status = _run(sess, src, write_err, _ERROR)
@@ -127,10 +158,21 @@ def run_cell(src):
         status = 1
     finally:
         if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
-            from .graphics import end_cell
-            end_cell(sess)
+            from .graphics import end_cell, show_figure
+            # (a console keeps its page, as R's does: a later input's points() draws on it, and shows it again)
+            (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
     _FAILED[0] = status != 0
     return status
+
+
+def _shown(sess, value):
+    """A notebook's host shows a data frame or a plain list as IRkernel does (lib/_rill/irdisplay.py, loaded only
+    then); True if it did, else the value is printed as before."""
+    from .values import RList
+    if not isinstance(value, RList):
+        return False
+    from .irdisplay import display
+    return display(sess, value)
 
 
 def _keep_error(text):
@@ -151,10 +193,14 @@ def host_shows_errors():
     _HOST_SHOWS_ERRORS[0] = True
 
 
-def host_shows_figures():
-    """The host shows figures (the R notebook and the Jupyter kernel): the plot a cell draws is shown once, at the
-    end of that cell.  Without this, as under Rscript, graphics draw nothing and print nothing."""
+def host_shows_figures(console=False):
+    """The host shows figures (the R notebook, the Jupyter kernel and the command line): the plot a cell draws is
+    shown once, at the end of that cell (a program's, run: at its end), and a page a new plot() replaces when it is
+    replaced.  A console (the command line's prompt) keeps its page from one input to the next, as R's console
+    does, showing it at the end of each input that changed it; a notebook's cell ends its page (as IRkernel's).
+    Without this, graphics draw nothing and print nothing."""
     _HOST_SHOWS_FIGURES[0] = True
+    _HOST_CONSOLE[0] = bool(console)
 
 
 def cell_error():
@@ -242,16 +288,25 @@ def is_incomplete(src):
 
 
 def run(src, write_out=None, write_err=None):
-    """Run R source as Rscript does; returns the exit status."""
+    """Run R source as Rscript does; returns the exit status.  When the host shows figures (the command line:
+    host_shows_figures), each page drawn is shown as R shows each, the last one when the program ends, an error's
+    end too; where Rscript writes them all to Rplots.pdf."""
     write_out = write_out or sys.stdout.write
     write_err = write_err or sys.stderr.write
     sess = Session(write_out, write_err)
+    sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a program prints its values as R's print() does, whatever its figures)
+    sess.shows_values = False
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             return _run(sess, src, write_err)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
         return 1
+    finally:
+        if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
+            from .graphics import end_cell
+            end_cell(sess)
 
 
 def _run(sess, src, write_err, error=None):
@@ -266,7 +321,7 @@ def _run(sess, src, write_err, error=None):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call) + "\n")
+            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -274,11 +329,13 @@ def _run(sess, src, write_err, error=None):
         sess.warnings = [(None, w) for w in parser.warnings]
         try:
             value = sess.evaluate(expr)
-            if sess.visible:
+            if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            text = _error_text(e.message, e.call, e.frames) + "\n"
+            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+            text = (e.top_level() if hasattr(e, "top_level") else
+                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

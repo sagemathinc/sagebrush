@@ -1,5 +1,5 @@
 // run.mjs's capture and verdict (run-judge.mjs) with a fake child, in the
-// order Node allows (astra's NC-R1-A2): the child's "exit", THEN its last
+// order Node allows (the security review's NC-R1-A2): the child's "exit", THEN its last
 // output, then the streams' end and "close".  The production capture must
 // read through the close: a worker marker that arrives after the exit is in
 // the captured log and FAILS the verdict (probe-log.py's rule 6), and a "done"
@@ -30,7 +30,7 @@ const withLatex = (lines) => read("report-fixtures/term-webkit-good.txt").split(
   .flatMap((l) => (l.startsWith("ok   the shell worker can't reach the app's bridge: ") ? [l, ...lines] : [l])).join("\n");
 const REPORT = withLatex([...BOARD, ...LATEX, ...FILES]);
 // (the app's log: its agent bundle line first, from setup, then the probe's fixture)
-const AGENT_OK = "[agent] bundle: ok agent=0.8.16 node=24.21.0 claude_code=not_bundled node_check=bytes\n";
+const AGENT_OK = "[agent] bundle: ok agent=0.8.18 node=24.21.0 claude_code=not_bundled node_check=bytes\n";
 const LOG = AGENT_OK + read("probe-log-fixtures/desktop-good-one.txt");
 const DONE = `[page] terminal bridge probe: done ${NONCE}\n`;
 const BEFORE_DONE = LOG.slice(0, LOG.indexOf(DONE));
@@ -127,7 +127,7 @@ for (const [what, lines] of [["no LaTeX editor lines", [...BOARD]], ["a LaTeX ed
 }
 // (the agent bundle line: macOS and Linux must report ok, Windows not_bundled; exactly one line)
 {
-  const ok = AGENT_OK.trim(), sig = "[agent] bundle: ok agent=0.8.16 node=24.21.0 claude_code=not_bundled node_check=signature";
+  const ok = AGENT_OK.trim(), sig = "[agent] bundle: ok agent=0.8.18 node=24.21.0 claude_code=not_bundled node_check=signature";
   check(agentBundleProblem(`x\n${ok}\ny`, "linux") === null, "the agent bundle: ok on Linux");
   check(agentBundleProblem(sig, "darwin") === null, "the agent bundle: ok by signature on macOS");
   check(agentBundleProblem("[agent] bundle: not_bundled", "win32") === null, "the agent bundle: not_bundled on Windows");

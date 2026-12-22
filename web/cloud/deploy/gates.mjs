@@ -72,8 +72,10 @@ const key = (m) => `${m.name} ${m.sha256}`;
 // this run's own input (decision.deploy.adoption), never to anything a record says about an earlier adoption.
 // The adopted run's facts come ONLY from the records the workflow's bot wrote for it: the newest deploy attempt after
 // the baseline is the run's (its message, attempt, commits), and a failure record of the run written after that
-// attempt has deployed true, halt and outcome "rollback failed" or "restore check failed".  Every record naming the run
-// must be the bot's.  The version it deployed: plan.mjs reads it from that run's own deploy job log, the run proven
+// attempt has deployed true, halt and outcome "rollback failed" or "restore check failed", or outcome "unknown" WITH its
+// deployed_version (recover's "the prior version is live, but this run's version exists": the request that timed out
+// may land later, as run 48350159035's did on Dec 9; an unknown record without the version is never adoptable).  Every
+// record naming the run must be the bot's.  The version it deployed: plan.mjs reads it from that run's own deploy job log, the run proven
 // this repository's cloud-dev.yml on master (a dispatch or the schedule, its commit on master's first-parent line, not
 // only a ref named master) with one deploy job (its `after:` line and cf's Current Version ID); the
 // failure record's deployed_version (written since recover reports it), when present, must be the same version, and is
@@ -85,7 +87,11 @@ const key = (m) => `${m.name} ${m.sha256}`;
 // read from that pinned commit), since DEV's D1 has those; a file of it removed or changed since is gone, and stops.
 //   adoptionOf(records, run) -> { run_id, run_attempt, message, cloud, core, outcome, deployed_version } | { reason }
 export const ADOPTABLE = ["rollback failed", "restore check failed"];
+// (outcome "unknown" is adoptable only with deployed_version: plan.mjs then reads the version from the run's log with
+//  versionFromLog's "deployed unknown" form, which the record's version must equal; prior still requires it live)
+export const ADOPTABLE_WITH_VERSION = ["unknown"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const adoptable = (r) => ADOPTABLE.includes(r.outcome) || (ADOPTABLE_WITH_VERSION.includes(r.outcome) && UUID.test(r.deployed_version ?? ""));
 export function adoptionOf(records, run) {
   const refuse = (why) => ({ reason: `adopt_run ${JSON.stringify(run)}: ${why}` });
   if (typeof run !== "string" || !/^[1-9][0-9]{0,19}$/.test(run)) return refuse("isn't a run id");
@@ -101,10 +107,11 @@ export function adoptionOf(records, run) {
   const at = newer.find((r) => r.attempt === true);
   if (!at || at.run_id !== run) return refuse(`it isn't the newest deploy attempt after the baseline ${base.cloud.slice(0, 8)} (${at ? `that is run ${at.run_id}` : "there is none"})`);
   if (at.state !== "failure" || !SHA.test(at.cloud ?? "") || !SHA.test(at.core ?? "") || !/^[1-9][0-9]*$/.test(at.run_attempt ?? "") || at.message !== `auto-dev run ${run} attempt ${at.run_attempt}`) return refuse("its attempt record isn't a finished failure with this run's message and commits");
-  // (its failure record, written after that attempt: deployed, halted, and the rollback or its restore failed)
+  // (its failure record, written after that attempt: deployed, halted, and the rollback or its restore failed, or an
+  //  unknown outcome that names the version it deployed)
   const failed = newer.slice(0, newer.indexOf(at)).filter((r) => r.run_id === run && r.attempt !== true && r.state === "failure");
-  const f = failed.find((r) => r.deployed === "true" && r.halt === true && ADOPTABLE.includes(r.outcome));
-  if (!f) return refuse(`no failure record of the run after its attempt with deployed true and outcome ${ADOPTABLE.join(" or ")} (${failed.map((r) => r.outcome ?? "?").join(", ") || "none"})`);
+  const f = failed.find((r) => r.deployed === "true" && r.halt === true && adoptable(r));
+  if (!f) return refuse(`no failure record of the run after its attempt with deployed true and outcome ${ADOPTABLE.join(" or ")}, or ${ADOPTABLE_WITH_VERSION.join(" or ")} with its deployed_version (${failed.map((r) => `${r.outcome ?? "?"}${r.outcome === "unknown" ? (UUID.test(r.deployed_version ?? "") ? " with version" : " without version") : ""}`).join(", ") || "none"})`);
   if (f.cloud !== at.cloud || f.core !== at.core) return refuse("its failure record's commits aren't its attempt's");
   if (f.deployed_version !== undefined && !UUID.test(f.deployed_version ?? "")) return refuse("its failure record's deployed_version isn't a version id");
   return { run_id: run, run_attempt: at.run_attempt, message: at.message, cloud: at.cloud, core: at.core, outcome: f.outcome, deployed_version: f.deployed_version ?? null };
@@ -128,8 +135,9 @@ export function haltOf(records) {
   return null;
 }
 
-// The person's acknowledgment of migrations applied to DEV by hand (r3 §5): exactly the new files, by full path and
-// sha256, no extras or duplicates; never a changed or removed file.  null when it holds, else the reason.
+// The person's acknowledgment of the new migrations (r3 §5): exactly the new files, by full path and sha256, no extras
+// or duplicates; never a changed or removed file.  The deploy's D1 step (d1-migrate.mjs) then applies those DEV's D1
+// still has pending (one applied by hand already isn't).  null when it holds, else the reason.
 export function ackRefusal(ack, pending, gone) {
   if (gone.length) return `changed or removed migration files can't be acknowledged (${gone.join(", ")}): undo the change in core, or bring D1 to the intended state by hand and record a new seed`;
   if (!Array.isArray(ack) || !ack.length) return "no migrations_applied input";
@@ -167,10 +175,15 @@ export function syncAckRefusal(ack, changed) {
   return null;
 }
 
-export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null }) {
+export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null, ackVersion = null }) {
   if (!SHA.test(main ?? "")) return { action: "stop", reason: `master's head isn't a commit: ${JSON.stringify(main)}` };
   // (a person's dispatch deploys whatever the switch says; the schedule only with it on)
   const person = event === "workflow_dispatch";
+  // (ack_version: a person's dispatch in mode deploy only, one exact version id (a full lowercase uuid, never a prefix
+  // or a pattern), never with adopt_run; dev-state.mjs prior compares it with the live id and the baseline's n and stamp)
+  if (ackVersion !== null && !(person && mode === "deploy")) return { action: "stop", reason: `ack_version is only for a person's dispatch in mode deploy (event ${event}, mode ${mode ?? "none"})` };
+  if (ackVersion !== null && !UUID.test(ackVersion)) return { action: "stop", reason: `ack_version isn't a full version id (a lowercase uuid): ${JSON.stringify(ackVersion)}` };
+  if (ackVersion !== null && adoption !== null) return { action: "stop", reason: "ack_version and adopt_run together: one prior-state exception per run" };
   // (adopt_run: adoptionOf's answer, only on a person's dispatch in mode deploy with resume, which clears the halt the
   // failed rollback left; the schedule never adopts)
   if (adoption !== null && !(person && mode === "deploy" && resume === true)) return { action: "stop", reason: `adopt_run is only for a person's dispatch in mode deploy with resume (event ${event}, mode ${mode ?? "none"}, resume ${resume === true})` };
@@ -197,7 +210,7 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
   let acknowledged = false;
   if (pending.length || gone.length) {
     const why = person && ack !== null ? ackRefusal(ack, pending, gone) : "no acknowledgment";
-    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; apply by hand, then a person's dispatch acknowledges them (migrations_applied)` };
+    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; a person's dispatch names them (migrations_applied), and the deploy applies those DEV's D1 still has pending (d1-migrate.mjs)` };
     acknowledged = true;
   }
   const drifted = (drift ?? []).filter((f) => DRIFT.some((re) => re.test(f)));
@@ -211,7 +224,7 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
     if (!(person && ackSync !== null) || why) return { action: "stop", reason: `the sync protocol changed ${syncCode.slice(0, 5).join(", ")}${syncCode.length > 5 ? ", ..." : ""}: the DEV size probe and purge canary are needed${why ? `: ${why}` : ""}`, sync: syncCode };
   }
   const probe = syncCode.length > 0;
-  return { ...(probe ? { probe: true, sync: syncCode } : {}), action: "deploy", reason: `deploy ${main.slice(0, 8)} over the baseline ${base.cloud.slice(0, 8)}${base.seed ? " (the seed)" : ""}${adoption !== null ? `, adopting run ${adoption.run_id}'s live deploy (${adoption.version}, its ${adoption.outcome}) for the prior-state check` : ""}${acknowledged ? `, with ${pending.length} migration(s) acknowledged as applied` : ""}${drifted.length ? `, with ${drifted.length} drifted file(s) acknowledged` : ""}${halt ? ", resuming after the halt" : ""}${probe ? `, with ${syncCode.length} sync file(s) acknowledged: the DEV size probe and purge canary run after it` : ""}` };
+  return { ...(probe ? { probe: true, sync: syncCode } : {}), action: "deploy", reason: `deploy ${main.slice(0, 8)} over the baseline ${base.cloud.slice(0, 8)}${base.seed ? " (the seed)" : ""}${adoption !== null ? `, adopting run ${adoption.run_id}'s live deploy (${adoption.version}, ${adoption.outcome === "unknown" ? "its outcome unknown when it ran" : `its ${adoption.outcome}`}) for the prior-state check` : ""}${acknowledged ? `, with ${pending.length} migration(s) acknowledged as applied` : ""}${drifted.length ? `, with ${drifted.length} drifted file(s) acknowledged` : ""}${halt ? ", resuming after the halt" : ""}${probe ? `, with ${syncCode.length} sync file(s) acknowledged: the DEV size probe and purge canary run after it` : ""}` };
 }
 
 // ---- the compat floor's deploy gate (plan force-reload r7.2 §2; cloud PR A census r3 §6): a release with n < C is

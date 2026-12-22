@@ -370,7 +370,7 @@ export function pairedStarter({ WebSocket, helloMs, min } = {}) {
         tunnel = await pairTunnel({ port, jwk: client.jwk, jkt: client.jkt, WebSocket, timeoutMs: helloMs, ...(min !== undefined ? { min } : {}), ...how, onClose: (w) => { tunnel = null; if (!closed) onLost(w); } });
         pending = null; // (a code pairs once)
       } catch (e) {
-        // (a code that may have reached the runner is never sent again (astra's RETRY-2): only one whose hello was
+        // (a code that may have reached the runner is never sent again (the correctness review's RETRY-2): only one whose hello was
         // never handed to a socket (nothing listening, blocked, or no answer before it opened) is kept for Retry)
         if (e?.sent !== false) pending = null;
         r.hint = e?.kind === "unreachable" ? PAIRED.blocked : e?.kind === "old" ? PAIRED.upgrade : e?.kind === "config" ? PAIRED.config : null;
@@ -451,9 +451,11 @@ export function relayedStatusText(name, text) {
  * Resolves as pairedStarter does: {kernel, failed, retry(), close()}.
  */
 function tunnelStarter({ openTunnel, lostNote = "", sessionOf = null }) {
-  let last = null; // {remoteId, name}: the computer this page last chose
+  let last = null; // {remoteId, host, name}: the computer (relayed) or machine (host) this page last chose
   return async function startOverTunnel({ notebook, shared = null, answer, onStatus = () => {}, onLost = () => {} }) {
-    if (answer) last = { remoteId: answer.remoteId, name: answer.name };
+    // (a relayed computer's answer names it by remoteId, a machine of the fleet's by host: both are kept, or a machine's
+    //  kernel stream would be opened to no host at all (Codex #7872 r1, 3))
+    if (answer) last = { remoteId: answer.remoteId, host: answer.host, name: answer.name };
     const target = last;
     // (fixed for this kernel: its stream names this session, every time it is opened again)
     const session = sessionOf && shared ? await sessionOf(shared) : null;

@@ -38,7 +38,8 @@
 // (§8.2), its changes credited to agent:page.
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
@@ -101,7 +102,7 @@ const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
 declare const __SB_SHIPPED_BOARDS__: Record<string, string> | undefined;
 const SHIPPED: Record<string, string> = typeof __SB_SHIPPED_BOARDS__ !== "undefined" ? __SB_SHIPPED_BOARDS__ : {};
 import { within } from "./idb-open";
-import { latexOn } from "../latex/boot";
+declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
@@ -134,7 +135,7 @@ const q = new URLSearchParams(location.search);
 // language and when last written) so that the notebook's Whiteboard opens
 // its language's latest: `?recent=MODE` (or a new one, if there is none);
 // `?new=MODE`, a new one.
-const LOCAL_LIST = "sagebrush-boards", MODES = ["python", "sage", "magma", "matlab"];
+const LOCAL_LIST = "sagebrush-boards", MODES: readonly string[] = ITEM_MODES;
 // (the list's bounds: its newest records, each title cut, HARD-7F9-2)
 const LOCAL_MAX = 200, TITLE_MAX = 200;
 // (why nothing is kept: said, and no board presented as kept, HARD-7F9-1)
@@ -280,7 +281,7 @@ if (ws) {
   // signed in: nothing at all otherwise)
   if (!NO_SYNC) SyncOwner.of(ws).start();
   // (the switch for notebooks' contents (workspace/doc-sync-switch.ts): the account connection is whichever tab holds
-  // it, this one's too, so this page's carries notebooks once the notebook page turned the switch on (astra's DEVSW-1);
+  // it, this one's too, so this page's carries notebooks once the notebook page turned the switch on (the correctness review's DEVSW-1);
   // behind the same gate, evaluated here on every load (DEV's or PROD's origin, or a self-hosted site whose own server
   // states this origin).  Boards' own contents never: DocSync carries only notebooks)
   if (!NO_SYNC) void docSyncHere(ws).catch((e) => console.warn("sync: notebooks on this page's connection:", e));
@@ -610,7 +611,7 @@ let editingNow: EditingState = { allowed: false, hidden: true };
 const editingSubs = new Set<(s: EditingState) => void>();
 const setEditing = (s: EditingState) => { editingNow = s; for (const f of editingSubs) f(s); };
 // (the copies of unsaved changes kept for download: a bar, each with Download and Discard; one object URL
-// live at a time, any earlier one revoked, daybreak2's check 3)
+// live at a time, any earlier one revoked, the hardening review's check 3)
 let liveUrl: string | null = null;
 function showKept(copies: readonly Kept[]) {
   let bar = document.getElementById("sbb-unsaved");
@@ -803,7 +804,7 @@ function boardRenameSoon(id: string, title: unknown) {
         if (!e || e.kind !== "board" || e.ref !== id) return;
         // (only if this board's file holds the edited title: one saved into a conflict's copy instead, or written over
         // by another since, renames nothing: CI on #531, test-workspace-pages' CORR-0FC-1 sequence.  Its revision is
-        // the rename's too, checked holding the lock: anything written after this read stops it, astra's BOARD-RENAME-1)
+        // the rename's too, checked holding the lock: anything written after this read stops it, the correctness review's BOARD-RENAME-1)
         const now = await w.read(from).catch(() => null);
         if (!now || safeTitle((now.content as BoardDoc | undefined)?.title) !== base) return;
         const folder = parentOf(from), taken = new Set((await w.list(folder)).map((x) => x.path));
@@ -827,7 +828,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   if (wsBlocked) { wsRefused = wsBlocked; throw wsBlocked; }
   const w = ws!, refused = wsRefused;
   // (the workspace quarantined, being reset, or reset or upgraded elsewhere: nothing kept, not even the pending
-  // copy in localStorage, and said: astra's CORR-2A4-2 on 0eefec71)
+  // copy in localStorage, and said: the correctness review's CORR-2A4-2 on 0eefec71)
   if (w.quarantined || w.closed) {
     wsRefused = new Error(w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
     throw wsRefused;
@@ -1117,27 +1118,28 @@ const engineRecovery = new EngineRecovery();
 let publicEngine = false;
 // (a document opened from the file browser or the File menu: a board here, a notebook on its page; this board's saves made first)
 // (U1, William Nov 2: a .tex file clicked in the board's file panel did nothing. It opens in the LaTeX editor, on the
-// notebook page's /?tex=<fid>, where the editor is on (the hosts the build lists: latexOn); this board left the way every
+// notebook page's /?tex=<fid>, where the editor is on (every build that has it: __SB_TEX_EDITOR__); this board left the way every
 // open leaves it (leaveFor: what is being written kept first). Elsewhere, or a file without a stable id: its preview)
 // (the LaTeX editor's module, from the site's root: a variable, so the bundler leaves it to the browser)
 const TEX_PAGE = "/sagebrush-latex.js";
 // New ▸ LaTeX document in `folder` (the File menu's and the file panel's, where the editor is on: U0): made by the
 // editor's own newTex in this workspace, then opened there, this board left as New notebook leaves it
-const newLatexHere = ws && !file && latexOn(location.hostname) ? (folder = "/") => departFor("A new LaTeX document", async () => {
+const newLatexHere = ws && !file && __SB_TEX_EDITOR__ ? (folder = "/") => departFor("A new LaTeX document", async () => {
   let url: string | undefined;
   await (await import(TEX_PAGE)).newTex(ws!, (e: Entry) => { url = "/?tex=" + e.fid; }, folder);
   return url;
 }) : undefined;
 // (a code or text file: its own page on the notebook page, /?code=<fid> (1a, web/code/page.ts), left for as a .tex is)
-function openCode(e: Entry, tab: boolean): boolean {
-  if (langOf(e.path) === null || !e.fid) return false;
+// (anyText: any file, as plain text when its extension isn't a language the code page knows: the file panel's New ▸ File…)
+function openCode(e: Entry, tab: boolean, anyText = false): boolean {
+  if ((anyText ? e.kind !== "file" : langOf(e.path) === null) || !e.fid) return false;
   const url = codeUrl(e.fid);
   if (tab) window.open(url, "_blank", "noopener");
   else void leaveFor(url, nameOf(e.path));
   return true;
 }
 function openTex(e: Entry, tab: boolean): boolean {
-  if (!/\.tex$/i.test(e.path) || !e.fid || !latexOn(location.hostname)) return false;
+  if (!/\.tex$/i.test(e.path) || !e.fid || !__SB_TEX_EDITOR__) return false;
   const url = "/?tex=" + e.fid;
   if (tab) window.open(url, "_blank", "noopener");
   else void leaveFor(url, nameOf(e.path));
@@ -1161,7 +1163,7 @@ function openEntry(e: Entry, how: "here" | "tab") {
 // Leaving this board for another page, whichever way (an open, an upload, the file browser): what
 // is being written ended and kept, at the moment of leaving (so what was typed while an upload was
 // read is kept too), the saves made, and, one refused, this board stays open, saying why: never left
-// behind unsaved (astra's CORR-4B3-2, CORR-BCD-1)
+// behind unsaved (the correctness review's CORR-4B3-2, CORR-BCD-1)
 async function leaveFor(url: string, what: string): Promise<boolean> {
   // (not while a departure is under way: it owns the board until it goes or gives up, CORR-BF8-1)
   if (departing) { alert(`"${what}" isn't opened: this board is already going elsewhere (${departing}). Wait for it to finish.`); return false; }
@@ -1179,14 +1181,14 @@ async function go(url: string, what: string): Promise<boolean> {
 /** Leaving for somewhere `work` makes first (a new board, a copy, a notebook; this board to Trash):
  * what is being written kept first; nothing written while it is made (the board frozen); then left
  * through the same boundary.  Made but not left (a save refused), or not made: the board as it was.
- * (astra's CORR-134-1: a check before the work is not a boundary at the leaving) */
+ * (the correctness review's CORR-134-1: a check before the work is not a boundary at the leaving) */
 // (the workspace's lock waited for at most this long by a departure: another tab may hold it for
-// good; the work's lock request is then withdrawn, so it never runs, now or later: daybreak2's
+// good; the work's lock request is then withdrawn, so it never runs, now or later: the hardening review's
 // LIMIT-59D-1)
 const DEPART_MS = 10_000;
 // (the one departure under way: claimed before anything is awaited, released only by the one that
 // claimed it; another asked for meanwhile is refused, saying so, so no departure's end can release
-// the board while another still waits to change it: astra's CORR-BF8-1)
+// the board while another still waits to change it: the correctness review's CORR-BF8-1)
 let departing: string | null = null;
 async function departFor(what: string, work: (signal: AbortSignal) => Promise<string | undefined>) {
   if (departing) throw new Error(`this board is already going elsewhere (${departing}): wait for it to finish`);
@@ -1268,7 +1270,7 @@ async function uploadToWorkspace(w: Workspace, files: File[], mode: string, fold
   const said = [r.made.length ? n(r.made.length, "document") + " made" : "", r.kept.length ? n(r.kept.length, "file") + " added" : ""].filter(Boolean).join(", ") || "Nothing added";
   const refused = r.refused.length ? `; not added: ${r.refused.join("; ")}` : "";
   // (a document opened, or a file offered, only for an upload of that one file; what was said carried
-  // to the page it opens; a board brought in waits for the person to run its code: astra's CORR-4B3-1)
+  // to the page it opens; a board brought in waits for the person to run its code: the correctness review's CORR-4B3-1)
   const single = files.length === 1;
   if (single && r.made.length === 1 && !r.kept.length) {
     const e = r.made[0];
@@ -1299,7 +1301,17 @@ async function openAsHere(w: Workspace, e: Entry, as: DocKind, mode: string): Pr
 let exportAllHere: (() => void) | null = null;
 // (the Storage panel, from the account's menu: the files' own, opened, where this page has them)
 let storageHere: (() => void) | null = null;
+// An embedded or downloaded board never loads the site's runtimes. Check once, on
+// first use, for a partial site (including a server returning its home page for a missing URL).
+const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
+let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
+    enabled: fallbackMenus(),
+    available: () => fallbackAvailable ??= fetch(fallbackPage, { redirect: "error", signal: AbortSignal.timeout(15000) })
+      .then(async (r) => r.ok && (await r.text()).includes("<title>Sagebrush fallback runtimes</title>")).catch(() => false),
+    make: (options = {}) => new FallbackKernel({ src: fallbackPage, ...options }),
+  } : undefined,
   // (this browser's boards open in View, except one made here or last left in Edit: web/doc-mode.ts)
   mode: local ? { start: modeOf(modeKey("board", source.slice(6))) === "edit", toggled: (on) => rememberMode(modeKey("board", source.slice(6)), on ? "edit" : "view") } : undefined,
   // (Sagebrush's board page: the one File menu as the notebook's, what it can't do here disabled)
@@ -1444,7 +1456,7 @@ const host: BoardHost = {
     // say, web/board-host-protocol.md "Unsent answers")
     save(d) {
       // (in a frame: to the host, if it granted editing; else kept nowhere.  Taken now, at the action, its pictures'
-      // bytes prepared after: astra's CORR-FRAMEEDIT-1)
+      // bytes prepared after: the correctness review's CORR-FRAMEEDIT-1)
       if (fromParent) { editCh?.save(d); return; }
       // (a board on this computer: the file is its only copy, written by whoever writes it; nothing kept here)
       if (fromLocal) return;
@@ -1544,7 +1556,7 @@ const host: BoardHost = {
   // the latest (engine.ts)
   // (?runner=0 only on a loopback host, for tests: elsewhere a link could add
   // it to someone else's code; in every browser but WebKit's, as on the notebook page: notebook/runner-browser.js)
-  code: !file ? () => new BoardCode(siteEngine(new URL("../", import.meta.url), runnerHere), { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
+  code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
     : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable }))) : undefined,
@@ -1803,10 +1815,13 @@ export { mountBoard, host, mounted };
 // (for a host whose documents are kept elsewhere: a copy in this browser first; the tests' fake remote)
 export { cachedStore, IdbDocCache, merge3, docHash } from "./cached";
 
+// (?embed=1 in a frame of this site's own: the Agents page's pane beside a chat, which has its own file browser: no
+//  sidebar and no Files button here, as the LaTeX editor's embed (William, Dec 15: the board "appears all wrong" there))
+const inPane = q.get("embed") === "1" && window.parent !== window;
 // The file browser (design §4): a sidebar on the left, over the board's
 // left edge (which moves aside), shown and hidden by Files in the window's top-left corner (workspace/files-toggle.ts),
 // remembered with the notebook page's; on every board the workspace is open for, this browser's or not
-if (ws) {
+if (ws && !inPane) {
   const side = document.createElement("div");
   side.id = "wssidebar";
   side.style.cssText = "position:fixed;left:0;top:0;bottom:0;width:272px;border-right:1px solid #d4d4cb;z-index:30";
@@ -1835,7 +1850,7 @@ if (ws) {
       ws,
       current: () => (local ? { kind: "board", ref: source.slice(6) } : undefined),
       open: openEntry,
-      openFile: (e: Entry, tab: boolean) => openTex(e, tab) || openCode(e, tab),
+      openFile: (e: Entry, tab: boolean, anyText?: boolean) => openTex(e, tab) || openCode(e, tab, anyText),
       ...(newLatexHere ? { newLatex: (folder: string) => void newLatexHere(folder) } : {}),
       // (From an example…: the board's own, as its File menu has it)
       fromExample: () => document.querySelector<HTMLElement>('[data-sbb="filemenu"] [data-sbb="examples"]:not([disabled])')?.click(),
@@ -1849,8 +1864,10 @@ if (ws) {
       ...(desktopApp ? { reveal: (p: string) => TAURI!.core.invoke("disk_reveal", { path: p }), where: () => boardWsFolder } : {}),
       // (the Storage panel's export: its lazy chunk at the site's root, beside the notebook page)
       exportUrl: (f) => new URL("/" + f, location.href).href,
+      // (a file's preview: the PDF preview's lazy chunk, at the site's root as the export's is)
+      assetUrl: (f) => new URL("/" + f, location.href).href,
       // (and this board's own saves settled first, as settled() waits for them before the page goes elsewhere:
-      // what is being written kept, every save made, a refused save said, never a second writer (astra's E1-A5))
+      // what is being written kept, every save made, a refused save said, never a second writer (the correctness review's E1-A5))
       saveOpen: async () => {
         for (let i = 0; ; i++) {
           await mounted.keepWriting();

@@ -14,7 +14,7 @@
 // lets only the lander's App push there): the request is believed only because of who could push it, as its commits
 // aren't verified.  With no such rule active, nothing is run and it's logged.  The plan is Train-Base's own, and only
 // when Train-Base is on master and the head descends from it: no train content ever chooses what runs (C3).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
@@ -26,10 +26,11 @@ export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
-const git = (dir, args) =>
-  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
-  });
+const GIT = ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper="];
+const gitOpts = (dir) => ({
+  cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
+});
+const git = (dir, args) => spawnSync("git", [...GIT, ...args], gitOpts(dir));
 
 // ---- the public API, anonymously
 async function getJson(url, f) {
@@ -38,11 +39,83 @@ async function getJson(url, f) {
   return r.json();
 }
 // The train/* branches: [{id, head}], ids of the form above only.  Read with git ls-remote, not the API: it's polled
-// between passes, and the anonymous API allows 60 calls an hour
-export function lsRemote(repo = C.REPO) {
-  const r = git(process.cwd(), ["ls-remote", "--refs", repo, "refs/heads/train/*"]);
-  if (r.status !== 0) throw new Error(`ls-remote failed: ${r.stderr.trim().split("\n").pop()}`);
-  return r.stdout;
+// between passes, and the anonymous API allows 60 calls an hour.  Asynchronous: it's polled while other lanes' runs
+// are in flight, and their deadline and cleanup timers must fire while the remote is slow to answer (#6540); a remote
+// that hasn't answered in timeoutMs is a failed look.  Git runs in its own process group, killed whole at the timeout
+// or when an output passes maxBytes, so no transport helper outlives the look; a failure is told by git's last stderr
+// line or its exit, never by the command line (it holds the remote's URL)
+// (its own group is out of reach of the terminal's Ctrl-C and of a signal to the service: so while a look is live, a
+//  SIGINT, SIGTERM or SIGHUP, or the process's exit, kills the live groups too; a signal nothing else listens for is
+//  then raised again, so the process ends by it as before (Codex on #11102))
+const lsLive = new Set();
+const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"];
+const killLive = () => {
+  for (const pid of lsLive) { try { process.kill(-pid, "SIGKILL"); } catch { /* (the group is gone already) */ } }
+  lsLive.clear();
+};
+const onEnding = (sig) => {
+  killLive();
+  unwatchLive();
+  if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+};
+// (installed at most once, whatever the number of looks starting at once, so one signal is one onEnding, and its
+//  listener count never holds a stale copy that would keep the signal from ending the process)
+let watching = false;
+const watchLive = () => { if (watching) return; watching = true; for (const s of ENDING) process.on(s, onEnding); process.on("exit", killLive); };
+const unwatchLive = () => { if (!watching) return; watching = false; for (const s of ENDING) process.off(s, onEnding); process.off("exit", killLive); };
+const liveDelete = (pid) => { if (lsLive.delete(pid) && !lsLive.size) unwatchLive(); };
+export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 20 } = {}) {
+  return new Promise((resolve, reject) => {
+    const { cwd, env } = gitOpts(process.cwd());
+    let child;
+    // (the handlers are installed before git starts, not after: git runs as soon as it's exec'd, while this process may
+    //  not be back from spawn yet, so a signal can come between the two; a signal is handled on the event loop, after
+    //  this tick, by which time git's group is in lsLive.  Installed after spawn, such a signal would end the process
+    //  by its default action, git's group left running)
+    watchLive();
+    try {
+      child = spawn("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      if (!lsLive.size) unwatchLive();
+      return reject(new Error(`ls-remote failed: ${e?.code ?? "git didn't start"}`));
+    }
+    const out = { stdout: [], stderr: [] }, size = { stdout: 0, stderr: 0 };
+    let done = false;
+    const fail = (why, kill) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (kill) {
+        try { process.kill(-child.pid, "SIGKILL"); } catch { /* (the group is gone already) */ }
+        liveDelete(child.pid);
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }
+      reject(new Error(`ls-remote failed: ${why}`));
+    };
+    if (child.pid) lsLive.add(child.pid);
+    else if (!lsLive.size) unwatchLive();
+    const timer = setTimeout(() => fail(`no answer in ${timeoutMs} ms`, true), timeoutMs);
+    for (const k of ["stdout", "stderr"]) {
+      child[k].on("data", (b) => {
+        size[k] += b.length;
+        if (size[k] > maxBytes) fail(`${k} over ${maxBytes} bytes`, true);
+        else out[k].push(b);
+      });
+    }
+    child.on("error", (e) => fail(e?.code ?? "git didn't start", false));
+    child.on("close", (code, signal) => {
+      liveDelete(child.pid);
+      if (done) return;
+      if (code === 0) {
+        done = true;
+        clearTimeout(timer);
+        return resolve(Buffer.concat(out.stdout).toString("utf8"));
+      }
+      const last = Buffer.concat(out.stderr).toString("utf8").trim().split("\n").pop();
+      fail(last || (signal ? `git killed by ${signal}` : `git exited with status ${code}`), false);
+    });
+  });
 }
 export async function listTrains(ls = lsRemote) {
   const out = [];
@@ -107,7 +180,9 @@ export function filterPlan(plan, jobs) {
   const have = new Set(plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name)).map((j) => j.name));
   const odd = jobs.find((n) => !have.has(n));
   if (odd) return { why: `Train-Jobs names a job not in the plan: ${odd}` };
-  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)) };
+  // (engine-wasm's own entry kept aside: a shard of the train that builds the engine counts its build's time)
+  const wasm = plan.jobs.find((j) => j.name === "engine-wasm");
+  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)), ...(wasm ? { engineWasm: wasm } : {}) };
 }
 
 // One train, one line (appended to a.out, as the controller's are), its check run kept up to date when check is
@@ -120,7 +195,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   // (the VMs' run id: lowercase, at most 31 characters, so the train's own id is hashed into it)
   const run = `t${createHash("sha256").update(id).digest("hex").slice(0, 10)}-${now().toString(36)}`;
-  let line, got = {}, runId = null;
+  let line, got = {}, runId = null, measured = null;
   const infra = (why) => ({ v: 1, run, train: id, pr: null, master: got.base ?? null, head: got.head, tree: null, outcome: "infra", why });
   try {
     got = fetchTrain(a.bare, a.repo, id);
@@ -144,13 +219,14 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
           const plan = filterPlan(C.masterPlan(a.masterCheckout, a.bare, t.base, true), t.jobs);
           if (plan.why) line = infra(`request: ${plan.why}`);
           else {
-            const shards = C.planShards(plan, a.shards);
+            const shards = C.planShards(plan, a.shards, { units: true, engineBuild: true });
             if (check) runId = await check(null, { head_sha: got.head, status: "in_progress", started_at: new Date(now()).toISOString(), output: text(id, null, { done: 0, of: shards.length }) });
             // (each lane's update after the one before: GitHub sees them in order)
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
             // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress }, now)), train: id,
+            measured = await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted, budgetNow: a.budgetNow, budgetStart: a.budgetStart }, now);
+            line = { ...measured, train: id,
               partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }
@@ -174,8 +250,11 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     }
     if (!ok) line.posted = false;
   }
-  appendFileSync(a.out, JSON.stringify(line) + "\n");
+  // (with the workers' details and diagnostics, which only runs.jsonl keeps: never in the line a check posts)
+  const rec = measured ? C.recorded(measured) : {};
+  appendFileSync(a.out, JSON.stringify({ ...line, ...(rec.worker_details ? { worker_details: rec.worker_details } : {}), ...(rec.worker_diag ? { worker_diag: rec.worker_diag } : {}) }) + "\n");
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
+  for (const o of C.overLines(line, `train ${id}`)) log(o);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;
 }

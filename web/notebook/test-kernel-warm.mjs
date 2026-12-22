@@ -115,7 +115,7 @@ check(events.filter(([e]) => e === "execute").length === 3, "the journal saw onl
 // warm-up and run are stopped, their entries and claims gone, nothing asked
 // by itself; the next user warm-up, even in a storm, makes exactly one
 // request in the new interpreter, ready on its answer; the failed one's late
-// messages settle nothing (astra2's X1-CODE-START)
+// messages settle nothing (the correctness review's X1-CODE-START)
 {
   let reject = null;
   const starts = [];

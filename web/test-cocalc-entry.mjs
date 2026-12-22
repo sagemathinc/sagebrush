@@ -34,7 +34,7 @@ const HEADERS = [
 ].join("\n");
 const PAGE = "<!doctype html><html><head><title>Sagebrush</title><script>boot()</script></head><body></body></html>";
 const record = (page) => ({ sha256: createHash("sha256").update(page).digest("hex"), size: Buffer.byteLength(page), headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": POLICY("'self'"), "X-Frame-Options": "SAMEORIGIN" } });
-const SW = (page) => `const VERSION = "x";\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1, headers: {} } })};\nself.addEventListener("fetch", () => {});\n`;
+const SW = (page) => `const VERSION = "x";\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1 } })};\nself.addEventListener("fetch", () => {});\n`;
 
 function site(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sb-entry-site-"));
@@ -62,6 +62,10 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; frame-ancestors 'self'"))) ?? ""), "two frame-ancestors directives: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  X-Frame-Options: ALLOWALL"))) ?? ""), "a second X-Frame-Options: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  x-frame-options: ALLOWALL"))) ?? ""), "…in another case too (x-frame-options): refused");
+  ok(!/set-cookie/i.test(h), "sec2 U1: the entry's headers set no cookie");
+  for (const at of ["/runner/*", "/sw.js"]) ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS + `\n${at}\n  set-cookie: s=1; Path=/`)) ?? ""), `a Set-Cookie in the site's headers (${at}, any case): refused`);
+  ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS.replace(/^\/\n/m, "/\n  Set-Cookie: s=1\n"))) ?? ""), "…in the notebook page's own rule (/): refused");
+  ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS + "\n/stub.txt\nSet-Cookie: fixture=1")) ?? ""), "…unindented, at column one: refused");
   {
     // (header names in lower case, as HTTP allows: the page made unframeable and given wss: all the same)
     // (the policy's name alone, as the security review's probe, and both names)
@@ -98,7 +102,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const sw = readFileSync(join(out, "sw.js"), "utf8"), d = JSON.parse(/const DIGESTS = (.*);\n/.exec(sw)[1]);
   ok(d["./"].sha256 === createHash("sha256").update(page).digest("hex") && d["./"].size === page.length, "the service worker's record of the page: its new SHA-256 and size");
   ok(/frame-ancestors 'none'$/.test(d["./"].headers["Content-Security-Policy"]) && d["./"].headers["X-Frame-Options"] === "DENY" && d["./"].headers["Content-Type"] === "text/html; charset=utf-8", "…and the entry's headers (the rest kept)");
-  ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1, headers: {} }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records and the script unchanged");
+  ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1 }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records (one in the short form, no headers) and the script unchanged");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
 {

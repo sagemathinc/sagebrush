@@ -7,11 +7,15 @@
 // shows verified emails, sign-in providers and labels, and records which accounts each page showed (admin_view_targets)
 // after the read and before the page is sent: a failed write shows nothing.  Its search is a POST from this page only,
 // so what is typed is never in a URL, and is never stored or logged.
+// The LTI tool's section, /admin/lti (./lti.ts), is the one part that changes anything: behind the same gate, its writes
+// also need a same-origin POST, a re-authentication within 5 minutes and a single-use form token, and its audit row is
+// written before the tool (the LTI Worker's LtiAdmin entrypoint, over the LTI_ADMIN service binding) is asked.
 import { activityBody, activityDetail, activityRoute, type ActivityView } from "./activity.ts";
 import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
 import { inDomain } from "../relay-token.ts";
 import * as html from "./render.ts";
+import { handleLti, LTI_PATH, type LtiAdminService } from "./lti.ts";
 
 /** Where the page lives on the site Worker (William's Q1: sagebrush.space/admin; this one constant). */
 export const ADMIN_PATH = "/admin";
@@ -37,6 +41,9 @@ export interface AdminEnv extends ShareEnv {
   SYNC_TEST_ACCOUNTS?: string;
   REMOTE_ACCOUNTS?: string;
   RELAY_EMAIL_DOMAIN?: string;
+  /** the LTI tool's admin operations (web/cloud/lti worker.ts LtiAdmin), over a service binding; unbound, /admin/lti is
+   * inert */
+  LTI_ADMIN?: LtiAdminService;
 }
 /** Tests only: called with the view's audit row written and nothing read yet, and before rendering. */
 export interface AdminHooks {
@@ -158,7 +165,9 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
   // its body read (at most SEARCH_BODY_MAX bytes) and parsed before anything else, and used only once the gate below
   // admits: a refusal reads nothing)
   const searching = url.pathname === SEARCH_PATH;
-  if (searching ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return respond(405, html.refusal(405, "read-only"), { allow: searching ? "POST" : "GET, HEAD" });
+  // (the LTI tool's section, /admin/lti: its own methods and write checks, lti.ts, once the gate below admits)
+  const lti = url.pathname === LTI_PATH || url.pathname.startsWith(LTI_PATH + "/");
+  if (!lti && (searching ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD")) return respond(405, html.refusal(405, "read-only"), { allow: searching ? "POST" : "GET, HEAD" });
   if (searching && !sameOrigin(req, url)) return refuse(403, "the search is only from this page");
   const form = searching ? await searchForm(req) : null;
   if (form === "large") return refuse(413, "too large");
@@ -174,6 +183,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
     await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});
     return refuse(403, "not an admin");
   }
+  if (lti) return handleLti(req, url, env, { db, who, now, sameOrigin: sameOrigin(req, url), respond, refuse, page: (title, body) => html.page(title, body, null) });
   const v: View | number = searching ? (form ? { view: "search", q: form.q, page: form.page } : 400) : route(url);
   if (typeof v === "number") return refuse(v, v === 400 ? "bad request" : "not found");
   // the audit row, before anything is read: if it can't be written, nothing is shown

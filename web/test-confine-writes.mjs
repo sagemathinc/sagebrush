@@ -1,11 +1,11 @@
 // ci: web-runner order=117 chrome
-// Confinement phase 2 (write trees; design PACKET-r3, astra's and daybreak3's DESIGN CLEAR), in headless Chromium,
+// Confinement phase 2 (write trees; design PACKET-r3, the correctness review's and the hardening review's DESIGN CLEAR), in headless Chromium,
 // on the person's own notebook in the sandboxed runner:
 //   - a write into a folder it may not change is refused; the prompt (a modal) asks about that path, offering its folder, never
 //     "/"; a synthetic click, a press begun before it arms, a repeating Enter: nothing; a fresh trusted click: allowed;
 //   - a widening doesn't reach the interpreter that is running (a forged change into the new folder from it is kept
 //     nowhere; a loop running when it's allowed stays refused there); the next explicit run starts a new interpreter,
-//     which may; an automatic restart in between doesn't capture it (astra's binding pin);
+//     which may; an automatic restart in between doesn't capture it (the correctness review's binding pin);
 //   - scoped: other folders, /proj/outx beside /proj/out, /tmpfile beside /tmp refused; /tmp changed and kept nowhere;
 //   - a narrowing (another tab's, by its storage event) refuses a running loop at its next write ("changed"), and a
 //     change still queued is kept nowhere;
@@ -102,7 +102,7 @@ try {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await sleep(200);
   check(JSON.stringify(await trees()) === "[]", "a repeating Enter: nothing allowed");
-  // (a press bound to its button, its request and the permissions' revision (astra's PROMPT934-3): one that leaves the
+  // (a press bound to its button, its request and the permissions' revision (the correctness review's PROMPT934-3): one that leaves the
   // button before its release answers nothing; one held across a change of the permissions, even a change and its undoing,
   // answers nothing, and the prompt closes)
   await mouse("mousePressed", pa);
@@ -246,7 +246,7 @@ try {
   await settle();
   check(!(await stat("/proj/out/q.txt")), "a change still queued when its folder is taken away is kept nowhere");
   // (the same with another folder left allowed: still scoped, so the narrowing reaches the interpreter by its epoch, with
-  // no restart, and the queue's final admission refuses by what is allowed now (grader's TESTS934-1))
+  // no restart, and the queue's final admission refuses by what is allowed now (the test review's TESTS934-1))
   await otherTab(`(e) => { e.write = [...new Set([...(e.write ?? []), "/proj/out", "/proj/other"])]; }`);
   await setCode("import os\n" + TRY("/proj/out/q3.txt", "Q3"));
   await ev("(window.__release = sagebrush.files.holdDrain(), 1)");
@@ -274,7 +274,7 @@ try {
   await forged(`{ fsRename: { from: "/proj/r/f.txt", to: "/elsewhere/f.txt", changes: [["/proj/r/f.txt", null], ["/elsewhere/f.txt", new Uint8Array([1])]] } }`);
   await settle();
   check((await stat("/proj/r/f.txt")) && !(await stat("/elsewhere/f.txt")), "a rename with one path outside its folders (forged) is kept nowhere, wholly: the file stays where it was");
-  // (what an interpreter sends is input (astra's Q934-1, daybreak3): a change shaped like the queue's rename batch, inside
+  // (what an interpreter sends is input (the correctness review's Q934-1, the hardening review): a change shaped like the queue's rename batch, inside
   // a folder it may change, carrying a member outside; paths not in their one canonical form; bytes that aren't bytes; a
   // rename whose from, to or a member isn't canonical, or whose from is outside: each kept nowhere)
   await forged(`{ fsChanged: "/proj/r/shape.txt", data: { changes: [["/elsewhere/shape.txt", new Uint8Array([1])]] } }`);
@@ -289,7 +289,7 @@ try {
   for (const p of ["/proj/r/shape.txt", "/elsewhere/shape.txt", "/elsewhere/up.txt", "/proj/r/dbl.txt", "/proj/r/dot.txt", "/proj/r/rel.txt", "/proj/r/trail", "/proj/r/str.txt", "/proj/r/arr.txt", "/proj/r/m2/a.txt", "/proj/r/m3/a.txt", "/elsewhere/b.txt"]) if (await stat(p)) leaked.push(p);
   check(leaked.length === 0, "an interpreter's malformed changes are kept nowhere: batch-shaped data, non-canonical paths, bytes that aren't bytes, a rename with a non-canonical or outside from or member: " + JSON.stringify(leaked));
   // (a rename inside its folder with one member not in its canonical form, whatever it resolves to: kept nowhere, nothing
-  // written, nothing asked (grader's TESTS934-2))
+  // written, nothing asked (the test review's TESTS934-2))
   const asked0 = JSON.stringify(await ev("(() => { const p = sagebrush.filesPrompt(); return p && [p.id, p.path]; })()"));
   for (const [i, m] of [["5", "/proj/r/m5/../x5.txt"], ["6", "/proj/r/m6/./x6.txt"], ["7", "/proj/r/m7//x7.txt"]]) await forged(`{ fsRename: { from: "/proj/r/nf${i}", to: "/proj/r/m${i}", changes: [["/proj/r/m${i}/a.txt", new Uint8Array([1])], [${JSON.stringify(m)}, new Uint8Array([1])]] } }`);
   await settle();
@@ -301,7 +301,7 @@ try {
   await settle();
   check(!(await stat("/proj/r/f.txt")) && (await stat("/proj/r/h.txt")), "one wholly inside is kept, both of its changes");
 
-  // ---- the queue (daybreak3's condition): a rename is one entry, in its place, counted whole, refused whole
+  // ---- the queue (the hardening review's condition): a rename is one entry, in its place, counted whole, refused whole
   const keep = (p, d) => `["${p}", ${d === null ? "null" : `new TextEncoder().encode(${JSON.stringify(d)})`}]`;
   const text = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`);
   await ev("(window.__release = sagebrush.files.holdDrain(), 1)");
@@ -348,7 +348,7 @@ try {
   await ev("(document.querySelector('#stop').click(), 1)");
   check(await until("!sagebrush.filesPrompt()", 5000), "Stop (the cell still running) closes the open prompt unanswered");
   await until("sagebrush.kernel.ready", 30000);
-  // (the same by the notebook's own Stop, as a cell's Stop button and the keyboard's i, i reach it: astra's follow-up)
+  // (the same by the notebook's own Stop, as a cell's Stop button and the keyboard's i, i reach it: the correctness review's follow-up)
   await ev("(sagebrush.notebook.runAll(), 1)");
   check(await until("sagebrush.filesPrompt()?.folder === '/proj/life'", 10000) && await outHas("/k 2/", 20000), "(asked again, its cell running)");
   await ev("(sagebrush.notebook.interrupt(), 1)");
@@ -388,7 +388,7 @@ try {
   await runAll();
   check(await outHas("/O:refused/") && !(await ev("sagebrush.permissions().grants.write.once")).includes("/proj/once"), "…and after the interpreter restarts, the once grant is gone: refused again");
   // (a once scope covered by a wider ceiling, everything allowed before its Run: it takes effect there all the same, so it
-  // ends at the next start, not left behind; astra's r3 note)
+  // ends at the next start, not left behind; the correctness review's r3 note)
   await dismiss();
   await setCode("import os\n" + TRY("/proj/oc/c.txt", "C"));
   await runAll();
@@ -454,7 +454,7 @@ try {
   await sleep(300);
   check(!(await prompt()) && !(await trees()).includes("/proj/other"), "…Esc closes it, unanswered");
 
-  // ---- the person's own flow, no test hook (@sagebrush, r5; grader's TESTS934-3): each step a trusted input. A cell
+  // ---- the person's own flow, no test hook (the coordinator, r5; the test review's TESTS934-3): each step a trusted input. A cell
   // writes into /proj/flow, refused; the prompt's Allow; the person's next Run (a click into the cell, Shift+Enter)
   // restarts the interpreter and the write is kept; the next cell reads the file, and the reader depends on the writer
   // through it. Then File > Permissions… allows everywhere, a restart keeps the old ceiling, and Run stale, the

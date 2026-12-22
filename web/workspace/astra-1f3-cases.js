@@ -1,5 +1,5 @@
-// astra's probes on sync-ops 1f30ccaa (CORR-1F3-1: a replay after an unmoved adoption committed adopts nothing twice;
-// the starvation control again, across a close and reopen), verbatim from /scratch/sagebrush-reviews/evidence/sync-ops-1f3-astra/astra-1f3-cases.js
+// the correctness review's probes on sync-ops 1f30ccaa (CORR-1F3-1: a replay after an unmoved adoption committed adopts nothing twice;
+// the starvation control again, across a close and reopen), verbatim from a review evidence folder
 import * as W from './ws.js';
 const enc=s=>new TextEncoder().encode(s);
 const put=(w,key,b)=>new Promise((ok,no)=>{const t=w.main.transaction('files','readwrite');t.objectStore('files').put(b,key);t.oncomplete=ok;t.onerror=()=>no(t.error)});

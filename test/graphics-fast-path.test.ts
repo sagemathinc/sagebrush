@@ -27,7 +27,7 @@ fig = plt.figure(); plt.scatter((i % 113) * 1.5, (i % 71) * -2.25, s=4); plt.sca
 fig = plt.figure(); plt.plot(list(range(200)), [k * k - 2**53 for k in range(200)]); plt.plot([True, False] * 40); h(fig)
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "125484 eb48c7ea5821133a",
+    "125492 ad7d9a24b63d35a1",
     "209563 441f68bd214e0004",
     "171432 28c3b66581f78bf7",
     "6169 1f175ea128147f25",

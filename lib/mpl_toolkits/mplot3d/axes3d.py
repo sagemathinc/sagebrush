@@ -10,7 +10,7 @@ Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012
 import math
 
 from matplotlib import rcParams
-from matplotlib.pyplot import Axes, PT
+from matplotlib.pyplot import Axes, PT, _minor_kept
 from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
 from mpl_toolkits.mplot3d import _proj
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
@@ -26,6 +26,22 @@ except ImportError:  # (this file under CPython, loaded by path: no hook, the pl
         return None
 
 _AXES = "xyz"
+
+
+def _lim_float(v):
+    """a limit as a float, as Matplotlib's 3-D set_xlim takes it: text refused with its numpy error, a one-element
+    array taken"""
+    if isinstance(v, (str, bytes)):
+        raise TypeError("ufunc 'isinf' not supported for the input types, and the inputs could not be safely coerced "
+                        "to any supported types according to the casting rule ''safe''")
+    try:
+        return float(v)
+    except TypeError:
+        import numpy as np
+        arr = np.asarray(v, dtype=float)
+        if arr.size != 1:
+            raise
+        return float(arr.reshape(-1)[0])
 # (the 2-D view a 3-D Axes projects into, Axes3D.set_top_view's: -0.95 / dist to 0.9 / dist)
 _VIEW = (-0.095, 0.09)
 # (the margin autoscaling adds on each side, Matplotlib 3.9's automargin, 1/48)
@@ -33,12 +49,12 @@ _VIEW_MARGIN = 1 / 48
 
 # (what a 3-D Axes doesn't draw yet: each raises NotImplementedError when called)
 _NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
-           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "errorbar", "step",
+           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "step",
            "stem", "stairs", "axhline", "axvline", "axhspan", "axvspan", "axline", "hlines", "vlines", "pie",
            "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
            "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
            "tripcolor", "triplot", "plot_trisurf", "plot3D", "scatter3D", "text3D", "contour3D", "contourf3D",
-           "voxels", "twinx", "twiny", "legend", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
+           "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
            "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
 
@@ -109,26 +125,95 @@ class Axes3D(Axes):
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
-        self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
+        # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off') hide them until cla, as
+        # Matplotlib's)
+        self._axis3don = True
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
         # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
         self._lim = {a: [0.0, 1.0] for a in _AXES}
         self._autos = {a: [True] for a in _AXES}
         if not hasattr(self, "_shared3"):
             self._shared3 = {a: [self] for a in _AXES}
+            # (each axis's ticks set: its major and minor locations ("major", "minor") and their labels by value
+            # ("major_labels", "minor_labels"); one dict for the Axes sharing that axis, as Matplotlib's shared Ticker
+            # (its locators and formatters), which clearing any of them resets; and the Axes it was shared with)
+            self._ticker3 = {a: {} for a in _AXES}
+            self._sharer3 = {a: None for a in _AXES}
+        for t in self._ticker3.values():
+            t.clear()
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
-        self.autoscale_view()
+        sharer = self._sharer3
+        self.autoscale_view(scalex=sharer["x"] is None, scaley=sharer["y"] is None, scalez=sharer["z"] is None)
+        # (an axis shared with another Axes shared again, as Matplotlib's cla does: that Axes' view, autoscaling and
+        # ticks as it has them now, when it has since joined another; the view of the Axes sharing it kept)
+        for a in _AXES:
+            if sharer[a] is not None:
+                self._share3(a, sharer[a])
 
     def cla(self):
-        """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept."""
+        """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept.
+        An Axes that joined another's axis keeps that shared view (and the others keep theirs), as Matplotlib's."""
+        kept = {a: [(ax, list(ax._lim[a]), ax._autos[a][0]) for ax in self._shared3[a] if ax is not self]
+                for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
+        # (and a 2-D Axes sharing this follower's axis keeps its view: Matplotlib's cla of a follower shares again
+        # with its leader, emit=False)
+        kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
+                           or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
+                                                                      "_" + a + "off")})
+                     for ax in {id(g): g for ax3 in self._shared3[a] for g in ax3._group(a)}.values()
+                     if ax is not self and not isinstance(ax, Axes3D)]
+                 for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
         super().cla()
         self._init3d()
+        for a, axes in kept2.items():
+            for ax, opts in axes:
+                for k in [k for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
+                          or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
+                                                                     "_" + a + "off")]:
+                    ax._opts.pop(k, None)
+                ax._opts.update(opts)
+        for a, others in kept.items():
+            for ax, lim, auto in others:
+                ax._lim[a] = lim
+                ax._autos[a][0] = auto
+            lead = self._lead3[a]
+            self._lim[a] = list(lead._lim[a])
+            self._autos[a][0] = lead._autos[a][0]
 
     clear = cla
 
+    @property
+    def axison(self):
+        """False, as Matplotlib's: its Axes3D turns the 2-D axes off when made (its own panes and axes are
+        _axis3don), and set_axis_on/off, axis('on'/'off') and cla leave that so."""
+        return False
+
+    def set_axis_off(self):
+        """The panes, grid, axis lines, ticks and labels hidden (the surfaces and title still drawn), as
+        Matplotlib's Axes3D.set_axis_off; axis('off') too."""
+        self._axis3don = False
+
+    def set_axis_on(self):
+        """What set_axis_off hid drawn again, as Matplotlib's; axis('on') too."""
+        self._axis3don = True
+
     def __repr__(self):
         return "<Axes3D: >"
+
+    # (Axes.axis takes and returns the limits of these, as Matplotlib's _axis_names)
+    _axis_names = ("x", "y", "z")
+
+    def _axis3_auto(self, tight):
+        """axis('auto') and axis('tight'): every axis autoscaled again; 'tight' then autoscaled tight and kept, as
+        Matplotlib's"""
+        for a in self._axis_names:
+            self._autos[a][0] = True
+        self.autoscale_view(tight=False)
+        if tight:
+            self.autoscale_view(tight=True)
+            for a in self._axis_names:
+                self._autos[a][0] = False
 
     # the view
     def view_init(self, elev=None, azim=None, roll=None, vertical_axis="z", share=False):
@@ -177,8 +262,8 @@ class Axes3D(Axes):
                                 "Cannot pass both 'top' and '%smax'" % a)
             hi = kmax
         cur = self._lim[a]
-        lo = cur[0] if lo is None else float(lo)
-        hi = cur[1] if hi is None else float(hi)
+        lo = cur[0] if lo is None else _lim_float(lo)
+        hi = cur[1] if hi is None else _lim_float(hi)
         if lo != lo or hi != hi:
             raise ValueError("Axis limits cannot be NaN or Inf")
         if math.isinf(lo) or math.isinf(hi):
@@ -205,6 +290,16 @@ class Axes3D(Axes):
             ax._lim[a] = [lo, hi]
             if auto is not None:
                 ax._autos[a][0] = bool(auto)
+        if emit and a in ("x", "y"):
+            # (a 2-D Axes sharing this axis (sharex= a 3-D Axes, of any 3-D Axes of the group) takes the limits too,
+            # as Matplotlib's shared axis: one group)
+            peers = []
+            for ax3 in self._shared3[a]:
+                for ax in ax3._group(a):
+                    if not isinstance(ax, Axes3D) and ax not in peers:
+                        peers.append(ax)
+            for ax in peers:
+                ax._set_lim(a, lo, hi, auto=None if auto is None else bool(auto), emit=False)
 
     def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
         return self._set_lim3("x", left, right, emit, auto, view_margin, xmin, xmax)
@@ -289,7 +384,16 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-            self._put_lim(a, *self._margined(v0, v1))
+                if rcParams.get("axes.autolimit_mode") == "round_numbers" and self._ticker3[a].get("major") is None:
+                    # (out to the outer ticks, as Matplotlib's AutoLocator's view_limits; ticks set (a FixedLocator)
+                    # round nothing, as its view_limits)
+                    t = mpl_ticks(v0, v1, self._nbins3(), three_d=True, round_numbers=True)
+                    v0, v1 = t[0], t[-1]
+            lo, hi = self._margined(v0, v1)
+            # (a decreasing axis stays decreasing, as Matplotlib's set_xbound keeps it)
+            if self._lim[a][0] > self._lim[a][1]:
+                lo, hi = hi, lo
+            self._put_lim(a, lo, hi)
 
     def get_autoscalex_on(self):
         return self._autos["x"][0]
@@ -303,13 +407,32 @@ class Axes3D(Axes):
     def _share3(self, a, other):
         if not isinstance(other, Axes3D):
             raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
+        lead = self.__dict__.get("_lead3", {}).get(a)
+        if lead is not None and lead is not other:
+            raise ValueError("%s-axis is already shared" % a)
         if self._shared3[a] is other._shared3[a]:
+            # (sharing again: the other's view and autoscaling taken again, as Matplotlib's sharex sets them)
+            if other is not self:
+                self._lim[a] = list(other._lim[a])
+                self._autos[a] = [other._autos[a][0]]
+                # (and its ticks and tick labels)
+                self._ticker3[a] = other._ticker3[a]
+                self._sharer3[a] = other
             return
-        # (it takes the other's view and autoscaling, as Matplotlib's sharex)
+        # (it takes the other's view and autoscaling, as Matplotlib's sharex; the Axes that had joined it come along,
+        # one group, as Matplotlib's Grouper joins them)
         self._lim[a] = list(other._lim[a])
         self._autos[a] = [other._autos[a][0]]
-        other._shared3[a].append(self)
-        self._shared3[a] = other._shared3[a]
+        # (and its ticks and tick labels, set or set later on any of them; the Axes already sharing this one join
+        # the other's limits, as Matplotlib's grouper joins them, and keep their ticks until cleared)
+        self._ticker3[a] = other._ticker3[a]
+        self._sharer3[a] = other
+        group = other._shared3[a]
+        for ax in list(self._shared3[a]):
+            if ax not in group:
+                group.append(ax)
+            ax._shared3[a] = group
+        self.__dict__.setdefault("_lead3", {})[a] = other
 
     def sharex(self, other):
         self._share3("x", other)
@@ -337,20 +460,29 @@ class Axes3D(Axes):
         return b.width * W, b.height * H
 
     def _ticks3(self, a):
-        if a in self._fixed:
-            return list(self._fixed[a])
+        fixed = self._ticker3[a].get("major")
+        if fixed is not None:
+            return list(fixed)
         lo, hi = sorted(self._lim[a])
+        return mpl_ticks(lo, hi, self._nbins3(), three_d=True)
+
+    def _nbins3(self):
         # (MaxNLocator's 'auto' bins: the Axes' width in points over 3 tick labels' size, at most 9; an x axis's
         # tick space for all three axes, as Matplotlib's 3-D axes are)
         w_in = self._box_in()[0]
         size = self._style["_sizes"]["tick_size"] / PT
-        nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
-        return mpl_ticks(lo, hi, nbins, three_d=True)
+        return min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
+
+    def _minor3(self, a):
+        """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs: (location, key)"""
+        lo, hi = self._lim[a]
+        t, major = self._ticker3[a], self._ticks3(a)
+        return [(v, k) for v, k in zip(t.get("minor", []), t.get("minor_keys", [])) if _minor_kept([v], major, lo, hi, False)]
 
     def _get_ticks3(self, a, minor):
         import numpy as np
         if minor:
-            return np.array(self._minor.get(a, ([], None))[0], dtype=float)
+            return np.array([v for v, _ in self._minor3(a)], dtype=float)
         return np.array(self._ticks3(a), dtype=float)
 
     def get_xticks(self, *, minor=False):
@@ -365,26 +497,41 @@ class Axes3D(Axes):
     def _set_ticks3(self, a, ticks, labels, minor):
         """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
         take them in (never narrowed)"""
-        locs = [float(v) for v in (ticks.tolist() if hasattr(ticks, "tolist") else ticks)]
+        raw = ticks.tolist() if hasattr(ticks, "tolist") else list(ticks)
+        locs = [float(v) for v in raw]
+        # (the locations as Matplotlib's array of them holds them, which the labels are keyed by: integers when all
+        # are, exact beyond 2**53, else floats)
+        keys = [v.__index__() for v in raw] if all(hasattr(v, "__index__") for v in raw) else locs
         if labels is not None:
             labels = [str(s) for s in labels]
             if len(labels) != len(locs):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
-        if minor:
-            self._minor[a] = (locs, labels)
-        else:
-            self._fixed[a] = locs
-            if labels is not None:
-                self._fixed_labels[a] = labels
-            else:
-                self._fixed_labels.pop(a, None)
+        t = self._ticker3[a]
+        which = "minor" if minor else "major"
+        t[which], t[which + "_keys"] = locs, keys
+        if labels is not None:
+            # (labels by value, the last for a location given twice; kept for the locations set later without labels,
+            # the others unlabeled, as Matplotlib 3.11's formatter)
+            t[which + "_labels"] = dict(zip(keys, labels))
         if locs:
-            lo, hi = self._lim[a]
-            if lo < hi:
-                self._put_lim(a, min(min(locs), lo), max(max(locs), hi))
-            else:
-                self._put_lim(a, max(max(locs), lo), min(min(locs), hi))
+            # (each Axes sharing the axis, 3-D or 2-D, its own view widened to take the ticks in, as Matplotlib's
+            # set_ticks calls set_view_interval on every shared axis: a view that holds them already is kept)
+            t0, t1 = min(locs), max(locs)
+            peers = [] if a not in ("x", "y") else [
+                ax for ax3 in self._shared3[a] for ax in ax3._group(a) if not isinstance(ax, Axes3D)]
+            for ax in list(self._shared3[a]) + [p for i, p in enumerate(peers) if p not in peers[:i]]:
+                if isinstance(ax, Axes3D):
+                    lo, hi = ax._lim[a]
+                else:
+                    lo, hi = ax._xlim() if a == "x" else ax._ylim()
+                new = (min(t0, lo), max(t1, hi)) if lo < hi else (max(t1, lo), min(t0, hi))
+                if new == (lo, hi):
+                    continue
+                if isinstance(ax, Axes3D):
+                    ax._lim[a] = list(new)
+                else:
+                    ax._set_lim(a, *new, auto=None, emit=False)
 
     def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
         self._set_ticks3("x", ticks, labels, minor)
@@ -398,16 +545,16 @@ class Axes3D(Axes):
     def _offset_text(self, a):
         """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
         ''); none with labels set"""
-        if self._fixed_labels.get(a) is not None:
+        if self._ticker3[a].get("major_labels") is not None:
             return ""
         from _graphics import _mpl_scalar_format
         lo, hi = sorted(self._lim[a])
         return _mpl_scalar_format(self._ticks3(a), lo, hi)[1]
 
     def _tick_labels(self, a, locs):
-        fixed = self._fixed_labels.get(a)
+        fixed = self._ticker3[a].get("major_labels")
         if fixed is not None:
-            return fixed
+            return [fixed.get(k, "") for k in self._ticker3[a]["major_keys"]]
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
@@ -428,8 +575,8 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         tol = 1e-10 * (hi - lo)
         labels = self._tick_labels(a, locs)
-        mlocs, mlabels = self._minor.get(a, ([], None))
-        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, s, False) for v, s in zip(mlocs, mlabels or [""] * len(mlocs))]
+        mlocs, mlabels = self._minor3(a), self._ticker3[a].get("minor_labels", {})
+        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, mlabels.get(k, ""), False) for v, k in mlocs]
         return [t for t in both if lo - tol <= t[0] <= hi + tol]
 
     def _ticklabels3(self, a, minor):
@@ -468,10 +615,23 @@ class Axes3D(Axes):
         self._grid3 = bool(visible)
 
     # plotting
+    def _legend_handles(self):
+        """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color)
+        and wireframe (a line), in the order they were added, but those labelled '_nolegend_' (which a legend of
+        labels alone skips too, as Matplotlib's); [(primitive, label)], the label None for none."""
+        return [(art._prim, art.get_label() or None) for art in self._art3d if art.get_label() != "_nolegend_"]
+
     def _add3d(self, art):
         art.axes = self
         self._art3d.append(art)
         return art
+
+    def errorbar(self, x, y, z, zerr=None, yerr=None, xerr=None, fmt="", barsabove=False, errorevery=1, ecolor=None,
+                 elinewidth=None, capsize=None, capthick=None, xlolims=False, xuplims=False, ylolims=False,
+                 yuplims=False, zlolims=False, zuplims=False, axlim_clip=False, *, data=None, **kwargs):
+        """Matplotlib 3.11.1's 3-D errorbar signature (z and zerr; a positional fourth argument is zerr, not the 2-D
+        xerr), so a call binds as Matplotlib's; not drawn yet: 3-D lines aren't in Sagebrush, NotImplementedError"""
+        raise NotImplementedError("Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far")
 
     def plot_surface(self, X, Y, Z, *, norm=None, vmin=None, vmax=None, lightsource=None, axlim_clip=False, **kwargs):
         """A surface over the grid X, Y (2-D arrays, or broadcast to Z's shape) of heights Z, as Matplotlib's: at
@@ -493,7 +653,9 @@ class Axes3D(Axes):
         cstride = kwargs.pop("cstride", 10)
         rcount = kwargs.pop("rcount", 50)
         ccount = kwargs.pop("ccount", 50)
-        if not has_stride:
+        # (classic mode: the strides unless counts are given, as Matplotlib's; otherwise the counts unless strides
+        # are)
+        if (has_count if rcParams.get("_internal.classic_mode") else not has_stride):
             rstride = int(max(math.ceil(rows / rcount), 1))
             cstride = int(max(math.ceil(cols / ccount), 1))
         fcolors = kwargs.pop("facecolors", None)
@@ -524,7 +686,10 @@ class Axes3D(Axes):
                                      lightsource=lightsource, axlim_clip=axlim_clip, **kwargs)
         elif cmap:
             polyc = Poly3DCollection(polys, axlim_clip=axlim_clip, **kwargs)
-            polyc.set_array(np.array([sum(p[2] for p in ps) / len(ps) for ps in polys], dtype=float))
+            # (each face's mean height by NumPy's mean, its pairwise sum, as Matplotlib's: a plain sum can differ
+            # by an ulp, and move the face's color)
+            polyc.set_array(np.array([np.mean(np.array([p[2] for p in ps], dtype=float)) for ps in polys],
+                                     dtype=float))
             if vmin is not None or vmax is not None:
                 polyc.set_clim(vmin, vmax)
             if norm is not None:
@@ -566,7 +731,8 @@ class Axes3D(Axes):
         cstride = kwargs.pop("cstride", 1)
         rcount = kwargs.pop("rcount", 50)
         ccount = kwargs.pop("ccount", 50)
-        if not has_stride:
+        # (classic mode: the strides unless counts are given, as Matplotlib's)
+        if (has_count if rcParams.get("_internal.classic_mode") else not has_stride):
             rstride = int(max(math.ceil(rows / rcount), 1)) if rcount else 0
             cstride = int(max(math.ceil(cols / ccount), 1)) if ccount else 0
         if rstride == 0 and cstride == 0:
@@ -622,7 +788,11 @@ class Axes3D(Axes):
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
             o.pop(k, None)
-        o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None, "legend": False,
+        # (a legend placed in the Axes' box as Matplotlib draws it, ax.bbox once drawn: the square the 3-D box is
+        # drawn in, which is this panel's; given no bbox_to_anchor, that box, legend.borderaxespad in from its edges)
+        if o.get("legend") and o.get("legend_entries") is not None and o.get("legend_anchor") is None:
+            o["legend_anchor"] = (0.0, 0.0, 1.0, 1.0)
+        o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None,
                   "plot_ranges": False,
                   "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
         p.primitives = [_Scene(self)]
@@ -752,6 +922,9 @@ class Axes3D(Axes):
             texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
                               vertical_alignment="center", rotation=angle,
                               color=self._labelcolor[a] or st.get("label_color")))
+        # (set_axis_off: none of these drawn, as Matplotlib's)
+        if not self._axis3don:
+            out, texts = [], []
         out += [t.svg(P) for t in texts]
         # the surfaces and wireframes, far to near (each by its nearest point, as Matplotlib's computed_zorder)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d)]

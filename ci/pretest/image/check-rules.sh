@@ -14,6 +14,11 @@ ip6tables -w -C OUTPUT -d fd20:ce::254/128 -m owner --uid-owner 2000 -j REJECT -
 # (the resolver: resolved's own upstreams only, and no name server on the metadata address)
 grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf || no "resolv.conf isn't the stub"
 grep -q '169\.254\.169\.254' /etc/resolv.conf && no "resolv.conf names the metadata address"
-resolvectl dns 2>/dev/null | grep -q '169\.254\.169\.254' && no "a link's DNS is the metadata address"
+# (the query itself must answer: a resolver that can't be asked can't be shown free of the metadata address (Codex on #6509))
+if dns=$(resolvectl dns 2>/dev/null); then
+  printf '%s\n' "$dns" | grep -q '169\.254\.169\.254' && no "a link's DNS is the metadata address"
+else
+  no "resolver query failed"
+fi
 [ "$(stat -c %u /etc/systemd/resolved.conf)" = 0 ] || no "resolved.conf isn't root's"
 exit "$ok"

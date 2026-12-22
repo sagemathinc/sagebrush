@@ -235,6 +235,9 @@ function checkSection(list, audience) {
   }
 }
 
+/** The browser section's rules (every candidate's form, kind, audience and address, at most 16, no addr twice), as the list's signer applies them; throws. */
+export const checkBrowserCandidates = (list) => checkSection(list, "browser");
+
 const sealInfo = (b, to) => enc("sagebrush.host-candidates.v1\n" + canonText({ fleet: b.fleet, aud: b.aud, host: b.host, cert: b.cert, rev: b.rev, to }));
 
 function checkHeader(b) {

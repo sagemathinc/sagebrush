@@ -5,7 +5,7 @@ are lib/_interact.py's (ipywidgets' rules); this module is loaded at the
 first Sage interact or control, so the start doesn't carry it.
 """
 
-from _interact import (Control, _Slider, _RangeSlider, _InputBox, checkbox, fixed, _label,
+from _interact import (Control, _Slider, _RangeSlider, _num, _InputBox, checkbox, fixed, _label,
                        slider, selector, input_box)
 
 
@@ -195,24 +195,40 @@ class _slider:
         """
         if self.values is None and self._field is not None:
             return self._field(float(v))
-        if self.values is None and self.ints and float(v) == float(self.default):
+        if self.values is None and self.ints and _num(v) == _num(self.default):
             return self.default
         return _Slider.convert(self, v)
 
 
-def _quartile(a, b, q):
-    # (a + q (b - a) / 4, truncated toward zero as Sage's: range_slider(-3, 0)
-    # starts at (-2, 0))
-    from fractions import Fraction
-    return int(Fraction(a) + Fraction(q * (b - a), 4))
+def _quartiles(a, b):
+    # (ipywidgets' default range, as Sage's: (0.75 a + 0.25 b, 0.25 a + 0.75 b)
+    # in floats, an integer range's truncated toward zero, range_slider(-3, 0)
+    # starting at (-2, 0) and range_slider(2^53, 2^53 + 4) at (2^53, 2^53 + 4))
+    # (an integer past the floats' range is infinite there, as Sage's float of
+    # one, and an infinite or NaN end of an integer range is ipywidgets' error)
+    if not isinstance(a, int):
+        return 0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b
+    a, b = _float_of(a), _float_of(b)
+    ends = (0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b)
+    for x in ends:
+        if x != x or x in (float("inf"), float("-inf")):
+            raise TraitError("The 'value' trait of an IntRangeSlider instance contains a CInt of a Tuple which expected an int, not the float %r." % x)
+    return tuple(int(x) for x in ends)
+
+
+def _float_of(n):
+    try:
+        return float(n)
+    except OverflowError:
+        return float("inf") if n > 0 else float("-inf")
 
 
 class _range_slider:
     # (the methods of _interact.range_slider)
     """range_slider(vmin, vmax, step_size=None, default=None, label=None),
-    as Sage's: two values, by default the quartiles of the range (truncated
-    toward zero), a default clamped to the range; the values' parents as
-    slider's.
+    as Sage's: two values, by default the quartiles of the range computed in
+    floats (an integer range's truncated toward zero), a default clamped to
+    the range; the values' parents as slider's.
 
     EXAMPLES::
 
@@ -220,6 +236,8 @@ class _range_slider:
         ((1, 3), (-2, 0), (0.250000000000000, 0.750000000000000))
         sage: range_slider(0, 10, default=(-2, 12))._initial()  # sagebrush only
         (0, 10)
+        sage: range_slider(2^53, 2^53 + 4)._initial()  # sagebrush only
+        (9007199254740992, 9007199254740996)
         sage: range_slider(0, 10, 1, (2, 5))  # sagebrush only
         range_slider(ints=True, max=10.0, min=0.0, step=1.0, value=[2.0, 5.0])
     """
@@ -243,11 +261,11 @@ class _range_slider:
         if self.ints:
             self.step = 1 if step_size is None else int(step_size)
             a, b = int(vmin), int(vmax)
-            lo, hi = (_quartile(a, b, 1), _quartile(a, b, 3)) if default is None else (int(d[0]), int(d[1]))
+            lo, hi = _quartiles(a, b) if default is None else (int(d[0]), int(d[1]))
         else:
             self.step = 0.1 if step_size is None else float(step_size)
             a, b = float(vmin), float(vmax)
-            lo, hi = (a + (b - a) / 4, a + 3 * (b - a) / 4) if default is None else (float(d[0]), float(d[1]))
+            lo, hi = _quartiles(a, b) if default is None else (float(d[0]), float(d[1]))
         if lo > hi:
             raise TraitError("setting lower > upper")
         self.default = (min(max(lo, a), b), min(max(hi, a), b))
@@ -260,7 +278,7 @@ class _range_slider:
             return (self._field(float(v[0])), self._field(float(v[1])))
         if self.ints:
             # (an unchanged end is its exact default)
-            return tuple(d if float(x) == float(d) else int(round(float(x))) for x, d in zip(v, self.default))
+            return tuple(d if _num(x) == _num(d) else int(round(float(x))) for x, d in zip(v, self.default))
         return _RangeSlider.convert(self, v)
 
 

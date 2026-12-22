@@ -38,4 +38,5 @@ export {
 export {
   CANDIDATES_ROUTE, CANDIDATES_MS, CANDIDATES_RATE_PUT, CANDIDATES_RATE_GET, candidatesTarget, parseCandidatesTarget, handleCandidatesPut, handleCandidatesGet,
 } from "./candidates-service.mjs";
+export { HOST_REVOKE_ROUTE, HOST_REVOKE_RATE, REVOKE_BODY_MAX, handleHostRevoke, hostRevokeBody } from "./host-revoke-service.mjs";
 export { FLEET_HEAD_ROUTE, FLEET_HEAD_MS, FLEET_HEAD_RATE, fleetHeadTarget, parseFleetHeadTarget, handleFleetHead } from "./fleet-head-service.mjs";

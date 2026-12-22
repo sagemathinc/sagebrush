@@ -323,16 +323,17 @@ test("output: the real build's DEV control data (domains stripped) passes; expec
   assert.deepEqual(expected.worker.env.SYNC_ACCOUNT_INGRESS, { type: "rate-limit", namespace: "4109", simple: { limit: 3000, period: 60 } });
   assert.deepEqual(expected.worker.exports.SyncDoc, { type: "durable-object", storage: "sqlite" });
 });
-test("output: the fleet's DEV bindings: its own D1 and audience, no lease secret before the seed sets it, nothing of PROD's", () => {
+test("output: the fleet's DEV bindings: its own D1 and audience, its lease secrets declared once the seed is set, nothing of PROD's", () => {
   // (cloud #263/#265/#266: the fleet mounted in the site Worker, DEV's database bound; the lease key id and seed are
   //  declared only once the lease-seed command has set them, since a deploy refuses a declared secret without a value
-  //  (run 46485380320); the PROD names and origin are refused anywhere in the output by checkDevOutput itself)
+  //  (run 46485380320): DEV's has run, so both are declared, as placeholders; the PROD names and origin are refused
+  //  anywhere in the output by checkDevOutput itself)
   const env = expected.worker.env;
   assert.deepEqual(env.FLEET_DB, { type: "d1", name: "sagebrush-fleet-dev", id: "d98bf41f-98d0-471c-889e-d00e6bd41adf" });
   assert.deepEqual(env.FLEET_AUD, { type: "text", value: "https://dev.sagebrush.space" });
-  assert.ok(!("LEASE_KEY_ID" in env) && !("LEASE_KEY_SEED" in env), "no lease secret declared before the seed");
+  assert.deepEqual([env.LEASE_KEY_ID, env.LEASE_KEY_SEED], [{ type: "secret" }, { type: "secret" }], "both lease secrets declared, as placeholders");
   refused(devOut(set("env.FLEET_DB.name", "sagebrush-fleet")), /PROD resource sagebrush-fleet|control data differs.*env.FLEET_DB/);
-  refused(devOut(set("env.LEASE_KEY_SEED", { type: "secret" })), /control data differs.*env.LEASE_KEY_SEED/);
+  refused(devOut(set("env.LEASE_KEY_SEED", { type: "text", value: "x" })), /control data differs.*env.LEASE_KEY_SEED|secret/);
 });
 test("output: the config's DEV Durable Object bindings are exactly the expected file's, each a class dev.ts exports", () => {
   // (a review's r111 D3: a misspelled exportName in web/cloud/site/cloudflare.config.ts would pass CI and only be refused at the
@@ -492,6 +493,24 @@ const green = { green: true };
 const go = (o = {}) => decideDeploy({ main: M, n: 70, history: { ok: true }, ci: green, records: [seed], migrations: MIG, drift: [], syncChanged: [], enabled: true, ...o });
 test("gates: a new green main over the seed deploys", () => {
   assert.equal(go().action, "deploy");
+});
+test("gates: ack_version only on a person's dispatch in mode deploy, one exact full version id, never with adopt_run", () => {
+  const V = "7c023c7d-3944-499c-95b5-398637d088a3";
+  const person = { event: "workflow_dispatch", mode: "deploy" };
+  assert.equal(go({ ...person, ackVersion: V }).action, "deploy");
+  for (const o of [{ event: "schedule", mode: null }, { event: "schedule", mode: "deploy" }, { event: "workflow_dispatch", mode: "plan-only" }, { event: "workflow_dispatch", mode: "build-only" }]) {
+    const r = go({ ...o, ackVersion: V });
+    assert.equal(r.action, "stop", JSON.stringify(o));
+    assert.match(r.reason, /ack_version is only for a person's dispatch in mode deploy/);
+  }
+  // (exact only: a prefix, an upper-case id, a pattern, padding or another shape is refused)
+  for (const bad of [V.slice(0, 8), V.toUpperCase(), "*", `${V} `, `${V}x`, "7c023c7d39444499c95b5398637d088a3", ""]) {
+    const r = go({ ...person, ackVersion: bad });
+    assert.equal(r.action, "stop", JSON.stringify(bad));
+    assert.match(r.reason, /ack_version isn't a full version id/);
+  }
+  assert.match(go({ ...person, resume: true, ackVersion: V, adoption: { n: 70, version: V, cloud: M, migrations_applied: [] } }).reason, /ack_version and adopt_run together/);
+  assert.equal(go({ ...person, ackVersion: null }).action, "deploy");
 });
 test("gates: CI not green, or M already handled (deployed or stopped), skips", () => {
   assert.equal(go({ ci: { green: false, reason: "in progress" } }).action, "skip");
@@ -719,6 +738,9 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
   test("adopt_run: the run's attempt and failed-rollback records, both the workflow's, name its live deploy; every gate stays the real baseline's", () => {
     assert.deepEqual(adoptionOf(REC, RUN), { run_id: RUN, run_attempt: "1", message: MSG, cloud: AD, core: AD, outcome: "rollback failed", deployed_version: null });
     assert.equal(adoptionOf([later, { ...failRec, deployed_version: V1 }, attemptRec, seed], RUN).deployed_version, V1);
+    // (an unknown outcome that names its version, deployed true and halted: adoptable; plan.mjs then proves the version from
+    // the run's own log and prior requires it live)
+    assert.deepEqual(adoptionOf([later, { ...failRec, outcome: "unknown", deployed_version: V1 }, attemptRec, seed], RUN), { run_id: RUN, run_attempt: "1", message: MSG, cloud: AD, core: AD, outcome: "unknown", deployed_version: V1 });
     const d = by();
     assert.equal(d.action, "deploy", d.reason);
     assert.match(d.reason, new RegExp(`over the baseline bbbbbbbb \\(the seed\\), adopting run ${RUN}'s live deploy \\(${V1}, its rollback failed\\) for the prior-state check, resuming after the halt`));
@@ -789,7 +811,12 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
     const someone = "someone";
     for (const [records, re, run] of [
       [[later, failRec, seed], /isn't the newest deploy attempt after the baseline bbbbbbbb \(there is none\)/],
-      [[later, attemptRec, seed], /no failure record of the run after its attempt with deployed true and outcome rollback failed or restore check failed \(none\)/],
+      [[later, attemptRec, seed], /no failure record of the run after its attempt with deployed true and outcome rollback failed or restore check failed, or unknown with its deployed_version \(none\)/],
+      // (an unknown outcome is adoptable only WITH its version: run 48350159035's kind, Dec 9, written before recover named it)
+      [[later, { ...failRec, outcome: "unknown" }, attemptRec, seed], /no failure record .*\(unknown without version\)/],
+      [[later, { ...failRec, outcome: "unknown", deployed_version: "x" }, attemptRec, seed], /no failure record .*\(unknown without version\)/],
+      [[later, { ...failRec, outcome: "unknown", deployed: "unknown", deployed_version: V1 }, attemptRec, seed], /no failure record .*\(unknown with version\)/],
+      [[later, { ...failRec, outcome: "unknown", halt: false, deployed_version: V1 }, attemptRec, seed], /no failure record/],
       [[later, { ...failRec, creator: someone }, attemptRec, seed], /written by someone, not github-actions\[bot\]/],
       [[later, failRec, { ...attemptRec, creator: someone }, seed], /written by someone/],
       [[{ ...failRec, creator: someone, state: "success" }, attemptRec, seed], /written by someone/],
@@ -876,6 +903,8 @@ test("payload: a failure carries its step, deployed, outcome and halt; success i
   assert.equal(p.adopted_run, undefined, "no adopt_run: the record as before");
   // (a failure after cf deploy names the version this run deployed, when recover identified it, for adopt_run)
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: V })).deployed_version, V);
+  // (recover's "the prior version is live, but this run's version exists": unknown, deployed true, with its version)
+  assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "unknown", deployed: "true", halt: true, version: V })).deployed_version, V);
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "unknown", deployed: "unknown", halt: true, version: V })).deployed_version, undefined);
   assert.equal(run("failure", "x", "post-deploy-checks", out({ outcome: "rollback failed", deployed: "true", halt: true, version: "x" })).deployed_version, undefined);
   // (a deploy with adopt_run notes the run it adopted: an audit note only)

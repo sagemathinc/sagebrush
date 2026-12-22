@@ -5,7 +5,10 @@
 // `write`, or neither states any (the token's default is then the repository's setting, not this file).  Such a job,
 // and what it delegates to, is held to a small, checkable form, and anything else fails:
 //   - each setup action (SETUP below) names its version input, an exact X.Y.Z string; an action whose name looks
-//     like a toolchain setup and isn't in SETUP fails, so a new one is decided here;
+//     like a toolchain setup and isn't in SETUP fails, so a new one is decided here; actions/setup-node may instead
+//     name the repository's .node-version (node-version-file: .node-version), which then holds one exact X.Y.Z line,
+//     or take node-version: ${{ steps.node.outputs.node }} from the job's earlier Node version step, exactly
+//     scripts/node-version-step.mjs's text with .node-version's content as its fallback;
 //   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
 //     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
@@ -53,6 +56,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, normalize, relative, isAbsolute } from "node:path";
+import { NODE_STEP_ID, NODE_STEP_OUTPUT, nodeStepRun } from "./node-version-step.mjs";
 
 const EXACT = /^\d+\.\d+\.\d+$/;
 export const DEPTH = 6;
@@ -77,6 +81,8 @@ const NO_CACHE = {
   "oven-sh/setup-bun": (w) => w["no-cache"] === true || w["no-cache"] === "true" || 'no-cache: "true" (it caches its download by default)',
   "pnpm/action-setup": () => true,
 };
+// (a setup action's version read from a file instead: only this file, which must hold one exact X.Y.Z line)
+export const VERSION_FILE = { "actions/setup-node": ["node-version-file", ".node-version"] };
 const CACHE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const LOOKS_SETUP = /(^|\/)(setup-|action-setup|.*-toolchain)/;
 // repo files (not shell scripts) a job that can write runs, reviewed: they fetch nothing at run time.  Their text is
@@ -92,12 +98,14 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
-  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads runs, jobs, commits, pull requests' files, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (logs are parsed as text)",
   "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "2df60f46b5bfe9f408b8249cc6521b0f56cc1222dce55440ddd815f1ebd3f7db":
+    "cloud-dev-tick.yml tick (#5685): a shell function looping over five run statuses, gh api (GET cloud-dev.yml's run count per status) into $( ), [[ =~ ]], $(( )) and [ on the counts, twice, echo, then gh workflow run of cloud-dev.yml on master with mode deploy and tick true; no checkout, nothing fetched is run",
   "8d84e0a90dbeb98d55c241a62e98d9ef0a3fce788ab7a31976a83bb2e111c769":
     "pypi.yml dev-asset, attach the wheel to wheel-dev-<sha12>: bash arrays and [[ =~ ]] over the downloaded artifact's file names, sha256sum and cut to check the wheel against the build's own recorded sha256, then gh release view, gh api (read a tag ref) and gh release create of that one checked file; nothing downloaded is run",
   "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
@@ -112,8 +120,8 @@ export const STEP_REVIEWED = {
     "release.yml release, require green full CI: gh api and [ only",
   "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
     "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
-  "bce9b02efbe64e216db57f18e8a4468b10603262da5288d2dff9c160ca6f4f41":
-    "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run",
+  "60dfcae7164f42f426d04927085e2c700464235fd12b56c260f322655ca7a73e":
+    "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
     "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
   "2457163b9e5330f540ce8c948c26b7f03c029498debcb060c9a6a5fc9fa85f32":
@@ -140,6 +148,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, DEV's prior state: echo to $RUNNER_TEMP/step, node deploy/dev-state.mjs prior (Cloudflare's API, read only), writing $RUNNER_TEMP/prior.json",
   "5e53fe618ebd221a103561dc294cab0f6bff47cdbe2fc7af0f1b472b5aa332bb":
     "the cloud-dev.yml deploy, the attempt record: echo to $RUNNER_TEMP/step, node deploy/attempt.mjs start (a deployment record), writing $RUNNER_TEMP/attempt.json",
+  "b1c079b0b40b38535c4e09f7ba1b5ade693cdcacd97518fa9c73d063aff6833c":
+    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode dev (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "f65f099793b10070f67eb411d4c87e0c4f45ac055269d5f27deab97b67a77853":
     "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
@@ -166,10 +176,15 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
   "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
     "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
+  // (cloud-dev-rollback.yml record: no environment and no secret; issues: write only for one comment)
+  "9d88ee029ec2a3cbc606e48e32f3f7a496af4b3edaf608e6775c554d9cd6c2e1":
+    "the cloud-dev-rollback.yml record: node deploy/dev-rollback.mjs report (GETs of DEV's /api/version or the keys Worker's /healthz, the summary to $GITHUB_STEP_SUMMARY, one comment on the open auto-dev issue, never a new one; runs and fetches no code)",
   "0b74c48bad13141c9dc9f85d0b1705bde1c5e6d65ac1ff8d33356834f161738c":
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
     "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
+  "ccb92b7baffe2f4f31433ae3268aa3969016e7a99128e5f1b4c242449054688d":
+    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode prod (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
     "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
@@ -211,20 +226,22 @@ export const ENV_REVIEWED = {
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
   SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
+  NUMERIC_CORPUS_GAINS: "ci.yml's workflow env: \"report\" or empty, read by the numeric-corpus gains report (the node-tests shards' gains step and its upload); ci.yml's nightly-red job runs neither",
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
   GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",
   RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
-  COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps",
+  COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
-  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token)",
+  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
   DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
+  MIGRATIONS: "the D1 migrations steps (cloud-dev.yml's migrations_applied, cloud-prod.yml's migrations): the files named, read by d1-migrate.mjs plan",
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",
@@ -234,8 +251,15 @@ export const ENV_REVIEWED = {
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
   KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
-  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
+  HOURS: "flake-quarantine.yml: how far back the detector reads ci.yml's runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
+  // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
+  // checks the inputs itself and prints them only as plain text)
+  ROLLBACK_WORKER: "cloud-dev-rollback.yml: the input worker, checked by dev-rollback.mjs to be one of the two DEV Workers",
+  ROLLBACK_VERSION: "cloud-dev-rollback.yml: the input version, checked by dev-rollback.mjs to be a full lowercase version id",
+  ROLLBACK_REASON: "cloud-dev-rollback.yml: the input reason, free text, written into the summary and the issue comment by dev-rollback.mjs only",
+  ROLLBACK_RESULT: "cloud-dev-rollback.yml record: the rollback job's result (one line of JSON), read by dev-rollback.mjs report",
+  ROLLBACK_JOB: "cloud-dev-rollback.yml record: the rollback job's outcome, read by dev-rollback.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
@@ -467,6 +491,11 @@ export function skipped(cond, withs) {
 class Checker {
   constructor(root) {
     this.root = root;
+    this.nodeStepText = () => {
+      const p = join(this.root, ".node-version");
+      const t = existsSync(p) ? readFileSync(p, "utf8") : "";
+      return /^\d+\.\d+\.\d+\n?$/.test(t) ? nodeStepRun(t.trim()) : null;
+    };
     this.errors = [];
     this.jobs = 0;
   }
@@ -521,12 +550,12 @@ class Checker {
       if (inputs && skipped(step?.if, inputs)) return;
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
       this.env(`${at} (its env:)`, step?.env);
-      if (typeof step?.uses === "string") this.uses(at, step, depth);
+      if (typeof step?.uses === "string") this.uses(at, step, depth, steps.slice(0, k));
       if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell, ".", depth, "step", step["working-directory"] ?? wd);
     });
   }
 
-  uses(at, step, depth) {
+  uses(at, step, depth, before = []) {
     const u = step.uses;
     if (u.startsWith("docker://")) {
       if (!/@sha256:[0-9a-f]{64}$/.test(u)) this.err(at, `${u} isn't pinned by @sha256 digest`);
@@ -548,7 +577,24 @@ class Checker {
     const input = SETUP[repo];
     if (input !== undefined) {
       const v = step.with?.[input];
-      if (v === undefined) this.err(at, `${repo} without ${input}: its default is whatever is current`);
+      const [fileInput, fileName] = VERSION_FILE[repo] ?? [];
+      const f = fileInput === undefined ? undefined : step.with?.[fileInput];
+      if (v === undefined && f !== undefined) {
+        if (f !== fileName) this.err(at, `${repo} ${fileInput} ${JSON.stringify(f)} isn't ${fileName}`);
+        else {
+          const text = existsSync(join(this.root, fileName)) ? readFileSync(join(this.root, fileName), "utf8") : null;
+          if (text === null || !/^\d+\.\d+\.\d+\n?$/.test(text)) this.err(at, `${repo} ${fileInput} ${fileName}: ${text === null ? "no such file" : `${JSON.stringify(text)} is not one exact X.Y.Z line`}`);
+        }
+      } else if (v !== undefined && f !== undefined) this.err(at, `${repo} names both ${input} and ${fileInput}`);
+      else if (repo === "actions/setup-node" && v === NODE_STEP_OUTPUT) {
+        // (the job's Node version step: the last step before this one with its id, exactly the reviewed text, its
+        //  fallback .node-version's own content)
+        const text = existsSync(join(this.root, ".node-version")) ? readFileSync(join(this.root, ".node-version"), "utf8") : null;
+        const resolver = before.filter((s) => s?.id === NODE_STEP_ID).at(-1);
+        if (text === null || !/^\d+\.\d+\.\d+\n?$/.test(text)) this.err(at, `${repo} ${input} from the Node version step, but .node-version ${text === null ? "isn't there" : `${JSON.stringify(text)} is not one exact X.Y.Z line`}`);
+        else if (!resolver || resolver.run !== nodeStepRun(text.trim()) || resolver.shell !== "bash") this.err(at, `${repo} ${input} ${v}: no earlier Node version step (id ${NODE_STEP_ID}, shell bash) exactly as reviewed, its fallback ${text.trim()}`);
+      }
+      else if (v === undefined) this.err(at, `${repo} without ${input}: its default is whatever is current`);
       else if (typeof v !== "string" || !EXACT.test(v)) this.err(at, `${repo} ${input} ${JSON.stringify(v)} is not an exact X.Y.Z (a string)`);
     } else if (LOOKS_SETUP.test(repo)) {
       this.err(at, `${repo} looks like a toolchain setup the guard doesn't know: add its version input to SETUP`);
@@ -561,6 +607,9 @@ class Checker {
     if (this.deep(at, depth)) return;
     const key = reviewKey(what === "step" ? shell : "script", what === "step" ? wd : undefined, text);
     if (key in STEP_REVIEWED) return;
+    // (the Node version step, reviewed in scripts/node-version-step.mjs: exactly its text, shell bash, its fallback
+    //  .node-version's content; cat, a [[ =~ ]] test and echo into $GITHUB_OUTPUT, no fetch)
+    if (what === "step" && shell === "bash" && text === this.nodeStepText()) return;
     const hint = `(or put it in STEP_REVIEWED: ${key})`;
     if (what === "step" && !GRAMMAR_SHELLS.has(shell ?? "")) {
       const sh = String(shell).split(/\s+/)[0];

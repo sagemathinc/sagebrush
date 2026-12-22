@@ -36,6 +36,12 @@ def _as_chars(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
+    if what != "nchar()" and has_class(v, "Date"):
+        # (as.character() dispatches: a Date's text, R 4.5.3, paste(as.Date(0)) is "1970-01-01"; nchar() counts the
+        # days' digits, nchar(as.Date(0)) is 1. A day outside the years a date can be written in keeps the number's
+        # text, as before: R gives "1e+12" for as.Date(1e12))
+        from .dates import text_of
+        return text_of(v)
     from .factors import is_factor, labels_of
     if is_factor(v):
         # (a factor's labels, not its codes: R 4.5.3, substring(factor("abc"), 2) is "bc")
@@ -174,7 +180,7 @@ def _paste(sess, call, args, sep):
                 collapse = _string1(v, "paste(collapse =)", call)
             continue
         if name == "recycle0":
-            if not (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+            if not (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
                 raise NotSupported("paste(recycle0 = TRUE)")
             continue
         # (an NA element is "NA": R 4.5.3)
@@ -544,7 +550,7 @@ class _Arg:
         elif conv == "s" and self.type != "character":
             self.type = "character"
 
-    def pieces(self, i, spec, flags, width, prec, call, kind=None):
+    def pieces(self, i, spec, text, flags, width, prec, call, kind=None):
         conv = spec.group("conv")
         e = self.v.data[i % len(self.v.data)]
         t = self.type if kind is None else kind
@@ -554,13 +560,13 @@ class _Arg:
             allowed = ((conv in "dixXo" and (t == "integer" or t == "logical" and conv in "di"))
                        or conv in "feEgGaA" and t == "double" or conv == "s" and t == "character")
             if not allowed:
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             missing_int = e is None or self.v.type == "double" and e == -_INT_MAX - 1
             literal_conv = "s" if conv in "dixXo" and missing_int else conv
             return ["%" + flags + (str(width) if width else "") + ".0" + str(prec) + literal_conv]
         if conv in "dixXo":
             if t != "integer" and not (t == "logical" and conv in "di"):
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if e is None or (self.v.type == "double" and e == -_INT_MAX - 1):
                 # (NA as %s writes it, the sign and 0 flags dropped but the precision kept: R 4.5.3, sprintf("%05d",
                 # NA) is "   NA", "%5.1d" "    N", "%08.0d" eight spaces)
@@ -568,7 +574,7 @@ class _Arg:
             return _int_pieces(int(e), flags, width, prec, conv)
         if conv in "feEgGaA":
             if t != "double":
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if e is None or e != e:
                 # (R 4.5.3: sprintf("% f", NaN) is " NaN", "%+f" "NaN", "%+ f" " NaN", "% G" of NA " NA", "%+f" of
                 # Inf "+Inf", "% f" " Inf")
@@ -580,12 +586,15 @@ class _Arg:
             return (_hex_pieces if conv in "aA" else _float_pieces)(x, flags, width, prec, conv)
         if conv == "s":
             if t != "character":
-                raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
+                raise RError("invalid format '%s'; %s" % (text, _USE[t]), call)
             if self.v.type == "character":
                 s = e
             elif self.labels is not None:
                 # (a factor's %s is its label, its %d its code: R 4.5.3, sprintf("%s", factor("b")) is "b")
                 s = None if e is None else self.labels[e - 1]
+            elif has_class(self.v, "Date"):
+                # (a Date's %s is its text, its %d its day number: R 4.5.3)
+                s = _as_chars(RVector(self.v.type, [e], {"class": self.v.attrs["class"]}), "sprintf()")[0]
             else:
                 s = _as_chars(RVector(self.v.type, [e]), "sprintf()")[0]
             return _str_pieces("NA" if s is None else s, flags, width, prec)
@@ -661,7 +670,11 @@ def _sprintf_parse(f, nargs, call):
 
 
 def _sprintf_fields(spec, star, vals, i, call):
+    """The flags, width and precision of a conversion, and its text as R's errors quote it: R 4.5.3 quotes it without
+    its argument's position and with its asterisk's value, sprintf("%1$*2$d", 1.5, 3L) erring "invalid format '%3d'"
+    and sprintf("%-*d", -3L, 1.5) "invalid format '%--3d'"."""
     flags, width, prec = spec.group("flags", "width", "prec")
+    shown_width, shown_prec = width, prec
     if star is not None:
         v = vals[star]
         e = v.data[i % len(v.data)]
@@ -669,12 +682,15 @@ def _sprintf_fields(spec, star, vals, i, call):
             raise RError("argument for '*' conversion specification must be a number", call)
         e = int(e)
         if width.startswith("*"):
-            width = str(abs(e))
+            width, shown_width = str(abs(e)), str(e)
             if e < 0:
                 flags += "-"
         else:
-            prec = e
-    return flags, _format_int(width), (None if prec is None else prec if isinstance(prec, int) else _format_int(prec))
+            prec, shown_prec = e, str(e)
+    text = ("%" + spec.group("flags") + shown_width + ("" if shown_prec is None else "." + shown_prec)
+            + spec.group("conv"))
+    return (flags, _format_int(width), (None if prec is None else prec if isinstance(prec, int) else _format_int(prec)),
+            text)
 
 
 def _sprintf_bytes(p):
@@ -731,11 +747,11 @@ def sprintf(sess, call, args):
                 raise p
             else:
                 spec, k, star = p
-                flags, width, prec = _sprintf_fields(spec, star, vals, i, call)
+                flags, width, prec, text = _sprintf_fields(spec, star, vals, i, call)
                 if first[0] and i == 0:
-                    sargs[k].convert(sess, call, spec.group(0), spec.group("conv"))
+                    sargs[k].convert(sess, call, text, spec.group("conv"))
                     first_types[spec.start()] = sargs[k].type
-                rendered = sargs[k].pieces(i, spec, flags, width, prec, call,
+                rendered = sargs[k].pieces(i, spec, text, flags, width, prec, call,
                                           first_types.get(spec.start()) if i == 0 else None)
                 size = sum(map(_sprintf_bytes, rendered))
                 plain_string = (spec.group("conv") == "s" and not spec.group("flags")

@@ -55,13 +55,9 @@ impl NttWord for u32 {
     fn mul_mod(a: Self, b: Self, p: Self::Modulus) -> Self {
         mul_mod(a, b, p)
     }
-    #[inline(always)]
-    fn inv_mod(a: Self, p: Self::Modulus) -> Self {
-        pow_mod(a, p as u64 - 2, p)
-    }
-    #[inline(always)]
-    fn pointwise(a: Self, b: Self, ninv: Self, _ninvp: Self, _p: Self, m: Self::Modulus) -> Self {
-        mul_mod(mul_mod(a, b, m), ninv, m)
+    fn pointwise(n: usize, p: u32) -> impl Fn(u32, u32) -> u32 {
+        let ninv = pow_mod(n as u32, p as u64 - 2, p);
+        move |a, b| mul_mod(mul_mod(a, b, p), ninv, p)
     }
     fn root(p: Self::Modulus, primitive_root: Self, log: u32) -> (Self, Self) {
         let root = pow_mod(primitive_root, (p as u64 - 1) >> log, p);
@@ -79,6 +75,13 @@ impl NttWord for u32 {
 }
 
 static CACHE: Mutex<Vec<Arc<Table<u32>>>> = Mutex::new(Vec::new());
+
+/// Empty the 32-bit path's table cache (tests: to measure a product, or a
+/// gcd, with its tables built inside it).
+#[doc(hidden)]
+pub fn cache_clear() {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
 
 fn table(prime: usize, log: u32) -> Arc<Table<u32>> {
     let (p, g, max_log) = PRIMES[prime];
@@ -411,8 +414,8 @@ mod tests {
         assert_eq!(tables, 3);
         assert_eq!(bytes, 3 * 16 * (1 << 15));
         assert!(bytes <= 1 << 28); // retained tables only
-                                   // Three 4-vector tables, three n-word residue allocations and two
-                                   // n-word transform buffers. truncate keeps each residue's capacity n.
+        // Three tables of four words per point, three n-word residues and two
+        // n-word transform buffers. truncate keeps each residue's capacity n.
         let fresh_peak_bound = |a: usize, b: usize| {
             let n = (a + b - 1).next_power_of_two();
             64 * n + 4 * (a + b)

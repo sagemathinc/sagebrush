@@ -345,7 +345,7 @@ A board: one page (its own `nodes`, `edges` and `steps`), or several (`pages`).
 | `format` | `"sagebrush-board"` | `"sagebrush-board"`: write it first |
 | `version` | number | `1`: write it second |
 | `title` | string | the board's title (plain text) |
-| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` | the language of its code items, one per board (default `python`) |
+| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` \| `"cpython"` \| `"gnur"` | the default language of its code items (default `python`). On the website `cpython` runs Python (CPython) through Pyodide and `gnur` runs R (GNU R) through webR |
 | `engine` | `"latest"` | `"latest"`, in a downloaded file: run with the newest engine when online (written by Sagebrush) |
 | `seed` | string | 64 hex digits: the seed of its code's random numbers; without it a fixed default is used, so a board's random numbers are always repeatable |
 | `tools` | [string] | the toolbar's tools in Edit mode, in order (written by Sagebrush) |
@@ -395,7 +395,7 @@ A note: the default item. Every part is optional; a note with `code` is a code i
 | `text` | string | Markdown with math (`$...$`), shown at every zoom |
 | `code` | string | code in the board's language (`mode`), run in the reader's browser, its output under it; it makes the note a code item |
 | `hideCode` | boolean | `true`: show only the code's output, not the code |
-| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` | a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"` or `"matlab"`; default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals |
+| `mode` | `"python"` \| `"sage"` \| `"magma"` \| `"matlab"` \| `"cpython"` \| `"gnur"` | a code item's language, when it is not the board's (`"python"`, `"sage"`, `"magma"`, `"matlab"`, or on the website `"cpython"` (Pyodide) or `"gnur"` (webR). Default: the board's `mode`). Each language runs in its own interpreter: languages share no values, so copy data from one to another as literals |
 | `preview` | object | a slow code item's output, kept to show before it runs (written by Sagebrush) |
 | `detail` | string | Markdown shown only when zoomed in |
 | `ref` | string | a link: a URL, a paper, or a path (`src/file.py#L10`) resolved against `refBase`; or a place on the board: `#p2` (page 2), `#p2-3` (its step 3), `#3` (this page's step 3), `#id` (the page with that id, or the item), `#page-id/item-id` (an item on a page); in Markdown text too, as `[see Boards](#boards)` |
@@ -587,20 +587,25 @@ A picture a note shows, by its name in the document's `images`.
 ## Checking a board before you hand it over
 
 1. Run every code item with the command line, in the board's language, for
-   example `npx sagebrush@0.10.7 --sage -c 'print(factor(2^32+1))'` (or `--magma`,
+   example `npx sagebrush@0.10.8 --sage -c 'print(factor(2^32+1))'` (or `--magma`,
    `--matlab`). An unimplemented function raises an error, so code that runs
-   is supported. `npx sagebrush@0.10.7 board check FILE` checks the whole board
+   is supported. `npx sagebrush@0.10.8 board check FILE` checks the whole board
    (the format, ids, edges, pictures, questions) and runs its code items.
-2. Search before you guess: `npx sagebrush@0.10.7 --search "elliptic curve rank"`.
+2. Search before you guess: `npx sagebrush@0.10.8 --search "elliptic curve rank"`.
 3. Open the board at /board/ to see the layout, or, on
-   your own computer, `npx sagebrush@0.10.7 board open FILE`: the board in
+   your own computer, `npx sagebrush@0.10.8 board open FILE`: the board in
    your browser, shown again each time you rewrite FILE. Without a browser,
-   `npx sagebrush@0.10.7 board render FILE -o OUT.svg` draws it as SVG
+   `npx sagebrush@0.10.8 board render FILE -o OUT.svg` draws it as SVG
    (`--page N`: one page). Code outputs are drawn only once
-   `npx sagebrush@0.10.7 board run FILE --store-previews --preview-ms 0` has
+   `npx sagebrush@0.10.8 board run FILE --store-previews --preview-ms 0` has
    stored them, in NAME.previews.board.json: render that file.
 
 ## What's new
+
+- **2026-12-13** Board format version 1 now accepts `cpython` (Pyodide) and
+  `gnur` (webR) on a board or a code item. Run these on the website.
+  Open `/board/?fallback-runtimes` to add them to the language menu.
+  Saved boards keep their language when the preference is off.
 
 - **2026-11-07:** pictures may be SVG (`data:image/svg+xml`).
 - **2026-10-17:** `decide`: what a reader's own words may show.

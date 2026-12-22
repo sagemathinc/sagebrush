@@ -167,13 +167,13 @@ r, m = run(kc, "@interact\ndef pairing(u=slider(0,4,1,2), v=slider(0,4,1,1), k=[
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: a note, then its run at the defaults", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so pairing ran once with its default values: u=2, v=1, k='a', g=True]\n5/3 a True\n", (r["status"], out))
-# (the note is bounded: a name past 40 characters, a value past 60, and past 12 values, counted; astra's NOTE-NAME-1)
+# (the note is bounded: a name past 40 characters, a value past 60, and past 12 values, counted; the correctness review's NOTE-NAME-1)
 r, m = run(kc, "interact(lambda **kw: None, **{'v' * 8192: checkbox(True, label=''), 's': input_box('w' * 500), **{'c%d' % i: True for i in range(20)}})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: its note is bounded", r["status"] == "ok" and len(out) < 1200 and ("v" * 40 + "=True") in out and ("v" * 41) not in out
       and "and 10 more]" in out and "s='" + "w" * 58 + "…," in out, (r["status"], len(out), out[:300]))
 # (each kind of control's value as Python writes it: a labelled slider's label, an integer slider rounded, a range
-# slider's pair, a quote escaped; buttons and text not listed; a long function name cut at 40; grader's r796 pins)
+# slider's pair, a quote escaped; buttons and text not listed; a long function name cut at 40; the test review's r796 pins)
 r, m = run(kc, "from _interact import button\n@interact\ndef a_function_whose_name_is_longer_than_forty_characters(a=slider(['x', 'yy', 'z'], default='yy'), "
                "b=slider(0, 10, 1, 2.6), r=range_slider(0, 10, 1, (2, 5)), go=button('Go'), t=text_control('hello'), s=input_box(\"it's\")):\n    pass")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
@@ -185,6 +185,38 @@ r, m = run(kc, "@interact\ndef neg(b=slider(-10, 10, 1, -2.6)):\n    print(b)")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: a negative integer slider default truncated toward zero", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so neg ran once with its default values: b=-2]\n-2\n", (r["status"], out))
+# (an integer slider's default past a float's 53 bits: the note says the value the function gets, not its float;
+# a range slider's pair too)
+r, m = run(kc, "@interact\ndef big(b=slider(9007199254740990, 9007199254741000, 1, 9007199254740993), r=range_slider(0, 2^60, 1, (2^53 + 1, 2^60 - 1))):\n    print(b, r)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: an integer default past 2^53 shown exactly", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so big ran once with its default values: "
+      "b=9007199254740993, r=(9007199254740993, 1152921504606846975)]\n9007199254740993 (9007199254740993, 1152921504606846975)\n", (r["status"], out))
+# (past 2^53 even where a float holds the value exactly: 2^60, -2^60 and a range of two such ends, written digit for
+# digit as the function gets them, never as JavaScript writes the float)
+r, m = run(kc, "@interact\ndef exact(a=slider(2^60, 2^60 + 256, 1, 2^60), n=slider(-2^60, 0, 1, -2^60), r=range_slider(0, 2^61, 1, (2^60, 2^60 + 256))):\n    print(a, n, r)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: integer defaults past 2^53 that floats hold exactly shown digit for digit", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so exact ran once with its default values: "
+      "a=1152921504606846976, n=-1152921504606846976, r=(1152921504606846976, 1152921504606847232)]\n"
+      "1152921504606846976 -1152921504606846976 (1152921504606846976, 1152921504606847232)\n", (r["status"], out))
+# (bounds past a float's range: the note and the run, the default exact (a long value cut at 60 characters))
+r, m = run(kc, "@interact\ndef huge(b=slider(0, 10^400, 1, 10^399)):\n    print(len(str(b)))")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a slider past a float's range runs, its default exact", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so huge ran once with its default values: b=1" + "0" * 58 + "\u2026]\n400\n", (r["status"], out))
+# (a range's ends each shown in at most 60 characters: two long exact ends both there)
+r, m = run(kc, "n = 2^40 * 10^20\n@interact\ndef wide(b=range_slider(-2^110, 2^110, 1, (-n, n))):\n    print(b)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a range's two long ends both in the note", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so wide ran once with its default values: "
+      "b=(-109951162777600000000000000000000, 109951162777600000000000000000000)]\n(-109951162777600000000000000000000, 109951162777600000000000000000000)\n", (r["status"], out))
+# (a Control of the notebook's own: its conversion runs once, when the function runs, never for the note)
+r, m = run(kc, "from _interact import Control\nclass AuditSlider(Control):\n    def spec(self):\n        return dict(kind='slider', ints=True, value=3, min=0, max=10, step=1)\n"
+               "    def convert(self, v):\n        print('convert', v)\n        return v\n@interact\ndef audited(a=AuditSlider(3)):\n    print('body', a)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a custom control's conversion runs once, after the note", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so audited ran once with its default values: a=3]\nconvert 3\nbody 3\n", (r["status"], out))
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")

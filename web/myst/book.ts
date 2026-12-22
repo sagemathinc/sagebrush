@@ -6,7 +6,7 @@
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
 import { badChapterName, chapterFile } from "../workspace/book-names";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
-import { buildIndex } from "./index";
+import { buildIndex, headingText } from "./index";
 
 /** The bounds (r3 §8.3): past any, the book isn't linked, and the notebook is drawn on its own. */
 export const BOUNDS = { toc: 64 * 1024, chapters: 200, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
@@ -39,12 +39,19 @@ export type BookChapter = {
   counts?: [string, number][];
 };
 export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
-export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
+export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>;
+  // (a label's definitions in later chapters, in the TOC's order)
+  more: Map<string, BookLabel[]>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
 
 // ------------------------------------------------------------------ the TOC's closed grammar
 
-type Line = { indent: number; dash: number; key: string; value: string | null; n: number };
+// YAML 1.1's booleans (PyYAML's, as jupyter-book reads its TOC), and the plain scalars that aren't text
+const YAML_BOOL = new Map<string, boolean>([..."true True TRUE yes Yes YES on On ON".split(" ").map((w) => [w, true] as [string, boolean]), ..."false False FALSE no No NO off Off OFF".split(" ").map((w) => [w, false] as [string, boolean])]);
+// (a float has a digit: "." alone is text; sexagesimal numbers (1:20) and dates (2026-12-07) are YAML 1.1's too)
+const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?=\.?[0-9])(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
+
+type Line = { indent: number; dash: number; key: string; value: string | null; quoted: boolean; n: number };
 
 /** A _toc.yml's chapters, or why it isn't read (the whole TOC refused: no partial book). */
 export function parseToc(text: string): { toc: Toc } | { refused: string } {
@@ -57,12 +64,13 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const m = /^( *)(- +)?([A-Za-z_]+):(?: +(.*?))? *$/.exec(raw);
     if (!m) return { refused: `line ${n + 1}: not "key: value"` };
     let value: string | null = m[4] ?? null;
+    const quoted = value !== null && /^["']/.test(value);
     if (value !== null) {
       const v = scalar(value);
       if (v === null) return { refused: `line ${n + 1}: not a plain or quoted value` };
       value = v;
     }
-    lines.push({ indent: m[1].length, dash: m[2]?.length ?? 0, key: m[3], value, n: n + 1 });
+    lines.push({ indent: m[1].length, dash: m[2]?.length ?? 0, key: m[3], value, quoted, n: n + 1 });
   }
   let i = 0;
   const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
@@ -95,11 +103,15 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
         i++;
         if (keys.has(l.key)) return why(l, `"${l.key}" twice`);
         keys.add(l.key);
-        if (l.key === "caption") { if (l.value === null) return why(l, "a caption is text"); part.caption = l.value; }
-        else if (l.key === "numbered") { if (l.value !== "true" && l.value !== "false") return why(l, "numbered is true or false"); part.numbered = l.value === "true"; }
+        // (a caption is a YAML string: unquoted, a number, a boolean or null isn't one, which jupyter-book refuses)
+        if (l.key === "caption") { if (l.value === null || (!l.quoted && YAML_NOT_TEXT.test(l.value))) return why(l, "a caption is text"); part.caption = l.value; }
+        // (a YAML 1.1 boolean: true, yes, on in any of their cases; quoted, 'true' is a string, which jupyter-book refuses)
+        else if (l.key === "numbered") { const b = l.quoted ? undefined : YAML_BOOL.get(l.value ?? ""); if (b === undefined) return why(l, "numbered is true or false"); part.numbered = b; }
         else if (l.key === "chapters") { if (l.value !== null) return why(l, "chapters is a list"); const w = chapters(ci, part.chapters); if (w) return w; }
         else return why(l, `"${l.key}" isn't read`);
       }
+      // (jupyter-book: a part has its chapters)
+      if (!keys.has("chapters")) return why(lines[i - 1], "a part has chapters");
       toc.parts.push(part);
     }
     return null;
@@ -130,7 +142,17 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const bad = badChapterName(name);
     if (bad) return { refused: `a chapter name (${bad})` };
   }
+  // (jupyter-book refuses a jb-book without its root (MalformedError), with or without chapters or parts: so here)
+  if (toc.root === null) return { refused: 'no "root"' };
   if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
+  // (a name listed twice, the root's included, as written: jupyter-book refuses the TOC, "document file used multiple
+  // times"; "a" and "a.md" it takes as two)
+  const docs = new Set<string>();
+  for (const name of [toc.root, ...toc.parts.flatMap((p) => p.chapters)]) {
+    if (name === null) continue;
+    if (docs.has(name)) return { refused: `a document listed twice (${name})` };
+    docs.add(name);
+  }
   return { toc };
 }
 
@@ -149,15 +171,15 @@ function scalar(v: string): string | null {
 
 // ------------------------------------------------------------------ the book
 
-// a chapter's title: its first "# " heading outside fenced blocks, as text
+// a chapter's title: its first "# " heading outside fenced blocks, as text (headingText)
 export function titleOf(body: string): string {
   let fence: string | null = null;
   for (const line of body.split("\n")) {
     const f = /^ {0,3}(`{3,}|~{3,}|:{3,})/.exec(line);
     if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !/\S/.test(line.slice(line.indexOf(f[1]) + f[1].length))) fence = null; continue; }
     if (f) { fence = f[1]; continue; }
-    const h = /^ {0,3}#[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
-    if (h) return h[1];
+    const h = /^ {0,3}#[ \t]+(.*)$/.exec(line);
+    if (h) return headingText(h[1]);
   }
   return "";
 }
@@ -169,6 +191,12 @@ export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold
 
 let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+// A plain chapter's body: after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
+// mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
+const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
+// (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
+const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
 
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
  * the capability not live), refused if its TOC isn't read or it's past a bound. */
@@ -183,7 +211,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   if ("refused" in parsed) return parsed.refused === "large" ? { refused: "large", why: `over ${BOUNDS.chapters} chapters` } : { refused: "unsupported", why: parsed.refused };
   const toc = parsed.toc;
   if (cache?.book !== cap.book) cache = { book: cap.book, files: new Map() };
-  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), own: -1 };
+  const book: Book = { parts: toc.parts.map((p) => ({ caption: p.caption, numbered: p.numbered })), chapters: [], labels: new Map(), dups: new Set(), more: new Map(), own: -1 };
   const entries: { entry: string; part: number; root: boolean }[] = [];
   if (toc.root) entries.push({ entry: toc.root, part: -1, root: true });
   toc.parts.forEach((p, k) => { for (const c of p.chapters) entries.push({ entry: c, part: k, root: false }); });
@@ -195,13 +223,18 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !entries.some((e) => e.entry === cap.self || chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  const stem = entries.findIndex((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own);
+  const exact = entries.findIndex((e) => e.entry === cap.self);
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
     const ch: BookChapter = { entry: e.entry, file, number: 0, title: "", present: false, myst: false, part: e.part, root: e.root };
     book.chapters.push(ch);
-    if (file && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
+    // (the .md whose copy the open notebook is, as on master; else a notebook the TOC names as itself, "a.ipynb", that
+    // chapter, present, with its number, never read here (the page indexes its own cells))
+    if (stem >= 0 ? e === entries[stem] : e === entries[exact]) book.own = book.chapters.length - 1;
+    if (stem < 0 && e === entries[exact]) ch.present = true;
     // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read: a folder
     // with some of a published book's chapters numbers them as the book does)
     const n = numbered ? ++number : 0;
@@ -234,17 +267,22 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
         if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
+      } else if (!n) {
+        // (a non-MyST .md in an unnumbered part: no labels, but jupyter-book reads it through myst-parser too, so its
+        // boxes and equations count, and the chapters after it number on from them)
+        got.counts = [...buildIndex([{ id: "b", text: plainBody(lf(text)) }], 0, flat).counts];
       }
       cache.files.set(file, got);
     }
     ch.title = got.title;
     ch.myst = got.markdown;
-    if (!n && got.markdown) { ch.counts = flat; flat = got.counts; }
+    if (!n) { ch.counts = flat; flat = got.counts; }
     for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
-      if (book.labels.has(l)) book.dups.add(l);
-      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) });
+      const x = { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) };
+      if (book.labels.has(l)) { book.dups.add(l); const m = book.more.get(l); if (m) m.push(x); else book.more.set(l, [x]); }
+      else book.labels.set(l, x);
     }
   }
   return live() ? { book } : null;

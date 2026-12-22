@@ -130,7 +130,7 @@ def t1_two_stores(make_cleaner=None, name="T1"):
         try:
             t1_paused(a, b, h, p, data, base, root, name, make_cleaner)
         finally:
-            # (released and joined however the checks ended, astra2)
+            # (released and joined however the checks ended, the correctness review)
             p.go.set()
             t.join(60)
         join(t, result)
@@ -470,7 +470,7 @@ def t10c_linked_remove():
     files3 = {"run.json": json.dumps({"handle": h3, "state": "finished", "ended_at": time.time() - 400 * 86400}).encode(), "output.txt": b"P" * 100}
     out3, _ = swap_for_link(s3, h3, files3)
     removed = cleanup_then(s3, out3, files3, "T10c")
-    # (nothing was removed, so cleanup reports nothing: astra2's C5 case,
+    # (nothing was removed, so cleanup reports nothing: the correctness review's C5 case,
     # a linked run counted as removed though _remove refused it)
     assert h3 not in removed and removed == [], ("T10c: reported as removed", removed)
     print("T10c: ok")

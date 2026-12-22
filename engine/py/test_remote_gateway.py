@@ -329,6 +329,45 @@ async def test_L21_events_and_L32c_cursor():
 
 
 @aio
+async def test_display_frame_over_the_relay_is_its_note():
+    """#6199: a display within child.DISPLAY_MAX as JSON whose frame to the page, its JSON carried again as a string,
+    would be over the relay's 1 MiB goes to the page as its note and the stream goes on; one whose frame fits, to the
+    byte, goes whole, at that page's own frame id and seq."""
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    p.frame("g.run", {"b": "b1"}, run_body("r1"))
+    await settle()
+    rid = "t%d" % (p.n + 1)  # (the events request's id, below)
+    e = {"seq": 2, "type": "display", "data": {"text/plain": '"' * 250000}, "result": True}
+    size = len(G._event_chunk(rid, e).encode("utf-8"))
+    fit = 250000 + (G.DISPLAY_FRAME_MAX - size) // 4  # (a quote: 4 bytes in the frame)
+    port.h.on_message({"id": 1, "start": True})
+    port.h.on_message({"id": 1, "display": {"text/plain": '"' * fit}, "result": True})
+    port.h.on_message({"id": 1, "display": {"text/plain": '"' * (fit + 1)}, "metadata": {"text/plain": {"isolated": True}}})
+    port.h.on_message({"id": 1, "display": {"text/plain": "\\" * 300000, "text/html": "<b>h</b>"}})
+    port.h.on_message({"id": 1, "display": {"text/plain": "after"}})
+    port.h.on_message({"id": 1, "done": True, "ms": 1})
+    await settle()
+    assert p.frame("g.events", {"b": "b1", "r": "r1", "after": 0}) == rid
+    await settle()
+    chunks = [f for f in p.answers(rid) if "chunk" in f]
+    sizes = [len(G.frame_text(f).encode("utf-8")) for f in chunks]
+    ev = [json.loads(f["chunk"].split("data: ", 1)[1]) for f in chunks]
+    ds = [e for e in ev if e["type"] == "display"]
+    assert len(ds) == 4 and max(sizes) <= G.DISPLAY_FRAME_MAX and p.answers(rid)[-1] == {"id": rid, "end": True}, sizes
+    assert ds[0]["data"] == {"text/plain": '"' * fit} and ds[0]["result"] is True, len(ds[0]["data"]["text/plain"])
+    assert sizes[ev.index(ds[0])] == G.DISPLAY_FRAME_MAX - (G.DISPLAY_FRAME_MAX - size) % 4, sizes
+    for d in ds[1:3]:
+        t = d["data"]["text/plain"]
+        assert list(d["data"]) == ["text/plain"] and "metadata" not in d and "over this remote's limit of %d" % G.DISPLAY_FRAME_MAX in t, d
+        assert int(t.rsplit("(an output of ", 1)[1].split()[0]) > G.DISPLAY_FRAME_MAX, t[-100:]
+    assert ds[1]["data"]["text/plain"].startswith('"' * 4096 + "\n") and ds[2]["data"]["text/plain"].startswith("\\" * 4096 + "\n")
+    assert ds[3]["data"] == {"text/plain": "after"}
+    # (retained whole: the note is that frame's only, another page with a shorter id still gets what fits it)
+    assert [e["data"] for e in events_of(gw, "r1") if e["type"] == "display"][1] == {"text/plain": '"' * (fit + 1)}
+
+
+@aio
 async def test_slow_stream():
     s, c, gw, p = await bound()
     p.frame("g.run", {"b": "b1"}, run_body("r1"))
@@ -633,7 +672,7 @@ async def test_auth_refused_has_no_effect():
     assert p.answer(rid)[0] == 401 and not gw.binding.runs and gw.stats["queuedPayloadBytes"] == 0
 
 
-# ---- grader's #762 TESTS group A: the real verification path (the GW fake above replaces _verify), the dedupe key,
+# ---- the test review's #762 TESTS group A: the real verification path (the GW fake above replaces _verify), the dedupe key,
 # the event seq
 
 class RealGW(G.Gateway):
@@ -757,7 +796,7 @@ async def test_event_seq_increases():
     assert len(seqs) >= 4 and seqs == list(range(1, len(seqs) + 1)), seqs
 
 
-# ---- grader's #762 TESTS groups B-D, the observable ones (the rest: equivalence, in the PR body)
+# ---- the test review's #762 TESTS groups B-D, the observable ones (the rest: equivalence, in the PR body)
 
 def gate_hold(ids):
     """An auth hold that holds the given request ids until the gate opens."""
@@ -1243,7 +1282,7 @@ async def test_fence_every_handoff():
     assert port.h.posts == [], port.h.posts
     assert gw.binding.runs["stale"].outcome == {"status": "stopped", "reason": "kernel restarted"}
     assert not [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-    # the same for a single run (astra's r3 follow-up): no start event after its stop, no payload read, no post
+    # the same for a single run (the correctness review's r3 follow-up): no start event after its stop, no payload read, no post
     port = Scripted(auto=False)
     s, c, gw, p = await bound(port)
     errors = []
@@ -1371,9 +1410,14 @@ async def test_output_kind_carried():
     h({"id": 1, "out": "d" * 6000 + "\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})  # (a traceback holds its evalue)
     h({"id": 1, "display": {"text/plain": "M"}, "result": True})
     h({"id": 1, "display": {"text/plain": "D"}})
+    # (a display's metadata passed on as it came (a JSON object); anything else, or an empty one, left out)
+    h({"id": 1, "display": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True})
+    h({"id": 1, "display": {"text/plain": "N"}, "metadata": ["not", "an", "object"]})
+    h({"id": 1, "display": {"text/plain": "E"}, "metadata": {}})
+    h({"id": 1, "clear": True})  # (a kernel's clear_output: the page's clear event, as src/local-gateway.ts's)
     h({"id": 1, "done": True, "ms": 2})
     await settle()
-    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
+    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display", "clear")]
     assert ev == [
         {"type": "stream", "name": "stderr", "text": "Traceback...\n", "exception": {"ename": "ValueError", "evalue": "bad"}, "mark": 3},
         {"type": "stream", "name": "stdout", "text": "2\n", "result": True, "mark": 4},
@@ -1384,6 +1428,10 @@ async def test_output_kind_carried():
         {"type": "stream", "name": "stderr", "text": "d" * 6000 + "\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
         {"type": "display", "data": {"text/plain": "M"}, "result": True},
         {"type": "display", "data": {"text/plain": "D"}},
+        {"type": "display", "data": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True},
+        {"type": "display", "data": {"text/plain": "N"}},
+        {"type": "display", "data": {"text/plain": "E"}},
+        {"type": "clear"},
     ], ev
 
 
@@ -1451,6 +1499,43 @@ async def test_one_evalue_per_mark():
     await settle()
     ev = [e["exception"]["evalue"] for e in gw.binding.runs["r1"].events if e.get("exception")]
     assert len(ev) == 20 and ev[0] == "v" * 4096 and all(v == "" for v in ev[1:]), [len(v) for v in ev]
+
+
+@aio
+async def test_metadata_never_changes_eviction():
+    # (the same displays, with metadata and without: the same events evicted at the same point, the same bundles
+    #  kept; metadata charged to no retention, held within RUN_METADATA_MAX, an event past it going on without it)
+    port = Scripted(auto=False)
+    s, c, gw, p = await bound(port)
+    md = {"note": "m" * 2000}
+    for i, rid in enumerate(("r1", "r2")):
+        p.frame("g.run", {"b": "b1"}, run_body(rid))
+        await settle()
+        for j in range(80):  # (about 4.8 MiB of displays: over the run's 4 MiB, so the oldest go)
+            m = {"id": i + 1, "display": {"text/plain": "%d %s" % (j, "y" * 60000)}}
+            if rid == "r1":
+                m["metadata"] = md
+            port.h.on_message(m)
+        port.h.on_message({"id": i + 1, "done": True, "ms": 1})
+        await settle()
+    r1, r2 = gw.binding.runs["r1"], gw.binding.runs["r2"]
+    assert r1.first_seq == r2.first_seq > 1 and r1.event_bytes == r2.event_bytes, (r1.first_seq, r2.first_seq)
+    assert [e.get("data") for e in r1.events] == [e.get("data") for e in r2.events]
+    assert all(e.get("metadata") == md for e in r1.events if e["type"] == "display"), [e.get("metadata") is not None for e in r1.events]
+    assert r1.meta_bytes == sum(G._charge(e)[2] for e in r1.events) <= G.RUN_METADATA_MAX
+    # (past RUN_METADATA_MAX of retained metadata: later displays without it, their bundles whole)
+    p.frame("g.run", {"b": "b1"}, run_body("r3"))
+    await settle()
+    n = G.RUN_METADATA_MAX // 2000 + 20
+    for j in range(n):
+        port.h.on_message({"id": 3, "display": {"text/plain": str(j)}, "metadata": md})
+    port.h.on_message({"id": 3, "done": True, "ms": 1})
+    await settle()
+    r3 = gw.binding.runs["r3"]
+    shown = [e for e in r3.events if e["type"] == "display"]
+    assert [e["data"] for e in shown] == [{"text/plain": str(j)} for j in range(n)]
+    kept = [e for e in shown if "metadata" in e]
+    assert 0 < len(kept) < n and r3.meta_bytes == sum(G._charge(e)[2] for e in r3.events) <= G.RUN_METADATA_MAX, (len(kept), r3.meta_bytes)
 
 
 @aio

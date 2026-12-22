@@ -1,5 +1,5 @@
 {
- "//": "The DEV site Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkDevOutput): config.json, and worker.config.json as cf build --mode dev writes it with domains removed (stripDomains). A cloudflare.config.ts change that changes it needs a reviewed change here. Taken from the build-only run 40951971796 (cloud 54aa0429, core f08497cc); the env then changed by hand for WorkOS sign-in on DEV (AUTH_PROVIDER, AUTH_ENV, AUTH_ORIGIN and four WorkOS secrets in; CoCalc's origin, client secret, purge key and plan key out), checked against cf build --mode dev with checkDevOutput, the artifact as uploaded: cf build --mode dev, domains already stripped. b4a (remotes, inert) added REMOTE_RELAY, REMOTE_ACCOUNT, REMOTE_PREAUTH and the exports RemoteRelay and RemoteAccount by hand, in the same form as SYNC_DOC, SYNC_PREAUTH and SyncDoc; the next build-only run confirms them. b4b (remotes on, DEV) added REMOTE_CHAL_DERIVE and REMOTE_ACCOUNTS, text bindings, the same way. Release n19 (agents on, DEV) added SYNC_AGENT (text), SYNC_AGENT_FAIL (rate-limit, namespace 4107) and GRANT_TAG_KEY (secret, set by hand) the same way. The two sync ingress limits (SYNC_INGRESS_IP 4108, SYNC_ACCOUNT_INGRESS 4109) were added by hand with the cloudflare.config.ts change that binds them. The network relay's token route (DEV only) added RELAY_HMAC (secret, set by hand) and RELAY_EMAIL_DOMAIN (text) the same way, and Linux in a tab (/linux/, DEV only) LINUX_ASSETS (R2, the private bucket sagebrush-linux-dev). The signer origin added SIGNER_ORIGIN (text, DEV: https://keys-dev.sagebrush.space) without a change here; the deploy run 47136286685 (8396c4c8) stopped on it before any deploy, and its build (as uploaded) is exactly this file. Removing CoCalc's sign-in mode removed REMOTE_TIERS (text) by hand, and removing CoCalc's signed admin calls SYNC_ADMIN_LIMIT (rate-limit, namespace 4102), with the cloudflare.config.ts changes that unbind them (the fixture under fixtures/dev-output the same way).",
+ "//": "The DEV site Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkDevOutput): config.json, and worker.config.json as cf build --mode dev writes it with domains removed (stripDomains). A cloudflare.config.ts change that changes it needs a reviewed change here. Taken from the build-only run 40951971796 (cloud 54aa0429, core f08497cc); the env then changed by hand for WorkOS sign-in on DEV (AUTH_PROVIDER, AUTH_ENV, AUTH_ORIGIN and four WorkOS secrets in; CoCalc's origin, client secret, purge key and plan key out), checked against cf build --mode dev with checkDevOutput, the artifact as uploaded: cf build --mode dev, domains already stripped. b4a (remotes, inert) added REMOTE_RELAY, REMOTE_ACCOUNT, REMOTE_PREAUTH and the exports RemoteRelay and RemoteAccount by hand, in the same form as SYNC_DOC, SYNC_PREAUTH and SyncDoc; the next build-only run confirms them. b4b (remotes on, DEV) added REMOTE_CHAL_DERIVE and REMOTE_ACCOUNTS, text bindings, the same way. Release n19 (agents on, DEV) added SYNC_AGENT (text), SYNC_AGENT_FAIL (rate-limit, namespace 4107) and GRANT_TAG_KEY (secret, set by hand) the same way. The two sync ingress limits (SYNC_INGRESS_IP 4108, SYNC_ACCOUNT_INGRESS 4109) were added by hand with the cloudflare.config.ts change that binds them. The network relay's token route (DEV only) added RELAY_HMAC (secret, set by hand) and RELAY_EMAIL_DOMAIN (text) the same way, and Linux in a tab (/linux/, DEV only) LINUX_ASSETS (R2, the private bucket sagebrush-linux-dev). The signer origin added SIGNER_ORIGIN (text, DEV: https://keys-dev.sagebrush.space) without a change here; the deploy run 47136286685 (8396c4c8) stopped on it before any deploy, and its build (as uploaded) is exactly this file. Removing CoCalc's sign-in mode removed REMOTE_TIERS (text) by hand, and removing CoCalc's signed admin calls SYNC_ADMIN_LIMIT (rate-limit, namespace 4102), with the cloudflare.config.ts changes that unbind them (the fixture under fixtures/dev-output the same way). Cloud volumes (DEV only; plans/cloud-drive-interfaces.md, A1's DEV subset and A2) added by hand with the cloudflare.config.ts change that binds them: CLOUD_BUCKET (R2, the private bucket sagebrush-cloud-dev, whose lifecycle rule expires objects under up/ after 2 days), SYNC_VOLUME (durable-object) and its export SyncVolume (sqlite), CLOUD_VOLUMES (text), and R2_ACCOUNT_ID, R2_PARENT_ACCESS_KEY_ID and R2_PARENT_SECRET_ACCESS_KEY (secrets, set by hand: a parent token scoped to that bucket only); the fixture under fixtures/dev-output the same way.",
  "config": {
   "buildContext": {
    "isPreview": false,
@@ -92,6 +92,28 @@
     "type": "durable-object",
     "worker": "sagebrush-site-dev",
     "exportName": "SyncDocProbe"
+   },
+   "CLOUD_BUCKET": {
+    "type": "r2",
+    "name": "sagebrush-cloud-dev"
+   },
+   "SYNC_VOLUME": {
+    "type": "durable-object",
+    "worker": "sagebrush-site-dev",
+    "exportName": "SyncVolume"
+   },
+   "CLOUD_VOLUMES": {
+    "type": "text",
+    "value": "1"
+   },
+   "R2_ACCOUNT_ID": {
+    "type": "secret"
+   },
+   "R2_PARENT_ACCESS_KEY_ID": {
+    "type": "secret"
+   },
+   "R2_PARENT_SECRET_ACCESS_KEY": {
+    "type": "secret"
    },
    "CF_VERSION_METADATA": {
     "type": "version-metadata"
@@ -190,9 +212,16 @@
     "type": "text",
     "value": "sagemath.com"
    },
-   "LINUX_ASSETS": {
-    "type": "r2",
-    "name": "sagebrush-linux-dev"
+   "LINUX_ORIGIN": {
+    "type": "text",
+    "value": "https://linux-dev.sagebrush.space"
+   },
+   "LINUX_ASSET_HMAC": {
+    "type": "secret"
+   },
+   "LINUX_OLD_CLEANUP": {
+    "type": "text",
+    "value": "1"
    },
    "FLEET_DB": {
     "type": "d1",
@@ -202,6 +231,12 @@
    "FLEET_AUD": {
     "type": "text",
     "value": "https://dev.sagebrush.space"
+   },
+   "LEASE_KEY_ID": {
+    "type": "secret"
+   },
+   "LEASE_KEY_SEED": {
+    "type": "secret"
    },
    "SIGNER_ORIGIN": {
     "type": "text",
@@ -218,6 +253,10 @@
     "storage": "sqlite"
    },
    "SyncDocProbe": {
+    "type": "durable-object",
+    "storage": "sqlite"
+   },
+   "SyncVolume": {
     "type": "durable-object",
     "storage": "sqlite"
    },

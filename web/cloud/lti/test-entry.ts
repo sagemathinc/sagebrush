@@ -7,7 +7,7 @@ import { confirmedRefusal } from "./db.ts";
 import type { Env } from "./env.ts";
 import { contentWake, type WakeOptions } from "./content-wake.ts";
 import { bundleKey } from "./bundle.ts";
-export { LtiReg, LtiLaunchShard, LtiCourse, LtiFleet, LtiContentGate } from "./worker.ts";
+export { LtiReg, LtiLaunchShard, LtiCourse, LtiFleet, LtiContentGate, LtiAdmin } from "./worker.ts";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

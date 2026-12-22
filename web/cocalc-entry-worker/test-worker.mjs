@@ -1,4 +1,5 @@
 // ci: web-runner order=472
+// ci: inline (cloud-entry.yml, before each deploy of this Worker)
 // The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD, and what it serves is the
 // assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
 import worker, { HOST_RE } from "./worker.mjs";
@@ -9,7 +10,8 @@ const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567"; // (26 of base32
 const asked = [];
 const answer = new Response("<!doctype html>", { status: 200, headers: { "cross-origin-opener-policy": "same-origin", "content-security-policy": "frame-ancestors 'none'" } });
 const env = { ASSETS: { fetch: async (req) => { asked.push(req.url); return answer; } } };
-const get = (url, method = "GET") => worker.fetch(new Request(url, { method }), env);
+const answers = [];
+const get = async (url, method = "GET") => { const x = await worker.fetch(new Request(url, { method }), env); answers.push(x); return x; };
 
 const r = await get(`https://p-${K}.sagebrushusercontent.com/`);
 ok(r === answer && asked.length === 1, "a project origin: the assets binding's own response, untouched (no header added or changed)");
@@ -26,6 +28,8 @@ ok((await get(`http://p-${K}.sagebrushusercontent.com/`)).status === 404, "plain
 for (const m of ["POST", "PUT", "DELETE", "OPTIONS"]) ok((await get(`https://p-${K}.sagebrushusercontent.com/`, m)).status === 405, `${m}: 405`);
 ok(asked.length === n, "no refused request reached the assets binding");
 ok(HOST_RE.test(`p-${K}.sagebrushusercontent.com`) && !HOST_RE.test(`p-${K}.sagebrushusercontent.com.`), "HOST_RE: exact, anchored");
+
+ok(answers.length >= 20 && answers.every((x) => !x.headers.has("set-cookie")), "sec2 U1: no answer here (served, 404 or 405) sets a cookie; the build's _headers refuse one (web/cocalc-entry.mts)", answers.length);
 
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

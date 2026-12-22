@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -156,12 +156,49 @@ def range_(sess, call, args):
     strings (R 4.5.3)."""
     from .base import combine
     from .summary import factor_summaries, max_, min_
+    from .factors import is_factor
+
+    def classed(v):
+        return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
+    data = [v for name, v in args if name not in ("na.rm", "finite")]
+    values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
+    if not any(is_factor(v) for _, v in args):
+        if any(name == "use.names" for name, _ in args) and not values and not (data and classed(data[0])):
+            # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
+            raise NotSupported("range() with nothing to compare")
+        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):
+            # (range.default, a plain value first, hands its values to c(), whose use.names is no value: R 4.5.3,
+            # range(1, 5, use.names = FALSE) is 1 5. Where taking it out would put a Date first, which changes the
+            # method, or a Date's method sees it, it stays a value)
+            if sum(name == "use.names" for name, _ in args) > 1:
+                raise NotSupported("range() with use.names = given twice")
+            args = [(name, v) for name, v in args if name != "use.names"]
+            data = values
+        elif any(name == "use.names" for name, _ in args) and data and (has_class(data[0], "Date") or
+                                                                        has_class(data[0], "difftime")):
+            # (range.Date's values, use.names among them, R 4.5.3: range(as.Date(4), use.names = NA) is NA NA)
+            args = [(None if name == "use.names" else name, v) for name, v in args]
+        if data and has_class(data[0], "difftime") and any(has_class(v, "Date") for v in data):
+            # (Summary.difftime rejects Dates among the differences, R 4.5.3; refused rather than ranged as days)
+            raise NotSupported("range() of time differences and Dates together")
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
+        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
+            # (finite = written before the Dates: their NAs are dropped when finite or na.rm is TRUE and infinite
+            # days kept, R 4.5.3: range(finite = TRUE, as.Date(c(0, NA, Inf))) is 0 and Inf)
+            fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
+
+            def flag(v):
+                return isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None
+            rest = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
+            if has_class(rest[0][1], "Date") and flag(fin) and (nr is None or flag(nr)) and any(
+                    e is not None and e == e for _, v in rest if isinstance(v, RVector) for e in v.data):
+                drop = fin.data[0] or (nr is not None and nr.data[0])
+                return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
     na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
@@ -202,11 +239,9 @@ def _cumulative(sess, call, args, op):
     x = _vec(x, op)
     from .factors import is_factor
     if is_factor(x):
-        # (R's cumulative functions dispatch to Math.factor, whose call is the argument as written, R 4.5.3)
-        from .values import Lang, sym
-        err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
-        err.frames = ["Math.factor"]
-        raise err
+        # (R's cumulative functions dispatch to Math.factor: its error, in sumfactor (rill-more))
+        from .sumfactor import math_error
+        raise math_error(op, call)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
@@ -407,7 +442,10 @@ def _part(v):
 def _key(e, t):
     """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
     part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
-    if e is None:
+    # (a complex with an NA part is NA, matching any NA, R 4.5.3: match(c(1i, NA_complex_), NA) is NA 1 and
+    # match(complex(real = NA, imaginary = 1), NA) is 1; a NaN part is not NA, so complex(real = NaN, imaginary = 0)
+    # doesn't match NA)
+    if e is None or type(e) is PartNA:
         return ("NA",)
     if isinstance(e, complex):
         return ("C", _part(e.real), _part(e.imag))
@@ -457,7 +495,7 @@ def _as_int1(sess, v, call):
 
 def _incomparables(v, what):
     """The incomparables argument: None for none (FALSE or NULL), else its vector."""
-    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
         return None
     if not isinstance(v, RVector):
         raise NotSupported("%s(incomparables =) of this kind" % what)
@@ -488,7 +526,12 @@ def _incomparable_keys(inc, t):
     is refused."""
     from .base import coerce
     if inc.type == t or ORDER.index(inc.type) < ORDER.index(t):
-        return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        keys = set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+        # (with two NA or NaN keys, R's exclusion depends on their order and on the table, R 4.5.3:
+        # match(NaN, c(NA, NaN), incomparables = c(NA, NaN)) is 2 but with c(NaN, NA) is NA; one alone is exact)
+        if sum(1 for k in keys if k == ("NA",) or k == ("NaN",) or (type(k) is tuple and "NaN" in k)) > 1:
+            raise NotSupported("incomparables with more than one NA or NaN value")
+        return keys
     if inc.type == "double" and t in ("logical", "integer"):
         keys = set()
         for e in inc.data:
@@ -606,7 +649,12 @@ def unique(sess, call, args):
                      *_factor_extra(x)):
         _, dup = _dup_flags(sess, call, args, "unique")
         # (a factor stays one, with its levels: unique(factor(c("a", "b", "a"))) is a b with levels a b, R 4.5.3)
-        return _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        out = _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        if has_class(x, "Date") or has_class(x, "difftime"):
+            # (a Date stays one, without names: unique(as.Date(c(0, 0, 1))) is two Dates, R 4.5.3)
+            from .dates import restore
+            return restore(out, x)
+        return out
 
 
 # ---------------------------------------------------------------- any and all
@@ -730,8 +778,28 @@ def _order_of(x, decreasing, skey):
     key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    if len(good) >= KERNEL_MIN and x.type in ("double", "integer", "logical") and _kernels_on():
+        # (numbers, many: the runtime's stable argsort, the same order, kernels.py)
+        from .kernels import stable_order
+        if not bad:
+            order = stable_order(x.data, decreasing)
+            if order is not None:
+                return order, bad
+        else:
+            order = stable_order([x.data[k] for k in good], decreasing)
+            if order is not None:
+                return [good[k] for k in order], bad
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
     return good, bad
+
+
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
 
 
 def sort(sess, call, args):
@@ -754,6 +822,10 @@ def sort(sess, call, args):
         na_first = na_last.data[0] is False
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
+    if (date or has_class(x, "difftime")) and nm is None:
+        # (a Date of one extent sorts with its dimnames' labels, R 4.5.3)
+        from .dates import one_extent_names
+        nm = one_extent_names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
     # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
@@ -774,8 +846,8 @@ def sort(sess, call, args):
         out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
                     [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
         if date or has_class(x, "difftime"):
-            from .dates import restore
-            return restore(out, x)
+            from .dates import one_extent_kept, restore
+            return restore(one_extent_kept(out, x), x)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 

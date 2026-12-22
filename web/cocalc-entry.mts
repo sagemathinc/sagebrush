@@ -27,13 +27,15 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSyn
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The site's top-level directories that serve pages other than the notebook's: never on the entry. */
-export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge"];
+/** The site's top-level directories that serve pages other than the notebook's: never on the entry. (examples: the
+ * gallery's pages, in every dist since #18147; on the entry as before, none: its File ▸ Examples… says they aren't
+ * available there. Serving its data without its pages would want a security read of its own) */
+export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "vendor", "examples"];
 /** The pages the entry serves: the notebook page and its code runner (the site's and each engine's). */
 export const PAGES = [/^index\.html$/, /^runner\/index\.html$/, /^engine\/[0-9a-f]{20}\/runner\/index\.html$/];
 /** The other files the entry serves, by kind: none is a page a browser runs script in (served with its type and
  * nosniff). A built file that is neither this nor one of PAGES (nor _headers) stops the build. */
-export const SERVED = /\.(?:js|mjs|json|wasm|css|woff2|png|tzif|md|txt|webmanifest)$/;
+export const SERVED = /\.(?:js|mjs|json|wasm|css|woff2|png|tzif|bin|md|txt|webmanifest)$/;
 export const ENTRY_META = '<meta name="sagebrush-entry" content="cocalc">';
 
 type Rule = { lead: string[]; path: string; headers: string[] };
@@ -79,7 +81,11 @@ export function entryHeaders(site: string): string {
     }
     out.push(...r.lead, r.path, ...headers);
   }
-  return out.concat(tail).join("\n");
+  const text = out.concat(tail).join("\n");
+  // (the security review U1: a project page sets no cookie; the assets binding applies these headers to every answer. Any line naming
+  //  one is refused, indented or not: what the binding makes of a malformed one isn't this build's to guess)
+  if (/^\s*Set-Cookie\s*:/im.test(text)) throw new Error("_headers: a Set-Cookie on the project entry (sec2 U1)");
+  return text;
 }
 
 /** The notebook page, saying it is the entry. */

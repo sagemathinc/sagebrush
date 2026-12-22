@@ -161,7 +161,8 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   //  module's, and the exception it raises is still being handled while its own repr is made)
   const fromReprCode = `from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self):\n        warnings.warn('repr diagnostic', stacklevel=2)\n        return 'WARN_REPR'\n    def _repr_html_(self): return 42\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('ignore')\n    warnings.filterwarnings('always', category=FormatterWarning)\n    warnings.filterwarnings('always', module=r'^IPython\\.display$')\n    display(C())\nprint([x.category.__name__ for x in w])`.replace("import warnings", () => "import warnings\nfrom IPython.core.formatters import FormatterWarning");
   const fromRepr = await run(fromReprCode);
-  assert.equal(fromRepr.out, "WARN_REPR\n['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
+  assert.deepEqual(fromRepr.shown, [{ "text/plain": "WARN_REPR" }]);
+  assert.equal(fromRepr.out, "['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
   // (a stdout the caller replaced isn't flushed by the warning, as IPython's: its pending text stays pending)
   const redirected = await run(`import io, sys, warnings\nraw = io.BytesIO()\nw = io.TextIOWrapper(io.BufferedWriter(raw))\nfrom IPython.core.formatters import FormatterWarning\nfrom IPython.display import display\nclass C:\n    def __repr__(self): return 'PLAIN'\n    def _repr_html_(self): return 42\nold, sys.stdout = sys.stdout, w\ntry:\n    print('pending')\n    with warnings.catch_warnings():\n        warnings.simplefilter('error', FormatterWarning)\n        try:\n            display(C())\n        except FormatterWarning:\n            pass\n    before = raw.getvalue()\n    w.flush()\n    after = raw.getvalue()\nfinally:\n    sys.stdout = old\nprint(before, after)`);
   assert.equal(redirected.out, "b'' b'pending\\n'\n", redirected.err);
@@ -209,13 +210,13 @@ test("a text-only bundle from _repr_mimebundle_ is displayed; the canary and a n
   assert.deepEqual(md.shown, [{ "text/plain": "TP" }]);
   assert.equal(md.out, "");
   const any = await run(`class A:\n    def __repr__(self): return 'PLAIN'\n    def __getattr__(self, name): return lambda *a, **k: '<b>any</b>'\nfrom IPython.display import display\ndisplay(A())`);
-  assert.deepEqual(any.shown, [], "a value answering every name: no format but its text");
+  assert.deepEqual(any.shown, [{ "text/plain": "PLAIN" }], "a value answering every name: no format but its text");
   assert.equal(any.err, "");
-  assert.equal(any.out, "PLAIN\n");
+  assert.equal(any.out, "");
   const attr = await run(`class B:\n    _repr_html_ = '<b>s</b>'\n    def __repr__(self): return 'PLAIN'\nfrom IPython.display import display\ndisplay(B())`);
-  assert.deepEqual(attr.shown, [], "_repr_html_ a str, not callable: not used");
+  assert.deepEqual(attr.shown, [{ "text/plain": "PLAIN" }], "_repr_html_ a str, not callable: not used");
   assert.equal(attr.err, "", "…and not called (nothing reported)");
-  assert.equal(attr.out, "PLAIN\n");
+  assert.equal(attr.out, "");
 });
 
 test("the Jupyter kernel: a value whose only formatter raises posts no execute_result", async () => {

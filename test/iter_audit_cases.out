@@ -1,0 +1,29 @@
+1 zip ['end', 'end']
+1v zip ['VE first', 'VE first']
+1 map ['end', 'end']
+1v map ['VE first', 'VE first']
+1 enum ['end', 'end']
+1v enum ['VE first', 'VE first']
+1 iter ['end', 'end']
+1v iter ['VE first', 'VE first']
+1 list-it ['end', 'end']
+1v list-it ['VE first', 'VE first']
+2 iter (42,)
+2 next ('override',)
+2 zipnext (('override',),)
+2 enum ['E', ('E',)]
+2 map [('m',)]
+3 enum ret big [42]
+3 enum ret small [42]
+3 zip ret [42]
+3 map ret [42]
+4 stale return [None, None, None, None]
+4 reversed subclass (1, [1], 2, 5, 'RP', ['b', 'a'])
+4 late override (('override',),)
+4 override mid-loop [(1,), ('o',), ('o',)]
+4 subclass from __iter__ ('override',)
+4 ended for good ('end', 'end')
+4 iter of a subclass instance is itself (True, True, 'ZI', 'e')
+4 stale return, wrapped inner loop [None, None, None, None, None, None]
+4 filter predicate's loop [None, None, None, None]
+4 reverse hook's existing iterator (2, 'reversed', 'RO')

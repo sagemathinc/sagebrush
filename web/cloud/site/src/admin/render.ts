@@ -18,7 +18,7 @@ const hour = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000)
 const STYLE = "body{font:14px system-ui,sans-serif;margin:24px;color:#222}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:right}td.l,th.l{text-align:left}nav a{margin-right:12px}footer{margin-top:24px;color:#777;font-size:12px}";
 
 export function page(title: string, body: string, rowsRead: number | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a><a href="/admin/lti">LTI tool</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
 }
 
 /** A refusal or a failure: no data at all. */

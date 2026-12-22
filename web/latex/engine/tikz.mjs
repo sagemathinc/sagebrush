@@ -13,33 +13,16 @@
 // Geometry: the picture's user space is TeX points (1 cm = 72.27/2.54 pt), y up; a path is lines and cubic Béziers in
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
-export const TIKZ_LIMITS = {
-  ITEMS: 20000,            // path segments in one picture
-  EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
-  FOREACH_DEPTH: 4,        // \foreach inside \foreach
-  LEX_TEXT: 4 * 2 ** 20,   // UTF-8 bytes read in one picture, all together: its source, and each \foreach body as it is
-                           // scanned for each variable and then read
-  SCOPE_DEPTH: 32,         // a scope inside a scope
-  OPTION_TEXT: 1000000,    // options and styles applied in one picture, all together: their UTF-8 bytes, and 32 for
-                           // each list (a style naming styles many times over is work that grows with each level, not
-                           // only with the depth)
-  STYLE_DEPTH: 8,          // a .style naming another style, naming another...
-  GRID_LINES: 2000,        // lines one grid draws
-  EXPR_LEN: 400,           // characters of one math expression
-  EXPR_DEPTH: 40,          // nesting of one math expression
-  COORD_MAX: 2845275.6,    // |x|, |y| in pt (1000 m): past it, a named problem, not an SVG of that size
-  SVG_BYTES: 2 * 2 ** 20,  // the picture's SVG
-  SRC_MAX: 256 * 1024,     // a picture's source, and one \foreach body once its variables are replaced: UTF-8 bytes
-  NODES: 2000,             // nodes in one picture, labels included (each one's text typeset by KaTeX)
-  NODE_TEXT: 256 * 1024,   // UTF-8 bytes of node text typeset in one picture, all nodes together (typesetting costs far
-                           // more per byte than reading)
-  LABEL_TEXT: 8 * 1024,    // UTF-8 bytes of one line of a node's text, before it is typeset (so one render is small)
-  LABEL_HTML: 2 ** 20,     // UTF-8 bytes of the HTML of a picture's node text, all together, metered as each is made
-  TIKZSET: 64 * 1024,      // the document's \tikzset styles, all together (kept by render.mjs): UTF-8 bytes
-};
+import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
+// (the limits, the named failure and two helpers live in tikz-shared.mjs, in the main group: render.mjs uses them
+//  without this module, which is in the lazy figures' chunk; re-exported here for the tests and tools)
+import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
+export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 
+// (a style text's mark: appended to a key's own action, not replacing it; \x01 is in no picture's text, the lexer's input)
+const BUILTIN = "\x01builtin,";
 const PT_PER_CM = 72.27 / 2.54;
-const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
+const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.30554, em: 10.00002 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
 // (xcolor's base colours, as its own definitions: names a document uses without \definecolor)
 const BASE = {
@@ -48,8 +31,6 @@ const BASE = {
   lime: [0.75, 1, 0], olive: [0.5, 0.5, 0], orange: [1, 0.5, 0], pink: [1, 0.75, 0.75], purple: [0.75, 0, 0.25], teal: [0, 0.5, 0.5], violet: [0.5, 0, 0.5],
 };
 
-/** A named failure: what the picture uses that the preview doesn't draw (or can't), shown in its placeholder. */
-export class TikzError extends Error { constructor(why) { super(why); this.why = why; } }
 const fail = (why) => { throw new TikzError(why); };
 
 // ------------------------------------------------------------------ the lexer: the source as tokens
@@ -76,6 +57,13 @@ function lex(src) {
   while (i < n) {
     const c = src[i];
     if (c === "%") { while (i < n && src[i] !== "\n") i++; continue; }
+    // (a blank line, an end of line then a line of only spaces or tabs, is TeX's \par: Codex on #18562, a blank line in
+    //  an unbraced \foreach body stops TeX as a written \par does)
+    if (c === "\n") {
+      let j = i + 1;
+      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\r")) j++;
+      if (src[j] === "\n") { out.push({ t: "cs", v: "par" }); i = j; continue; }
+    }
     if (/\s/.test(c)) { i++; continue; }
     if (c === "\\") {
       const m = /^\\([A-Za-z@]+|.)/.exec(src.slice(i, i + 64));
@@ -88,18 +76,6 @@ function lex(src) {
     out.push({ t: "ch", v: c }); i++;
   }
   return out;
-}
-/** A string's length in UTF-8 bytes, counted (never encoded): an unpaired surrogate as U+FFFD's 3. */
-export function utf8Len(s) {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c < 0xdc00 && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
-    else n += 3;
-  }
-  return n;
 }
 const MORE_TEXT = () => "more than " + TIKZ_LIMITS.LEX_TEXT / 2 ** 20 + " MiB of picture text read, \\foreach bodies expanded included";
 // (the end of the {group} starting at j, or -1)
@@ -206,41 +182,93 @@ export function splitOptions(text) {
 const unbrace = (v) => { v = v.trim(); return v.startsWith("{") && v.endsWith("}") && skipGroup(v, 0) === v.length - 1 ? v.slice(1, -1).trim() : v; };
 
 /** A colour expression (xcolor's: name, name!pct, name!pct!name, ...) as "rgb(r,g,b)", or null. */
+// (a colour from xcolor's models, as CSS rgb() kept unrounded (a mix of it rounds once, at the end, as xcolor's), or null:
+//  rgb, gray and cmyk in 0..1, RGB in 0..255, HTML six hex digits; cmyk as xcolor converts it, 1 - min(1, c + k))
+function defineColor(model, spec) {
+  const n = String(spec).split(",").map((x) => (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(x) ? +x : NaN)), ok = (k, max) => n.length === k && n.every((x) => x >= 0 && x <= max);
+  const rgb = (v) => "rgb(" + v.map((x) => +x.toFixed(4)).join(",") + ")";
+  if (model === "rgb" && ok(3, 1)) return rgb(n.map((x) => x * 255));
+  if (model === "RGB" && ok(3, 255)) return rgb(n);
+  if (model === "gray" && ok(1, 1)) return "gray(" + +n[0].toFixed(6) + ")";
+  // (cmyk kept as cmyk: a tint of it mixes in its own model, white there 0,0,0,0, as xcolor's; converted when painted)
+  if (model === "cmyk" && ok(4, 1)) return "cmyk(" + n.map((x) => +x.toFixed(6)).join(",") + ")";
+  if (model === "HTML" && /^\s*[0-9A-Fa-f]{6}\s*$/.test(spec)) return "#" + spec.trim();
+  return null;
+}
 export function colorRgb(spec, docColors = {}) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
+  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta and yellow in cmyk, the rest rgb)
   const base = (name) => {
-    if (Object.hasOwn(BASE, name)) return BASE[name];
+    // (a document's or picture's own definition first: \definecolor{red}... replaces xcolor's red, as in TeX)
     if (Object.hasOwn(docColors, name)) return parseCss(docColors[name]);
+    if (Object.hasOwn(BASE, name)) return Object.hasOwn(BASE_MODEL, name) ? BASE_MODEL[name] : { m: "rgb", v: BASE[name] };
     return null;
   };
   let c = base(parts[0]);
   if (!c) return null;
+  // (a mix is in the first colour's model, the other converted to it, but a gray first takes the other's model; 100%
+  //  keeps the first as it is, 0% takes the other as it is, as xcolor's)
   for (let k = 1; k < parts.length; k += 2) {
     const pct = Number(parts[k]);
     if (!(pct >= 0 && pct <= 100) || !/^\d+(\.\d+)?$/.test(parts[k])) return null;
-    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE.white;
+    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE_MODEL.white;
     if (!other) return null;
-    c = c.map((x, q) => (x * pct) / 100 + other[q] * (1 - pct / 100));
+    if (pct === 100) continue;
+    if (pct === 0) { c = other; continue; }
+    const m = c.m === "gray" ? other.m : c.m, a = toModel(c, m), b = toModel(other, m);
+    c = { m, v: a.map((x, q) => (x * pct) / 100 + b[q] * (1 - pct / 100)) };
   }
-  return "rgb(" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
+  return "rgb(" + toModel(c, "rgb").map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
 }
 // (a document colour as the renderer keeps it, "rgb(r,g,b)" or "#rrggbb", as [0..1] components)
+// (a path that is one rectangle on the axes, as its region [x0, y0, x1, y1], or null: moves, then straight lines only,
+//  through exactly 4 distinct corners, each side along one axis, back to its start (by Z or a last line to it))
+function axisRect(d) {
+  const sub = d.replace(/^(M[^MLCZ]+)+(?=M)/, "");
+  if (!/^M[^MLCZ]+(L[^MLCZ]+)+Z?$/.test(sub)) return null;
+  const p = [...sub.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]).filter((q, k, a) => k === 0 || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]);
+  if (p.length === 5 && p[4][0] === p[0][0] && p[4][1] === p[0][1]) p.pop();
+  if (p.length !== 4 || new Set(p.map((q) => q.join())).size !== 4) return null;
+  if (!p.every((q, k) => { const o = p[(k + 1) % 4]; return (q[0] === o[0]) !== (q[1] === o[1]); })) return null;
+  const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+// (xcolor's models of its own named colours, and its conversions: gray g is rgb (g,g,g) and cmyk (0,0,0,1-g); cmyk to
+//  rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b); rgb to gray
+//  0.3r + 0.59g + 0.11b)
+const BASE_MODEL = { white: { m: "gray", v: [1] }, black: { m: "gray", v: [0] }, gray: { m: "gray", v: [0.5] }, darkgray: { m: "gray", v: [0.25] }, lightgray: { m: "gray", v: [0.75] },
+  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] } };
+function toModel(c, m) {
+  if (c.m === m) return c.v;
+  const rgb = c.m === "gray" ? [c.v[0], c.v[0], c.v[0]] : c.m === "cmyk" ? c.v.slice(0, 3).map((x) => 1 - Math.min(1, x + c.v[3])) : c.v;
+  if (m === "rgb") return rgb;
+  if (m === "gray") return [0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]];
+  if (c.m === "gray") return [0, 0, 0, 1 - c.v[0]];
+  const k = Math.min(...rgb.map((x) => 1 - x));
+  return [...rgb.map((x) => 1 - x - k), k];
+}
 function parseCss(css) {
-  let m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(css);
-  if (m) return [m[1], m[2], m[3]].map((x) => +x / 255);
+  const cm = /^(cmyk|gray)\(([\d.,]+)\)$/.exec(css);
+  if (cm) return { m: cm[1], v: cm[2].split(",").map(Number) };
+  let m = /^rgb\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/.exec(css);
+  if (m) return { m: "rgb", v: [m[1], m[2], m[3]].map((x) => +x / 255) };
   m = /^#([0-9a-fA-F]{6})$/.exec(css);
-  if (m) return [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255);
+  if (m) return { m: "rgb", v: [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255) };
   return null;
 }
 
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to2", "<<": "to2", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "latex" };
+// (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
+//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
+const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
+// an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
 function arrowSpec(o) {
   const m = /^([^-]*?)-([^-]*)$/.exec(o.replace(/\{([A-Za-z]+)(\[[^\]]*\])?\}/g, "$1"));
   if (!m) return null;
-  const tip = (t, end) => (t === "" ? null : Object.hasOwn(TIPS, t) ? TIPS[t] : fail("an arrow tip the preview doesn't draw: " + t));
   if (!(m[1] === "" || Object.hasOwn(TIPS, m[1])) || !(m[2] === "" || Object.hasOwn(TIPS, m[2]))) return null;
-  return { start: tip(m[1], 0), end: tip(m[2], 1) };
+  return { start: m[1], end: m[2] };
 }
 
 // ------------------------------------------------------------------ affine transforms [a b c d e f]: (x,y) -> (ax+cy+e, bx+dy+f)
@@ -257,11 +285,17 @@ const rot = (deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Mat
 
 // ------------------------------------------------------------------ the picture
 class Picture {
+  // the picture's colours: the document's, then its own \definecolor, local to the picture and to each scope, as TeX's
+  // groups keep them (copied when first read, inside the picture's own error handling)
+  get colors() { return (this._colors ??= Object.assign(Object.create(null), this.R?.colors || {})); }
+  set colors(v) { this._colors = v; }
   constructor(R, opts) {
     this.R = R; this.opts = opts || {};
+
     this.styles = new Map();          // name -> option text (.style)
     this.named = new Map();           // coordinate name -> canvas point
     this.paths = [];                  // drawn paths: {d: [[cmd, pts...]], st}
+    this.clips = [];                  // clipping paths: {id, d, parent, rect}
     this.items = 0; this.expansions = 0; this.lexed = 0; this.optionText = 0;
     // (a test's window on the work: opts.trace.peak, the most text read or about to be made at any point, in bytes)
     this.trace = opts?.trace || null;
@@ -285,7 +319,11 @@ class Picture {
 
   // ---- state: a scope's transform and style
   base() {
-    return { m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+    // (bb: the bounding box's frame, shared by everything drawn in this scope: frozen once a path is used as the
+    //  bounding box; a scope has its own, starting as its parent's was)
+    // (cf: the clip frame, a pgf scope's: a clip lasts until its {scope} or the picture ends, a \foreach pass's TeX group
+    //  doesn't end it)
+    return { bb: { frozen: false }, cf: { clip: null }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
@@ -307,7 +345,25 @@ class Picture {
     if (m) {
       if (val === null) fail("a .style without its definition");
       const name = m[1].trim();
-      this.styles.set(name, m[2] === "append style" && this.styles.has(name) ? this.styles.get(name) + "," + val : val);
+      // (a key's .style replaces what it does; .append style adds to it: for use as bounding box, an append to the key
+      //  itself (no .style of the document's before) is marked, so the key's own action still runs (BUILTIN))
+      const app = m[2] === "append style";
+      this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && (name === "use as bounding box" || name === "clip") ? BUILTIN + val : val);
+      return;
+    }
+    // (use as bounding box: the key itself, and a style appended to it as well (\tikzset{use as bounding box/.append
+    //  style={draw}}), as TikZ runs both)
+    // (a .style of the document's replaces the key: then only that style runs, below (Codex round 2 on #18032))
+    // (clip: the path clips what follows it in its scope (\clip, \path[clip]), the path's own as use as bounding box, and
+    //  as it, a document's .style of clip replaces it, an .append style runs after it)
+    if (val === null && key === "clip" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
+      st.clipPath = true;
+      if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
+      return;
+    }
+    if (val === null && key === "use as bounding box" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
+      st.useAsBox = true;
+      if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
       return;
     }
     if (val === null && this.styles.has(key)) { this.options(this.styles.get(key), st, depth + 1); return; }
@@ -320,29 +376,27 @@ class Picture {
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
-      if (key === "every picture" || key === "baseline") return;
+      if (key === "every picture") return;
+
+      // (baseline with no value: the picture's y = 0 on the text's baseline)
+      if (key === "baseline") { st.baseline = "0pt"; return; }
       if (key === "transform shape") { st.tshape = true; return; }
-      // (plot's handler: smooth, pgf's curveto handler; sharp plot, lines (the default))
-      if (key === "smooth") { st.plotSmooth = true; return; }
-      if (key === "sharp plot") { st.plotSmooth = false; return; }
+      // (SPEC.md §1.2–1.3: keep plot options in order and local to this option state. Prepend to shared history.)
+      if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
       if (SHAPES.has(key)) { st.shape = key; return; }
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
       const a = arrowSpec(key);
-      if (a) { st.arrows = { start: a.start && (a.start === "to" ? st.defaultTip : a.start), end: a.end && (a.end === "to" ? st.defaultTip : a.end) }; return; }
-      const c = colorRgb(key, this.R.colors);
+      if (a) { st.arrows = this.arrows(a); return; }
+      const c = colorRgb(key, this.colors);
       if (c) { st.color = c; return; }
       fail("an option the preview doesn't draw: " + key);
     }
     const num = () => evalMath(val).v;
     const dim = (unitless = 1) => { const r = evalMath(val); return r.units ? r.v : r.v * unitless; };
-    // (plot's keys, as TikZ's: domain a:b (-5:5), samples (25, at least 2), samples at (a \foreach list), variable (\x),
-    //  tension (0.5): pgf's support points at 0.2775 x tension of the neighbours' difference)
-    if (key === "domain") { const d = /^([^:]+):([^:]+)$/.exec(val); if (!d) fail("a domain the preview can't read: " + val); st.plotDomain = [evalMath(d[1]).v, evalMath(d[2]).v]; st.plotAt = null; return; }
-    if (key === "samples") { st.plotSamples = Math.max(2, num()); st.plotAt = null; return; }
-    if (key === "samples at") { st.plotAt = val; return; }
+    // (plot's keys, kept as written, in order: tikz-plot.mjs reads them; the variable is a macro's name)
+    if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
-    if (key === "tension") { st.plotTension = num(); return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
@@ -358,7 +412,7 @@ class Picture {
       case "minimum size": st.minw = st.minh = Math.max(0, dim(1)); return;
       case "shape": if (!SHAPES.has(val)) fail("a node shape the preview doesn't draw: " + val); st.shape = val; return;
       case "font": Object.assign(st, fontOf(val)); return;
-      case "text": { const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
+      case "text": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
       case "align": if (!/^(?:flush )?(left|right|center)$/.test(val)) fail("a node alignment the preview doesn't know: " + val); st.align = val.replace("flush ", ""); return;
       case "pos": st.pos = num(); return;
       case "name": st.name = nodeName(val); return;
@@ -366,9 +420,9 @@ class Picture {
       case "label": st.labels = [...st.labels, val]; return;
       case "text width": case "text height": case "text depth": case "pin": case "label distance":
         fail("a node's " + key + " isn't drawn by the preview yet");
-      case "color": { const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; return; }
-      case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
-      case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
+      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; return; }
+      case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
+      case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
       case "line width": st.lw = Math.max(0, Math.min(100, dim(1))); return;
       case "opacity": st.op = clamp01(num()); return;
       case "draw opacity": st.dop = clamp01(num()); return;
@@ -398,8 +452,11 @@ class Picture {
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
-      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
-      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
+      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      // (the picture's baseline: a y as a dimension, or a point's y, read when the picture ends (svg), so the current
+      //  bounding box and every node are known)
+      case "baseline": st.baseline = val; return;
+      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
     }
@@ -463,13 +520,22 @@ class Picture {
     while (i < hi) {
       const tk = toks[i];
       if (tk.t === "ch" && tk.v === ";") { i++; continue; }
+      // (\par, a blank line in the picture or written: nothing to TikZ between its commands)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       if (tk.t !== "cs") fail(tk.t === "ch" ? "text the preview can't read in a picture: " + tk.v : "a group the preview can't read in a picture");
       const name = tk.v;
       i++;
       if (name === "draw" || name === "fill" || name === "filldraw" || name === "path" || name === "clip" || name === "shade" || name === "shadedraw" || name === "pattern") {
-        if (name === "clip" || name === "shade" || name === "shadedraw" || name === "pattern") fail("\\" + name + " isn't drawn by the preview yet");
+        if (name === "shade" || name === "shadedraw" || name === "pattern") fail("\\" + name + " isn't drawn by the preview yet");
         const end = toEnd(toks, i, hi);
-        this.path(name, toks.slice(i, end), st);
+        // (\clip is \path[clip], the key's style and all)
+        if (name === "clip") this.path("path", [{ t: "o", v: "clip" }, ...toks.slice(i, end)], st);
+        else this.path(name, toks.slice(i, end), st);
+        i = end + 1;
+      } else if (name === "useasboundingbox") {
+        // (\path[use as bounding box]: its path joins the box, not drawn, and the box is fixed from then on in this scope)
+        const end = toEnd(toks, i, hi);
+        this.path("path", [{ t: "o", v: "use as bounding box" }, ...toks.slice(i, end)], st);
         i = end + 1;
       } else if (name === "coordinate") {
         const end = toEnd(toks, i, hi);
@@ -481,6 +547,14 @@ class Picture {
         if (j < end) fail("a \\node followed by more than its text isn't drawn by the preview yet");
         this.node(spec, st, { at: spec.at ?? "0,0" });
         i = end + 1;
+      } else if (name === "definecolor") {
+        // (\definecolor{name}{model}{spec}, xcolor's: rgb, RGB, gray, HTML or cmyk; anything else is named, not guessed)
+        const a = toks.slice(i, i + 3);
+        if (a.length < 3 || a.some((t) => t.t !== "g")) fail("a \\definecolor the preview can't read");
+        const nm = a[0].v.trim(), c = defineColor(a[1].v.trim(), a[2].v);
+        if (!nm || nm.includes("!") || !c) fail("a \\definecolor the preview doesn't draw: {" + nm + "}{" + a[1].v.trim() + "}");
+        this.colors[nm] = c;
+        i += 3;
       } else if (name === "matrix" || name === "pic" || name === "graph") {
         fail("\\" + name + " isn't drawn by the preview yet");
       } else if (name === "foreach") {
@@ -490,8 +564,8 @@ class Picture {
         if (env !== "scope") fail(env ? "the " + env + " environment inside a picture isn't drawn by the preview yet" : "\\begin without its name");
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
-        const saved = new Map(this.styles);
-        let j = i + 1, inner = { ...st, arrows: { ...st.arrows } };
+        const saved = new Map(this.styles), savedColors = { ...this.colors };
+        let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen }, cf: { clip: st.cf?.clip } };
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
         let d = 1, k = j;
@@ -500,7 +574,7 @@ class Picture {
           if (toks[k].t === "cs" && toks[k].v === "end" && toks[k + 1]?.t === "g" && toks[k + 1].v.trim() === "scope" && --d === 0) break;
         }
         if (k >= hi) fail("a scope without its \\end{scope}");
-        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; }
+        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.colors = savedColors; }
         i = k + 2;
       } else if (name === "tikzset") {
         if (toks[i]?.t !== "g") fail("\\tikzset without its {...}");
@@ -539,7 +613,13 @@ class Picture {
     i++;
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
-    else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
+    else {
+      const end = bodyEnd(toks, i, hi);
+      // (an unbraced body is \pgffor@next's argument, which can't hold a paragraph: TeX stops at a \par or a blank line in
+      //  it, "Paragraph ended before \pgffor@next was complete" (Codex on #18562); in braces it may)
+      for (let k = i; k <= end; k++) if (toks[k].t === "cs" && toks[k].v === "par") fail("a paragraph (\\par or a blank line) inside an unbraced \\foreach body, which TeX stops at: put the body in braces");
+      body = srcOf(toks.slice(i, end + 1)); next = end + 1;
+    }
     const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
@@ -567,18 +647,25 @@ class Picture {
         for (let k = 0; k < pieces.length; k++) { out += text.slice(pieces[k][0], pieces[k][1]).replace(res[q], () => vals[q]); if (k < keep.length) out += text.slice(keep[k][0], keep[k][1]); }
         text = out; size = next;
       }
-      this.run(this.lex(text), st, depth + 1, 0, undefined, sdepth);
+      // (each pass its own group, as in TeX: a box fixed inside it is fixed only there)
+      // (\definecolor in it is the pass's too; a clip isn't: it holds until its scope ends, as pgf's)
+      const savedColors = Object.assign(Object.create(null), this.colors);
+      try { this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth); } finally { this.colors = savedColors; }
     }
     return next;
   }
 
   // ---- a path: its options, then its operations
   path(cmd, toks, st0) {
-    let st = { ...st0, arrows: { ...st0.arrows } };
+    // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
+    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
-    while (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; }
+    // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
+    for (;;) {
+      if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
+    }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
     let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
@@ -604,64 +691,82 @@ class Picture {
     let inlined = [];
     const inline = (k) => { while (isWord(toks, k, "node")) { const [spec, j] = this.nodeSpec(toks, k + 4, toks.length, "node"); inlined.push(spec); k = j; } return k; };
     const placeInline = () => { for (const spec of inlined) pending.push({ spec, cur, seg: lastSeg, sg: segs[segs.length - 1], mid: true }); inlined = []; };
-    // (plot, as TikZ's: [options] then coordinates {(a) (b) ...} or a point of the variable, (\x, {f(\x)}), taken at each
-    //  sample of the domain (the value written in for \x as \foreach writes it, so \x^2 at -1 is -1, as pgfmath reads
-    //  -1^2); its first point a move, or a line after --; smooth as pgf's curveto handler, else lines)
+    // (SPEC.md §1.1–1.3: inline points or a function at each sample, joined by lines or a smooth curve)
     const plot = (k, lineFirst) => {
       let ps = st;
       if (toks[k]?.t === "o") { ps = this.options(toks[k].v, { ...st, arrows: { ...st.arrows } }); k++; }
+      const keys = [];
+      for (let opt = ps.plotKeys; opt; opt = opt.prev) keys.push([opt.key, opt.val]);
+      keys.reverse();
       // (the plot's own options transform its points (plot[yshift=1cm]); the path is drawn in the enclosing one's space)
       const local = ps.m === st.m ? null : mul(inverse(st.m), ps.m);
-      const at = (p) => checkPt(local ? apply(local, p) : p);
+      let lastPoint;
+      const at = (p) => { lastPoint = p; return checkPt(local ? apply(local, p) : p); };
       const pts = [];
       if (isWord(toks, k, "coordinates")) {
         k += 11;
         if (toks[k]?.t !== "g") fail("plot coordinates without its {...}");
-        // (+(a,b) relative to the reference point, ++(a,b) moving it, as on a path)
-        let pref = ref, mode = 0;
+        // (cycle-rel-last-then-rel and cycle-relrel-then-rel: both + and ++ use the reference
+        //  from before the plot, or the origin when the plot starts the path)
+        const plotRef = ref ?? [0, 0];
+        let relative = false;
         for (const t of this.lex(toks[k].v)) {
-          if (t.t === "ch" && t.v === "+") { mode = Math.min(2, mode + 1); continue; }
+          if (t.t === "ch" && t.v === "+") { relative = true; continue; }
           if (t.t !== "c") { if (!(t.t === "ch" && /\s/.test(t.v))) fail("plot coordinates with something not a point: " + JSON.stringify(srcOf([t]))); continue; }
-          let p;
-          if (mode) { if (!pref) fail("a relative point with nothing before it"); const v = this.pointOf(t.v, ps, { rel: true }); p = [pref[0] + v[0], pref[1] + v[1]]; }
-          else p = this.pointOf(t.v, ps);
-          if (mode !== 1) pref = p;
-          mode = 0; pts.push(at(p));
+          const p = this.pointOf(t.v, ps, { rel: relative });
+          pts.push(at(relative ? [plotRef[0] + p[0], plotRef[1] + p[1]] : p));
+          relative = false;
         }
         k++;
       } else if (toks[k]?.t === "c") {
-        // (TikZ's samples: \foreach over "start, start + (end - start)/(samples - 1), ..., end", samples at least 2 and not
-        //  rounded, or over samples at; each item written in for the variable as \foreach writes it, so \x^2 at -1 is -1,
-        //  as pgfmath reads -1^2, and samples at={1+2} is 1+2^2 in \x^2)
+        // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
-        let xs;
-        if (ps.plotAt) xs = expandList(ps.plotAt, TIKZ_LIMITS.ITEMS, "a plot");
-        else {
-          const [a, b] = ps.plotDomain ?? [-5, 5], n = ps.plotSamples ?? 25, d = (b - a) / (n - 1);
-          const A = texNum(toSp(a)), B = texNum(toSp(b));
-          xs = Math.abs(d) < 0.0001 ? [A, B] : expandList(A + "," + texNum(toSp(a + d)) + ",...," + B, TIKZ_LIMITS.ITEMS, "a plot");
+        const xs = plotSamples(keys,
+          { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
+        // (fn-at-sum-square and fn-at-neg-square: the sample is written in as text before applying operators)
+        for (const x of xs) {
+          const expr = text.replace(re, () => x);
+          pts.push(at(this.pointOf(plotMath(expr), ps)));
         }
-        for (const x of xs) pts.push(at(this.pointOf(text.replace(re, () => x), ps)));
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
-      if (!pts.length) return k;
-      if (lineFirst && cur) { line(pts[0]); placeInline(); } else move(pts[0]);
-      if (!ps.plotSmooth) for (const p of pts.slice(1)) line(p);
-      else if (pts.length > 1) {
-        const T = 0.2775 * (ps.plotTension ?? 0.5);
-        let sup = pts[0];
-        for (let q = 1; q < pts.length - 1; q++) {
-          const d = [T * (pts[q + 1][0] - pts[q - 1][0]), T * (pts[q + 1][1] - pts[q - 1][1])];
-          curve(sup, [pts[q][0] - d[0], pts[q][1] - d[1]], pts[q]); sup = [pts[q][0] + d[0], pts[q][1] + d[1]];
-        }
-        const last = pts[pts.length - 1]; curve(sup, last, last);
+      // (an empty plot, coordinates {}, after a point: nothing drawn and the current point kept, but the reference for
+      //  + and ++ after it is the origin, as TikZ's output has it: (1,0) plot coordinates {} -- +(0,1) ends at (0,1).
+      //  One that starts the path leaves no point, as before: a relative point after it is said, not guessed)
+      if (!pts.length) { if (cur) ref = [0, 0]; return k; }
+      // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
+      const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
+      const cycle = hd.kind === "smooth cycle";
+      // (cycle2-then-line, line-cycle2-line: two points make no curve, but its second point starts the next line)
+      if (cycle && pts.length < 3) {
+        if (pts.length === 2 && k < toks.length) move(pts[1]);
+        ref = lastPoint;
+        return k;
       }
-      ref = cur;
+      if (hd.kind === "smooth" && pts.length === 1 && !(lineFirst && cur) && k === toks.length) return k;
+      // (the closed curve starts at the second point, as in the coords-*-cycle corpus cases)
+      if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[cycle ? 1 : 0]);
+      if (hd.kind === "lines") for (const p of pts.slice(1)) line(p);
+      else {
+        const sc = smoothCurve(pts, hd.tension, hd.kind === "smooth cycle");
+        for (const sg of sc.segments) curve(checkPt(sg.c1), checkPt(sg.c2), checkPt(sg.to));
+        if (sc.close) {
+          segs.push(["Z"]); cur = start; this.count();
+          // (cycle-then-abs and cycle-then-rel: draw from the second point, resolve offsets from the last)
+          if (k < toks.length) move(start);
+        }
+      }
+      // (smooth-rel-last-then-rel: the final input point supplies the next relative offset,
+      //  in the enclosing path's coordinates before applying the plot's local transform)
+      ref = lastPoint;
       return k;
     };
     while (i < toks.length) {
       const tk = toks[i];
+      // (\par, a blank line, where the path reads its next operation: skipped, as TikZ's own parser does (#18035).
+      //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
       if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
@@ -697,7 +802,8 @@ class Picture {
         i += 9; const q = coordAt(i); if (!q) fail("rectangle without its corner");
         const a = cur, b = q[0];
         if (!a) fail("rectangle with nothing before it");
-        move(a); line([b[0], a[1]]); line(b); line([a[0], b[1]]); segs.push(["Z"]);
+        // (as pgf draws it: up the first side, so a rectangle and a circle in one path leave a hole, nonzero)
+        move(a); line([a[0], b[1]]); line(b); line([b[0], a[1]]); segs.push(["Z"]);
         cur = b; settle(b, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "circle") || isWord(toks, i, "ellipse")) {
@@ -825,9 +931,21 @@ class Picture {
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
-    if (segs.length && (st.doDraw || st.doFill)) this.emit(cut, st);
+    // (a clipping path is drawn or not, never filled: TikZ stops on fill with clip, "Extra options not allowed")
+    if (st.clipPath && st.doFill) fail("a clipping path that is also filled (TikZ allows draw only)");
+    // (every path's extent counts toward the picture's box, painted or not (\path reserves its space, as in TeX))
+    if (segs.length) this.emit(cut, st);
+    else if (st.clipPath) this.addClip("", st);
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
+    // (a clipping path fixes the box once it and its nodes are in it, until its TeX group ends, as TeX's does)
+    if (st.clipPath && st.bb) st.bb.frozen = true;
+    // (a path used as the bounding box fixes the box once it and its nodes are in it, a path with no segment too)
+    if (st.useAsBox && st.bb) {
+      // (fixed while still empty: TeX reserves nothing (a 0 x 0 box at the origin) and paints what follows outside it)
+      if (!this.box) this.reservedEmpty = true;
+      st.bb.frozen = true;
+    }
   }
 
   // ---- lines to and from a node's name stop at its border (its outer sep included), toward the other end
@@ -914,7 +1032,7 @@ class Picture {
     const tw = Math.max(0, ...lines.map((l) => l.w));
     const th = lines.length ? lines[0].h + (lines.length - 1) * skip : 0, td = lines.length ? lines[lines.length - 1].d : 0;
     const isx = st.isx * sc, isy = st.isy * sc, minw = st.minw * sc, minh = st.minh * sc;
-    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.3 * f * sc, edges: [] };
+    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [] };
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
@@ -959,8 +1077,8 @@ class Picture {
         segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
       }
       this.count(segs.length);
-      this.emit(segs, { ...st, m: ID });
-    } else this.addBox(borderBox(nd));
+      this.emit(segs, { ...st, m: ID, clipPath: false });
+    } else if (!st.bb?.frozen) this.addBox(borderBox(nd));
     // its text: each line's left and baseline, in the canvas
     const top = cy + (th + td) / 2, left = cx - tw / 2;
     let y = top - (lines[0]?.h ?? 0);
@@ -968,6 +1086,11 @@ class Picture {
       l.x = left + (st.align === "left" ? 0 : st.align === "right" ? tw - l.w : (tw - l.w) / 2); l.base = y; y -= skip;
       checkPt([l.x, l.base]); checkPt([l.x + l.w, l.base + l.h]);
     }
+    // (its text is HTML over the SVG, not clipped by it: drawn only when it lies inside every clip, all rectangles on the
+    //  axes; text a clip would cut is named)
+    const clip = st.cf?.clip;
+    if (clip && lines.length && !(clip.rect && left >= clip.rect[0] - 0.01 && top - (th + td) >= clip.rect[1] - 0.01 && left + tw <= clip.rect[2] + 0.01 && top <= clip.rect[3] + 0.01))
+      fail("a node's text across a clip isn't drawn by the preview yet");
     this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, size: f * sc });
     // its labels: label=[options]where:text, a node of its own at this node's border, its anchor facing this one
     for (const lab of st.labels) {
@@ -1007,15 +1130,42 @@ class Picture {
     }
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    if (st.doDraw) for (const [tip, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
-      if (!tip || !at) continue;
+    if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
+      const [tip, wide, size] = this.tipOf(name, st);
+      if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
-      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
+      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(size, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
-    this.box = this.box ? [Math.min(this.box[0], bx[0]), Math.min(this.box[1], bx[1]), Math.max(this.box[2], bx[2]), Math.max(this.box[3], bx[3])] : bx;
-    this.paths.push({ d, st });
+    // (a fixed box takes nothing more; the path is painted only if drawn or filled)
+    if (!st.bb?.frozen) this.addBox(bx);
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip });
+    if (st.clipPath) this.addClip(d, st);
+  }
+  // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
+  // clipped by the outer one). rect: the clip's region when it and every clip around it are rectangles on the axes (an
+  // empty path clips everything: an empty region), what a node's text, HTML over the SVG, is checked against
+  addClip(d, st) {
+    if (!st.cf) return;
+    const parent = st.cf.clip, r = d ? axisRect(d) : [0, 0, -1, -1];
+    const rect = r && (!parent || parent.rect) ? (parent ? [Math.max(r[0], parent.rect[0]), Math.max(r[1], parent.rect[1]), Math.min(r[2], parent.rect[2]), Math.min(r[3], parent.rect[3])] : r) : null;
+    st.cf.clip = { id: "tk" + ++this.R.idn, d, parent, rect };
+    this.clips.push(st.cf.clip);
+  }
+  // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
+  //  #18630): its {start, end}, each a name or ""
+  arrows(a) { return { start: a.start || null, end: a.end || null }; }
+  // a tip's name at draw time: [the shape painted, whether it widens the box, the shape whose size the box takes]. > and <
+  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two heads (to2, as before, Codex on
+  //  #18630), the box as wide as the default tip
+  tipOf(name, st) {
+    if (!name) return [null, false, null];
+    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
+    const def = st.defaultName;
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, "to"] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">>" || name === "<<") { const [, wide, size] = this.tipOf(">", st); return ["to2", wide, size]; }
+    return [TIPS[name], !LEGACY_TIPS.has(name), TIPS[name]];
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
@@ -1023,8 +1173,35 @@ class Picture {
     return this.markers.get(key);
   }
 
-  svg() {
-    if ((!this.paths.length && !this.nodeList.length) || !this.box) return null;
+  // the picture's baseline, a y in TeX's coordinates, pt: a dimension (a bare number is pt), or a point's y: the current
+  // bounding box's centre or a compass anchor of it, a node's anchor or any coordinate, after an xshift/yshift as TikZ's
+  // ([yshift=-1ex]current bounding box.center)). TikZ reads it in the canvas, outside the picture's own transform and
+  // x/y vectors (scale, rotate, shift, x=, y=), so the point is read in a fresh state
+  baselineY(spec) {
+    const st = this.base();
+    const t = unbrace(spec);
+    if (!t.startsWith("(")) return evalMath(t).v;
+    if (!t.endsWith(")")) fail("a baseline the preview can't read: " + t);
+    let inner = t.slice(1, -1).trim(), d = [0, 0];
+    const o = /^\[([^\]]*)\]\s*/.exec(inner);
+    if (o) {
+      for (const kv of splitOptions(o[1])) {
+        const m = /^\s*([xy])shift\s*=\s*(.+?)\s*$/s.exec(kv);
+        if (!m) fail("a baseline option the preview doesn't draw: " + kv.trim());
+        d[m[1] === "x" ? 0 : 1] += evalMath(unbrace(m[2])).v;
+      }
+      inner = inner.slice(o[0].length);
+    }
+    const dy = d[1], cb = /^current bounding box(?:\.(.+))?$/.exec(inner);
+    if (!cb) return this.pointOf(inner, st)[1] + dy;
+    const [, y0, , y1] = this.box, a = (cb[1] ?? "center").trim();
+    const y = ["north", "north east", "north west"].includes(a) ? y1 : ["south", "south east", "south west"].includes(a) ? y0 : ["center", "east", "west"].includes(a) ? (y0 + y1) / 2 : null;
+    if (y === null) fail("an anchor of the current bounding box the preview doesn't draw: " + a);
+    return y + dy;
+  }
+  svg(st) {
+    if (!this.box && !this.reservedEmpty) return null;
+    if (!this.box) this.box = [0, 0, 0, 0];
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
     const [x0, y0, x1, y1] = this.box;
     const W = Math.max(1, x1 - x0), H = Math.max(1, y1 - y0);
@@ -1034,20 +1211,23 @@ class Picture {
       const st = p.st;
       const stroke = st.doDraw ? st.draw ?? st.color : "none", fill = st.doFill ? st.fill ?? st.color : "none";
       const d = p.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b));
-      let a = '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '"';
+      let a = '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "");
       if (st.doDraw) {
         a += ' stroke-width="' + fmtNum(st.lw) + '"';
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
-        if (st.arrows.end) a += ' marker-end="url(#' + this.marker(st.arrows.end, stroke, st.lw) + ')"';
-        if (st.arrows.start) a += ' marker-start="url(#' + this.marker(st.arrows.start, stroke, st.lw) + ')"';
+        const endTip = this.tipOf(st.arrows.end, st)[0], startTip = this.tipOf(st.arrows.start, st)[0];
+        if (endTip) a += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
+        if (startTip) a += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
       if (fop < 1 && st.doFill) a += ' fill-opacity="' + fmtNum(fop) + '"';
       body += a + "/>";
     }
+    // (each clip, inside the one before it in its scope: an SVG clipPath, its own clip-path the outer one)
+    for (const c of this.clips) defs += '<clipPath id="' + c.id + '"' + (c.parent ? ' clip-path="url(#' + c.parent.id + ')"' : "") + '><path d="' + c.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b)) + '"/></clipPath>';
     for (const [key, id] of this.markers) {
       const [tip, color, lw] = key.split("|");
       defs += markerSvg(id, tip, color, +lw);
@@ -1070,7 +1250,10 @@ class Picture {
     }
     // (its own inline styles, no stylesheet: the picture's box as TeX's, on the baseline; strokes past it shown. data-box:
     //  that box in TeX's coordinates, pt, x0 y0 x1 y1, for the tests and a later on-page correction)
-    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:baseline;width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
+    // (with a baseline option, its y on the text's baseline: the picture's bottom that far below it, as TeX's box)
+    // (the span's bottom is y1 - H, below y0 when the picture is under 1pt tall)
+    const base = st?.baseline == null ? null : checkPt([0, this.baselineY(st.baseline)])[1];
+    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:' + (base === null ? "baseline" : fmtNum(y1 - H - base || 0) + "pt") + ';width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
       "";
     // (the picture's size, UTF-8 bytes, from its parts before they are joined)
     const size = utf8Len(head) + (defs ? 13 + utf8Len(defs) : 0) + utf8Len(body) + 6 + utf8Len(texts) + 7;
@@ -1091,9 +1274,6 @@ const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very nea
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
 const FONT_SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
 const FONT_FAMILIES = { bfseries: "bold", bf: "bold", itshape: "italic", it: "italic", em: "italic", sffamily: "sans", sf: "sans", ttfamily: "mono", tt: "mono", rmfamily: null, rm: null, normalfont: null, upshape: null, mdseries: null };
-/** TeX's smaller fonts are drawn wider than 10pt scaled down (cmr9, cmr7, cmr5: their own design sizes): the width ratio,
- *  from the digits' widths, for a font of `f` times 10pt. KaTeX draws 10pt scaled, so its widths are the narrower ones. */
-export function designWidth(f) { return f >= 1 ? 1 : f >= 0.9 ? 1.028 : f >= 0.8 ? 1.063 : f >= 0.7 ? 1.163 : f >= 0.6 ? 1.25 : 1.39; }
 function fontOf(v) {
   const out = {};
   const rest = v.replace(/\\([A-Za-z]+)/g, (_, n) => {
@@ -1238,7 +1418,7 @@ function plotSpans(text, v) {
 function varDecls(text) {
   // (a path's or a scope's options, or a plot's: a node's, \\node[label={variable=\\t}], and math's [, $[0,1)$, are not;
   //  nor "plot" in a value or text, label={plot[variable=\\t]}: after "{", "=", "," or "[")
-  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
+  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern|useasboundingbox)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
   let m;
   while ((m = re.exec(text))) {
     if (m[0].startsWith("plot") && /[{=,[]\s*$/.test(text.slice(Math.max(0, m.index - 64), m.index))) continue;
@@ -1264,40 +1444,70 @@ function outside(text, spans) {
   out.push([a, text.length]);
   return out;
 }
-// (a number as TeX prints a dimension's value in pt, as \foreach writes its "..." items: the shortest decimal that reads
-//  back to the same multiple of 2^-16 pt (tex.web's print_scaled), ".0" dropped)
-export function texNum(sp) {
-  let out = sp < 0 ? "-" : "", v = Math.abs(sp);
-  out += Math.floor(v / 65536); let f = v % 65536;
-  if (f === 0) return out === "-0" ? "0" : out;
-  out += "."; f = 10 * f + 5; let delta = 10;
-  do { if (delta > 65536) f = f + 0x8000 - 50000; out += Math.floor(f / 65536); f = 10 * (f % 65536); delta *= 10; } while (f > delta);
-  return out;
-}
-const toSp = (x) => Math.round(x * 65536);
-/** A \foreach list, its "..." ranges expanded as pgffor does: the step is the last two items' difference (1 or -1 with
- * one item before), in TeX's fixed point (2^-16 pt), added again and again while the value hasn't passed the end, each
- * value written as TeX prints it; the items written out kept as written. At most `limit` items. */
+/** A \foreach list's items, its "..." ranges expanded (tikz-plot.mjs's expandForeach): at most `limit` items. */
 function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
-  const items = splitOptions(text).map(unbrace);
-  const out = [];
-  const push = (x) => { out.push(x); if (out.length > limit) fail(what + " of more than " + limit + " items"); };
-  for (let k = 0; k < items.length; k++) {
-    if (items[k] === "..." || items[k] === "\\ldots") {
-      if (k === 0 || k + 1 >= items.length) fail("a \\foreach range without its ends");
-      const a = toSp(evalMath(items[k - 1]).v), z = toSp(evalMath(items[k + 1]).v);
-      const step = k >= 2 && /^[-+\d.]+$/.test(items[k - 2]) ? a - toSp(evalMath(items[k - 2]).v) : z >= a ? 65536 : -65536;
-      if (step === 0 || Math.sign(step) !== Math.sign(z - a || step)) fail("a \\foreach range that never ends");
-      // (the number of steps first, from the ends: then a loop can't run on)
-      const n = Math.floor((z - a) / step);
-      if (n > limit) fail(what.replace(" list", " range") + " of more than " + limit + " items");
-      for (let j = 1; j <= n; j++) push(texNum(a + j * step));
-      k++;
-      continue;
+  return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
+}
+/** Rewrite sampled expressions for evalMath. In fn-at-sum-radians*, r ends the base of a following
+ *  power and converts the resulting term to degrees. A product before r belongs to that base too. */
+function plotMath(text) {
+  if (!/(?:^|[^A-Za-z])r(?![A-Za-z])|[*/^]\s*(?:\+\s*)*-/.test(text)) return text;
+  const parents = [], edits = new Map(), suffixes = new Set();
+  const newTerm = (start, outer = null) => ({ start, base: start, radians: 0, outer });
+  let term = newTerm(0), needsValue = true, afterProduct = false;
+  const insert = (at, s) => edits.set(at, (edits.get(at) ?? "") + s);
+  const finish = (end) => {
+    for (let t = term; t; t = t.outer) {
+      if (t.radians) {
+        insert(t.start, "deg(");
+        insert(t.base, "(deg(".repeat(t.radians - 1) + "(");
+        insert(end, ")");
+      }
+      if (t.outer) insert(end, ")");
     }
-    push(items[k]);
+  };
+  // A group or function argument has its own terms. Keep signs after an operator and in a number's exponent.
+  for (const { 0: token, index } of text.matchAll(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-z]+|\S/gi)) {
+    if (token === "r" && !needsValue) {
+      suffixes.add(index);
+      insert(index, term.radians ? "))" : ")");
+      term.radians++;
+    } else if (token === "(" || token === "{") {
+      parents.push(term);
+      term = newTerm(index + 1);
+      needsValue = true;
+      afterProduct = false;
+    } else if (token === ")" || token === "}") {
+      finish(index);
+      term = parents.pop() ?? newTerm(index + 1);
+      needsValue = false;
+      afterProduct = false;
+    } else if (/^[,:?<>=&|]$/.test(token) || (!needsValue && (token === "+" || token === "-"))) {
+      finish(index);
+      term = newTerm(index + 1);
+      needsValue = true;
+      afterProduct = false;
+    } else {
+      // A minus after *, / or ^ starts an operand that runs to the end of this term.
+      // fn-at-radians-neg-div: the denominator's r converts that operand on its own.
+      if (afterProduct && token === "-") {
+        insert(index, "(");
+        term = newTerm(index, term);
+      }
+      if (!term.radians && (token === "+" || token === "-")) {
+        term.start = index;
+        term.base = index + 1;
+      }
+      afterProduct = /^[*/^]$/.test(token) || (afterProduct && token === "+");
+      needsValue = /^[+*/^!-]$/.test(token);
+    }
   }
-  return out;
+  finish(text.length);
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    out += (edits.get(i) ?? "") + (suffixes.has(i) ? "" : text[i]);
+  }
+  return out + (edits.get(text.length) ?? "");
 }
 function splitSlash(item, n) {
   if (n === 1) return [item];
@@ -1371,10 +1581,10 @@ export function renderTikz(src, opts, R) {
     let i = 0;
     if (toks[0]?.t === "o") { st = P.options(toks[0].v, st); i = 1; }
     P.run(toks, st, 0, i);
-    html = P.svg();
+    html = P.svg(st);
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
-    if (e instanceof TikzError) throw e;
+    if (isTikzError(e)) throw e;
     throw new TikzError("a picture the preview couldn't draw (" + (e instanceof RangeError ? "too large" : "an internal error") + ")");
   }
   if (html === null) throw new TikzError("an empty picture");
