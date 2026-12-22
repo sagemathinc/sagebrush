@@ -1794,8 +1794,14 @@ class Session:
         try:
             return f(self, e, args)
         except RError as err:
+            own = body and err.call is e and err.frames is None and not isinstance(e, ValuesCall)
             _as_method(e, err)
             _alias_frames(e, err)
+            if own and err.call is e and err.frames is None:
+                # (a closure of R's is a frame of its own error's: f <- function() data.frame(1:2, 1:3) is under
+                # "Calls: f -> data.frame", lapply(list(1:2), data.frame, 1:3) under "Calls: lapply -> FUN", R 4.5.3)
+                shown = getattr(e, "alias", None) or getattr((getattr(e, "shown", None) or e).fn, "name", None)
+                err.frames = [shown] if shown is not None else None
             raise
         finally:
             if body:

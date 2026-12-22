@@ -157,7 +157,7 @@ library(dplyr, warn.conflicts = FALSE); d <- data.frame(v=1:2); f <- function(..
 names(mutate(d, .data$v)); names(count(d, .data$v)); names(count(d, .data[["v"]])); names(group_by(d, .data$v)); group_vars(group_by(d, .data$v)); names(summarise(d, .data$v[1])); show(names(summarise(group_by(d,v), .data$v)))
 #-- labels-pronoun-10
 library(dplyr, warn.conflicts = FALSE); d <- data.frame(v=1:2); f <- function(...) mutate(d, ...); show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n"))
-names(tibble(a=1, .data$a)); names(tibble(a=1:2, .data[["a"]]))
+show(names(tibble(a=1, .data$a))); show(names(tibble(a=1:2, .data[["a"]])))
 #-- labels-pronoun-11
 library(dplyr, warn.conflicts = FALSE); d <- data.frame(v=1:2); f <- function(...) mutate(d, ...); show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n"))
 d9<-data.frame(v=1:2,w=3:4); names(select(d9, "w")); h<-function(...) select(d9, ...); names(h(w)); names(h(-v)); names(h(x=w)); names(h(c(w,v)))

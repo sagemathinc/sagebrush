@@ -223,3 +223,9 @@ print(table(c("a","b","b")), right=FALSE); print(table(c("a","b","b")), right=TR
 do.call(data.frame, list(1:2, 1:3))
 #-- with-callback-of-the-callers-name
 i <- 5; sapply(list(data.frame(v = 1:2)), with, sum(v) + i)
+#-- error-frames-of-closures-in-r
+f <- function() data.frame(1:2, 1:3); f()
+#-- error-frames-of-closures-in-r-2
+f <- function(g) g(1:3, labels = 1:2); f(factor)
+#-- error-frames-of-closures-in-r-3
+lapply(list(1:2), matrix, nrow = -1)

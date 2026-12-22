@@ -266,9 +266,9 @@
   },
   {
    "id": "labels-pronoun-10",
-   "status": 1,
-   "stderr": "Error in `tibble()`:\n! Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2.\nBacktrace:\n     ▆\n  1. └─tibble::tibble(a = 1, .data$a)\n  2.   └─tibble:::tibble_quos(xs, .rows, .name_repair)\n  3.     └─tibble:::set_repaired_names(...)\n  4.       └─tibble:::repaired_names(...)\n  5.         ├─tibble:::subclass_name_repair_errors(...)\n  6.         │ └─base::withCallingHandlers(...)\n  7.         └─vctrs::vec_as_names(...)\n  8.           └─vctrs (local) `<fn>`() at work/R/names.R:177:3\n  9.             └─vctrs:::validate_unique(names = names, arg = arg, call = call)\n 10.               └─vctrs:::stop_names_must_be_unique(names, arg, call = call) at work/R/names.R:207:5\n 11.                 └─vctrs:::stop_names(...) at work/R/conditions.R:888:3\n 12.                   └─vctrs:::stop_vctrs(...) at work/R/conditions.R:817:3\n 13.                     └─rlang::abort(message, class = c(class, \"vctrs_error\"), ..., call = call) at work/R/conditions.R:65:3\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2. \nERR Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2. \n"
   },
   {
    "id": "labels-pronoun-11",

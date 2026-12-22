@@ -85,16 +85,6 @@
    "reason": "! of a numeric array of one dimension: R drops the dim and prints the names as an attribute; refused, not guessed (A1.1's evaluator)",
    "sha256": "20809f44c771adcd4cc255570c48ee26416cd29d83e7e86161f524684b06b138"
   },
-  "rill-tests/apply/test_2.R#transform-as-a-callback-of-an-expression": {
-   "class": "not-implemented",
-   "reason": "transform() handed one unevaluated expression by a callback: R evaluates it among each frame's columns; refused, as subset() is (A1.1's evaluator)",
-   "sha256": "425c36625fca7858a2412562e78877a42ec76854fc0b253069e547b3abdc2803"
-  },
-  "rill-tests/apply/test_2.R#with-as-a-callback-of-an-expression": {
-   "class": "not-implemented",
-   "reason": "with() handed one unevaluated expression by a callback: R evaluates it among each frame's columns; refused, as subset() is (A1.1's evaluator)",
-   "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
-  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
