@@ -842,13 +842,14 @@ class Renderer {
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
+        // (a group or an environment: the \tikzset in it ends with it)
+        case "g": { const t0 = this.target, ts = this.tikzStyles, tb = this.tikzBytes; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.tikzStyles = ts; this.tikzBytes = tb; break; }
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {
-          const t0e = this.target;
+          const t0e = this.target, ts = this.tikzStyles, tb = this.tikzBytes;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
-          this.groupTarget(t0e);
+          this.groupTarget(t0e); this.tikzStyles = ts; this.tikzBytes = tb;
           break;
         }
         case "s": this.sec(n, ctx, flow); break;

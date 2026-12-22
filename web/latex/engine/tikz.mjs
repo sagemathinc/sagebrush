@@ -338,7 +338,7 @@ class Picture {
     return st;
   }
   // (f run in a TeX group: the styles it defines end with it. The table is copied only when one is defined)
-  styleGroup(f) { const saved = this.styles; this.ownStyles = false; try { return f(); } finally { this.styles = saved; this.ownStyles = false; } }
+  styleGroup(f) { const saved = this.styles, own = this.ownStyles; this.ownStyles = false; try { return f(); } finally { this.styles = saved; this.ownStyles = own; } }
   // (every picture/.style and the like: before the picture's, the scope's or the path's own options, as TikZ runs them)
   every(what, st) { const o = this.styles.get("every " + what); if (o) this.options(o, st); }
   option(o, st, depth) {
@@ -380,7 +380,7 @@ class Picture {
       if (key === "fill") { st.doFill = true; return; }
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
-      if (key === "help lines") { st.color = colorRgb("gray"); st.draw = st.fill = null; st.lw = 0.2; return; }
+      if (key === "help lines") { st.color = colorRgb("gray"); st.draw = st.fill = st.text = null; st.lw = 0.2; return; }
       if (/^every (picture|scope|path)$/.test(key)) return;
 
       // (baseline with no value: the picture's y = 0 on the text's baseline)
@@ -394,8 +394,8 @@ class Picture {
       const a = arrowSpec(key);
       if (a) { st.arrows = this.arrows(a); return; }
       const c = colorRgb(key, this.colors);
-      // (a colour sets the line's and the filling's: the last of draw=blue, red wins)
-      if (c) { st.color = c; st.draw = st.fill = null; return; }
+      // (a colour sets the line's, the filling's and a node's text's: the last of draw=blue, red wins, and of text=blue, red)
+      if (c) { st.color = c; st.draw = st.fill = st.text = null; return; }
       fail("an option the preview doesn't draw: " + key);
     }
     const num = () => evalMath(val).v;
@@ -426,7 +426,7 @@ class Picture {
       case "label": st.labels = [...st.labels, val]; return;
       case "text width": case "text height": case "text depth": case "pin": case "label distance":
         fail("a node's " + key + " isn't drawn by the preview yet");
-      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; st.draw = st.fill = null; return; }
+      case "color": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.color = c; st.draw = st.fill = st.text = null; return; }
       case "draw": { if (val === "none") { st.doDraw = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.draw = c; st.doDraw = true; return; }
       case "fill": { if (val === "none") { st.doFill = false; return; } const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.fill = c; st.doFill = true; return; }
       case "line width": st.lw = Math.max(0, Math.min(100, dim(1))); return;
@@ -551,7 +551,7 @@ class Picture {
         const end = toEnd(toks, i, hi);
         const [spec, j] = this.nodeSpec(toks, i, end, "node");
         if (j < end) fail("a \\node followed by more than its text isn't drawn by the preview yet");
-        this.node(spec, st, { at: spec.at ?? "0,0" });
+        this.node(spec, this.pathState("path", st), { at: spec.at ?? "0,0" });
         i = end + 1;
       } else if (name === "definecolor") {
         // (\definecolor{name}{model}{spec}, xcolor's: rgb, RGB, gray, HTML or cmyk; anything else is named, not guessed)
@@ -570,7 +570,7 @@ class Picture {
         if (env !== "scope") fail(env ? "the " + env + " environment inside a picture isn't drawn by the preview yet" : "\\begin without its name");
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
-        const saved = this.styles, savedColors = { ...this.colors }; this.ownStyles = false;
+        const saved = this.styles, own = this.ownStyles, savedColors = { ...this.colors }; this.ownStyles = false;
         let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen }, cf: { clip: st.cf?.clip } };
         this.every("scope", inner);
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
@@ -581,7 +581,7 @@ class Picture {
           if (toks[k].t === "cs" && toks[k].v === "end" && toks[k + 1]?.t === "g" && toks[k + 1].v.trim() === "scope" && --d === 0) break;
         }
         if (k >= hi) fail("a scope without its \\end{scope}");
-        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.ownStyles = false; this.colors = savedColors; }
+        try { this.run(toks, inner, depth, j, k, sdepth + 1); } finally { this.styles = saved; this.ownStyles = own; this.colors = savedColors; }
         i = k + 2;
       } else if (name === "tikzset") {
         if (toks[i]?.t !== "g") fail("\\tikzset without its {...}");
@@ -592,8 +592,10 @@ class Picture {
     }
   }
 
-  coordinate(toks, st) {
-    let i = 0, inner = st;
+  coordinate(toks, st) { return this.styleGroup(() => this.coordinate1(toks, st)); }
+  coordinate1(toks, st0) {
+    let i = 0;
+    const st = this.pathState("path", st0); let inner = st;
     if (toks[i]?.t === "o") { inner = this.options(toks[i].v, { ...st }); i++; }
     if (toks[i]?.t !== "c") fail("\\coordinate without its (name)");
     const name = toks[i].v.trim(); i++;
@@ -664,12 +666,18 @@ class Picture {
 
   // ---- a path: its options, then its operations
   path(cmd, toks, st0) { return this.styleGroup(() => this.path1(cmd, toks, st0)); }
+  // (every path's style, then the command's own: \draw draws though every path says draw=none, as \path[draw] does.
+  //  \node and \coordinate are \path node and \path coordinate, so every path is theirs too)
+  pathState(cmd, st0) {
+    const st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false, clipPath: false, doDraw: false, doFill: false };
+    this.every("path", st);
+    if (cmd === "draw" || cmd === "filldraw") st.doDraw = true;
+    if (cmd === "fill" || cmd === "filldraw") st.doFill = true;
+    return st;
+  }
   path1(cmd, toks, st0) {
     // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
-    let st = { ...st0, arrows: { ...st0.arrows }, grid: false, useAsBox: false, clipPath: false };
-    st.doDraw = cmd === "draw" || cmd === "filldraw";
-    st.doFill = cmd === "fill" || cmd === "filldraw";
-    this.every("path", st);
+    let st = this.pathState(cmd, st0);
     let i = 0;
     // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
     for (;;) {
@@ -919,7 +927,7 @@ class Picture {
         placeInline(); lastSeg = before; settle(p, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "grid")) {
-        st.grid = true; const from = ref;
+        const from = ref;
         i += 4;
         let gst = st;
         if (toks[i]?.t === "o") { gst = this.options(toks[i].v, { ...st }); i++; }
@@ -950,6 +958,8 @@ class Picture {
       }
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
+    // (after a grid the path ends in a move to its corner, where TikZ puts the tips)
+    if (pen && (st.arrows.end || st.arrows.start) && !segs.some((s) => s[0] === "Z")) segs.push(["M", pen]);
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
     // (a clipping path is drawn or not, never filled: TikZ stops on fill with clip, "Extra options not allowed")
     if (st.clipPath && st.doFill) fail("a clipping path that is also filled (TikZ allows draw only)");
@@ -1025,7 +1035,9 @@ class Picture {
     return [spec, i];
   }
   // where: {at: text of a point}, {canvas: point}, or {path: {spec, cur, seg}} (a node on a path)
-  node(spec, st0, where) {
+  // (the styles a node's options define are the node's)
+  node(spec, st0, where) { return this.styleGroup(() => this.node1(spec, st0, where)); }
+  node1(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
     const st = { ...st0, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], anchor: null, placeShift: null,
       placeOf: null, pos: null, name: null, nscale: 1, inNode: true };
@@ -1150,19 +1162,20 @@ class Picture {
     for (const s of st.rounded > 0 ? roundCorners(page, st.rounded) : page) d += s[0] + s.slice(1).map(xy).join(" ");
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    // (tips only on an open path, at its last part's two ends: none on one with a closed part or a grid, as pgf's)
-    const last = segs.findLastIndex((s) => s[0] === "M"), tail = segs.slice(Math.max(0, last)), tips = st.doDraw && !st.grid && (st.arrows.end || st.arrows.start) && !segs.some((s) => s[0] === "Z");
+    // (tips only on an open path, at its last part's two ends: none on one with a closed part. A last part that is only
+    //  a move has both there, pointing up the page, as pgf's)
+    const last = segs.findLastIndex((s) => s[0] === "M"), tail = segs.slice(Math.max(0, last)), tips = st.doDraw && (st.arrows.end || st.arrows.start) && !segs.some((s) => s[0] === "Z"), lone = tail.length === 1;
     if (tips) for (const [name, at] of [[st.arrows.end, endTangent(tail, false)], [st.arrows.start, endTangent(tail, true)]]) {
       const [tip, wide, size] = this.tipOf(name, st);
-      if (!tip || !wide || !at) continue;
-      const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
+      if (!tip || !wide || !(at || lone)) continue;
+      const E = apply(m, lone ? tail[0][1] : at[0]), B = lone ? [E[0], E[1] - 1] : apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
-      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(size, st.lw);
+      const ux = dx / len, uy = dy / len, { hw, back: b0 } = tipSize(size, st.lw), back = lone ? b0 + st.lw : b0;
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, tips: tips && (last > 0 ? (st.rounded > 0 ? roundCorners(page.slice(last), st.rounded) : page.slice(last)).map((s) => s[0] + s.slice(1).map(xy).join(" ")).join("") : d) });
+    if (st.doDraw || st.doFill) this.paths.push({ d, st, clip: st.cf?.clip, lone: lone && page[last][1], tips: tips && (last > 0 ? (st.rounded > 0 ? roundCorners(page.slice(last), st.rounded) : page.slice(last)).map((s) => s[0] + s.slice(1).map(xy).join(" ")).join("") : d) });
     if (st.clipPath) this.addClip(d, st);
   }
   // a clipping path: what follows it in its pgf scope is painted inside it and inside the clips before it (an SVG clipPath,
@@ -1241,14 +1254,18 @@ class Picture {
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
         const [endTip, startTip] = p.tips ? [this.tipOf(st.arrows.end, st)[0], this.tipOf(st.arrows.start, st)[0]] : [];
-        if (endTip) tips += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
-        if (startTip) tips += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
+        const url = (t) => 'url(#' + this.marker(t, stroke, st.lw) + ')"';
+        if (p.lone) tips = [endTip, startTip].filter(Boolean).map((t) => ' marker-end="' + url(t));
+        else tips = (endTip ? ' marker-end="' + url(endTip) : "") + (startTip ? ' marker-start="' + url(startTip) : "");
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
       if (fop < 1 && st.doFill) a += ' fill-opacity="' + fmtNum(fop) + '"';
-      // (a path of several parts: the last one again, unpainted, to carry the tips)
-      body += tips && p.tips !== p.d ? a + '/><path d="' + at(p.tips) + '" fill="none" stroke="none"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "") + tips + (dop < 1 ? ' opacity="' + fmtNum(dop) + '"' : "") + "/>" : a + tips + "/>";
+      // (a path of several parts: the last one again, unpainted, to carry the tips; and so for a see-through line, whose
+      //  tips are as see-through as it, which a marker isn't by itself)
+      const over = (d, t) => '<path d="' + d + '" fill="none" stroke="none"' + (p.clip ? ' clip-path="url(#' + p.clip.id + ')"' : "") + t + (dop < 1 ? ' opacity="' + fmtNum(dop) + '"' : "") + "/>";
+      if (p.lone) body += a + "/>" + (tips || []).map((t) => over("M" + X(p.lone[0]) + "," + fmtNum(y1 - p.lone[1] + 0.1) + "L" + X(p.lone[0]) + "," + Y(p.lone[1]), t)).join("");
+      else body += tips && (p.tips !== p.d || dop < 1) ? a + "/>" + over(at(p.tips), tips) : a + tips + "/>";
     }
     // (each clip, inside the one before it in its scope: an SVG clipPath, its own clip-path the outer one)
     for (const c of this.clips) defs += '<clipPath id="' + c.id + '"' + (c.parent ? ' clip-path="url(#' + c.parent.id + ')"' : "") + '><path d="' + c.d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, a, b) => X(+a) + "," + Y(+b)) + '"/></clipPath>';
@@ -1614,6 +1631,8 @@ export function renderTikz(src, opts, R) {
   try {
     let st = P.base();
     if (opts?.styles) P.options(opts.styles, st);
+    // (every scope is the picture's too, before every picture, as pdflatex has it)
+    P.every("scope", st);
     P.every("picture", st);
     const toks = P.lex(src);
     let i = 0;
