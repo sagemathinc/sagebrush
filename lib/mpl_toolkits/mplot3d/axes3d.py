@@ -710,7 +710,10 @@ class Axes3D(Axes):
         art = Axes.scatter(self, xs, ys, *args, s=s.tolist()[0] if s.size == 1 else s, c=c, **kwargs)
         self._take2d(art._prim)
         marker = kwargs.get("marker")
-        edge = kwargs.get("edgecolors")
+        # (the edges given, by any of their names; or color=, beside facecolors, as the 2-D scatter takes them)
+        edge = next((kwargs[k] for k in ("edgecolors", "edgecolor", "ec") if kwargs.get(k) is not None), None)
+        if edge is None and any(kwargs.get(k) is not None for k in ("facecolors", "facecolor", "fc")):
+            edge = kwargs.get("color")
         edge = rcParams["scatter.edgecolors"] if edge is None else edge
         edge_face = (isinstance(edge, str) and edge == "face") or _unfilled(rcParams["scatter.marker"] if marker is None
                                                                             else marker)

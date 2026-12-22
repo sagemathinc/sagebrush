@@ -34,3 +34,52 @@ test("clip_on=False (the keyword, or set_clip_on(False)) leaves a 3-D scatter or
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", "import matplotlib.pyplot as plt\nax = plt.figure().add_subplot(projection='3d')\nax.set_xlim(-1, 1); ax.set_ylim(-1, 1); ax.set_zlim(-1, 1); ax.view_init(90, -90)\nax.scatter([2], [0], [0], color='red', clip_on=False)\nb = ax.scatter([2], [0.5], [0], color='red'); b.set_clip_on(False)\nln = ax.plot([-3, 3], [0, 0], [0, 0], clip_on=False)[0]; ln.set_data_3d([-3, 3], [0.2, 0.2], [0, 0])\nax.scatter([0], [0], [0], color='green')\nsvg = ax.figure._svg()\nprint(svg.count('<clipPath'), svg.count('clip-path=\"url(#sbclip'), svg.count('fill=\"#ff0000\"'))"], { encoding: "utf8" });
   assert.equal(out, "2 2 2\n");
 });
+
+test("a 3-D scatter drawn again from another view: its points where that view puts them, and each point's edge color, width and alpha its own, shaded and in the drawing order, as Matplotlib's", () => {
+  // (redrawn: the markers of a figure first drawn from another view are those of a new figure. rows: each marker's fill
+  // alpha, stroke color, stroke alpha and width in the drawing order, what Matplotlib 3.11.1's SVG of the same figure has
+  // (a mapped scatter's faces' colors and alphas). edges: get_edgecolor once drawn, as Matplotlib's. A point of a negative size isn't
+  // drawn; one negative size with one face color for all the points is a ValueError)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", String.raw`import re
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.colors as mc
+def css(v):
+    m = re.match(r"rgba\((.*)\)", v)
+    r = [float(t) for t in m.group(1).split(",")] if m else [round(255 * c) for c in mc.to_rgba(v)[:3]] + [1.0]
+    return tuple(int(c) for c in r[:3]) + (round(r[3], 2),)
+def markers(redraw, **kw):
+    ax = plt.figure().add_subplot(projection="3d")
+    art = ax.scatter([0, 1, 2, 3], [0, 2, 1, 3], [1, 0, 2, 1], **kw)
+    if redraw:
+        ax.figure._svg()
+    ax.view_init(10, 215)
+    return art, [dict(re.findall(r'([\w-]+)="([^"]*)"', c)) for c in re.findall(r"<circle [^>]*>", ax.figure._svg())]
+kws = dict(plain={}, sizes=dict(s=[10, 20, 30, 40]), edges=dict(edgecolors=["r", "g", "b", "k"], linewidths=[1, 2, 3, 4]),
+           mapped=dict(c=[1, 2, 3, 4], alpha=np.array([.2, .4, .6, .8])))
+for name, kw in kws.items():
+    print(name, "redrawn", len(markers(True, **kw)[1]), markers(True, **kw)[1] == markers(False, **kw)[1])
+print("rows", [(css(d["fill"])[3], css(d["stroke"]), float(d["stroke-width"])) for d in markers(True, **kws["edges"])[1]])
+print("mapped", [css(d["fill"]) for d in markers(True, **kws["mapped"])[1]])
+for kw in (dict(edgecolor="k"), dict(ec="r"), dict(facecolors="r", color="g")):
+    print("edges", list(kw), np.round(markers(False, **kw)[0].get_edgecolor(), 2).tolist())
+print("negative sizes", len(markers(False, s=[10, -1, 20, 30])[1]), len(markers(False, s=-1)[1]))
+try:
+    markers(False, s=-1, depthshade=False)
+except ValueError:
+    print("one negative size, one color: ValueError")
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "plain redrawn 4 True",
+    "sizes redrawn 4 True",
+    "edges redrawn 4 True",
+    "mapped redrawn 4 True",
+    "rows [(0.3, (0, 0, 0, 0.3), 4.0), (0.53, (0, 128, 0, 0.53), 2.0), (0.56, (0, 0, 255, 0.56), 3.0), (1.0, (255, 0, 0, 1.0), 1.0)]",
+    "mapped [(253, 231, 37, 0.19), (49, 104, 142, 0.09), (53, 183, 121, 0.2), (68, 1, 84, 0.04)]",
+    "edges ['edgecolor'] [[0.0, 0.0, 0.0, 0.3], [0.0, 0.0, 0.0, 0.53], [0.0, 0.0, 0.0, 0.56], [0.0, 0.0, 0.0, 1.0]]",
+    "edges ['ec'] [[1.0, 0.0, 0.0, 0.3], [1.0, 0.0, 0.0, 0.53], [1.0, 0.0, 0.0, 0.56], [1.0, 0.0, 0.0, 1.0]]",
+    "edges ['facecolors', 'color'] [[0.0, 0.5, 0.0, 0.3], [0.0, 0.5, 0.0, 0.53], [0.0, 0.5, 0.0, 0.56], [0.0, 0.5, 0.0, 1.0]]",
+    "negative sizes 3 0",
+    "one negative size, one color: ValueError",
+  ].join("\n") + "\n");
+});

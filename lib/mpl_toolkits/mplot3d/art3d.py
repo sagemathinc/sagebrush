@@ -871,14 +871,32 @@ class Path3DCollection:
             colors = [colors[k % len(colors)] for k in range(n)]
         q = copy.copy(p)
         q.options = type(p.options)(p.options)
+        # (the 2-D scatter's own updates before a drawing (_refresh: positions and sizes read back from its collection;
+        # late: colors of an alpha per point) not run: the positions, sizes and shaded colors here are the view's now)
+        q._refresh, q.marker_xs, q.marker_ys = None, None, None
+        q.options["late"] = None
         txl, tyl = self._xy
         q.xs = [txl[i] if self._vis[i] else None for i in idx]
         q.ys = [tyl[i] if self._vis[i] else None for i in idx]
         q.options["colors"], q.options["alpha"] = colors, None
+        # (edges, where drawn, in the drawing order and shaded as the faces are, as get_edgecolor reads them; a width
+        # per point in that order too)
+        if q.options.get("edgecolor") is not None:
+            ec = [_rgba_css(r) for r in self.get_edgecolor().tolist()]
+            q.options["edgecolor"] = [ec[k % len(ec)] for k in range(n)] if ec else None
+        lw = q.options.get("linewidth")
+        if isinstance(lw, list) and len(lw) > 1:
+            q.options["linewidth"] = [lw[i % len(lw)] for i in idx]
         sizes = self.get_sizes().tolist()
-        q.options["sizes"] = [math.sqrt(float(v)) * PT / 2 for v in sizes] if len(sizes) > 1 else None
+        # (a point of a negative size not drawn, as Matplotlib's; one negative size for all, with one face color (no
+        # depth shading, or one point), refused when drawn, as the 2-D scatter's)
+        radii = [math.sqrt(float(v)) * PT / 2 if v >= 0 else math.nan for v in sizes]
         if len(sizes) == 1:
-            q.options["size"] = math.sqrt(float(sizes[0])) * PT / 2
+            q.options["sizes"], q.options["size"] = None, radii[0]
+            q.options["finite_size"] = q.options.get("finite_size") and len(fc) == 1
+        else:
+            q.xs = [None if math.isnan(r) else x for x, r in zip(q.xs, radii)]
+            q.options["sizes"] = [0.0 if math.isnan(r) else r for r in radii]
         return _clipped(q.svg(P), P, self.get_clip_on())
 
     def _describe(self):
