@@ -366,6 +366,9 @@ def eigh(a, UPLO="L"):
 
 
 def _eigh(a, UPLO="L"):
+    UPLO = UPLO.upper()
+    if UPLO not in ("L", "U"):
+        raise ValueError("UPLO argument must be 'L' or 'U'")
     a = _float(a)
     _square(a)
     w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
