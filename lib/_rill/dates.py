@@ -11,7 +11,7 @@ import math
 import re
 
 from . import fmt, mem, seqrep, strings, vecops
-from .eval import NotSupported, RError, Shortened
+from .eval import NotSupported, RError, Shortened, plain_error
 from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
@@ -849,7 +849,20 @@ def seq(sess, call, args):
                 raise NotSupported("seq.Date() with a non-finite endpoint")
     n = None
     if length is not None and length is not NULL:
-        n = seqrep._length_out(sess, length, call)
+        # (one finite, non-negative length.out: R 4.5.3)
+        if not isinstance(length, RVector) or length.type not in seqrep.ORDER or length.attrs and "class" in length.attrs:
+            raise NotSupported("seq.Date(length.out =) of this kind of value")
+        if len(length.data) != 1:
+            raise error("'length.out' must be of length 1")
+        e = length.data[0]
+        if e is None or not math.isfinite(e) or e < 0:
+            raise plain_error("'length.out' must be a %s number"
+                              % ("finite" if e is None or not math.isfinite(e) else "non-negative"))
+        n = int(math.ceil(e))
+    if by is NULL:
+        raise error("'by' must be of length 1")
+    if by is not None and not isinstance(by, RVector):
+        raise NotSupported("seq.Date(by =) of this kind of value")
     ends = int(a is not None) + int(b is not None)
     if by is None and ends == 1 and n is None:
         raise error("without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified")
@@ -896,7 +909,7 @@ def seq(sess, call, args):
         by = dbl([1.])
     if by is not None and n is None:
         try:
-            return _date(seqrep._seq_by(bare(a), bare(b), by, call))
+            return _unnamed_seq(seqrep._seq_by, a, b, by, call)
         except RError as exc:
             where = Lang(sym("seq.int"), [("from", Lang(sym("unclass"), [(None, sym("from"))])),
                                           ("to", Lang(sym("unclass"), [(None, sym("to"))])), ("by", sym("by"))])
@@ -905,8 +918,15 @@ def seq(sess, call, args):
             raise err
     if n is None:
         by = dbl([1. if b.data[0] >= a.data[0] else -1.])
-        return _date(seqrep._seq_by(bare(a), bare(b), by, call))
-    return _date(seqrep._seq_length(bare(a), bare(b), by, length, n, call))
+        return _unnamed_seq(seqrep._seq_by, a, b, by, call)
+    return _unnamed_seq(seqrep._seq_length, a, b, by, length, n, call)
+
+
+def _unnamed_seq(f, a, b, by, *more):
+    """The Dates f steps through; unlike seq.default's, a single one has no name (R 4.5.3)."""
+    out = f(bare(a), bare(b), by, *more)
+    out.attrs = None
+    return _date(out)
 
 
 def _calendar_seq(a, b, months, n, unit="month"):

@@ -1559,6 +1559,12 @@ def _preflight_warning(call, plan):
         raise NotSupported("warning(domain =)")
 
 
+def _preflight_stop(call, plan):
+    # (R forces domain last and inside its own code: refused before anything runs)
+    if "domain" in plan and isinstance(call.args[plan.index("domain")][1], (Lang, Sym)):
+        raise NotSupported("stop(domain =) other than a constant")
+
+
 def _preflight_options(call, plan):
     # (the option a call names decides its refusal, so it comes before any value is evaluated)
     if not call.args:
@@ -1607,6 +1613,7 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 PREFLIGHT["warning"] = _preflight_warning
+PREFLIGHT["stop"] = _preflight_stop
 
 
 def _preflight_index(call, plan):
@@ -2029,7 +2036,7 @@ FORMALS = {
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
     "seq_along": Primitive("along.with"),
-    "rep": Closure("x", "times", "length.out", "each"),
+    "rep": Closure("x", "times", "length.out", "each", DOTS),
     "rep_len": Closure("x", "length.out", required=("x", "length.out")),
     "rev": Closure("x", required=("x",)),
     "sum": Closure(DOTS, "na.rm"),
@@ -2692,6 +2699,7 @@ FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop
 FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+FORMALS["stop"] = Closure(DOTS, "call.", "domain")
 FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
 FORMALS["warnings"] = Closure(DOTS)
 BUILTINS["warning"] = warning_

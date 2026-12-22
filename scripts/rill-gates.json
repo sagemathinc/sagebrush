@@ -594,6 +594,10 @@
    "decision": "refused",
    "why": "refuses translation domains before evaluating arguments"
   },
+  "preflight:stop": {
+   "decision": "refused",
+   "why": "stop(domain =) other than a constant is refused before any argument is evaluated"
+  },
   "preflight:options": {
    "decision": "refused",
    "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"

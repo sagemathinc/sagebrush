@@ -442,6 +442,9 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     """FUN(X[[i]], ...) on each column's rows of each group, as R's lapply() calls it; each column's results
     combined."""
     from .args import match
+    if name == "stop":
+        # (R's error names a call inside its own code)
+        raise NotSupported("aggregate(FUN = stop)")
     f = sess.function(name, None)
     sig = sess.formals.get(name)
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])

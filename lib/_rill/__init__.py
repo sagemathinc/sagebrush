@@ -353,7 +353,8 @@ def _run_statements(sess, src, write_err, error):
         except RError as e:
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
             text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+                    # (a message's own final newline ends its line, R 4.5.3: stop("a\n") prints one)
+                    _error_text(e.message.removesuffix("\n"), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

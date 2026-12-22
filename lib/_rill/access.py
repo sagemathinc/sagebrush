@@ -346,15 +346,73 @@ def dollar(sess, call, args):
 
 # ---------------------------------------------------------------- constructors
 
-def _length_arg(v, call):
-    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3)."""
+def real_part(sess, z, call=None):
+    """A complex number as a double: None for NA or NaN in either part, the imaginary part dropped with R's warning
+    (R 4.5.3: rep(1, 2+1i) warns, rep(1, complex(real = 2, imaginary = NaN)) is an NA count)."""
+    if z is None or z != z:
+        return None
+    if z.imag != 0:
+        sess.warn("imaginary parts discarded in coercion", call)
+    return z.real
+
+
+def framed(e, call):
+    """An error in a builtin R writes as a closure, its own frame on R's "Calls:" line: f -> integer (R 4.5.3)."""
+    name = getattr(call.fn, "name", None)
+    if name is not None:
+        e.frames = (name,)
+    return e
+
+
+def first_number(sess, v, call=None):
+    """v's first element as R reads a count: a double, or None for NA, NaN, no element, or anything that isn't an
+    atomic vector (a list too, R 4.5.3: rep(1:2, each = list(2)) is 1 2).  A string is read as as.numeric() reads
+    it; the coercion warnings are under call."""
+    if not isinstance(v, RVector) or not v.data:
+        return None
+    e = v.data[0]
+    if v.type == "character":
+        e = _parse_number(e)
+        if e is False:
+            sess.warn("NAs introduced by coercion", call)
+            return None
+    elif v.type == "complex":
+        e = real_part(sess, e, call)
+    return None if e is None or e != e else e
+
+
+# (R's longest vector, 2^52 elements, R 4.5.3)
+LONGEST = 2 ** 52
+
+
+def _length_arg(sess, v, call):
+    """A constructor's length: one number (a string is read as one), at least 0, with R 4.5.3's errors: integer("x")
+    is "vector size cannot be NA/NaN" after the coercion warning, integer(NA) "invalid 'length' argument"."""
     if isinstance(v, RVector) and len(v.data) == 1 and v.type in ("integer", "double", "character"):
-        e = v.data[0]
-        if v.type == "character":
-            e = _parse_number(e)
-        if e is not None and e == e and not math.isinf(e) and e > -1:
+        if v.type == "integer" and v.data[0] is None:
+            raise framed(RError("vector size cannot be NA", call), call)
+        e = first_number(sess, v, call)
+        if e is None:
+            raise framed(RError("vector size cannot be NA/NaN", call), call)
+        if math.isinf(e):
+            raise framed(RError("vector size cannot be infinite", call), call)
+        if e > LONGEST:
+            raise framed(RError("vector size specified is too large", call), call)
+        if e > -1:
             return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
-    raise RError("invalid 'length' argument", call)
+    raise framed(RError("invalid 'length' argument", call), call)
+
+
+def _complex_length(sess, v, call):
+    """complex()'s length.out: the first element as an integer (R 4.5.3: complex(c(2, 9)) has 2 elements,
+    complex(TRUE) 1), NA past the integer range, with R's warning; "invalid length" for NA, none or a negative."""
+    e = first_number(sess, v, call)
+    if e is not None and not -2147483648 < e < 2147483648:
+        sess.warn("NAs introduced by coercion to integer range", call)
+        e = None
+    if e is None or e <= -1:
+        raise framed(RError("invalid length", call), call)
+    return int(e)
 
 
 ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0.0), "character": ""}
@@ -363,7 +421,7 @@ ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0
 def _constructor(rtype):
     def make(sess, call, args):
         v = _arg(args, "length", None)
-        n = 0 if v is None else _length_arg(v, call)
+        n = 0 if v is None else _length_arg(sess, v, call)
         with mem.reserve(n, rtype):
             return RVector(rtype, [ZERO[rtype]] * n)
     return make
@@ -371,7 +429,7 @@ def _constructor(rtype):
 
 def complex_(sess, call, args):
     out_len = _arg(args, "length.out", None)
-    n0 = 0 if out_len is None else _length_arg(out_len, call)
+    n0 = 0 if out_len is None else _complex_length(sess, out_len, call)
     polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
     pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
     given = [_arg(args, formal, None) for formal, _ in pairs]

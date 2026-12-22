@@ -24,13 +24,17 @@ What R prints, observed:
   seq_along(x) (a logical too: seq(FALSE) is 1).
 - seq's errors name seq.default, as R's seq is a function that dispatches to
   that method (Calls: seq -> seq.default).
-- rep: arguments matched by name, as for a closure (rep(times = 2, x = 1:3));
-  each first, then length.out (when it is given and not NA) or times, one
+- rep: arguments matched by name, as for a closure (rep(times = 2, x = 1:3)),
+  any other evaluated and ignored; each first, then length.out (when it is given and not NA) or times, one
   count or one per element; a zero-length x filled with NA to length.out;
-  NULL stays NULL.  An NA or empty each is 1, an NA length.out is ignored,
-  and only their first elements are used (with R's warning).  A zero-length
+  NULL stays NULL.  An NA, infinite or empty each is 1, such a length.out is
+  ignored, and only their first elements are used (with R's warning).  Counts
+  may be strings or complex numbers, read as as.numeric() reads them.  A list
+  is repeated element by element.  A zero-length
   x ignores times; each = 0 to a positive length.out is an error.  Counts are
   truncated toward zero first, so -0.5 is 0 and only -1 or less is invalid.
+- seq's string ends are read as numbers; any argument but its five is
+  reported, not evaluated.
 - rep, rep_len and rev of a factor keep its levels and class (and names);
   other attributes are dropped.
 
@@ -42,15 +46,17 @@ each element's source position from them, so no index list is built.
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .access import LONGEST, first_number, framed, real_part
+from .eval import NotSupported, RError, _Literal, plain_error
 from .factors import is_factor
-from .values import NULL, Lang, RVector, has_class, sym
+from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, has_class, sym
 
 BY_FUZZ = 1e-10
 INT_MAX = 2147483647
 # (R 4.5.3: seq(1, 1 + 2.2e-14, by = 1e-15) is 1, with 2.25e-14 it is the sequence)
 TINY_SPAN = 100 * 2.0 ** -52
 ORDER = ("logical", "integer", "double")
+SEQ_FORMALS = ("from", "to", "by", "length.out", "along.with")
 
 
 def _arg(args, formal, default=None):
@@ -61,7 +67,14 @@ def _arg(args, formal, default=None):
 
 
 def _len_of(v):
-    return 0 if v is NULL else len(v.data) if isinstance(v, RVector) else None
+    """length(v), or None for a value whose length isn't modelled here (an environment)."""
+    if v is NULL:
+        return 0
+    if isinstance(v, (RVector, RList)):
+        return len(v.data)
+    if isinstance(v, Lang):
+        return 1 + len(v.args)
+    return 1 if isinstance(v, (Sym, RClosure, RBuiltin)) else None
 
 
 def _scalar(v, what, call):
@@ -71,22 +84,22 @@ def _scalar(v, what, call):
         if e is not None and e == e and not math.isinf(e):
             return float(e)
         raise _framed(RError("'%s' must be a finite number" % what, call))
-    if isinstance(v, RVector) and len(v.data) != 1:
+    if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) != 1:
         raise _framed(RError("'%s' must be of length 1" % what, call))
     raise NotSupported("seq() with a %s of this type" % what)
 
 
 def _by(v, call):
     """seq's by: one number, NA or NaN as NaN (the caller's "invalid '(to - from)/by'"), infinities kept."""
+    if isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs:
+        # (a factor's or Date's own arithmetic, in R)
+        raise NotSupported("seq() with a classed by")
+    if len(v.data if isinstance(v, (RVector, RList)) else ()) == 1 and (isinstance(v, RList) or v.type == "character"):
+        raise plain_error("non-numeric argument to binary operator")
     if isinstance(v, RVector) and v.type in ORDER and len(v.data) == 1:
         e = v.data[0]
         return math.nan if e is None else float(e)
     return _scalar(v, "by", call)
-
-
-def _plain_number(v):
-    """An integer or double with no attributes."""
-    return isinstance(v, RVector) and v.type in ("integer", "double") and not v.attrs
 
 
 def _int_like(v):
@@ -114,30 +127,38 @@ def _ints(a, n):
 
 
 def _length_out(sess, v, call):
-    """length.out: a non-negative number, rounded up (R: seq(1, 10, length.out = 2.5) has 3 elements); its
-    first element, with R's warning when there are more."""
-    if isinstance(v, RVector) and v.type in ORDER and v.data:
-        e = v.data[0]
-        if e is not None and e == e and not math.isinf(e) and e >= 0:
-            if len(v.data) > 1:
-                sess.warn("first element used of 'length.out' argument", call)
-            return int(math.ceil(e))
-    if isinstance(v, RVector) and not v.data:
-        raise NotSupported("seq() with an empty length.out")
-    raise _seq_error("'length.out' must be a non-negative number", call)
+    """length.out, rounded up (R: seq(1, 10, length.out = 2.5) has 3 elements, seq(1, 3, length.out = -0.5) none):
+    its first element, with R's warning when there are more, or -1 for one that is no count, an error only after the
+    ends' own (seq).  It is rounded before it is
+    checked, so a string or a list is an error of the rounding (R 4.5.3)."""
+    if v is NULL or isinstance(v, (RVector, RList)) and not v.data:
+        raise _seq_error("'length.out' must be of length 1", call)
+    if _len_of(v) is None or getattr(v, "attrs", None) and "class" in v.attrs:
+        raise NotSupported("seq(length.out =) of this kind of value")
+    if _len_of(v) > 1:
+        sess.warn("first element used of 'length.out' argument", call)
+    if not isinstance(v, RVector) or v.type not in ORDER:
+        raise plain_error("unimplemented complex function" if isinstance(v, RVector) and v.type == "complex" else
+                          "non-numeric argument to mathematical function")
+    e = v.data[0]
+    if e is None or e != e or math.isinf(e) or e <= -1:
+        return -1
+    return int(math.ceil(e))
 
 
 def seq(sess, call, args):
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
     if has_class(from_ if from_ is not None else to, "Date"):
         from . import dates
-        return dates.seq(sess, call, args)
+        first = args[0][1]
+        if not has_class(first, "Date"):
+            # (R dispatches on the call's first argument, whichever it is)
+            raise NotSupported("seq() of a Date that is not its first argument")
+        # (seq.Date ignores other arguments, silently and unevaluated, R 4.5.3)
+        return dates.seq(sess, call, [a for a in args if a[0] in SEQ_FORMALS])
     if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
         raise NotSupported("seq() with these classed endpoints")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
-    for name, _ in args:
-        if name not in ("from", "to", "by", "length.out", "along.with"):
-            raise NotSupported("seq() with other arguments")
     n = None
     if along is not None:
         n = _len_of(along)
@@ -151,12 +172,43 @@ def seq(sess, call, args):
             # (R: length checks, then Math.factor's error; refused rather than read as its codes)
             raise NotSupported("seq(length.out =) of a factor")
         n = _length_out(sess, lo, call)
+    extra = [name for name, _ in args if name not in SEQ_FORMALS]
+    if extra:
+        # (never evaluated, and reported before the ends are checked, R 4.5.3)
+        from .fmt import deparse_lines
+        head = deparse_lines(_plain_constants(_method_call(call, "seq.default")))
+        if len(head) > 1:
+            raise NotSupported("seq() with other arguments in a call of several lines")
+        # (a warning without a call, which its text names)
+        sess.warn("In %s :\n extra argument%s %s will be disregarded" % (
+            head[0], "s" if len(extra) > 1 else "",
+            ", ".join("\u2018%s\u2019" % (name or "") for name in extra) if any(extra) else ""), None, caller=False)
     given = [x is not None for x in (from_, to, by)]
-    if all(given) and n is not None:
-        raise _seq_error("too many arguments", call)
     mc = _method_call(call, "seq.default")
+    alone = n is None and from_ is not None and to is None and by is None and not extra
+    if not alone:
+        ends = [(v, what) for v, what in ((from_, "from"), (to, "to")) if v is not None]
+        for v, what in ends:
+            # (both ends' lengths before either's value: R 4.5.3, seq(NA, character(0)) is "'to' must be of length 1")
+            if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) != 1:
+                _scalar(v, what, mc)
+        if any(isinstance(v, RList) for v, _ in ends):
+            raise NotSupported("seq() with a list end")
+    if not alone and any(isinstance(v, RVector) and v.type == "character" for v in (from_, to)):
+        # (a string end is read as as.numeric() reads it, from checked before to is read: R 4.5.3, seq("a", "b") has
+        # one coercion warning)
+        if from_ is not None:
+            from_ = _string_end(sess, from_, "from", call, mc)
+        if to is not None:
+            to = _string_end(sess, to, "to", call, mc)
+    if n is not None and (n < 0 or n and all(given)):
+        # (after the ends' own checks, R 4.5.3)
+        for v, what in ends:
+            if isinstance(v, RVector) and v.type in ORDER:
+                _scalar(v, what, mc)
+        raise _seq_error("'length.out' must be a non-negative number" if n < 0 else "too many arguments", call)
     if n is None:
-        if from_ is not None and to is None and by is None:
+        if alone:
             # seq(x): 1:x for one number, else along x
             if isinstance(from_, RVector) and len(from_.data) == 1 and from_.type in ("integer", "double"):
                 _scalar(from_, "from", mc)
@@ -181,6 +233,37 @@ def seq(sess, call, args):
     return _seq_length(from_, to, by, lo if along is None else None, n, call)
 
 
+def _plain_constants(e, depth=0):
+    """A call as seq.default's warning writes it: an integer constant without its L, any NA as NA (R 4.5.3: seq(5L,
+    zz = NA_character_) is "In seq.default(5, zz = NA) :")."""
+    if isinstance(e, Lang):
+        if depth > 50:
+            raise NotSupported("seq() with other arguments in a call this deep")
+        return Lang(_plain_constants(e.fn, depth + 1), [(k, _plain_constants(v, depth + 1)) for k, v in e.args], e.attrs)
+    if isinstance(e, _Literal):
+        # (a value do.call() put in the call)
+        e = e.value
+    if isinstance(e, RVector):
+        if len(e.data) != 1 or e.attrs or e.type == "integer" and e.data[0] is not None and abs(e.data[0]) >= 100000:
+            raise NotSupported("seq() with other arguments and a value of this kind in its call")
+        if e.data[0] is None:
+            return RVector("logical", [None])
+        return RVector("double", [float(e.data[0])]) if e.type == "integer" else e
+    if e is NULL or isinstance(e, Sym):
+        return e
+    raise NotSupported("seq() with other arguments and a value of this kind in its call")
+
+
+def _string_end(sess, v, what, call, mc):
+    """A seq end, a string made the double it reads as; checked as every end is."""
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+        with mem.reserve(1, "double"):
+            v = RVector("double", [first_number(sess, v, call)])
+    if v is NULL or isinstance(v, RVector) and v.type in ORDER or isinstance(v, RVector) and len(v.data) != 1:
+        _scalar(v, what, mc)
+    return v
+
+
 def _colon(sess, x, a, b, call):
     """a:b for seq, an error in it under R's header (seq(x) writes 1:x's header as seq's, seq(from, to) as
     from:to's)."""
@@ -194,7 +277,15 @@ def _colon(sess, x, a, b, call):
         raise
 
 
+def _plain_ends(*ends):
+    for v in ends:
+        if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+            # (a factor's own arithmetic, in R)
+            raise NotSupported("seq() with a classed end")
+
+
 def _seq_by(from_, to, by, call):
+    _plain_ends(from_, to)
     mc = _method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
@@ -214,10 +305,6 @@ def _seq_by(from_, to, by, call):
     as_int = _int_like(from_) and _int_like(to) and _int_like(by)
     delta = b - a
     half = math.isinf(delta)
-    if math.isinf(s) and not all(v is None or _plain_number(v) for v in (from_, to, by)):
-        # (an infinite by with a logical, classed or attributed argument: R keeps from's type and by's
-        # attributes, or a class's arithmetic errors; not fitted)
-        raise NotSupported("seq() with an infinite by of this kind")
     # (where to - from overflows, at half scale: exact, as halving a double is)
     q = 2 * ((b / 2 - a / 2) / s) if half else (delta / s if s == s and s != 0 else math.nan)
     # (the quotient is checked first, then ends a tiny span apart give `from`, R 4.5.3: seq(1, 1 + 2^-50, by = -1)
@@ -230,12 +317,16 @@ def _seq_by(from_, to, by, call):
     if q > INT_MAX:
         raise _seq_error("'by' argument is much too small", call)
     if not half and abs(delta) < TINY_SPAN * max(abs(a), abs(b)):
-        return _one("double", a)
+        # (from itself, its type and name: seq(TRUE, 1 + 1e-15, by = 1) is TRUE, R 4.5.3)
+        return _end(from_) if from_ is not None else _one("double", a)
     n = int(math.floor(q + BY_FUZZ))
+    if any(isinstance(v, RVector) and v.attrs and "dim" in v.attrs for v in (from_, by)) and (n == 0 or not as_int):
+        # (R's arithmetic keeps the dim of one element, or warns that recycling it is deprecated)
+        raise NotSupported("seq() with an array from or by")
     if as_int:
         a, s = int(a), int(s)
         with mem.reserve(n + 1, "integer"):
-            return RVector("integer", [a + i * s for i in range(n + 1)])
+            return _one_named(RVector("integer", [a + i * s for i in range(n + 1)]), from_, by)
     with mem.reserve(n + 1, "double"):
         if half:
             a2, s2 = a / 2, s / 2
@@ -245,7 +336,20 @@ def _seq_by(from_, to, by, call):
         # (the last element never passes `to`: it is `to` itself)
         if (s > 0 and xs[-1] > b) or (s < 0 and xs[-1] < b):
             xs[-1] = b
-        return RVector("double", xs)
+        return _one_named(RVector("double", xs), from_, by)
+
+
+def _one_named(out, end, by):
+    """out, a seq from `end` in steps of by, with the name of its only element: end's, else by's, as R's end + 0 * by
+    has it (R 4.5.3: seq(c(a = 1), 5, by = 10) is named a); a longer one has none."""
+    if len(out.data) == 1:
+        for v in (end, by):
+            nm = None if v is None else _names(v)
+            if nm is not None:
+                with mem.reserve(1, "character"):
+                    out.attrs = {"names": RVector("character", list(nm.data))}
+                break
+    return out
 
 
 def _one(rtype, a):
@@ -272,10 +376,11 @@ def _seq_length(from_, to, by, lo, n, call):
     if n == 0:
         # (the ends are checked first, R 4.5.3: seq(NA, 1, length.out = 0) is "'from' must be a finite number")
         for v, what in ((from_, "from"), (to, "to")):
-            if isinstance(v, RVector) and v.type in ORDER:
-                # (a number end only: seq("1", "2", length.out = 0) and seq(1i, length.out = 0) are integer(0))
+            if v is NULL or isinstance(v, RVector) and v.type in ORDER:
+                # (a number end only: seq(1i, length.out = 0) is integer(0))
                 _scalar(v, what, mc)
         return _ints(1, 0)
+    _plain_ends(from_, to)
     has_from, has_to, has_by = from_ is not None, to is not None, by is not None
     if not (has_from or has_to or has_by):
         return _ints(1, n)
@@ -307,7 +412,25 @@ def _seq_length(from_, to, by, lo, n, call):
             # (the ends themselves: seq(-0, 1, length.out = 3) starts at -0)
             xs[0], xs[-1] = a, b
             return RVector("double", xs)
-    s = 1.0 if not has_by else _scalar(by, "by", mc)
+    if has_by:
+        if not isinstance(by, (RVector, RList)) or by.attrs and set(by.attrs) != {"names"}:
+            # (a NULL by gives numeric(0) in R 4.5.3, a class its own arithmetic)
+            raise NotSupported("seq(length.out =) with this kind of by")
+        if isinstance(by, RList) or by.type == "character":
+            raise plain_error("non-numeric argument to binary operator")
+        if len(by.data) != 1:
+            # (recycled in R: seq(1, by = c(1, 2), length.out = 4) is 1 3 3 7)
+            raise NotSupported("seq(length.out =) with by of more or less than one element")
+    if has_by:
+        if by.type not in ORDER:
+            raise NotSupported("seq(length.out =) with this kind of by")
+        # (not checked to be finite, R 4.5.3: seq(1, by = Inf, length.out = 2) is NaN Inf)
+        s = by.data[0]
+        if s is None or s != s or math.isinf(s):
+            return _no_step(from_, to, by, s, n, mc)
+        s = float(s)
+    else:
+        s = 1.0
     # (with by given, its type and the end's decide; without it, length.out's too)
     step_int = _int_like(by) if has_by else lo_int
     if has_to and not has_from:
@@ -316,12 +439,13 @@ def _seq_length(from_, to, by, lo, n, call):
         if _int_like(to) and step_int and -INT_MAX <= first <= INT_MAX:
             ib, istep = int(b), int(s)
             with mem.reserve(n, "integer"):
-                return RVector("integer", [ib - (n - 1 - i) * istep for i in range(n)])
+                out = RVector("integer", [ib - (n - 1 - i) * istep for i in range(n)])
+                return _one_named(out, to, by) if has_by else out
         with mem.reserve(n, "double"):
             if has_by:
                 # (by given: counted back from `to`, R 4.5.3: seq(to = 1, by = 0.3, length.out = 4)[2] is
                 # 0.40000000000000002)
-                return RVector("double", [b - (n - 1 - i) * s for i in range(n)])
+                return _one_named(RVector("double", [b - (n - 1 - i) * s for i in range(n)]), to, by)
             # (no by: from = to - (n - 1) first, then from + i, the last element `to` itself, R 4.5.3:
             # seq(to = 0.1, length.out = 3)[2] is -0.89999999999999991, not -0.9)
             return RVector("double", [first + i * s for i in range(n - 1)] + [b])
@@ -330,41 +454,38 @@ def _seq_length(from_, to, by, lo, n, call):
     if has_from and _int_like(from_) and step_int and -INT_MAX <= last <= INT_MAX:
         ia, istep = int(a), int(s)
         with mem.reserve(n, "integer"):
-            return RVector("integer", [ia + i * istep for i in range(n)])
+            out = RVector("integer", [ia + i * istep for i in range(n)])
+            return _one_named(out, from_, by) if has_by else out
     with mem.reserve(n, "double"):
         if has_by:
             # (by given: from + 0 * by first, R 4.5.3: 1/seq(-0, by = 1, length.out = 2) is Inf 1)
-            return RVector("double", [a + i * s for i in range(n)])
+            return _one_named(RVector("double", [a + i * s for i in range(n)]), from_, by)
         # (no by: the first element is `from` itself, R 4.5.3: 1/seq(-0, length.out = 1) is -Inf)
         return RVector("double", [a] + [a + i * s for i in range(1, n)])
 
 
-def _count(v, warn=None):
-    """seq_len's length: the first element (a warning when there are more), at least 0."""
-    if isinstance(v, RVector) and v.type in ("logical", "integer", "double", "character") and v.data:
-        e = v.data[0]
-        if v.type == "character":
-            # (read as R reads a number: "0x2" is 2, "1_0" and "2L" are NA with the coercion warning)
-            from .access import _parse_number
-            e = _parse_number(e)
-            if e is False:
-                if warn is not None:
-                    warn("NAs introduced by coercion", None)
-                e = None
-        if e is not None and e == e and not math.isinf(e) and e >= 0:
-            return int(e)
-    return None
+def _no_step(from_, to, by, s, n, mc):
+    """seq(length.out = n) in steps of an NA, NaN or infinite by: R's arithmetic, end + i * by."""
+    end, sign, steps = (to, -1, range(n - 1, -1, -1)) if to is not None else (from_, 1, range(n))
+    a = 1.0 if end is None else _scalar(end, "from" if to is None else "to", mc)
+    if s is None and end is not None and _int_like(end) and _int_like(by):
+        with mem.reserve(n, "integer"):
+            return _one_named(RVector("integer", [None] * n), end, by)
+    with mem.reserve(n, "double"):
+        return _one_named(RVector("double", [None if s is None else a + sign * (i * s) for i in steps]), end, by)
 
 
 def seq_len(sess, call, args):
     v = args[0][1]
-    if isinstance(v, RVector) and len(v.data) > 1:
-        # (before the coercion warning, R 4.5.3: seq_len(c("1_0", "2")))
+    if _len_of(v) != 1 and (v is NULL or isinstance(v, (RVector, RList))):
+        # (before the coercion warning, R 4.5.3: seq_len(c("1_0", "2")); and for no element at all)
         sess.warn("first element used of 'length.out' argument", call)
-    n = _count(v, sess.warn)
-    if n is None:
+    n = first_number(sess, v)
+    if n is None or math.isinf(n) or n < 0:
         raise RError("argument must be coercible to non-negative integer", call)
-    return _ints(1, n)
+    if n > LONGEST:
+        raise RError("result would be too long a vector", call)
+    return _ints(1, int(n))
 
 
 def seq_along(sess, call, args):
@@ -376,43 +497,50 @@ def seq_along(sess, call, args):
 
 # ---------------------------------------------------------------- rep
 
-def _number(e):
-    """A count's element as a number, None for NA or NaN."""
-    if e is None or e != e:
-        return None
-    return e
+def _bad_count(e):
+    """Whether a count is one R refuses: NA, NaN, infinite, -1 or less, or past the longest vector.  (Truncated toward
+    zero first, so -0.5 is 0: R 4.5.3's rep(1, times = -0.5) is numeric(0).)"""
+    return e is None or e != e or not -1 < e <= LONGEST
 
 
-def _counts_ok(v, what, call):
-    """rep's times: non-negative counts (2.9 is 2), R's "invalid 'times' argument" otherwise; checked without
-    copying them."""
-    if not isinstance(v, RVector) or v.type not in ORDER:
-        if isinstance(v, RVector) and v.type == "character":
-            raise NotSupported("rep() with character counts")
-        raise RError("invalid '%s' argument" % what, call)
-    for e in v.data:
-        e = _number(e)
-        if e is None or math.isinf(e) or e <= -1:
-            raise RError("invalid '%s' argument" % what, call)
+def _times(sess, v):
+    """rep's times as numbers, every one coerced (with one warning, however many it is for) before any is checked;
+    numbers as they are, uncopied.  Strings, complex numbers and a list of single values, each coerced alone, are read
+    as as.numeric() reads them (R 4.5.3: rep(1:2, c("1", "2")) is 1 2 2)."""
+    if v is NULL or isinstance(v, RVector) and v.type in ORDER:
+        return () if v is NULL else v.data
+    if isinstance(v, RVector) and v.type in ("character", "complex"):
+        parts = [v]
+    elif isinstance(v, RList) and all(isinstance(e, RVector) and len(e.data) == 1 for e in v.data):
+        parts = v.data
+    else:
+        raise NotSupported("rep() with this kind of times")
+    out = []
+    for p in parts:
+        seen = len(sess.warnings)
+        if p.type == "character":
+            out.extend(first_number(sess, RVector("character", [e])) for e in p.data)
+        elif p.type == "complex":
+            out.extend(real_part(sess, e) for e in p.data)
+        else:
+            out.append(p.data[0])
+        del sess.warnings[seen + 1:]
+    return out
 
 
 def _first_count(sess, v, what, call):
-    """each or length.out: the first element, truncated (None for NA or none), R's warning for more or none;
-    a negative one is R's "invalid '<what>' argument"."""
-    if not isinstance(v, RVector) or v.type not in ORDER:
+    """each or length.out: the first element, truncated (None for NA, an infinity or none, which R ignores), its
+    coercion's warning, then R's for more or fewer than one; an invalid one is R's "invalid '<what>' argument"."""
+    k = _len_of(v)
+    if k is None or isinstance(v, Lang):
         raise NotSupported("rep() with this %s" % what)
-    if len(v.data) != 1:
+    e = first_number(sess, v)
+    if k != 1:
         sess.warn("first element used of '%s' argument" % what, call)
-    if not v.data:
+    if e is None or math.isinf(e):
         return None
-    e = _number(v.data[0])
-    if e is None:
-        return None
-    if math.isinf(e):
-        raise NotSupported("rep() with an infinite %s" % what)
-    if e <= -1:
+    if _bad_count(e):
         raise RError("invalid '%s' argument" % what, call)
-    # (truncated toward zero, so -0.5 is 0: R 4.5.3's rep(1, times = -0.5) is numeric(0))
     return int(e)
 
 
@@ -448,48 +576,64 @@ def _factor_extra(x):
 
 
 def rep(sess, call, args):
-    for name, _ in args:
-        if name not in ("x", "times", "each", "length.out"):
-            raise NotSupported("rep() with other arguments")
+    """rep(x, times, length.out, each, ...): its other arguments are evaluated and ignored, as R's primitive does.
+    (A factor's, Date's or difftime's errors and warnings name rep itself, not R's method for it.)"""
     x = _arg(args, "x")
     if x is None:
-        raise NotSupported("rep() without x")
+        if not args:
+            return NULL
+        raise RError("attempt to replicate an object of type 'symbol'", call)
     times, each, lo = _arg(args, "times"), _arg(args, "each"), _arg(args, "length.out")
     out_len = None
     if lo is not None:
         out_len = _first_count(sess, lo, "length.out", call)
-    if x is NULL:
-        if out_len:
-            sess.warn("'x' is NULL so the result will be NULL", call)
-        return NULL
-    if not isinstance(x, RVector):
-        raise NotSupported("rep() of this kind of value")
     k = 1
     if each is not None:
         c = _first_count(sess, each, "each", call)
         k = 1 if c is None else c
+    if x is NULL:
+        if out_len:
+            sess.warn("'x' is NULL so the result will be NULL", call)
+        return NULL
+    if isinstance(x, (Sym, Lang, RClosure)):
+        kind = "symbol" if isinstance(x, Sym) else "language" if isinstance(x, Lang) else "closure"
+        raise RError("attempt to replicate an object of type '%s'" % kind, call)
+    if not isinstance(x, RVector):
+        from .frames import is_df
+        if not isinstance(x, RList) or x.attrs and "class" in x.attrs and not is_df(x):
+            raise NotSupported("rep() of this kind of value")
     if x.data and k == 0 and out_len:
         # (nothing to repeat to a positive length, R 4.5.3; a zero-length x is filled with NA instead)
         raise RError("invalid 'each' argument", call)
-    m = len(x.data) * k
-    # (each first, then length.out or times: the result's length from the counts, before anything is built; a
-    # zero-length x ignores times, R 4.5.3)
-    per = None
-    if out_len is not None:
-        n = out_len
-    elif times is not None and x.data:
-        _counts_ok(times, "times", call)
-        if len(times.data) == 1:
-            n = int(times.data[0]) * m
-        elif len(times.data) == m:
-            per = times.data
-            n = sum(int(t) for t in per)
-        else:
+    if times is None or not x.data or out_len is not None:
+        # (a zero-length x or a length.out ignores times, unread, R 4.5.3)
+        return _repeated(x, k, None, out_len)
+    held = 0 if isinstance(times, RVector) and times.type in ORDER else _len_of(times) or 0
+    with mem.reserve(held, "double"):
+        counts = _times(sess, times)
+        m = len(x.data) * k
+        if len(counts) not in (1, m) or any(map(_bad_count, counts)):
             raise RError("invalid 'times' argument", call)
-    else:
+        if len(counts) == 1:
+            n = int(counts[0]) * m
+        else:
+            n = sum(map(int, counts))
+        if n > LONGEST:
+            raise RError("invalid 'times' argument", call)
+        return _repeated(x, k, None if len(counts) == 1 else counts, n)
+
+
+def _repeated(x, k, per, n):
+    """x's elements each k times, then each of those per[i] times, or all of them over and over to n elements (once
+    through for None).  The result's length is known before anything is built."""
+    m = len(x.data) * k
+    if n is None:
         n = m
-    nm = _names(x)
+    is_list = isinstance(x, RList)
+    nm = (x.attrs or {}).get("names") if is_list else _names(x)
     extra = ([(n, "character")] if nm is not None else []) + _factor_extra(x)
+    make = RList if is_list else lambda data: RVector(x.type, data)
+
     def positions():
         # (each result element's position in x, computed as it is read: no index list)
         if per is not None:
@@ -499,16 +643,14 @@ def rep(sess, call, args):
         else:
             for j in range(n):
                 yield (j % m) // k
-    with mem.reserve(n, x.type, *extra):
+    with mem.reserve(n, "list" if is_list else x.type, *extra):
         if not m and n:
-            # (a zero-length x to a positive length: NA, as x[1] is; names ""; a Date stays one)
-            out = _keep_factor(RVector(x.type, [None] * n), x, RVector("character", [""] * n) if nm is not None else None)
-            if has_class(x, "Date") or has_class(x, "difftime"):
-                from .dates import restore
-                return restore(out, x)
-            return out
-        out = RVector(x.type, [x.data[i] for i in positions()])
-        out = _keep_factor(out, x, RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
+            # (a zero-length x to a positive length: NA, or NULL in a list, as x[1] is; names ""; a Date stays one)
+            out = _keep_factor(make([NULL if is_list else None] * n), x,
+                               RVector("character", [""] * n) if nm is not None else None)
+        else:
+            out = _keep_factor(make([x.data[i] for i in positions()]), x,
+                               RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
         if has_class(x, "Date") or has_class(x, "difftime"):
             # (rep() keeps a Date's or difftime's class and units, R 4.5.3: rep(as.Date(0), 2) is two Dates)
             from .dates import restore
@@ -519,33 +661,43 @@ def rep(sess, call, args):
 def rep_len(sess, call, args):
     x, lo = _arg(args, "x"), _arg(args, "length.out")
     one = isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER
-    e = _number(lo.data[0]) if one else None
-    if is_factor(x) and (e is None or math.isinf(e) or e <= -1):
-        # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA, NaN or infinite length is ignored, giving x
-        # itself; rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
-        if not one or (e is not None and not math.isinf(e)):
-            raise NotSupported("rep_len() of a factor with this length.out")
-        extra = [(len(v.data), "character") for v in x.attrs.values()]
-        with mem.reserve(len(x.data), x.type, *extra):
-            return RVector(x.type, list(x.data), {k: RVector("character", list(v.data)) for k, v in x.attrs.items()})
-    n = None
-    if isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER:
-        e = _number(lo.data[0])
-        if e is not None and not math.isinf(e) and e > -1:
-            n = int(e)
-    elif isinstance(lo, RVector) and lo.type == "character":
-        raise NotSupported("rep_len() with a character length.out")
-    if n is None:
-        raise RError("invalid 'length.out' value", call)
+    dated = False
+    if is_factor(x):
+        e = first_number(sess, lo, call) if isinstance(lo, RVector) and len(lo.data) == 1 else None
+        if e is None or math.isinf(e) or _bad_count(e):
+            # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA, NaN or infinite length is ignored, giving x
+            # itself; rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
+            if not one or (e is not None and not math.isinf(e)):
+                raise NotSupported("rep_len() of a factor with this length.out")
+            extra = [(len(v.data), "character") for v in x.attrs.values()]
+            with mem.reserve(len(x.data), x.type, *extra):
+                return RVector(x.type, list(x.data), {k: RVector("character", list(v.data)) for k, v in x.attrs.items()})
+        n = int(e)
+    else:
+        if _len_of(x) is None or isinstance(x, (Lang, Sym, RClosure, RBuiltin)):
+            raise NotSupported("rep_len() of this kind of value")
+        if not (lo is NULL or isinstance(lo, (RVector, RList))):
+            raise NotSupported("rep_len() with this kind of length.out")
+        e = first_number(sess, lo, call) if _len_of(lo) == 1 else None
+        dated = has_class(x, "Date") or has_class(x, "difftime")
+        if _bad_count(e):
+            if dated and lo is not NULL:
+                # (rep's own rules, under its method, as a factor's)
+                raise NotSupported("rep_len() of a Date with this length.out")
+            raise framed(RError("invalid 'length.out' value", call), call)
+        n = int(e)
     if x is NULL:
         if n:
-            raise RError("cannot replicate NULL to a non-zero length", call)
+            raise framed(RError("cannot replicate NULL to a non-zero length", call), call)
         return NULL
-    if not isinstance(x, RVector):
-        raise NotSupported("rep_len() of this kind of value")
+    is_list = isinstance(x, RList)
+    if is_list and x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("rep_len() of a list with attributes other than names")
     m = len(x.data)
+    if not n and not m and not (x.attrs and "class" in x.attrs) and not (x.attrs and "dim" in x.attrs):
+        # (an empty vector to length 0 is itself, its names kept, R 4.5.3)
+        return x
     # (no names, R 4.5.3, except a factor's, which keeps its names, class and levels; a zero-length x gives NA)
-    dated = has_class(x, "Date") or has_class(x, "difftime")
     if dated and not x.data and n == 0:
         # (an empty Date to length 0 is itself, its dim kept: rep_len(as.Date(0) + array(integer(0), 0), 0) has
         # dim 0, R 4.5.3)
@@ -554,8 +706,11 @@ def rep_len(sess, call, args):
     # Dates made from a table is labelled a b a)
     nm = _names(x) if is_factor(x) or dated else None
     extra = ([(n, "character")] if nm is not None else []) + _factor_extra(x)
-    with mem.reserve(n, x.type, *extra):
-        out = RVector(x.type, [x.data[i % m] for i in range(n)] if m else [None] * n)
+    with mem.reserve(n, "list" if is_list else x.type, *extra):
+        data = [x.data[i % m] for i in range(n)] if m else [NULL if is_list else None] * n
+        if is_list:
+            return RList(data)
+        out = RVector(x.type, data)
         keep = None if nm is None else RVector("character", [nm.data[i % m] for i in range(n)] if m else [""] * n)
         out = _keep_factor(out, x, keep)
         if dated:

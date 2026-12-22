@@ -89,6 +89,13 @@ def _force(value, call):
     return value
 
 
+def _not_stop(target, name):
+    """target, unless it is stop(), whose error names the call R's own code for this function makes: refused."""
+    if isinstance(target, RBuiltin) and target.name == "stop":
+        raise NotSupported("%s() of stop()" % name)
+    return target
+
+
 def _target(sess, value, call):
     value = yield from _force(value, call)
     if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
@@ -403,7 +410,7 @@ def do_call(sess, call, args):
 
 
 def _reduce(sess, call, vals):
-    target = yield from _target(sess, vals["f"], call)
+    target = _not_stop((yield from _target(sess, vals["f"], call)), "Reduce")
     x = _data(vals["x"], "Reduce")
     right = _flag(vals, "right", False, call)
     accumulate = _flag(vals, "accumulate", False, call)
@@ -447,7 +454,7 @@ def Reduce(sess, call, args):
 
 
 def _filter(sess, call, vals):
-    target = yield from _target(sess, vals["f"], call)
+    target = _not_stop((yield from _target(sess, vals["f"], call)), "Filter")
     x = vals["x"]
     values = _data(x, "Filter")
     if x is NULL:
@@ -475,7 +482,7 @@ def Filter(sess, call, args):
 
 def _apply(sess, call, vals, extra):
     from .mat import _make, dimnames, dims
-    target = yield from _target(sess, vals["FUN"], call)
+    target = _not_stop((yield from _target(sess, vals["FUN"], call)), "apply")
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
     x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
