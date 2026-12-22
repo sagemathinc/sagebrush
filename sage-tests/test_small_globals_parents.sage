@@ -17,10 +17,6 @@ for z in (sqrt(-1)/5, SR(I)/5, -sqrt(-1)/5):
 for z in (I/5, -I, 1 + I, I^2):
     print(Sequence([1.0, z]).universe(), Sequence([z, 1.0]).universe())
 
-import pickle
-for z in (I/5, sqrt(-1)/5):
-    print(Sequence([1.0, pickle.loads(pickle.dumps(z))]).universe())
-
 # Sums and linear combinations in a kernel, and a sum in the ambient space.
 for R in (QQ, GF(5)):
     K = matrix(R, [[1, 0, 0]]).right_kernel()

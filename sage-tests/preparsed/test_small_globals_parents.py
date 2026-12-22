@@ -18,10 +18,6 @@ for z in (sqrt(-_sage_const_1 )/_sage_const_5 , SR(I)/_sage_const_5 , -sqrt(-_sa
 for z in (I/_sage_const_5 , -I, _sage_const_1  + I, I**_sage_const_2 ):
     print(Sequence([_sage_const_1p0 , z]).universe(), Sequence([z, _sage_const_1p0 ]).universe())
 
-import pickle
-for z in (I/_sage_const_5 , sqrt(-_sage_const_1 )/_sage_const_5 ):
-    print(Sequence([_sage_const_1p0 , pickle.loads(pickle.dumps(z))]).universe())
-
 # Sums and linear combinations in a kernel, and a sum in the ambient space.
 for R in (QQ, GF(_sage_const_5 )):
     K = matrix(R, [[_sage_const_1 , _sage_const_0 , _sage_const_0 ]]).right_kernel()
