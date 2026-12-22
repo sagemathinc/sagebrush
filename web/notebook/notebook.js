@@ -15,7 +15,7 @@
 //
 // See web/notebook/README.md.
 import css from "./notebook.css" with { type: "text" };
-import { render as renderMarkdown } from "../markdown.ts";
+import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
@@ -2312,11 +2312,9 @@ export function createNotebook(root, opts = {}) {
   const keepsAttachments = (type) => type === "markdown" || type === "raw";
   const copyAttachments = (a) => (a && Object.keys(a).length ? JSON.parse(JSON.stringify(a)) : null);
   // The lower cell's attachments added to the upper's: a name both hold with the same content is kept once; with other
-  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both), and the lower cell's
-  // text names the new one (its attachment:image.png references rewritten).
-  function mergeAttachments(upper, lower, lowerText) {
-    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {};
-    let text = lowerText;
+  // content, the lower's is renamed (image.png -> image-2.png, the first number free in both). -> {attachments, renames}
+  function mergeAttachments(upper, lower) {
+    const out = copyAttachments(upper) ?? {}, add = copyAttachments(lower) ?? {}, renames = {};
     for (const [name, value] of Object.entries(add)) {
       if (!(name in out)) { out[name] = value; continue; }
       if (JSON.stringify(out[name]) === JSON.stringify(value)) continue;
@@ -2324,10 +2322,9 @@ export function createNotebook(root, opts = {}) {
       let k = 2, fresh = `${stem}-${k}${ext}`;
       while (fresh in out || fresh in add) fresh = `${stem}-${++k}${ext}`;
       out[fresh] = value;
-      const ref = new RegExp("attachment:" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w.-])", "g");
-      text = text.replace(ref, "attachment:" + fresh);
+      renames[name] = fresh;
     }
-    return { attachments: Object.keys(out).length ? out : null, text };
+    return { attachments: Object.keys(out).length ? out : null, renames };
   }
   // Merge with the cell below (Shift+M in command mode).
   function merge(cell) {
@@ -2335,9 +2332,16 @@ export function createNotebook(root, opts = {}) {
     if (!below) return;
     let lowerText = below.ta.value;
     if (keepsAttachments(cell.type) && keepsAttachments(below.type) && below.attachments) {
-      const m = mergeAttachments(cell.attachments, below.attachments, lowerText);
+      const m = mergeAttachments(cell.attachments, below.attachments);
+      // (in a Markdown cell, the lower text's references to a renamed attachment follow it: only the images the page
+      //  resolves (markdown.ts renameAttachmentRefs), never code or prose; one that can't be placed exactly refuses the
+      //  merge, nothing changed. A raw cell's text has no references: kept as it is)
+      if (cell.type === "markdown" && Object.keys(m.renames).length) {
+        const text = renameAttachmentRefs(lowerText, m.renames);
+        if (text === null) { announce("Not merged: an image in the cell below couldn't be renamed safely"); return; }
+        lowerText = text;
+      }
       cell.attachments = m.attachments;
-      lowerText = m.text;
     }
     setText(cell, [cell.ta.value, lowerText].filter((s) => s.trim()).join("\n"));
     below.el.remove();

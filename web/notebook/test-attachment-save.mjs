@@ -97,8 +97,12 @@ try {
   check(cb?.copyTwice?.reloaded === true, "copy and paste twice: a reload keeps all three PNGs", cb?.copyTwice);
   check(cb?.cutPaste?.saved === true && cb.cutPaste.kept === true && cb.cutPaste.reloaded === true, "cut a Markdown cell and paste it elsewhere: its attachment kept, autosaved and reloaded", cb?.cutPaste);
   check(cb?.undoCut?.saved === true && cb.undoCut.kept === true, "cut, then Z: the restored cell keeps its attachment", cb?.undoCut);
-  check(cb?.merge?.saved === true && cb.merge.kept === true && cb.merge.renamed === true, "Shift+M on two raw cells whose attachments share a name: both kept, the lower renamed image-2.png and its text naming it", cb?.merge);
+  check(cb?.merge?.saved === true && cb.merge.kept === true && cb.merge.rawText === true, "Shift+M on two raw cells whose attachments share a name: both kept, the lower renamed image-2.png, the raw text kept exactly", cb?.merge);
   check(cb?.merge?.reloaded === true, "Shift+M: a reload keeps both attachments", cb?.merge);
+  check(cb?.mdMerge?.saved === true && cb.mdMerge.text === true, "Shift+M on two Markdown cells with clashing names: only the lower cell's image references renamed (an escaped one too); code spans, a fenced block and prose untouched", cb?.mdMerge);
+  check(cb?.mdMerge?.attachments === true, "Shift+M on Markdown cells: all four attachments kept, the lower two renamed", cb?.mdMerge);
+  check(cb?.mdMerge?.shown === true, "Shift+M on Markdown cells: each image shown is the right attachment", cb?.mdMerge);
+  check(cb?.mdMerge?.reloaded === true, "Shift+M on Markdown cells: a reload keeps the text and the attachments", cb?.mdMerge);
   check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
