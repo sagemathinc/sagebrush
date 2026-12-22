@@ -6,6 +6,7 @@
 set -e
 cd "$(dirname "$0")/.."
 DEST=engine/py/python/sagebrush
+[ -f lib/sage_all.py ] || { echo "no lib/sage_all.py: the sources are missing, so nothing is synced" >&2; exit 1; }
 # Sage mode's files: every lib/sage*.py and lib/_sage*.py (a new one needs no line here), and the shared
 # files named below, one per line and sorted, so two branches that each add one rarely conflict
 SHARED="
@@ -40,17 +41,22 @@ for f in packages/cremona-small/py/*.py; do pairs+=("$f:$DEST/_sagelib/${f##*/}"
 # (and the workspace verbs' schema, for sagebrush-mcp's workspace tools:
 # web/workspace/schema.json, written by web/workspace/verbs.ts)
 [ -f web/workspace/schema.json ] && pairs+=("web/workspace/schema.json:$DEST/workspace_schema.json")
+for pair in "${pairs[@]}"; do
+  case $pair in *:*:*) echo "a file name with a colon can't be synced: $pair" >&2; exit 1 ;; esac
+done
 bad=0
-# (a copy whose source is gone, deleted or renamed: reported by --check, else removed.  _sbraster.py is the
-# package's own file, not a copy)
+# (a copy whose source is gone, deleted or renamed: reported by --check, else removed, but only when it is exactly the
+# file git has at HEAD, so nothing is lost.  _sbraster.py is the package's own file, not a copy)
 for dst in "$DEST"/_sagelib/*.py; do
-  [ -e "$dst" ] || continue
+  [ -e "$dst" ] || [ -L "$dst" ] || continue
   [ "${dst##*/}" = _sbraster.py ] && continue
   for pair in "${pairs[@]}"; do [ "${pair#*:}" = "$dst" ] && continue 2; done
   if [ "$1" = "--check" ]; then
     echo "no source: $dst (run scripts/sync-python-package.sh)"; bad=1
-  else
+  elif git cat-file -e "HEAD:./$dst" 2>/dev/null && git show "HEAD:./$dst" | cmp -s - "$dst"; then
     echo "removed, its source is gone: $dst"; rm "$dst"
+  else
+    echo "left alone, no source and not as committed: $dst"
   fi
 done
 for pair in "${pairs[@]}"; do
