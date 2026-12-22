@@ -34,3 +34,26 @@ apply(matrix(1:4, 2), 1, function(r) cat(r, "\n"))
 m <- matrix(1:4, 2, dimnames = list(c("x", "y"), NULL))
 apply(m, 1, function(r) which(r > 9)); apply(m, 1, function(r) character(0))
 apply(m, 1, function(r) if (r[1] == 1) NULL else numeric(0)); apply(m, 1, function(r) if (r[1] == 1) NULL else list())
+#-- reduce-bind-labels
+Reduce(rbind, list(1:2, 3:4)); Reduce(cbind, list(1:2, 3:4, 5:6)); Reduce(rbind, 1:3)
+#-- reduce-bind-labels-accumulate
+Reduce(rbind, list(1:2, 3:4, 5:6), accumulate = TRUE); Reduce(cbind, list(1:2, 3:4), accumulate = TRUE, right = TRUE)
+#-- reduce-bind-labels-right-init
+Reduce(rbind, list(1:2, 3:4), right = TRUE); Reduce(rbind, list(1:2, 3:4), 9:10); Reduce(rbind, list(1:2, 3:4), NULL)
+Reduce(cbind, list(1:2, 3:4), 9:10, right = TRUE)
+#-- reduce-bind-labels-own-names
+Reduce(rbind, list(c(x = 1, y = 2), c(x = 3, y = 4))); Reduce(rbind, list(matrix(1:4, 2), 5:6))
+Reduce(function(a, b) rbind(a, b), list(1:2, 3:4, 5:6)); Reduce(function(...) rbind(...), list(1:2, 3:4))
+#-- reduce-table-labels
+Reduce(table, list(1:2, 2:3))
+#-- forwarded-dots-labels
+f <- function(...) cbind(...); g <- function(...) f(...); a <- 1; g(a, 2, a + 1, b = 3)
+h <- function(...) table(...); u <- c("x", "y", "y"); h(u); h(u, a = c(1, 2, 2))
+#-- do-call-lapply-bind-labels
+do.call(rbind, list(1:2, b = 3:4)); lapply(list(1:2), rbind, 9:10); Map(cbind, list(1:2), list(3:4))
+#-- reduce-call-warning
+Reduce(rbind, list(1:2, 1:3))
+#-- error-reduce-call
+Reduce(function(a, b) stop("x"), 1:3)
+#-- error-reduce-call-right
+h <- function() Reduce(function(a, b) stop("x"), 1:3, right = TRUE); h()

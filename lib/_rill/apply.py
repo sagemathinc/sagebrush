@@ -11,10 +11,18 @@ from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, R
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
 FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
+# (Reduce's call of f, by its `right`: "Error in f(init, x[[i]]) : x", "Calls: Reduce -> f"; from the right
+# f(x[[i]], init))
+REDUCE_CALL = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[["), [(None, sym("x")), (None, sym("i"))]))]
+                           [::-1 if right else 1]) for right in (False, True)}
+# (the arguments these and apply's FUN(newX[, i], ...) write, which cbind(), rbind() and data.frame() label by; mapply
+# writes dots[[1L]][[2L]] for the second element of its first vector, R 4.5.3)
+FUN_ARGS = (FUN_CALL.args[0][1],)
+APPLY_ARGS = (Lang(sym("["), [(None, sym("newX")), (None, MISSING), (None, sym("i"))]),)
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
-          "mapply": ("mapply",), "do.call": ("do.call",)}
+          "mapply": ("mapply",), "do.call": ("do.call",), "Reduce": ("Reduce",)}
 
 
 def _data(value, caller):
@@ -43,8 +51,8 @@ def _flag(args, name, default, call):
     return _condition(args[name], call) if name in args else default
 
 
-def _invoke(target, args, extra=(), shown=None):
-    return Callback.call(target, [*args, *extra], shown)
+def _invoke(target, args, extra=(), shown=None, written=()):
+    return Callback.call(target, [*args, *extra], shown, written)
 
 
 def _framed(call, name, steps):
@@ -212,7 +220,7 @@ def _iterate(sess, call, args, name, callback=None):
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = Lang(sym("lapply"), [("X", sym("X")), ("FUN", sym("FUN")), (None, sym("..."))])
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
+            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -243,7 +251,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)
+            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -353,9 +361,12 @@ def _multi(sess, call, args, map_only, callback=None):
         data = []
         if map_only and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
+        dots = [Lang(sym("[["), [(None, sym("dots")), (None, RVector("integer", [k + 1]))]) for k in range(len(vectors))]
+        more_args = [v for _, v in extra]
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
-            data.append((yield _invoke(target, arguments, extra)))
+            written = [Lang(sym("[["), [(None, d), (None, RVector("integer", [i % k + 1]))]) for d, k in zip(dots, sizes)]
+            data.append((yield _invoke(target, arguments, extra, written=written + more_args)))
         use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
         if use_names:
             names = names_of(first)
@@ -418,7 +429,8 @@ def _do_call(sess, call, vals):
         if _has_na_name(arguments):
             keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
         tagged = _tagged(arguments, keep)
-        invocation = Callback.call(target, tagged)
+        # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2)
+        invocation = Callback.call(target, tagged, written=[v for _, v in tagged])
         if not quote:
             for i, (tag, v) in enumerate(tagged):
                 if isinstance(v, (Lang, Sym)):
@@ -438,13 +450,14 @@ def _reduce(sess, call, vals):
     if not len(x):
         return vals.get("init", NULL)
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
+    written = [e for _, e in REDUCE_CALL[right].args]
     total = vals["init"] if "init" in vals else _element(x, next(positions))
     with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
         totals = [total] if accumulate else None
         for i in positions:
             part = _element(x, i)
             values = (part, total) if right else (total, part)
-            total = yield _invoke(target, [(None, v) for v in values])
+            total = yield _invoke(target, [(None, v) for v in values], (), REDUCE_CALL[right], written)
             if totals is not None:
                 totals.append(total)
         if totals is None:
@@ -471,7 +484,7 @@ def _reduce(sess, call, vals):
 
 
 def Reduce(sess, call, args):
-    return Callback(_reduce(sess, call, dict(args)))
+    return _framed(call, "Reduce", lambda callback: _reduce(sess, call, dict(args)))
 
 
 def _filter(sess, call, vals):
@@ -535,7 +548,7 @@ def _apply(sess, call, vals, extra):
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
-            out.append((yield _invoke(target, [(None, part)], extra)))
+            out.append((yield _invoke(target, [(None, part)], extra, written=APPLY_ARGS)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = RList(out, _names(names))

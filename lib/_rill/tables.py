@@ -13,7 +13,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 import math
 
 from . import factors, fmt, mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, argument_expr
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 USE_NA = ("no", "ifany", "always")
@@ -40,7 +40,7 @@ def _string(v, what):
 def _items(call, args):
     """The factors to cross, as (tag, value, expression or None): table's `...` in order, or the columns of one
     list or data frame argument, under its names."""
-    exprs = [e for _, e in call.args] if len(call.args) == len(args) else None
+    exprs = [argument_expr(e) for _, e in call.args] if len(call.args) == len(args) else None
     if exprs is not None and any(isinstance(e, Sym) and e.name == "..." for e in exprs):
         exprs = None
     items = []
@@ -70,6 +70,8 @@ def _name(tag, expr, level):
         raise NotSupported("table() of arguments passed through ... without names")
     if isinstance(expr, Sym):
         return expr.name
+    if level == 2 and isinstance(expr, RVector) and fmt.deparse_constant(expr) is None:
+        raise NotSupported("table(deparse.level = 2) of a vector passed by do.call()")
     return fmt.deparse(expr) if level == 2 else ""
 
 

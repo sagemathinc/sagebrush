@@ -130,11 +130,23 @@ class _ReturnJump(Exception):
 
 
 class _Literal:
-    """A value in an evaluator-generated call, including values that are also syntax."""
-    __slots__ = ("value",)
+    """A value in an evaluator-generated call, including values that are also syntax.  written: the expression R's
+    own code has in its place, where that is known (argument_expr)."""
+    __slots__ = ("value", "written")
 
-    def __init__(self, value):
+    def __init__(self, value, written=None):
         self.value = value
+        self.written = written
+
+
+def argument_expr(e):
+    """The expression a builtin's argument e was written as, which R labels it by, or None where Rill doesn't know it:
+    a forwarded `...`'s own (f <- function(...) cbind(...); f(a, 2) has a column "a"), and for a value a builtin
+    passed, what R's code has there (Reduce(rbind, list(1:2, 3:4)) calls f(init, x[[i]]): the rows are "init" and "",
+    R 4.5.3)."""
+    while isinstance(e, _Promise):
+        e = e.expr
+    return e.written if isinstance(e, _Literal) else e
 
 
 class _InEnvironment:
@@ -190,10 +202,11 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args, shown=None):
-        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall)."""
-        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                for tag, value in args]
+    def call(target, args, shown=None, written=()):
+        """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall); written,
+        the expressions that code has for the first of args (argument_expr)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else
+                 _Literal(value, written[i] if i < len(written) else None)) for i, (tag, value) in enumerate(args)]
         return Lang(target, args) if shown is None else ShownCall(target, args, shown)
 
     @staticmethod

@@ -77,6 +77,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "integer(0)\ncharacter(0)\nnumeric(0)\nlist()\n"
+  },
+  {
+   "id": "reduce-bind-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\ninit    1    2\n        3    4\n     init    \n[1,]    1 3 5\n[2,]    2 4 6\n     [,1]\ninit    1\n        2\n        3\n"
+  },
+  {
+   "id": "reduce-bind-labels-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n     [,1] [,2]\ninit    1    2\n        3    4\n\n[[3]]\n     [,1] [,2]\ninit    1    2\n        3    4\n        5    6\n\n[[1]]\n       init\n[1,] 1    3\n[2,] 2    4\n\n[[2]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "reduce-bind-labels-right-init",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n        1    2\ninit    3    4\n     [,1] [,2]\ninit    9   10\n        1    2\n        3    4\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n         init\n[1,] 1 3    9\n[2,] 2 4   10\n"
+  },
+  {
+   "id": "reduce-bind-labels-own-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\ninit 1 2\n     3 4\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[3,]    5    6\n  [,1] [,2]\na    1    2\nb    3    4\nb    5    6\n     [,1] [,2]\ninit    1    2\n        3    4\n"
+  },
+  {
+   "id": "reduce-table-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \ninit 2 3\n   1 1 0\n   2 0 1\n"
+  },
+  {
+   "id": "forwarded-dots-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a     b\n[1,] 1 2 2 3\nu\nx y \n1 2 \n   a\nu   1 2\n  x 1 0\n  y 0 2\n"
+  },
+  {
+   "id": "do-call-lapply-bind-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\n     1    2\nb    3    4\n[[1]]\n     [,1] [,2]\n[1,]    1    2\n[2,]    9   10\n\n[[1]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "reduce-call-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(init, x[[i]]) :\n  number of columns of result is not a multiple of vector length (arg 1)\n",
+   "stdout": "     [,1] [,2] [,3]\ninit    1    2    1\n        1    2    3\n"
+  },
+  {
+   "id": "error-reduce-call",
+   "status": 1,
+   "stderr": "Error in f(init, x[[i]]) : x\nCalls: Reduce -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-reduce-call-right",
+   "status": 1,
+   "stderr": "Error in f(x[[i]], init) : x\nCalls: h -> Reduce -> f\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

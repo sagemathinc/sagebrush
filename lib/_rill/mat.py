@@ -334,6 +334,7 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    from .eval import argument_expr
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
@@ -343,7 +344,9 @@ def bind(sess, call, args, cols):
         if v is not NULL:
             _atomic(v, "cbind/rbind")
         if tag is None:
-            e = call.args[i][1]
+            e = argument_expr(call.args[i][1])
+            if e is None:
+                raise NotSupported("cbind/rbind() called by this function")
             tag = e.name if isinstance(e, Sym) else None
         parts.append((i + 1, tag, v))
     typed = [v for _, _, v in parts if v is not NULL]
