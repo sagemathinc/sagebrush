@@ -3742,6 +3742,40 @@ def _encode_value(v):
     return _call("float", repr(float(v)))[0]
 
 
+def _check_special_range(name, args, vals, v):
+    """Refuse v = name(*vals), a special function's double value at engine
+    numbers args of RR or CC, where Sage's value is past the doubles: an
+    overflowed infinity or an underflowed 0 is not it (#1949).  RDF's and
+    CDF's values are doubles in Sage too.
+
+    EXAMPLES::
+
+        sage: gamma(SR(RR(200)))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: gamma(200.000000000000): the value in RR, past the double range, is not available in sagebrush yet
+        sage: x = var('x')
+        sage: erfc(x).subs(x=30.0)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: erfc(30.0000000000000): the value in RR, past the double range, is not available in sagebrush yet
+        sage: log_gamma(SR(1.0)), zeta(SR(-2.0)), erfc(SR(2.0)), polylog(-2, -1.0)
+        (0.000000000000000, 0.000000000000000, 0.00467773498104727, 0.000000000000000)
+    """
+    if not isinstance(v, (float, complex)) or any(t[:1] in ("d", "h") for t in args):
+        return
+    if isinstance(v, complex):
+        size = max(abs(v.real), abs(v.imag))
+        if v != v or _NORMAL_MIN < size < _INF:
+            return
+    else:
+        size = v
+    if not _rr_special_exact(name, size, vals):
+        raise NotImplementedError("%s(%s): the value in %s, past the double range, is not available in sagebrush yet"
+                                  % (name, ", ".join(_call("str", t)[0] for t in args),
+                                     "CC" if any(isinstance(t, complex) for t in vals) else "RR"))
+
+
 def _complete_special(s):
     """s with each call of a special function at float arguments that Sage
     evaluates at once (gamma(2.5), zeta(2.5 + 1.0*I)) replaced by its value,
@@ -3752,12 +3786,14 @@ def _complete_special(s):
         for c in _call("special_calls", s, "float"):
             op = _call("operator", c)
             name, args = op[0][4:], op[1:]
+            vals = [_py_val(*_num_pair(t)) for t in args]
             try:
-                v = _special_value(name, [_py_val(*_num_pair(t)) for t in args], kinds=False)
+                v = _special_value(name, vals, kinds=False)
             except _AmbiguousPole:
                 raise
             except (_Keep, NotImplementedError):
                 continue
+            _check_special_range(name, args, vals, v)
             rules += [c, _encode_value(v)]
         if not rules:
             break
@@ -5422,8 +5458,13 @@ def _rr_special_exact(name, v, fl):
         return True
     if v in (_INF, -_INF):
         return _is_pole(name, fl) or (name == "erfinv" and abs(fl[0]) == 1)
-    return v == 0 and name in ("zeta", "hurwitz_zeta") and fl[0] < 0 and fl[0] % 2 == 0 \
-        and (name == "zeta" or fl[1] == 1)
+    if v != 0 or any(isinstance(t, complex) for t in fl):
+        return False
+    if name in ("zeta", "hurwitz_zeta"):
+        return fl[0] < 0 and fl[0] % 2 == 0 and (name == "zeta" or fl[1] == 1)
+    # (the other exact zeros: log_gamma(1), beta(1/2, -1/2), polylog(-2, -1))
+    return name == "log_gamma" and fl[0] in (1, 2) or name == "beta" and _is_npi(fl[0] + fl[1]) \
+        or name == "polylog" and fl[1] == -1
 
 
 def _rr_special(name, args):
@@ -5466,6 +5507,12 @@ def _special_function(name, nargs=(1,)):
                 v = None
             if rr and type(v) is float and not _NORMAL_MIN < abs(v) < _INF and not _rr_special_exact(name, v, fl):
                 return _rr_special(name, args)
+            if type(v) is complex and v == v and (rr or any(type(a).__name__ == "ComplexNumber" for a in args)) \
+                    and all(type(a).__name__ not in ("RealDoubleElement", "ComplexDoubleElement") for a in args):
+                size = max(abs(v.real), abs(v.imag))
+                if not _NORMAL_MIN < size < _INF and not _rr_special_exact(name, size, fl):
+                    raise NotImplementedError("%s(%s): the value in CC, past the double range, is not available in sagebrush yet"
+                                              % (name, ", ".join(map(str, args))))
             if v is _UnsignedInfinity:
                 return Expression("cu")
             if v is not None:
