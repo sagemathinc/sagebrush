@@ -363,3 +363,73 @@ Before rebooting after a disk error, fix its cause: free space, raise a quota, o
 - **A disk that hangs.** If a write never returns, the server hangs with it rather than stopping with a disk error: there is no watchdog yet. Restart the machine.
 - **Checkpoints.** SQLite folds each database's write-ahead log back into it automatically, inside a commit. SQLite normally retains the WAL until a checkpoint completes; checkpoint failures are not explicitly checked here. A later operation that reports a classified disk error poisons the site.
 - **Same-boot recovery.** There is none yet: after a disk error, or a kill while armed, the machine has to restart.
+
+## 14. The relay
+
+An agent host (`sagebrush-host`) runs on a person's own computer, and the site's Agents page works with it. The two meet at a relay, because the host's computer usually can't be reached from outside. The site can be that relay, at `wss://math.example.edu/relay`. **It is off unless you turn it on.**
+
+### Turning it on and off
+
+```sh
+R="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server relay --data /var/lib/sagebrush/site"
+$R on --accounts you@example.edu,someone@example.edu   # only these accounts
+$R on                                                  # or every account
+sudo systemctl restart sagebrush                       # `on` takes effect at the next start
+$R off                                                 # takes effect at once
+```
+
+- **Name the accounts if you can.** `on` alone lets every account use the relay. If people can make their own accounts on your site, that includes strangers, who then use your server's bandwidth to reach their own hosts.
+- **`off` ends everything the relay has open:** hosts' registrations and people's connections to them. The relay's addresses then answer 404, and the Agents page is no longer told of it.
+- The server refuses to start with the relay on if the site has no origin of its own, or without the relay's two rate limits.
+
+### Connecting a host
+
+1. Make a relay token for the person's account. It is shown once; the site keeps only its hash:
+
+   ```sh
+   $S relay-token someone@example.edu --label "lab computer"
+   $S relay-tokens someone@example.edu            # their ids, labels and last use
+   $S relay-revoke someone@example.edu ID         # ends at once all it opened: hosts' registrations and connections
+   ```
+
+   (`$S` is section 8's.) The token lets whoever holds it register a host as that account's, and connect to that account's hosts through the relay. It doesn't sign in to the site. Give it only to that person. One token serves at most 16 hosts at a time; a host that has gone makes room for the next.
+2. On the host's computer, put the token in the environment variable `SB_RELAY_TOKEN`, never on the command line, and start the host:
+
+   ```sh
+   sagebrush-host --relay wss://math.example.edu/relay --site https://math.example.edu
+   ```
+
+3. The person signs in to the site first, then opens the pairing link the host printed, in that browser, and presses Pair.
+
+The page has no form for relay tokens yet, so an admin makes them.
+
+### Behind a proxy
+
+The relay limits how many connections one address may open a minute (120, of which 30 as a host). The address is the one the proxy passes on, and Sagebrush believes it only from the `trusted_proxy` in `config.json`.
+- **With section 6's Caddy on the same machine** it is already right: `init` sets `trusted_proxy` to 127.0.0.1.
+- **If the proxy connects from another address** (another machine, or a container network), set `trusted_proxy` to that address and restart. Otherwise everyone counts as one address and shares one limit, so one busy person can keep everybody else out. The server logs a warning at start if the site is HTTPS with no `trusted_proxy`, and once if `X-Forwarded-For` arrives from any other address.
+- The proxy must pass WebSockets through at `/relay/`. Caddy does.
+
+Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address. Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
+
+### What the relay can and can't see
+
+- **It sees** which account connects to which host, when, from which address, and how many bytes. Bytes and connections per account and day are kept in the site's database.
+- **It can't see the content.** The page and the host encrypt everything end to end, and the page knows the host by the key in its pairing link, so the relay can't read, change or stand in for either.
+- **The site itself is trusted with more than the relay is.** It serves the page's code, and people who sign in already trust it for that. Someone who can change that code could change what the page does.
+
+### When a connection ends
+
+- **Signing out** ends the connections that browser session opened. Other browsers' stay, and so do hosts' registrations: those belong to the token.
+- **A connection opened with a relay token** stays after a sign-out. Revoke the token to end it.
+- **Revoking a relay token** ends every connection opened with it, every registration made with it, and the connections to those hosts.
+- **Disabling an account, or its owner deleting everything,** ends its connections and its hosts' registrations.
+- **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
+- **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
+- **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
+- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **Restarting the server** ends all of them. Hosts register again by themselves.
+
+### Plain HTTP
+
+Outside this computer the relay needs HTTPS. The Agents page uses it over plain HTTP only at `localhost`, `127.0.0.1`, `[::1]` or a name ending in `.localhost`, and a host refuses to send its token over plain HTTP to any other computer. On a LAN address, or for a host in a container, set up HTTPS (section 6). Pairing over plain HTTP in Safari isn't tested.

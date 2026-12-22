@@ -249,8 +249,8 @@ ok(JSON.stringify([...verifierUsers].sort()) === JSON.stringify([join("agents", 
   rmSync(root, { recursive: true, force: true });
   ok(JSON.stringify(found) === JSON.stringify([join("workspace", "x", "fleet-channel.ts"), join("workspace", "x", "probe.jsx"), join("workspace", "x", "probe.tsx")]), "N-1: (its control) workspace/fleet-channel.ts may import fleet/install; a fleet-channel.ts anywhere else, or a React module (.tsx, .jsx), is reported", found);
 }
-// ---- the host channel (fleet/channel/, fleet/client/: @noble's Noise and the browser channel): one module names them,
-// fleet-channel.ts, which reaches the core only through fleet/install.ts (N-1) and never names fleet/core itself; and the
+// ---- the host channel (fleet/channel/, fleet/client/: @noble's Noise and the browser channel): one module names them
+// (and a paired host's link, HOST_LINK below, the Noise core alone), fleet-channel.ts, which reaches the core only through fleet/install.ts (N-1) and never names fleet/core itself; and the
 // pages that load it are listed here exactly (none yet: the dev page, its first, comes in its own pull request). Any
 // other module naming the channel, fleet/install.ts included, is reported; only the byte-pinned mirror is left out.
 /** { namers: modules naming fleet/channel or fleet/client, core: whether fleet-channel.ts names fleet/core, users } of `webDir`. */
@@ -273,11 +273,59 @@ const channelUsersIn = (webDir) => {
   const core = existsSync(join(webDir, own)) && /fleet\/core/.test(readFileSync(join(webDir, own), "utf8"));
   return { namers, core, users, noble };
 };
+// (a paired host's link, hostlink/host-client.ts: its own channel (host/src/link/channel.mjs) over the same reviewed Noise
+//  core, with neither the fleet's session records nor its browser channel. It may name exactly the two modules of that
+//  core, each by a dynamic import(), so they run only when a host is connected; the Agents page is one script, which
+//  holds them, @noble's with them)
+const HOST_LINK = join("workspace", "hostlink", "host-client.ts"), HOST_LINK_MODULES = ["crypto-noble.mjs", "noise-core.mjs"];
+const hostLinkOk = (t) => {
+  const loads = [...t.matchAll(/\bimport\("\.\.\/fleet\/channel\/([\w-]+\.mjs)"\)/g)].map((m) => m[1]).sort();
+  return JSON.stringify(loads) === JSON.stringify(HOST_LINK_MODULES) && [...t.matchAll(/fleet\/(?:channel|client)\b/g)].length === loads.length;
+};
 const CHANNEL_USERS = [join("agents", "fleet", "host-session.ts")]; // (the pages that load fleet-channel.ts, each reviewed with it: the notebook's host channel, Dec 12 path)
 {
   const r = channelUsersIn(web);
-  ok(JSON.stringify(r.namers) === JSON.stringify([join("workspace", "fleet-channel.ts")]) && !r.core, "N-3: only fleet-channel.ts names fleet/channel or fleet/client, and it never names fleet/core (the core only through fleet/install.ts)", r);
-  ok(r.noble.length === 0, "N-3: no web module names @noble (only the pinned channel/crypto-noble.mjs imports it, so @noble is in fleet-channel.ts's chunk alone)", r.noble);
+  ok(JSON.stringify(r.namers) === JSON.stringify([join("workspace", "fleet-channel.ts"), HOST_LINK]) && !r.core, "N-3: only fleet-channel.ts names fleet/channel or fleet/client (and a paired host's link, below), and it never names fleet/core (the core only through fleet/install.ts)", r);
+  ok(hostLinkOk(readFileSync(join(web, HOST_LINK), "utf8")), "N-3: a paired host's link names only the Noise core's two modules, each by a dynamic import()");
+  const link = 'const [a, b] = await Promise.all([import("../fleet/channel/noise-core.mjs"), import("../fleet/channel/crypto-noble.mjs")]);\n';
+  const refused = {
+    "a static import": 'import { makeNoise } from "../fleet/channel/noise-core.mjs";\nconst b = import("../fleet/channel/crypto-noble.mjs");\n',
+    "both, and a static one": link + 'import { nobleCrypto } from "../fleet/channel/crypto-noble.mjs";\n',
+    "another of its modules": link + 'const c = await import("../fleet/channel/streams.mjs");\n',
+    "the browser channel": link + 'const c = await import("../fleet/client/web-channel.mjs");\n',
+    "a re-export": link + 'export * from "../fleet/channel/frames.mjs";\n',
+    "a path in a string": link + 'const p = "../fleet/channel/" + name;\n',
+  };
+  const through = Object.keys(refused).filter((k) => hostLinkOk(refused[k]));
+  ok(hostLinkOk(link) && through.length === 0, "N-3: (its controls) a static import, another module of the channel, the browser channel, a re-export or a path in a string there is refused", through);
+  // (and when they run: the module loaded with those three stood in for by ones that say so as they're evaluated. None
+  //  runs by loading it, only by connecting, however the imports are written)
+  const runs = async (source) => {
+    const root = mkdtempSync(join(tmpdir(), "sb-n3-runs-")), at = join(web, HOST_LINK), ran = (globalThis.__n3ran = []);
+    try {
+      const standIn = { name: "n3", setup(b) {
+        b.onResolve({ filter: /noise-core\.mjs$|crypto-noble\.mjs$|link\/channel\.mjs$/ }, (x) => ({ path: x.path.split("/").at(-1), namespace: "n3" }));
+        b.onLoad({ filter: /.*/, namespace: "n3" }, (x) => ({ loader: "js", contents: `globalThis.__n3ran.push(${JSON.stringify(x.path)});\nexport const makeNoise = () => ({}), nobleCrypto = {}, initiate = () => { throw new Error("n3: connecting"); };` }));
+        b.onLoad({ filter: /hostlink\/host-client\.ts$/ }, () => ({ loader: "ts", contents: source }));
+      } };
+      const b = await Bun.build({ entrypoints: [at], target: "bun", format: "esm", plugins: [standIn] });
+      if (!b.success) return { error: b.logs.map(String) };
+      const f = join(root, "host-client.mjs");
+      writeFileSync(f, await b.outputs[0].text());
+      const m = await import(f);
+      await new Promise((r) => setTimeout(r, 50));
+      const loading = [...ran].sort();
+      const why = await m.connectHost({ host: "h", key: m.b64u(new Uint8Array(32)), way: { port: 1 } }, { device: { noiseKey: async () => ({}) } }).then(() => null, (e) => e.message);
+      return { loading, connecting: [...ran].sort(), why };
+    } finally { delete globalThis.__n3ran; rmSync(root, { recursive: true, force: true }); }
+  };
+  const source = readFileSync(join(web, HOST_LINK), "utf8"), now = await runs(source), ALL = JSON.stringify(["channel.mjs", ...HOST_LINK_MODULES]);
+  ok(now.loading?.length === 0 && JSON.stringify(now.connecting) === ALL && now.why === "n3: connecting", "N-3: loading a paired host's link runs none of the Noise modules; connecting runs them", now);
+  // (its control: the same three imports, begun as the module loads)
+  const eager = source.replace(/await (Promise\.all\(\[\s*import\([\s\S]*?\]\));/, "await shared;").replace(/^export const HANDSHAKE_MS/m, () => `const shared = ${/await (Promise\.all\(\[\s*import\([\s\S]*?\]\));/.exec(source)?.[1]};\nexport const HANDSHAKE_MS`);
+  const early = await runs(eager);
+  ok(eager !== source && hostLinkOk(eager) && JSON.stringify(early.loading) === ALL, "N-3: (its control) the same imports begun as the module loads are reported", early);
+  ok(r.noble.length === 0, "N-3: no web module names @noble (only the pinned channel/crypto-noble.mjs imports it, so @noble is only in the scripts of the modules above)", r.noble);
   ok(JSON.stringify(r.users) === JSON.stringify(CHANNEL_USERS), `N-3: the pages that load fleet-channel.ts are exactly the listed ones (${CHANNEL_USERS.length ? CHANNEL_USERS.join(", ") : "none yet"})`, r.users);
 }
 {
