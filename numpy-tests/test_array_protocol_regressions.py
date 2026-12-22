@@ -443,3 +443,20 @@ check("matmul out", lambda: np.matmul([1], [2], out=Override(), subok=True))
 check("masked wrap F", lambda: np.add(WrapF(), 1, out=None, where=[[True, True]], order="F"))
 check("copy A", lambda: np.asanyarray(np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0), dtype=float, order="A", copy=True).strides)
 check("no copy F", lambda: np.array(WrapF(), copy=False, order="F", ndmin=3).strides)
+
+
+def quiet_scalar(mode):
+    # Selecting or testing one scalar signals nothing, whatever the error state.
+    with np.errstate(all=mode, call=lambda *a: print("called", a)):
+        return [[repr(getattr(v, n)()) for n in ("any", "all", "min", "max", "argmin", "argmax")]
+                for v in (np.float64(2.5), np.float64("nan"), np.float32("inf"), np.int64(3), np.bool_(True))]
+
+
+def quiet_callers(mode):
+    with np.errstate(all=mode, call=lambda *a: print("called", a)):
+        return np.geomspace(1, 1000, 4).tolist(), float(np.percentile([1.0, 2.0, 3.0], 50))
+
+
+for mode in ("raise", "call"):
+    check("scalar reductions " + mode, lambda: quiet_scalar(mode))
+    check("reduction callers " + mode, lambda: quiet_callers(mode))
