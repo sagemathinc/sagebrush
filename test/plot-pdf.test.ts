@@ -118,3 +118,14 @@ test("a PDF has no line for thickness 0", () => {
   assert.doesNotMatch(zero, /\nS\n/);
   assert.match(one, /\nS\n/);
 });
+
+test("a PDF's aligned labels use the fonts' widths", () => {
+  const at = (pdf: string) => Number(/BT 1 0 0 -1 ([\d.]+) /.exec(pdf)![1]);
+  const label = (s: string, align: string) => `text(${JSON.stringify(s)}, (0, 0), horizontal_alignment='${align}', fontsize=32)`;
+  const [left, wide, narrow, middle, greek] = drawings(label("WWW", "left"), label("WWW", "right"), label("iii", "right"),
+    label("WWW", "center"), label("π", "right")).map(at);
+  const em = 32 * 100 / 72;
+  // Helvetica's W is 0.944 em wide and its i 0.222; Symbol's pi is 0.549.
+  for (const [got, want] of [[wide, 3 * 0.944], [narrow, 3 * 0.222], [middle, 1.5 * 0.944], [greek, 0.549]])
+    assert.ok(Math.abs(left - got - want * em) < 0.02, `${left} - ${got}, not ${want} em`);
+});

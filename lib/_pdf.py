@@ -62,9 +62,30 @@ _SYMBOL.update({"∞": "\xa5", "≤": "\xa3", "≥": "\xb3", "≠": "\xb9", "√
                 "∑": "\xe5", "∫": "\xf2", "→": "\xae", "≈": "\xbb", "ϵ": "e"})
 
 
+# The two fonts' glyph widths in thousandths of an em, from Adobe's published
+# metrics (Helvetica's other characters here are 556 wide, Symbol's 549).
+_WIDTH = {"F": {}, "S": {}}
+for _face, _w, _chars in (
+        ("F", 191, "'"), ("F", 222, "ijl"), ("F", 260, "|\xa6"), ("F", 278, " !,./:;I[\\]ft\xb7\xcc\xcd\xce\xcf\xec\xed\xee\xef"),
+        ("F", 333, "()-`r\xa1\xa8\xad\xaf\xb2\xb3\xb4\xb8\xb9"), ("F", 334, "{}"), ("F", 355, '"'), ("F", 365, "\xba"),
+        ("F", 370, "\xaa"), ("F", 389, "*"), ("F", 400, "\xb0"), ("F", 469, "^"), ("F", 500, "Jcksvxyz\xe7\xfd\xff"),
+        ("F", 537, "\xb6"), ("F", 584, "+<=>~\xac\xb1\xd7\xf7"), ("F", 611, "FTZ\xbf\xdf\xf8"),
+        ("F", 667, "&ABEKPSVXY\xc0\xc1\xc2\xc3\xc4\xc5\xc8\xc9\xca\xcb\xdd\xde"),
+        ("F", 722, "CDHNRUw\xc7\xd0\xd1\xd9\xda\xdb\xdc"), ("F", 737, "\xa9\xae"), ("F", 778, "GOQ\xd2\xd3\xd4\xd5\xd6\xd8"),
+        ("F", 833, "Mm"), ("F", 834, "\xbc\xbd\xbe"), ("F", 889, "%\xe6"), ("F", 944, "W"), ("F", 1000, "\xc6"), ("F", 1015, "@"),
+        ("S", 274, "\xf2"), ("S", 329, "i"), ("S", 333, "I"), ("S", 411, "g"), ("S", 439, "Vet"), ("S", 493, "x"),
+        ("S", 494, "dz"), ("S", 521, "fnq"), ("S", 556, "R"), ("S", 576, "mu"), ("S", 592, "S"), ("S", 603, "Ghjs"),
+        ("S", 611, "ETZ"), ("S", 612, "D"), ("S", 631, "Ja"), ("S", 645, "X"), ("S", 667, "B"), ("S", 686, "Lwy"),
+        ("S", 690, "U"), ("S", 713, "v\xa5\xe5"), ("S", 722, "ACHKNO"), ("S", 741, "Q"), ("S", 763, "F"),
+        ("S", 768, "PW"), ("S", 795, "Y"), ("S", 889, "M"), ("S", 987, "\xae")):
+    _WIDTH[_face].update(dict.fromkeys(_chars, _w))
+
+
 def _show(s, size):
+    """The operators that show s at a font size, and its width."""
     out = []
     font = None
+    width = 0
     for c in s.replace("\u200b", "").replace("−", "-"):
         face = "S" if c in _SYMBOL else "F"
         if face != font:
@@ -78,28 +99,30 @@ def _show(s, size):
             c = _SYMBOL[c]
         elif ord(c) > 255:
             raise NotImplementedError("PDF: unsupported glyph %r; use .svg" % c)
+        width += _WIDTH[face].get(c, 556 if face == "F" else 549)
         out.append("\\" + c if c in "\\()" else c)
     if font:
         out.append(") Tj")
-    return "".join(out)
+    return "".join(out), width * size / 1000
 
 
 def _text(e, size):
-    # Undo the page's y reflection for the glyphs. Estimate width at 0.6 em
-    # per character, as for the labels' margins in _graphics.
     x, y = float(e.get("x")), float(e.get("y"))
-    width = 0.6 * size * len("".join(e.itertext()).replace("\u200b", ""))
-    x -= {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width
     y += {"central": 0.35, "middle": 0.35, "hanging": 0.8}.get(e.get("dominant-baseline"), 0) * size
-    out = ["BT 1 0 0 -1 %s Tm" % _nums(x, y)]
+    out = []
+    rise = width = 0
 
-    rise = 0
+    def put(text, em):
+        nonlocal width
+        ops, w = _show(text, em)
+        out.append(ops)
+        width += w
 
     def span(node, em):
         nonlocal rise
         # _graphics uses relative tspan sizes and shifts for scripts.
         if node.text:
-            out.append(_show(node.text, em))
+            put(node.text, em)
         for child in node:
             fs = child.get("font-size")
             scale = float(fs[:-1]) / 100 if fs else 1
@@ -109,10 +132,12 @@ def _text(e, size):
                 out.append("%s Ts" % _num(rise))
             span(child, em * scale)
             if child.tail:
-                out.append(_show(child.tail, em))
+                put(child.tail, em)
 
     span(e, size)
-    return " ".join(out) + " ET"
+    x -= {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width
+    # Undo the page's y reflection for the glyphs.
+    return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out))
 
 
 def _drawing(svg, transparent):
