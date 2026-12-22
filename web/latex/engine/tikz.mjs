@@ -676,7 +676,7 @@ class Picture {
       if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
     }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
-    let cur = null, ref = null, start = null, lastSeg = null, curNode = null, pen = null;
+    let cur = null, ref = null, start = null, lastSeg = null, curNode = null, pen = null, noStart = false;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
     //  pending: the nodes on the path, placed once the path is read, along lastSeg when they have a pos. lastSeg: what
     //  TikZ measures a pos along, the last line, curve, arc, corner (-|), closing line or a rectangle's diagonal; a
@@ -694,7 +694,7 @@ class Picture {
       if (toks[k]?.t !== "c") return null;
       let p;
       this.lastNode = null;
-      if (mode) { if (!ref) fail("a relative point with nothing before it"); const v = this.pointOf(toks[k].v, st, { rel: true }); p = [ref[0] + v[0], ref[1] + v[1]]; }
+      if (mode) { if (!ref) { if (noStart) fail("a relative point with nothing before it"); ref = [0, 0]; } const v = this.pointOf(toks[k].v, st, { rel: true }); p = [ref[0] + v[0], ref[1] + v[1]]; }
       else p = this.pointOf(toks[k].v, st);
       const nd = this.lastNode; this.lastNode = null;
       return [checkPt(p), k + 1, mode, nd];
@@ -748,7 +748,7 @@ class Picture {
       // (an empty plot, coordinates {}, after a point: nothing drawn and the current point kept, but the reference for
       //  + and ++ after it is the origin, as TikZ's output has it: (1,0) plot coordinates {} -- +(0,1) ends at (0,1).
       //  One that starts the path leaves no point, as before: a relative point after it is said, not guessed)
-      if (!pts.length) { if (cur) ref = [0, 0]; return k; }
+      if (!pts.length) { if (cur) ref = [0, 0]; else noStart = true; return k; }
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
       const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
       const cycle = hd.kind === "smooth cycle";
@@ -782,7 +782,7 @@ class Picture {
       //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
       if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
-      if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
+      if (c) { const from = ref; move(c[0], c[3]); if (c[2] === 1) ref = from; i = c[1]; continue; }   // (a move to +(x,y) leaves the reference where it was)
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
         i += 2;
         i = inline(i);
@@ -804,7 +804,8 @@ class Picture {
         i += 2;
         if (!isWord(toks, i, "controls")) fail(".. without controls");
         i += 8;
-        const a = coordAt(i); if (!a) fail(".. controls without its point");
+        // (+ in the first control is from the point the curve starts at, a + point too)
+        const from = ref; ref = cur ?? ref; const a = coordAt(i); ref = from; if (!a) fail(".. controls without its point");
         let c1 = a[0], c2 = a[0]; i = a[1];
         // (in "+(...)" form the first control is relative to the start, the second to the end: resolved below)
         let second = null;
@@ -817,11 +818,11 @@ class Picture {
       }
       if (isWord(toks, i, "rectangle")) {
         i = inline(i + 9); const q = coordAt(i); if (!q) fail("rectangle without its corner");
-        const a = cur, b = q[0];
+        const a = cur, b = q[0], from = ref;
         if (!a) fail("rectangle with nothing before it");
         // (as pgf draws it: up the first side, so a rectangle and a circle in one path leave a hole, nonzero)
         move(a); line([a[0], b[1]]); line(b); line([b[0], a[1]]); segs.push(["Z"]);
-        cur = pen = b; curNode = null; lastSeg = ["D", a, b]; placeInline(); settle(b, q[2]); i = q[1]; continue;
+        cur = pen = b; curNode = null; lastSeg = ["D", a, b]; placeInline(); ref = q[2] === 1 ? from : b; i = q[1]; continue;
       }
       if (isWord(toks, i, "circle") || isWord(toks, i, "ellipse")) {
         const isC = isWord(toks, i, "circle"); i += isC ? 6 : 7;
@@ -841,9 +842,9 @@ class Picture {
           i++;
         } else fail((isC ? "circle" : "ellipse") + " without its radius");
         if (!cur) fail("a circle with nothing before it");
-        const ctr = cur, sg = lastSeg;
+        const ctr = cur, sg = lastSeg, from = ref;
         ellipseArc(ctr, rx, ry, 0, 360).forEach((s, k) => { if (k === 0) move(s[0]); else { curve(s[0], s[1], s[2]); smooth(segs[segs.length - 1]); } });
-        segs.push(smooth(["Z"])); cur = ref = start = pen = ctr; lastSeg = sg;
+        segs.push(smooth(["Z"])); cur = start = pen = ctr; ref = from; lastSeg = sg;
         continue;
       }
       if (isWord(toks, i, "arc")) {
@@ -918,7 +919,7 @@ class Picture {
         placeInline(); lastSeg = before; settle(p, q[2]); i = q[1]; continue;
       }
       if (isWord(toks, i, "grid")) {
-        st.grid = true;
+        st.grid = true; const from = ref;
         i += 4;
         let gst = st;
         if (toks[i]?.t === "o") { gst = this.options(toks[i].v, { ...st }); i++; }
@@ -934,7 +935,7 @@ class Picture {
         //  then each multiple up to the far corner)
         let x = Math.ceil(x0 / sx - 1e-9) * sx; do { move([x, y0]); line([x, y1]); x += sx; } while (x <= x1 + 1e-9);
         let y = Math.ceil(y0 / sy - 1e-9) * sy; do { move([x0, y]); line([x1, y]); y += sy; } while (y <= y1 + 1e-9);
-        cur = pen = q[0]; lastSeg = sg; settle(q[0], q[2]); i = q[1]; continue;
+        cur = pen = q[0]; lastSeg = sg; ref = q[2] === 1 ? from : q[0]; i = q[1]; continue;
       }
       if (isWord(toks, i, "node") || isWord(toks, i, "coordinate")) {
         const kind = isWord(toks, i, "node") ? "node" : "coordinate";
