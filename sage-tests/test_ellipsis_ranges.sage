@@ -37,3 +37,18 @@ show("srange, down", lambda: srange(5, 0, -2))
 show("srange, a universe", lambda: (srange(1, 4, universe=QQ), parent(srange(1, 4, universe=QQ)[0])))
 show("srange, zero step", lambda: srange(1, 4, 0))
 show("xsrange", lambda: list(xsrange(1, 2, 1/4)))
+
+# an iterator makes its values as they are needed; rings without an order
+import itertools
+print(next(iter((1..10^30))), list(itertools.islice((1, 3..10^20), 4)), list(itertools.islice((1..3, 3..), 6)))
+print(list((1..3, 3..5)), [1, 2..5, 9, 10..12], [1..3..5], [3..1], [1..1..1])
+print([GF(7)(5)..GF(7)(2)], [Zmod(6)(4)..Zmod(6)(1)], [GF(7)(5)..GF(7)(5)])
+x, y = SR.var('x y')
+print(srange(0, 3*I, I), [x, x + y..x + 3*y], [x..x + 3], [pi..7])
+t = QQ['t'].gen()
+print(list(xsrange(t, t + 3)), [t..t + 3], [0, t..3*t], [I..I + 2])
+for a, b in ((t, 2*t), (x, y), (0, I)):
+    try:
+        print([a..b])
+    except (TypeError, ValueError):
+        print('refused')

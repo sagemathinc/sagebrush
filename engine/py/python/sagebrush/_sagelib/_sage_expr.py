@@ -257,6 +257,14 @@ def _exponent_number(v):
     return v
 
 
+def _same_exponent(a, b):
+    """Whether two values of _py_number are one exponent: x^2.0 and x^2, and
+    0.1 is 1/10."""
+    if a is None or b is None or isinstance(a, complex) or isinstance(b, complex):
+        return False
+    return a == b or (_inexact(a) or _inexact(b)) and float(a) == float(b)
+
+
 def _inexact(v):
     """Whether a value of _py_number is a floating-point number."""
     return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "ComplexNumberMP")
@@ -2169,6 +2177,14 @@ class Expression:
         """The terms of total degree at most n in the x - a, for the
         (x, a) of points: the Taylor polynomial in t of the expression at
         a + t*(x - a), at t = 1."""
+        if len({v for v, a in points}) < len(points):
+            raise TypeError("a Taylor polynomial in several variables needs different variables")
+        for v, a in points:
+            if repr(a) in ("+Infinity", "-Infinity"):
+                # (in 1/x, at 0)
+                s, x = _temporary(self, *[a for v, a in points]), Expression(_sym_s(v))
+                ps = [(_var_name(s), _expr(0)) if w == v else (w, b) for w, b in points]
+                return self.subs({x: 1 / s})._taylor_several(ps, n).subs({s: 1 / x})
         t, *us = _temporaries(1 + len(points), self, *[a for v, a in points])
         us = [(Expression(_sym_s(v)), a, u) for (v, a), u in zip(points, us)]
         f = self.subs({x: a + t * u for x, a, u in us}).taylor(t, 0, n)
@@ -2745,7 +2761,8 @@ class Expression:
         if isinstance(n, str):
             raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
         x, n = _expr(x), _expr(n)
-        q = _exponent_number(_py_number(n._s))
+        r = _py_number(n._s)
+        q = _exponent_number(r)
         if q is not None:
             n = _expr(q)
             if isinstance(q, _Fraction) and q.denominator == 1:
@@ -2758,7 +2775,9 @@ class Expression:
                     pass  # (not a polynomial in x)
         elif q != 1:
             raise TypeError("n != 1 only allowed for s being a variable")
-        return dict(self._power_terms(x)).get(n._s, _expr(0))
+        # (by value: x^2.0 is a term of order 2)
+        return sum((c for k, c in self._power_terms(x)
+                    if k == n._s or _same_exponent(_py_number(k), r)), _expr(0))
 
     def _poly_coefficient(self, x, n):
         """The coefficient of x^n of a polynomial in the variable x, n an int;
@@ -2838,6 +2857,9 @@ class Expression:
                         terms.append((n, t))
             byn = {}
             for n, t in terms + [("n0/1;", t) for t in rest]:
+                if n not in byn:
+                    # (x^2 and x^2.0 are one power, written as the first)
+                    n = next((k for k in byn if _same_exponent(_py_number(k), _py_number(n))), n)
                 byn[n] = byn[n] + t if n in byn else t
             terms = list(byn.items())
             ns = [_py_number(n) for n, c in terms]
@@ -4893,7 +4915,8 @@ def _signs_kept(f):
             else:
                 rest.append(t)
         split.append((u, q, c, rest))
-    plain = {t._s for u, q, c, rest in split if c > 0 for t in rest}
+    # (and the reciprocals: sqrt(-1/x)*sqrt(x) is I, its sign not moved to x)
+    plain = {s for u, q, c, rest in split if c > 0 for t in rest for s in (t._s, (1 / t)._s)}
     rules, made = {}, {}
     for u, q, c, rest in split:
         if c >= 0:
@@ -4907,18 +4930,20 @@ def _signs_kept(f):
             inv = op[0] == "pow" and op[2] == "n-1/1;"
             if inv:
                 op = Expression(op[1])._op()
-            if op[0] in ("symbol", "add") or op[0].startswith("fun:"):
+            # (a power that holds another of the nodes takes the sign whole)
+            power = op[0] == "pow" and not inv and any(v is not u and v._s in t._s for v, _, _, _ in split)
+            if power or op[0] in ("symbol", "add") or op[0].startswith("fun:"):
                 k = [q for q in map(_py_number, op[1:]) if isinstance(q, (int, _Fraction))] if op[0] == "add" else []
-                first = any(q < 0 for q in k)
+                first = power or any(q < 0 for q in k)
                 if first or not best:
                     i, best, inverse = j, first, inv
-        if i is None or rest[i]._s in plain:
+        if i is None or rest[i]._s in plain and (inverse or rest[i]._op()[0] != "pow"):
             continue
         if inverse:
             rest[i] = 1 / rest[i]
         neg = (-rest[i]).expand() if rest[i]._op()[0] == "add" else -rest[i]
-        if any(k is not u and k._s in u._s for k, _, _, _ in split):
-            continue  # (a power inside this one)
+        if any(k is not u and k._s in u._s and k._s not in rest[i]._s for k, _, _, _ in split):
+            continue  # (a power inside this one, beside the factor taken)
         t = made.get(neg._s)
         if t is None:
             t = made[neg._s] = _temporaries(len(made) + 1, f)[-1]
@@ -5789,7 +5814,8 @@ def _special_function(name, nargs=(1,)):
                 return Expression("cu")
             if name in _CC_NO_ZEROS and v is not None and v is not _UnsignedInfinity and type(args[0]).__name__ == "ComplexNumber" \
                     and _m.isfinite(fl[0].real) and _m.isfinite(fl[0].imag) and fl[0] != 0 \
-                    and not _NORMAL_MIN < max(abs(complex(v).real), abs(complex(v).imag)) < _INF:
+                    and not _NORMAL_MIN < max(abs(complex(v).real), abs(complex(v).imag)) < _INF \
+                    and not (abs(fl[0]) < 1e-290 and 0 < abs(complex(v)) <= _NORMAL_MIN):
                 # (an overflow or underflow of the doubles, at an argument in
                 # CC, whose numbers have a larger exponent range: not a zero
                 # or an infinity)

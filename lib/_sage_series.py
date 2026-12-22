@@ -187,6 +187,11 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+def _characteristic(k):
+    # (SR and RIF have no such method)
+    return k.characteristic() if hasattr(k, "characteristic") else 0
+
+
 class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
@@ -1359,7 +1364,8 @@ class Series:
         if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o):
             return None
         try:
-            return self._R(o)
+            # (a polynomial is a symbolic constant for a series over SR)
+            return self._R(_sa().SR(o) if self._R._base is _sa().SR and _poly_elt(o) else o)
         except (TypeError, ValueError, ArithmeticError):
             return None
 
@@ -1385,10 +1391,10 @@ class Series:
             P = o.parent()
             k = P.base_ring()
             return _names(P.ring()) != (self._R._name,) or (
-                k is not _sa().ZZ and k.characteristic() != B.characteristic())
+                k is not _sa().ZZ and _characteristic(k) != _characteristic(B))
         if hasattr(o, "_s") and type(o).__name__ == "Expression":
             return B is not _sa().SR
-        if not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
+        if B is _sa().SR or not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
             return False
         P = o.parent()
         if _names(P) != (self._R._name,):
@@ -1396,7 +1402,7 @@ class Series:
         # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
         # to GF(5)[[t]], while ZZ[t] maps to both)
         k = P.base_ring()
-        return k is not _sa().ZZ and k.characteristic() != B.characteristic()
+        return k is not _sa().ZZ and _characteristic(k) != _characteristic(B)
 
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that

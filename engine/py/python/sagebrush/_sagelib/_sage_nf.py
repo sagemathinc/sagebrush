@@ -415,6 +415,8 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
+        if _is_nf_polynomial(x) and x.degree() <= 0:
+            x = x[0]
         return isinstance(x, NumberFieldElement) and x._K is self
 
     def _latex_(self):
@@ -1405,6 +1407,12 @@ class NumberFieldElement:
             if other.degree() > 0:
                 return False
             other = other[0]
+        elif _is_nf_polynomial(other):
+            # (a constant, also from b*QQ['t'](3), is its value)
+            return other.degree() <= 0 and other.base_ring() == self._K and self == other[0]
+        elif type(other).__name__ == "FractionFieldElement" and _is_nf_polynomial(other._num):
+            # (b*t/t in K(t) is b)
+            return other._den.degree() == 0 and self * other._den[0] == other._num
         if _inexact_number(other):
             return _refuse_inexact(self, other, "==")
         try:

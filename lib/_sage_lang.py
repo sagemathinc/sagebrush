@@ -55,6 +55,11 @@ def _check_finite(v):
                 raise OverflowError("cannot convert float infinity to integer")
 
 
+def _is_residue(v):
+    from _sage_ffmat import _residue
+    return not isinstance(v, (int, _Fraction)) and _residue(v)
+
+
 def _inexact_steps(start, end, step):
     """(end - start)/step as an exact rational."""
     q = (end - start) / step
@@ -90,7 +95,9 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
         return
     try:
         up = bool(step > 0)
-        start < end
+        if not (start < end or start > end or start == end) or _is_residue(start):
+            # (symbols, and residues, whose < is no order of the ring)
+            raise TypeError
     except TypeError:
         # (a ring with no order, t, t + 1, ..., t + 3 in QQ[t]: the number of
         # steps has to be an integer)
@@ -100,8 +107,11 @@ def _steps(start, end, step, include_endpoint, tolerance=1e-5):
         except TypeError:
             raise TypeError("a range from %r to %r by steps of %r is not defined" % (start, end, step)) from None
         try:
-            c = q.numerator().constant_coefficient() / q.denominator().constant_coefficient() if hasattr(q, "numerator") else q
-            n = int(ZZ(c))
+            try:
+                n = int(ZZ(q))
+            except (TypeError, ValueError):
+                # (a constant fraction, 3*t/t)
+                n = int(ZZ(q.numerator().constant_coefficient() / q.denominator().constant_coefficient()))
             if q != n:
                 raise ValueError
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
@@ -126,7 +136,7 @@ def _ellipsis(args, step, infinite):
     a lone start; later segments inherit the step (so [1..3, 7, 10..13]
     continues by 1 after 10, not by 10 - 7); an empty segment contributes
     nothing.
-    Returns (values, (start, step) of an infinite tail, or None)."""
+    A generator of the values, as they are needed; infinite allows `a..`."""
     args = list(args)
     vals = _common_values([a for a in args if a is not Ellipsis] + [1 if step is None else step])
     cur = vals.pop()
@@ -162,15 +172,25 @@ def _ellipsis(args, step, infinite):
                 start = start + cur
             if cur == 0:
                 raise ValueError("step argument must not be zero")
-            return out, (start, cur)
+            yield from out
+            while True:
+                yield start
+                start = start + cur
+        # (the plain values before start are final here)
+        yield from out
+        out = []
         end = args[i + 1]
-        seg = list(_steps(start, end, cur, True))
-        if shared and hit and seg:
-            seg = seg[1:]
-        out.extend(seg)
-        hit = bool(seg) and seg[-1] == end or (shared and hit and not seg and start == end)
+        seg = _steps(start, end, cur, True)
+        last = next(seg, None) if shared and hit else None
+        # (the shared endpoint, the first value here, is not repeated)
+        hit = last is not None and start == end
+        for last in seg:
+            yield last
+            hit = None
+        if hit is None:
+            hit = bool(last == end)
         i += 2
-    return out, None
+    yield from out
 
 
 def ellipsis_range(*args, step=None):
@@ -193,7 +213,7 @@ def ellipsis_range(*args, step=None):
         ...
         OverflowError: cannot convert float infinity to integer
     """
-    return _ellipsis(args, step, False)[0]
+    return list(_ellipsis(args, step, False))
 
 
 def ellipsis_iter(*args, step=None):
@@ -206,13 +226,7 @@ def ellipsis_iter(*args, step=None):
     """
     def gen():
         # (checked when the iteration starts, as Sage's)
-        out, tail = _ellipsis(args, step, True)
-        yield from out
-        if tail is not None:
-            x, st = tail
-            while True:
-                yield x
-                x = x + st
+        yield from _ellipsis(args, step, True)
     return gen()
 
 
