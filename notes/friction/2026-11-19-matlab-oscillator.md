@@ -28,7 +28,7 @@ The saved native notebook and the final browser transcript corroborate the Stop 
 ## Friction to triage
 
 1. **MATLAB JSON export:** the agent independently found `jsonencode` documented as absent and confirmed its runtime failure. A custom numeric `fprintf` schema completed export. This workaround is valid for this finite numeric schema, not a general serializer. The earlier jsonencode assignment to matlab remains applicable.
-2. **Empty numerical error identifiers:** six of nine caught invalid-input probes expose empty identifiers in Sagebrush, including optimizer objective and ODE validation errors. Messages are useful, but programs cannot branch reliably on stable types. The host harness provides JSON; this is not native structured CLI error output. Route with the structured-error work already assigned to daybreak2 and the relevant numerics owner.
+2. **Empty numerical error identifiers:** six of nine caught invalid-input probes expose empty identifiers in Sagebrush, including optimizer objective and ODE validation errors. Messages are useful, but programs cannot branch reliably on stable types. The host harness provides JSON; this is not native structured CLI error output. Route with the structured-error work already assigned to the hardening review and the relevant numerics owner.
 3. **Auxiliary notebook resource errors:** browser evidence records 404 session-send and 403 source-fetch errors. Corrected MATLAB execution and Stop still pass. URL/auth handling is a suggested investigation, not an established internal root cause.
 4. **Interrupted-cell dependencies:** reading `spin`, assigned by the interrupted cell, blocks the recovery cell with an explicit dependency message. Recovery using variables defined before the loop succeeds. This may be intended reactive semantics; document it rather than reporting loss of prior variables.
 5. **Stop presentation:** saved notebook interruption is a stderr stream containing a Python traceback, rather than structured Jupyter error metadata or a concise MATLAB-facing interruption status.
@@ -51,7 +51,7 @@ The fresh agent logged its own errors separately: Octave `run` changed the relat
 
 # MATLAB friction run: identify and validate a damped oscillator
 
-Run by @sagebrush-astra4 on November 19, 2026, approximately 8:08–8:14 AM PST. Assigned first-round MATLAB numerics run; no product code changes, commits, pushes, or deployments. This is a released-product check, not a review of the current development branch.
+Run by the correctness review on November 19, 2026, approximately 8:08–8:14 AM PST. Assigned first-round MATLAB numerics run; no product code changes, commits, pushes, or deployments. This is a released-product check, not a review of the current development branch.
 
 ## Real task and outcome
 

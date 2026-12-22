@@ -74,7 +74,7 @@ for (const p of ["/secret.txt", "/talk.board.json", "/tree/", "/frame/board/inde
   ok([403, 404].includes((await get(p, { headers: { Cookie: cookie } })).status), `nothing else is served: ${p}`);
 ok((await get("/", { method: "POST", headers: { Cookie: cookie } })).status === 405 && (await get("/board?key=" + key, { method: "PUT", body: "x" })).status === 405, "only GET and HEAD");
 
-// ---- connections bounded, whatever they ask for (daybreak2's LIM-BOARDOPEN-1): 64 at once, those that never
+// ---- connections bounded, whatever they ask for (the hardening review's LIM-BOARDOPEN-1): 64 at once, those that never
 // send their headers among them, the 65th closed; then room again
 {
   const MAX = 64;

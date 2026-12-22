@@ -29,6 +29,7 @@ import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } fr
 import { classify } from "../web/latex/engine/classify.mjs";
 import * as TEX_NAMES from "../web/latex/tex-names";
 import { applyStep } from "../web/latex/overlay";
+import { pageSlices, measurePage } from "../web/latex/pages";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
@@ -173,7 +174,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   //  workspace and as TeX would: the file's folder, then \graphicspath's, imageCandidates. The workspace is the folder
   //  the command runs in (its real path): its top is "/", so no name, relative, \graphicspath's or with a leading "/",
   //  reaches outside it, and a file that is a link (or in a linked folder) is read only if its real path is inside
-  //  too (astra L2-BOUND-1, -2); a .tex outside that folder has no images)
+  //  too (the correctness review L2-BOUND-1, -2); a .tex outside that folder has no images)
   const images: Record<string, string | { why: string }> = {};
   const imgReport: ImageReport[] = [];
   const root = realpathSync(process.cwd());
@@ -275,7 +276,7 @@ const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000;
 type State = { key: string; s: "ok" | "error" | "blocked"; latex?: string; src?: string; msg?: string };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-/** The .tex's folder's reader of recorded files (astra's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
+/** The .tex's folder's reader of recorded files (the correctness review's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
  * `rel` resolved, links followed, to a regular file inside the folder's own real path, read at most `left` bytes:
  * its bytes; null if it isn't one (gone, a directory, a link out of the folder); "over" if larger than `left`. */
 function folderReader(dir: string): (rel: string, left: number) => Uint8Array | null | "over" {
@@ -290,7 +291,7 @@ function folderReader(dir: string): (rel: string, left: number) => Uint8Array | 
       if (!st.isFile()) return null;
       if (st.size > left) return "over";
       // (read to the end, at most one byte past its size: a file that grew or shrank since its stat (a short read, a
-      //  prefix) is not read as it is, so not used (astra's DEP-READ-1 r2))
+      //  prefix) is not read as it is, so not used (the correctness review's DEP-READ-1 r2))
       fd = openSync(real, "r");
       return readComplete((buf, at) => readSync(fd, buf, 0, buf.length, at), st.size);
     } catch { return null; } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
@@ -340,7 +341,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
 // latex(); \sageplot: its SVG), in one namespace, in order, until one fails; each result written at once, so a
 // session stopped by the timeout keeps what ran before it. The items' own printing is kept apart from the results.
 // (in DRIVER: a result over its cap, or a plot that isn't an SVG, fails in the script, before the next item runs, as the
-//  editor's does (daybreak3's STOP-RESULT-1 on #985))
+//  editor's does (the hardening review's STOP-RESULT-1 on #985))
 const DRIVER = `import json, io, os, sys, traceback, re, builtins
 from sagebrush.preparse import preparse as _sbtx_pp
 # (each item compiled as Sage source by the runtime itself, so its code object keeps Sage's semantics when it
@@ -713,9 +714,11 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       ? `[...document.querySelectorAll("section.slide")].map((s) => { const r = s.getBoundingClientRect(), b = s.querySelector(".slide-body");
           const over = b ? Math.max(0, Math.ceil(b.scrollHeight - b.clientHeight), Math.ceil(b.scrollWidth - b.clientWidth)) : 0;
           return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, over }; })`
-      : `(() => { const r = document.querySelector(".page").getBoundingClientRect(), H = Math.round(r.width * 1.294), out = [];
-          for (let y = 0; y < r.height && out.length < ${PAGES_MAX}; y += H) out.push({ x: r.left + scrollX, y: r.top + scrollY + y, w: r.width, h: Math.min(H, r.height - y), over: 0 });
-          return out; })()`);
+      // (a document's pages: cut at each page break in its flow, then by the page height, and nothing drawn no page, as
+      //  latex_build counts them, web/latex/pages.ts, its source sent to the page)
+      : `(() => { const pg = document.querySelector(".page"), r = pg.getBoundingClientRect(), H = Math.round(r.width * 1.294);
+          const m = (${measurePage.toString()})(pg);
+          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
     //  Letter paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;

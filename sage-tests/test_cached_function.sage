@@ -99,7 +99,7 @@ class C:
 show("C.f()", lambda: C.f())
 show("C.g(C(), 3)", lambda: C.g(C(), 3))
 show("C().g(3)", lambda: C().g(3))
-# (fourth section) an instance with no __dict__ keeps nothing, as Sage: each call computes (daybreak3's E3 on
+# (fourth section) an instance with no __dict__ keeps nothing, as Sage: each call computes (the hardening review's E3 on
 # #912); cached_method(key=...) gets the instance first (E1); keyword-only parameters in the key (E2)
 cnt = []
 class S:
@@ -175,7 +175,7 @@ def r2(a, *rest, c=9):
 show("r2 (1,2)", lambda: r2.get_key(1, 2))
 show("r2 (1,2,c=3)", lambda: r2.get_key(1, 2, c=3))
 show("r2 (1,c=3)", lambda: r2.get_key(1, c=3))
-# (sixth section) grader's r1 rows on #912: the leftover keyword arguments sorted (K3); a method with no arguments
+# (sixth section) the test review's r1 rows on #912: the leftover keyword arguments sorted (K3); a method with no arguments
 # through its class gets None as the instance and keeps nothing (M6); key= on a method with no arguments (M7); the
 # defaults of every missing parameter that has one (K2)
 @cached_function
