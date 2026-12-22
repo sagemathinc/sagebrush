@@ -2134,7 +2134,11 @@ const CMDS = {
     if (this.imageRefs.size < 256) this.imageRefs.add(name);
     const key = name.replace(/\.(pdf|png|jpe?g|eps|gif|svg)$/i, "");
     const v = Object.hasOwn(this.images, name) ? this.images[name] : Object.hasOwn(this.images, key) ? this.images[key] : null;
-    if (typeof v === "string") flow.html('<img class="graphic" src="' + esc(v) + '" alt="' + esc(name) + '"' + (style ? ' style="' + style + '"' : "") + ">", ctx.st);
+    if (typeof v === "string") {
+      // (the self-contained CLI export may name a placement separately, with its source position; the page uses v)
+      const url = typeof this.opts.imageUrl === "function" ? this.opts.imageUrl(v, this.where()) : v;
+      flow.html('<img class="graphic" src="' + esc(url) + '" alt="' + esc(name) + '"' + (style ? ' style="' + style + '"' : "") + ">", ctx.st);
+    }
     else flow.html('<span class="imgph"' + (style ? ' style="' + style + '"' : "") + ">[image: " + esc(name) + (v && typeof v.why === "string" ? ": " + esc(v.why) : "") + "]</span>", ctx.st);
     return j2;
   },
