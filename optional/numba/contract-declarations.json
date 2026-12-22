@@ -1,0 +1,93 @@
+[
+  {
+    "file": "py/numba/__init__.py",
+    "line": 26,
+    "construct": "import",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 26,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 131,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 132,
+    "construct": "reference",
+    "target": "_njit.dispatcher",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 139,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 139,
+    "construct": "reference",
+    "target": "_njit.report",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 161,
+    "construct": "reference",
+    "target": "_njit.jit_module",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 171,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/__init__.py",
+    "line": 173,
+    "construct": "reference",
+    "target": "_njit.register_range",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/config.py",
+    "line": 11,
+    "construct": "import",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/config.py",
+    "line": 11,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  },
+  {
+    "file": "py/numba/config.py",
+    "line": 19,
+    "construct": "reference",
+    "target": "os.environ.get",
+    "reason": "numba's NUMBA_DISABLE_JIT switch, read from the environment as numba reads it, so test_api.py can run numba's decorators with the JIT disabled, as its recorded output's numba did"
+  },
+  {
+    "file": "py/numba/config.py",
+    "line": 22,
+    "construct": "reference",
+    "target": "_njit",
+    "reason": "The package uses the private core compiler for explicit decoration and reporting."
+  }
+]

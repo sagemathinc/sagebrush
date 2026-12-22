@@ -1,9 +1,13 @@
 # numba's API as Sagebrush's numba has it, every case's output numba
-# 0.68.1's with its JIT disabled and one thread (what Sagebrush's numba is):
-# test_api.out was recorded by
+# 0.68.1's with its JIT disabled and one thread: test_api.out was recorded by
 #     NUMBA_DISABLE_JIT=1 NUMBA_NUM_THREADS=1 python -I test_api.py > test_api.out
-# with numba 0.68.1 and NumPy 2.5.1 installed (CPython 3.14).  What Sagebrush's
-# numba refuses instead is in test_refusals.py.
+# with numba 0.68.1 and NumPy 2.5.1 installed (CPython 3.14).  The program sets
+# NUMBA_DISABLE_JIT itself, before numba is imported, so that Sagebrush's numba
+# runs as that numba did (its decorators returning the function itself, not
+# Sagebrush's compiler's dispatcher: test_jit.py).  What Sagebrush's numba
+# refuses instead is in test_refusals.py.
+import os
+os.environ["NUMBA_DISABLE_JIT"] = "1"
 import warnings
 import numpy as np
 import numba
