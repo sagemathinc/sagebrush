@@ -91,6 +91,15 @@ try {
   check(re?.fewer?.reloaded === true, "a revert to the version with x only: a new store's load holds only x", re?.fewer);
   check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
   check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
+  // (the clipboard and Shift+M, #21932 #21933)
+  const cb = await ev("window.runClipboard()", 120000);
+  check(cb?.copyTwice?.saved === true && cb.copyTwice.kept === true && cb.copyTwice.ids === 3, "copy a raw cell and paste it twice: three raw cells, each with its own id, each keeping the PNG (autosaved)", cb?.copyTwice);
+  check(cb?.copyTwice?.reloaded === true, "copy and paste twice: a reload keeps all three PNGs", cb?.copyTwice);
+  check(cb?.cutPaste?.saved === true && cb.cutPaste.kept === true && cb.cutPaste.reloaded === true, "cut a Markdown cell and paste it elsewhere: its attachment kept, autosaved and reloaded", cb?.cutPaste);
+  check(cb?.undoCut?.saved === true && cb.undoCut.kept === true, "cut, then Z: the restored cell keeps its attachment", cb?.undoCut);
+  check(cb?.merge?.saved === true && cb.merge.kept === true && cb.merge.renamed === true, "Shift+M on two raw cells whose attachments share a name: both kept, the lower renamed image-2.png and its text naming it", cb?.merge);
+  check(cb?.merge?.reloaded === true, "Shift+M: a reload keeps both attachments", cb?.merge);
+  check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
