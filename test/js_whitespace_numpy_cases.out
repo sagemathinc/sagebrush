@@ -118,3 +118,40 @@ array2string -> "'[ 0,@ 1,@ 2,@ 3,@\\n  4,@ 5,@ 6,@ 7,@\\n  8,@ 9,@10,@11]'" : 2
 array2string rows -> "'[[0,@1],\\n [2,@3]]'" : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 2028 2029 202F 205F 3000
 array2string rows -> "'[[0, 1],\\n [2, 3]]'" : 0020
 array2string rows -> "'[[0,@1],@\\n [2,@3]]'" : 200B FEFF
+genfromtxt '1i' array(nan+0.j)
+loadtxt '1i' ValueError: could not convert string '1i' to complex128 at row 0, column 1.
+genfromtxt '2+3i' array(nan+0.j)
+loadtxt '2+3i' ValueError: could not convert string '2+3i' to complex128 at row 0, column 1.
+genfromtxt '1j' array(0.+1.j)
+loadtxt '1j' array(0.+1.j)
+genfromtxt '2+3j' array(2.+3.j)
+loadtxt '2+3j' array(2.+3.j)
+genfromtxt '(1+2j)' array(1.+2.j)
+loadtxt '(1+2j)' array(1.+2.j)
+genfromtxt '1J' array(0.+1.j)
+loadtxt '1J' ValueError: could not convert string '1J' to complex128 at row 0, column 1.
+genfromtxt 'i' array(nan+0.j)
+loadtxt 'i' ValueError: could not convert string 'i' to complex128 at row 0, column 1.
+genfromtxt 'j' array(0.+1.j)
+loadtxt 'j' ValueError: could not convert string 'j' to complex128 at row 0, column 1.
+genfromtxt '+j' array(0.+1.j)
+loadtxt '+j' ValueError: could not convert string '+j' to complex128 at row 0, column 1.
+genfromtxt 'inf' array(inf+0.j)
+loadtxt 'inf' array(inf+0.j)
+genfromtxt 'infj' array(0.+infj)
+loadtxt 'infj' array(0.+infj)
+genfromtxt 'nan' array(nan+0.j)
+loadtxt 'nan' array(nan+0.j)
+genfromtxt '1+infj' array(1.+infj)
+loadtxt '1+infj' array(1.+infj)
+genfromtxt '1+J' array(1.+1.j)
+loadtxt '1+J' ValueError: could not convert string '1+J' to complex128 at row 0, column 1.
+delimiter 'ab' TypeError: Text reading control character must be a single unicode character or None; but got: 'ab'
+delimiter ', ' TypeError: Text reading control character must be a single unicode character or None; but got: ', '
+delimiter '' TypeError: Text reading control character must be a single unicode character or None; but got: ''
+delimiter '\n' TypeError: control character 'delimiter' cannot be a newline (`\r` or `\n`).
+delimiter '\r' TypeError: control character 'delimiter' cannot be a newline (`\r` or `\n`).
+delimiter b',' [[1.0, 2.0], [3.0, 4.0]]
+delimiter ',' [[1.0, 2.0], [3.0, 4.0]]
+delimiter 5 TypeError: Text reading control character must be a single unicode character or None; but got: 5
+delimiter (3,) TypeError: Text reading control character must be a single unicode character or None; but got: (3,)

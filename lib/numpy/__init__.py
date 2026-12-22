@@ -9456,15 +9456,30 @@ def _loadtxt_field(t, conv, dtype, row, col):
     raise ValueError("could not convert string %r to %s at row %d, column %d." % (t, dtype, row, col + 1))
 
 
+def _loadtxt_complex(t):
+    """complex(t) for loadtxt: NumPy's C reader takes a lower-case j only, and a number before it ("j", "1J" are errors)"""
+    k = t.find("j")
+    if "J" in t or k == 0 or k > 0 and t[k - 1] in "+-( ":
+        raise ValueError
+    return complex(t)
+
+
 def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
     if ndmin not in (0, 1, 2):
         raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
+    if isinstance(delimiter, bytes):
+        delimiter = delimiter.decode("latin1")
+    if delimiter is not None:
+        if not isinstance(delimiter, str) or len(delimiter) != 1:
+            raise TypeError("Text reading control character must be a single unicode character or None; but got: %r" % (delimiter,))
+        if delimiter in "\r\n":
+            raise TypeError("control character 'delimiter' cannot be a newline (`\\r` or `\\n`).")
     lines = _read_lines(fname)
     if isinstance(usecols, int):
         usecols = [usecols]
     import numpy as _self
     kind = _self.dtype(dtype).kind
-    conv = complex if kind == "c" else int if kind in "iu" else float
+    conv = _loadtxt_complex if kind == "c" else int if kind in "iu" else float
     rows, ncols = [], None
     # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
     # line of blanks is a row, and a field's blanks are its own)
@@ -9754,7 +9769,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     return True
                 except ValueError:
                     return False
-            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(lambda t: complex(t.replace("i", "j"))) else "U"
+            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(complex) else "U"
         types = [col_type(j) for j in range(width)]
         if "U" in types:
             raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
@@ -9782,7 +9797,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if t.upper() == "FALSE":
             return False
         raise ValueError("Invalid boolean")
-    conv = str2bool if kind == "b" else int if kind in "iu" else (lambda t: complex(t.replace("i", "j"))) if kind == "c" else float
+    conv = str2bool if kind == "b" else int if kind in "iu" else complex if kind == "c" else float
     convs = [conv] * width
     # (a converter's column: through usecols when given, an unselected one unused, as NumPy's)
     for c, f in (converters or {}).items():

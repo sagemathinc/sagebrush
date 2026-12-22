@@ -88,3 +88,19 @@ for data in ["1 2\r3 4\r", "1 2\r\n3 4\r\n", "1 2\r\r\n3 4", "1 2\n\n3 4\n"]:
 # a printed array's line ends stripped as str.rstrip() does
 show("array2string", lambda c: np.array2string(np.arange(12), separator="," + c, max_line_width=20))
 show("array2string rows", lambda c: np.array2string(np.arange(4).reshape(2, 2), separator="," + c))
+
+# complex text (#22455): genfromtxt takes what complex() takes ("i" is no unit, inf and infj are infinite), loadtxt a lower-case j
+# with a number before it; loadtxt's delimiter is one character
+for s in ["1i", "2+3i", "1j", "2+3j", "(1+2j)", "1J", "i", "j", "+j", "inf", "infj", "nan", "1+infj", "1+J"]:
+    for f in [np.genfromtxt, np.loadtxt]:
+        try:
+            r = repr(f(io.StringIO(s), dtype=complex, delimiter=","))
+        except Exception as e:
+            r = "%s: %s" % (type(e).__name__, e)
+        print(f.__name__, repr(s), r)
+for d in ["ab", ", ", "", "\n", "\r", b",", ",", 5, (3,)]:
+    try:
+        r = np.loadtxt(io.StringIO("1,2\n3,4"), delimiter=d).tolist()
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    print("delimiter", repr(d), r)
