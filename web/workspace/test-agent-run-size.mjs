@@ -182,7 +182,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (184,965 / 67,640: Dec 21 2026, #19470 (latex_build's page count: pages.ts's measurePage and pageSlices, and the
 //  page's measuring frame, in the tools chunk) merged with master after #19573: 184,901 / 67,576 measured by CI on the
 //  shipped build at b509f0b2 (checks job 156870596134), + 64)
-const AGG_RAW = 184965, AGG_GZIP = 67640;
+// (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
+//  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
+const AGG_RAW = 185035, AGG_GZIP = 67672;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
