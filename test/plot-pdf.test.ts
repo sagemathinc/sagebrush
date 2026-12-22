@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+// Use the notebook's PDF.js reader. Text extraction needs no canvas,
+// but the browser build constructs a DOMMatrix at import.
+(globalThis as any).DOMMatrix ??= class {};
+(Uint8Array.prototype as any).toHex ??= function () { return Buffer.from(this).toString("hex"); };
+const vendor = join(__dirname, "../../web/vendor/pdfjs");
+const { getDocument, GlobalWorkerOptions } = require(join(vendor, "pdf.min.mjs"));
+GlobalWorkerOptions.workerSrc = pathToFileURL(join(vendor, "pdf.worker.min.mjs")).href;
+
+// PDF.js can repair an invalid cross-reference table. Check the actual byte
+// offsets before handing the document to the parser.
+function checkOffsets(pdf: string) {
+  assert.match(pdf, /^%PDF-/);
+  const offset = /startxref\n(\d+)\n%%EOF\s*$/.exec(pdf);
+  assert.ok(offset);
+  const [xref, header, free, ...entries] = pdf.slice(Number(offset[1])).split("\n");
+  assert.equal(xref, "xref");
+  assert.match(header, /^0 \d+$/);
+  assert.equal(free, "0000000000 65535 f ");
+  const count = Number(header.split(" ")[1]);
+  assert.equal(entries[count - 1], "trailer");
+  for (let i = 1; i < count; i++) {
+    const row = entries[i - 1];
+    assert.match(row, /^\d{10} 00000 n $/);
+    assert.ok(pdf.startsWith(i + " 0 obj\n", Number(row.slice(0, 10))), "xref for object " + i);
+  }
+}
+
+test("Sage PDF saves a single vector page with the figure size and searchable labels", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbpdf-"));
+  try {
+    execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+import os
+d = ${JSON.stringify(dir)}
+p = plot(sin, (0, 2*pi), title="Sine", axes_labels=[r"$\pi$", "$x^2$"])
+g = points([(0, 1), (2, 0)]) + text(r"A (B) & café \ C", (1, 1))
+p.save(os.path.join(d, "plot.pdf"))
+save(g, os.path.join(d, "points.pdf"), figsize=4, dpi=200, fig_tight=False)
+graphics_array([p, g]).save(os.path.join(d, "grid.pdf"), figsize=(8, 3), fig_tight=False)
+`]);
+    for (const [name, width, height] of [["plot", 460.8, 345.6], ["points", 288, 216], ["grid", 576, 216]] as const) {
+      const bytes = readFileSync(join(dir, name + ".pdf"));
+      const pdf = bytes.toString("latin1");
+      checkOffsets(pdf);
+      if (name === "plot") {
+        const mutant = pdf.replace(/\d{10} 00000 n /, "0000000000 00000 n ");
+        assert.throws(() => checkOffsets(mutant), /xref for object 1/);
+      }
+      const task = getDocument({ data: new Uint8Array(bytes), stopAtErrors: true, verbosity: 0 });
+      try {
+        const doc = await task.promise;
+        assert.equal(doc.numPages, 1);
+        const page = await doc.getPage(1);
+        assert.deepEqual(page.view, [0, 0, width, height]);
+        const labels = (await page.getTextContent()).items.map(item => item.str);
+        if (name !== "points") {
+          assert.ok(labels.includes("Sine"));
+          assert.ok(labels.join("").includes("π"));
+          assert.match(pdf, /[\d.]+ Ts /); // raised exponent
+          assert.match(pdf, /(?:[\d.]+ [\d.]+ l\n){100}/); // the sampled curve
+        }
+        if (name !== "plot") {
+          assert.ok(labels.includes("A (B) & café \\ C"), labels.join("|"));
+          assert.match(pdf, / c h\n/); // circular markers
+        }
+      } finally {
+        await task.destroy();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
