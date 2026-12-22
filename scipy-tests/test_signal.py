@@ -339,6 +339,20 @@ for name, v in (("128", np.complex128(0.5)), ("64", np.complex64(0.5 + 3j)), ("0
     show("rel-fp-" + name, lambda: find_peaks(y, width=0, rel_height=v))
     show("rel-data-two-" + name, lambda: peak_widths(y, [2], rel_height=v, prominence_data=(1, 2)))
 
+# A wlen out of intp's range follows np.errstate; distance's cast is C's and
+# doesn't
+def with_errstate(how, f):
+    with np.errstate(**how):
+        return f()
+
+
+for name, how in (("raise", {"invalid": "raise"}), ("ignore", {"invalid": "ignore"}), ("warn", {"invalid": "warn"}),
+                  ("all-raise", {"all": "raise"}), ("over-raise", {"over": "raise"})):
+    for kind, v in (("f32", np.float32(np.inf)), ("0d", np.array(1e30)), ("complex", np.complex128(np.inf))):
+        show("errstate-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: peak_prominences(y, [2], wlen=v)))
+        show("errstate-fp-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: find_peaks(y, width=0, wlen=v)))
+    show("errstate-distance-" + name, lambda: with_errstate(how, lambda: find_peaks(y, distance=np.inf)))
+
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
     warnings.simplefilter("always")

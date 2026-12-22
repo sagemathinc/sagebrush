@@ -116,7 +116,8 @@ def _array_float(value):
 
 def _np_intp(value):
     """np.intp(value): a NumPy float out of range (or not finite) becomes the
-    smallest intp with NumPy's cast warning, a NumPy unsigned integer wraps."""
+    smallest intp, with NumPy's cast warning or error as np.errstate says; a
+    NumPy unsigned integer wraps."""
     held = isinstance(value, np.ndarray) and value.dtype == object
     value = _held(value)
     if _is_complex(value):
@@ -133,7 +134,11 @@ def _np_intp(value):
     if isinstance(value, np.floating):
         f = float(value)
         if not (_math.isfinite(f) and _INTP_MIN <= _math.trunc(f) < 2 ** 63):
-            _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            invalid = np.geterr()["invalid"]
+            if invalid == "raise":
+                raise FloatingPointError("invalid value encountered in cast")
+            if invalid != "ignore":
+                _warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
             return _INTP_MIN
         return _math.trunc(f)
     return _intp(value)
