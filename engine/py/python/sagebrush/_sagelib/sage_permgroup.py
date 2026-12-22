@@ -1136,6 +1136,30 @@ class PermutationGroup:
         from _sage_permgroup_more import cosets
         return cosets(self, S, side)
 
+    def subgroups(self):
+        """All the subgroups, by order, each conjugacy class together.
+
+        EXAMPLES::
+
+            sage: [H.order() for H in SymmetricGroup(3).subgroups()]
+            [1, 2, 2, 2, 3, 6]
+            sage: len(AlternatingGroup(5).subgroups())
+            59
+        """
+        from _sage_permgroup_more import subgroups
+        return subgroups(self)
+
+    def normal_subgroups(self):
+        """The normal subgroups, the largest first.
+
+        EXAMPLES::
+
+            sage: [H.order() for H in SymmetricGroup(4).normal_subgroups()]
+            [24, 12, 4, 1]
+        """
+        from _sage_permgroup_more import normal_subgroups
+        return normal_subgroups(self)
+
     def cycle_type_counts(self, limit=200000, samples=10000):
         """{cycle type: number of elements}, exact when the order is at most
         limit.  Otherwise a CycleTypeSample: {cycle type: number among

@@ -301,3 +301,189 @@ def _reduced(n, gens):
         if any(i != x for i, x in enumerate(g)) and not (out and _contains(n, out, [g])):
             out.append(tuple(g))
     return out
+
+
+# --------------------------------------------------------------- subgroups
+
+class _Table:
+    """A group's elements numbered from 0 (the identity), with right
+    multiplication by an element, as a list, made when first needed."""
+
+    def __init__(self, G, what):
+        self.admit = admission(what)
+        n = G._n
+        e = tuple(range(n))
+        self.elements = _elements(G, self.admit, 512 + 32 * n)
+        self.elements.remove(e)
+        self.elements.insert(0, e)
+        self.number = {x: i for i, x in enumerate(self.elements)}
+        self.used = len(self.elements) * (512 + 32 * n)
+        self.right = {}
+        self.gens = [self.number[g] for g in dict.fromkeys(_gens(G)) if g != e]
+        self.conjugation = []
+        for g in self.gens:
+            self.charge(16 * len(self.elements))
+            y, t = self.elements[g], _inv(self.elements[g])
+            self.conjugation.append([self.number[_mul(_mul(t, x), y)] for x in self.elements])
+
+    def charge(self, need):
+        self.used += need
+        self.admit(self.used)
+
+    def times(self, g):
+        if g not in self.right:
+            self.charge(16 * len(self.elements))
+            y = self.elements[g]
+            self.right[g] = [self.number[_mul(x, y)] for x in self.elements]
+        return self.right[g]
+
+    def closure(self, gens):
+        """The subgroup generated, as a set of numbers."""
+        tables = [self.times(g) for g in gens]
+        seen, todo = {0}, [0]
+        half = len(self.elements) // 2
+        for x in todo:
+            for t in tables:
+                y = t[x]
+                if y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+            if len(todo) > half:
+                # (by Lagrange's theorem)
+                return frozenset(range(len(self.elements)))
+        return frozenset(seen)
+
+    def orbit(self, x, tables):
+        seen, todo = {x}, [x]
+        for y in todo:
+            for t in tables:
+                if t[y] not in seen:
+                    seen.add(t[y])
+                    todo.append(t[y])
+        return todo
+
+
+def _prime_power_order(x):
+    from math import lcm
+    seen, order = set(), 1
+    for i in range(len(x)):
+        size = 0
+        while i not in seen:
+            seen.add(i)
+            i = x[i]
+            size += 1
+        order = lcm(order, size or 1)
+    if order == 1:
+        return 0
+    p = next((d for d in range(2, int(order ** 0.5) + 1) if order % d == 0), order)
+    m = order
+    while m % p == 0:
+        m //= p
+    return order if m == 1 else 0
+
+
+def subgroups(G):
+    """One subgroup of each conjugacy class is extended by the cyclic
+    subgroups of prime power order, which generate every subgroup, and the
+    class of each new group is entered with it (J. Neubueser, "Untersuchungen
+    des Untergruppenverbandes endlicher Gruppen auf einer
+    programmgesteuerten elektronischen Dualmaschine", Numer. Math. 2 (1960),
+    280-292)."""
+    table = _Table(G, "The subgroups of a permutation group")
+    cyclic, covered = [], set()
+    for i, x in enumerate(table.elements):
+        if i not in covered:
+            order = _prime_power_order(x)
+            if order:
+                powers, y = [], x
+                for k in range(1, order):
+                    powers.append((k, table.number[y]))
+                    y = _mul(y, x)
+                p = next(d for d in range(2, order + 1) if order % d == 0)
+                covered.update(j for k, j in powers if k % p)
+                cyclic.append(i)
+    trivial = frozenset((0,))
+    seen, classes = {trivial}, [[(trivial, ())]]
+    for cls in classes:
+        base, gens = cls[0]
+        # Elements conjugate under the subgroup extend it to the same group.
+        tried = set()
+        acts = []
+        for g in gens:
+            y, t = table.elements[g], _inv(table.elements[g])
+            acts.append((t, y))
+        for z in cyclic:
+            if z in base or z in tried:
+                continue
+            todo = [z]
+            tried.add(z)
+            for w in todo:
+                for t, y in acts:
+                    v = table.number[_mul(_mul(t, table.elements[w]), y)]
+                    if v not in tried:
+                        tried.add(v)
+                        todo.append(v)
+            H = table.closure(gens + (z,))
+            if H in seen:
+                continue
+            new = [(H, gens + (z,))]
+            seen.add(H)
+            table.charge(512 + 80 * len(H))
+            for K, kgens in new:
+                for t in table.conjugation:
+                    C = frozenset([t[x] for x in K])
+                    if C not in seen:
+                        table.charge(512 + 80 * len(C))
+                        seen.add(C)
+                        new.append((C, tuple([t[x] for x in kgens])))
+            classes.append(new)
+    classes.sort(key=lambda c: (len(c[0][0]), len(c)))
+    return [_made(G, table, gens, len(H)) for cls in classes for H, gens in cls]
+
+
+def _made(G, table, gens, order):
+    H = G.subgroup([G._elt(table.elements[g]) for g in gens])
+    H._cache["order"] = str(order)
+    return H
+
+
+def normal_subgroups(G):
+    """The normal closures of the conjugacy classes and their joins (Handbook
+    of Computational Group Theory, section 3.3)."""
+    from math import factorial
+    order = int(G.order())
+    whole, trivial = G.subgroup(G.gens()), G.subgroup([])
+    if order == 1:
+        return [trivial]
+    moved = sum(1 for i in range(G._n) if any(g[i] != i for g in _gens(G)))
+    if getattr(G, "_simple", False) or moved >= 5 and 2 * order == factorial(moved):
+        return [whole, trivial]
+    if moved >= 5 and order == factorial(moved):
+        # (the symmetric group on the points moved: A_m is simple)
+        return [whole, G.subgroup(G.derived_subgroup().gens()), trivial]
+    table = _Table(G, "The normal subgroups of a permutation group")
+    representatives, covered = [], {0}
+    for i in range(len(table.elements)):
+        if i not in covered:
+            covered.update(table.orbit(i, table.conjugation))
+            representatives.append(i)
+    found = {frozenset((0,)): ()}
+    todo = [frozenset((0,))]
+    for N in todo:
+        for z in representatives:
+            if z in N:
+                continue
+            gens = found[N] + (z,)
+            H = table.closure(gens)
+            queue = list(gens)
+            for g in queue:
+                for t in table.conjugation:
+                    if t[g] not in H:
+                        queue.append(t[g])
+                        gens += (t[g],)
+                        H = table.closure(gens)
+            if H not in found:
+                table.charge(512 + 80 * len(H))
+                found[H] = gens
+                todo.append(H)
+    return [_made(G, table, found[H], len(H)) for H in sorted(todo, key=len, reverse=True)]
