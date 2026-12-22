@@ -585,6 +585,52 @@ class Series(object):
             raise _unsupported("numpy.asarray(Series) of a str column (Series.to_numpy() gives its '<U' array)")
         return _export(self._pd_col, "numpy.asarray(Series)")
 
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        """NumPy's override (NEP 13), as pandas 3.1's Series: a ufunc call with an operator (np.add, np.less, ...) is
+        that operator, aligned on the index as Series arithmetic; any other ufunc call the ufunc of the values, two
+        Series aligned first, a Series of the result on the index (each of a tuple's); a method (reduce, accumulate,
+        outer, at) or out= the ufunc of the values, an array, as without the override."""
+        # (pandas' dispatch of a ufunc to its dunder method: the operator, and the one for the Series as the second
+        # operand, an arithmetic one's __r...__ and a comparison's mirror)
+        S = Series
+        operators = {"add": (S.__add__, S.__radd__), "subtract": (S.__sub__, S.__rsub__),
+                     "multiply": (S.__mul__, S.__rmul__), "true_divide": (S.__truediv__, S.__rtruediv__),
+                     "divide": (S.__truediv__, S.__rtruediv__), "floor_divide": (S.__floordiv__, S.__rfloordiv__),
+                     "remainder": (S.__mod__, S.__rmod__), "power": (S.__pow__, S.__rpow__),
+                     "equal": (S.__eq__, S.__eq__), "not_equal": (S.__ne__, S.__ne__), "less": (S.__lt__, S.__gt__),
+                     "less_equal": (S.__le__, S.__ge__), "greater": (S.__gt__, S.__lt__),
+                     "greater_equal": (S.__ge__, S.__le__), "matmul": (S.__matmul__, S.__rmatmul__)}
+        if method == "__call__" and not kwargs and len(inputs) == 2:
+            pair = operators.get(ufunc.__name__)
+            if pair is not None:
+                a, b = inputs
+                return pair[0](a, b) if isinstance(a, Series) else pair[1](b, a)
+        if any(isinstance(o, Series) for o in kwargs.get("out", ())):
+            return NotImplemented
+        series = [x for x in inputs if isinstance(x, Series)]
+        if method == "__call__" and series:
+            # (an ndarray out= is filled, and the result a Series on the index, as pandas')
+            index, name = series[0]._pd_index, series[0]._pd_name
+            values = list(inputs)
+            if len(series) == 2:
+                # (two Series: aligned on their indexes as Series arithmetic, the union, missing values NaN)
+                left, right, index, name = series[0]._pd_operand(series[1], "numpy.%s" % ufunc.__name__)
+                aligned = iter([Series._pd_new(left, index, None), Series._pd_new(right, index, None)])
+                values = [next(aligned) if isinstance(x, Series) else x for x in inputs]
+            values = [np.asarray(x) if isinstance(x, Series) else x for x in values]
+            r = ufunc(*values, **kwargs)
+
+            def wrap(v):
+                if isinstance(v, np.ndarray) and v.ndim == 1 and len(v) == len(index):
+                    return Series(v, index=index.copy(), name=name)
+                return v
+            return tuple(wrap(v) for v in r) if isinstance(r, tuple) else wrap(r)
+        run = {"__call__": ufunc, "reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer,
+               "at": ufunc.at}.get(method)
+        if run is None:
+            return NotImplemented
+        return run(*[np.asarray(x) if isinstance(x, Series) else x for x in inputs], **kwargs)
+
     def __len__(self):
         return len(self._pd_col)
 

@@ -378,3 +378,33 @@ check("reflected decimal", lambda: reflected(Decimal(5)))
 check("reflected fraction", lambda: reflected(Fraction(5, 2)))
 check("string broadcast", lambda: warned(lambda: typed_broadcast(str)))
 check("object broadcast", lambda: warned(lambda: typed_broadcast(object)))
+
+
+class Override:
+    def __array_ufunc__(self, func, method, *args, **kw):
+        return func.__name__, method, kw.get("subok"), len(kw.get("out", ()))
+
+
+class WrapF:
+    def __array__(self, dtype=None, copy=None):
+        return np.arange(6).reshape(2, 3).T
+    def __array_wrap__(self, arr, context=None, return_scalar=False):
+        return arr.strides, arr.tolist(), return_scalar
+
+
+def mixed_flat():
+    a = np.arange(6).reshape(2, 3).T
+    it = a.flat
+    first = next(it).item()
+    a.flat[[1, 3]] = [90, 80]
+    second = next(it).item()
+    it[[0, 4]] = [30, 40]
+    return first, second, next(it).item(), a.tolist()
+
+
+check("flat live fancy", mixed_flat)
+check("matmul override", lambda: np.matmul(Override(), [1], subok=False))
+check("matmul out", lambda: np.matmul([1], [2], out=Override(), subok=True))
+check("masked wrap F", lambda: np.add(WrapF(), 1, out=None, where=[[True, True]], order="F"))
+check("copy A", lambda: np.asanyarray(np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0), dtype=float, order="A", copy=True).strides)
+check("no copy F", lambda: np.array(WrapF(), copy=False, order="F", ndmin=3).strides)
