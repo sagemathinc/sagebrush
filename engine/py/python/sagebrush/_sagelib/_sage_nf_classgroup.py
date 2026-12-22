@@ -433,6 +433,10 @@ class _UnitElement(_AbelianElement):
             return other.parent() is self._group._K and self.value() == other
         return super().__eq__(other)
 
+    def __hash__(self):
+        # (a unit equals its value, so it hashes as its value)
+        return hash(self.value())
+
     def value(self):
         return self._group.exp(self._e)
 

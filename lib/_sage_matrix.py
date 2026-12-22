@@ -143,10 +143,11 @@ def _poly_action(v, scalar, divide=False):
 
 
 def _scalar_field(o):
-    """A scalar extension of ZZ or QQ for matrix and vector operations."""
+    """A scalar extension of ZZ or QQ for matrix and vector operations: a
+    number field (for an element of one of its orders too) or a tower."""
     nf = _sys.modules.get("_sage_nf")
-    if nf is not None and isinstance(o, nf.NumberFieldElement):
-        return o.parent()
+    if nf is not None and (isinstance(o, nf.NumberFieldElement) or nf._is_tower_element(o)):
+        return o._K if isinstance(o, nf.NumberFieldElement) else o.parent()
     return _inexact_parent(o)
 
 
@@ -271,7 +272,8 @@ class Vector(list):
         return _sa().vector(F, self)
 
     def __mul__(self, other):
-        poly = _poly_scalar(other)
+        # (over SR, as a vector of polynomials is: entry by entry)
+        poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
             other = _poly_action(self, other)
             if other is NotImplemented:
@@ -320,6 +322,8 @@ class Vector(list):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
         if _poly_scalar(other):
+            if self.base_ring() is _sa().SR:
+                return self * (1 / other)
             scalar = _poly_action(self, other, divide=True)
             return NotImplemented if scalar is NotImplemented else Vector.__mul__(self, scalar)
         nf = _sys.modules.get("_sage_nf")

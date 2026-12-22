@@ -102,8 +102,12 @@ def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        if isinstance(other, (str, list, tuple, dict)):
+        from _sage_nf import _inexact_number, _is_container, _is_vector
+        # (a vector or matrix scales itself; its entries are not coordinates)
+        if isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other):
             return NotImplemented
+        if _inexact_number(other):
+            raise TypeError("no embedding of this relative field into the inexact field")
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
             return getattr(f, reflected)(self)

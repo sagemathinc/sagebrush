@@ -1713,6 +1713,9 @@ class NumberFieldElement:
         """
         return [_q(x) for x in self._K._to_user(self._c)]
 
+    # (iterable, but one entry of a matrix, never a row of coordinates)
+    _sb_ring_element = True
+
     def __iter__(self):
         return iter(self.list())
 
@@ -1807,7 +1810,7 @@ class NumberFieldElement:
         return self._K(scalar)._compare(self)
 
     def _compare(self, other):
-        if not isinstance(other, (int, _F, NumberFieldElement, _sa().Rational)):
+        if not isinstance(other, (int, NumberFieldElement, _sa().Rational)):
             raise TypeError("cannot order these elements")
         other = self._coerce(other)
         if self._K._n == 2:

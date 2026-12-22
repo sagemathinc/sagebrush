@@ -1261,6 +1261,20 @@ def _reduction_items(items):
             return
 
 
+class _InternedMemo(dict):
+    """A memo that hands out the canonical object for each legacy one."""
+
+    def __init__(self, memo):
+        super().__init__(memo)
+        # (the id of a legacy object: that object, kept alive, and its replacement)
+        self.interned = {}
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        entry = self.interned.get(id(value))
+        return value if entry is None else entry[1]
+
+
 class _Unpickler:
 
     def __init__(self, file, *, fix_imports=True,
@@ -1913,9 +1927,9 @@ class _Unpickler:
             return
         if canonical is not inst:
             stack[-1] = canonical
-            for key, value in self.memo.items():
-                if value is inst:
-                    self.memo[key] = canonical
+            if type(self.memo) is not _InternedMemo:
+                self.memo = _InternedMemo(self.memo)
+            self.memo.interned[id(inst)] = inst, canonical
     dispatch[BUILD[0]] = load_build
 
     def load_mark(self):

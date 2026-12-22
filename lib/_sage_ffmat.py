@@ -542,6 +542,9 @@ def _admit(B, o):
         import _sage_qqbar as qb
         if P is B or P == B or (B is qb.QQbar and P is qb.AA):
             return B(o)
+        if type(P).__name__ == "Order" and P.number_field() is B:
+            # (an element of one of the field's orders)
+            return B(o)
     return None
 
 
@@ -775,6 +778,8 @@ def _vector_pushout(R, S):
             if A.variable_name() != B.variable_name():
                 return None
             C = B.base_ring()
+        elif S is _sa().SR:
+            return S
         else:
             C = S
         base = _vector_pushout(A.base_ring(), C)
@@ -1470,11 +1475,22 @@ class FFVector:
             return None
         return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
 
+    def _in_tower(self, o):
+        """This vector over the relative field of o, an extension of its base field, else None."""
+        import _sage_nf
+        if not _sage_nf._is_tower_element(o) or o.parent().base_field() is not self._base:
+            return None
+        T = o.parent()
+        return FFVector(T, [T(a) for a in self._e])
+
     def __mul__(self, o):
         if _nf_base(self._base):
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__mul__(self, o)
+            v = self._in_tower(o)
+            if v is not None:
+                return v * o
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1515,6 +1531,9 @@ class FFVector:
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__mul__(self, o)
+            v = self._in_tower(o)
+            if v is not None:
+                return v * o
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)

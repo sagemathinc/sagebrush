@@ -113,7 +113,7 @@ class Order:
     def __call__(self, x=0):
         x = self._K(x)
         if _denominator([_coordinates(x, self.basis())]) != 1:
-            raise ValueError("element is outside this order")
+            raise TypeError("element is outside this order")
         return _OrderElement(self._K, x._c, self)
 
     def __contains__(self, x):

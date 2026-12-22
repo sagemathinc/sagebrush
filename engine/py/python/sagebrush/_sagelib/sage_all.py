@@ -2230,7 +2230,8 @@ def numerator(x):
         sage: numerator(6/4), numerator(5)
         (3, 5)
     """
-    return x.numerator
+    r = x.numerator
+    return r() if callable(r) else r
 
 
 def denominator(x):
@@ -2241,7 +2242,8 @@ def denominator(x):
         sage: denominator(6/4), denominator(5)
         (2, 1)
     """
-    return x.denominator
+    r = x.denominator
+    return r() if callable(r) else r
 
 
 def n(x, prec=None, digits=None, algorithm=None):

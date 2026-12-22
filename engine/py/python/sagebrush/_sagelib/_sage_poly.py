@@ -1540,7 +1540,9 @@ class Polynomial:
     def _nf_lift(self, other):
         # Extend coefficients, preserving the indeterminate in either order.
         nf = _sys.modules.get("_sage_nf")
-        if nf is not None and type(other) is nf.NumberFieldElement:
+        if nf is not None and isinstance(other, nf.NumberFieldElement):
+            if type(other) is not nf.NumberFieldElement:
+                other = other._K(other)  # (an element of an order)
             other = other._pushout_scalar()
             return other.parent()[self.variable_name()](self), other
         return None, other
