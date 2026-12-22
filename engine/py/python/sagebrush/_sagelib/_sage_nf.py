@@ -1303,13 +1303,16 @@ def _is_rational_polynomial(f):
     return isinstance(f, Polynomial)
 
 
+_RATIONAL_KINDS = ("FractionFieldElement", "MFraction", "MPolynomial", "Series")
+
+
 def _common_pair(a, b):
     """a and b in their common parent where that is neither's: a larger cyclotomic field (_cyclo_pushout), or
     K[x] for a in K and a polynomial b over ZZ or QQ, or b's for a rational a; else None."""
     if type(a._K) is NumberField_absolute and _is_rational_polynomial(b):
         f = a._K[b.variable_name()](b.list())
         return f.parent()(a), f
-    if type(a._K) is NumberField_absolute and a._is_rational() and type(b).__name__ in ("FractionFieldElement", "MPolynomial", "Series"):
+    if type(a._K) is NumberField_absolute and type(b).__name__ in _RATIONAL_KINDS and a._is_rational() and b.parent().base_ring() in (_sa().ZZ, _sa().QQ):
         # (a rational function, a polynomial in several variables or a series, times 3 in K)
         return _sa().QQ(a._c[0]), b
     return _cyclo_pushout(a, b)
