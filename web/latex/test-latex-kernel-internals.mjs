@@ -69,6 +69,10 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 {
   const h = doc("", "\\makeatletter\\@for\\x:=red,green,blue\\do{[\\x]}\\makeatother");
   check(text(h) === "[red][green][blue]", "\\@for\\x:=red,green,blue\\do{[\\x]}", text(h));
+  const op = doc("\\makeatletter\\newcommand{\\lst}[1][red]{#1,blue}\\makeatother", "\\makeatletter\\@for\\x:=\\lst\\do{[\\x]}\\makeatother");
+  check(text(op) === "[red,blue]", "\\@for over a macro with an optional argument: one item, as pdflatex (#13759)", text(op));
+  const gl = text(doc("", "Width\\hskip\\parskip plus 1 inch.")), dm = text(doc("", "A\\hskip\\textwidth plus 1fil B"));
+  check(gl.endsWith("plus 1 inch.") && dm.replace(" ", "") === "AB", "a glue register takes no plus after it, a dimension does (#13760)", [gl, dm]);
   const m = doc("", "\\makeatletter\\def\\lst{a,{b,c},d}\\@for\\x:=\\lst\\do{(\\x)}\\makeatother");
   check(text(m) === "(a)(b,c)(d)", "\\@for over a macro's list, a braced item one item", text(m));
   const e = doc("", "\\makeatletter\\def\\lst{}X\\@for\\x:=\\lst\\do{(\\x)}Y\\makeatother");

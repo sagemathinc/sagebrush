@@ -178,6 +178,22 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
   check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
 }
+// its options run their code, each line pdflatex's (#18137): in the order declared, or, \ProcessOptions*, given; the class's
+// that it declares; \DeclareOption*'s with \CurrentOption; \ExecuteOptions' first; those passed to it, each file its own
+{
+  const run = (cls, use, files) => {
+    const resolve = (n) => (Object.hasOwn(files, n) ? { key: "/p/" + n } : { why: "not found" });
+    return new Engine({}).update("\\documentclass" + cls + "{article}" + use + "\n\\begin{document}\nR: \\result.\n\\end{document}\n", { inputs: { files: new Map(Object.entries(files).map(([k, v]) => ["/p/" + k, v])), resolve, jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, "").trim();
+  };
+  const D = "\\def\\result{}\\def\\add#1{\\edef\\result{\\result#1}}", OPTS = D + "\\DeclareOption{a}{\\add{a}}\\DeclareOption{b}{\\add{b}}\\DeclareOption{twocolumn}{\\add{t}}\\DeclareOption*{\\add{(\\CurrentOption)}}";
+  const got = [
+    run("", "\\usepackage[draft]{mydefs}", { "mydefs.sty": "\\def\\result{default}\\DeclareOption{draft}{\\def\\result{draft}}\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }), run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions*\\relax" }),
+    run("[twocolumn,12pt]", "\\usepackage[a]{m}", { "m.sty": OPTS + "\\ExecuteOptions{b}\\ProcessOptions\\relax" }), run("", "\\usepackage{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b]{o}", { "o.sty": "\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{m}}\\ProcessOptions\\relax\\RequirePackage[a]{m}", "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+  ];
+  check(got.join(" ") === "R: draft. R: ab(zz). R: b(zz)a. R: bat. R: . R: ab.", "a local package's options run", got);
+}
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
 // without a loop; an alias that doesn't follow a later redefinition; \let to an undefined command stays undefined; \ifx
 // sees the alias as the command; packages in order, a \RequirePackage inside its package; siblings don't use up the
