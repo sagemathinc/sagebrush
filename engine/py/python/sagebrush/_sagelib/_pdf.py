@@ -55,11 +55,12 @@ def _path(d):
     return "\n".join(out)
 
 
-# The standard Symbol font's Greek letters and common math signs.
-_SYMBOL = dict(zip("ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖαβχδεφγηιϕκλμνοπθρστυϖωξψζ",
+# The standard Symbol font's Greek letters and common math signs. (Its f is
+# the upright phi with a bar through it, TeX's \phi, and its j \varphi.)
+_SYMBOL = dict(zip("ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖαβχδεϕγηιφκλμνοπθρστυϖωξψζ",
                    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))
 _SYMBOL.update({"∞": "\xa5", "≤": "\xa3", "≥": "\xb3", "≠": "\xb9", "√": "\xd6",
-                "∑": "\xe5", "∫": "\xf2", "→": "\xae", "≈": "\xbb", "ϵ": "e"})
+                "∑": "\xe5", "∫": "\xf2", "→": "\xae", "≈": "\xbb"})
 
 
 # The two fonts' glyph widths in thousandths of an em, from Adobe's published
@@ -87,6 +88,14 @@ def _show(s, size):
     font = None
     width = 0
     for c in s.replace("\u200b", "").replace("−", "-"):
+        if c == "ϵ":
+            # TeX's \epsilon, which Symbol lacks (its e is \varepsilon): the
+            # element sign made as narrow as a letter, read back as U+03F5.
+            out.append("%s/Span << /ActualText <FEFF03F5> >> BDC /S %s Tf 65 Tz (\xce) Tj 100 Tz EMC " % (
+                ") Tj " if font else "", _num(size)))
+            font = None
+            width += 0.65 * 713
+            continue
         face = "S" if c in _SYMBOL else "F"
         if face != font:
             if font:
@@ -111,18 +120,22 @@ def _text(e, size):
     y += {"central": 0.35, "middle": 0.35, "hanging": 0.8}.get(e.get("dominant-baseline"), 0) * size
     out = []
     rise = width = 0
+    bars = []
 
-    def put(text, em):
+    def put(text, em, over):
         nonlocal width
         ops, w = _show(text, em)
         out.append(ops)
+        if over:  # \overline and \bar: a line above the letters
+            bars.append((width, y - rise - 0.79 * em, w, 0.05 * em))
         width += w
 
-    def span(node, em):
+    def span(node, em, over=False):
         nonlocal rise
+        over = over or node.get("text-decoration") == "overline"
         # _graphics uses relative tspan sizes and shifts for scripts.
         if node.text:
-            put(node.text, em)
+            put(node.text, em, over)
         for child in node:
             fs = child.get("font-size")
             scale = float(fs[:-1]) / 100 if fs else 1
@@ -130,14 +143,15 @@ def _text(e, size):
             if dy:
                 rise -= dy
                 out.append("%s Ts" % _num(rise))
-            span(child, em * scale)
+            span(child, em * scale, over)
             if child.tail:
-                put(child.tail, em)
+                put(child.tail, em, over)
 
     span(e, size)
     x -= {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width
     # Undo the page's y reflection for the glyphs.
-    return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out))
+    return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out)) + "".join(
+        "\n%s re f" % _nums(x + dx, top, w, h) for dx, top, w, h in bars)
 
 
 def _drawing(svg, transparent):

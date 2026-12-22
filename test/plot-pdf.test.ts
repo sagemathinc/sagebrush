@@ -129,3 +129,16 @@ test("a PDF's aligned labels use the fonts' widths", () => {
   for (const [got, want] of [[wide, 3 * 0.944], [narrow, 3 * 0.222], [middle, 1.5 * 0.944], [greek, 0.549]])
     assert.ok(Math.abs(left - got - want * em) < 0.02, `${left} - ${got}, not ${want} em`);
 });
+
+test("a PDF tells x from its bar, and the two epsilons and phis apart", () => {
+  const [x, bar, over, eps, vareps, phi, varphi] = drawings(...["x", "\\bar{x}", "\\overline{x}", "\\epsilon", "\\varepsilon",
+    "\\phi", "\\varphi"].map(s => `text(r"$${s}$", (0, 0))`));
+  const line = /ET\n[\d.]+ [\d.]+ [\d.]+ [\d.]+ re f\n/;
+  assert.doesNotMatch(x, line);
+  assert.match(bar, line);
+  assert.equal(bar, over);
+  assert.match(eps, /<FEFF03F5> >> BDC \/S [\d.]+ Tf 65 Tz \(\xce\) Tj 100 Tz EMC/);
+  assert.match(vareps, /\/S [\d.]+ Tf \(e\) Tj/);
+  assert.match(phi, /\/S [\d.]+ Tf \(f\) Tj/); // the barred one
+  assert.match(varphi, /\/S [\d.]+ Tf \(j\) Tj/);
+});
