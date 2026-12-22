@@ -38,12 +38,27 @@
   "explained": true,
   "owner": "sage"
  },
- "lib/_sage_nt_more.py :: _inverse_mod_general :: raise NotImplementedError(\"inverse_mod: unsupported ideal for a residue\") #0": {
+ "lib/_sage_nt_more.py :: _inverse_mod_general :: raise NotImplementedError(\"inverse_mod: a nonunit of %s modulo %s\" % (a.parent(), m)) #0": {
   "class": "coverage",
   "owner": "sage"
+ },
+ "lib/_sage_nt_more.py :: _inverse_mod_general :: raise TypeError(\"inverse_mod: unsupported modulus %s for a rational\" % (m,)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type Sage refuses with TypeError too; not a limit"
+ },
+ "lib/_sage_nt_more.py :: _inverse_mod_general :: raise TypeError(\"inverse_mod: unsupported modulus %s for an element of %s\" % (m, a.parent())) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type Sage refuses with TypeError too; not a limit"
  },
  "lib/_sage_nt_more.py :: _poly_inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ: cannot lift the rational inverse\") from None #0": {
   "class": "coverage",
   "owner": "sage"
+ },
+ "lib/_sage_nt_more.py :: power_mod :: raise TypeError(\"power_mod: unsupported base of type %s\" % type(a).__name__) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type Sage refuses with TypeError too; not a limit"
  }
 }

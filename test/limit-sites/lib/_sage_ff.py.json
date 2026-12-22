@@ -34,6 +34,11 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported modulus: %s\" % type(modulus).__name__) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type Sage refuses with TypeError too; not a limit"
+ },
  "lib/_sage_ff.py :: IntegerMod._reduce_mod :: raise TypeError(\"unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'\") #0": {
   "class": "none",
   "owner": "sage"
