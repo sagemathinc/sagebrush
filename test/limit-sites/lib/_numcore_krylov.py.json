@@ -1,0 +1,187 @@
+{
+ "lib/_numcore_krylov.py ::  :: preconditioner and its adjoint. Only callers supplying a history budget #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History :: \"\"\"a residual history whose every entry is admitted (_Budget.take) before it is appended\"\"\" #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History.__init__ :: def __init__(self, budget, first=()): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History.__init__ :: self.budget = budget #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History.__setitem__ :: if self.budget is not None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History.append :: if self.budget is not None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _History.append :: self.budget.take() #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _LeastSquares.result :: def result(self, x, it, limit, anorm, cond): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _LeastSquares.result :: elif it >= limit: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _bicgstab :: def _bicgstab(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _bicgstab :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _bicgstab :: if budget is None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "Without a residual history the solver returns the last iterate."
+ },
+ "lib/_numcore_krylov.py :: _bicgstab :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _gmres :: callback_type=None, target=None, inner_limit=None): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _gmres :: def _gmres(op, b, tol, restart, outer, M, x0, n, budget, matmul, callback=None, #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _gmres :: if budget is None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "Without a residual history the solver returns the last iterate."
+ },
+ "lib/_numcore_krylov.py :: _gmres :: if inner_limit is not None and count >= inner_limit: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _gmres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _lsmr :: def _lsmr(op, b, maxit, M, x0, stats): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsmr :: for it in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsmr :: if beta == 0 or alpha == 0 or maxit == 0: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsmr :: result = stats.result(x, it, maxit, anorm, cond) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsqr :: def _lsqr(op, b, tol, maxit, M, x0, budget, stats=None): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _lsqr :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsqr :: if alpha == 0 or maxit == 0: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsqr :: result = stats.result(x, ii, maxit, anorm, anorm * _math.sqrt(ddnorm)) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _lsqr :: resvec, lsvec = _History(budget, [beta]), _History(budget) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _minres :: Lanczos process restarts from the true residual, every step still counted against maxit, and from then on the #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _minres :: def _minres(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if budget is None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "Without a residual history the solver returns the last iterate."
+ },
+ "lib/_numcore_krylov.py :: _minres :: if ii >= maxit: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _minres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _minres :: while ii < maxit: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _pcg :: def _pcg(op, b, tol, maxit, M, x0, budget, callback=None, atol=0.0): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ },
+ "lib/_numcore_krylov.py :: _pcg :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The caller chooses the iteration count. Reaching it returns the current solver status."
+ },
+ "lib/_numcore_krylov.py :: _pcg :: if budget is None: #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "Without a residual history the solver returns the last iterate."
+ },
+ "lib/_numcore_krylov.py :: _pcg :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "numeric",
+  "reason": "The optional residual history uses the caller's memory ledger. The ledger handles admission."
+ }
+}
