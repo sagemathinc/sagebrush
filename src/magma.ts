@@ -263,7 +263,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
+export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
@@ -472,7 +472,7 @@ class Parser {
       const found = (name: string) => ({ name, tok: a });
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
       if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
-      if (a.v === "load" && a.t === "id" && k === from) return found("load (Magma's library files)");
+      if (a.v === "load" && a.t === "id" && !a.quoted && (k === from || k < to)) return found("load (Magma's library files)");
       if (a.v === "for" && b.t === "id" && c.v === "in") {
         // for i in S, j in T do: several loops in one
         let depth = 0;
@@ -495,7 +495,7 @@ class Parser {
       }
       if (a.v === "where" && a.t === "kw") return found("where x is ... (a definition after an expression)");
       if (a.v === "eval" && a.t === "kw") return found("eval");
-      if (a.t === "id" && (a.v === "try" || a.v === "catch") && k === from) return found("try ... catch");
+      if (a.t === "id" && (a.v === "try" || a.v === "catch") && !a.quoted && (k === from || k < to)) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
       if (a.v === "case" && b.v === "<") return found("case< ... >");
       if (a.v === "random" && a.t === "id" && b.v === "{" && b.t === "op") return found("random{ ... }");
@@ -604,6 +604,69 @@ class Parser {
     this.ind = saved;
   }
 
+  // A parse can fail before it even reaches a block's body (for x, y ...,
+  // try ... catch). Walk the tokens from the start, including any anonymous
+  // functions. A semicolon ends the statement only outside all of them.
+  // null: ordinary line recovery. -1: still waiting for the end at the prompt.
+  blockEnd(): number | null {
+    const blocks: Tok[] = [], brackets: number[] = [];
+    const definition = (t: Tok) => t?.t === "kw" && (t.v === "function" || t.v === "procedure");
+    let compound = false, start = true, labelDepth = -1;
+    for (let k = this.stmtFrom; k < this.toks.length - 1; k++) {
+      const t = this.toks[k], open = blocks[blocks.length - 1];
+      if (!compound && k > this.stmtFrom && k >= this.i) return null;
+      const statement = start;
+      start = false;
+      if (t.t === "op") {
+        if (t.v === ";" && !open) return compound ? k + 1 : null;
+        if (t.v === ";") start = true;
+        else if (t.v === ":" && open?.v === "case" && (brackets.length === labelDepth || statement)) {
+          labelDepth = -1;
+          start = true;
+        } else if (["(", "[", "{", "{@", "{*", "[*", "<"].includes(t.v)) brackets.push(k);
+        else if ([")", "]", "}", "@}", "*}", "*]", ">"].includes(t.v)) {
+          const i = brackets.pop();
+          // The first statement after a definition's parameter list.
+          if (i !== undefined && t.v === ")" && open && definition(open))
+            start = this.toks[i - 1] === open || this.toks[i - 2] === open;
+        } else if (t.v === "|" && open?.v === "case") {
+          // Only a statement beginning with case <...> is ambiguous. A
+          // case<...> in an expression never opened a block in the first place.
+          const i = brackets[brackets.length - 1];
+          if (i !== undefined && this.toks[i - 1] === open && this.toks[i].v === "<") {
+            blocks.pop();
+            if (!blocks.length) compound = false;
+          }
+        }
+      } else if (t.t === "kw" && t.v === "end") {
+        if (!open) return null;
+        const word = this.toks[++k];
+        // A definition with the wrong kind of terminator is still over.
+        if ((word.t === "kw" || (word.t === "id" && !word.quoted && word.v === "try")) &&
+            (word.v === open.v || (definition(word) && definition(open)))) blocks.pop();
+      } else if (t.t === "kw" && t.v === "until" && open?.v === "repeat") {
+        blocks.pop();
+      } else if (t.t === "kw" && t.v === "when" && open?.v === "case") {
+        labelDepth = brackets.length;
+      } else if (t.t === "kw" && (t.v === "then" || t.v === "do" || (statement && (t.v === "else" || t.v === "time")))) {
+        start = true;
+      } else if (open?.v === "try" && t.t === "id" && !t.quoted && t.v === "catch" && this.toks[k + 1].t === "id") {
+        k++; // exception variable
+        start = true;
+      } else if ((statement && ((t.t === "kw" && ["if", "for", "while", "repeat", "case"].includes(t.v)) ||
+                 (t.t === "id" && !t.quoted && t.v === "try"))) ||
+                 (definition(t) && (statement || this.toks[k + 1].v === "("))) {
+        blocks.push(t);
+        compound = true;
+        if (t.v === "case") labelDepth = brackets.length;
+        start = t.v === "repeat" || t.v === "try";
+      }
+    }
+    return compound ? -1 : null;
+  }
+
+  incomplete = false;
+
   // -------- program
   program(): string {
     this.emit("from _magma import *");
@@ -672,9 +735,8 @@ class Parser {
           e.col = u.tok.col;
         }
         if (!(e instanceof MagmaSyntaxError) || this.recover === null) throw e;
-        // Magma's rule: the statements before a syntax error have run; the
-        // error is reported; a file stops there, and a session drops the
-        // statement and the rest of the line, and goes on with the next line
+        // A file stops here. A session drops a simple error's line, or
+        // the whole enclosing statement if the error was inside a block.
         this.out = saved.out;
         this.out.length = saved.n;
         this.ind = saved.ind;
@@ -684,8 +746,14 @@ class Parser {
         // (Magma's own words for a lexical or depth error keep their place, even at the end of the input)
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
-        if (this.recover === "file" || atEnd) break;
-        while (this.peek().t !== "eof" && this.peek().line <= Math.max(errLine, e.line)) this.i++;
+        if (this.recover === "file") break;
+        const end = atEnd ? -1 : this.blockEnd();
+        if (end === -1) {
+          this.incomplete = true;
+          break;
+        }
+        if (end !== null) this.i = end;
+        else while (this.peek().t !== "eof" && this.peek().line <= Math.max(errLine, e.line)) this.i++;
       }
     }
     return this.out.join("\n") + "\n";
@@ -817,8 +885,8 @@ class Parser {
   // each func< > being parsed: the name its $$ is bound to, and the depth of named functions it is in ($$ in a
   // function nested in it is that function's own)
   private shortSelf: { name: string; fns: number; used: boolean }[] = [];
-  // comprehension sets being parsed: their reads are recorded (uses) outside functions too, so that a read of the
-  // clause's own loop variable is found by the bindings, as in functions (comprehension)
+  // Comprehension sets and select arms record reads outside functions too,
+  // so that the bindings of nested expressions mark their own names.
   private compRead = 0;
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
@@ -967,6 +1035,15 @@ class Parser {
     return `_m._val(${n}, ${JSON.stringify(n)}${tok ? `, (${tok.line}, ${tok.col})` : ""})`;
   }
 
+  resolveTopReads(from: number) {
+    for (let j = from; j < this.uses.length; j++) {
+      const u = this.uses[j];
+      if (u.done) continue;
+      u.done = true;
+      u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name}, ${JSON.stringify(u.name)}, _msess)` : u.name;
+    }
+  }
+
   /** The placeholders of uses[u0, u1) in code, replaced by their
    * resolutions (freeIn). */
   resolveUses(code: string, u0: number, u1: number): string {
@@ -979,6 +1056,8 @@ class Parser {
   stmt() {
     const t = this.peek();
     if (this.eat(";")) return;
+    // Even when its first statement starts with "(" (otherwise a call of try).
+    if (t.t === "id" && !t.quoted && t.v === "try") this.fail("unexpected 'try'", this.next());
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return this.ifStmt();
@@ -1797,7 +1876,7 @@ class Parser {
    * first read. */
   capture(n: string, u0: number, u1: number): string {
     const t = this.uses.slice(u0, u1).find((u) => u.name === n && !u.bound && u.tok)?.tok;
-    const read = (this.capturing || this.compRead) ? this.useVar(n, "s") : n;
+    const read = (this.capturing || this.compRead) ? this.useVar(n, "s", t) : n;
     return `${n}=_m._capture(lambda: ${read}, ${JSON.stringify(n)}${t ? `, (${t.line}, ${t.col})` : ", None"})`;
   }
 
@@ -1869,13 +1948,49 @@ class Parser {
 
   selectExpr(): string {
     const c = this.orExpr();
-    if (this.eat("select")) {
-      const a = this.deeper(() => this.selectExpr());
+    // (the arms in their own method: every parenthesis passes through this
+    // frame, so its size bounds how deep a 250 KB stack reaches before the
+    // nesting limit refuses the statement)
+    return this.eat("select") ? this.selectArms(c) : c;
+  }
+
+  selectArms(c: string): string {
+    // Record reads as in comprehension sets, so a binder inside an
+    // arm (e.g. [f : f in S]) can mark its own names. Nested selects
+    // contribute their reads to the outer check.
+    const check = this.atTop(), from = this.uses.length;
+    const hoist = this.hoisted[this.hoisted.length - 1], mark = hoist.length;
+    let a: string, b: string;
+    if (check) this.compRead++;
+    try {
+      a = this.deeper(() => this.selectExpr());
       this.expect("else");
-      const b = this.deeper(() => this.selectExpr());
-      return `(${a} if _m._bool(${c}) else ${b})`;
+      b = this.deeper(() => this.selectExpr());
+    } finally {
+      if (check) this.compRead--;
     }
-    return c;
+    // Look up free names after the condition has bound any witnesses.
+    // Both arms need declared names, but only the chosen arm runs.
+    const names: string[] = [];
+    if (check) {
+      const seen = new Set<string>();
+      for (const u of this.uses.slice(from)) {
+        if (u.done || u.bound || seen.has(u.name)) continue;
+        // A nested quantifier binds its witness when its arm runs.
+        if (u.kind === "w") seen.add(u.name);
+        if ((u.kind !== "r" && u.kind !== "s") || !u.tok) continue;
+        seen.add(u.name);
+        names.push(`_m._read_at(lambda: ${u.name}, (${u.tok.line}, ${u.tok.col}))`);
+      }
+      this.resolveTopReads(from);
+      const resolve = (s: string) => this.resolveUses(s, from, this.uses.length);
+      a = resolve(a);
+      b = resolve(b);
+      for (let k = mark; k < hoist.length; k++) hoist[k] = resolve(hoist[k]);
+      this.uses.length = from;
+    }
+    const cond = names.length ? `(${c}, ${names.join(", ")})[0]` : c;
+    return `(${a} if _m._bool(${cond}) else ${b})`;
   }
 
   orExpr(): string {
@@ -2612,7 +2727,7 @@ class Parser {
         // enclosing rule, the name read is that rule's own snapshot
         const snap = (n: string) => {
           const t = toks.get(n);
-          return `${n}=_m._snap(lambda: ${(this.capturing || this.compRead) ? this.useVar(n, "s") : n}, ${JSON.stringify(n)}, ${t ? `(${t.line}, ${t.col})` : "None"})`;
+          return `${n}=_m._snap(lambda: ${(this.capturing || this.compRead) ? this.useVar(n, "s", t) : n}, ${JSON.stringify(n)}, ${t ? `(${t.line}, ${t.col})` : "None"})`;
         };
         return `lambda ${[v, ...free.map(snap)].join(", ")}: ${body}`;
       };
@@ -2741,12 +2856,7 @@ class Parser {
       });
       // (outside functions the reads recorded in the sets are plain names,
       // or the above; resolved here, as a function resolves its own)
-      for (let j = r0; j < this.uses.length; j++) {
-        const u = this.uses[j];
-        if (u.done) continue;
-        u.done = true;
-        u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name}, ${JSON.stringify(u.name)}, _msess)` : u.name;
-      }
+      this.resolveTopReads(r0);
       for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
       this.uses.length = r0;
     }
@@ -2811,6 +2921,9 @@ class Parser {
     const found = `(${t} := _m._witness(((${head},) ${loops} if ${kw === "exists" ? test : `not ${test}`})))`;
     const names = wit.map((w) => pyName(w.v));
     names.forEach((n, k) => this.declareGlobal(n, wit[k]));
+    if (this.compRead && !this.capturing) {
+      for (const name of names) this.uses.push({ name, kind: "w", bound: false });
+    }
     if (this.fns.length === 0) this.topWitnesses.push(...names);
     const assign = names.map((n, k) => `(${n} := ${names.length === 1 ? `${t}[0]` : `_m._index(${t}[0], ${k + 1})`})`).join(", ");
     // (no witness: they are unassigned, as in Magma, not left with old values)
@@ -2998,8 +3111,8 @@ interface Target {
  * MagmaSyntaxError and nothing runs.  With "file" (a program file) the
  * statements before the error run, then the error is reported and the
  * program stops; with "session" (input from stdin, like Magma's interactive
- * session) the statement and the rest of its line are dropped and the input
- * goes on, and a runtime error does not stop it either (lib/_magma.py).
+ * session) a simple error drops the line, a block error drops the enclosing
+ * statement, and runtime errors also let the input continue (lib/_magma.py).
  */
 export type Recover = "file" | "session";
 
@@ -3038,21 +3151,21 @@ export function magmaToPython(src: string, filename = "<magma>", opts: { recover
 
 /**
  * Whether interactive input needs more lines before it runs, as Magma's
- * prompt waits: input runs once it ends with a `;` (every Magma statement
- * does, `end for;` too) and its only syntax error, if any, is not at its end
- * (an open `for ... do` or `function`).  Only comments: nothing to wait for.
+ * prompt waits. Recover through earlier errors just as stdin does: a
+ * later statement on the same line may still be inside a block.
  */
 export function magmaIsIncomplete(src: string): boolean {
   if (src.trim() === "") return false;
-  const toks = lex(src);
-  if (toks.length === 1) return false;
-  if (toks[toks.length - 2].v !== ";") return true;
-  const eof = toks[toks.length - 1];
+  // (any other failure, a lexer error or a recursion limit say, isn't "needs more": the input runs and reports it)
   try {
-    new Parser(toks, "<stdin>", src, null).program();
+    const toks = lex(src);
+    if (toks.length === 1) return false;
+    if (toks[toks.length - 2].v !== ";") return true;
+    const p = new Parser(toks, "<stdin>", src, "session");
+    p.program();
+    return p.incomplete;
+  } catch {
     return false;
-  } catch (e) {
-    return e instanceof MagmaSyntaxError && e.line === eof.line && e.col === eof.col;
   }
 }
 

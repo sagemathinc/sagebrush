@@ -556,6 +556,10 @@ def _present(v):
 def _values(v, n, pos=None, skip=()):
     """a, b := e: e's first n values (Magma's words, at the :=, when it has
     fewer); a value assigned to _ (its index in skip) is never refused."""
+    # IsIsomorphic returns no map on failure. Magma accepts b, _, _ in
+    # that case without supplying a third value to a named target.
+    if v is _NO_ISOMORPHISM and n == 3 and skip == (1, 2):
+        n = 1
     m = len(v) if isinstance(v, Multi) else 1
     if isinstance(v, Multi) and any(x is _HIDDEN and k not in skip for k, x in enumerate(v[:n])):
         raise MagmaError("assigning hidden results from a previous print is not supported yet", ":=", False, pos)
@@ -9138,10 +9142,10 @@ def _coefficient_list(f, where, i=None):
 def Coefficients(f):
     if isinstance(f, _MCoeffPoly):
         return MSeq(f.cs, f.R.base)
-    if _cyc_elt(f):
-        raise _bad_types("Coefficients", (f,))
     if isinstance(f, _MFFPoly):
         return MSeq(f.p._c) if f.p._c else _null_coefficients(f)
+    if not isinstance(f, (_sp.Polynomial, _sff.FiniteFieldElement)):
+        raise _bad_types("Coefficients", (f,))
     if f.is_zero():
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
         # Universe(Coefficients(P!0)) is that ring, never a null sequence)
@@ -10962,7 +10966,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
+    "Alt ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
@@ -16569,10 +16573,13 @@ class _ValueNotModelled(_IsoNotModelled):
     __repr__ = __str__ = __call__ = _refuse
 
 
+_NO_ISOMORPHISM = _multi([False, _NOVAL])
+
+
 def _iso_result(b):
     # (false: no second value, as Magma's: b, f := ... leaves f unassigned;
     # true: the isomorphism, refused)
-    return _multi([b, _IsoNotModelled() if b else _NOVAL])
+    return _multi([True, _IsoNotModelled()]) if b else _NO_ISOMORPHISM
 
 
 def _quadratic_disc(K):
