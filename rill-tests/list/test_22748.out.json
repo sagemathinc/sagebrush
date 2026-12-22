@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "p000",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "p001",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "p003",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "p004",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "p010",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "p011",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "p018",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/list/test_22748.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -47,6 +47,12 @@ def _invoke(target, args, extra=(), shown=None):
     return Callback.call(target, [*args, *extra], shown)
 
 
+def _shown_stop(target, name):
+    """The call R's own code makes of target, where that is stop: only its name is shown, on the "Calls:" line (R 4.5.3:
+    f <- function() Reduce(stop, 1:2); f() is under "Calls: f -> Reduce -> f"); None for any other target."""
+    return Lang(sym(name), []) if isinstance(target, RBuiltin) and target.name == "stop" else None
+
+
 def _framed(call, name, steps):
     """name's Callback: what its steps evaluate runs under call's frame and its frames (FRAMES), as R's closure.
     steps: a function of the Callback, giving its steps, which may change its frames as R's closure goes on."""
@@ -87,13 +93,6 @@ def _force(value, call):
             and "table" in value.attrs["class"].data):
         raise NotSupported("%s() of a table" % call.fn.name)
     return value
-
-
-def _not_stop(target, name):
-    """target, unless it is stop(), whose error names the call R's own code for this function makes: refused."""
-    if isinstance(target, RBuiltin) and target.name == "stop":
-        raise NotSupported("%s() of stop()" % name)
-    return target
 
 
 def through_dots(sess, args):
@@ -611,7 +610,7 @@ def _reduce(sess, call, vals, callback):
             return NULL
         callback.preserve_visibility = True
         return (yield from _force(vals["init"], call))
-    target = _not_stop((yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)), "Reduce")
+    target = yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)
     flags = {"right": False, "accumulate": False}
     for formal in ("accumulate", "right") if "init" in vals else ("right", "accumulate"):
         if formal in vals:
@@ -622,6 +621,7 @@ def _reduce(sess, call, vals, callback):
     right, accumulate = flags["right"], flags["accumulate"]
     init = "init" in vals
     n = len(x) + init
+    shown = _shown_stop(target, "f")
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     total = (yield from _force(vals["init"], call)) if init else _element(x, next(positions))
     with mem.reserve(n if accumulate else 0, "list"):
@@ -631,7 +631,7 @@ def _reduce(sess, call, vals, callback):
         for i in positions:
             part = _element(x, i)
             values = (part, total) if right else (total, part)
-            total = yield _invoke(target, [(None, v) for v in values])
+            total = yield _invoke(target, [(None, v) for v in values], (), shown)
             if totals is not None:
                 _put(totals, i if right else i + init, total)
         if totals is None:
@@ -666,7 +666,7 @@ def Reduce(sess, call, args):
 
 
 def _filter(sess, call, vals, callback):
-    target = _not_stop((yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)), "Filter")
+    target = yield from _target(sess, vals["f"], call, _written(sess, call, "f"), callback)
     # (x is forced by a call Filter makes, R 4.5.3: an error in Filter(sum, stop("x")) isn't under Filter)
     x = yield from _under_plain(callback, vals["x"], call, "unlist", "lapply")
     values = _data(x, "Filter")
@@ -674,6 +674,9 @@ def _filter(sess, call, vals, callback):
         return NULL
     names = names_of(values)
     kind = values.type
+    if isinstance(target, RBuiltin) and target.name == "stop":
+        # (its error is under the call Filter's lapply() makes, R 4.5.3)
+        callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         selected, kept_names = [], []
         for i in range(len(values)):
@@ -695,9 +698,12 @@ def Filter(sess, call, args):
     return callback
 
 
-def _apply(sess, call, vals, extra):
+def _apply(sess, call, vals, extra, callback):
     from .mat import _make, dimnames, dims
-    target = _not_stop((yield from _target(sess, vals["FUN"], call)), "apply")
+    target = yield from _target(sess, vals["FUN"], call)
+    shown = _shown_stop(target, "FUN")
+    if shown is not None:
+        callback.frame_names = ("apply",)
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
     x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
@@ -729,7 +735,7 @@ def _apply(sess, call, vals, extra):
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
-            out.append((yield _invoke(target, [(None, part)], extra)))
+            out.append((yield _invoke(target, [(None, part)], extra, shown)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
@@ -753,7 +759,9 @@ def _apply(sess, call, vals, extra):
 
 def apply(sess, call, args):
     vals, extra = _args(args, ("X", "MARGIN", "FUN", "simplify"))
-    return Callback(_apply(sess, call, vals, extra), frame_call=call, frame_names=())
+    callback = Callback(None, frame_call=call, frame_names=())
+    callback.steps = _apply(sess, call, vals, extra, callback)
+    return callback
 
 
 def ifelse(sess, call):

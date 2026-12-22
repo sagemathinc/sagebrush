@@ -893,13 +893,15 @@ def seq(sess, call, args):
         if n is None:
             raise NotSupported("seq(along.with =) of this kind of value")
     elif length is not None and length is not NULL:
-        if not isinstance(length, RVector) or length.type not in seqs.ORDER or length.attrs and "class" in length.attrs:
+        if not isinstance(length, RVector) or length.type not in seqs.ORDER:
             raise NotSupported("seq.Date(length.out =) of this kind of value")
         if len(length.data) != 1:
             raise error("'length.out' must be of length 1")
         n = length.data[0]
         n = math.nan if n is None else n
     ends = [(v, what) for v, what in ((a, "from"), (b, "to")) if v is not None]
+    if by is None and not ends:
+        raise error("without 'by', at least one of 'to' and 'from' must be specified")
     if by is None and len(ends) == 1 and n is None:
         raise error("without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified")
     months = unit = None
@@ -943,6 +945,8 @@ def seq(sess, call, args):
         # (the length is checked before the ends' values, and none needs no checks)
         if not math.isfinite(n):
             raise plain_error("'length.out' must be a finite number")
+        if along is None:
+            seqs.unrounded(length)
         n = math.ceil(n)
         if n < 0:
             raise plain_error("'length.out' must be a non-negative number")
@@ -957,6 +961,8 @@ def seq(sess, call, args):
                 raise NotSupported("seq.Date() with an infinite end and no by")
             # (with neither by nor from, R 4.5.3 names from, which it works out from to)
             raise plain_error("'%s' must be a finite number" % ("from" if by is None and a is None else what))
+    if n is not None and n > seqs.LONGEST:
+        raise plain_error("result would be too long a vector")
     if months is not None:
         return _calendar_seq(a, b, months, n, unit)
     if by is None:
@@ -979,11 +985,10 @@ def seq(sess, call, args):
         far = x + (n - 1) * s if b is None else x - (n - 1) * s
         out = seqs._seq_length(None if a is None else bare(a), None if b is None else bare(b), by, None, n, call)
         out.attrs = None
-        # (integers when every one is a whole number that fits: R 4.5.3)
-        if _is_whole(x) and _is_whole(s) and abs(s) <= 2147483647 and abs(far) <= 2147483647:
+        # (integers when every one is a whole number that fits, the lowest of which is NA: R 4.5.3)
+        if _is_whole(x) and _is_whole(s) and abs(s) <= 2147483647 and all(
+                -2147483648 <= e <= 2147483647 for e in (x, far)):
             out = _stored_whole(out)
-        elif _is_whole(x) and _is_whole(s) and far == -2147483648:
-            raise NotSupported("seq.Date() past the integer range")
         return _date(out)
     x, y = a.data[0], b.data[0]
     try:
@@ -997,8 +1002,11 @@ def seq(sess, call, args):
     if x != y and not (abs(y - x) < seqrep.TINY_SPAN * max(abs(x), abs(y)) and abs(s) != 1):
         # (only an end returned as it is keeps its name: seq(d, d, by = "day"), R 4.5.3)
         out.attrs = None
-        if abs(s) == 1 and _is_whole(x) and max(abs(x), abs(y)) <= 2147483647:
-            out = _stored_whole(out)
+        if abs(s) == 1:
+            # (day by day it is from:to, whose last day may be that much past to, R 4.5.3)
+            out = None
+            from .base import colon
+            out = colon(sess, call, [(None, bare(a)), (None, bare(b))])
     return _date(out)
 
 
@@ -1010,7 +1018,7 @@ def _stored_whole(v):
     if v.type == "integer":
         return v
     with mem.reserve(len(v.data), "integer"):
-        return RVector("integer", [int(e) for e in v.data])
+        return RVector("integer", [None if e == -2147483648 else int(e) for e in v.data])
 
 
 def _named_day(v):

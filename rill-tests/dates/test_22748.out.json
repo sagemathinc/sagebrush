@@ -1,0 +1,817 @@
+{
+ "cases": [
+  {
+   "id": "p000",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p001",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p002",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 3\n"
+  },
+  {
+   "id": "p003",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"\n"
+  },
+  {
+   "id": "p004",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n"
+  },
+  {
+   "id": "p005",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p007",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 3\n"
+  },
+  {
+   "id": "p008",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]          NA -2147483647 -2147483646\n"
+  },
+  {
+   "id": "p009",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"without 'by', at least one of 'to' and 'from' must be specified\"\n"
+  },
+  {
+   "id": "p010",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\"\n"
+  },
+  {
+   "id": "p012",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p013",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p014",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p015",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p016",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p017",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 \n"
+  },
+  {
+   "id": "p018",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 \n"
+  },
+  {
+   "id": "p019",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 \n"
+  },
+  {
+   "id": "p020",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 \n"
+  },
+  {
+   "id": "p021",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 \n"
+  },
+  {
+   "id": "p022",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 \n"
+  },
+  {
+   "id": "p023",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 10 20 29.999999999900002 \n"
+  },
+  {
+   "id": "p024",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 100 200 299.99999998999999 \n"
+  },
+  {
+   "id": "p025",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p026",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p027",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 7 14 \n"
+  },
+  {
+   "id": "p028",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0.5 1.5 2.5 3.5 \n"
+  },
+  {
+   "id": "p029",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0.5 1.5 2.5 3.5 \n"
+  },
+  {
+   "id": "p030",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 0.5 1 \n"
+  },
+  {
+   "id": "p031",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 0.5 1 1.49999999999 \n"
+  },
+  {
+   "id": "p032",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 3 2 1 0 \n"
+  },
+  {
+   "id": "p033",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 3 2 1 0 \n"
+  },
+  {
+   "id": "p034",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 30 20 10 9.9999999999999994e-12 \n"
+  },
+  {
+   "id": "p035",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 30 20 10 \n"
+  },
+  {
+   "id": "p036",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p037",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p038",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 2 \n"
+  },
+  {
+   "id": "p039",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 2 \n"
+  },
+  {
+   "id": "p040",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 2 \n"
+  },
+  {
+   "id": "p041",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p042",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 3 \n"
+  },
+  {
+   "id": "p043",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 2 \n"
+  },
+  {
+   "id": "p044",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 1 2 3 4 \n"
+  },
+  {
+   "id": "p045",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 10000 10001 10002 10003 \n"
+  },
+  {
+   "id": "p046",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 10000 10001 10002 10003 \n"
+  },
+  {
+   "id": "p047",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 2147483648 2147483647 2147483646 \n"
+  },
+  {
+   "id": "p048",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 2147483647 2147483646 2147483645 \n"
+  },
+  {
+   "id": "p049",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 2147483647 2147483648 2147483649 \n"
+  },
+  {
+   "id": "p050",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 2147483648 2147483647 2147483646 \n"
+  },
+  {
+   "id": "p051",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer NA -2147483647 -2147483646 \n"
+  },
+  {
+   "id": "p052",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer -2147483647 -2147483646 -2147483645 \n"
+  },
+  {
+   "id": "p053",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer -2147483646 -2147483647 NA \n"
+  },
+  {
+   "id": "p054",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer -2147483646 -2147483647 NA \n"
+  },
+  {
+   "id": "p055",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 2147483646 2147483647 2147483648 \n"
+  },
+  {
+   "id": "p056",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 2147483648 2147483649 2147483650 \n"
+  },
+  {
+   "id": "p057",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double -2147483648 -2147483647 -2147483646 \n"
+  },
+  {
+   "id": "p058",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 \n"
+  },
+  {
+   "id": "p059",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 2147483648 \n"
+  },
+  {
+   "id": "p060",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Datedouble 1 2 3 \n"
+  },
+  {
+   "id": "p061",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Datedouble -1 0 1 \n"
+  },
+  {
+   "id": "p062",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abs not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p063",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abs not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p064",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"non-numeric argument to binary operator\"\n"
+  },
+  {
+   "id": "p065",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"non-numeric argument to binary operator\"\n"
+  },
+  {
+   "id": "p066",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p067",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5 9\n"
+  },
+  {
+   "id": "p068",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 9\n"
+  },
+  {
+   "id": "p069",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p070",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1  0  1\n"
+  },
+  {
+   "id": "p071",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "p072",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "p073",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "p074",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1969-12-29\" \"1969-12-31\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "p075",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "p076",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p077",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p078",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"/ not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p079",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n"
+  },
+  {
+   "id": "p080",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"/ not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p081",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p082",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p083",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"can only subtract from \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p084",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"can only subtract from \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p085",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"/ not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p086",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid mode for 'by'\"\n"
+  },
+  {
+   "id": "p087",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid mode for 'by'\"\n"
+  },
+  {
+   "id": "p089",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ceiling not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p090",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ceiling not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p091",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ceiling not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p092",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ceiling not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p094",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"‘ceiling’ not meaningful for factors\"\n"
+  },
+  {
+   "id": "p095",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"‘ceiling’ not meaningful for factors\"\n"
+  },
+  {
+   "id": "p096",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p097",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "p100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "p102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'length.out' value\"\n[1] \"invalid 'length.out' value\"\n[1] \"invalid 'length.out' value\"\n"
+  },
+  {
+   "id": "p104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-04\"\n"
+  },
+  {
+   "id": "p105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-04\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a a \n1 1 \n"
+  },
+  {
+   "id": "p110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-04\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n[1] \"invalid '(to - from)/by'\"\n[1] \"invalid '(to - from)/by'\"\n[1] \"invalid '(to - from)/by'\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"invalid 'times' value\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n[1] \"result would be too long a vector\"\n"
+  },
+  {
+   "id": "p112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "doubledoubledoubledoubleintegerinteger[1] 1.5 2.5 3.5\n"
+  },
+  {
+   "id": "p113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"can only subtract from \\\"Date\\\" objects\"\n[1] 1 5\n[1] \"/ not defined for \\\"Date\\\" objects\"\ninteger(0)\n[1] \"1970-01-02\"\n[1] 1\n[1] \"1970-01-02\" \"1970-01-02\" \"1970-01-02\"\n[1] \"1970-01-02\" \"1970-01-02\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "p114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"abs not defined for \\\"Date\\\" objects\"\n[1] \"1970-01-01\"\n[1] \"can only subtract from \\\"Date\\\" objects\"\n[1] \"/ not defined for \\\"Date\\\" objects\"\n[1] \"invalid '(to - from)/by'\"\n[1] \"invalid '(to - from)/by'\"\n[1] \"'from' must be a finite number\"\n[1] \"wrong sign in 'by' argument\"\n[1] \"'to' must be of length 1\"\n"
+  },
+  {
+   "id": "p116",
+   "status": 1,
+   "stderr": "Error in seq.Date(along.with = as.Date(1:3)) : \n  without 'by', at least one of 'to' and 'from' must be specified\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "p119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integerintegerintegerintegerinteger[1] 1 1 1\ndoubledouble[1] 1 4\n[1] 1 2\n           a            a            a \n\"1970-01-02\" \"1970-01-02\" \"1970-01-02\" \n"
+  },
+  {
+   "id": "p120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"\n[1] \"can only subtract from \\\"Date\\\" objects\"\n[1] \"/ not defined for \\\"Date\\\" objects\"\n[1] \"can only subtract from \\\"Date\\\" objects\"\n[1] \"/ not defined for \\\"Date\\\" objects\"\n[1] \"/ not defined for \\\"Date\\\" objects\"\n[1] \"'by' must be of length 1\"\n[1] \"'by' argument is much too small\"\n[1] \"abs not defined for \\\"Date\\\" objects\"\n[1] \"abs not defined for \\\"Date\\\" objects\"\n"
+  },
+  {
+   "id": "p121",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(length.out = 1:2, from = as.Date(1), by = 1) :\n  first element used of 'length.out' argument\n",
+   "stdout": "[1] \"too many arguments\"\n[1] \"'length.out' must be a non-negative number\"\n[1] \"non-numeric argument to mathematical function\"\n[1] \"1970-01-02\"\n"
+  },
+  {
+   "id": "p123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "p124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p125",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = 1, from = as.Date(1), length.out = 3) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p126",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = 1, from = as.Date(1), length.out = 3, by = 1) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "p128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "p129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-03\" \"1970-01-05\"\n"
+  },
+  {
+   "id": "p130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a \n\"1970-01-03\" \n[1] \"1970-01-03\"\n[1] \"1970-01-03\"\n[1] \"1970-01-03\"\n"
+  },
+  {
+   "id": "p131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "p132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\"\n"
+  },
+  {
+   "id": "p134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \"2020-01-05\"\n[1] \"2020-01-05\" \"2020-01-04\" \"2020-01-03\" \"2020-01-02\" \"2020-01-01\"\n[1] \"wrong sign in 'by' argument\"\n[1] \"wrong sign in 'by' argument\"\n[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "p135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 1 2 \ninteger 1 \ninteger 1 \ninteger 1 2 \ninteger 2 1 \ninteger 1 2 \ninteger 1 2 \ndouble 10000000000 10000000001 10000000002 \ninteger 1 2 3 \n"
+  },
+  {
+   "id": "p137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 1 1\n[1] a a\nLevels: a\n"
+  },
+  {
+   "id": "p138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0 0.5 1 \n"
+  },
+  {
+   "id": "p139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double -3000000000 -2999999999 \n"
+  },
+  {
+   "id": "p140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double -2147483649 -2147483648 \n"
+  },
+  {
+   "id": "p141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer NA NA \n"
+  },
+  {
+   "id": "p142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer NA \n"
+  },
+  {
+   "id": "p143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 2147483647 2147483647 \n"
+  },
+  {
+   "id": "p144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer NA -2147483646 \n"
+  },
+  {
+   "id": "p145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 5 \n"
+  },
+  {
+   "id": "p146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 5 q \n"
+  },
+  {
+   "id": "p147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 \n"
+  },
+  {
+   "id": "p148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 1 \n"
+  },
+  {
+   "id": "p150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 10000 \n"
+  },
+  {
+   "id": "p151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 1000 1001 \n"
+  }
+ ],
+ "file": "rill-tests/dates/test_22748.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -458,9 +458,6 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     """FUN(X[[i]], ...) on each column's rows of each group, as R's lapply() calls it; each column's results
     combined."""
     from .args import match
-    if name == "stop":
-        # (R's error names a call inside its own code)
-        raise NotSupported("aggregate(FUN = stop)")
     f = sess.function(name, None)
     sig = sess.formals.get(name)
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
@@ -500,7 +497,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
     from .base import coerce_elt
-    from .eval import _named, settled
+    from .eval import _named, plain_error, settled
     if name == "warning":
         from .warnings import warning
         from .values import call
@@ -520,6 +517,9 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 else:
                     r = settled(sess._apply(f, as_call, actual))
             except RError as err:
+                if name == "stop":
+                    # (under a call R's own code makes)
+                    raise plain_error(err.message)
                 if err.call is as_call or err.call is None:
                     err.call = fun_call
                 if err.frames:

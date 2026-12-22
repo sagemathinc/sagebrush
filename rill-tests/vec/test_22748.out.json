@@ -1,0 +1,307 @@
+{
+ "cases": [
+  {
+   "id": "p000",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n"
+  },
+  {
+   "id": "p001",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p002",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'length.out' value\"\n"
+  },
+  {
+   "id": "p003",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'times' argument\"\n"
+  },
+  {
+   "id": "p004",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\" \"\"\n"
+  },
+  {
+   "id": "p005",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"attempt to replicate non-vector\"\n"
+  },
+  {
+   "id": "p006",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n"
+  },
+  {
+   "id": "p007",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"result would be too long a vector\"\n"
+  },
+  {
+   "id": "p008",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "p017",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid '(to - from)/by'\"\n[1] \"result would be too long a vector\"\n"
+  },
+  {
+   "id": "p018",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"‘ceiling’ not meaningful for factors\"\n"
+  },
+  {
+   "id": "p024",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = factor(\"a\"), 1, 3) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p025",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = cat(\"z\\n\"), 1, 3) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "z\n[1] 1 2 3\n"
+  },
+  {
+   "id": "p026",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(yy = 1, zz = cat(\"z\\n\"), 1, 3) :\n extra arguments ‘yy’, ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p028",
+   "status": 1,
+   "stderr": "Error in rep_len(1, sum) : invalid 'length.out' value\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "p031",
+   "status": 1,
+   "stderr": "Error in rep(1, list(integer())) : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "p032",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\nnamed list()\n[1] \"\" \"\"\n[[1]]\nNULL\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "p033",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] z\nLevels: z\n"
+  },
+  {
+   "id": "p034",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "p035",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] z z\nLevels: z\n"
+  },
+  {
+   "id": "p037",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n[1] \"attempt to replicate non-vector\"\n"
+  },
+  {
+   "id": "p038",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nInf Inf FALSE FALSE \nInf NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \n-Inf -Inf FALSE FALSE \n-Inf NaN TRUE TRUE \nNA NA TRUE FALSE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNA NA TRUE FALSE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nNA NA TRUE FALSE \nNA NA TRUE FALSE \nNA NA TRUE FALSE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \n0.5403023 0.841471 FALSE FALSE \n1 0 FALSE FALSE \nNA NA TRUE FALSE \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \n0 0 FALSE FALSE \n0 0 FALSE FALSE \n"
+  },
+  {
+   "id": "p042",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p045",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p046",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p047",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p050",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p051",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 5\n"
+  },
+  {
+   "id": "p053",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5 9\n"
+  },
+  {
+   "id": "p056",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "p057",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p058",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p059",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p060",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p064",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p065",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\na 1\n"
+  },
+  {
+   "id": "p067",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "p071",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 5\n[1] 2\n"
+  },
+  {
+   "id": "p072",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(...) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 3 5\n[1] 1 5\n[1] 1 2 3 4 5\n[1] 1 2 3\n"
+  },
+  {
+   "id": "p074",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    2    3\n[3,]    3    4\n"
+  },
+  {
+   "id": "p075",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n[[2]]\n[1] 2 3 4\n\n"
+  },
+  {
+   "id": "p076",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1 2 3\n[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "p077",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "p080",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = NULL, 1, 3) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p081",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(zz = quote(a), 1, 3) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p082",
+   "status": 0,
+   "stderr": "Warning message:\nIn seq.default(1, 3, zz = stop(\"no\")) :\n extra argument ‘zz’ will be disregarded \n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "p083",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "p084",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\" \"\"\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 1\n\nList of 2\n $ : NULL\n $ : NULL\n"
+  },
+  {
+   "id": "p085",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'list' object cannot be coerced to type 'double'\"\n"
+  },
+  {
+   "id": "q000",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'times' argument\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"invalid 'times' argument\"\n[1] 1 1\n[1] \"cannot coerce type 'builtin' to vector of type 'double'\"\n[1] \"cannot coerce type 'closure' to vector of type 'double'\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"invalid 'times' argument\"\n[1] \"invalid 'times' argument\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_22748.R",
+ "format": "rill-out",
+ "v": 1
+}

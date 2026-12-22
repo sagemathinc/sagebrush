@@ -1337,8 +1337,10 @@ class Session:
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
                     # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
                     # another name, the call as written, g(as.integer("a")))
-                    if k[1].fn.name == "stop" and k[5][k[6][k[4] - 1]] is None and k[5].count(None) > 1:
-                        return INSIDE_R
+                    if k[1].fn.name == "stop":
+                        at = k[5][k[6][k[4] - 1]]
+                        if at == "domain" or at is None and k[5].count(None) > 1:
+                            return INSIDE_R
                     if k[1].fn.name == "warning":
                         _, _, _, _, i, plan, order = k
                         if plan[order[i - 1]] is None and plan.count(None) > 1:
@@ -1650,7 +1652,7 @@ class Session:
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
-            order = order if plan is None else [j for j in order if plan[j] is not None]
+            order = order if plan is None else [j for j in order if plan[j] is not None or not j and name == "seq"]
             if not order:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
@@ -2054,7 +2056,8 @@ def _argument_order(name, sig, plan, count):
     order = list(range(count))
     if plan is not None:
         if name in LAZY_DOTS:
-            order = [j for j in order if plan[j] is not None]
+            # (seq forces its first argument, whichever that is, to choose its method: R 4.5.3)
+            order = [j for j in order if plan[j] is not None or not j and name == "seq"]
         if name in LAZY_FORMALS:
             order = [j for j in order if plan[j] not in LAZY_FORMALS[name]]
         if name in FORMAL_ORDER and count > 1:

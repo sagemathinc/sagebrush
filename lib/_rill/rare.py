@@ -9,7 +9,7 @@ from . import mem
 from .access import _arg, _parse_number
 from .eval import NotSupported, RError, _stop_error, plain_error
 from .lists import _element, _match_name, _only_names, names_of
-from .values import NULL, Lang, RList, RVector, Sym, cplx_of, has_class
+from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_of, has_class
 
 
 def real_part(sess, z, call=None):
@@ -84,7 +84,7 @@ def _complex_length(sess, v, call):
 def _polar_length(sess, v, parts, call):
     """complex()'s length with a modulus or argument: the largest of length.out's elements and the parts' lengths, as
     max() has them (R 4.5.3: complex(length.out = c(2, 3), modulus = 1) has 3), strings compared as strings."""
-    sizes = [1 if p is None else 0 if p is NULL else len(p.data) for p in parts]
+    sizes = [1 if p is None else 0 if p is NULL else len(p.data) if isinstance(p, (RVector, RList)) else 1 for p in parts]
     if v is None or v is NULL:
         return max(sizes)
     if isinstance(v, (RList, Sym)) or isinstance(v, RVector) and v.type == "complex":
@@ -108,10 +108,18 @@ def complex_(sess, call, args):
     polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
     pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
     given = [_arg(args, formal, None) for formal, _ in pairs]
+    if any(isinstance(v, (Sym, Lang)) for v in given):
+        raise NotSupported("complex() of a name or call")
     if polar:
         n = _polar_length(sess, out_len, given, call)
-        if n and any(v is NULL for v in given):
-            raise plain_error("cannot replicate NULL to a non-zero length")
+        for v in given:
+            # (each part is repeated to the length, the modulus first, then used as numbers: R 4.5.3)
+            if v is NULL and n:
+                raise plain_error("cannot replicate NULL to a non-zero length")
+            if isinstance(v, (RBuiltin, RClosure, REnv)):
+                raise plain_error("attempt to replicate non-vector")
+        if any(isinstance(v, RList) or isinstance(v, RVector) and v.type == "character" for v in given):
+            raise plain_error("non-numeric argument to binary operator")
     else:
         n0 = 0 if out_len is None else _complex_length(sess, out_len, call)
     for v in given:
@@ -127,7 +135,8 @@ def complex_(sess, call, args):
         out = []
         for k in range(n):
             a, b = parts[0][k % len(parts[0])], parts[1][k % len(parts[1])]
-            if polar and a is None and b is not None and not math.isfinite(b):
+            if polar and (a is None and b is not None and not math.isfinite(b) or
+                          b is None and a is not None and math.isinf(a)):
                 out.append(complex(math.nan, math.nan))
             elif (a is None and b is None) or (polar and (a is None or b is None)):
                 out.append(None)
@@ -236,22 +245,62 @@ def element(x, i, call, exact):
 def stop_error(sess, call, args):
     """The error of stop(...) with any atomic arguments, call. or domain."""
     from .strings import CHAR_BYTES, _as_chars
-    show_call, parts = True, []
+    show_call, parts, domain = True, [], None
     for name, v in args:
         if name == "call.":
             show_call = _stop_flag(v)
         elif name == "domain":
-            if not (v is NULL or isinstance(v, RVector) and len(v) == 1 and not v.attrs
-                    and (v.type == "character" or v.type == "logical" and v.data[0] is None)):
-                raise NotSupported("stop(domain =) of this kind of value")
+            domain = v
         elif isinstance(v, RVector):
             parts.append(v)
-        elif v is not NULL:
+        elif v is NULL:
+            parts.append(RVector("character", []))
+        else:
             raise NotSupported("stop with arguments other than atomic vectors")
+    # (with nothing to say, domain isn't read)
+    untranslated = bool(parts) and _untranslated(domain, any(p.data for p in parts))
     with mem.reserve(sum(len(v) for v in parts), "character", extra_bytes=sum(mem.text_extra(v) for v in parts)):
-        text = ["NA" if s is None else s for v in parts for s in _as_chars(v, "stop()")]
+        if untranslated:
+            # (domain = NA: each argument as one string, a vector's as the call that makes it, R 4.5.3)
+            text = [_one_string(_as_chars(v, "stop()")) for v in parts]
+        else:
+            text = ["NA" if s is None else s for v in parts for s in _as_chars(v, "stop()")]
         with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(s) for s in text)):
             return _stop_error(sess, call, "".join(text), show_call)
+
+
+def _untranslated(v, some):
+    """Whether stop's domain is NA, which leaves the message untranslated; an error for one that is neither NULL, NA nor
+    a string, where the message has some text (R 4.5.3)."""
+    if v is None or v is NULL:
+        return False
+    if not isinstance(v, RVector) or v.attrs and set(v.attrs) != {"names"}:
+        raise NotSupported("stop(domain =) of this kind of value")
+    if len(v.data) != 1:
+        raise plain_error("'length = %d' in coercion to 'logical(1)'" % len(v.data) if v.data else
+                          "missing value where TRUE/FALSE needed")
+    e = v.data[0]
+    if e is None or e != e:
+        return True
+    if v.type != "character" and some:
+        raise plain_error("invalid 'domain' value")
+    return False
+
+
+def _one_string(data):
+    from .fmt import deparse_constant
+    if len(data) == 1:
+        return "NA" if data[0] is None else data[0]
+    if not data:
+        return "character(0)"
+    lines, line = [], "c("
+    for k, e in enumerate(data):
+        line += ("NA" if e is None else deparse_constant(RVector("character", [e]))) + (", " if k < len(data) - 1 else ")")
+        if len(line) > 500 and k < len(data) - 1:
+            # (a line of R's deparse ends once it is past 500 characters)
+            lines.append(line)
+            line = ""
+    return "\n".join([*lines, line])
 
 
 def _stop_flag(v):
