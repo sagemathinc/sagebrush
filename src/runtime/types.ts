@@ -2533,7 +2533,7 @@ function needStr(x: any, what = "must be str"): string {
 }
 // (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
 // subclass's payload)
-function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+export function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
   if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
@@ -5173,10 +5173,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
       s = t;
     }
-    // Whitespace may only separate bytes.
+    // Whitespace (ASCII's only, as CPython's Py_ISSPACE) may only separate bytes.
     const out: number[] = [];
     for (let i = 0; i < s.length; ) {
-      if (/\s/.test(s[i])) {
+      if (/[\t-\r ]/.test(s[i])) {
         i++;
         continue;
       }

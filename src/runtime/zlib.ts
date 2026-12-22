@@ -976,6 +976,12 @@ export function b64decode(a: Uint8Array): Uint8Array {
   return out.subarray(0, o);
 }
 
+// (a decoder's argument, as CPython's ascii_buffer_converter: a str of ASCII characters only)
+function asciiOf(data: any): Uint8Array {
+  if (typeof data === "string" && /[^\x00-\x7f]/.test(data)) raise(T.ValueError, "string argument should contain only ASCII characters");
+  return bytesOf(data);
+}
+const hexDigit = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : c >= 65 && c <= 70 ? c - 55 : -1);
 newBuiltinModule("binascii", (m) => {
   m.Error = objectType("Error", [T.ValueError], new Map(), "binascii");
   m.Incomplete = objectType("Incomplete", [T.Exception], new Map(), "binascii");
@@ -1005,7 +1011,7 @@ newBuiltinModule("binascii", (m) => {
     for (const n of names) if (n !== "newline") unexpectedKeyword("b2a_base64", n, ["newline"]);
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
-  fn("a2b_base64", (data: any) => new PyBytes(b64decode(bytesOf(data))));
+  fn("a2b_base64", (data: any) => new PyBytes(b64decode(asciiOf(data))));
   fn("hexlify", (data: any) => {
     const a = bytesOf(data);
     const out = new Uint8Array(a.length * 2);
@@ -1018,10 +1024,14 @@ newBuiltinModule("binascii", (m) => {
   });
   m.b2a_hex = m.hexlify;
   fn("unhexlify", (data: any) => {
-    const a = bytesOf(data);
+    const a = asciiOf(data);
     if (a.length % 2) raise(m.Error, "Odd-length string");
     const out = new Uint8Array(a.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(String.fromCharCode(a[2 * i], a[2 * i + 1]), 16);
+    for (let i = 0; i < out.length; i++) {
+      const hi = hexDigit(a[2 * i]), lo = hexDigit(a[2 * i + 1]);
+      if (hi < 0 || lo < 0) raise(m.Error, "Non-hexadecimal digit found");
+      out[i] = 16 * hi + lo;
+    }
     return new PyBytes(out);
   });
   m.a2b_hex = m.unhexlify;

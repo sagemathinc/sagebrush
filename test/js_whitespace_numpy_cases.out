@@ -1,0 +1,64 @@
+loadtxt -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt -> "ValueError could not convert string '1@2' to float64 at row 0, column 1." : 200B FEFF
+loadtxt around -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt around -> "ValueError could not convert string '@1' to float64 at row 0, column 1." : 200B FEFF
+loadtxt delimiter -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt delimiter -> "ValueError could not convert string '1@' to float64 at row 0, column 1." : 200B FEFF
+loadtxt int -> 'int64 [[1, 2], [3, 4]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt int -> "ValueError could not convert string '1@' to int64 at row 0, column 1." : 200B FEFF
+loadtxt complex -> 'complex128 [[(1+0j), (2+0j)], [(3+0j), (4+0j)]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt complex -> "ValueError could not convert string '1@' to complex128 at row 0, column 1." : 200B FEFF
+loadtxt blank -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+loadtxt blank -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 200B FEFF
+loadtxt blank, delimiter -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 200B 2028 2029 202F 205F 3000 FEFF
+genfromtxt -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 200B FEFF
+genfromtxt list -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt list -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 200B FEFF
+genfromtxt delimiter -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt delimiter -> 'float64 [[nan, nan], [3.0, 4.0]]' : 001C 001D 001E 001F 200B FEFF
+genfromtxt int -> 'int64 [[1, 2], [3, 4]]' : 0009 000B 000C 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt int -> 'int64 [[-1, -1], [3, 4]]' : 001C 001D 001E 001F 200B FEFF
+genfromtxt autostrip -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt autostrip -> 'float64 [[nan, nan], [3.0, 4.0]]' : 200B FEFF
+genfromtxt blank -> 'ValueError Some errors were detected !\n    Line #2 (got 1 columns instead of 2)' : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 200B 2028 2029 202F 205F 3000 FEFF
+genfromtxt blank -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt missing -> 'float64 [[1.0, nan], [3.0, 4.0]]' : 0009 000B 000C 001C 001D 001E 001F 0020 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+genfromtxt missing -> "ValueError Cannot convert string '@x'" : 200B FEFF
+loadtxt '1,2\r\n3,4\r\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1,2\n\n3,4\n\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '1 2\r3 4\r' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1,2\n  # c\n' {'delimiter': ','} -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0020
+loadtxt '1,2 # c\n# d\n3,4\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+loadtxt '  # c\n3 4\n' {} -> 'float64 [3.0, 4.0]' : 0020
+loadtxt '1 2 \n' {'delimiter': ' '} -> "ValueError could not convert string '' to float64 at row 0, column 3." : 0020
+loadtxt '1\t2\t\n' {'delimiter': '\t'} -> "ValueError could not convert string '' to float64 at row 0, column 3." : 0020
+loadtxt '1_0 2\n' {} -> "ValueError could not convert string '1_0' to float64 at row 0, column 1." : 0020
+loadtxt '\u0661 2\n' {} -> "ValueError could not convert string '\u0661' to float64 at row 0, column 1." : 0020
+loadtxt '1.5 2\n' {'dtype': <class 'int'>} -> "ValueError could not convert string '1.5' to int64 at row 0, column 1." : 0020
+loadtxt '+1 -2\n' {'dtype': <class 'int'>} -> 'int64 [1, -2]' : 0020
+loadtxt '1 2\n3\n' {} -> 'ValueError the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error' : 0020
+loadtxt 'nan -inf\n1e3 .5\n' {} -> 'float64 [[nan, -inf], [1000.0, 0.5]]' : 0020
+loadtxt '1 2 x\n3 4 y\n' {'usecols': (0, 1)} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1,2\r\n\r\n3,4\r\n' {'delimiter': ','} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '1,2\r3,4\r' {'delimiter': ','} -> 'float64 [1.0, nan, 4.0]' : 0020
+genfromtxt '1 2\r3 4\r' {} -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+genfromtxt '12\r\n34\r\n' {'delimiter': 1} -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' : 0020
+genfromtxt '12\n  \n34\n' {'delimiter': 1} -> 'float64 [[1.0, 2.0], [nan, nan], [3.0, 4.0]]' : 0020
+genfromtxt '12\n\n34\n' {'delimiter': [1, 1]} -> 'float64 [[1.0, 2.0], [nan, nan], [3.0, 4.0]]' : 0020
+genfromtxt '\t\n1\t2\n' {'delimiter': '\t'} -> 'float64 [[nan, nan], [1.0, 2.0]]' : 0020
+genfromtxt ' 1 2\n' {'delimiter': ' '} -> 'float64 [1.0, 2.0]' : 0020
+genfromtxt '1, x\n' {'delimiter': ',', 'loose': False} -> "ValueError Cannot convert string ' x'" : 0020
+genfromtxt '1,  \n3,4\n' {'delimiter': ',', 'dtype': None} -> 'int64 [[1, -1], [3, 4]]' : 0020
+genfromtxt ' True ,False\n' {'delimiter': ',', 'dtype': <class 'bool'>, 'autostrip': True} -> 'bool [True, False]' : 0020
+genfromtxt one item -> 'float64 [1.0, 2.0, 3.0, 4.0]' : 0020
+file b'1,2\r3,4\r' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\r\n3,4' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\x0b\n3,4\n' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, 2.0], [3.0, 4.0]]]' : 0020
+file b'1,2\x1c\n3,4\n' -> '[[[1.0, 2.0], [3.0, 4.0]], [[1.0, nan], [3.0, 4.0]]]' : 0020
+array2string -> "'[ 0,@ 1,@ 2,@ 3,@ 4,\\n  5,@ 6,@ 7,@ 8,@ 9,\\n 10,@11]'" : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+array2string -> "'[ 0,  1,  2,  3,  4,\\n  5,  6,  7,  8,  9,\\n 10, 11]'" : 0020
+array2string -> "'[ 0,@ 1,@ 2,@ 3,@\\n  4,@ 5,@ 6,@ 7,@\\n  8,@ 9,@10,@11]'" : 200B FEFF
+array2string rows -> "'[[0,@1],\\n [2,@3]]'" : 0009 000B 000C 001C 001D 001E 001F 0085 00A0 1680 2003 2028 2029 202F 205F 3000
+array2string rows -> "'[[0, 1],\\n [2, 3]]'" : 0020
+array2string rows -> "'[[0,@1],@\\n [2,@3]]'" : 200B FEFF

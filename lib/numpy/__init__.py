@@ -9424,6 +9424,17 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
             f.write(text)
 
 
+def _loadtxt_field(t, conv, dtype, row, col):
+    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores"""
+    s = t.strip()
+    if s.isascii() and "_" not in s:
+        try:
+            return conv(s)
+        except ValueError:
+            pass
+    raise ValueError("could not convert string %r to %s at row %d, column %d." % (t, dtype, row, col + 1))
+
+
 def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
     if ndmin not in (0, 1, 2):
         raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
@@ -9431,18 +9442,36 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     if isinstance(usecols, int):
         usecols = [usecols]
     import numpy as _self
-    conv = (lambda t: complex(t)) if _self.dtype(dtype).kind == "c" else float
-    rows = []
-    for i, line in enumerate(text.splitlines()):
+    kind = _self.dtype(dtype).kind
+    conv = complex if kind == "c" else int if kind in "iu" else float
+    rows, ncols = [], None
+    # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
+    # line of blanks is a row, and a field's blanks are its own)
+    for i, line in enumerate(text.split("\n")):
         if i < skiprows:
             continue
-        line = line.split(comments, 1)[0].strip() if comments else line.strip()
-        if not line:
+        if line.endswith("\r"):
+            line = line[:-1]
+        if "\r" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+        if comments:
+            line = line.split(comments, 1)[0]
+        parts = line.split(delimiter) if line else []
+        if not parts:
             continue
-        parts = line.split(delimiter)
+        if ncols is None:
+            ncols = len(parts)
         if usecols is not None:
             parts = [parts[c] for c in usecols]
-        rows.append([conv(p) for p in parts])
+        elif len(parts) != ncols:
+            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, len(parts), len(rows) + 1))
+        try:
+            # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
+            if "_" in line or not line.isascii():
+                raise ValueError
+            rows.append([conv(p) for p in parts])
+        except ValueError:
+            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in enumerate(parts)])
     a = array(rows, dtype=dtype)
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:
@@ -9515,20 +9544,16 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     skip_header = skip_header if skip_header > 0 else 0
     skip_footer = skip_footer if skip_footer > 0 else 0
     listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
+    # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
     if listed:
-        chunks = [l.decode() if isinstance(l, bytes) else str(l) for l in fname]
+        lines = [l.decode() if isinstance(l, bytes) else str(l) for l in fname]
+        nl = [l.endswith("\n") for l in lines]
+        lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     else:
-        chunks = [_read_text(fname)]
-    # the lines, and whether each ended with a newline
-    lines, nl = [], []
-    for chunk in chunks:
-        keep = chunk.splitlines(True)
-        for p, q in zip(chunk.splitlines(), keep):
-            lines.append(p)
-            nl.append(len(q) > len(p))
-        if not keep and listed:
-            lines.append("")
-            nl.append(False)
+        lines = _read_text(fname).split("\n")
+        nl = [True] * (len(lines) - 1) + [False]
+        if not lines[-1]:
+            del lines[-1], nl[-1]
     if isinstance(dtype, (list, tuple, dict)):
         raise NotImplementedError("genfromtxt with a structured dtype: structured arrays are not supported by sagebrush's numpy yet")
     if dtype is not None:
@@ -9563,10 +9588,12 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             cut = len(parts) > 1
             line = parts[0]
         if delimiter is None or isinstance(delimiter, str):
-            if not line.strip():
+            line = line.strip(" \r\n")
+            if not line:
                 continue
             fields = line.split(delimiter)
         elif slices is None:
+            line = line.strip("\r\n")
             fields = [line[i:i + delimiter] for i in range(0, len(line), delimiter)]
         else:
             # (a blank line is a row of missing fields, as NumPy's, whose
@@ -9576,7 +9603,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             fields = [line[a:b] for a, b in slices]
         if not fields:
             continue
-        rows.append((k + 1, [f.strip() for f in fields]))
+        rows.append((k + 1, [f.strip() for f in fields] if autostrip else fields))
     found = bool(rows)
     if skip_footer > 0:
         rows = rows[:-skip_footer] if skip_footer < len(rows) else []
@@ -9704,7 +9731,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                 if _builtins.any(r[j].strip() in missings[j] for r in kept):
                     raise NotImplementedError("genfromtxt with dtype=None and a missing value in a converter's column: structured arrays are not supported by sagebrush's numpy yet")
                 return d
-            vals = [r[j] for r in kept if r[j] not in missings[j]]
+            vals = [r[j] for r in kept if r[j].strip() not in missings[j]]
             def ok(conv):
                 try:
                     for v in vals:
@@ -9762,7 +9789,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             try:
                 row.append(convs[j](t))
             except (ValueError, TypeError):
-                if not loose and t not in missings[j]:
+                if not loose and t.strip() not in missings[j]:
                     raise ValueError("Cannot convert string '%s'" % t)
                 row.append(fills[j])
         out.append(row)

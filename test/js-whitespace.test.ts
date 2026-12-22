@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { waitForLine } from "../src/stdin-wait";
+import { magicSyntax } from "../src/magic-syntax";
+
+// Whitespace is CPython's where Python code reads text (#22251), not JavaScript's \s and trim(), which also take U+FEFF
+// and U+00A0 and leave U+001C-U+001F and U+0085. test/js_whitespace_cases.py, its .out CPython 3.14.10's (python3 -I);
+// test/js_whitespace_numpy_cases.py, its .out NumPy 2.5.1's.
+const ROOT = join(__dirname, "../..");
+const CLI = join(__dirname, "../src/cli.js");
+const INPUT = "\ufeffabc\ufeff\n\x1cx \n\xa0y\r\n  z";
+
+for (const [name, least] of [["js_whitespace_cases", 120], ["js_whitespace_numpy_cases", 60]] as const) {
+  const cases = join(ROOT, `test/${name}.py`), out = join(ROOT, `test/${name}.out`);
+  test(`${name}: whitespace as CPython 3.14.10`, () => {
+    const want = readFileSync(out, "utf8").split("\n");
+    const got = execFileSync(process.execPath, [CLI, cases], { encoding: "utf8", input: INPUT }).split("\n");
+    assert.ok(want.length > least, "the recording has every case");
+    for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name}.py line ${i + 1} of the output`);
+  });
+  // (the recording's provenance: CI's CPython, when it is 3.14.10 (with NumPy 2.5.1), prints the committed .out)
+  test(`${name}.out is what CPython 3.14.10 prints`, (t) => {
+    const numpy = name.includes("numpy");
+    const v = spawnSync("python3", ["-I", "-c", `import sys${numpy ? ", numpy" : ""}; print('%d.%d.%d' % sys.version_info[:3]${numpy ? ", numpy.__version__" : ""})`], { encoding: "utf8" }).stdout.trim();
+    if (v !== (numpy ? "3.14.10 2.5.1" : "3.14.10")) return t.skip(`python3 is ${v || "without numpy"}, not the recording's`);
+    assert.equal(execFileSync("python3", ["-I", cases], { encoding: "utf8", input: INPUT }), readFileSync(out, "utf8"));
+  });
+}
+
+test("the browser's input() keeps a line's own U+FEFF, as the CLI's and CPython's", () => {
+  const line = new TextEncoder().encode("\ufeffabc\ufeff ");
+  const buffer = new SharedArrayBuffer(8 + 64);
+  new Uint8Array(buffer, 8, line.length).set(line);
+  new Int32Array(buffer, 0, 2).set([1, line.length]);
+  assert.equal(waitForLine(buffer, new Int32Array(new SharedArrayBuffer(8)), 5), "\ufeffabc\ufeff ");
+});
+
+// (IPython 9.15's TransformerManager strips these with str.strip())
+test("a magic's arguments are stripped as str.strip() does", () => {
+  const call = (src: string) => /__pyjs_(?:cell_)?magic__\((.*)\)/.exec(magicSyntax(src))?.[1];
+  for (const src of ["!echo a", "%cd a", "x = !echo a"]) {
+    for (const c of ["\x1c", "\x1f", "\x85", "\xa0", "\u3000", " \t"]) assert.equal(call(src + c), call(src), JSON.stringify(src + c));
+    for (const c of ["\ufeff", "\u200b"]) assert.equal(call(src + c), call(src)!.replace(/"$/, `${c}"`), JSON.stringify(src + c));
+  }
+});

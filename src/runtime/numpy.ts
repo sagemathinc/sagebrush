@@ -7533,6 +7533,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
   let pos = 0;
   const lineWidth = printopts.linewidth - suffix.length;
   const nextLinePrefix = " " + " ".repeat(prefix.length);
+  const rstrip = (s: string) => Ty.stripChars(s, null, false, true);
   const extend = (st: { s: string; line: string }, word: string, width: number, hanging: string) => {
     // (a word of several lines, an object element's repr such as an array's: _extendLine_pretty, each further
     // line indented to where its first began, and the last padded to the widest)
@@ -7543,7 +7544,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
       for (const w of words) if (w.length > widest) widest = w.length;
       let indent: string;
       if (st.line.length + widest > width && st.line.length > hanging.length) {
-        st.s += st.line.trimEnd() + "\n";
+        st.s += rstrip(st.line) + "\n";
         st.line = hanging + words[0];
         indent = hanging;
       } else {
@@ -7551,7 +7552,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
         st.line += words[0];
       }
       for (const w of words.slice(1)) {
-        st.s += st.line.trimEnd() + "\n";
+        st.s += rstrip(st.line) + "\n";
         st.line = indent + w;
       }
       st.line += " ".repeat(widest - words[words.length - 1].length);
@@ -7560,7 +7561,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
     let wrap = st.line.length + word.length > width;
     if (st.line.length <= hanging.length) wrap = false; // wrapping would not help
     if (wrap) {
-      st.s += st.line.trimEnd() + "\n";
+      st.s += rstrip(st.line) + "\n";
       st.line = hanging;
     }
     st.line += word;
@@ -7575,7 +7576,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
     const trailing = showSummary ? edge : n;
     let s = "";
     if (axesLeft === 1) {
-      const elemWidth = currWidth - Math.max(sep.trimEnd().length, 1);
+      const elemWidth = currWidth - Math.max(rstrip(sep).length, 1);
       const st = { s: "", line: hanging };
       for (let i = 0; i < leading; i++) {
         extend(st, fmt(pos++), elemWidth, hanging);
@@ -7592,7 +7593,7 @@ function arrayText1(a: NDArray, sep: string, prefix: string, suffix: string): st
       extend(st, fmt(pos++), elemWidth, hanging);
       s = st.s + st.line;
     } else {
-      const lineSep = sep.trimEnd() + "\n".repeat(axesLeft - 1);
+      const lineSep = rstrip(sep) + "\n".repeat(axesLeft - 1);
       for (let i = 0; i < leading; i++) s += hanging + rec(d + 1, nextHanging, nextWidth) + lineSep;
       if (showSummary) s += hanging + "..." + lineSep;
       for (let i = trailing; i > 1; i--) s += hanging + rec(d + 1, nextHanging, nextWidth) + lineSep;

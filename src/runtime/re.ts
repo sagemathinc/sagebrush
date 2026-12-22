@@ -22,6 +22,8 @@ const SPECIAL_JS = new Set("^$\\.*+?()[]{}|/".split(""));
 
 // Python's str.isspace() characters (\s of a str pattern), and \w's
 const SPACE = "\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+// (verbose mode skips only these, of a str pattern or a bytes one: Lib/re/_constants.py's WHITESPACE)
+const VERBOSE_SPACE = " \t\n\r\v\f";
 // (IGNORECASE: CPython's re also makes I, i, U+0130 and U+0131 one class,
 // from re._casefix; JS's simple case folding joins only I and i)
 const DOTTED_I = "Ii\\u0130\\u0131";
@@ -98,14 +100,15 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   const groups: { g: number; behind: boolean; at: number }[] = [];
   // What a repeat would repeat, as CPython's parser sees it: nothing (the
   // start of the pattern, a group or a branch), an AT code (^ $ \A \Z \b
-  // \B), a repeat (and whether its ? was read), or any other item
+  // \B), a repeat (repEnd: where it ends, its ? or + only right there, not
+  // after verbose mode's whitespace or a comment; -1 once it is read), or
+  // any other item
   let last: "none" | "at" | "rep" | "item" = "none";
-  let lazyRead = false;
+  let repEnd = -1;
   const repeat = (at: number) => {
     if (last === "none" || last === "at") perr("nothing to repeat", at);
     if (last === "rep") perr("multiple repeat", at);
     last = "rep";
-    lazyRead = false;
   };
   // A literal character under IGNORECASE (JS's i flag folds by Unicode, so
   // ASCII and bytes patterns never have it: their letters are written as
@@ -142,7 +145,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   while (i < p.length) {
     const c = p[i];
     if (verbose && !inClass) {
-      if (/\s/.test(c)) {
+      if (VERBOSE_SPACE.includes(c)) {
         i++;
         continue;
       }
@@ -371,15 +374,19 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         if (hi < lo) perr("min repeat greater than max repeat", i + 1);
         out += q[2] === undefined ? `{${lo}}` : `{${lo},${hi === Infinity ? "" : hi}}`;
         i += q[0].length;
+        repEnd = i;
         continue;
       }
       case "*":
       case "+":
       case "?":
-        if (last === "rep" && !lazyRead && c !== "*") {
+        if (i === repEnd && c !== "*") {
           if (c === "+") raise(T.NotImplementedError, "possessive repeats (*+, ++, ?+ and {m,n}+) are not supported");
-          lazyRead = true;
-        } else repeat(i);
+          repEnd = -1;
+        } else {
+          repeat(i);
+          repEnd = i + 1;
+        }
         out += c;
         i++;
         continue;
