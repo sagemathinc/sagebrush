@@ -13,52 +13,97 @@ export function pageSession(p: PageContext) {
   // (a journal's store keeps its own history, T1 of its every save (notebook/journal.js): shown here, never recorded
   // from the page's changes, and let go, not closed, when another notebook opens: its saves still running finish first)
   let nbJournal: any = null, nbHistoryOff: any = null;
+  // While an authored append waits, the history owns the queue of editor
+  // changes based on its displayed result. Reuse that queue across visits.
+  // A fresh snapshot can still be the old stored text until the saves land.
+  const draining = new Map<string, any>();
+  function leaveHistory(h: any) {
+    if (!h || nbJournal) return;
+    const id = h.store?.id;
+    if (draining.get(id) === h) return;
+    if (!h.pendingKeep || !p.agentHistoryIdle) return h.close();
+    draining.set(id, h);
+    void (async () => {
+      try {
+        do {
+          await p.agentHistoryIdle(id);
+          await h.store.appending;
+        } while (h.pendingKeep);
+      } finally {
+        draining.delete(id);
+        if (p.nbHistory !== h) h.close();
+      }
+    })();
+  }
+  function showHistory(id: string, h: any) {
+    p.nbHistory = h;
+    p.kernels.get(id)?.journal?.flushPending(id);
+    nbHistoryOff = h.on(() => { if (!p.ttEl.hidden) p.ttRefresh(false); });
+    if (!p.ttEl.hidden) p.ttRefresh(true);
+  }
+  // A switch can also overtake a cold start. Keep one loader and one
+  // ordered queue per notebook, even if its editor has since been detached.
+  const loading = new Map<string, { queue: any[]; ready: Promise<void> }>();
   async function startHistory(id: string) {
     // (the journal's store let go only if the page now shows another: the same store reattached (a takeover's reload)
     // keeps its lock and its history (the correctness review's CORR-215-1); notebook/journal.js switchJournal)
-    if (!nbJournal) p.nbHistory?.close();
+    leaveHistory(p.nbHistory);
     nbJournal = p.journalPage.switchJournal(nbJournal, p.nb.store);
     nbHistoryOff?.();
     nbHistoryOff = null;
     p.nbHistory = null;
-    if (nbJournal) {
-      p.nbHistory = nbJournal.history;
+    const existing = nbJournal?.history ?? draining.get(id);
+    if (existing) {
       p.historyQueue = [];
-      p.kernels.get(id)?.journal?.flushPending(id);
-      nbHistoryOff = p.nbHistory.on(() => { if (!p.ttEl.hidden) p.ttRefresh(false); });
-      if (!p.ttEl.hidden) p.ttRefresh(true);
+      showHistory(id, existing);
       return;
     }
     // (the notebook as it opened: the history caught up to the store's document, from the history's own head, the one
     // version made from the head (this browser's local history, which no other device writes); every later one from
     // the page's base (index.html's "change"))
-    p.historyQueue = [{ doc: p.nb.snapshot(), base: "head" }];
+    let entry = loading.get(id);
+    if (!entry) {
+      const queue = [{ doc: p.nb.snapshot(), base: "head" }];
+      const ready = openHistory(id, queue).finally(() => loading.delete(id));
+      entry = { queue, ready };
+      loading.set(id, entry);
+    } else if (entry.queue.length === 1) {
+      entry.queue[0].doc = p.nb.snapshot();
+    }
+    p.historyQueue = entry.queue;
+    return entry.ready;
+  }
+  async function openHistory(id: string, queue: any[]) {
+    const shown = () => p.current.id === id && p.historyQueue === queue;
+    const needed = () => shown() || queue.length > 1;
     const hdb = await p.historyDbReady;
     if (!hdb) {
+      if (!shown()) return;
       p.ttUnavailable = "TimeTravel needs this browser's storage, which is not available here (a private window of some browsers?).";
       if (!p.ttEl.hidden) p.ttRefresh(true);
       return;
     }
     let NotebookHistory: any;
     try { ({ NotebookHistory, textHash: p.textHashFn } = await p.loadHistory()); } catch (e) { return console.warn("history:", e); }
-    if (p.current.id !== id) return;
+    if (!needed()) return;
     // (one history of a notebook per tab: an agent's write's own, opened while the page didn't show it, closed first)
     await p.agentHistoryIdle?.(id);
-    if (p.current.id !== id) return;
+    if (!needed()) return;
     const h = new NotebookHistory(new p.IdbPatchStore(hdb, id));
     await h.init();
-    if (p.current.id !== id) return h.close(); // another notebook opened meanwhile
-    p.nbHistory = h;
+    if (!needed()) return h.close();
     // (nothing for one that is the last version; one with no base is not recorded: said, never guessed)
-    for (const { doc, base } of p.historyQueue.splice(0)) {
+    let prior: any;
+    for (const { doc, base } of queue.splice(0)) {
       // (the open's own version, of the notebook as stored: an agent's change whose version was missed, when it is that,
       // recorded as the agent's (S6, agent-history.ts takeMissed))
-      if (base) h.record(doc, base === "head" ? h.docOfHead() : base, base === "head" ? p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined : undefined);
-      else console.warn("history: a change with no base, not recorded");
+      if (base === "head") h.record(doc, h.docOfHead(), p.agentMissed?.(id, h.missedKey?.(doc)) ?? undefined);
+      // Multiple flushes can share the same synced base until storage catches up.
+      else h.record(doc, prior?.base === base ? prior.doc : base);
+      prior = { doc, base };
     }
-    p.kernels.get(id)?.journal?.flushPending(id);
-    h.on(() => { if (!p.ttEl.hidden) p.ttRefresh(false); });
-    if (!p.ttEl.hidden) p.ttRefresh(true); // opened while the history was loading
+    if (shown()) showHistory(id, h);
+    else h.close();
   }
   // (a read-only tab that became the writer: reopened as it, quietly (focus takeover: the tab in use writes), the
   // reader's place kept: the scroll, the cell that had the focus and where in it (board's 2); then what was typed
