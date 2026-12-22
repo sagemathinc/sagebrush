@@ -92,3 +92,16 @@ for a, A in B[:-1]:
             r += [tryname(lambda: PowerSeriesRing(A, 'x', default_prec=4)([1, 2, 3])(y + y^2)), tryname(lambda: P(A)(y + y^2))]
     print('  %s:' % a, ' '.join(r))
 show('f7(z)', lambda: F7([1, 9])(PowerSeriesRing(ZZ, 'y')([0, 3, 7])))
+# A polynomial times a series is the series' operation, not the polynomial's
+for B in [GF(9, 'c'), Zp(5, 6), Qp(5, 4), Zmod(6), GF(5)]:
+    p = B['t'].gen() + B(1)
+    for C in [ZZ, B]:
+        s = C[['t']].gen()
+        s = 1 + 2*s + s^2 + s.parent()(1).add_bigoh(4)
+        show('p1', lambda: p*s)
+        show('p2', lambda: str((p - s).parent()))
+        show('p3', lambda: B['u'].gen()*s)
+show('p4', lambda: Zmod(6)['t'].gen()*GF(9, 'c')[['t']].gen())
+Kt = QuadraticField(2, 'a')[['t']].gen()
+show('p5', lambda: [bool(2*Kt == RR[['t']](2*RR['t'].gen())), bool(RR[['t']].gen() == 3*Kt), bool(Kt == QQ[['t']].gen())])
+show('p6', lambda: str(RR[['t']](0)(0).parent()))

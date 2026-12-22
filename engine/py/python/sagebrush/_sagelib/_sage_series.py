@@ -746,6 +746,15 @@ def _frac(B):
     return B
 
 
+def _other_char(k, B):
+    """Whether the coefficients k have no map to B for their characteristic: QQ
+    to GF(5), GF(5) to QQ or GF(7) (ZZ maps to every ring, Z/6 to GF(9))."""
+    if k is _sa().ZZ:
+        return False
+    p, q = k.characteristic(), B.characteristic()
+    return p != q and (p == 0 or q == 0 or p % q != 0)
+
+
 def _poly_elt(o):
     """Whether o is an element of a polynomial ring (univariate or not)."""
     try:
@@ -1508,9 +1517,7 @@ class Series:
             # (a fraction in the series variable expands; one in another
             # variable has no map: R(o) composes, renaming the variable)
             P = o.parent()
-            k = P.base_ring()
-            return _names(P.ring()) != (self._R._name,) or (
-                k is not _sa().ZZ and k.characteristic() != B.characteristic())
+            return _names(P.ring()) != (self._R._name,) or _other_char(P.base_ring(), B)
         if hasattr(o, "_s") and type(o).__name__ == "Expression":
             return B is not _sa().SR
         if not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
@@ -1520,8 +1527,7 @@ class Series:
             return True
         # (in the series variable: GF(5)[t] has no map to QQ[[t]], nor QQ[t]
         # to GF(5)[[t]], while ZZ[t] maps to both)
-        k = P.base_ring()
-        return k is not _sa().ZZ and k.characteristic() != B.characteristic()
+        return _other_char(P.base_ring(), B)
 
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that
@@ -2221,14 +2227,14 @@ class Series:
             # in the common parent, as arithmetic; without one, unequal
             lifted = self if isinstance(o, Series) and o._R is self._R else self._lift_base(o, "==")
         except TypeError:
-            return False
+            return _eq_embedded(self, o)
         if lifted is not self:
             return lifted == o
         try:
             o = self._coerce(o)
         except TypeError:
             # (series over unrelated number fields)
-            return False
+            return _eq_embedded(self, o)
         if o is None:
             return False
         if not self._R._laurent:
@@ -2810,7 +2816,28 @@ class Series:
             # (an integer value over QQ is an element of QQ, as Sage)
             from _sage_poly import _qq_coeff
             return _qq_coeff(s)
+        if isinstance(s, int) and not isinstance(s, bool) and self._R._base is not _sa().ZZ:
+            # (the zero series, or one whose terms vanish: 0 of the base, as Sage)
+            return self._R._base(s)
         return s
+
+
+def _eq_embedded(f, g):
+    """f == g for series with no common ring here: False, but for one over a
+    number field embedded in the real or complex field of the other's, whose
+    coefficients meet there (Sage): compared when they are rational."""
+    if not isinstance(g, Series) or f._R._name != g._R._name:
+        return False
+    if _kind(f._R._base) == "float":
+        f, g = g, f
+    K, F = f._R._base, g._R._base
+    if _kind(K) != "nf" or _kind(F) != "float" or not F.has_coerce_map_from(K):
+        return False
+    try:
+        f = f._over(_sa().QQ)
+    except (TypeError, ValueError):
+        raise NotImplementedError("comparing a series over %r with one over %r is not available in sagebrush yet" % (K, F)) from None
+    return f == g
 
 
 def _minp(a, b):

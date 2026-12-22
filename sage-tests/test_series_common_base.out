@@ -167,3 +167,36 @@ f(g)
   Qp5: Qp5 Qp5 Qp5 Qp5 - - - - - - - - - - - - - - - - - - - - Qp5 Qp5 Qp5 Qp5
   Zp5: Zp5 Zp5 Qp5 Qp5 - - - - - - - - - - - - - - - - - - - - Qp5 Qp5 Zp5 Zp5
 f7(z) | 1 + 6*y | Power Series Ring in y over Finite Field of size 7
+p1 | 2 + t + t^3 + O(t^4) | Power Series Ring in t over Finite Field in c of size 3^2
+p2 | Power Series Ring in t over Finite Field in c of size 3^2 | 
+p3 | TypeError
+p1 | 2 + t + t^3 + O(t^4) | Power Series Ring in t over Finite Field in c of size 3^2
+p2 | Power Series Ring in t over Finite Field in c of size 3^2 | 
+p3 | TypeError
+p1 | 2 + O(5^6) + (4 + O(5^6))*t + (3 + O(5^6))*t^2 + (1 + O(5^6))*t^3 + O(t^4) | Power Series Ring in t over 5-adic Ring with capped relative precision 6
+p2 | Power Series Ring in t over 5-adic Ring with capped relative precision 6 | 
+p3 | TypeError
+p1 | 2 + O(5^6) + (4 + O(5^6))*t + (3 + O(5^6))*t^2 + (1 + O(5^6))*t^3 + O(t^4) | Power Series Ring in t over 5-adic Ring with capped relative precision 6
+p2 | Power Series Ring in t over 5-adic Ring with capped relative precision 6 | 
+p3 | TypeError
+p1 | 2 + O(5^4) + (4 + O(5^4))*t + (3 + O(5^4))*t^2 + (1 + O(5^4))*t^3 + O(t^4) | Power Series Ring in t over 5-adic Field with capped relative precision 4
+p2 | Power Series Ring in t over 5-adic Field with capped relative precision 4 | 
+p3 | TypeError
+p1 | 2 + O(5^4) + (4 + O(5^4))*t + (3 + O(5^4))*t^2 + (1 + O(5^4))*t^3 + O(t^4) | Power Series Ring in t over 5-adic Field with capped relative precision 4
+p2 | Power Series Ring in t over 5-adic Field with capped relative precision 4 | 
+p3 | TypeError
+p1 | 2 + 4*t + 3*t^2 + t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+p2 | Power Series Ring in t over Ring of integers modulo 6 | 
+p3 | TypeError
+p1 | 2 + 4*t + 3*t^2 + t^3 + O(t^4) | Power Series Ring in t over Ring of integers modulo 6
+p2 | Power Series Ring in t over Ring of integers modulo 6 | 
+p3 | TypeError
+p1 | 2 + 4*t + 3*t^2 + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+p2 | Power Series Ring in t over Finite Field of size 5 | 
+p3 | TypeError
+p1 | 2 + 4*t + 3*t^2 + t^3 + O(t^4) | Power Series Ring in t over Finite Field of size 5
+p2 | Power Series Ring in t over Finite Field of size 5 | 
+p3 | TypeError
+p4 | t^2 | Power Series Ring in t over Finite Field in c of size 3^2
+p5 | [True, False, True] | 
+p6 | Real Field with 53 bits of precision | 

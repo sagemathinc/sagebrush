@@ -1684,6 +1684,9 @@ class Polynomial_padic:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
             T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
             return T(self), T(o)
+        if type(o).__name__ == "Series":
+            # (the series decides: read as a list of coefficients it lost its O(t^n))
+            return None
         try:
             T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
             return T(self), T(o)

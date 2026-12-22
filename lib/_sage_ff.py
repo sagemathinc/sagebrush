@@ -4907,6 +4907,9 @@ class Polynomial_ff:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if type(b).__name__ == "Series":
+            # (the series decides: read as a list of coefficients it lost terms)
+            return None
         if isinstance(b, Polynomial_ff):
             if b._ring is R or b._ring == R:
                 return b
