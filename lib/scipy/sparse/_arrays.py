@@ -999,34 +999,85 @@ class _Sparse:
         return a
 
     def setdiag(self, values, k=0):
-        if not -self.shape[0] < k < self.shape[1]:
+        m, n = self.shape
+        if k >= n and k > 0 or -k >= m and k < 0:
             raise ValueError("k exceeds array dimensions")
-        i, j = max(0, -k), max(0, k)
-        n = min(self.shape[0] - i, self.shape[1] - j)
-        a = np.asarray(values, dtype=self.dtype)
-        if a.ndim:
-            n = min(n, len(a))
-        _workspace("Sparse diagonal entries", 96 * n)
-        if self.format == "lil":
-            for t in range(n):
-                self[i + t, j + t] = a[t] if a.ndim else values
-            return
-        if self.format in ("csr", "csc"):
-            positions = [t for t, (x, y, v) in enumerate(self._entries()) if y - x == k and x < i + n]
-            if len(positions) == n and self.has_canonical_format:
-                self.data[positions] = a[:n] if a.ndim else a.item()
+        values = np.asarray(values)
+        size = min(m + min(k, 0), n - max(k, 0))
+        if values.ndim:
+            size = min(size, len(values))
+            values = values[:size]
+        rows, cols = np.arange(size) + max(0, -k), np.arange(size) + max(0, k)
+        _workspace("Sparse diagonal entries", 96 * size)
+        if self.format in ("lil", "dok"):
+            for i, j, v in zip(rows.tolist(), cols.tolist(), values if values.ndim else [values] * size):
+                self[i, j] = v
+        elif self.format == "dia":
+            self._set_dia(values, k, size)
+        elif self.format == "bsr":
+            _unsupported("BSR setdiag")
+        elif self.format == "coo":
+            self._replace_diagonal(values, k, size, rows, cols)
+        elif size > 0 and m and n:
+            x = np.broadcast_to(np.asarray(values, dtype=self.dtype), (size,)) if values.ndim < 2 else values
+            if values.ndim > 1:
+                x = np.broadcast_to(values.astype(self.dtype).squeeze(), (size,))
+            i, j, _ = self._triples()
+            wanted = (j.astype(np.int64) - i == k) & (i < rows[0] + size)
+            if np.count_nonzero(wanted) > len(np.unique(i[wanted])):
+                self.sum_duplicates()
+                i, j, _ = self._triples()
+                wanted = (j.astype(np.int64) - i == k) & (i < rows[0] + size)
+            if np.count_nonzero(wanted) == size:
+                self.data[wanted] = x[i[wanted] - rows[0]]
                 return
-        entries = [(x, y, v) for x, y, v in self._entries() if y - x != k or x >= i + n]
-        for t in range(n):
-            v = a[t] if a.ndim else a.item()
-            if v != 0 or self.format not in ("lil", "dok"):
-                entries.append((t + i, t + j, v))
-        self._store(entries)
+            # A value list promotes the dtype here, as SciPy's detour through COO does.
+            ordered = self.has_sorted_indices
+            a = self.tocoo(copy=True)
+            a._replace_diagonal(values, k, size, rows, cols)
+            major, minor = (a.col, a.row) if self.format == "csc" else (a.row, a.col)
+            order = np.lexsort((minor, major)) if ordered else np.argsort(major, kind="stable")
+            self.data, self.indices = a.data[order], minor[order].astype(self._index)
+            counts = np.bincount(major, minlength=self._major())
+            self.indptr = np.concatenate([[0], np.cumsum(counts)]).astype(self._index)
+
+    def _replace_diagonal(self, values, k, size, rows, cols):
+        if values.ndim and not len(values):
+            return
+        keep = (self.col.astype(np.int64) - self.row != k) | (self.row >= max(0, -k) + size)
+        if not values.ndim:
+            values = np.full(size, values, dtype=self.dtype)
+        data = np.concatenate((self.data[keep], values))
+        self.row = np.concatenate((self.row[keep], rows)).astype(self._index)
+        self.col = np.concatenate((self.col[keep], cols)).astype(self._index)
+        self.data, self._canonical = data, False
+
+    def _set_dia(self, values, k, size):
+        start = max(0, k)
+        count, width = self.data.shape
+        known = self.offsets == k
+        data = np.zeros((count + (not known.any()), max(start + size, width)), dtype=self.dtype)
+        data[:count, :width] = self.data
+        if not known.any():
+            self.offsets = np.append(self.offsets, self.offsets.dtype.type(k))
+        data[self.offsets == k, start:start + size] = values
+        self.data = data
 
     def resize(self, *shape):
         if len(shape) == 1 and not np.isscalar(shape[0]):
             shape = shape[0]
+        shape = tuple(operator.index(n) for n in shape)
+        ranks = (1, 2) if self.format in ("csr", "coo", "dok") and not self._matrix else (2,)
+        if len(shape) not in ranks:
+            raise ValueError("shape must have length in %s. Got new_shape=%s" % (ranks, shape))
         shape = _shape(shape)
+        if self.format == "dia":
+            self.data = self.data[:, :shape[1]].copy()
+            if shape[0] > self.shape[0]:
+                # Clear what the old shape hid.
+                self.data[self.offsets[:, None] + self.shape[0] <= np.arange(self.data.shape[1])] = 0
+            self.shape = shape
+            return
         if len(shape) != self.ndim:
             _unsupported("sparse resize changing rank")
         entries = [(i, j, v) for i, j, v in self._entries()
@@ -1060,7 +1111,8 @@ class _Sparse:
             else:
                 raise ValueError("'order' must be 'C' or 'F'")
             entries.append((x, y, v))
-        result = _new("lil" if self.format == "lil" else "coo", self._matrix, shape, self.dtype, entries, self._index)
+        result = _new("lil" if self.format == "lil" else "coo", self._matrix, shape, self.dtype, entries, self._index,
+                      raw=self.format == "lil")
         if not copy and self.format in ("csr", "csc", "coo"):
             result.data = self.data
         return result
