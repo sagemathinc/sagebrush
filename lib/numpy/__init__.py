@@ -135,8 +135,12 @@ class generic:
     # (a mapping's subscript, as NumPy's C type has it: no sequence, so iter() refuses the scalar)
     _pyjs_numpy_subscript = __getitem__
 
-    def astype(self, dt):
-        return array(self).astype(dt)[()]
+    def astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+        # (the casting rule checked as NumPy's scalar astype checks it, in its words)
+        if casting != "unsafe" and not can_cast(self.dtype, _dtype_of(dtype), casting):
+            raise TypeError("Cannot cast scalar from %r to %r according to the rule %r" % (self.dtype, _dtype_of(dtype), casting))
+        r = array(self).astype(dtype, order=order, casting=casting, subok=subok, copy=copy)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
     def tobytes(self, order="C"):
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
@@ -1020,7 +1024,9 @@ def _array_dtype(dt):
 
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    # (a copy laid out for order as NumPy's: K keeps the array's memory order, B1429)
+    # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
+    # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
+    # no ndarray subclasses here)
     return _np.array(object, _array_dtype(dtype), copy, ndmin, _creation_order(order, "K"))
 
 
@@ -9346,14 +9352,9 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    dtype = _array_dtype(dtype)
-    o = _creation_order(order, "K")
-    if not copy:
-        dtype = _dtype_of(dtype)
-        if self.dtype == dtype or (self.dtype.kind == dtype.kind == "U" and not dtype.itemsize):
-            if o == "K" or (o in ("A", "C") and self.flags.c_contiguous) or (o in ("A", "F") and self.flags.f_contiguous):
-                return self
-    return _np.astype(self, dtype, o)
+    # (copy=False: self where its dtype is the one asked for and its layout satisfies the order, as NumPy's, never
+    # an error; copy taken by its truth, as NumPy's astype takes it; order None is K)
+    return _np.astype(self, _array_dtype(dtype), _creation_order(order, "K"), copy)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):

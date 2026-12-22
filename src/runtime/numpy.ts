@@ -2891,8 +2891,18 @@ type ComplexLoop = {
 // Array conversion materializes a new array, scalar methods preserve origin.
 const computed64 = new WeakSet<NDArray>();
 const scalar64 = (x: any) => !(x instanceof NDArray) || computed64.has(x);
+// (every dtype's 0-d arithmetic result, made by an operator, a ufunc (binary's callers for Python, unary) or a ufunc's
+// where, none of them into an out or target: a NumPy scalar in NumPy, never an array np.array(copy=None), np.asarray
+// or astype(copy=False) returns itself; computed64 above keeps complex64's own loop semantics and is not widened)
+const computed0d = new WeakSet<NDArray>();
+const isComputed = (a: any): boolean => a instanceof NDArray && (computed64.has(a) || computed0d.has(a));
+const markComputed = (r: any, x: any, y: any = undefined, target: any = undefined): any => {
+  if (r instanceof NDArray && r.ndim === 0 && r !== x && r !== y && r !== target) computed0d.add(r);
+  return r;
+};
 function scalarMethod(a: NDArray, r: NDArray) {
   if (!r.ndim && r.dt === D.complex64 && computed64.has(a)) computed64.add(r);
+  if (!r.ndim && computed0d.has(a)) computed0d.add(r);
   return r;
 }
 
@@ -4240,7 +4250,7 @@ function unaryC(op: string, x: any, call?: ComplexLoop): any {
       loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = exact64(r.dt, g(BigInt(a.data[p]))) ?? wideRefuse(r.dt)));
     } else if (g === undefined && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
   }
-  return r;
+  return r === call?.target ? r : markComputed(r, x);
 }
 function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const spec = UN[op];
@@ -4784,7 +4794,7 @@ function binaryK(op: string, x: any, y: any, call: ComplexLoop = {}): any {
   });
   if (BIN[op]?.out !== "bool" && ops.some((v) => v instanceof NDArray && v.ndim > 1) && ops.every((v) => v instanceof NDArray || pyScalar(v) !== null)
       && resultType(operand(ops[0]), operand(ops[1])) === D.complex64) return binary(op, ops[0], ops[1], null, false, call);
-  return laidOut(ops, (o) => binary(op, o[0], o[1], null, false, call));
+  return markComputed(laidOut(ops, (o) => binary(op, o[0], o[1], null, false, call)), x, y, call.target);
 }
 // (the order= of the ufunc call being computed, "C", "F", "A" or "K", set by its Python wrapper)
 let ufuncOrder = "K";
@@ -9778,18 +9788,25 @@ newBuiltinModule("_numpy", (m) => {
     return likeOrder<NDArray | StrArray | ObjArray>(a, order, (x) => isO(x) ? objAstype(x, dt) : dt instanceof ObjDType ? toObj(x) :
       isS(x) ? strAstype(x, dt) : dt instanceof StrDType ? numToStr(x, dt) : copy(x, dt));
   }
+  // (whether dt is a's dtype: an equal descriptor, or an unsized string one)
+  const sameDtype = (a: FlatBase, dt: DType | StrDType | ObjDType) => dt.name === a.dt.name || (isS(a) && dt instanceof StrDType && !dt.n);
+  // (whether a's layout satisfies the order without a copy: C C-contiguous, F F-contiguous, K and A any; astype's A
+  // needs either)
+  const fitsOrder = (a: FlatBase, order: string, astypeA = false) =>
+    order === "C" ? cContig(a as NDArray) : order === "F" ? fContig(a) : !(order === "A" && astypeA) || cContig(a as NDArray) || fContig(a);
   // Equivalent storage may be shared only when its layout also fits. On
   // a copy retain the source descriptor (e.g. q for a request for l).
   function arrayFromArray(a: NDArray | StrArray | ObjArray, dtype: any, copyFlag: boolean | null, order: string) {
     const dt = dtype === null ? a.dt : anySpec(dtype);
-    const same = dt.name === a.dt.name || (isS(a) && dt instanceof StrDType && !dt.n);
-    const fits = order === "C" ? cContig(a as NDArray) : order !== "F" || fContig(a);
-    if (!copyFlag && same && fits) {
+    const same = sameDtype(a, dt);
+    if (isComputed(a)) copyFlag ??= true;
+    else if (!copyFlag && same && fitsOrder(a, order)) {
       if (a instanceof NDArray && dt instanceof DType && dt !== a.dt) return dtypeView(a, dt);
       if (isS(a) && dt instanceof StrDType && dt.n && dt !== a.dt) return strView(dtypeView(N(a), N(a).dt), dt);
       return a;
     }
-    if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
+    // (NumPy's own words where the dtype given is the array's and only the order needs the copy)
+    if (copyFlag === false) raise(T.ValueError, same && dtype !== null && !isComputed(a) ? "Unable to avoid copy while creating a new array." : NO_COPY_ERROR);
     // A makes a plain copy contiguous, but a cast keeps the source axis order.
     return orderedCopy(a, same ? a.dt : dt, !same && order === "A" ? "K" : order);
   }
@@ -9803,12 +9820,18 @@ newBuiltinModule("_numpy", (m) => {
       // Check buffers before requiring an __array__ hook.
       bufferNoCopy(obj, dtype);
       const method = arrayMethod(obj);
-      if (method === undefined) raise(T.ValueError, NO_COPY_ERROR);
+      if (method === undefined) {
+        // Python data is always copied. Its own errors (a dtype not understood, a ragged list) come first.
+        fromPy(obj, dtype, undefined, true);
+        raise(T.ValueError, NO_COPY_ERROR);
+      }
       if (dtype !== null) dtype = anySpec(dtype);
       obj = viaArrayProtocol(obj, dtype, false, true, method);
     }
-    if (anyArray(obj)) return arrayFromArray(obj, dtype, computed64.has(obj) ? true : mode, order);
+    if (anyArray(obj)) return arrayFromArray(obj, dtype, mode, order);
     const a = fromPy(obj, dtype, mode ?? undefined, true);
+    // (Python data in F order has F's strides on every axis, a length-1 one too)
+    if (order === "F" && isSeq(obj) && a.ndim > 1) return orderedCopy(a, a.dt, order);
     return order === "C" || order === "F" ? arrayFromArray(a, null, mode === false ? false : null, order) : a;
   }
   // For copy and astype, keep complex64's loop layout (#13679).
@@ -9828,7 +9851,7 @@ newBuiltinModule("_numpy", (m) => {
 
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
-    if (typeName(ndmin) === "float") raise(T.TypeError, "integer argument expected, got float");
+    if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
     const rank = Number(O.index(ndmin));
     if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const r: any = construct(obj, dtype, copyFlag, order);
@@ -10429,8 +10452,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any, order = "K") => dtypeScope(() => {
-    const out = layoutCopy(anyArray(a) ? a : asarray(a), anySpec(dtype), order);
+  // (copy false: the array itself where its dtype and layout are already those asked for)
+  fn("astype", (a: any, dtype: any, order = "K", copyFlag: any = true) => dtypeScope(() => {
+    const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
+    if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
+    const out = layoutCopy(x, dt, order);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
@@ -10595,6 +10621,7 @@ newBuiltinModule("_numpy", (m) => {
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
     if (ufunc && !shape.length && rt === D.complex64) computed64.add(out);
+    if (ufunc && !shape.length) computed0d.add(out);
     const w = rt.cplx ? 2 : 1;
     // (float32 by its bits, as assign's)
     const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);

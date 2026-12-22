@@ -81,6 +81,21 @@ test("np.dtypes is reachable after only `import numpy as np`", () => {
   assert.deepEqual(got, ["True"]);
 });
 
+// A write to a noncontiguous array's .flat reaches the array, in C order, as NumPy's flatiter writes it (#14643;
+// the test review's U30)
+test("a write to a noncontiguous string array's flat writes the array's element in C order", () => {
+  const got = run([
+    "import numpy as np",
+    "a = np.array([['a', 'b'], ['c', 'd']])",
+    "try:",
+    "    a.T.flat[1] = 'z'; print('wrote')",
+    "except ValueError as e:",
+    "    print('ValueError', e)",
+    "print(a.tolist())",
+  ].join("\n"));
+  assert.deepEqual(got, ["wrote", "[['a', 'b'], ['z', 'd']]"]);
+});
+
 test("flat reads and writes follow the transposed string array", () => {
   const got = run([
     "import numpy as np",

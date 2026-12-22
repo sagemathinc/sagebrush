@@ -22,6 +22,7 @@
   "test_choice_streq_fast.py",
   "test_complex_reductions.py",
   "test_complex_reductions_more.py",
+  "test_copy_alias.py",
   "test_creation.py",
   "test_creation_audit3.py",
   "test_cross_axes.py",
