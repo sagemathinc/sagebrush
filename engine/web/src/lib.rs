@@ -2526,7 +2526,10 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 let (um, ue) = b.upper();
                 json!({ "lo": [lm.to_string(), le], "hi": [um.to_string(), ue], "mid": b.to_f64_approx() })
             };
-            Ok(match sagebrush_ap::lfun::l_values(&an, n, eps, &s, k, prec) {
+            // check false (with eps): skip the second splitting point, for a
+            // curve an earlier call checked
+            let check = v.get("check").and_then(Value::as_bool).unwrap_or(true);
+            Ok(match sagebrush_ap::lfun::l_values_checked(&an, n, eps, &s, k, prec, check) {
                 Ok(r) => json!({
                     "eps": r.eps,
                     "derivs": r.derivs.iter().map(|z| json!({ "re": ends(&z.re), "im": ends(&z.im) })).collect::<Vec<_>>(),

@@ -4714,7 +4714,7 @@ class _Dokchitser:
         are right.  (A wrong one makes the evaluation raise ArithmeticError.)"""
         import _sage_ec as _ec
         from sage_all import RR
-        return RR(float(_ec.lseries_values(self._E, complex(0.5, 0.2), 0, self._prec)["check"]))
+        return RR(float(_ec.lseries_values(self._E, complex(0.5, 0.2), 0, self._prec, check=True)["check"]))
 
 
 class _LSeries:

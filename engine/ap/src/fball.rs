@@ -198,6 +198,9 @@ impl FBall {
     }
 
     pub fn add(&self, o: &FBall) -> FBall {
+        if o.is_exact_zero() {
+            return *self;
+        }
         if self.m == 0 {
             return o.add_error(self.r);
         }
@@ -227,7 +230,14 @@ impl FBall {
         self.add(&o.neg())
     }
 
+    pub fn is_exact_zero(&self) -> bool {
+        self.m == 0 && self.r == 0.0
+    }
+
     pub fn mul(&self, o: &FBall) -> FBall {
+        if self.is_exact_zero() || o.is_exact_zero() {
+            return FBall::ZERO;
+        }
         let (a, b) = (uabs(self.m), uabs(o.m));
         let neg = (self.m < 0) != (o.m < 0);
         let (hi, lo) = mul_wide(a, b);

@@ -29,7 +29,7 @@ use num_traits::{One, ToPrimitive, Zero};
 use sagebrush_ball::{bernoulli, pi, Ball, CBall, Mag};
 use sagebrush_bigint::BigInt;
 
-use crate::fball::{mag_up, p2, up_add, up_mul, FBall, FCBall};
+use crate::fball::{p2, up_mul, FBall, FCBall};
 
 /// A truncated power series in e: coefficients of e^0 .. e^(len-1).
 pub type Jet = Vec<CBall>;
@@ -621,7 +621,7 @@ fn fadd_cauchy(a: &mut FJet, err: f64) {
 /// h/R = 2/n, e^R = ehalf^n given, and sup max(x^RHO, x^-RHO) <=
 /// max(x, 1/x) (a looser bound, no square root).
 #[allow(clippy::too_many_arguments)]
-fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, bconst_er: &FBall, goal: f64) -> Option<FJet> {
+fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, bconst_er: &FBall, goal: f64, inv: &[FBall]) -> Option<FJet> {
     let len = pref.len();
     // (all bounds rounded up: up_mul, up_add, next_up)
     let ratio = (2.0 / n as f64).next_up();
@@ -637,7 +637,11 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
     let mut sum = fzeros(len);
     let mut m = 0usize;
     loop {
-        let w = hp.div_i64(m as i64 + 1);
+        if m + 1 >= inv.len() {
+            return None;
+        }
+        // (1/(m+1) from the table: a product, not a division)
+        let w = hp.mul(&inv[m + 1]);
         for j in 0..len {
             sum[j] = sum[j].add(&c[j].scale(&w));
         }
@@ -651,13 +655,14 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
             return None;
         }
         let al = base.sub(&FCBall::real(FBall::from_i64(m as i64)));
+        let f = xinv.mul(&inv[m + 1]);
         let mut nx = fzeros(len);
         for j in 0..len {
             let mut v = al.mul(&c[j]).sub(&cm1[j]);
             if j > 0 {
                 v = v.add(&c[j - 1]);
             }
-            nx[j] = v.scale(xinv).div_i64(m as i64 + 1);
+            nx[j] = v.scale(&f);
         }
         cm1 = c;
         c = nx;
@@ -750,6 +755,8 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
     let bconst = FBall::from_ball(&ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?);
     let fs = FCBall::from_cball(s);
     let goal = p2(-(wp as i64));
+    // 1/k for the stepping's terms (enclosed: one division each, once)
+    let inv: Vec<FBall> = (0..=4 * wp as i64 + 64).map(|k| if k == 0 { FBall::ZERO } else { FBall::one().div_i64(k) }).collect();
     let mut acc = fzeros(len);
     let mut gam = fzeros(len);
     let mut emx = FBall::one();
@@ -777,7 +784,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
             let p0 = pw_at(i).mul(&bs1).scale(&emx).div_i64(i as i64);
             let pref = fexp_lin(&lx, &p0, len);
             let xinv = binv.div_i64(i as i64);
-            let st = fstep(&fs, &x, &xinv, &fb, i as u64, &pref, &bconst.mul(&er), goal)?;
+            let st = fstep(&fs, &x, &xinv, &fb, i as u64, &pref, &bconst.mul(&er), goal, &inv)?;
             for j in 0..len {
                 gam[j] = gam[j].sub(&st[j]);
             }
@@ -891,14 +898,26 @@ fn tight(v: &[CBall], prec: u64) -> bool {
 /// eps None: the root number is the one of +1 and -1 that passes the check
 /// (RootNumberUndecided if both keep passing).  The working precision
 /// rises until the target is met (three rungs).
+///
+/// check false (with eps given): only t = 1 is evaluated, for a curve whose
+/// conductor, coefficients and root number an earlier call has checked.
 pub fn l_values(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64) -> Result<LValues, LfunError> {
+    l_values_checked(an, n, eps, s0, k, prec, true)
+}
+
+pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usize, prec: u64, check: bool) -> Result<LValues, LfunError> {
+    let check = check || eps.is_none();
     let prec = prec.clamp(16, 4096);
     let t1 = Ball::one();
     let t2 = Ball::exact(BigInt::from(9), -3);
     let mut wp = prec + 16;
     for _rung in 0..3 {
         let (p1, q1) = lambda_parts(an, n, s0, k, &t1, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
-        let (p2, q2) = lambda_parts(an, n, s0, k, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?;
+        let (p2, q2) = if check {
+            lambda_parts(an, n, s0, k, &t2, wp).map_err(LfunError::NeedTerms)?.ok_or(LfunError::Unsupported)?
+        } else {
+            (p1.clone(), q1.clone())
+        };
         let lam = |p: &Jet, q: &Jet, e: i32| if e == 1 { jadd(p, q, wp) } else { jsub(p, q, wp) };
         let ok = |e: i32| agree(&lam(&p1, &q1, e), &lam(&p2, &q2, e));
         let e = match eps {
