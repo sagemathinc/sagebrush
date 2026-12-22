@@ -5442,10 +5442,14 @@ class Axes:
                 continue
             if self._has_data(a):
                 self._autoscale_axis(a)
-            elif (self._opts.get("_" + a + "view_auto") or self._opts.get("_" + a + "view") is None) and all(
-                    len(self._group(o)) > 1 and not any(g._opts.get("_" + o + "fixed") for g in self._group(o)) for o in "xy"):
-                # (no data, nor a view set: matplotlib's default limits set, and with them the Axes sharing them read)
-                self._peers_read(a)
+            elif self._opts.get("_" + a + "view_auto") or self._opts.get("_" + a + "view") is None:
+                # (no data, nor a view set: matplotlib's default limits set, and with them the other axis read)
+                o = "y" if a == "x" else "x"
+                # (x, when autoscaled just above, has its new limits already: nothing left to read)
+                done = a == "y" and scalex and self._autoscale_on("x")
+                if not done and len(self._group(o)) > 1 and self._pending(o) and not any(
+                        g._opts.get("_" + o + "fixed") for g in self._group(o)):
+                    self._limits_set_read(o)
         stale = self.__dict__.get("_stale_view", set())
         if scalex:
             stale.discard("x")
