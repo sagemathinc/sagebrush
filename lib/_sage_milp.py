@@ -293,13 +293,15 @@ class MIPVariable:
     """
 
     def __init__(self, p, vtype, nonnegative, name):
-        self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
+        self._p, self._type, self._name = p, vtype, name
+        # (the bounds of the components to come, as set_binary, set_integer and set_real leave them)
+        self._lo = 0 if (nonnegative or vtype == "binary") else None
+        self._hi = 1 if vtype == "binary" else None
         self._dict = {}
 
     def __getitem__(self, key):
         if key not in self._dict:
-            i = self._p._new_var(self._type, 0 if (self._nonneg or self._type == "binary") else None,
-                                 1 if self._type == "binary" else None,
+            i = self._p._new_var(self._type, self._lo, self._hi,
                                  ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1})
         return self._dict[key]
@@ -307,8 +309,11 @@ class MIPVariable:
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
-        if self._nonneg and self._type != "binary":
-            s += ", >= 0"
+        if self._type != "binary":
+            if self._lo is not None:
+                s += ", >= %s" % self._lo
+            if self._hi is not None:
+                s += ", <= %s" % self._hi
         return s
 
     def keys(self):
@@ -373,7 +378,14 @@ def _keystr(k):
     return str(k)
 
 
+_BAD_BOUNDS = "GLPK: Some variables (auxiliary or structural) have incorrect bounds"
+
+
 # ------------------------------------------------------------------ programs
+
+# (every name runs the exact solver below; the name chooses only the wording of the errors)
+_SOLVERS = ("highs", "glpk", "glpk/exact", "coin", "cplex", "cvxopt", "cvxpy", "gurobi", "ppl", "scip", "interactivelp")
+
 
 class MixedIntegerLinearProgram:
     """A (mixed integer) linear program.
@@ -394,7 +406,11 @@ class MixedIntegerLinearProgram:
 
     def __init__(self, solver=None, maximization=True, constraint_generation=False, check_redundant=False, base_ring=None):
         self._max = bool(maximization)
+        if isinstance(solver, str) and solver.lower() not in _SOLVERS:
+            raise ValueError("'solver' should be set to 'HiGHS', 'GLPK', 'GLPK/exact', 'Coin', 'CPLEX', 'CVXOPT', 'CVXPY', 'Gurobi', 'PPL', 'SCIP', "
+                             "'InteractiveLP', None (in which case the default one is used), or a callable.")
         self._highs = solver is None or str(solver).lower() == "highs"
+        self._glpk = str(solver).lower() in ("glpk", "glpk/exact")
         self._default_variable = None
         self._types, self._lo, self._hi, self._names = [], [], [], []
         self._rows = []          # (name, LinearFunction without constant, lower, upper)
@@ -445,6 +461,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); p.new_variable(binary=True, name='taken')
             MIPVariable taken with 0 binary components
         """
+        if bool(binary) + bool(integer) + bool(real) > 1:
+            raise ValueError("Exactly one of the available types has to be True")
         vtype = "binary" if binary else "integer" if integer else "real"
         v = MIPVariable(self, vtype, nonnegative, name or "")
         for k in indices or ():
@@ -621,7 +639,14 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_binary(x[0]); p.is_binary(x[0])
             True
+
+        A whole family, with the components it gets later::
+
+            sage: p = MixedIntegerLinearProgram(); b = p.new_variable(); p.set_binary(b); p.is_binary(b[0]), b
+            (True, MIPVariable with 1 binary component)
         """
+        if isinstance(v, MIPVariable):
+            v._type, v._lo, v._hi = "binary", 0, 1
         for i in self._indices_of(v):
             self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
 
@@ -633,6 +658,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_integer(x[0]); p.is_integer(x[0])
             True
         """
+        if isinstance(v, MIPVariable):
+            v._type = "integer"
         for i in self._indices_of(v):
             self._types[i] = "integer"
 
@@ -644,6 +671,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.set_real(x[0]); p.is_real(x[0])
             True
         """
+        if isinstance(v, MIPVariable):
+            v._type = "real"
         for i in self._indices_of(v):
             self._types[i] = "real"
 
@@ -653,24 +682,32 @@ class MixedIntegerLinearProgram:
         return [self._index(v)]
 
     def is_binary(self, v):
-        """Whether the variable is binary.
+        """Whether the variable is binary: an integer variable with the bounds 0 and 1, as Sage's solvers
+        count it (set_max(b, 5) makes a binary variable an integer one).
 
         EXAMPLES::
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.is_binary(x[0])
             True
         """
-        return self._types[self._index(v)] == "binary"
+        return self._kind(self._index(v)) == "binary"
+
+    def _kind(self, i):
+        """"real", "integer" or "binary" (an integer variable between 0 and 1)."""
+        if self._types[i] == "real":
+            return "real"
+        lo, hi = self._lo[i], self._hi[i]
+        return "binary" if lo is not None and hi is not None and lo == 0 and hi == 1 else "integer"
 
     def is_integer(self, v):
-        """Whether the variable is integer.
+        """Whether the variable is integer (and not binary).
 
         EXAMPLES::
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_integer(x[0])
             True
         """
-        return self._types[self._index(v)] == "integer"
+        return self._kind(self._index(v)) == "integer"
 
     def is_real(self, v):
         """Whether the variable is real (continuous).
@@ -741,7 +778,8 @@ class MixedIntegerLinearProgram:
             else:
                 lines.append("  %s%s >= %r" % (pre, body, float(lo)))
         lines.append("Variables:")
-        for i, t in enumerate(self._types):
+        for i in range(len(self._types)):
+            t = self._kind(i)
             what = {"real": "a continuous", "integer": "an integer", "binary": "a boolean"}[t]
             lo = "-oo" if self._lo[i] is None else repr(float(self._lo[i]))
             hi = "+oo" if self._hi[i] is None else repr(float(self._hi[i]))
@@ -769,6 +807,15 @@ class MixedIntegerLinearProgram:
         lo = [None if b is None else _frac(b) for b in self._lo]
         hi = [None if b is None else _frac(b) for b in self._hi]
         ints = [i for i, t in enumerate(self._types) if t != "real"]
+        if self._glpk:
+            # (GLPK refuses an integer variable with a bound that is not an integer, and a lower bound above
+            # the upper one, before it solves: set_max(b, 1/2) on a binary b)
+            for a, b in list(zip(lo, hi)) + [(a, b) for _, a, b in rows]:
+                if a is not None and b is not None and a > b:
+                    raise MIPSolverException(_BAD_BOUNDS)
+            for i in ints:
+                if any(b is not None and b.denominator != 1 for b in (lo[i], hi[i])):
+                    raise MIPSolverException(_BAD_BOUNDS)
         try:
             best = _branch_and_bound(c, rows, lo, hi, ints)
         except _Unbounded:

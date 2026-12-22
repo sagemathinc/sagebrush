@@ -1,0 +1,169 @@
+R[[x]] + S[[x]]
+  ZZ: ZZ QQ GF5 GF7 GF25 Z10 Z20 RR RDF R100 CC CDF K2 Qp5 Zp5 ZZa
+  QQ: QQ QQ - - - - - RR RDF R100 CC CDF K2 Qp5 Qp5 Univariate P..tional Field
+  GF5: GF5 - GF5 - GF25 GF5 GF5 - - - - - - - - Univariate P..ld of size 5
+  GF7: GF7 - - GF7 - - - - - - - - - - - Univariate P..ld of size 7
+  GF25: GF25 - GF25 - GF25 GF25 GF25 - - - - - - - - Univariate P.. of size 5^2
+  Z10: Z10 - GF5 - GF25 Z10 Z10 - - - - - - - - Univariate P..rs modulo 10
+  Z20: Z20 - GF5 - GF25 Z10 Z20 - - - - - - - - Univariate P..rs modulo 20
+  RR: RR RR - - - - - RR RR RR CC CDF - - Univariate P..of precision
+  RDF: RDF RDF - - - - - RDF RDF RDF CC CDF - - Univariate P..Double Field
+  R100: R100 R100 - - - - - RR RDF R100 CC CDF - - Univariate P..of precision
+  CC: CC CC - - - - - CC CC CC CC CC - - Univariate P..of precision
+  CDF: CDF CDF - - - - - CDF CDF CDF CDF CDF - - Univariate P..Double Field
+  K2: K2 K2 - - - - - K2 Univariate P..13562373095?
+  Qp5: Qp5 Qp5 - - - - - - - - - - Qp5 Qp5 Univariate P.. precision 8
+  Zp5: Zp5 Qp5 - - - - - - - - - - Qp5 Zp5 Univariate P.. precision 8
+  ZZa: ZZa Univariate P..tional Field Univariate P..ld of size 5 Univariate P..ld of size 7 Univariate P.. of size 5^2 Univariate P..rs modulo 10 Univariate P..rs modulo 20 Univariate P..of precision Univariate P..Double Field Univariate P..of precision Univariate P..of precision Univariate P..Double Field Univariate P..13562373095? Univariate P.. precision 8 Univariate P.. precision 8 ZZa
+R[[x]] + S((x))
+  ZZ: ZZ((x)) QQ((x)) GF5((x)) GF7((x)) GF25((x)) Z10((x)) Z20((x)) RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Zp5((x))
+  QQ: QQ((x)) QQ((x)) - - - - - RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Qp5((x))
+  GF5: GF5((x)) - GF5((x)) - GF25((x)) GF5((x)) GF5((x)) - - - - - - - -
+  GF7: GF7((x)) - - GF7((x)) - - - - - - - - - - -
+  GF25: GF25((x)) - GF25((x)) - GF25((x)) GF25((x)) GF25((x)) - - - - - - - -
+  Z10: Z10((x)) - GF5((x)) - GF25((x)) Z10((x)) Z10((x)) - - - - - - - -
+  Z20: Z20((x)) - GF5((x)) - GF25((x)) Z10((x)) Z20((x)) - - - - - - - -
+  RR: RR((x)) RR((x)) - - - - - RR((x)) RDF((x)) RR((x)) CC((x)) CDF((x)) - -
+  RDF: RDF((x)) RDF((x)) - - - - - RR((x)) RDF((x)) RR((x)) CC((x)) CDF((x)) - -
+  R100: R100((x)) R100((x)) - - - - - RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) - -
+  CC: CC((x)) CC((x)) - - - - - CC((x)) CC((x)) CC((x)) CC((x)) CDF((x)) - -
+  CDF: CDF((x)) CDF((x)) - - - - - CC((x)) CDF((x)) CC((x)) CC((x)) CDF((x)) - -
+  K2: K2((x)) K2((x)) - - - - - K2((x))
+  Qp5: Qp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Qp5((x))
+  Zp5: Zp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Zp5((x))
+  ZZa: 
+R((x)) + S[[x]]
+  ZZ: ZZ((x)) QQ((x)) GF5((x)) GF7((x)) GF25((x)) Z10((x)) Z20((x)) RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Zp5((x))
+  QQ: QQ((x)) QQ((x)) - - - - - RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Qp5((x))
+  GF5: GF5((x)) - GF5((x)) - GF25((x)) GF5((x)) GF5((x)) - - - - - - - -
+  GF7: GF7((x)) - - GF7((x)) - - - - - - - - - - -
+  GF25: GF25((x)) - GF25((x)) - GF25((x)) GF25((x)) GF25((x)) - - - - - - - -
+  Z10: Z10((x)) - GF5((x)) - GF25((x)) Z10((x)) Z10((x)) - - - - - - - -
+  Z20: Z20((x)) - GF5((x)) - GF25((x)) Z10((x)) Z20((x)) - - - - - - - -
+  RR: RR((x)) RR((x)) - - - - - RR((x)) RR((x)) RR((x)) CC((x)) CC((x)) - -
+  RDF: RDF((x)) RDF((x)) - - - - - RDF((x)) RDF((x)) RDF((x)) CC((x)) CDF((x)) - -
+  R100: R100((x)) R100((x)) - - - - - RR((x)) RR((x)) R100((x)) CC((x)) CC((x)) - -
+  CC: CC((x)) CC((x)) - - - - - CC((x)) CC((x)) CC((x)) CC((x)) CC((x)) - -
+  CDF: CDF((x)) CDF((x)) - - - - - CDF((x)) CDF((x)) CDF((x)) CDF((x)) CDF((x)) - -
+  K2: K2((x)) K2((x)) - - - - - K2((x))
+  Qp5: Qp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Qp5((x))
+  Zp5: Zp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Zp5((x))
+  ZZa: 
+R((x)) + S((x))
+  ZZ: ZZ((x)) QQ((x)) GF5((x)) GF7((x)) GF25((x)) Z10((x)) Z20((x)) RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Zp5((x))
+  QQ: QQ((x)) QQ((x)) - - - - - RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) K2((x)) Qp5((x)) Qp5((x))
+  GF5: GF5((x)) - GF5((x)) - GF25((x)) GF5((x)) GF5((x)) - - - - - - - -
+  GF7: GF7((x)) - - GF7((x)) - - - - - - - - - - -
+  GF25: GF25((x)) - GF25((x)) - GF25((x)) GF25((x)) GF25((x)) - - - - - - - -
+  Z10: Z10((x)) - GF5((x)) - GF25((x)) Z10((x)) Z10((x)) - - - - - - - -
+  Z20: Z20((x)) - GF5((x)) - GF25((x)) Z10((x)) Z20((x)) - - - - - - - -
+  RR: RR((x)) RR((x)) - - - - - RR((x)) RR((x)) RR((x)) CC((x)) CDF((x)) - -
+  RDF: RDF((x)) RDF((x)) - - - - - RDF((x)) RDF((x)) RDF((x)) CC((x)) CDF((x)) - -
+  R100: R100((x)) R100((x)) - - - - - RR((x)) RDF((x)) R100((x)) CC((x)) CDF((x)) - -
+  CC: CC((x)) CC((x)) - - - - - CC((x)) CC((x)) CC((x)) CC((x)) CC((x)) - -
+  CDF: CDF((x)) CDF((x)) - - - - - CDF((x)) CDF((x)) CDF((x)) CDF((x)) CDF((x)) - -
+  K2: K2((x)) K2((x)) - - - - - K2((x))
+  Qp5: Qp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Qp5((x))
+  Zp5: Zp5((x)) Qp5((x)) - - - - - - - - - - Qp5((x)) Zp5((x))
+  ZZa: 
+R[[x]] + S(3)
+  ZZ: ZZ QQ GF5 GF7 GF25 Z10 Z20 RR RDF R100 CC CDF K2 Qp5 Zp5 -
+  QQ: QQ QQ - - - - - RR RDF R100 CC CDF K2 Qp5 Qp5 -
+  GF5: GF5 - GF5 - GF25 GF5 GF5 - - - - - - - - -
+  GF7: GF7 - - GF7 - - - - - - - - - - - -
+  GF25: GF25 - GF25 - GF25 GF25 GF25 - - - - - - - - -
+  Z10: Z10 - GF5 - GF25 Z10 Z10 - - - - - - - - -
+  Z20: Z20 - GF5 - GF25 Z10 Z20 - - - - - - - - -
+  RR: RR RR - - - - - RR RR RR CC CC - - -
+  RDF: RDF RDF - - - - - RDF RDF RDF CC CDF - - -
+  R100: R100 R100 - - - - - RR RR R100 CC CC - - -
+  CC: CC CC - - - - - CC CC CC CC CC - - -
+  CDF: CDF CDF - - - - - CDF CDF CDF CDF CDF - - -
+  K2: K2 K2 - - - - - K2 -
+  Qp5: Qp5 Qp5 - - - - - - - - - - Qp5 Qp5 -
+  Zp5: Zp5 Qp5 - - - - - - - - - - Qp5 Zp5 -
+  ZZa: ZZa Univariate P..tional Field Univariate P..ld of size 5 Univariate P..ld of size 7 Univariate P.. of size 5^2 Univariate P..rs modulo 10 Univariate P..rs modulo 20 Univariate P..of precision Univariate P..Double Field Univariate P..of precision Univariate P..of precision Univariate P..Double Field Univariate P..13562373095? Univariate P.. precision 8 Univariate P.. precision 8 ZZa
+R[[x]] + S[x]
+  ZZ: ZZ QQ GF5 GF7 GF25 Z10 Z20 RR RDF R100 CC CDF K2 Qp5 Zp5 -
+  QQ: QQ QQ - - - - - RR RDF R100 CC CDF K2 Qp5 Qp5 -
+  GF5: GF5 - GF5 - GF25 GF5 GF5 - - - - - - - - -
+  GF7: GF7 - - GF7 - - - - - - - - - - - -
+  GF25: GF25 - GF25 - GF25 GF25 GF25 - - - - - - - - -
+  Z10: Z10 - GF5 - GF25 Z10 Z10 - - - - - - - - -
+  Z20: Z20 - GF5 - GF25 Z10 Z20 - - - - - - - - -
+  RR: RR RR - - - - - RR RR RR CC CC - - -
+  RDF: RDF RDF - - - - - RDF RDF RDF CC CDF - - -
+  R100: R100 R100 - - - - - RR RR R100 CC CC - - -
+  CC: CC CC - - - - - CC CC CC CC CC - - -
+  CDF: CDF CDF - - - - - CDF CDF CDF CDF CDF - - -
+  K2: K2 K2 - - - - - K2 -
+  Qp5: Qp5 Qp5 - - - - - - - - - - Qp5 Qp5 -
+  Zp5: Zp5 Qp5 - - - - - - - - - - Qp5 Zp5 -
+  ZZa: ZZa Univariate P..tional Field Univariate P..ld of size 5 Univariate P..ld of size 7 Univariate P.. of size 5^2 Univariate P..rs modulo 10 Univariate P..rs modulo 20 Univariate P..of precision Univariate P..Double Field Univariate P..of precision Univariate P..of precision Univariate P..Double Field Univariate P..13562373095? Univariate P.. precision 8 Univariate P.. precision 8 ZZa
+R[[x]] + S[y]
+  ZZ: - - - - - - - - - - - - - - -
+  QQ: - - - - - - - - - - - - - - -
+  GF5: - - - - - - - - - - - - - - -
+  GF7: - - - - - - - - - - - - - - -
+  GF25: - - - - - - - - - - - - - - -
+  Z10: - - - - - - - - - - - - - - -
+  Z20: - - - - - - - - - - - - - - -
+  RR: - - - - - - - - - - - - - -
+  RDF: - - - - - - - - - - - - - -
+  R100: - - - - - - - - - - - - - -
+  CC: - - - - - - - - - - - - - -
+  CDF: - - - - - - - - - - - - - -
+  K2: - - - - - - - -
+  Qp5: - - - - - - - - - - - - - -
+  Zp5: - - - - - - - - - - - - - -
+  ZZa: 
+z + f7 | 2*x | Power Series Ring in x over Finite Field of size 7
+-1 over ZZ + 0 over GF(2) | 1 | Power Series Ring in x over Finite Field of size 2
+f7 - z | 0 | Power Series Ring in x over Finite Field of size 7
+z/(3 + x) | 5*x + 3*x^2 + O(x^3) | Power Series Ring in x over Finite Field of size 7
+(1 + z)/x in GF(7)[x] | x^-1 + 1 | Laurent Series Ring in x over Finite Field of size 7
+x/(1 + z) | x + 6*x^2 + x^3 + O(x^4) | Power Series Ring in x over Finite Field of size 7
+q*GF(5)(2) | 1 | Power Series Ring in x over Finite Field of size 5
+GF(5)(2)*q | 1 | Power Series Ring in x over Finite Field of size 5
+q/GF(5)(2) | 4 | Power Series Ring in x over Finite Field of size 5
+q*GF(5)(2), 1/5 | ZeroDivisionError
+q + GF(5)(2) | TypeError
+f7 + 1/2 | TypeError
+(1/2)/f7 | TypeError
+f7/GF(5)(2) | TypeError
+f7*q | TypeError
+f7 + f5 | TypeError
+sum | 1 + 2*x | Power Series Ring in x over Finite Field of size 7
+Zmod(4), Zmod(6) | 1 | Power Series Ring in x over Ring of integers modulo 2
+Zmod(4), Zmod(9) | TypeError
+Qp(5), Qp(7) | TypeError
+CC100 + RR | 2.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+RR100 + CC200 | 2.0000000000000000000000000000 + 1.0000000000000000000000000000*x | Power Series Ring in x over Complex Field with 100 bits of precision
+float | 1.5 + 1.0*x | Power Series Ring in x over Real Double Field
+complex | 1.0 + 2.0*I + 1.0*x | Power Series Ring in x over Complex Double Field
+None | TypeError
+str | TypeError
+SR | TypeError
+QQbar | 1.414213562373095? + x | Power Series Ring in x over Algebraic Field
+1/(1 + x) | 1 + x^2 - x^3 + x^4 - x^5 + x^6 - x^7 + O(x^8) | Laurent Series Ring in x over Rational Field
+1/(1 + y) | TypeError
+QQ[a, y] | TypeError
+default precisions | [7, 8] | 
+[True, True, True, False, False, False, True, True, False, False, False, False, False, False, False]
+f(g)
+  ZZ: ZZ ZZ QQ QQ GF5 GF5 GF7 GF7 GF25 GF25 Z10 Z10 Z20 Z20 RR RR RDF RDF R100 R100 CC CC CDF CDF K2 K2 Qp5 Qp5 Zp5 Zp5
+  QQ: QQ QQ QQ QQ - - - - - - - - - - RR RR RDF RDF R100 R100 CC CC CDF CDF K2 K2 Qp5 Qp5 Qp5 Qp5
+  GF5: GF5 GF5 - - GF5 GF5 - - GF25 GF25 GF5 GF5 GF5 GF5 - - - - - - - - - - - - - - - -
+  GF7: GF7 GF7 - - - - GF7 GF7 - - - - - - - - - - - - - - - - - - - - - -
+  GF25: GF25 GF25 - - GF25 GF25 - - GF25 GF25 GF25 GF25 GF25 GF25 - - - - - - - - - - - - - - - -
+  Z10: Z10 Z10 - - GF5 GF5 - - GF25 GF25 Z10 Z10 Z10 Z10 - - - - - - - - - - - - - - - -
+  Z20: Z20 Z20 - - GF5 GF5 - - GF25 GF25 Z10 Z10 Z20 Z20 - - - - - - - - - - - - - - - -
+  RR: RR RR RR RR - - - - - - - - - - RR RR RDF RDF RR RR CC CC CDF CDF - - - -
+  RDF: RDF RDF RDF RDF - - - - - - - - - - RR RR RDF RDF RR RR CC CC CDF CDF - - - -
+  R100: R100 R100 R100 R100 - - - - - - - - - - RR RR RDF RDF R100 R100 CC CC CDF CDF - - - -
+  CC: CC CC CC CC - - - - - - - - - - CC CC CC CC CC CC CC CC CDF CDF - - - -
+  CDF: CDF CDF CDF CDF - - - - - - - - - - CC CC CDF CDF CC CC CC CC CDF CDF - - - -
+  K2: K2 K2 K2 K2 - - - - - - - - - - K2 K2
+  Qp5: Qp5 Qp5 Qp5 Qp5 - - - - - - - - - - - - - - - - - - - - Qp5 Qp5 Qp5 Qp5
+  Zp5: Zp5 Zp5 Qp5 Qp5 - - - - - - - - - - - - - - - - - - - - Qp5 Qp5 Zp5 Zp5
+f7(z) | 1 + 6*y | Power Series Ring in y over Finite Field of size 7

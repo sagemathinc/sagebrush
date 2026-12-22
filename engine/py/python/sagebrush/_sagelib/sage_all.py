@@ -3123,11 +3123,16 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+        for k in kwds:
+            if k not in ("algorithm", "int_", "verbose", "limit"):
+                raise TypeError("factor() got an unexpected keyword argument %r" % (k,))
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
+                if isinstance(p, _Polynomial) and p.degree() == 0 and p.base_ring() is ZZ:
+                    p = p[0]
                 if isinstance(p, int) and not is_prime(p, proof=True):
                     raise RuntimeError("factor: %d was reported prime but is composite" % p)
         return F

@@ -2832,15 +2832,16 @@ class Matrix:
         rows, _ = linalg.rref(aug)
         return [list(r[:n]) for r in rows], [list(r[n:]) for r in rows]
 
-    def LLL(self, delta=None, **kwds):
-        """An LLL-reduced basis of the lattice spanned by the rows,
-        (eta, delta) = (0.51, 0.99)-reduced and proved so (so also reduced
-        for any smaller delta); a delta above 99/100 is
-        NotImplementedError, one outside (1/4, 1] a ValueError (it was
-        ignored: the systematic review's LIN-F3).
+    def LLL(self, delta=None, eta=None, algorithm="fpLLL:wrapper", fp=None, prec=0, early_red=False,
+            use_givens=False, use_siegel=False, transformation=False, **kwds):
+        """An (eta, delta)-LLL-reduced basis of the lattice spanned by the rows, by default
+        (0.51, 0.99)-reduced, and proved so.  A matrix over QQ keeps its ring (the lattice
+        is scaled by the common denominator and back).  With transformation=True, (R, U)
+        with U unimodular and U self = R.
 
         This diverges from SageMath: Sagebrush reduces with its own
-        floating-point L^2 algorithm (an exact LLL as its fallback), and a
+        floating-point L^2 algorithm (an exact LLL as its fallback, and for an eta below
+        0.51 or a delta above 0.99), whatever algorithm is named, and a
         lattice has many LLL-reduced bases, so the basis returned can
         differ from SageMath's for the same matrix. Both are reduced bases
         of the same lattice.
@@ -2851,20 +2852,68 @@ class Matrix:
             [ 0  0  1]
             [-1  1  0]
             [ 2  1  0]
-            sage: matrix(ZZ, [[10, 1], [0, 10]]).LLL(delta=0.999)  # sagebrush only
+            sage: matrix(ZZ, [[101, 0], [51, 101]]).LLL(eta=0.501)
+            [101   0]
+            [-50 101]
+            sage: A = matrix(ZZ, [[1, 2, 3], [2, 4, 6], [1, 0, 1]]); R, U = A.LLL(transformation=True)
+            sage: U*A == R, abs(U.det()), R[0]
+            (True, 1, (0, 0, 0))
+            sage: matrix(QQ, [[1/2, 1/3], [5, 7]]).LLL()
+            [ 1/2  1/3]
+            [-3/2  8/3]
+            sage: matrix(ZZ, [[1]]).LLL(algorithm='bogus')
             Traceback (most recent call last):
             ...
-            NotImplementedError: LLL with delta > 99/100 is not implemented
+            TypeError: algorithm bogus not supported
         """
         from fractions import Fraction
         from _sagebrush_lib import nf
-        if delta is not None:
-            d = Fraction(str(delta)) if isinstance(delta, float) else Fraction(delta)
-            if not (Fraction(1, 4) < d <= 1):
-                raise ValueError("delta must be in (1/4, 1]")
-            if d > Fraction(99, 100):
-                raise NotImplementedError("LLL with delta > 99/100 is not implemented")
-        return Matrix(_sa().ZZ, nf.lll(self._integer_rows()), self._nc)
+        sa = _sa()
+        if self._base is not sa.ZZ and self._base is not sa.QQ:
+            raise AttributeError("a matrix over %r has no attribute 'LLL'" % (self._base,))
+        if algorithm not in _LLL_ALGORITHMS:
+            raise TypeError("algorithm %s not supported" % (algorithm,))
+
+        def bound(v, default):
+            if v is None:
+                return default
+            if isinstance(v, str):
+                raise TypeError("a reduction parameter must be a number, not %r" % (v,))
+            # (a decimal literal is the decimal it shows, 0.99 and not the double below it)
+            return Fraction(v) if isinstance(v, (int, Fraction)) else Fraction(repr(float(v)))
+        d, e = bound(delta, Fraction(99, 100)), bound(eta, Fraction(51, 100))
+        if d <= Fraction(1, 4):
+            raise TypeError("delta must be > 0.25")
+        if d > 1:
+            raise TypeError("delta must be <= 1")
+        if e < Fraction(1, 2):
+            raise TypeError("eta must be >= 0.5")
+        A, den = self, 1
+        if self._base is sa.QQ:
+            from math import lcm
+            den = lcm(1, *[_F(x).denominator for r in self._rows for x in r])
+            A = Matrix(sa.ZZ, [[int(_F(x) * den) for x in r] for r in self._rows], self._nc)
+        rows = nf.lll(A._integer_rows())
+        if d > Fraction(99, 100) or e < Fraction(51, 100):
+            rows = _lll_refine(rows, d, e)
+        R = Matrix(sa.ZZ, rows, self._nc)
+        U = None
+        if transformation:
+            m = self.nrows()
+            if m and all(any(r) for r in R._rows):
+                # no zero row, so A's rows are independent: U A = R has one solution, the unimodular one
+                G = A.transpose()
+                U = (R * G).change_ring(sa.QQ) * (A * G).change_ring(sa.QQ).inverse()
+                U = U.change_ring(sa.ZZ)
+            elif m and self.ncols():
+                # R and A span one lattice with as many rows: one Hermite form H = S A = T R, so U = T^-1 S
+                S, T = A.hermite_form(transformation=True)[1], R.hermite_form(transformation=True)[1]
+                U = (T.change_ring(sa.QQ).inverse() * S.change_ring(sa.QQ)).change_ring(sa.ZZ)
+            else:
+                U = Matrix(sa.ZZ, _identity_rows(sa.ZZ, m), m)
+        if self._base is sa.QQ:
+            R = Matrix(sa.QQ, [[_F(int(x), den) for x in r] for r in R._rows], self._nc)
+        return (R, U) if transformation else R
 
     def kernel_dimension(self):
         """The dimension of the left kernel.
@@ -3369,6 +3418,70 @@ class Matrix:
         if any(_F(x).denominator != 1 for r in self._rows for x in r):
             raise TypeError("the matrix must have integer entries")
         return [[int(x) for x in r] for r in self._rows]
+
+
+_LLL_ALGORITHMS = ("fpLLL:wrapper", "fpLLL:proved", "fpLLL:heuristic", "fpLLL:fast", "NTL:LLL", "pari", "flatter")
+
+
+def _lll_refine(rows, delta, eta):
+    """The basis rows (zero rows first, the others independent) reduced further to
+    |mu_ij| <= eta and |b*_i|^2 >= (delta - mu_(i,i-1)^2) |b*_(i-1)|^2 exactly: the integral
+    LLL (all quantities are integers: d_i the Gram determinants, lam_ij = d_(j+1) mu_ij), from a
+    basis that is nearly reduced already, so few swaps are left.  Each swap at least multiplies
+    the potential prod d_i by a factor below 1 (delta < 1), and strictly lowers this positive integer
+    when delta = 1, so it ends."""
+    zero = [r for r in rows if not any(r)]
+    b = [list(r) for r in rows if any(r)]
+    n = len(b)
+    if n == 0:
+        return rows
+    dot = lambda u, v: sum(x * y for x, y in zip(u, v))
+    d = [1] + [0] * n            # d[i + 1]: the Gram determinant of b_0..b_i
+    lam = [[0] * n for _ in range(n)]
+    en, ed = eta.numerator, eta.denominator
+    dn, dd = delta.numerator, delta.denominator
+
+    def gram_schmidt(i):
+        for j in range(i + 1):
+            u = dot(b[i], b[j])
+            for k in range(j):
+                u = (d[k + 1] * u - lam[i][k] * lam[j][k]) // d[k]
+            if j < i:
+                lam[i][j] = u
+            else:
+                d[i + 1] = u
+
+    def size_reduce(i, j):
+        if abs(lam[i][j]) * ed <= en * d[j + 1]:
+            return
+        q = (2 * lam[i][j] + d[j + 1]) // (2 * d[j + 1])
+        b[i] = [x - q * y for x, y in zip(b[i], b[j])]
+        for k in range(j):
+            lam[i][k] -= q * lam[j][k]
+        lam[i][j] -= q * d[j + 1]
+    for i in range(n):
+        gram_schmidt(i)
+    i = 1
+    while i < n:
+        size_reduce(i, i - 1)
+        t = lam[i][i - 1]
+        # delta |b*_(i-1)|^2 <= |b*_i|^2 + mu^2 |b*_(i-1)|^2, times d_i^2
+        if dn * d[i] * d[i] > dd * (d[i + 1] * d[i - 1] + t * t):
+            b[i - 1], b[i] = b[i], b[i - 1]
+            for k in range(i - 1):
+                lam[i - 1][k], lam[i][k] = lam[i][k], lam[i - 1][k]
+            new = (d[i - 1] * d[i + 1] + t * t) // d[i]
+            for k in range(i + 1, n):
+                u = lam[k][i]
+                lam[k][i] = (d[i + 1] * lam[k][i - 1] - t * u) // d[i]
+                lam[k][i - 1] = (new * u + t * lam[k][i]) // d[i + 1]
+            d[i] = new
+            i = max(1, i - 1)
+        else:
+            for j in range(i - 2, -1, -1):
+                size_reduce(i, j)
+            i += 1
+    return zero + b
 
 
 class FreeModule_:

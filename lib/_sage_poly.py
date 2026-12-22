@@ -825,7 +825,7 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            return Polynomial(self, [_integer_coeff(c) for c in x] if self._base is ZZ else list(x))
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -833,7 +833,7 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
-        return Polynomial(self, [x])
+        return Polynomial(self, [_integer_coeff(x) if self._base is ZZ else x])
 
     def is_field(self):
         """False: a polynomial ring is not a field.
@@ -860,6 +860,20 @@ _RINGS = {}
 
 # The most coefficients a conversion from a sparse polynomial writes densely.
 _MAX_DENSE_COEFFS = 1 << 20
+
+
+def _integer_coeff(c):
+    """A coefficient converted into ZZ: a rational or a floating-point number only when it is an
+    integer (ZZ['x'](1/2) and ZZ['x']([1/2, 1]) were polynomials over QQ), a residue by its lift."""
+    if type(c) is int:
+        return c
+    if isinstance(c, _F):
+        if c.denominator != 1:
+            raise TypeError("no conversion of this rational to integer")
+        return c
+    if isinstance(c, float) or hasattr(c, "parent"):
+        return ZZ(c)
+    return c
 
 
 def _dict_int(k):
@@ -2338,8 +2352,12 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^4 - 1).factor()
             (x - 1) * (x + 1) * (x^2 + 1)
-            sage: (2*x^2 - 2).factor()
-            2 * (x - 1) * (x + 1)
+            sage: F = (6*x^2 - 6).factor(); F
+            2 * 3 * (x - 1) * (x + 1)
+            sage: [(p.degree(), p.parent() is R) for p, _ in F]
+            [(0, True), (0, True), (1, True), (1, True)]
+            sage: R(-12).factor()
+            -1 * 2^2 * 3
             sage: (x^6 - 1).factor()
             (x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1)
         """
@@ -2357,8 +2375,10 @@ class Polynomial:
                 # (printed as Sage prints the integer factorization: 2^2 * 3)
                 cf = sa.factor(abs(content)) if abs(content) > 1 else None
                 return PolyFactorization([(p, e) for p, e in (cf or [])], unit, constant=cf, constant_value=1)
+            # (the content's primes are elements of the ring, as its other
+            # factors: p.degree() for each factor of 6*x^2 - 6)
             for p, e in (sa.factor(abs(content)) if abs(content) > 1 else []):
-                items.append((p, e))
+                items.append((Polynomial(self._ring, [p]), e))
             return PolyFactorization(items, unit)
         d, c = self._integral()
         content, fs = poly.factor(c) if self.degree() > 0 else (c[0], [])
@@ -2369,7 +2389,7 @@ class Polynomial:
             unit *= _F(lc) ** e
             # (each factor made monic in the engine: qpoly_scale by 1/lc)
             items.append((_from_tokens(self._ring, poly.qscale(g, _F(1, lc), raw=True)), e))
-        return PolyFactorization(items, _norm(unit), field=True)
+        return PolyFactorization(items, sa.QQ(unit), field=True)
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible.
@@ -2541,7 +2561,7 @@ class Polynomial:
             T = _sage_qqbar.AlgebraicReal if R is _sage_qqbar.AA else _sage_qqbar.AlgebraicNumber
             out = []
             for g, e in self.factor():
-                if isinstance(g, Polynomial):
+                if isinstance(g, Polynomial) and g.degree() > 0:
                     for r in _sage_qqbar._roots_of(_sage_qqbar._primitive(g.list()), _sage_qqbar.AlgebraicNumber):
                         if r._is_real_gen():
                             out.append((T(r._gen, r._c, r._civ), e))
@@ -2638,7 +2658,7 @@ class PolyFactorization(list):
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e, [_F(f)])
-        super().__init__(sorted(items, key=key))
+        super().__init__(items if constant is not None else sorted(items, key=key))  # (a constant's primes: increasing)
         self._unit = unit
         self._field = field
         self._constant = constant
@@ -2686,7 +2706,7 @@ class PolyFactorization(list):
         if self._constant is not None or (self._cv is not None and not self):
             s = repr(self._constant) if self._constant is not None else ""
             if self._unit == -1:
-                return "-" + s if s else "-1"
+                return "-1 * " + s if s else "-1"
             return s or "1"
 
         # Sage's Factorization._repr_: parenthesize compound factors unless
@@ -2723,7 +2743,7 @@ class PolyFactorization(list):
         """
         from _sage_expr import latex
         if self._constant is not None or (self._cv is not None and not self):
-            return str(latex(self._constant)) if self._constant is not None else ("-1" if self._unit == -1 else "1")
+            return ("-1 \\cdot " if self._unit == -1 else "") + str(latex(self._constant)) if self._constant is not None else ("-1" if self._unit == -1 else "1")
         if not self:
             return str(latex(self._unit))
         return _latex_factorization([(str(latex(f)), e) for f, e in self],

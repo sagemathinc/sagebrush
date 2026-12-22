@@ -1544,6 +1544,7 @@ class Polyhedron_:
         """
         if not isinstance(other, Polyhedron_):
             return self.translation(other)
+        _same_space(self, other, "+")
         vs = [[a + b for a, b in zip(u._v, v._v)] for u in self.vertices() for v in other.vertices()]
         rays = [r._v for r in self.rays()] + [r._v for r in other.rays()]
         lines = [r._v for r in self.lines()] + [r._v for r in other.lines()]
@@ -1625,6 +1626,7 @@ class Polyhedron_:
             sage: P & Q
             A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 4 vertices
         """
+        _same_space(self, other)
         ie = [h.vector() for h in self.inequalities()] + [h.vector() for h in other.inequalities()]
         eq = [h.vector() for h in self.equations()] + [h.vector() for h in other.equations()]
         ring = "RDF" if "RDF" in (self._ring, other._ring) else "QQ"
@@ -1643,6 +1645,7 @@ class Polyhedron_:
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); Q = Polyhedron(vertices=[[1, 1]]); P.convex_hull(Q)
             A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 4 vertices
         """
+        _same_space(self, other)
         vs = [v._v for v in self.vertices()] + [v._v for v in other.vertices()]
         rs = [v._v for v in self.rays()] + [v._v for v in other.rays()]
         ls = [v._v for v in self.lines()] + [v._v for v in other.lines()]
@@ -2149,6 +2152,8 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         raise ValueError("No such backend (=%s)" % backend)
     got_V = vertices is not None or rays is not None or lines is not None
     got_H = ieqs is not None or eqns is not None
+    if got_V and got_H:
+        raise ValueError("cannot specify both H- and V-representation.")
     rname = None
     if base_ring is not None:
         rname = {"Integer Ring": "ZZ", "Rational Field": "QQ", "Real Double Field": "RDF"}.get(repr(base_ring))
@@ -2164,16 +2169,27 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         rs = [list(r) for r in (rays or [])]
         ls = [list(l) for l in (lines or [])]
         allv = [x for v in vs + rs + ls for x in v]
+        if len({len(v) for v in vs + rs + ls}) > 1:
+            raise ValueError("Argument lengths differ!")
+        if ambient_dim is not None and (vs + rs + ls) and int(ambient_dim) != len((vs + rs + ls)[0]):
+            raise ValueError('ambient space dimension mismatch. Try removing the "ambient_dim" parameter.')
         n = len((vs + rs + ls)[0]) if (vs + rs + ls) else (int(ambient_dim) if ambient_dim is not None else 0)
         conv = []
         for x in allv:
             conv.append(_coerce_number(x))
         if any(isinstance(x, _RF) for x in conv):
             raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
+        _finite(conv)
         ring = rname or _ring_name([float(x) if isinstance(x, float) else x for x in conv] or [0])
         if ring == "RDF" and backend not in (None, "cdd"):
             raise ValueError("No such backend (=%s) implemented for given basering (=Real Double Field)." % backend)
+        if rname == "ZZ":
+            _integral(conv)
         cv = lambda v: [_coerce_number(x) for x in v]
+        for what, gens in (("ray", rs), ("line", ls)):
+            if any(all(x == 0 for x in cv(g)) for g in gens):
+                # (the zero vector gives no direction; it was dropped)
+                raise ValueError("PPL::%s(e): e == 0, but the origin cannot be a %s." % (what, what))
         if ring == "ZZ" and rname is None and any(_F(x).denominator != 1 for x in conv if not isinstance(x, float)):
             ring = "QQ"
         if ring == "ZZ" and rname is None and vs and (rs or ls):
@@ -2182,6 +2198,8 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         return _set_class(P, backend)
     ie = [[_coerce_number(x) for x in r] for r in (ieqs or [])]
     eq = [[_coerce_number(x) for x in r] for r in (eqns or [])]
+    if len({len(r) for r in ie + eq}) > 1:
+        raise ValueError("Argument lengths differ!")
     if not ie and not eq:
         if ambient_dim is None:
             raise ValueError("give the ambient dimension (ambient_dim) of a polyhedron without inequalities")
@@ -2191,10 +2209,36 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
         if ambient_dim is not None and int(ambient_dim) != n:
             raise ValueError("the inequalities do not have ambient dimension %d" % int(ambient_dim))
     allv = [x for r in ie + eq for x in r]
-    ring = rname or ("RDF" if any(isinstance(x, float) for x in allv) else "QQ")
-    if ring == "ZZ":
-        ring = "QQ"
-    return _set_class(_make_H(ie, eq, n, ring), backend)
+    _finite(allv)
+    ring = rname or ("RDF" if any(isinstance(x, float) for x in allv) else "QQ" if allv else "ZZ")
+    if ring != "ZZ":
+        return _set_class(_make_H(ie, eq, n, ring), backend)
+    # over ZZ: the inequalities and the vertices must be integral
+    _integral(allv)
+    P = _make_H(ie, eq, n, "QQ")
+    _integral([x for v in P._V for x in v._v])
+    P._ring = "ZZ"
+    return _set_class(P, backend)
+
+
+def _finite(xs):
+    """Refuse an infinite or undefined coordinate."""
+    if any(isinstance(x, float) and x - x != 0 for x in xs):
+        raise ValueError("the coordinates of a polyhedron must be finite numbers")
+
+
+def _integral(xs):
+    """Refuse a coordinate that is not an integer (base_ring=ZZ)."""
+    if any(_F(x).denominator != 1 for x in xs):
+        raise TypeError("no conversion of this rational to integer")
+
+
+def _same_space(P, Q, op=None):
+    """Refuse two polyhedra in spaces of different dimensions (the coordinates past the smaller one were dropped)."""
+    if P._n != Q._n:
+        if op:
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, P.parent(), Q.parent()))
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (P.parent(), Q.parent()))
 
 
 class _RF:

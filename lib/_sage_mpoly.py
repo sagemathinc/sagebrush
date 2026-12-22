@@ -125,7 +125,8 @@ class TermOrder:
 
     def __init__(self, name="degrevlex", n=0):
         if isinstance(name, TermOrder):
-            name = name._name
+            self.__dict__.update(name.__dict__)
+            return
         name = str(name)
         if name not in _ORDER_NAMES:
             raise ValueError("unknown term order %r" % name)
@@ -137,6 +138,8 @@ class TermOrder:
                 raise NotImplementedError("weighted term orders are not implemented")
         self._given = name
         self._name = _ORDER_NAMES[name]
+        # (an order given by weights is not the one given without them)
+        self._weights = tuple(int(t) for t in w) if name == "wdegrevlex" else None
         self.key = _order_key(self._name)
         self.flat = _flat_key(self._name)
 
@@ -154,7 +157,7 @@ class TermOrder:
         return self._given
 
     def __eq__(self, o):
-        return isinstance(o, TermOrder) and o._name == self._name
+        return isinstance(o, TermOrder) and o._name == self._name and o._weights == self._weights
 
     def __hash__(self):
         return hash(self._name)
@@ -623,7 +626,10 @@ class MPolynomialRing_(_ParentMethods):
             sage: R.<x,y> = QQ[]; R.monomial(2, 1)
             x^2*y
         """
-        return MPolynomial(self, {tuple(int(e) for e in exponents): self._dom.one})
+        e = tuple(int(e) for e in exponents)
+        if any(k < 0 for k in e):
+            raise OverflowError("can't convert negative value to unsigned long")
+        return MPolynomial(self, {e: self._dom.one})
 
     def change_ring(self, base_ring=None, names=None, order=None):
         """The ring with another base ring, names or order.
@@ -870,12 +876,26 @@ class MPolynomialRing_(_ParentMethods):
             if x._den.is_constant():
                 return x._num * self(1 / x._den.constant_coefficient())
             raise TypeError("fraction must have unit denominator")
+        if dom.p is not None and _nonintegral_real(x):
+            # (int() took its integer part: GF(7)['x, y'](1.9) was 1)
+            raise TypeError(_NO_MAPPING)
         c = dom._conv(x)
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
             return MPolynomial(self, {})
         if self._base is _sa().ZZ and _F(c).denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return MPolynomial(self, {(0,) * self._n: c})
+
+
+def _nonintegral_real(x):
+    """Whether x is a floating-point number (float, RR, RDF, RealField(p)) with a fractional part, an
+    infinity or a NaN: no residue modulo p."""
+    if type(x) in (int, bool, _F) or not (isinstance(x, float) or hasattr(x, "parent") and _ring_kind(x.parent()) == "real"):
+        return False
+    try:
+        return int(x) != x
+    except (ValueError, OverflowError):
+        return True
 
 
 def _ring_kind(R):
@@ -1828,6 +1848,8 @@ class MPolynomial:
             True
         """
         other = self._coerce(other)
+        if other is not None and (not other._d or other._d == self._d):
+            return True  # (0 divides 0; no division, which needs a unit leading coefficient)
         return _exact_div(other, self) is not None
 
     def __eq__(self, o):
@@ -4306,6 +4328,70 @@ def _groebner_int(F, R):
     return _reduce_basis([MPolynomial(R, {e: _F(c) for e, c in g.items()}) for g in G], R)
 
 
+def _min_hitting_set(sets, bound):
+    """The least number of elements meeting every one of the nonempty sets
+    (bit masks), or bound if that is less: exact, by branching on a
+    smallest set, component by component, with disjoint sets as the lower
+    bound.
+
+    EXAMPLES::
+
+        sage: from _sage_mpoly import _min_hitting_set  # sagebrush only
+        sage: _min_hitting_set({0b011, 0b110, 0b101}, 9), _min_hitting_set({1, 3, 12}, 9)  # sagebrush only
+        (2, 2)
+    """
+    # only the minimal sets matter
+    minimal = []
+    for s in sorted(sets, key=lambda s: (bin(s).count("1"), s)):
+        if not any(t & s == t for t in minimal):
+            minimal.append(s)
+    count = 0
+    while minimal and minimal[0] & (minimal[0] - 1) == 0:
+        # a set of one element: it is taken, and meets no other minimal set
+        minimal.pop(0)
+        count += 1
+    if not minimal or count >= bound:
+        return min(count, bound)
+    parts = []  # the connected components: [union, sets]
+    for s in minimal:
+        u, ss, rest = s, [s], []
+        for p in parts:
+            if p[0] & s:
+                u |= p[0]
+                ss += p[1]
+            else:
+                rest.append(p)
+        parts = rest + [[u, ss]]
+    if len(parts) > 1:
+        for _, ss in parts:
+            count += _min_hitting_set(ss, bound - count)
+            if count >= bound:
+                return bound
+        return count
+    used = lower = 0
+    for s in minimal:
+        if not s & used:
+            used |= s
+            lower += 1
+    if count + lower >= bound:
+        return bound
+    # one element of the first set is taken; those tried before are left out
+    first, left_out, best = minimal[0], 0, bound - count
+    bits = [1 << i for i in range(first.bit_length()) if first >> i & 1]
+    for b in sorted(bits, key=lambda b: -sum(1 for s in minimal if s & b)):
+        rest = [s & ~left_out for s in minimal if not s & b]
+        if all(rest):
+            best = min(best, 1 + _min_hitting_set(rest, best - 1))
+        left_out |= b
+        if best <= lower:
+            break
+    return count + best
+
+
+# the names (before a colon) of Sage's algorithm= for groebner_basis
+_GROEBNER_ALGORITHMS = ("singular", "libsingular", "toy", "macaulay2", "magma", "msolve", "giac", "ginv", "macaulay", "polybori")
+
+
 def groebner_basis(F, R):
     """A reduced Groebner basis of the ideal generated by F (over a field):
     Buchberger's algorithm, normal selection strategy, the Gebauer-Moeller
@@ -4595,6 +4681,9 @@ class MPolynomialIdeal:
             sage: len(B), B[-1].degree(), B[0].lm()
             (7, 64, x0)
         """
+        if algorithm and str(algorithm).split(":")[0] not in _GROEBNER_ALGORITHMS:
+            # (an accepted name chooses nothing: the reduced basis is unique)
+            raise NameError("Algorithm %r unknown." % (algorithm,))
         G = self._groebner()
         # (the zero ideal's basis is [0], as Sage's)
         return G if len(G) else PolynomialSequence(self._ring, [self._ring.zero()])
@@ -4780,22 +4869,20 @@ class MPolynomialIdeal:
             sage: R.<x,y,z> = QQ[]
             sage: R.ideal(x*y, z).dimension(), R.ideal(x - 1, y - 2, z).dimension()
             (1, 0)
+            sage: P = PolynomialRing(GF(2), 24, 'x'); P.ideal(P.gens()).dimension()
+            0
         """
         self._over_field("dimension")
         G = self._groebner()
         R = self._ring
         if any(g.is_constant() and g._d for g in G):
             return _sa().Integer(-1)
-        lms = [g._leading()[0] for g in G]
-        n = R._n
-        from itertools import combinations
-        for k in range(n, -1, -1):
-            for S in combinations(range(n), k):
-                Sset = set(S)
-                # S is independent if no leading monomial uses only variables in S
-                if not any(all(i in Sset for i in range(n) if e[i]) for e in lms):
-                    return _sa().Integer(k)
-        return _sa().Integer(0)
+        # a set of variables is independent when its complement meets the
+        # support of every leading monomial: n less the fewest variables
+        # that do (subsets were tried one by one: 2^24 of them for the ideal
+        # of 24 variables)
+        supports = {sum(1 << i for i, k in enumerate(g._leading()[0]) if k) for g in G}
+        return _sa().Integer(R._n - _min_hitting_set(supports, R._n))
 
     krull_dimension = dimension
 
@@ -6088,7 +6175,19 @@ class QuotientRingElement:
     def _latex_(self):
         return self._shown()._latex_()
 
-    def _other(self, o):
+    def _other(self, o, op=None):
+        R = self._Q._R
+        if op != "==" and o is not self and not isinstance(o, int):
+            # arithmetic takes what coerces into the cover ring, not whatever converts (a string, an
+            # element of GF(3) in a quotient over GF(2))
+            if o is None or isinstance(o, str):
+                return None
+            P = _sa().parent(o)
+            try:
+                if not isinstance(o, QuotientRingElement) and not _coerces_into(P, R):
+                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, P))
+            except NotImplementedError:
+                pass
         try:
             return self._Q(o)
         except (TypeError, ValueError):
@@ -6104,7 +6203,7 @@ class QuotientRingElement:
             if P is None:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
             return P, P._image(self), P._image(o)
-        o = self._other(o)
+        o = self._other(o, op)
         return None if o is None else (self._Q, self, o)
 
     def __add__(self, o):

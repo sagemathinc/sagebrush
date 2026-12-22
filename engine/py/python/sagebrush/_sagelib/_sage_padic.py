@@ -41,28 +41,51 @@ def _check(p, prec, type, print_mode):
     return p, prec, mode
 
 
-def _parent(p, prec, field, mode, pos, max_terms, alphabet=None):
-    key = (p, prec, field, mode, pos, max_terms, alphabet)
+def _parent(p, prec, field, mode, pos, max_terms, alphabet=None, show=None, sep="|"):
+    # (show, show_prec: "bigoh", "none" or "dots", the default of the modes digits and bars)
+    if show is None:
+        show = "dots" if mode in ("digits", "bars") else "bigoh"
+    key = (p, prec, field, mode, pos, max_terms, alphabet, show, sep)
     if key not in _RINGS:
         cls = pAdicFieldCappedRelative if field else pAdicRingCappedRelative
-        _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet)
+        _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet, show, sep)
     return _RINGS[key]
 
 
-def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label):
+def _show_prec(show_prec, mode):
+    """The option show_prec as "bigoh", "none" or "dots" (Sage's rules)."""
+    dots = mode in ("digits", "bars")
+    if show_prec is None:
+        return "dots" if dots else "bigoh"
+    if isinstance(show_prec, bool):
+        return "none" if not show_prec else "dots" if dots else "bigoh"
+    if show_prec in ("none", "bigoh") or (dots and show_prec == "dots"):
+        return show_prec
+    raise ValueError("show_prec must be either a boolean, 'none'%s when printing mode is %s" % (", 'bigoh' or 'dots'" if dots else " or 'bigoh'", mode))
+
+
+def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec=None, print_sep=None):
     p, prec, mode = _check(p, prec, type, print_mode)
+    show = _show_prec(show_prec, mode)
     if label is not None:
         raise ValueError("label keyword only supported for lattice precision")
     alphabet = None
-    if mode == "digits":
-        if print_max_terms is not None and print_max_terms >= 0:
+    if mode == "bars" and print_max_terms is not None and print_max_terms >= 0:
+        if show == "dots":
             raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
+        raise NotImplementedError("print_max_terms in the print mode %r is not available in sagebrush yet" % (mode,))
+    if mode == "digits":
+        if print_max_terms is not None and print_max_terms >= 0 and show == "dots":
+            raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
+        if print_max_terms is not None and print_max_terms >= 0:
+            raise NotImplementedError("print_max_terms in the print mode %r is not available in sagebrush yet" % (mode,))
         alphabet = _DIGITS if print_alphabet is None else tuple(print_alphabet)
         if p > len(alphabet):
             raise ValueError("the digit alphabet is too short for the prime")
         alphabet = alphabet[:p]
         print_pos, print_max_terms = True, None
-    return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet)
+    return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet, show,
+                   "|" if print_sep is None or mode != "bars" else str(print_sep))
 
 
 def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -81,7 +104,7 @@ def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         sage: Zp(5, 6, print_mode='terse')(-1)
         15624 + O(5^6)
     """
-    return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
+    return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec, print_sep)
 
 
 def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -108,7 +131,7 @@ def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         ...
         NotImplementedError: ...
     """
-    return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
+    return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label, show_prec, print_sep)
 
 
 def ZpCR(p, prec=20, *args, **kwds):
@@ -171,9 +194,9 @@ class pAdicGeneric_:
 
     _field = False
 
-    def __init__(self, p, prec, mode, pos, max_terms, alphabet=None):
+    def __init__(self, p, prec, mode, pos, max_terms, alphabet=None, show="bigoh", sep="|"):
         self._p, self._prec, self._mode, self._pos, self._max_terms = p, prec, mode, pos, max_terms
-        self._alphabet = alphabet
+        self._alphabet, self._show, self._sep = alphabet, show, sep
 
     def __repr__(self):
         return "%d-adic %s with capped relative precision %d" % (self._p, "Field" if self._field else "Ring", self._prec)
@@ -182,7 +205,7 @@ class pAdicGeneric_:
         return "\\Bold{%s}_{%d}" % ("Q" if self._field else "Z", self._p)
 
     def __hash__(self):
-        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet))
+        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep))
 
     def __eq__(self, o):
         return self is o
@@ -298,7 +321,7 @@ class pAdicGeneric_:
             sage: Zp(5, 6).fraction_field()
             5-adic Field with capped relative precision 6
         """
-        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet)
+        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep)
 
     def integer_ring(self):
         """Zp with the same precision cap and printing.
@@ -308,7 +331,7 @@ class pAdicGeneric_:
             sage: Qp(5, 6).integer_ring()
             5-adic Ring with capped relative precision 6
         """
-        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet)
+        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet, self._show, self._sep)
 
     def zero(self):
         """The exact zero.
@@ -625,6 +648,8 @@ def _pushout(A, B):
         return A if A._field else B
     if A._prec != B._prec:
         return A if A._prec > B._prec else B
+    if A._show != B._show and A._mode == B._mode:
+        return A  # (Sage: the left operand's, 1 + 1 is 2 with show_prec=False on the left)
     return B
 
 
@@ -646,7 +671,7 @@ def _series_pushout(X, Y):
     choice for one element operation; the review's CORR-D9E-1)."""
     if _coerces(Y, X):
         return X
-    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet)
+    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet, X._show, X._sep)
 
 
 class _PadicExpansion:
@@ -713,11 +738,17 @@ class pAdicCappedRelativeElement:
         x, p = self._x, P._p
         if x.is_exact_zero():
             return "0"
+        # (the mode asked for by str(mode) keeps its own default)
+        show = P._show if mode == P._mode else "dots" if mode in ("digits", "bars") else "bigoh"
         big = _bigoh_str(p, x.absprec(), latex)
+        tail = " + " + big if show == "bigoh" else ""
+        if mode in ("digits", "bars"):
+            s = _digits_str(x, mode, P._alphabet, P._sep, show == "dots")
+            if show == "bigoh" and not x.u:
+                return big
+            return s + tail
         if not x.u:
-            if mode in ("digits", "bars"):
-                return _digits_str(x, mode, P._alphabet)
-            return big
+            return big if tail else "0"
         if mode == "series":
             ds = x.digits() if P._pos else x.balanced_digits()
             terms = [(e, d) for e, d in ds if d != 0]
@@ -732,21 +763,21 @@ class pAdicCappedRelativeElement:
                     s += (" - " if d < 0 else " + ") + t
             if len(shown) < len(terms):
                 s += " + ..."
-            return s + " + " + big
+            return s + tail
         if mode == "val-unit":
-            u = x.u if P._pos else _centered(x.u, p ** x.r)
+            u = x.u if P._pos or p == 2 else _centered(x.u, p ** x.r)
             us = str(u) if u >= 0 or x.v == 0 else "(%d)" % u
             if x.v == 0:
-                return "%s + %s" % (us, big)
+                return us + tail
             pv = str(p) if x.v == 1 else ("%d^{%d}" % (p, x.v) if latex else "%d^%d" % (p, x.v))
-            return "%s %s %s + %s" % (pv, "\\cdot" if latex else "*", us, big)
+            return "%s %s %s%s" % (pv, "\\cdot" if latex else "*", us, tail)
         if mode == "terse":
-            u = x.u if P._pos else _centered(x.u, p ** x.r)
+            u = x.u if P._pos or p == 2 else _centered(x.u, p ** x.r)
             if x.v >= 0:
-                return "%d + %s" % (u * p ** x.v, big)
+                return "%d%s" % (u * p ** x.v, tail)
             den = str(p) if x.v == -1 else ("%d^{%d}" % (p, -x.v) if latex else "%d^%d" % (p, -x.v))
-            return "%d/%s + %s" % (u, den, big)
-        return _digits_str(x, mode, P._alphabet)
+            return "%d/%s%s" % (u, den, tail)
+        raise AssertionError(mode)
 
     def _latex_(self):
         return self._repr_(latex=True)
@@ -1485,26 +1516,37 @@ def _term_str(d, p, e, latex=False):
     return pe if d == 1 else "%d*%s" % (d, pe)
 
 
-def _digits_str(x, mode, alphabet):
-    """Sage's 'digits' and 'bars' modes: '...' then the digits of p^k from
-    k = max(A - 1, 0) down to min(v, 0) (A the absolute precision), '?'
-    where k >= A, a point before p^-1."""
+def _digits_str(x, mode, alphabet, sep="|", dots=True):
+    """Sage's 'digits' and 'bars' modes.  With dots (show_prec='dots', the default): '...' then the digits
+    of p^k from k = max(A - 1, 0) down to min(v, 0) (A the absolute precision), '?' where k >= A, a point
+    before p^-1.  Without: the digits from the leading one that is not 0, and 0 for O(p^A).
+
+    This diverges from SageMath: without the dots its 'digits' mode leaves out the zeros
+    after the point, so that 1/9 and 1/3 are both .1 (its 'bars' mode keeps them, |.|0|1)."""
     if mode == "digits":
         alphabet = _DIGITS if alphabet is None else alphabet
         if x.p > len(alphabet):
             raise ValueError("the digit alphabet is too short for the prime")
+        sep = ""
     A = x.absprec()
-    v = A if x.is_zero() else x.v
+    # (O(p^A) for A <= 0 shows the first known 0, at p^(A - 1): ...?.??0 is O(p^-2))
+    v = (A if A > 0 else A - 1) if x.is_zero() else x.v
     dig = dict(x.digits())
+    if dots:
+        top = max(A - 1, 0)
+    elif x.is_zero():
+        return "0"
+    else:
+        top = max(max(k for k, d in dig.items() if d), -1)
     out = []
-    for k in range(max(A - 1, 0), min(v, 0) - 1, -1):
+    if top < 0 or (mode == "bars" and A <= 0 and v < 0):
+        out, top = [""], -1
+    for k in range(top, min(v, 0) - 1, -1):
         if k == -1:
             out.append(".")
         d = dig.get(k, 0)
-        out.append("?" if k >= A else alphabet[d] if mode == "digits" else str(d))
-    if mode == "digits":
-        return "..." + "".join(out)
-    return "..." + "|".join(out)
+        out.append("?" if dots and k >= A > v else alphabet[d] if mode == "digits" else str(d))
+    return ("..." if dots else "") + sep.join(out)
 
 
 def _ratrec(a, m):
