@@ -1144,11 +1144,17 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   for (const [n, b, want] of [["dollars", "$@$ \\x", "new old"], ["display", "$$@$$ \\x", "new old"], ["parens", "\\(@\\) \\x", "new old"], ["brackets", "\\[@\\] \\x", "new old"], ["text-in-math", "$\\text{$@$\\x} \\x$ \\x", "new old old old"],
     ["math-kept-through", "$@ \\mbox{$\\x$} \\x$ $\\x$", "new new new old"], ["two-formulas", "$a$$b$ $@$ \\x", "new old"], ["display-then-formula", "$$a$$$@$ \\x", "new old"], ["two-displays", "$$a$$ $$@$$ \\x", "new old"], ["empty-in-a-box", "\\mbox{$$@} \\x", "new old"],
     ["not-closed", "$a\n\n\\renewcommand\\x{new}$b$ \\x", "new"], ["after-a-display", "$$a$$ \\renewcommand\\x{new}$b$ \\x", "new"], ["not-closed-in-a-box", "{@ \\mbox{$$a}} \\x", "new old"], ["not-closed-in-a-cell", "\\begin{center}@ \\begin{tabular}{l}$a\\end{tabular}\\end{center} \\x", "new old"],
+    ["nothing-in-a-formula", "$\\gdef\\y{1}$ \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["dollar-macros", "\\def\\bi{$}\\def\\ei{$}\\bi\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["display-end-over-two-lines", "$$a$%\n$\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["display-end-by-macros", "\\def\\ei{$}$$a\\ei\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["extra-brace", "\\renewcommand\\x{new}a} \\x", "new"], ["extra-egroup", "\\renewcommand\\x{new}a\\egroup{} \\x", "new"], ["not-closed-before-a-list", "$a \\begin{itemize}\\item b\\end{itemize}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["not-closed-before-a-heading", "$a\n\\section{S}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["not-closed-before-a-cell", "\\begin{tabular}{l|l}$a@ & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
     ["bgroup", "\\bgroup@ \\egroup\\x", "new old"], ["bgroup-and-brace", "\\bgroup@ }\\x", "new old"], ["brace-and-egroup", "{@ \\egroup\\x", "new old"],
     ["bgroup-in-math", "$\\bgroup@\\egroup\\x$ \\x", "new old old"], ["ifnextchar-bgroup", "\\makeatletter\\def\\t{\\@ifnextchar\\bgroup{\\x}{no}}\\makeatother\\t{a} \\t b", "old"], ["ifx-bgroup", "\\def\\t{\\ifx\\n\\bgroup\\x\\fi}\\futurelet\\n\\t{a}", "old"]]) {
     const h = all(new Engine().update(doc(b.replaceAll("@", D).replaceAll("\\@".replace("@", D), "\\@")), { cold: true })), got = h.match(/old|new/g)?.join(" ");
     check("local-definition-in-" + n, got === want && !/[be]group/.test(h), h.slice(0, 200));
   }
+  // (left open in an environment of the document's own: the text after it is text)
+  { const got = all(new Engine().update(doc("\\newenvironment{nt}{\\itshape}{}\\begin{nt}cost 5$ a\\end{nt} after $b$ end"), { cold: true })); check("formula-not-closed-in-own-environment", /not closed\s+after\s+b\s+end/.test(got), got); }
 }
 {
   // source positions (sync): each chunk's pos is the offset of the line where it begins; after an edit above them

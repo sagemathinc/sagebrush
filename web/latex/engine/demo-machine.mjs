@@ -140,6 +140,8 @@ const CELL_ENDS = new Set(["\\", "tabularnewline", "cr"]);
 const CELL_ENVS = new Set(["tabular", "tabular*", "tabularx", "tabulary", "longtable", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases",
   "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "aligned", "alignedat", "split", "gather", "gather*", "gathered", "multline", "multline*", "eqnarray", "eqnarray*",
   "dcases", "dcases*", "rcases", "rcases*", "drcases", "drcases*", "cases*", "matrix*", "pmatrix*", "bmatrix*", "Bmatrix*", "vmatrix*", "Vmatrix*"]);
+// (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
+const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
@@ -150,28 +152,32 @@ export class Machine extends CoreMachine {
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
+    this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"]].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives();
   }
   // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own)
   cellTok(t) {
-    if (this.groups[this.groups.length - 1]?.kind !== "cell") return false;
+    let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--;   // (an unclosed formula ends with its cell)
+    if (this.groups[n]?.kind !== "cell") return false;
     return isCs(t) ? CELL_ENDS.has(this.intern.name(t)) : catOf(t) === CAT.ALIGN;
   }
   emit(t) {
-    if (this.cellTok(t)) { this.endGroup("cell"); this.beginGroup("cell"); }
-    const math = isCs(t) ? (this.mathToks ??= ["(", "[", ")", "]", "par"].map((n) => this.csTok(n))).indexOf(t) : catOf(t) === CAT.MATH ? 5 : -1;
-    if (math >= 0) this.mathTok(math);
+    if (this.cellTok(t)) { this.endMath(); this.endGroup("cell"); this.beginGroup("cell"); }
+    const math = isCs(t) ? this.mathToks.get(t) : catOf(t) === CAT.MATH ? "$" : undefined;
+    if (math) this.mathTok(math);
     this.emitTok(t);
-    if (math === 5) this.mathPos = this.ev.length;
+    if (this.mathPos === -1) this.mathPos = this.ev.length;
   }
-  // (a formula is a group: from $, $$, \( or \[ to its end. A second $ right after the first makes it a display, right after
-  //  a display's end it is that end's; a paragraph's end ends an unclosed one)
+  endMath() { while (this.groups[this.groups.length - 1]?.kind === "math") this.endGroup("math"); }
+  // (a formula is a group: from $, $$, \( or \[ to its end; a paragraph's end ends an unclosed one. As in TeX, a $ whose
+  //  next token is a $ begins a display, and the $ after a display's end belongs to that end)
   mathTok(k) {
-    const top = this.groups[this.groups.length - 1], open = top?.kind === "math", next = k === 5 && this.mathPos === this.ev.length ? this.mathDbl : null;
-    this.mathDbl = null;
-    if (open && next === "open") top.display = true;
-    else if (open && k > 1) { if (k === 5 && top.display) this.mathDbl = "close"; this.endGroup("math"); }
-    else if (!open && k !== 2 && k !== 3 && k !== 4 && next !== "close") { this.beginGroup("math"); if (k === 5) this.mathDbl = "open"; }
+    const pair = this.mathPos === this.ev.length || this.mathPair;   // (the second $ of $$: nothing more to do)
+    this.mathPos = null; this.mathPair = false;
+    if (k === "$" && pair) return;
+    const top = this.groups[this.groups.length - 1], dollar = () => { const n = this.nextRaw(); if (n !== null) this.back(n); return n !== null && !isCs(n) && catOf(n) === CAT.MATH; };
+    if (top?.kind === "math") { if (k === "open") return; if (k === "$" && top.display) { this.mathPair = dollar(); this.mathPos = -1; } this.endGroup("math"); }
+    else if (k === "$" || k === "open") { this.beginGroup("math"); if (k === "$" && dollar()) this.mathPair = this.groups[this.groups.length - 1].display = true; }
   }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
@@ -282,7 +288,9 @@ export class Machine extends CoreMachine {
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   // (one not closed ends with the group around it)
-  endGroup(kind) { if (kind !== "math") while (this.groups[this.groups.length - 1]?.kind === "math") super.endGroup("math"); if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  endGroup(kind) { if (kind !== "math") while (this.groups[this.groups.length - 1]?.kind === "math") super.endGroup("math"); if (kind === "brace") this.mark({ k: "c" });
+    if (kind === "brace" && this.inBody && this.groups.length === this.docLevel) { this.d("E-EXTRA-ENDGROUP"); return; }   // (one } too many: TeX goes on without it)
+    super.endGroup(kind); }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
@@ -552,7 +560,8 @@ export class Machine extends CoreMachine {
         if (this.getS("m:magma") !== ourMagma) this.mark({ k: "own", name: "magma" });
         for (const e of MAGMA_ENVS) if (this.getS("m:" + e) !== undefined) this.mark({ k: "own", name: e });
       }
-      else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
+      if (NOT_IN_MATH.test(env)) this.endMath();
+      if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
       if (CELL_ENVS.has(env) && this.getS("m:" + env) === undefined) this.beginGroup("cell");
@@ -577,7 +586,7 @@ export class Machine extends CoreMachine {
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
       //  environment, whose end code closes the table itself)
-      if (env !== "document" && this.getS("m:end" + env) === undefined) while (this.groups[this.groups.length - 1]?.kind === "math") this.endGroup("math");
+      if (env !== "document" && this.getS("m:end" + env) === undefined) this.endMath();
       { const gs = this.groups, n = gs.length; if (gs[n - 1]?.kind === "cell" && env !== "document" && (gs[n - 2]?.env === env || this.getS("m:end" + env) === undefined)) this.endGroup("cell"); }
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
@@ -597,14 +606,14 @@ export class Machine extends CoreMachine {
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
     // environment's command: there, nothing)
     P.prim("sb@column", function (t) {
-      const top = this.groups[this.groups.length - 1];
+      this.endMath(); const top = this.groups[this.groups.length - 1];
       if (top?.env === "column") return;
       if (top?.kind === "sbcol") this.endGroup("sbcol");
       this.emit(t);
       if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
-    P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
+    P.prim("sb@endgroup", function () { this.endMath(); const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
@@ -827,6 +836,7 @@ export class Machine extends CoreMachine {
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
         if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        if (ctr && nm !== "footnote") this.endMath();
         this.beginGroup("arg");   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
