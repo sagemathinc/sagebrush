@@ -16,6 +16,14 @@ def _sa():
 _FIELDS = {}
 
 
+def FractionField(R):
+    """The fraction field supplied by R, also called Frac."""
+    field = getattr(R, "fraction_field", None)
+    if field is None:
+        raise NotImplementedError("FractionField of %r is not available in sagebrush yet" % (R,))
+    return field()
+
+
 def FractionField_(R):
     """The fraction field of the polynomial ring R (cached).
 
@@ -345,6 +353,12 @@ class FractionFieldElement:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
+    def _symbolic_(self):
+        sa = _sa()
+        if self._num.base_ring() not in (sa.ZZ, sa.QQ):
+            raise TypeError("unable to convert fraction field element to the Symbolic Ring")
+        return sa.SR(self._num) / sa.SR(self._den)
+
     def _coerce(self, o):
         if isinstance(o, FractionFieldElement):
             return o
@@ -388,6 +402,15 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
+        # Don't read a vector as polynomial coefficients. Leave unrelated
+        # fields to the usual coercion checks below.
+        from _sage_matrix import Vector, _is_ffvector, _fraction_field_vector
+        if isinstance(o, Vector):
+            if o.base_ring() is _sa().SR:
+                return NotImplemented
+            _fraction_field_vector()
+        if _is_ffvector(o) and o.base_ring() is self._num.base_ring():
+            _fraction_field_vector()
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented

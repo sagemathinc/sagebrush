@@ -17,7 +17,9 @@ CLI = ROOT / "dist/src/cli.js"
 def fault(target, old, new):
     """Install one changed function in the CLI process, leaving the tree untouched."""
     module, *path = target.split(".")
-    source = (ROOT / "lib" / ("_sage_" + module + ".py")).read_text()
+    if module != "sympy":
+        module = "_sage_" + module
+    source = (ROOT / "lib" / ("sympy/__init__.py" if module == "sympy" else module + ".py")).read_text()
     node = ast.parse(source)
     for name in path:
         node, = [n for n in node.body if getattr(n, "name", None) == name]
@@ -26,7 +28,7 @@ def fault(target, old, new):
     code = body.replace(old, new)
     if len(path) == 2:
         code += "\n%s.%s = %s" % (path[0], name, name)
-    prefix = "import _sage_%s as mod\nexec(%r, mod.__dict__)" % (module, code)
+    prefix = "import %s as mod\nexec(%r, mod.__dict__)" % (module, code)
     if len(path) == 1 and not name.startswith("_"):
         prefix += "\n%s = mod.%s" % (name, name)
     return prefix

@@ -183,5 +183,15 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "fail-closed Ziv check: a value whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I needs an integer order and a finite real argument\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I numerical evaluation needs mpmath\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  }
 }
