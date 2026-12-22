@@ -159,6 +159,9 @@ def range_(sess, call, args):
     from .base import combine
     from .summary import factor_summaries, max_, min_
     from .factors import is_factor
+    from .summary import frame_summaries
+    # (a data frame first: Summary.data.frame's values, then range.default as for any vector; #3149)
+    args = frame_summaries(call, args, "range", ("na.rm", "finite"))
 
     def classed(v):
         return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
@@ -202,14 +205,30 @@ def range_(sess, call, args):
                 drop = fin.data[0] or (nr is not None and nr.data[0])
                 return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
     finite = _flag(_arg(args, "finite"), "finite", call)
+    na_arg = _arg(args, "na.rm")
+    plain = na_arg is None or isinstance(na_arg, RVector) and na_arg.type == "logical" and len(na_arg.data) == 1 \
+        and na_arg.data[0] is not None
+    na_rm = _flag(na_arg, "na.rm", call) if plain else None
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
     if x is NULL:
         x = RVector("logical", [])
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
+    if na_rm is None:
+        # (any other na.rm: numbers go to .rangeNum's if (na.rm), whose condition is if's, R 4.5.3: list() and
+        # logical(0) are "argument is of length zero", list(TRUE, FALSE) "the condition has length > 1", list(TRUE)
+        # not interpretable, 1 and "T" are TRUE; #3149. Logicals and strings go elsewhere: still refused)
+        if finite or x.type not in ("integer", "double") or x.attrs and set(x.attrs) - {"names"}:
+            raise NotSupported("na.rm = other than TRUE or FALSE")
+        from .eval import _condition
+        from .parse import parse
+        try:
+            na_rm = _condition(na_arg, parse("if (na.rm) x <- x[!is.na(x)]")[0])
+        except RError as err:
+            err.frames = ["range", ".rangeNum"]
+            raise
     n = len(x.data)
     # (the combined vector, and the finite copy, held while min and max run)
     with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
@@ -244,6 +263,19 @@ def _cumulative(sess, call, args, op):
         # (R's cumulative functions dispatch to Math.factor: its error, in sumfactor (rill-more))
         from .sumfactor import math_error
         raise math_error(op, call)
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
+        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
+        from .values import Lang, sym
+        if has_class(x, "Date"):
+            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
+            err.frames = ["Math.Date"]
+        else:
+            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
+            err.frames = ["Math.difftime"]
+        raise err
+    if x.attrs and "class" in x.attrs:
+        raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
