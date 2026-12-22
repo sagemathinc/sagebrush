@@ -386,7 +386,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (the Files section's other registered locations, as last read: locations.ts)
   // (its Trash, where it has one (trashDir): read when opened, and again on each change while open)
   // (its folders opened in place: each read when opened, and again on each change while open, numbered as the top's)
-  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void; asked: number; trashOpen: boolean; trash: LocationEntry[] | null; trashError?: string; trashAsked: number; open: Set<string>; kids: Map<string, LocationEntry[] | null>; kidError: Map<string, string>; kidAsked: Map<string, number> };
+  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void; asked: number; trashOpen: boolean; trash: LocationEntry[] | null; trashError?: string; trashAsked: number; open: Set<string>; kids: Map<string, LocationEntry[] | null>; kidError: Map<string, string>; kidAsked: Map<string, number>; /** Paths whose Keep is asked and not answered yet. */ pinning: Set<string> };
   const others = new Map<string, OtherLocation>();
   // (each write the browser offers: all of them on this browser's workspace; on a project's files only those its tree
   //  says it can do (project-files.ts `can`: New folder, Rename and Move, Move to Trash), so nothing is offered that
@@ -446,6 +446,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  refresh meanwhile shows at that path (a project's file replaced elsewhere is a new entry, refused))
   let draggingSeen: Entry[] = [];
   const MOVE_TYPE = "application/x-sagebrush-paths";
+  // (the location this drag was already told it can't drop on, null if none yet; when the last dragover was; the toast
+  //  that said so)
+  let refusedBy: string | null = null, overAt = -Infinity, refusedToast: typeof toast = null;
   const selAll = h("input", { type: "checkbox" });
   selAll.setAttribute("aria-label", "Select all shown");
   const selCount = h("span");
@@ -620,6 +623,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
         if (renamingNow || !ev.dataTransfer) return void ev.preventDefault();
+        refusedBy = null;
         dragging = selected.has(e.path) ? [...selected] : [e.path];
         draggingSeen = entries.filter((x) => dragging!.includes(x.path));
         ev.dataTransfer.setData(MOVE_TYPE, JSON.stringify(dragging));
@@ -1239,17 +1243,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // folder's path, or for the list itself where the drop lands: a file row's own folder, else the top folder)
   function dropTarget(el: HTMLElement, folder: string | ((ev: DragEvent) => string)) {
     const at = (ev: DragEvent) => (typeof folder === "string" ? folder : folder(ev));
-    // (over another location's node or rows: they take nothing yet, so neither files nor this list's rows are dropped
-    //  there (never moved or uploaded into this browser's own folders instead), and a drop says so)
-    const elsewhere = (ev: DragEvent) => (ev.target as Element | null)?.closest?.<HTMLElement>("[data-location]")?.dataset.location;
-    const refuse = (ev: DragEvent) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "none";
-      tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop"));
-    };
     el.addEventListener("dragover", (ev) => {
-      if (elsewhere(ev)) return refuse(ev);
       const types = ev.dataTransfer?.types ?? [];
       const rows = types.includes(MOVE_TYPE);
       if (!types.includes("Files") && !rows) return;
@@ -1262,12 +1256,6 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     });
     el.addEventListener("dragleave", () => el.classList.remove("drop"));
     el.addEventListener("drop", (ev) => {
-      const id = elsewhere(ev);
-      if (id) {
-        refuse(ev);
-        dragging = null;
-        return say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
-      }
       if (ev.dataTransfer?.types.includes(MOVE_TYPE)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1290,6 +1278,44 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
+  // (over another location's node or rows: they take nothing yet, so neither files nor this list's rows are dropped
+  //  there (never moved or uploaded into this browser's own folders instead, nor left to the page). Said while the drag
+  //  is over them, not on drop: refused (dropEffect "none"), a real drag gets no drop event. In the capture phase, and
+  //  on every panel, so a read-only one refuses too)
+  const refuse = (ev: DragEvent) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "none";
+    tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop"));
+  };
+  const refuseElsewhere = (ev: DragEvent) => {
+    const id = (ev.target as Element | null)?.closest?.<HTMLElement>("[data-location]")?.dataset.location;
+    if (!id) return;
+    refuse(ev);
+    const types = ev.dataTransfer?.types ?? [], dropped = ev.type === "drop";
+    // (once per drag; a drop, should a browser send one, says it only if this location hasn't)
+    if ((types.includes("Files") || types.includes(MOVE_TYPE)) && (dropped ? refusedBy !== id : refusedBy === null)) {
+      refusedBy = id;
+      say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
+      refusedToast = toast;
+    }
+    if (dropped) dragging = refusedBy = null;
+  };
+  tree.addEventListener("dragover", refuseElsewhere, true);
+  tree.addEventListener("drop", refuseElsewhere, true);
+  // (that toast shortens the list, so it may come up under the pointer: let go there is refused too, never the page's
+  //  own drop, which would upload the file)
+  const refuseOnToast = (ev: DragEvent) => { if (toast && toast === refusedToast) refuse(ev); };
+  toastEl.addEventListener("dragover", refuseOnToast);
+  toastEl.addEventListener("drop", refuseOnToast);
+  // (a drag from outside has no start or end event here, and Safari's dragenter doesn't say what was left: a new drag is
+  //  one with no dragover anywhere on the page for a second (they come several times a second, even at rest). A row of
+  //  this list has its dragstart)
+  const dragSeen = (ev: DragEvent) => {
+    if (ev.timeStamp - overAt > 1000 && !(dragging && ev.dataTransfer?.types.includes(MOVE_TYPE))) refusedBy = null;
+    overAt = ev.timeStamp;
+  };
+  document.addEventListener("dragover", dragSeen, true);
   if (can("rename") || can("upload") || (remote && writable)) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
@@ -1438,22 +1464,27 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (state || e.error) r.setAttribute("aria-label", [name, state, e.error].filter(Boolean).join(": "));
     // (Keep on this device, where the location can (caps.pin): a toggle; a refusal (this device full) said in the
     //  location's words; the row drawn again from the location's own answer, never assumed)
-    if (loc?.caps.pin && loc.pin) {
+    if (x && loc?.caps.pin && loc.pin) {
       const pin = loc.pin.bind(loc), on = !!e.pinned;
       const k = h("button", { className: "lkeep", textContent: on ? "Kept" : "Keep", title: on ? "Stop keeping on this device" : "Keep on this device" }) as HTMLButtonElement;
       k.setAttribute("aria-pressed", String(on));
       // (a toggle's name stays the same; aria-pressed says whether it's on)
       k.setAttribute("aria-label", `Keep ${name} on this device`);
-      // (one request at a time: marked busy, not disabled, so the focus stays on it while the location answers)
-      let busy = false;
+      // (one request at a time: marked busy, not disabled, so the focus stays on it while the location answers; kept
+      //  with the location (x.pinning), so a toggle drawn again meanwhile is busy too, and gone when the location goes)
+      if (x.pinning.has(e.path)) k.setAttribute("aria-disabled", "true");
       k.onclick = async (ev) => {
         ev.stopPropagation();
-        if (busy) return;
-        busy = true;
+        if (x.pinning.has(e.path)) return;
+        x.pinning.add(e.path);
         k.setAttribute("aria-disabled", "true");
         try { await pin(e.path, !on); }
         catch (err) { sayError(`${nameOf(e.path)}: ${String((err as Error)?.message ?? err)}`); }
-        finally { busy = false; k.removeAttribute("aria-disabled"); }
+        finally {
+          x.pinning.delete(e.path);
+          // (the toggle as drawn now, unless the location went meanwhile: one registered again has its own)
+          if (others.get(id) === x) tree.querySelector(`.lrow[data-location="${CSS.escape(id)}"][data-lpath="${CSS.escape(e.path)}"] .lkeep`)?.removeAttribute("aria-disabled");
+        }
         void loadLocation(id);
       };
       r.append(k);
@@ -1515,7 +1546,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     let changed = false;
     for (const [id, x] of others) if (now.get(id) !== x.loc) { x.off(); others.delete(id); changed = true; }
     for (const [id, loc] of now) if (!others.has(id)) {
-      const x: OtherLocation = { loc, entries: null, off: () => {}, asked: 0, trashOpen: false, trash: null, trashAsked: 0, open: new Set(), kids: new Map(), kidError: new Map(), kidAsked: new Map() };
+      const x: OtherLocation = { loc, entries: null, off: () => {}, asked: 0, trashOpen: false, trash: null, trashAsked: 0, open: new Set(), kids: new Map(), kidError: new Map(), kidAsked: new Map(), pinning: new Set() };
       others.set(id, x);
       // (a change drawn at once (its status: a location gone offline or locked shows so, never its last entries),
       //  then read again)
@@ -1535,7 +1566,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     refresh,
     destroy() {
       offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
-      unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); if (iconTimer) clearTimeout(iconTimer);
+      unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); document.removeEventListener("dragover", dragSeen, true); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },
     minute: tick,
