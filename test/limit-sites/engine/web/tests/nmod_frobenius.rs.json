@@ -1,0 +1,17 @@
+{
+ "engine/web/tests/nmod_frobenius.rs :: nmod_frobenius_answers_refuses_and_stops :: assert!(e.contains(&format!(\"{} rows, more than {}\", FROB_MAX_N + 1, FROB_MAX_N)), \"{e}\"); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/web/tests/nmod_frobenius.rs :: nmod_frobenius_answers_refuses_and_stops :: let e = err(&q(&\"0\".repeat(FROB_MAX_TEXT + 1), \"7\")); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/web/tests/nmod_frobenius.rs :: nmod_frobenius_answers_refuses_and_stops :: let e = err(&q(&vec![\"0\"; FROB_MAX_N + 1].join(\";\"), \"7\")); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ }
+}

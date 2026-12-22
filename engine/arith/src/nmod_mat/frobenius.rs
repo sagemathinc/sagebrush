@@ -38,7 +38,7 @@
 //! possible degree) costs about 1.5 n^3 multiply-adds; extra samples
 //! multiply a level's cost by at most K + 1, and a failure repeats only
 //! the levels it goes back over.
-
+//!
 //! The method is the classical cyclic decomposition by maximal vectors in
 //! successive quotients (see e.g. N. Jacobson, Basic Algebra I, 3.10, for
 //! the module theory; the Krylov spinning with an incremental echelon basis

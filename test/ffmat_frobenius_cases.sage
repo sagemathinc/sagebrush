@@ -42,12 +42,31 @@ def counting(M):
     return r
 
 
+def reference_minpoly(self, var="x"):
+    # FFMatrix.minpoly as it was before the engine's route and the Krylov
+    # vectors: the first linear dependence among I, M, M^2, ...
+    n = self.nrows()
+    R = PolynomialRing(self._base, var)
+    powers = [identity_matrix(self._base, n)]
+    for d in range(1, n + 1):
+        powers.append(powers[-1] * self)
+        k = FM.FFMatrix(self._base, [P.list() for P in powers]).left_kernel()
+        if k.dimension() > 0:
+            return R(list(k._basis[-1])).monic()
+    return self.charpoly(var)
+
+
+MINPOLY = FM.FFMatrix.minpoly
+
+
 def python_path(f):
     FM._engine_invariant_factors = lambda M: None
+    FM.FFMatrix.minpoly = reference_minpoly
     try:
         return f()
     finally:
         FM._engine_invariant_factors = counting
+        FM.FFMatrix.minpoly = MINPOLY
 
 
 FM._engine_invariant_factors = counting
@@ -286,6 +305,24 @@ def case_shapes():
         outcome(A.minpoly), outcome(A.rational_form)
     assert calls[1] == before, "another ring reached the engine route"
     ok("other rings keep their paths")
+    # GF(q), q not a prime: minpoly by Krylov vectors in Python, on random
+    # matrices and on block diagonals of equal and of companion blocks
+    g = _random.Random(23)
+    for F in (GF(4, "a"), GF(8, "a"), GF(9, "a"), GF(25, "b"), GF(49, "b")):
+        elts = list(F)
+        for i in range(24):
+            n = 1 + g.randrange(7)
+            rows = [[g.choice(elts) for _ in range(n)] for _ in range(n)]
+            h = n // 2
+            if i % 3 == 1:
+                rows = [[rows[r % h][c % h] if r < 2 * h and c < 2 * h and r // h == c // h else F(0) for c in range(n)] for r in range(n)] if h else rows
+            elif i % 3 == 2:
+                rows = [[rows[r][c] if c > r else F(0) for c in range(n)] for r in range(n)]
+            A = matrix(F, n, n, rows)
+            for var in ("x", "t"):
+                got, want = A.minpoly(var), reference_minpoly(A, var)
+                assert got == want and repr(got) == repr(want) and got.parent() is want.parent(), (F, rows, got, want)
+        ok(F, "minpoly agrees on 24 matrices")
     # an "unproved" reply: the Python path's answer
     real = EN.call
 

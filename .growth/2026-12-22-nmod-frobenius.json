@@ -1,8 +1,8 @@
 {
   "v": 1,
-  "reason": "nmod_frobenius: the invariant factors (rational canonical form) and so the minimal polynomial of a square matrix over GF(p) in the engine, by Krylov spaces in successive quotients lifted to direct summands and certified exactly, replacing Python paths that took tens of seconds at n = 40. The pinned toolchain builds 9394250 bytes against the pinned 9378540 (+15710). The CLI figure is provisional: 4/3 of that for the embedded module plus 1691 bytes of Python, until CI's table. Both entries include 64 bytes of slack.",
+  "reason": "nmod_frobenius: the invariant factors (rational canonical form) and so the minimal polynomial of a square matrix over GF(p) in the engine, by Krylov spaces in successive quotients lifted to direct summands and certified exactly, replacing Python paths that took 3 to 13 seconds at n = 40. The pinned toolchain builds 9392484 bytes against the pinned 9378540 (+13944). The CLI figure is provisional: 4/3 of that for the embedded module plus 4134 bytes of Python, until CI's table. Both entries include 64 bytes of slack.",
   "bytes": {
-    "engine/sagebrush-engine.wasm": 15774,
-    "cli/pyjs.cjs": 22701
+    "engine/sagebrush-engine.wasm": 14008,
+    "cli/pyjs.cjs": 22790
   }
 }

@@ -1,0 +1,47 @@
+{
+ "engine/arith/src/nmod_mat/frobenius.rs :: a_vector_that_is_not_maximal_fails_a_later_check :: fn a_vector_that_is_not_maximal_fails_a_later_check() { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: chain :: fn chain(k: usize, maxdeg: u64, m: &Modulus, s: &mut u64) -> Vec<Vec<u64>> { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: chain :: let d = 1 + (rng(s) % maxdeg) as usize; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: decompose :: fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(&mut [u64])) -> (Option<Vec<Vec<u64>>>, usize) { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "the retry bound of the certified Krylov decomposition (4 n + 64 level attempts): past it the answer is None, the op replies unproved and the library runs its Python path; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: decompose :: if attempts > max_attempts { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "the retry bound of the certified Krylov decomposition (4 n + 64 level attempts): past it the answer is None, the op replies unproved and the library runs its Python path; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: invariant_factors :: decompose(a, max_attempts, samples_for(m.n), &mut |v: &mut [u64]| v.iter_mut().for_each(|x| *x = m.reduce(splitmix(&mut seed)))).0 #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "the retry bound of the certified Krylov decomposition (4 n + 64 level attempts): past it the answer is None, the op replies unproved and the library runs its Python path; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: invariant_factors :: pub(super) fn invariant_factors(a: &Mat, max_attempts: usize) -> Option<Vec<Vec<u64>>> { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "the retry bound of the certified Krylov decomposition (4 n + 64 level attempts): past it the answer is None, the op replies unproved and the library runs its Python path; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: many_small_factors_over_small_fields :: for &(k, maxdeg) in &[(27usize, 1u64), (21, 2), (40, 1)] { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ },
+ "engine/arith/src/nmod_mat/frobenius.rs :: many_small_factors_over_small_fields :: let fs = chain(k, maxdeg, &m, &mut s); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field matrices",
+  "reason": "test code: a test name or parameter, or assertions on the caps registered at their own sites; refuses nothing"
+ }
+}

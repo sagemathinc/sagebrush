@@ -3120,6 +3120,8 @@ class FFMatrix:
             # (in Rust: the last invariant factor, certified; engine/arith
             # nmod_mat/frobenius.rs)
             return R([self._base(t) for t in inv[-1]])
+        if n and n == self._ncols and (isinstance(self._base, _ff.FiniteField_ext) or _engine_prime(self._base)):
+            return _krylov_minpoly(self, R)
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)
@@ -3295,6 +3297,72 @@ def _engine_invariant_factors(M):
     if r == "unproved":
         return None
     return [[int(t) for t in f.split(",")] for f in r.split(";")]
+
+
+def _krylov_minpoly(M, R):
+    """The minimal polynomial, in R, of a square matrix M over a finite
+    field, by Krylov vectors: f = 1, then for each unit vector e outside
+    the span of the Krylov vectors so far, f times the order of f(M) e, so
+    that f is the least common multiple of the orders of the vectors seen
+    and kills their span (all of the space at the end)."""
+    F, rows, n = M._base, [list(r) for r in M._rows], M.nrows()
+    zero, one = F.zero(), F.one()
+
+    def apply(v):
+        at = [j for j in range(n) if v[j]]
+        out = []
+        for r in rows:
+            s = zero
+            for j in at:
+                if r[j]:
+                    s = s + r[j] * v[j]
+            out.append(s)
+        return out
+
+    def reduce(v, basis, combo=None):
+        # v (and its combination of the Krylov vectors) against the echelon
+        # rows (pivot, row, its combination); each row is 1 at its pivot
+        for piv, b, c in basis:
+            t = v[piv]
+            if t:
+                v = [x - t * y if y else x for x, y in zip(v, b)]
+                if combo is not None:
+                    combo = [x - t * y for x, y in zip(combo, c)] + combo[len(c):]
+        return v, combo
+
+    def insert(v, basis, combo=None):
+        piv = next(i for i in range(n) if v[i])
+        inv = one / v[piv]
+        basis.append((piv, [x * inv for x in v], combo and [x * inv for x in combo]))
+
+    f, span = R(one), []
+    for i in range(n):
+        e = [one if j == i else zero for j in range(n)]
+        if len(span) == n or not any(reduce(e, span)[0]):
+            continue
+        # f(M) e, by Horner's rule
+        w = [zero] * n
+        for c in reversed(f.list()):
+            w = apply(w)
+            w[i] = w[i] + c
+        # its order: the first dependence among w, M w, ...
+        basis, v, k = [], w, 0
+        while True:
+            u, combo = reduce(v, basis, [zero] * k + [one])
+            if not any(u):
+                break
+            insert(u, basis, combo)
+            v, k = apply(v), k + 1
+        f = f * R(combo)
+        # the span with e's Krylov vectors
+        v = e
+        while True:
+            u = reduce(v, span)[0]
+            if not any(u):
+                break
+            insert(u, span)
+            v = apply(v)
+    return f
 
 
 # engine/web nmod_echelon's admission (nmod_ops.rs ECH_MAX_DIM), for the
