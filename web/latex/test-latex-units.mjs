@@ -2145,6 +2145,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
+// ---- a theorem's counter set, added to or stepped by hand (issue #18761), each text pdflatex's
+{
+  const see = (b) => new Engine().update(String.raw`\documentclass{article}\newtheorem{thm}{Theorem}\newtheorem{lem}[thm]{Lemma}\newtheorem{sub}{Sub}[section]\begin{document}` + b + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").replace(/ \./g, ".").trim();
+  for (const [n, b, want] of [
+    ["set", String.raw`\setcounter{thm}{6}\begin{thm}A\label{p}\end{thm} See \ref{p}. \begin{thm}B\end{thm}`, "Theorem 7. A See 7. Theorem 8. B"],
+    ["add-shared", String.raw`\begin{thm}A\end{thm}\addtocounter{thm}{3}\begin{lem}B\end{lem}\addtocounter{thm}{-2}\begin{thm}C\end{thm}`, "Theorem 1. A Lemma 5. B Theorem 4. C"],
+    ["step", String.raw`\stepcounter{thm}\begin{thm}A\end{thm}\refstepcounter{thm}\begin{lem}B\end{lem}`, "Theorem 2. A Lemma 4. B"],
+    ["within", String.raw`\section{S}\setcounter{sub}{4}\begin{sub}A\end{sub}\section{T}\begin{sub}B\end{sub}`, "1 S Sub 1.5. A 2 T Sub 2.1. B"],
+    ["global", String.raw`{\setcounter{thm}{20}}\begin{thm}A\end{thm}`, "Theorem 21. A"],
+    ["shared-has-none", String.raw`\setcounter{lem}{4}\begin{lem}A\end{lem}`, "Lemma 1. A"], ["not-a-counter", String.raw`\setcounter{nope}{4}W`, "W"],
+  ]) { const got = see(b); check("theorem-counter-" + n, got === want, got); }
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

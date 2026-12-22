@@ -857,7 +857,8 @@ class Renderer {
         //  the enclosing enumerate of that depth)
         case "C": {
           if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
-          if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
+          // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
+          if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.thmCtr[n.name] = (n.add ? this.thmCtr[n.name] || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
           const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
@@ -1386,7 +1387,7 @@ class Renderer {
       num = (w ? (w === "chapter" ? this.chapNum() : this.secNum(SEC_LEVEL[w] ?? 1)) + "." : "") + this.thmCtr[key];
     }
     const id = this.nid("thm");
-    this.setTarget(num, id, n.env);
+    if (num) this.setTarget(num, id, n.env);   // (\newtheorem*'s has no number: a \label in it is the section's)
     return { num, id };
   }
   theorem(n, ctx, flow) {

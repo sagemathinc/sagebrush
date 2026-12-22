@@ -930,7 +930,13 @@ export class Machine extends CoreMachine {
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
         const name = this.readArgString(); this.pushArg(name); f.call(this, t);
-        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+        if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
+        else if (!RENDER_OWNED.has(name) && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+      }); }
+    { const f = core("stepcounter");
+      P.prim("stepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (this.counterReg(name) < 0) this.mark({ k: "ctr", name, v: 1, add: true });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
     // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
@@ -938,8 +944,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
-        // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
-        if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
+        // (a theorem's counter is the renderer's, none here: additions passed as they are, not as totals)
+        if (this.counterReg(name) < 0) {
           this.pushList(this.readArgRaw().concat(this.csTok("relax")));
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
