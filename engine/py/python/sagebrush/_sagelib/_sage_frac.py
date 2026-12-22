@@ -424,8 +424,10 @@ class FractionFieldElement:
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
         if (_foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str))
-                or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)):
-            # (nor a sequence or a vector, whose entries R(o) takes for coefficients)
+                or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)
+                or (type(o).__name__ == "IntegerMod_int" and R.characteristic() == 0)):
+            # (nor a sequence or a vector, whose entries R(o) takes for coefficients,
+            # nor a residue, which R(o) lifts to an integer)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)

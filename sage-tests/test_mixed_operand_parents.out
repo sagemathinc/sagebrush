@@ -373,3 +373,19 @@ f*c Number Field in a with defining polynomial x^2 - 2 => TypeError
 c+f Number Field in a with defining polynomial x^2 - 2 => TypeError
 f/c Number Field in a with defining polynomial x^2 - 2 => TypeError
 f==c Number Field in a with defining polynomial x^2 - 2 => False
+f*c Ring of integers modulo 6 => TypeError
+c+f Ring of integers modulo 6 => TypeError
+f/c Ring of integers modulo 6 => TypeError
+f==c Ring of integers modulo 6 => False
+f*c Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+c+f Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+f/c Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+f==c Univariate Polynomial Ring in x over Ring of integers modulo 6 => False
+f*c Ring of integers modulo 6 => TypeError
+c+f Ring of integers modulo 6 => TypeError
+f/c Ring of integers modulo 6 => TypeError
+f==c Ring of integers modulo 6 => False
+f*c Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+c+f Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+f/c Univariate Polynomial Ring in x over Ring of integers modulo 6 => TypeError
+f==c Univariate Polynomial Ring in x over Ring of integers modulo 6 => False
