@@ -493,3 +493,21 @@ print(splev(.5, tck).tolist(), sproot(tck).tolist())
     "",
   ].join("\n"));
 });
+
+// A deliberate difference from SciPy 1.18.1. When FITPACK refuses its
+// input, full_output=1 returns ier = 10 and, for splrep, coefficient and
+// knot arrays (and in both procedures fp) that were never written: the
+// numbers are whatever the allocator left, and change from run to run. Here
+// they are NaN, with the same shapes, ier and message.
+test("scipy.interpolate: refused FITPACK input with full_output has NaN where SciPy has uninitialised memory", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import splprep, splrep
+x = np.arange(7.0)
+(t, c, k), fp, ier, msg = splrep(x[::-1], x, full_output=1)
+print(t.shape, c.shape, k, np.isnan(t).all(), np.isnan(c).all(), np.isnan(fp), ier, msg)
+([t, c, k], u), fp, ier, msg = splprep([x, x], s=-1.0, full_output=1)
+print(t.shape, [v.shape for v in c], k, np.isnan(fp), ier, msg)
+`], { encoding: "utf8" });
+  assert.equal(out, "(11,) (11,) 3 True True True 10 Error on input data\n(0,) [(0,), (0,)] 3 True 10 Error on input data\n");
+});

@@ -76,3 +76,96 @@ for f in [lambda: splrep(x, y, k=6), lambda: splprep([x, y], k=0),
         print(f())
     except Exception as e:
         print(type(e).__name__, str(e))
+
+
+class Index:
+    def __init__(self, n):
+        self.n = n
+
+    def __index__(self):
+        return self.n
+
+    def __repr__(self):
+        return f"Index({self.n})"
+
+
+def plain(v):
+    if isinstance(v, np.ndarray):
+        return v.dtype, v.shape, v.tolist()
+    if isinstance(v, (list, tuple)):
+        return type(v).__name__, [plain(u) for u in v]
+    return v
+
+
+def attempt(name, call):
+    try:
+        print(name, plain(call()))
+    except Exception as exc:
+        print(name, type(exc).__name__, exc)
+
+
+# The arguments _fitpackmodule.c accepts, its errors, and FITPACK's ier > 9.
+nan, inf = float('nan'), float('inf')
+x = np.array([0., 1, 2.5, 3, 4.5, 6, 7])
+y = np.array([1., -1, 2, .5, 3, 0, 1])
+t = np.array([0, 0, 0, 0, 1, 2.5, 3, 4, 4, 4, 4])
+c = np.array([1., -2, 3, .5, -1, 2, 1.5])
+sites = np.array([-1, -0., .5, 1, 4, 5, nan])
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter('always')
+    for k in (3, 3.0, Index(3), np.int64(3), None, 2.5):
+        attempt(f'k={k!r}', lambda: splev([1., 2], (t, c, k)))
+        attempt(f'k={k!r}', lambda: splint(0, 2, (t, c, k)))
+        attempt(f'k={k!r}', lambda: insert(1.5, (t, c, k)))
+        attempt(f'k={k!r}', lambda: splrep(x, y, k=k))
+        attempt(f'k={k!r}', lambda: splprep([x, y], k=k, s=0))
+    for der in range(4):
+        for ext in (0, 1, 3):
+            attempt(f'der={der} ext={ext}', lambda: splev(sites, (t, c, 3), der, ext))
+    for ext in (1.0, True, Index(1), 4, None):
+        attempt(f'ext={ext!r}', lambda: splev(1., (t, c, 3), ext=ext))
+    for v in (np.array([1, 2.5], dtype=object), None, np.array(['1']), [], 2, range(2)):
+        attempt('x', lambda: splev(v, (t, c, 3)))
+    for coefficients in (c[:5], c.astype('f'), [c, -c], range(7), c + 1j, np.append(c[:-1], nan), -np.zeros(7)):
+        attempt('c', lambda: splev([1., 2], (t, coefficients, 3)))
+        attempt('c', lambda: splint(0, 2, (t, coefficients, 3)))
+        attempt('c', lambda: sproot((t, coefficients, 3)))
+        attempt('c', lambda: insert(1.5, (t, coefficients, 3)))
+    for a, b in ((nan, 1), (2, 0), (1, 1), (5, 9), (Index(0), 2), (None, 1), ('a', 1), (np.array(0), np.array(2))):
+        attempt(f'{a!r} to {b!r}', lambda: splint(a, b, (t, c, 3), 1))
+    for v in (nan, 0, 4, 2.5, 5, Index(2), '1', None):
+        for m in (1, 3):
+            attempt(f'insert {v!r} {m}', lambda: insert(v, (t, c, 3), m))
+    attempt('m', lambda: insert(1.5, (t, c, 3), 0))
+    attempt('m', lambda: insert(1.5, (t, c, 3), 1.0))
+    # Zeros: mest, NaN and a flat spline.
+    for v in ([1, -1, 1, -1, 1, -1, 1], [0]*7, [1, nan, 1, -1, 2, 1, 1], [-1, 0, -0., 0, 0, 0, -1]):
+        for mest in (10, 2, 0, -1):
+            attempt(f'mest={mest}', lambda: sproot((t, v, 3), mest))
+    # A descending knot vector is searched point by point.
+    attempt('descending', lambda: splev([1., 3, .5], (t[::-1], c, 3)))
+    # Knots: Schoenberg-Whitney, order, number.
+    for knots in ([2.6, 4], [], [8.], [3, 3], [4, 3.], [.1, .2, .3], [1, 2, 2.7, 3.5, 4, 5, 6], [nan], range(2, 4)):
+        attempt('knots', lambda: splrep(x, y, t=knots))
+        attempt('knots', lambda: splprep([x, y], u=x, task=-1, t=np.r_[[0]*4, knots, [7]*4]))
+    # Weights and data that are not finite, or overflow the residual.
+    for w in (np.zeros(7), [1, 0, 1, 1, 1, 0, 1], [nan]*7, -np.ones(7), [1, 2], np.full(7, 1e200), range(1, 8)):
+        attempt('w', lambda: splprep([x, y], w, s=0))
+        if np.any(w):
+            attempt('w', lambda: splrep(x, y, w, s=1.))
+    attempt('nan', lambda: splrep(x, [1, nan, 2, 0, 3, 0, 1], s=1.))
+    attempt('huge', lambda: splrep(x, y*1e300, s=1.5, full_output=1))
+    for s in (nan, inf, -1, '1', Index(2)):
+        attempt(f's={s!r}', lambda: splrep(x, y, s=s))
+        attempt(f's={s!r}', lambda: splprep([x, y], s=s))
+    for nest in (5, 9, 10, 11, -1, 9.0, Index(11)):
+        attempt(f'nest={nest!r}', lambda: splprep([x, y], s=.1, nest=nest, full_output=1))
+    for ends in ((-1, 8), (1, 7), (nan, None), ('a', None), (Index(0), 7)):
+        attempt(f'ends {ends}', lambda: splrep(x, y, xb=ends[0], xe=ends[1]))
+        attempt(f'ends {ends}', lambda: splprep([x, y], u=x, ub=ends[0], ue=ends[1], s=0))
+    attempt('per', lambda: splrep(x, y, [1, 0, 1, 1, 1, 1, 1], s=0, per=1))
+    # A closed curve is closed in the caller's array, of any dtype.
+    curve = np.array([[0, 1, 2, 3, 1], [0, 2, 1, -1, 5]])
+    attempt('closed', lambda: splprep(curve, s=0, per=1, quiet=0))
+    print(curve.tolist())
+print([(w.category.__name__, str(w.message)) for w in caught])

@@ -5,7 +5,8 @@ src/dfitpack.c (Dierckx FITPACK, BSD 3-Clause, see NOTICE.md).
 import math
 import warnings
 import numpy as np
-from scipy._bsplines import BSpline, _basis, _knots, _unpack, _back
+from scipy._bsplines import (BSpline, _back, _basis, _c_double, _c_int, _c_vector, _divide,
+                             _knots, _knots_and_coefficients, _parametric)
 
 
 _iermess = {
@@ -32,10 +33,10 @@ def _periodic(x, y, w, k, s, task):
     # fpperi/fpclos, interpolation. The last datum closes the curve.
     # Fold the wraparound weights onto the first coefficients. Store
     # the triangular factor as a band plus its last kk dense columns.
+    if np.any(x[:-1] >= x[1:]) or np.any(w[:-1] <= 0) or (task >= 0 and s < 0):
+        raise _BadInput(10)
     if s != 0 or task != 0:
         raise NotImplementedError("FITPACK per=1 with smoothing or supplied knots")
-    if np.any(np.diff(x) <= 0):
-        raise ValueError("Error on input data")
     n = len(x) - 1
     period = x[-1] - x[0]
     t = np.empty(len(x)+2*k)
@@ -101,10 +102,12 @@ def _periodic(x, y, w, k, s, task):
 
 def _fpgivs(d, piv):
     if abs(piv) >= d:
-        r = abs(piv) * math.sqrt(1. + (d/piv)*(d/piv))
+        q = d/piv
+        r = abs(piv) * math.sqrt(1. + q*q)
     else:
-        r = d * math.sqrt(1. + (piv/d)*(piv/d))
-    return d/r, piv/r, r
+        q = _divide(piv, d)
+        r = d * math.sqrt(1. + q*q)
+    return _divide(d, r), _divide(piv, r), r
 
 
 def _rotate(a, z, j, h, y, end):
@@ -134,9 +137,9 @@ def _reduce(t, k, x, y, w):
         err = _rotate(a, z, j, q[:, i] * w[i], y[i] * w[i], j+k+1)
         for e in err.tolist():
             fp += e*e
-    if np.any(a[:, 0] == 0):
-        raise NotImplementedError("FITPACK singular observation matrix")
-    return a, z, _back(a, z, n), fp, offsets, q
+    # A singular matrix gives the infinities and NaNs of the C division.
+    with np.errstate(all='ignore'):
+        return a, z, _back(a, z, n), fp, offsets, q
 
 
 def _residuals(c, offsets, q, y, w, parametric=False):
@@ -166,7 +169,7 @@ def _add_knots(x, t, k, counts, errors, offsets, number, nest):
     for _ in range(number):
         best, index = 0., None
         for i, count in enumerate(counts):
-            if count and sums[i] > best:
+            if count and not best >= sums[i]:
                 best, index = sums[i], i
         if index is None:
             raise NotImplementedError("FITPACK degenerate knot interval")
@@ -227,7 +230,7 @@ def _penalized(t, k, y, w, s, a, z, offsets, q, fp0, fp, parametric):
         if iteration == 19:
             return c, fp, 3
         if not high:
-            if f2-f3 <= acc:
+            if not f2-f3 > acc:
                 p3, f3 = p2, f2
                 p *= .04
                 if p <= p1:
@@ -235,7 +238,7 @@ def _penalized(t, k, y, w, s, a, z, offsets, q, fp0, fp, parametric):
                 continue
             high = f2 < 0.
         if not low:
-            if f1-f2 <= acc:
+            if not f1-f2 > acc:
                 p1, f1 = p2, f2
                 p /= .04
                 if p3 >= 0. and p >= p3:
@@ -247,32 +250,54 @@ def _penalized(t, k, y, w, s, a, z, offsets, q, fp0, fp, parametric):
         # fprati, with negative p3 representing infinity.
         if p3 > 0.:
             h1, h2, h3 = f1*(f2-f3), f2*(f3-f1), f3*(f1-f2)
-            p = -(p1*p2*h3 + p2*p3*h1 + p3*p1*h2) / (p1*h1 + p2*h2 + p3*h3)
+            p = _divide(-(p1*p2*h3 + p2*p3*h1 + p3*p1*h2), p1*h1 + p2*h2 + p3*h3)
         else:
-            p = (p1*(f1-f3)*f2 - p2*(f2-f3)*f1) / ((f1-f2)*f3)
+            p = _divide(p1*(f1-f3)*f2 - p2*(f2-f3)*f1, (f1-f2)*f3)
         if f2 < 0.:
             p3, f3 = p2, f2
         else:
             p1, f1 = p2, f2
 
 
+class _BadInput(Exception):
+    """FITPACK's ier > 9."""
+
+
+def _checked_knots(x, t, k):
+    # fpchec: ordered knots, and the Schoenberg-Whitney conditions.
+    n = len(t) - k - 1
+    if n < k + 1 or n > len(x):
+        raise _BadInput(10)
+    x, t = x.tolist(), t.tolist()
+    # (the k knots at each end are equal here)
+    if any(t[i] <= t[i-1] for i in range(k+1, n+1)):
+        raise _BadInput(30)
+    if x[0] < t[k] or x[-1] > t[n]:
+        raise _BadInput(40)
+    if x[0] >= t[k+1] or x[-1] <= t[n-1]:
+        raise _BadInput(50)
+    i = 0
+    for j in range(1, n-1):
+        i += 1
+        while i < len(x) - 1 and x[i] <= t[j]:
+            i += 1
+        if i >= len(x) - 1 or x[i] >= t[j+k+1]:
+            raise _BadInput(50)
+
+
 def _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric):
     m = len(x)
-    if task not in (-1, 0, 1):
-        raise TypeError('task must be -1, 0 or 1')
+    if xb > x[0] or xe < x[-1] or np.any(x[:-1] > x[1:]) or (task >= 0 and s < 0):
+        raise _BadInput(10)
     if task == 1:
         raise NotImplementedError("FITPACK task=1 continuation")
-    if task == -1 and interior is None:
-        raise TypeError('Knots must be given for task=-1')
-    if xb > x[0] or xe < x[-1] or np.any(np.diff(x) < 0) or (s < 0 and task == 0):
-        raise ValueError("Invalid inputs." if parametric else "Error on input data")
     if task == 0 and s == 0.:
         t = _knots(x, k, xb, xe)
     else:
-        inner = np.asarray(interior, dtype=float) if task == -1 else np.empty(0)
-        t = np.concatenate((np.full(k+1, float(xb)), inner, np.full(k+1, float(xe))))
-        if len(t) > m+k+1 or np.any(np.diff(t[k:-k]) <= 0):
-            raise ValueError("Invalid inputs." if parametric else "Error on input data")
+        inner = interior if task == -1 else np.empty(0)
+        t = np.concatenate((np.full(k+1, xb), inner, np.full(k+1, xe)))
+        if task == -1:
+            _checked_knots(x, t, k)
     counts = [m-2]
     number, old = 0, 0.
     acc = .001*s
@@ -291,7 +316,11 @@ def _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric):
         if len(t) == nest:
             return t, c, fp, 1
         if number:
-            estimate = int(number*(fp-s)/(old-fp)) if old-fp > acc else 2*number
+            estimate = 2*number
+            if old-fp > acc:
+                estimate = number*(fp-s)/(old-fp)
+                # (C's int conversion of a NaN or an infinity)
+                estimate = -2**31 if estimate != estimate else int(min(estimate, 2**31-1))
             number = min(2*number, max(estimate, number//2, 1))
         else:
             number = 1
@@ -300,100 +329,144 @@ def _fit(x, y, w, xb, xe, k, task, s, interior, nest, parametric):
         t = _add_knots(x, t, k, counts, errors, offsets, number, nest)
 
 
+def _bad_input(ier, value, full_output):
+    # With full_output, SciPy returns uninitialised memory for the arrays
+    # of splrep and for fp. They are NaN here.
+    message, error = _iermess.get(ier, _iermess['unknown'])
+    if full_output:
+        return value, math.nan, ier, message
+    raise error(message)
+
+
 def _result(value, fp, ier, k, n, m, s, quiet, full_output):
     message = _iermess[ier][0]
     if ier <= 0 and not quiet:
-        warnings.warn(RuntimeWarning(message + f"\tk={k} n={n} m={m} fp={fp} s={s}"), stacklevel=2)
+        warnings.warn(RuntimeWarning(message + f"\tk={k} n={n} m={m} fp={fp} s={s}"), stacklevel=3)
     if ier > 0 and not full_output:
-        warnings.warn(RuntimeWarning(message), stacklevel=2)
+        warnings.warn(RuntimeWarning(message), stacklevel=3)
     return (value, fp, ier, message) if full_output else value
 
 
 def splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None,
            full_output=0, per=0, quiet=1):
-    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    task <= 0  # (SciPy looks at its cache here)
+    x, y = np.atleast_1d(x), np.atleast_1d(y)
     m = len(x)
-    if s is None:
-        s = 0. if w is None else m - math.sqrt(2*m)
-    w = np.ones(m) if w is None else np.asarray(w, dtype=float)
+    if w is None:
+        w = np.ones(m)
+        if s is None:
+            s = 0.0
+    else:
+        w = np.atleast_1d(w)
+        if s is None:
+            s = m - np.sqrt(2*m)
     if len(w) != m:
         raise TypeError(f'len(w)={len(w)} is not equal to m={m}')
     if len(y) != m:
-        raise TypeError("Lengths of the first three arguments (x,y,w) must be equal")
+        raise TypeError('Lengths of the first three arguments (x,y,w) must be equal')
     if not 1 <= k <= 5:
-        raise TypeError(f"Given degree of the spline (k={k}) is not supported. (1<=k<=5)")
+        raise TypeError(f'Given degree of the spline (k={k}) is not supported. (1<=k<=5)')
     if m <= k:
         raise TypeError('m > k must hold')
-    if x.ndim != 1 or y.ndim != 1 or w.ndim != 1:
-        raise NotImplementedError("splrep with multidimensional inputs")
     if xb is None:
         xb = x[0]
     if xe is None:
         xe = x[-1]
+    if not -1 <= task <= 1:
+        raise TypeError('task must be -1, 0 or 1')
     if t is not None:
         task = -1
-    nest = max(m+k+1, 2*k+3) if t is None else len(t)+2*k+2
-    if per:
-        nest = max(m+2*k, 2*k+3)
-        t, c, fp, ier = _periodic(x, y[:, None], w, k, s, task)
+    degree = k
+    if task == -1:
+        if t is None:
+            raise TypeError('Knots must be given for task=-1')
+        nest = len(t) + 2*_c_int(k) + 2
+        interior = np.empty(len(t))
+        interior[:] = t
     else:
-        t, c, fp, ier = _fit(x, y[:, None], w, xb, xe, k, task, s, t, nest, False)
-    tck = t, np.concatenate((c[:, 0], np.zeros(k+1))), k
-    return _result(tck, fp, ier, k, nest, m, s, quiet, full_output)
+        nest = max(m + 2*k if per else m + k + 1, 2*k + 3)
+        interior = None
+    task = _c_int(task)
+    if not per:
+        xb, xe = _c_double(xb), _c_double(xe)
+    k, weight = _c_int(k), _c_double(s)
+    x, y, w = _c_vector(x), _c_vector(y), _c_vector(w)
+    try:
+        if per:
+            t, c, fp, ier = _periodic(x, y[:, None], w, k, weight, task)
+        else:
+            t, c, fp, ier = _fit(x, y[:, None], w, xb, xe, k, task, weight, interior, nest, False)
+    except _BadInput as e:
+        return _bad_input(e.args[0], (np.full(nest, np.nan), np.full(nest, np.nan), degree), full_output)
+    tck = t, np.concatenate((c[:, 0], np.zeros(k+1))), degree
+    return _result(tck, fp, ier, degree, nest, m, s, quiet, full_output)
 
 
 def splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None,
             full_output=0, nest=None, per=0, quiet=1):
-    x = np.asarray(x, dtype=float)
+    task <= 0  # (SciPy looks at its cache here)
+    x = np.atleast_1d(x)
     dim, m = x.shape
+    if per:
+        # (as SciPy does, in the caller's array)
+        for i in range(dim):
+            if x[i, 0] != x[i, -1]:
+                if not quiet:
+                    warnings.warn(RuntimeWarning(f'Setting x[{i}][{m}]=x[{i}][0]'), stacklevel=2)
+                x[i, -1] = x[i, 0]
     if not 0 < dim < 11:
         raise TypeError('0 < idim < 11 must hold')
+    w = np.ones(m) if w is None else np.atleast_1d(w)
+    given = u is not None
+    if given:
+        ub = u[0] if ub is None else ub
+        ue = u[-1] if ue is None else ue
     if not 1 <= k <= 5:
         raise TypeError(f'1 <= k= {k} <=5 must hold')
-    w = np.ones(m) if w is None else np.asarray(w, dtype=float)
-    if len(w) != m or (u is not None and len(u) != m):
+    if not -1 <= task <= 1:
+        raise TypeError('task must be -1, 0 or 1')
+    if len(w) != m or (given and len(u) != m):
         raise TypeError('Mismatch of input dimensions')
+    if s is None:
+        s = m - np.sqrt(2*m)
+    if t is None and task == -1:
+        raise TypeError('Knots must be given for task=-1')
+    t = np.empty(0) if t is None else np.atleast_1d(t)
+    if task == -1 and len(t) < 2*k + 2:
+        raise TypeError('There must be at least 2*k+2 knots for task=-1')
     if m <= k:
         raise TypeError('m > k must hold')
-    if s is None:
-        s = m - math.sqrt(2*m)
-    if per and (s != 0 or task != 0):
-        raise NotImplementedError("FITPACK per=1 with smoothing or supplied knots")
-    if per:
-        for j in range(dim):
-            if x[j, 0] != x[j, -1]:
-                if not quiet:
-                    warnings.warn(RuntimeWarning(f'Setting x[{j}][{m}]=x[{j}][0]'), stacklevel=2)
-                x[j, -1] = x[j, 0]
-    if u is None:
-        dist = np.zeros(m-1)
-        for delta in np.diff(x, axis=1):
-            dist = dist + delta*delta
-        u = np.concatenate((np.zeros(1), np.cumsum(np.sqrt(dist))))
-        if u[-1] <= 0:
-            raise ValueError("Invalid inputs.")
-        u = u / u[-1]
-        ub, ue = 0., 1.
-    u = np.asarray(u, dtype=float)
-    if np.any(np.diff(u) <= 0) or np.any(w <= 0):
-        raise ValueError("Invalid inputs.")
-    if ub is None:
-        ub = u[0]
-    if ue is None:
-        ue = u[-1]
-    if task == -1 and t is not None:
-        if len(t) < 2*k+2:
-            raise TypeError("There must be at least 2*k+2 knots for task=-1")
-        t = t[k+1:-k-1]
     if nest is None:
         nest = m + 2*k
-    if nest < 0 or (task >= 0 and s == 0):
-        nest = m+k+1
-    if per:
-        t, c, fp, ier = _periodic(u, x.T, w, k, s, task)
-    else:
-        t, c, fp, ier = _fit(u, x.T, w, ub, ue, k, task, s, t, max(nest, 2*k+3), True)
-    return _result(([t, list(c.T), k], u), fp, ier, k, len(t), m, s, quiet, full_output)
+    if (task >= 0 and s == 0) or nest < 0:
+        nest = m + 2*k if per else m + k + 1
+    nest = max(nest, 2*k + 3)
+    if not given:
+        u, ub, ue = np.empty(0), 0., 1.
+    ub, ue, degree = _c_double(ub), _c_double(ue), k
+    k, task, weight, nest, per = _c_int(k), _c_int(task), _c_double(s), _c_int(nest), _c_int(per)
+    u, x, w, t = _c_vector(u), _c_vector(x.T.ravel()).reshape((m, dim)), _c_vector(w), _c_vector(t)
+    try:
+        if not given:
+            dist = np.zeros(m-1)
+            for delta in np.diff(x.T, axis=1):
+                dist = dist + delta*delta
+            u = np.concatenate((np.zeros(1), np.cumsum(np.sqrt(dist))))
+            if u[-1] <= 0:
+                raise _BadInput(10)
+            u = u / u[-1]
+            u[0], u[-1] = 0., 1.
+        if np.any(u[:-1] >= u[1:]) or np.any((w[:-1] if per else w) <= 0):
+            raise _BadInput(10)
+        if per:
+            t, c, fp, ier = _periodic(u, x, w, k, weight, task)
+        else:
+            if task == -1 and len(t) > nest:
+                raise _BadInput(10)
+            t, c, fp, ier = _fit(u, x, w, ub, ue, k, task, weight, t[k+1:-k-1], nest, True)
+    except _BadInput as e:
+        return _bad_input(e.args[0], ([np.empty(0), [np.empty(0) for _ in range(dim)], degree], u), full_output)
+    return _result(([t, list(c.T), degree], u), fp, ier, degree, len(t), m, s, quiet, full_output)
 
 
 def insert(x, tck, m=1, per=0):
@@ -401,31 +474,39 @@ def insert(x, tck, m=1, per=0):
         t, c, k = tck.tck
         t, c, k = insert(x, (t, np.moveaxis(c, 0, -1), k), m, per)
         return BSpline(t, np.moveaxis(np.asarray(c), -1, 0), k)
-    t, c, k = _unpack(tck)
-    if c.ndim > 1:
+    t, c, k = tck
+    if _parametric(c):
         parts = [insert(x, (t, col, k), m) for col in c]
-        return parts[0][0], [p[1] for p in parts], k
+        return parts[-1][0], [p[1] for p in parts], parts[-1][2]
+    degree = k
+    per, k, x, m = _c_int(per), _c_int(k), _c_double(x), _c_int(m)
+    t, c = _c_vector(t), _c_vector(c)
     if m < 1:
         raise ValueError("m must be >= 1")
-    if x < t[k] or x > t[-k-1]:
+    if k < 0 or len(t) < 2*k + 2:
         raise ValueError("Invalid input data")
-    # fpinst searches backwards at the right boundary.
+    if len(c) < len(t):
+        c = np.concatenate((c, np.zeros(len(t) - len(c))))
     for _ in range(m):
-        n = len(t)-k-1
-        side = 'left' if x == t[n] else 'right'
-        j = int(np.searchsorted(t, x, side=side))
-        if j <= k or j > n or t[j-1] >= t[j]:
+        n = len(t)
+        last = n-k-1
+        if x < t[k] or x > t[last]:
             raise ValueError("Invalid input data")
-        tt = np.concatenate((t[:j], np.array([float(x)]), t[j:]))
+        # A search backwards at the right boundary; a NaN stays in the first interval.
+        if x == t[last]:
+            j = int(np.searchsorted(t[:last], x, side='left'))
+        else:
+            j = k+1 if x != x else int(np.searchsorted(t, x, side='right'))
+        if j <= k or t[j-1] >= t[j] or per and n-2*k <= j <= 2*k:
+            raise ValueError("Invalid input data")
+        tt = np.concatenate((t[:j], np.array([x]), t[j:]))
         cc = np.zeros(len(tt))
         cc[:j-k] = c[:j-k]
-        cc[j:n+1] = c[j-1:n]
+        cc[j:last+1] = c[j-1:last]
         for i in range(j-1, j-k-1, -1):
             f = (x - tt[i]) / (tt[i+k+1] - tt[i])
             cc[i] = f*c[i] + (1.-f)*c[i-1]
         if per:
-            if len(t)-2*k <= j <= 2*k:
-                raise ValueError("Invalid input data")
             span = len(tt)-2*k-1
             period = tt[-k-1] - tt[k]
             if j+1 > span:
@@ -433,9 +514,9 @@ def insert(x, tck, m=1, per=0):
                 tt[:k] = tt[span:span+k] - period
             elif j <= 2*k:
                 cc[span:span+k] = cc[:k].copy()
-                tt[-k:] = tt[k+1:2*k+1] + period
+                tt[len(tt)-k:] = tt[k+1:2*k+1] + period
         t, c = tt, cc
-    return t, c, k
+    return t, c, degree
 
 
 def _fpcuro(a, b, c, d):
@@ -481,14 +562,18 @@ def sproot(tck, mest=10):
         if tck.c.ndim > 1:
             raise ValueError("Calling sproot() with BSpline objects with c.ndim > 1 is not allowed.")
         tck = tck.tck
-    if tck[2] != 3:
+    t, c, k = tck
+    if k != 3:
         raise ValueError("sproot works only for cubic (k=3) splines")
-    if len(tck[0]) < 8:
-        raise TypeError(f"The number of knots {len(tck[0])}>=8")
-    t, c, k = _unpack(tck)
-    if c.ndim > 1:
+    if _parametric(c):
         return [sproot((t, col, k), mest) for col in c]
-    if np.any(np.diff(t) < 0) or np.any(np.diff(t[3:-3]) <= 0):
+    if len(t) < 8:
+        raise TypeError(f"The number of knots {len(t)}>=8")
+    mest = _c_int(mest)
+    t, c = _knots_and_coefficients(t, c, 3, "c array is too small")
+    if mest < 0:
+        mest = 3 * (len(t) - 7)
+    if np.any(t[:3] > t[1:4]) or np.any(t[-3:] < t[-4:-1]) or np.any(t[3:-4] >= t[4:-3]):
         raise TypeError("Invalid input data. t1<=..<=t4<t5<..<tn-3<=..<=tn must hold.")
     t, c = t.tolist(), c.tolist()
     zeros = []
@@ -511,10 +596,19 @@ def sproot(tck, mest=10):
                     (a0 >= 0. and ((not z1 and (z3 or (z2 and not z4))) or (not z2 and z3 and z4))) or
                     (a0 < 0. and ((z1 and (not z3 or (not z2 and z4))) or (z2 and not z3 and not z4)))):
                 for r in _fpcuro(a3, a2, a1, a0):
-                    if 0. <= r <= 1.:
+                    if not (r < 0. or r > 1.):
                         if len(zeros) >= mest:
                             warnings.warn(RuntimeWarning("The number of zeros exceeds mest"), stacklevel=2)
                             return np.asarray(zeros, dtype=float)
                         zeros.append(t[j-1] + h1*r)
-        a0, ah, z1 = b0, bh, bh >= 0.
-    return np.asarray(sorted(set(zeros)), dtype=float)
+        a0, ah, z1 = b0, bh, bh >= 0. if j == 3 else z3
+    # An insertion sort, which a NaN stops, then equal neighbours dropped.
+    for i in range(1, len(zeros)):
+        while i > 0 and not zeros[i] >= zeros[i-1]:
+            zeros[i-1:i+1] = zeros[i], zeros[i-1]
+            i -= 1
+    kept = zeros[:1]
+    for z in zeros[1:]:
+        if z != kept[-1]:
+            kept.append(z)
+    return np.asarray(kept, dtype=float)

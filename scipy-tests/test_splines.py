@@ -3,6 +3,7 @@
 import sys
 sys.tracebacklimit = 0
 import numpy as np
+from scipy import interpolate
 from scipy.interpolate import (BSpline, PPoly, BPoly, make_interp_spline, make_lsq_spline,
                                CubicSpline, Akima1DInterpolator, PchipInterpolator)
 
@@ -87,3 +88,86 @@ for f in [
         show(f())
     except Exception as e:
         print(type(e).__name__, str(e))
+
+
+class Index:
+    def __init__(self, n):
+        self.n = n
+
+    def __index__(self):
+        return self.n
+
+
+def plain(v):
+    if isinstance(v, np.ndarray):
+        return v.dtype, v.shape, [plain(u) for u in v] if v.dtype == object else v.tolist()
+    if isinstance(v, interpolate.BSpline):
+        return plain(v.t), plain(v.c), v.k, v.axis, v.extrapolate
+    if hasattr(v, 'c'):
+        return plain(v.x), plain(v.c), v.axis, v.extrapolate
+    return v
+
+
+def attempt(name, call):
+    try:
+        print(name, plain(call()))
+    except Exception as exc:
+        print(name, type(exc).__name__, exc)
+
+
+mis, lsq = interpolate.make_interp_spline, interpolate.make_lsq_spline
+nan = float('nan')
+x = np.array([0., 1, 2.5, 3, 4.5, 6, 7])
+y = np.array([1., -1, 2, .5, 3, 0, 1])
+Y = np.stack([y, -y], axis=1)
+ends = np.array([0., 0, 0, 0, 3, 7, 7, 7, 7])
+# bc_type: orders are integers, a value for a matrix y is a row.
+for left in ([(1.0, 0.)], [(1.5, 0)], [(True, 0)], [(Index(1), 0)], [(1, [1., 2.])], [(1, .5)], [(1, [1., 2., 3])],
+             [(4, 0.)], [(0, 0.)], [(1,)], [1], 5):
+    for rhs in (y, Y):
+        attempt('bc_type', lambda: mis(x, rhs, 3, bc_type=(left, [(2, 0.)])))
+attempt('one x', lambda: mis([1.], [1.], 1))
+attempt('no x', lambda: mis([], [], 1))
+attempt('no x', lambda: mis([], [], 0))
+attempt('nan x', lambda: mis([0, 1, 2, nan, 4, 5, 6], y, check_finite=False))
+attempt('nan y', lambda: mis(x, [1, nan, 2, 0, 3, 0, 1], check_finite=False))
+attempt('short knots', lambda: lsq(x, y, ends[:-1]))
+attempt('last knot', lambda: mis(x, y, t=[-1]*4 + [2.5, 3, 4] + [6.5, 8, 8, 8]))
+attempt('no columns', lambda: lsq(x, np.zeros((7, 0)), ends))
+# A complex right side is two real ones.
+for seed in range(6):
+    rng = np.random.default_rng(seed)
+    z = np.sort(rng.uniform(0, 7, 20))
+    attempt('complex', lambda: lsq(z, rng.standard_normal(20) + 1j*rng.standard_normal(20), ends))
+# The caller's arrays are shared where SciPy shares them.
+for k in (0, 1):
+    kept = y.copy()
+    mis(x, kept, k).c[0] = 9
+    print(kept.tolist())
+knots = np.array([0, 0, 0, 0, 1, 2.5, 3, 4, 4, 4, 4])
+coefficients = np.array([1., -2, 3, .5, -1, 2, 1.5])
+for bad in (4, 2):
+    double = knots.copy()
+    double[bad:bad+4] = double[bad+1]
+    attempt('splder', lambda: interpolate.splder((double, np.arange(11.), 3)))
+attempt('splder', lambda: interpolate.splder((knots, coefficients, 2)))
+attempt('splder', lambda: interpolate.splder((knots, [1.]*11, 3)))
+attempt('splder', lambda: interpolate.splder((knots, np.r_[np.inf, np.inf, np.zeros(9)], 3)))
+attempt('splder', lambda: interpolate.splder((knots, np.r_[nan, np.zeros(10)], 3)))
+fast = interpolate.BSpline.construct_fast
+attempt('k', lambda: fast(knots, coefficients, Index(3))([1.]))
+attempt('k', lambda: fast(knots, coefficients, None)([1.]))
+# Bernstein: libm's pow for each point, Cython's complex power and quotient.
+q = interpolate.BPoly(np.arange(12.).reshape(6, 2) % 5, [0, 1, 3.])
+for nu in (1.0, 2.7, True, 6, -1, None, '1', Index(1)):
+    attempt('nu', lambda: q([.5, 2, 5], nu))
+for seed in range(16):
+    rng = np.random.default_rng(seed)
+    b = np.sort(rng.uniform(-3, 3, 9))
+    v = rng.standard_normal((4 + seed % 5, 8))
+    if seed >= 8:
+        v = v + 1j*rng.standard_normal(v.shape)
+    q = interpolate.BPoly(v, b)
+    for nu in range(4):
+        attempt(f'bernstein {seed} {nu}', lambda: q(np.linspace(-3.5, 3.5, 300 if seed < 8 else 12), nu))
+attempt('akima', lambda: interpolate.Akima1DInterpolator.from_bernstein_basis(q))

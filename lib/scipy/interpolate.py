@@ -947,6 +947,26 @@ def _real_roots(coeffs, x, y, discontinuity, extrapolate, last=np.nan):
     return np.array(roots, dtype=float)
 
 
+def _c_powers(v, n, is_complex):
+    # Cython's power, a column: libm's pow, one point at a time. (NumPy's
+    # loop over an array rounds about one power in 10**5 differently.) For
+    # complex coefficients the point is complex too, and Cython multiplies
+    # up to the fourth power.
+    if not is_complex:
+        return np.array([_math.pow(a, n) for a in v]).reshape(-1, 1)
+    out = []
+    for a in v:
+        if n <= 4:
+            a = (1., a, a*a, a*a*a, (a*a)*(a*a))[n]
+        elif a >= 0:
+            a = _math.pow(a, n)
+        elif a < 0:
+            r, angle = _math.exp(_math.log(-a) * n), _math.pi * n
+            a = complex(r * _math.cos(angle), r * _math.sin(angle))
+        out.append(a)
+    return np.array(out).reshape(-1, 1)
+
+
 class BPoly:
     """Piecewise polynomial in the Bernstein basis."""
     __init__ = PPoly.__init__
@@ -961,6 +981,9 @@ class BPoly:
         return self
 
     def __call__(self, x, nu=0, extrapolate=None):
+        if not hasattr(type(nu), '__int__') or isinstance(nu, str):
+            raise TypeError("an integer is required")
+        nu = int(nu)  # (Cython's conversion: a float is truncated)
         if nu < 0:
             raise NotImplementedError("Cannot do antiderivatives in the B-basis yet.")
         if extrapolate is None:
@@ -1003,11 +1026,18 @@ class BPoly:
         else:
             out = np.zeros((len(xv), c.shape[2]), dtype=c.dtype)
             comb = 1.
+            su, uu = s[:, 0].tolist(), u[:, 0].tolist()
+            is_complex = np.iscomplexobj(c)
             for j in range(k+1):
-                out = out + comb * s**j * u**(k-j) * c[j][i]
+                out = out + comb * _c_powers(su, j, is_complex) * _c_powers(uu, k-j, is_complex) * c[j][i]
                 comb *= (k-j) / (j+1.)
         if nu:
-            out = out / ds**nu
+            scale = _c_powers(ds[:, 0].tolist(), nu, np.iscomplexobj(c))
+            if np.iscomplexobj(c):
+                # (Cython divides the parts, where NumPy multiplies by 1/scale)
+                out.real, out.imag = out.real / scale, out.imag / scale
+            else:
+                out = out / scale
         if not valid.all():
             out[~valid] = np.nan
         out = out.reshape(x.shape + self.c.shape[2:])
@@ -1359,6 +1389,10 @@ class Akima1DInterpolator(CubicHermiteSpline):
 
     @classmethod
     def from_spline(cls, tck, extrapolate=None):
+        raise NotImplementedError("This method does not make sense for an Akima interpolator.")
+
+    @classmethod
+    def from_bernstein_basis(cls, bp, extrapolate=None):
         raise NotImplementedError("This method does not make sense for an Akima interpolator.")
 
 

@@ -7,26 +7,44 @@ import numpy as np
 
 
 def _array(x, check=True):
-    x = np.ascontiguousarray(x)
-    x = x.astype(np.complex128 if np.iscomplexobj(x) else np.float64, copy=False)
+    x = np.asarray(x)
+    x = np.ascontiguousarray(x, dtype=np.complex128 if np.iscomplexobj(x) else np.float64)
     if check and not np.isfinite(x).all():
         raise ValueError("Array must not contain infs or nans.")
     return x
 
 
-def _basis(t, k, x, nu=0, integral=False):
-    """_deBoor_D for all points in parallel. Return the first active
-    coefficient index and the k+1 weights. For fpintb, accumulate the
-    integrals of the basis functions during the same recurrence."""
+def _real(t, check):
+    t = _array(t, check)
+    if np.iscomplexobj(t):
+        raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12")
+    return t
+
+
+def _intervals(t, k, x):
     n = len(t) - k - 1
-    ell = (np.searchsorted(t, x, side='right') - 1).clip(k, n - 1)
+    if not np.any(t[k+1:n] < t[k:n-1]):
+        return (np.searchsorted(t, x, side='right') - 1).clip(k, n - 1)
+    # Unsorted knots, which only the FITPACK procedures accept: the search
+    # moves from the previous point's interval, as SciPy's does.
+    t, found, ell = t.tolist(), [], k
+    for v in x.tolist():
+        while not (v >= t[ell] or ell == k):
+            ell -= 1
+        while not (v < t[ell+1] or ell == n - 1):
+            ell += 1
+        found.append(ell)
+    return np.array(found, dtype=int)
+
+
+def _basis(t, k, x, nu=0):
+    """_deBoor_D for all points in parallel. Return the first active
+    coefficient index and the k+1 weights."""
+    ell = _intervals(t, k, x)
     h = np.zeros((k + 1, len(x)))
     if nu > k:
         return ell - k, h
     h[0] = 1.
-    if integral:
-        acc = np.zeros_like(h)
-        acc[0] = (x - t[ell]) / (t[ell + 1] - t[ell])
     for j in range(1, k + 1):
         hh = h[:j].copy()
         h[0] = 0.
@@ -41,21 +59,17 @@ def _basis(t, k, x, nu=0, integral=False):
                 w = np.where(b == a, 0., j * hh[i-1] / dt)
                 h[i-1] = h[i-1] - w
                 h[i] = w
-        if integral:
-            for i in range(j + 1):
-                a = t[ell + i - j]
-                acc[i] = acc[i] + h[i] * (x - a) / (t[ell + i + 1] - a)
-    return ell - k, acc if integral else h
+    return ell - k, h
 
 
-def _evaluate(t, c, k, x, nu, extrapolate):
+def _evaluate(t, c, k, x, nu, extrapolate, nan=True):
     if nu > k + 1:
         return np.zeros((len(x),) + c.shape[1:], dtype=c.dtype)
     n = len(t) - k - 1
     if extrapolate == 'periodic':
         x = t[k] + (x - t[k]) % (t[n] - t[k])
         extrapolate = False
-    valid = x == x if extrapolate else (x >= t[k]) & (x <= t[n])
+    valid = (x == x) | (not nan) if extrapolate else (x >= t[k]) & (x <= t[n])
     idx, h = _basis(t, k, x, nu)
     out = np.zeros((len(x),) + c.shape[1:], dtype=c.dtype)
     for j in range(k + 1):
@@ -181,7 +195,7 @@ class BSpline:
         if extrapolate is None:
             extrapolate = self.extrapolate
         x = np.asarray(x, dtype=float)
-        out = _evaluate(self.t, self.c, self.k, x.ravel(), nu, extrapolate)
+        out = _evaluate(self.t, self.c, _c_int(self.k), x.ravel(), nu, extrapolate)
         out = out.reshape(x.shape + self.c.shape[1:])
         if self.axis:
             dims = list(range(out.ndim))
@@ -250,13 +264,18 @@ def splder(tck, n=1):
     t, c, k = tck
     if n > k:
         raise ValueError(f"Order of derivative (n = {n!r}) must be <= order of spline (k = {k!r})")
+    sh = (slice(None),) + (None,) * len(c.shape[1:])
     for j in range(n):
-        dt = t[k+1:-1] - t[1:-k-1]
-        if np.any(dt == 0):
+        dt = (t[k+1:-1] - t[1:-k-1])[sh]
+        hi, lo = c[1:-1-k], c[:-2-k]
+        with np.errstate(invalid='ignore', divide='ignore'):
+            step = (hi - lo) * k
+            c = step / dt
+        # SciPy raises on NumPy's divide and invalid flags, which a NaN
+        # operand does not set.
+        if np.any((dt == 0) & ~np.isnan(step)) or np.any(np.isnan(step) & ~np.isnan(hi) & ~np.isnan(lo)):
             raise ValueError("The spline has internal repeated knots "
                              f"and is not differentiable {n} times")
-        dt = dt.reshape((-1,) + (1,) * (c.ndim - 1))
-        c = (c[1:-1-k] - c[:-2-k]) * k / dt
         c = np.concatenate((c, np.zeros((k,) + c.shape[1:])))
         t, k = t[1:-1], k - 1
     return t, c, k
@@ -268,8 +287,9 @@ def splantider(tck, n=1):
     if n < 0:
         return splder(tck, -n)
     t, c, k = tck
+    sh = (slice(None),) + (None,) * len(c.shape[1:])
     for j in range(n):
-        dt = (t[k+1:] - t[:-k-1]).reshape((-1,) + (1,) * (c.ndim - 1))
+        dt = (t[k+1:] - t[:-k-1])[sh]
         c = np.cumsum(c[:-k-1] * dt, axis=0) / (k + 1)
         c = np.concatenate((np.zeros((1,) + c.shape[1:]), c,
                             np.repeat(c[-1:], k+2, axis=0)))
@@ -277,14 +297,53 @@ def splantider(tck, n=1):
     return t, c, k
 
 
-def _unpack(tck):
-    t, c, k = tck
-    t, c = np.asarray(t, dtype=float), np.asarray(c)
-    if np.iscomplexobj(c):
-        raise NotImplementedError("FITPACK with complex coefficients")
-    if k < 0 or t.ndim != 1 or len(t) < 2*k+2 or c.shape[-1] < len(t)-k-1:
+def _c_int(v):
+    # PyArg_ParseTuple's "i"
+    v = operator.index(v)
+    if not -2**31 <= v < 2**31:
+        if -2**63 <= v < 2**63:
+            raise OverflowError("signed integer is %s" % ("greater than maximum" if v > 0 else "less than minimum"))
+        raise OverflowError("Python int too large to convert to C long")
+    return v
+
+
+def _c_double(v):
+    # and its "d"
+    if not (hasattr(type(v), '__float__') or hasattr(type(v), '__index__')):
+        name = type(v).__name__
+        raise TypeError("must be real number, not %s" % ('numpy.' + name if isinstance(v, np.generic) else name))
+    return float(v)
+
+
+def _c_vector(v):
+    # PyArray_ContiguousFromObject(v, NPY_FLOAT64, 1, 1): an array is cast
+    # by the safe rule, a list's items are converted one by one.
+    if isinstance(v, (np.ndarray, np.generic)):
+        v = np.asarray(v)
+        if v.dtype.kind not in 'biuf':
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % v.dtype)
+    v = np.asarray(v, dtype=float)
+    if v.ndim != 1:
+        raise ValueError("object %s for desired array" % ("too deep" if v.ndim else "of too small depth"))
+    return v
+
+
+def _parametric(c):
+    try:
+        c[0][0]
+    except Exception:
+        return False
+    return True
+
+
+def _knots_and_coefficients(t, c, k, message):
+    t, c = _c_vector(t), _c_vector(c)
+    if len(c) < len(t) - k - 1:
+        raise ValueError(message)
+    if k < 0 or len(t) < 2*k + 2:
+        # FITPACK reads outside its arrays here.
         raise ValueError("Invalid input data")
-    return t, c.astype(float, copy=False), k
+    return t, c
 
 
 def splev(x, tck, der=0, ext=0):
@@ -295,14 +354,19 @@ def splev(x, tck, der=0, ext=0):
         if ext != 0:
             raise ValueError(f"Extrapolation mode {ext} is not supported by BSpline.")
         return tck(x, der, extrapolate=True)
-    t, c, k = _unpack(tck)
-    if c.ndim > 1:
+    t, c, k = tck
+    if _parametric(c):
         return [splev(x, (t, col, k), der, ext) for col in c]
     if not 0 <= der <= k:
         raise ValueError(f"0<=der={der}<=k={k} must hold")
     if ext not in (0, 1, 2, 3):
         raise ValueError(f"ext = {ext} not in (0, 1, 2, 3) ")
-    x = np.asarray(x, dtype=float)
+    x = np.asarray(x)
+    shape = x.shape
+    k, der, ext = _c_int(k), _c_int(der), _c_int(ext)
+    t, c = _c_vector(t), _c_vector(c)
+    x = _c_vector(x.ravel())
+    t, c = _knots_and_coefficients(t, c, k, "c array is too small")
     if not x.size:
         raise ValueError("Invalid input data")
     a, b = t[k], t[-k-1]
@@ -310,15 +374,71 @@ def splev(x, tck, der=0, ext=0):
     if ext == 2 and np.any(out):
         raise ValueError("Found x value not in the domain")
     if ext == 3 and not der:
-        x = x.clip(a, b)
+        x = np.where(x < a, a, np.where(x > b, b, x))
     # dfitpack.c splder skips a zero denominator, unlike splder(tck).
     c = c[:len(t)-k-1]
     for j in range(der):
         dt = t[k+1:-1] - t[1:-k-1]
         c = np.where(dt > 0, k * np.diff(c) / np.where(dt > 0, dt, 1.), c[:-1])
         t, k = t[1:-1], k - 1
-    y = _evaluate(t, c, k, x.ravel(), 0, True).reshape(x.shape)
-    return np.where(out, 0., y) if ext == 1 else y
+    # A NaN stops in the last interval, whose constant a degree 0 returns.
+    y = _evaluate(t, c, k, x, 0, True, k > 0)
+    return (np.where(out, 0., y) if ext == 1 else y).reshape(shape)
+
+
+def _divide(a, b):
+    # C's division
+    if b:
+        return a / b
+    return math.nan if a != a or not a else math.copysign(math.inf, a) * math.copysign(1., b)
+
+
+def _fpintb(t, k, a, b):
+    # Gaffney's indefinite integrals of the basis, scaled only after
+    # differencing and adding the intervening complete intervals.
+    n = len(t) - k - 1
+    w = [0.] * n
+    if a == b:
+        return w
+    flip = a > b
+    if flip:
+        a, b = b, a
+    if a < t[k]:
+        a = t[k]
+    if b > t[n]:
+        b = t[n]
+    if a > b:
+        return w
+    l = k + 1
+    ends = []
+    for arg in (a, b):
+        while not (arg < t[l] or l == n):
+            l += 1
+        total = [0.] * (k + 1)
+        total[0] = _divide(arg - t[l-1], t[l] - t[l-1])
+        h = [1.] + [0.] * k
+        for j in range(1, k + 1):
+            old = h[:j]
+            h[0] = 0.
+            for i in range(1, j + 1):
+                hi, lo = t[l+i-1], t[l+i-j-1]
+                f = _divide(old[i-1], hi - lo)
+                h[i-1] += f * (hi - arg)
+                h[i] = f * (arg - lo)
+            for i in range(j + 1):
+                hi, lo = t[l+i], t[l+i-j-1]
+                total[i] += _divide(h[i] * (arg - lo), hi - lo)
+        ends.append((l - k - 1, total))
+    (first, lower), (last, upper) = ends
+    for i, v in enumerate(lower, first):
+        w[i] = -v
+    for i, v in enumerate(upper, last):
+        w[i] += v
+    for i in range(first, last):
+        w[i] += 1.
+    f = 1. / (k + 1)
+    w = [v * (t[i+k+1] - t[i]) * f for i, v in enumerate(w)]
+    return [-v for v in w] if flip else w
 
 
 def splint(a, b, tck, full_output=0):
@@ -327,29 +447,14 @@ def splint(a, b, tck, full_output=0):
             raise ValueError("Calling splint() with BSpline objects with c.ndim > 1 is "
                              "not allowed. Use BSpline.integrate() instead.")
         return tck.integrate(a, b, extrapolate=False)
-    t, c, k = _unpack(tck)
-    if c.ndim > 1:
+    t, c, k = tck
+    if _parametric(c):
         return [splint(a, b, (t, col, k)) for col in c]
-    # dfitpack.c fpintb: Gaffney's indefinite integrals, scaled only
-    # after differencing and adding the intervening complete intervals.
-    sign = 1
-    if a > b:
-        a, b, sign = b, a, -1
-    a, b = max(a, t[k]), min(b, t[-k-1])
+    k, a, b = _c_int(k), _c_double(a), _c_double(b)
+    t, c = _knots_and_coefficients(t, c, k, "The length of c must be >=n-k-1")
     total = 0.
-    if a < b:
-        # The repeated final knot of a degree-zero spline can give 0/0.
-        # FITPACK returns NaN without a NumPy warning.
-        with np.errstate(invalid='ignore', divide='ignore'):
-            idx, h = _basis(t, k, np.array([a, b]), integral=True)
-        i, j = int(idx[0]), int(idx[1])
-        w = np.zeros(len(t) - k - 1)
-        w[i:i+k+1] = -h[:, 0]
-        w[j:j+k+1] = w[j:j+k+1] + h[:, 1]
-        w[i:j] = w[i:j] + 1.
-        w = w * (t[k+1:] - t[:-k-1]) * (1. / (k+1)) * sign
-        for term in (c[:len(w)] * w).tolist():
-            total += term
+    for u, v in zip(c.tolist(), _fpintb(t.tolist(), k, a, b)):
+        total += u * v
     return (total, None) if full_output else total
 
 
@@ -362,20 +467,21 @@ def _knots(x, k, left, right):
 
 
 def _boundary(spec, shape, k, point):
-    if spec is None:
-        return []
     if isinstance(spec, str):
         if spec not in ('clamped', 'natural'):
             raise ValueError(f"Unknown boundary condition : {spec}")
         spec = [(1 if spec == 'clamped' else 2, np.zeros(shape))]
+    if spec is None:
+        return np.empty(0), np.empty(0)
     try:
         orders, values = zip(*spec)
     except TypeError as e:
         raise ValueError("Derivatives, `bc_type`, should be specified as a pair of "
                          "iterables of pairs of (order, value).") from e
+    orders, values = np.atleast_1d(orders), np.atleast_1d(values)
     if not all(0 <= order <= k for order in orders):
         raise ValueError(f"Bad boundary conditions at {point}.")
-    return list(zip(orders, values))
+    return orders, values
 
 
 def _collocation(t, k, x, y, left, right, check_finite):
@@ -384,21 +490,33 @@ def _collocation(t, k, x, y, left, right, check_finite):
     # the original upper band of k columns to 2*k.
     n = len(t) - k - 1
     rows = np.zeros((n, 2*k+1))
-    rhs = np.empty((n,) + y.shape[1:], dtype=y.dtype)
-    rhs[len(left):n-len(right)] = y
+    if x[0] < t[k] or x[-1] > t[n]:
+        raise np.linalg.LinAlgError("Colocation matrix is singular.")
+    if not np.isfinite(x).all():
+        # (with check_finite=False) every pivot of the elimination is NaN.
+        return np.full((n,) + y.shape[1:], np.nan)
     offsets, h = _basis(t, k, x)
     for i, offset in enumerate(offsets.tolist()):
-        row = i + len(left)
+        row = i + len(left[0])
         start = offset - max(0, row-k)
         if start < 0 or start > k:
             raise np.linalg.LinAlgError("Colocation matrix is singular.")
         rows[row, start:start+k+1] = h[:, i]
-    for start, point, bc in [(0, x[:1], left), (n-len(right), x[-1:], right)]:
-        for row, (order, value) in enumerate(bc, start):
-            offset, h = _basis(t, k, point, order)
+    for start, point, orders in [(0, x[:1], left[0]), (n-len(right[0]), x[-1:], right[0])]:
+        for row, order in enumerate(orders, start):
+            if not isinstance(order, np.integer):
+                raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % orders.dtype.name)
+            offset, h = _basis(t, k, point, int(order))
             j = int(offset[0]) - max(0, row-k)
             rows[row, j:j+k+1] = h[:, 0]
-            rhs[row] = value
+    # The right side is a matrix, as SciPy's, whatever the shape of y.
+    rhs = np.empty((n, math.prod(y.shape[1:])), dtype=y.dtype)
+    rhs[len(left[0]):n-len(right[0])] = y.reshape((len(x), -1))
+    for rows_, (orders, values) in [(slice(0, len(left[0])), left), (slice(n-len(right[0]), n), right)]:
+        if len(orders):
+            if values.size % rhs.shape[1]:
+                raise ValueError(f"cannot reshape array of size {values.size} into shape ({rhs.shape[1]})")
+            rhs[rows_] = values.reshape((-1, rhs.shape[1]))
     if check_finite and not (np.isfinite(rows).all() and np.isfinite(rhs).all()):
         raise ValueError("array must not contain infs or NaNs")
     for i in range(n):
@@ -418,7 +536,7 @@ def _collocation(t, k, x, y, left, right, check_finite):
         rhs[i] = rhs[i] / rows[i, 0]
         for j in range(max(0, i-2*k), i):
             rhs[j] = rhs[j] - rows[j, i-j] * rhs[i]
-    return rhs
+    return rhs.reshape((n,) + y.shape[1:])
 
 
 def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=True):
@@ -431,7 +549,7 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
             dl, dr = bc_type
         except TypeError as e:
             raise ValueError(f"Unknown boundary condition: {bc_type}") from e
-    x, y = _array(x, check_finite), _array(y, check_finite)
+    x, y = _real(x, check_finite), _array(y, check_finite)
     axis = np._normalize_axis_index(axis, y.ndim)
     y = np.moveaxis(y, axis, 0)
     if bc_type == 'periodic' and not np.allclose(y[0], y[-1], atol=1e-15):
@@ -446,11 +564,11 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
     if k == 0:
         if t is not None or dl is not None or dr is not None:
             raise ValueError("Too much info for k=0: t and bc_type can only be None.")
-        return BSpline.construct_fast(np.concatenate((x, x[-1:])), np.ascontiguousarray(y), k, axis=axis)
+        return BSpline.construct_fast(np.concatenate((x, [x[-1]])), np.ascontiguousarray(y), k, axis=axis)
     if k == 1 and t is None:
         if dl is not None or dr is not None:
             raise ValueError("Too much info for k=1: bc_type can only be None.")
-        t = np.concatenate((x[:1], x, x[-1:]))
+        t = np.concatenate(([x[0]], x, [x[-1]]))
         return BSpline.construct_fast(t, np.ascontiguousarray(y), k, axis=axis)
     if k < 0:
         raise ValueError("Expect non-negative k.")
@@ -463,7 +581,7 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
             t = _knots(x, k, x[0], x[-1])
         else:
             t = np.concatenate((np.full(k, x[0]), x, np.full(k, x[-1])))
-    t = _array(t, check_finite)
+    t = _real(t, check_finite)
     if t.ndim != 1 or np.any(t[1:] < t[:-1]):
         raise ValueError("Expect t to be a 1-D sorted array_like.")
     if t.size < x.size + k + 1:
@@ -473,9 +591,9 @@ def make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=Tru
     left = _boundary(dl, y.shape[1:], k, x[0])
     right = _boundary(dr, y.shape[1:], k, x[-1])
     n = t.size - k - 1
-    if n - len(x) != len(left) + len(right):
+    if n - len(x) != len(left[0]) + len(right[0]):
         raise ValueError("The number of derivatives at boundaries does not "
-                         f"match: expected {n-len(x)}, got {len(left)}+{len(right)}")
+                         f"match: expected {n-len(x)}, got {len(left[0])}+{len(right[0])}")
     if y.size:
         c = _collocation(t, k, x, y, left, right, check_finite)
     else:
@@ -512,8 +630,9 @@ def _givens(f, g):
 
 
 def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="qr"):
-    x, y, t = (_array(v, check_finite) for v in (x, y, t))
-    w = np.ones_like(x) if w is None else _array(w, check_finite)
+    x, y = _real(x, check_finite), _array(y, check_finite)
+    t = _real(t, check_finite)
+    w = np.ones_like(x) if w is None else _real(w, check_finite)
     k = operator.index(k)
     axis = np._normalize_axis_index(axis, y.ndim)
     y = np.moveaxis(y, axis, 0)
@@ -542,9 +661,18 @@ def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="
     n = len(t) - k - 1
     if n < k+1 or n > len(x) or w.ndim != 1:
         raise NotImplementedError("make_lsq_spline: underdetermined or invalid design matrix")
+    if not y.size:
+        raise ValueError("cannot reshape array of size 0 into shape (0)")
+    outside = ~((x >= t[k]) & (x <= t[n]))
+    if outside.any():
+        raise RuntimeError("find_interval: out of bounds with x = %f" % x[outside][0])
     offset, h = _basis(t, k, x)
     R = h.T * w[:, None]
-    rhs = y.reshape((len(x), -1)) * w[:, None]
+    # A complex y is two real columns.
+    rhs = y.reshape((len(x), -1))
+    if np.iscomplexobj(y):
+        rhs = np.concatenate((rhs.real, rhs.imag), axis=1)
+    rhs = rhs * w[:, None]
     for i in range(1, len(x)):
         for j in range(int(offset[i]), min(i, n)):
             c, s, r = _givens(float(R[j, 0]), float(R[i, 0]))
@@ -556,5 +684,11 @@ def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="
             a, b = rhs[j].copy(), rhs[i].copy()
             rhs[j] = c*a + s*b
             rhs[i] = -s*a + c*b
-    c = _back(R, rhs, n).reshape((n,) + y.shape[1:])
+    c = _back(R, rhs, n)
+    if np.iscomplexobj(y):
+        half = c.shape[1] // 2
+        re, im = c[:, :half], c[:, half:]
+        c = np.empty(re.shape, dtype=complex)
+        c.real, c.imag = re, im
+    c = c.reshape((n,) + y.shape[1:])
     return BSpline.construct_fast(t, c, k, axis=axis)
