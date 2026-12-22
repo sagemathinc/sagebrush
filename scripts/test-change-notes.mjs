@@ -63,7 +63,11 @@ for (const [name, text] of [["Acme Institute", "Made for Acme  Institute."], ["A
   ["Acme Institute", "Made for Acme\nInstitute."], ["Acme Institute", "Made for Ac\u200bme Institute."], ["Acme Institute", "Made for **Acme** Institute."], ["Acme Institute", "Made for acme-institute."],
   ["Acme Institute", "Made for Acme&nbsp;Institute."], ["Acme  Institute", "Made for Acme Institute."], ["Acme\u00a0Institute", "Made for Acme Institute."], ["Universit\u00e9 Acme", "Made for Universite\u0301 Acme."],
   ["O'Acme", "Made for O\u2019Acme."], ["Zyx", "Made for \uff3a\uff59\uff58."], ["Zo\u00eb", "Made for Zoe."], ["Acme Institute", "Made for AcmeInstitute."], ["AcmeInstitute", "Made for Acme Institute."],
-  ["Acme Institute", "Made for Acme&#8239;Institute."], ["Acme Institute", "Made for Acme&#x202f;Institute."], ["Acme Institute", "Made for Acme&thinsp;Institute."], ["Acme Institute", "Made for Ac&shy;me Institute."], ["Acme Institute", "Made for <b>Acme</b> Institute."], ["Acme Institute", "See <https://acme-institute.example/x>."], ["Acme Institute", 'See <a href="https://acme-institute.example">it</a>.'], ["Zyx Lab", "Made for zyx_lab."], ["Zyx Lab", "Made for Zyx*Lab*."], ["Zyx Lab", "Made for ZyxLab."], ["Blue Orb", "Made for BlueOrb."], ["BlueOrb", "Made for Blue Orb."], ["BlueOrb", "Made for blue-orb."], ["Q L", "Made for QL."], ["Q-Lab", "Made for qlab."], ["Acme", "Made for **Ac**me."], ["Acme", "Made for A.c.m.e today."]]) {
+  ["Acme Institute", "Made for Acme&#8239;Institute."], ["Acme Institute", "Made for Acme&#x202f;Institute."], ["Acme Institute", "Made for Acme&thinsp;Institute."], ["Acme Institute", "Made for Ac&shy;me Institute."], ["Acme Institute", "Made for <b>Acme</b> Institute."], ["Acme Institute", "See <https://acme-institute.example/x>."], ["Acme Institute", 'See <a href="https://acme-institute.example">it</a>.'], ["Zyx Lab", "Made for zyx_lab."], ["Zyx Lab", "Made for Zyx*Lab*."], ["Zyx Lab", "Made for ZyxLab."], ["Blue Orb", "Made for BlueOrb."], ["BlueOrb", "Made for Blue Orb."], ["BlueOrb", "Made for blue-orb."], ["Q L", "Made for QL."], ["Q-Lab", "Made for qlab."], ["Acme", "Made for **Ac**me."], ["Acme", "Made for A.c.m.e today."],
+  // (a short name with a letter next to a digit, written with something between them, or listed so)
+  ["ZX7", "Added support for ZX 7."], ["ZX 7", "Added support for ZX7."], ["ZX7", "Added support for ZX-7."], ["ZX7", "Added support for zx_7."], ["ZX7", "Added support for ZX (7)."], ["ZX7", "Added support for ZX/7."],
+  ["ZX7", "Added support for **ZX**7."], ["ZX7", "Added support for ZX\u20097."], ["ZX-7", "Added support for ZX 7."], ["7ZX", "Added support for 7 ZX."], ["7 ZX", "Added support for 7ZX."], ["Z7X", "Added support for Z 7 X."],
+  ["Z7X", "Added support for Z7-X."], ["Z7", "Added support for Z 7."], ["ZX77", "Added support for ZX 77."], ["ZX 77", "Added support for ZX77."], ["ZX77", "Added support for ZX/77."]]) {
   const bad = { ...good, summary: text };
   ok(gate(bad, [name]).includes("a name kept private"), `a private name kept out: ${JSON.stringify([name, text])}`);
   const own = await makeNote({ number: 3, title: "t", body: `## For users\nA headline\n${text}`, files: [] }, async () => JSON.stringify(good), [name]);
@@ -83,6 +87,8 @@ for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx
 }
 
 ok(["The blueorbit data set.", "Tableau, borb."].every((t) => gate({ ...good, summary: t }, ["Blue Orb", "Q L"]).length === 0), "a short private name inside a longer word: not refused");
+ok(["Version ZX 71 and AZX 7.", "ZX, then 17.", "7 of ZX."].every((t) => gate({ ...good, summary: t }, ["ZX7"]).length === 0), "a short private name's letters and digit inside a longer word or number, or the other way round: not refused");
+ok(["For the Q4" + " L course.", "For K" + "-9T labs.", "For the Q" + "4/L course.", "For K" + "9 (T) labs."].every((t) => gate({ ...good, summary: t }).length > 0) && gate({ ...good, summary: "A field of 9 T, and Q4 labels." }).length === 0, "a listed code name written with a space, a hyphen, a slash or brackets inside: refused");
 
 // absolute paths wherever they start; relative ones, fractions, web addresses and the site's pages are not
 const bs = "\\";
