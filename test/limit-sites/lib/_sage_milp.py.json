@@ -1,4 +1,9 @@
 {
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.__init__ :: raise NotImplementedError( #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Linear programs over rings other than QQ, ZZ and RDF are not supported."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram._add_row :: raise ValueError(\"min and max arguments are required to be constants\") from None #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -54,10 +59,20 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.get_values.conv :: raise RuntimeError(\"variable %s exceeds integrality tolerance %s\" % (o, tolerance)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The value is farther from an integer than the caller's tolerance, as in Sage."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.set_max :: self._set_bound(v, max, False) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver=\"ppl\") is None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe reports 'unbounded or infeasible'"
  },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
   "class": "none",

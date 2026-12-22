@@ -465,6 +465,11 @@ class MIPVariable:
             self._p._columns.append(self._dict[key])
         return self._dict[key]
 
+    def _copy_for(self, p):
+        v = MIPVariable(p, self._type, self._nonneg, self._name)
+        v._dict, v._fixed, v._unit_bounds = dict(self._dict), self._fixed, self._unit_bounds
+        return v
+
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
@@ -551,13 +556,33 @@ class MixedIntegerLinearProgram:
         8.8
         sage: p.get_values(x), p.get_values(y), p.get_values(z)
         (4.0, 0.0, 1.6)
+
+    Over QQ or ZZ, without a solver named, the arithmetic and the values are
+    exact, as with ``solver='PPL'``::
+
+        sage: p = MixedIntegerLinearProgram(base_ring=QQ); p.base_ring()
+        Rational Field
+        sage: p.add_constraint(3*p[0] <= 1); p.set_objective(p[0]); p.solve()
+        1/3
     """
 
     def __init__(self, solver=None, maximization=True, constraint_generation=False, check_redundant=False, base_ring=None):
         self._max = bool(maximization)
-        self._solver = "highs" if solver is None else str(solver).lower()
+        if solver is None:
+            sa = _sa()
+            if base_ring is None or base_ring is sa.RDF:
+                solver = "highs"
+            elif base_ring is sa.QQ or base_ring is sa.ZZ:
+                solver, base_ring = "ppl", sa.QQ
+            else:
+                raise NotImplementedError(
+                    "linear programs over %s are not supported: use base_ring=QQ (exact) "
+                    "or base_ring=RDF (floating point)" % (base_ring,))
+        self._solver = str(solver).lower()
         self._highs = self._solver == "highs"
         self._ppl = self._solver == "ppl"
+        if self._ppl and base_ring is not None and base_ring is not _sa().QQ:
+            raise TypeError("The PPL backend only supports rational data.")
         self._columns = []
         self._default_variable = None
         self._row_keys = set() if check_redundant else None
@@ -569,6 +594,47 @@ class MixedIntegerLinearProgram:
         self._objval = 0.0
 
     # -- structure
+    def __copy__(self):
+        """An independent copy: later changes to the bounds, constraints,
+        objective or variables of one program do not reach the other. The
+        variables made before the copy work in both.
+
+        EXAMPLES::
+
+            sage: p = MixedIntegerLinearProgram(); p.set_max(p['a'], 6); p.set_objective(p['a'])
+            sage: q = copy(p); q.set_max(q['a'], 1); p.solve(), q.solve()
+            (6.0, 1.0)
+            sage: q['b']; p.number_of_variables(), q.number_of_variables()
+            x_1
+            (1, 2)
+        """
+        q = object.__new__(type(self))
+        q.__dict__.update(self.__dict__)
+        for name in ("_columns", "_types", "_lo", "_hi", "_names", "_rows"):
+            setattr(q, name, list(getattr(self, name)))
+        if self._row_keys is not None:
+            q._row_keys = set(self._row_keys)
+        if self._values is not None:
+            q._values = list(self._values)
+        if self._default_variable is not None:
+            q._default_variable = self._default_variable._copy_for(q)
+        return q
+
+    def __deepcopy__(self, memo):
+        # A program holds no other mutable data. Copying its variables would
+        # detach them from the ones the caller has.
+        return self.__copy__()
+
+    def base_ring(self):
+        """The ring of the values: RDF, or QQ for the exact solver.
+
+        EXAMPLES::
+
+            sage: MixedIntegerLinearProgram().base_ring(), MixedIntegerLinearProgram(solver='PPL').base_ring()
+            (Real Double Field, Rational Field)
+        """
+        return _sa().QQ if self._ppl else _sa().RDF
+
     def _new_var(self, vtype, lo, hi, name):
         self._types.append(vtype)
         if self._highs:
@@ -991,7 +1057,7 @@ class MixedIntegerLinearProgram:
             Maximization:
               x_0 + 3.0 x_1
             Constraints:
-              x_0 + 2.0 x_1 <= 4.0
+              constraint_0: x_0 + 2.0 x_1 <= 4.0
             Variables:
               x_0 is a continuous variable (min=0.0, max=+oo)
               x_1 is a continuous variable (min=0.0, max=+oo)
@@ -1031,7 +1097,7 @@ class MixedIntegerLinearProgram:
         lines.append("  " + s)
         lines.append("Constraints:")
         for j, (name, f, lo, hi) in enumerate(self._rows):
-            if self._ppl and not name:
+            if (self._ppl or self._highs) and not name:
                 name = "constraint_%d" % j
             body = self._terms(f)
             pre = "%s: " % name if name else ""
@@ -1096,10 +1162,23 @@ class MixedIntegerLinearProgram:
                         point = True
                     status = "infeasible" if point is None else "unbounded or infeasible"
                 raise MIPSolverException("HiGHS: Problem is " + status) from None
+            if self._ppl:
+                # Over the rationals an unbounded relaxation with an integer
+                # point is an unbounded program.
+                status = "Solution is unbounded"
+                if ints:
+                    try:
+                        if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver="ppl") is None:
+                            status = "There is no feasible solution"
+                    except MIPSolverException:
+                        status = "Solution is unbounded or infeasible"
+                raise MIPSolverException("PPL : " + status) from None
             raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution") from None
         if best is None:
             if self._highs:
                 raise MIPSolverException("HiGHS: Problem is infeasible")
+            if self._ppl:
+                raise MIPSolverException("PPL : There is no feasible solution")
             raise MIPSolverException("GLPK: Problem has no feasible solution")
         val, x = best
         self._values = x
@@ -1121,8 +1200,12 @@ class MixedIntegerLinearProgram:
         return self._objval
 
     def get_values(self, *lists, convert=None, tolerance=None):
-        """The values of variables in the last solution: a float for a
+        """The values of variables in the last solution: a number for a
         variable, a dict for a MIPVariable, a list for a list.
+
+        With convert=ZZ or bool, integers or booleans, for values within
+        tolerance of one; with convert=True, integers for the integer and
+        binary variables only.
 
         EXAMPLES::
 
@@ -1131,34 +1214,54 @@ class MixedIntegerLinearProgram:
             2.0
             sage: p.get_values(x), p.get_values(x, convert=bool, tolerance=1e-3)
             ({0: 0.0, 1: 1.0}, {0: False, 1: True})
+            sage: p.get_values(x[1], convert=True, tolerance=1e-3)
+            1
         """
-        if self._values is None:
-            raise MIPSolverException("the program has not been solved")
+        ZZ = _sa().ZZ
+        if tolerance is not None:
+            if convert is None:
+                raise TypeError("cannot use tolerance if convert is None")
+            if self._ppl:
+                if tolerance < 0:
+                    raise ValueError("for an exact base_ring, tolerance must be nonnegative")
+            elif not tolerance > 0:
+                raise ValueError("for an inexact base_ring, tolerance must be positive")
+        if not (convert is None or convert is ZZ or convert is bool or convert is True):
+            raise ValueError("convert should be one of None, ZZ, boolean, True")
 
-        def conv(v):
+        def conv(o, i):
+            if self._values is None:
+                raise MIPSolverException("the program has not been solved")
+            v = _number(self._values[i], self._ppl)
             if convert is None:
                 return v
-            if tolerance is None and convert is not float:
+            if convert is True and self._types[i] == "real":
+                return v if self._ppl else _sa().RDF(v)
+            if tolerance is None:
                 raise TypeError("for converting to integers, a tolerance must be provided")
-            r = round(v)
-            if tolerance is not None and abs(v - r) > tolerance:
-                raise RuntimeError("the value %s is not within %s of an integer" % (v, tolerance))
-            if convert is bool:
-                return bool(r)
-            if convert is float:
-                return float(v)
-            return convert(int(r))
+            exact = _frac(v)
+            n = round(exact)
+            if abs(exact - n) > _frac(tolerance):
+                raise RuntimeError("variable %s exceeds integrality tolerance %s" % (o, tolerance))
+            if convert is not bool:
+                return _sa().Integer(n)
+            if n not in (0, 1):
+                raise RuntimeError("variable %s is %s but should be 0 or 1" % (o, n))
+            return bool(n)
 
         def val(o):
             if isinstance(o, MIPVariable):
+                if o._p is not self:
+                    raise ValueError("Variable %s is a variable from a different problem" % o)
                 return {k: val(v) for k, v in o.items()}
-            if isinstance(o, (list, tuple)):
+            if isinstance(o, list):
                 return [val(v) for v in o]
-            if isinstance(o, dict):
-                return {k: val(v) for k, v in o.items()}
-            f = LinearFunction._of(o)
-            s = _frac(f._k) + sum(_frac(c) * self._values[i] for i, c in f._c.items())
-            return conv(_number(s, self._ppl))
+            hash(o)
+            try:
+                i = self._index(o)
+            except KeyError:
+                raise TypeError("Not a MIPVariable: %r" % (o,)) from None
+            return conv(o, i)
 
         out = [val(o) for o in lists]
         return out[0] if len(out) == 1 else out
