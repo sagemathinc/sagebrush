@@ -11,7 +11,7 @@
       }
     ],
     "differs": [
-      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. This includes bytes inferred from the input.",
+      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. Bytes data without a dtype gives an object array (NumPy: a fixed-width bytes one).",
       "Does not accept the argument ndmax, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -30,7 +30,7 @@
       }
     ],
     "differs": [
-      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. This includes bytes inferred from the input.",
+      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. Bytes data without a dtype gives an object array (NumPy: a fixed-width bytes one).",
       "Does not accept the argument device, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -999,7 +999,7 @@
   {
     "name": "numpy.stack",
     "kind": "function",
-    "signature": "(arrays, axis=0, out=None, *, dtype=None)",
+    "signature": "(arrays, axis=0)",
     "summary": "Arrays joined along a new axis.",
     "examples": [
       {
@@ -1008,7 +1008,7 @@
       }
     ],
     "differs": [
-      "Does not accept the argument casting, which NumPy 2.5.1 has (a TypeError).",
+      "Does not accept the arguments dtype, casting, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
