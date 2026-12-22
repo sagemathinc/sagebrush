@@ -162,11 +162,11 @@ attempt('print(unlink("keep.txt"))')
 print(os.path.exists("made-by-rill"), open("keep.txt").read(), open("held").read())`);
   ranOk(denied, "Rill handles the worker's permission errors");
   check((denied.stdout.match(/cannot open the connection/g) ?? []).length === 4 &&
-    (denied.stdout.match(/error writing to connection/g) ?? []).length === 3 &&
+    (denied.stdout.match(/error writing to connection/g) ?? []).length === 2 &&
     denied.stdout.includes("FALSE") && denied.stdout.includes("[1] 1") &&
-    denied.stdout.endsWith("False kept before\n"), `Rill denied creation, truncation, flush, close and removal (${denied.stdout})`);
+    denied.stdout.endsWith("False kept before\n"), `Rill denied creation, truncation, flush and removal (${denied.stdout})`);
   const deniedLog = await log("rill");
-  check(deniedLog.changed.length === 0 && deniedLog.refused.length >= 9, "each Rill attempt hit the gate without a change");
+  check(deniedLog.changed.length === 0 && deniedLog.refused.length >= 8, "each Rill attempt hit the gate without a change");
   await stop("rill");
 
   // ---- the files permission: a held descriptor, then every change refused once it is off

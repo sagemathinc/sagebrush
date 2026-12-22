@@ -1880,7 +1880,7 @@
   },
   "gate:regular file writes": {
    "decision": "gated",
-   "why": "one open, identity check, write and close per operation"
+   "why": "one open, identity check, write and close per operation; closing a connection writes nothing"
   },
   "gate:plain file removal": {
    "decision": "gated",

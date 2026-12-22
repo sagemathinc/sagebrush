@@ -1795,7 +1795,7 @@ print(json.dumps(res))
   }
 });
 
-test("§9: recheck the opened file at each flush and close, refusing links and stale destinations", () => {
+test("§9: recheck the opened file at each flush and close, refusing links and stale destinations; close touches no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
   try {
     mkdirSync(join(dir, "folder"));
@@ -1838,8 +1838,10 @@ for mode in ["w", "a"]:
             with open("other", "w") as other:
                 other.write("keep")
             os.replace("other", "x")
-        for code in ['writeLines("bad", f)', 'cat("bad", file = f)', 'close(f)']:
+        for code in ['writeLines("bad", f)', 'cat("bad", file = f)']:
             failures.append(run(code))
+        # Closing has nothing left to write, so it touches no file (R 4.5.3: unlink(tmp); close(con) is no error).
+        assert run('close(f)') == [0, ""]
         if change in ("replaced", "recreated"):
             assert open("x").read() == "keep"
             os.unlink("x")
@@ -1850,7 +1852,7 @@ for mode in ["w", "a"]:
             os.unlink("moved")
 print(json.dumps(failures))
 `, dir);
-    assert.equal(results.length, 24);
+    assert.equal(results.length, 16);
     for (const [status, message] of results) {
       assert.equal(status, 1);
       assert.match(message, /error writing to connection/);
@@ -3648,16 +3650,17 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // The only file routes are the specific operations in conns.py.
+  // The only file routes are the specific operations in conns.py, and paths.py's for the session's temporary directory.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
     "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
-    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek", "host:os.lstat",
-    "host:os.open", "host:os.read", "host:os.stat", "host:os.unlink", "host:os.write",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.listdir", "host:os.lseek",
+    "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
+    "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "listdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
