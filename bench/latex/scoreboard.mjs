@@ -234,11 +234,11 @@ const lines = (h) => scoreText(h.replace(BLOCK, "\n<$1$2")).split("\n");
 const textOf = (d, html, pdfText) => {
   const talk = TALK_DEDUPE && (d.cls === "beamer" || /<section [^>]*data-frame="/.test(html));
   if (!talk) return [pdfText, scoreText(html)];
-  const { frames } = frameSplit(html);
-  // (a talk's text is its frames': beamer typesets nothing between them (a \\section there is the navigation's, which is
-  //  drawn inside the frames), so a heading between frames never stands in for a missing frame title; a preview without
-  //  frames is scored whole, as a paper's)
-  return [dedupeRepeated(pdfPages(pdfText)), frames.length ? dedupeRepeated(frames.map(lines)) : scoreText(html)];
+  const { frames, rest } = frameSplit(html);
+  // (what the preview draws outside its frames is scored too: a frame's footnotes are set there, and text it shouldn't
+  //  show counts against it. Not a heading there: a \section between frames is beamer's navigation, no slide's text, so
+  //  it never stands in for a missing frame title. A preview without frames is scored whole, as a paper's)
+  return [dedupeRepeated(pdfPages(pdfText)), frames.length ? dedupeRepeated(frames.map(lines)) + "\n" + scoreText(rest.replace(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/gi, " ")) : scoreText(html)];
 };
 
 // (a document scored: typeset, and no error before its scores: a rescore missing its saved text is out of the rates)
@@ -453,7 +453,9 @@ if (process.argv.includes("--self-test")) {
   //  between frames never stands in for a missing frame title; a document whose rescore lacks its text is out of the rates)
   ok(dedupeRepeated([["Trial 1 2", "Trial 2 1"], ["Conclusion and summary"]]) === "Trial 1 2\nTrial 2 1\nConclusion and summary", "a line on one page of two is the page's own, and a page's own rows are all kept", 0);
   const mt = (title) => textOf({ cls: "beamer" }, '<section data-frame="1"><p>Start</p></section><h2>Important intermediate results</h2><section data-frame="2">' + (title ? "<h2>Important intermediate results</h2>" : "") + "<p>Conclusion</p></section>", "Start\n\fImportant intermediate results\nConclusion\n\f")[1];
-  ok(/Important/.test(mt(true)) && mt(true).split("Important").length === 2 && !/Important/.test(mt(false)), "a talk's text is its frames': a heading between frames counts neither twice nor in a missing title's place", [mt(true), mt(false)]);
+  ok(/Important/.test(mt(true)) && mt(true).split("Important").length === 2 && !/Important/.test(mt(false)), "a heading between a talk's frames counts neither twice nor in a missing title's place", [mt(true), mt(false)]);
+  const fo = textOf({ cls: "beamer" }, '<section data-frame="1"><p>Start</p></section><h2>Part</h2><div class="footnotes"><div class="fn">Source note</div></div>', "Start\nSource note\n\f")[1];
+  ok(/Source note/.test(fo) && !/Part/.test(fo), "a frame's footnotes, drawn after the frames, are scored; the heading there isn't", fo);
   ok(scored({ tex: { pdf: true } }) && !scored({ tex: { pdf: true }, error: "rescore: the run's saved HTML or PDF text is missing" }) && !scored({ tex: { pdf: false } }), "a document with an error is out of the rates' denominator", 0);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
   ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
