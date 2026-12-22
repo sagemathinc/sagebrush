@@ -613,6 +613,8 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
     let et = (k.max(n - k) as f64 * (lr + 1.0)).min((n as u64 + norm2) as f64);
     let extra = et.ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
     let mut kbits = (full * 45 / 100).max(256).min(full);
+    // (the roots once, to 55% of the bound: enough for most retries)
+    lifts.at(digits(roots, (full * 55 / 100).max(kbits)).1);
     loop {
         let (h, mut nums) = match orbit_data(g, lifts, &b, &t, k, kbits, if kbits < full { Some(extra) } else { None })? {
             Data::Done(h, nums) => (h, nums),
@@ -628,7 +630,10 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
         };
         let top = h.iter().chain(nums.iter().flatten()).map(|x| x.bits()).max().unwrap_or(0);
         if kbits < full && top + 48 > kbits {
-            kbits = (top + 112).max(kbits + 64).min(full);
+            // (G or Q did not fit: their residues are noise, but h's, checked
+            // on the trial, are not; at least a quarter more)
+            let hb = h.iter().map(|x| x.bits()).max().unwrap_or(0);
+            kbits = (hb + extra + 48).max(kbits * 5 / 4).max(kbits + 64).min(full);
             continue;
         }
         trace(|| format!("cert: m {} k {} D {} J {}: coefficient bits {} (precision {}, bound {})", m, k, roots.fq.degree(), j, top, kbits, full));
@@ -636,6 +641,17 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
         let set: Vec<u8> = (0..n as u8).filter(|&i| s0 >> i & 1 == 1).collect();
         return Ok(cert::OrbitProof { set, tschirnhausen: t, h, g: nums, q, precision: j });
     }
+}
+
+/// The p-adic digits for kbits bits of the result, and those to lift the
+/// roots to: more, for the digits lost to divisions by p (by D/d, and by
+/// j <= d in Newton's identities).
+fn digits(roots: &Roots, kbits: u64) -> (u32, u32) {
+    let p = roots.fq.p;
+    let dd = roots.fq.degree();
+    let kdig = (kbits as f64 / (p as f64).log2()).ceil() as u32 + 1;
+    let fact_v: u32 = (1..=dd as u64).map(|x| vp(x, p)).sum();
+    (kdig, kdig + 2 * vp(dd as u64, p) + fact_v + 1)
 }
 
 enum Data {
@@ -657,11 +673,7 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
     let p = roots.fq.p;
     let dd = roots.fq.degree();
     let lp = (p as f64).log2();
-    let kdig = (kbits as f64 / lp).ceil() as u32 + 1;
-    // digits lost to divisions by p (D/d, and j <= d in Newton's identities)
-    let fact_v: u32 = (1..=dd as u64).map(|x| vp(x, p)).sum();
-    let extra = 2 * vp(dd as u64, p) + fact_v + 1;
-    let kk = kdig + extra;
+    let (kdig, kk) = digits(roots, kbits);
     // memory: the roots and the leaves at this precision, then the output
     let word = (kk as f64 * lp / 64.0).ceil() as u64 + 2;
     let bytes = (n as u64 + 2) * (m as u64 + 1) * 8 * word * 3 + (n as u64) * dd as u64 * 8 * word * 4;
@@ -748,8 +760,8 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
         if top + 48 > kbits {
             return Ok(Data::Short);
         }
-        // (the estimate is generous: within 15% of the precision, try it)
-        if (top + extra + 48) * 100 > kbits * 115 {
+        // (the estimate is generous: within 5% of the precision, try it)
+        if (top + extra + 48) * 100 > kbits * 105 {
             return Ok(Data::Need(top + extra + 48));
         }
     }
