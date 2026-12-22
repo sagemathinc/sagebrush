@@ -1846,6 +1846,8 @@ def _colon_plan(a, d, b):
         raise _err("Maximum variable size allowed by the program is exceeded.")
     if a == _math.floor(a) and d == _math.floor(d):
         return ("int", a, d, int(_math.floor((b - a) / d)))
+    if a == b:
+        return ("list", [a])  # (and no a + b below, which may overflow)
     tol = 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))
     n = int(round((b - a) / d))
     sig = 1.0 if d > 0 else -1.0
@@ -1927,7 +1929,25 @@ def colon(a, b, c=None):
     if not ischar and (type(start) is Char or type(stop) is Char):
         # (colon's page lists char operands but not the class of a mixed range)
         raise _err("A colon range with one char end point and one numeric one is not supported in Sagebrush; convert with double().")
-    vals = _colon_array(_scalar(start), _scalar(step), _scalar(stop))
+    ops = []
+    for v in (start, step, stop):
+        if type(v) is float:
+            ops.append(v)
+            continue
+        if not _isnumlike(v):
+            _scalar(v)  # (its error)
+        A = _farr(v)
+        if A.size > 1 or A.dtype.kind == "c":
+            raise _err("Colon operands must be real scalars.", "MATLAB:colon:nonScalarOperand")
+        ops.append(float(A.reshape(-1)[0]) if A.size else None)
+    if None in ops:
+        # (an empty operand: an empty row)
+        ops = [1.0, 1.0, 0.0]
+    if cls in _INTS and ops != [1.0, 1.0, 0.0]:
+        _, lo, hi = _INTS[cls]
+        if not all(lo <= v <= hi for v in (ops[0], ops[2])):
+            raise _err("Colon operands must be in the range of the data type.", "MATLAB:colon:operandsNotInRange")
+    vals = _colon_array(*ops)
     arr = vals.reshape((vals.size, 1))
     if ischar:
         return Char(arr)
@@ -1941,10 +1961,11 @@ def frange(a, b):
     if (type(a) is Char) != (type(b) is Char):
         raise _err("A colon range with one char end point and one numeric one is not supported in Sagebrush; convert with double().")
     if type(a) is not float or type(b) is not float:
-        if not _double_range(a, b):
+        # (another class's range keeps it, 'a':'c' gives characters: its columns)
+        v = _plain_ends(a, b)
+        if v is None:
             return columns(colon(a, b))
-    a = _scalar(a)
-    b = _scalar(b)
+        a, b = v
     if a == _math.floor(a) and _math.isfinite(a) and b == b:
         if b == _math.inf:
             raise _err("Maximum variable size allowed by the program is exceeded.")
@@ -1952,15 +1973,24 @@ def frange(a, b):
     return _colon_iter(a, 1.0, b)
 
 
-def _double_range(*ends):
-    """whether a range of these operands has double elements (colon gives the others their class)"""
-    return all(class_(v) in ("double", "logical") for v in ends)
+def _plain_ends(*vs):
+    """a double range's operands as floats, or None for another range, or one colon has something to say about"""
+    out = []
+    for v in vs:
+        if type(v) is not float:
+            if class_(v) not in ("double", "logical") or _numel(v) != 1 or type(v) is complex:
+                return None
+            v = _farr(v)
+            if v.dtype.kind == "c":
+                return None
+            v = float(v.reshape(-1)[0])
+        out.append(v)
+    return out
 
 
 def frange3(a, d, b):
-    if not _double_range(a, d, b):
-        return columns(colon(a, d, b))
-    return _colon_iter(_scalar(a), _scalar(d), _scalar(b))
+    v = _plain_ends(a, d, b)
+    return columns(colon(a, d, b)) if v is None else _colon_iter(*v)
 
 
 def columns(v):
@@ -1970,10 +2000,9 @@ def columns(v):
         yield v
         return
     d = _dims(v)
-    if _numel(v) == 0:
-        return
     r = d[0]
-    ncol = _numel(v) // r if r else 0
+    # (a value without rows has its columns still, each empty: for x = zeros(0, 2) runs twice)
+    ncol = _prod(d[1:])
     if t is np.ndarray or t is Char:
         flat = _arr(v).reshape(-1)
         if r == 1 and t is np.ndarray and flat.dtype.kind in "fiub" and len(d) == 2:
@@ -1990,6 +2019,11 @@ def columns(v):
         return
     if t is Sparse:
         yield from _sp.columns(v)
+        return
+    if isinstance(v, ValueObj):
+        # (for d = t1:t2, a value class's range or array)
+        for j in range(ncol):
+            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -2571,16 +2605,16 @@ class Handle:
         return self.target.call(nargout, args)
 
 
-def _handle_target(name):
+def _handle_target(name, file=False):
     """what a handle @name binds, apart from the classes' methods (which Handle.call dispatches to itself): the
-    workspace's function of the name, else the path file or built-in"""
-    v = _workspace().get(name)
+    workspace's function of the name (but not for a path file's code, as in fnf), else the path file or built-in"""
+    v = None if file else _workspace().get(name)
     if type(v) is Function:
         return v
     return _fn_tail(name)
 
 
-def handle(name, cls=None, pv=None, imports=None, top=False):
+def handle(name, cls=None, pv=None, imports=None, top=False, file=False):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
     name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
@@ -2593,7 +2627,7 @@ def handle(name, cls=None, pv=None, imports=None, top=False):
             h.target = f
             return h
     try:
-        h.target = _handle_target(name)
+        h.target = _handle_target(name, file)
     except Exception:
         pass
     return h
@@ -2684,6 +2718,16 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     v = ws.get(name)
     if type(v) is Function:
         return v
+    return fnf(name, top, imports, cls)
+
+
+def fnf(name, top=False, imports=None, cls=None, pv=None):
+    """fn for a name in a function or class file on the path, whose functions don't see the program's own local
+    functions (the workspace's), which are its file's alone"""
+    if pv is not None:
+        f = _imported_or_private(name, top, imports, pv)
+        if f is not None:
+            return f
     if imports is None and top is True and _base_imports:
         imports = _base_imports
     if imports:
@@ -2954,7 +2998,39 @@ def inargs(a, names, varargin, name):
 
 
 def varargin_(a, n):
-    return Cell(list(a[n:]), (1, len(a) - n))
+    # (no more arguments: a 0-by-0 cell array, as MATLAB's)
+    return Cell(list(a[n:]), (1, len(a) - n)) if len(a) > n else Cell([], (0, 0))
+
+
+def missing_arg():
+    return _err("Not enough input arguments.", "MATLAB:minrhs")
+
+
+# (what a loop that never runs leaves in its variable: one array for all, as an array without elements has none to
+# change in place, and a loop inside another shouldn't make one each time)
+EMPTY = _empty_double()
+
+
+def decides_and(v, one=False):
+    """whether v, the left operand of & in a condition, decides it, so the right one is not evaluated (one: the & is an
+    operand itself, where only a scalar settles every element)"""
+    return _isnumlike(v) and (_numel(v) == 1 if one else _numel(v) > 0) and not cond(v)
+
+
+def decides_or(v):
+    """whether v, the left operand of | in a condition, decides it"""
+    return _isnumlike(v) and _numel(v) > 0 and cond(v)
+
+
+def switch_value(v):
+    """a switch statement's value: a scalar or a text"""
+    if _istext(v):
+        ok = type(v) is not Char or _dims(v)[0] <= 1
+    else:
+        ok = type(v) not in (Cell, StrArr) and _numel(v) == 1
+    if not ok:
+        raise _err("SWITCH expression must be a scalar or a character vector.", "MATLAB:badSwitchExpression")
+    return v
 
 
 def nargs(x):
@@ -12624,10 +12700,10 @@ def _rehash_path():
             newer = True
         if newer:
             del _path_cache[k]
-            # (the file's main function's persistent variables cleared: its name is the file's, so no other file's
-            # function shares it; a local or nested function's, which another file's may share, are kept)
-            if fns:
-                _persistents.pop(fns[0], None)
+            # (its functions' persistent variables cleared: their keys start with the file's path, src/matlab.ts
+            # persistKey)
+            for q in [q for q in _persistents if q.startswith(p + ">")]:
+                del _persistents[q]
 
 
 @_bi("diary")

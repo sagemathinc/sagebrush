@@ -82,7 +82,13 @@ export function lex(src: string, octave = false): Tok[] {
     if (!p) return false;
     if (p.t === "num" || p.t === "str" || p.t === "dqstr" || p.t === "id") return true;
     if (p.t === "kw") return p.v === "end";
-    if (p.t === "op") return p.v === ")" || p.v === "]" || p.v === "}" || (octave && (p.v === "++" || p.v === "--")) || p.v === "'" || p.v === ".'";
+    if (p.t === "op" && p.v === ")") {
+      // (an anonymous function's parameter list is no value: the quote in f = @(x) 'text' starts a text)
+      let k = out.length - 2;
+      while (k >= 0 && (out[k].t === "id" || (out[k].t === "op" && (out[k].v === "," || out[k].v === "~")))) k--;
+      return !(k >= 1 && out[k].t === "op" && out[k].v === "(" && out[k - 1].t === "op" && out[k - 1].v === "@");
+    }
+    if (p.t === "op") return p.v === "]" || p.v === "}" || (octave && (p.v === "++" || p.v === "--")) || p.v === "'" || p.v === ".'";
     return false;
   };
   const top = () => stack[stack.length - 1];
@@ -1440,6 +1446,12 @@ class Emitter {
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
   clearRoot: "var" | "fn" | null = null;
+  // (a function or class file on the path: its functions never see the program's own local functions, which are the
+  // program file's alone, so its lookups skip them)
+  fileFns = false;
+  // (a path file's absolute path, which keeps its functions' persistent variables apart from those of other files'
+  // functions of the same names; "" for the program's own)
+  path = "";
   // (a script file on the path, which a function may run: a catch in it has callers, as a function's has)
   inScriptFile = false;
 
@@ -1624,6 +1636,8 @@ class Emitter {
       const v = pyName(a.name);
       this.emit(`_L = ${a.line}`);
       if (a.dflt) this.emit(`if isinstance(${v}, _m.Undef): ${v} = ${this.valueExpr(a.dflt, scope)}`);
+      // (an argument without a default is required, whether the body uses it or not)
+      else if (pos && a.name !== "varargin") this.emit(`if isinstance(${v}, _m.Undef): raise _m.missing_arg()`);
       this.emitArgCheck(v, a, `${pos}`, scope);
     }
     for (const [name, entries] of nv) {
@@ -1728,7 +1742,12 @@ class Emitter {
         const it = this.iterable(s.e, scope);
         for (const n of assigned(s.body)) scope.vars.add(n);
         scope.vars.add(v);
-        this.emit(`for ${pyName(v)} in ${it}:`);
+        // (a loop that never runs leaves its variable empty)
+        const t = this.fresh();
+        this.emit(`${t} = ${it}`);
+        this.emit(`${pyName(v)} = _m.EMPTY`);
+        this.afterAssign(v, scope);
+        this.emit(`for ${pyName(v)} in ${t}:`);
         this.indent(() => {
           this.afterAssign(v, scope);
           this.stmts(s.body, scope);
@@ -1743,7 +1762,7 @@ class Emitter {
       }
       case "switch": {
         const v = this.fresh();
-        this.emit(`${v} = ${this.expr(s.e, scope)}`);
+        this.emit(`${v} = _m.switch_value(${this.expr(s.e, scope)})`);
         if (!s.cases.length) {
           if (s.otherwise) this.stmts(s.otherwise, scope);
           return;
@@ -1792,21 +1811,57 @@ class Emitter {
         for (const n of s.names) {
           scope.vars.add(n);
           scope.persistents.add(n);
-          this.emit(`${pyName(n)} = _m.persistent_get(${JSON.stringify(scope.fn?.name ?? "")}, ${JSON.stringify(n)})`);
+          this.emit(`${pyName(n)} = _m.persistent_get(${this.persistKey(scope)}, ${JSON.stringify(n)})`);
         }
         return;
     }
   }
 
+  /** the function whose persistent variables code in scope names: its file and its name */
+  persistKey(scope: Scope): string {
+    const name = scope.fn?.name ?? "";
+    return JSON.stringify(this.path ? `${this.path}>${this.classCtx ? this.classCtx + "." : ""}${name}` : name);
+  }
+
   /** after a variable changes: globals and persistents are written back */
   afterAssign(name: string, scope: Scope) {
     if (scope.globals.has(name)) this.emit(`_m.global_set(${JSON.stringify(name)}, ${pyName(name)})`);
-    if (scope.persistents.has(name)) this.emit(`_m.persistent_set(${JSON.stringify(scope.fn?.name ?? "")}, ${JSON.stringify(name)}, ${pyName(name)})`);
+    if (scope.persistents.has(name)) this.emit(`_m.persistent_set(${this.persistKey(scope)}, ${JSON.stringify(name)}, ${pyName(name)})`);
   }
 
   cond(e: Expr, scope: Scope): string {
-    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.expr(e, scope);
-    return `_m.cond(${this.expr(e, scope)})`;
+    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.binExpr(e, scope, true);
+    if (e.k === "bin" && (e.op === "&" || e.op === "|")) return this.condChain(e, scope, true);
+    return `_m.cond(${this.condValue(e, scope)})`;
+  }
+
+  /** an operand of a condition's operators: an & or | in it short-circuits too, however the operators nest */
+  condValue(e: Expr, scope: Scope, logical = false): string {
+    if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.binExpr(e, scope, true);
+    if (e.k === "bin" && (e.op === "&" || e.op === "|")) return this.condChain(e, scope, false);
+    if (e.k === "un" && (e.op === "~" || e.op === "!")) return `_m.not_(${this.condValue(e.e, scope)})`;
+    return logical ? this.logicalOperand(e, scope) : this.expr(e, scope);
+  }
+
+  /** a chain of & (or of |) in a condition, where they short-circuit as && and || do (if's and while's pages): one
+   * flat Python and (or or), each step tested inline as most operands are true or false. No lambda holds the right
+   * operand: it would see its own locals() (exist('x', 'var')) and slow every variable it names. top: the chain is
+   * the whole condition, else its value goes on to another operator */
+  condChain(e: BinExpr, scope: Scope, top: boolean): string {
+    const rest: Expr[] = [];
+    let x: Expr = e;
+    while (x.k === "bin" && x.op === e.op) { rest.push(x.r); x = x.l; }
+    const t = this.fresh(), and = e.op === "&";
+    const parts: string[] = [];
+    let v = this.condValue(x, scope);
+    for (let r = rest.pop(); r; r = rest.pop()) {
+      parts.push(and
+        ? `(${t} := ${v}) is not False and (${t} is True or not _m.decides_and(${t}${top ? "" : ", True"}))`
+        : `(${t} := ${v}) is True or ${t} is not False and _m.decides_or(${t})`);
+      v = `_m.${and ? "and_" : "or_"}(${t}, ${this.condValue(r, scope)})`;
+    }
+    parts.push(top ? `_m.cond(${v})` : v);
+    return `(${parts.join(and ? " and " : " or ")})`;
   }
 
   iterable(e: Expr, scope: Scope): string {
@@ -2094,9 +2149,9 @@ class Emitter {
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
-      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
+      return `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
     }
-    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`;
+    if (scope.fn) return found ?? `_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`;
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
     return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;
@@ -2108,18 +2163,20 @@ class Emitter {
    * ((_ch := a), (_ch := plus(_ch, b)), ...)[-1], evaluated left to right as MATLAB does, so neither this emitter nor
    * the Python compiler nests once per operator.  Each step reads _ch before it evaluates its right operand, so a
    * chain inside a right operand, which sets _ch too, leaves the outer step's value alone. */
-  binExpr(e: BinExpr, scope: Scope): string {
+  binExpr(e: BinExpr, scope: Scope, inCond = false): string {
     const spine: BinExpr[] = [];
     let x: Expr = e;
-    while (x.k === "bin") { spine.push(x); x = x.l; }
+    // (inCond: in a condition, whose & and | condValue gives)
+    while (x.k === "bin" && !(inCond && (x.op === "&" || x.op === "|"))) { spine.push(x); x = x.l; }
     const logical = (n: BinExpr) => n.op === "&&" || n.op === "||";
+    const operand = (a: Expr) => (inCond ? this.condValue(a, scope, true) : this.logicalOperand(a, scope));
     const step = (n: BinExpr, l: string) => {
-      const r = logical(n) ? this.logicalOperand(n.r, scope) : this.expr(n.r, scope);
+      const r = logical(n) ? operand(n.r) : this.expr(n.r, scope);
       if (n.op === "&&") return `(_m.sc(${l}) and _m.sc(${r}))`;
       if (n.op === "||") return `(_m.sc(${l}) or _m.sc(${r}))`;
       return `_m.${OP_FN[n.op]}(${l}, ${r})`;
     };
-    const first = logical(spine[spine.length - 1]) ? this.logicalOperand(x, scope) : this.expr(x, scope);
+    const first = logical(spine[spine.length - 1]) ? operand(x) : this.expr(x, scope);
     if (spine.length <= CHAIN_FLAT) {
       let s = first;
       for (let i = spine.length - 1; i >= 0; i--) s = step(spine[i], s);
@@ -2209,7 +2266,8 @@ class Emitter {
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
         const himp = this.capImp(scope);
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
+        const own = this.fileFns ? ", file=True" : "";
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp}${own})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp}${own})`;
       }
     }
   }
@@ -2435,9 +2493,12 @@ class Emitter {
     }
     // (a call in the body gets the handle's nargout: [a, b] = f())
     const body = e.body.k === "index" && !e.body.brace ? this.indexExpr(e.body, inner, "_n") : this.valueExpr(e.body, inner);
-    const params = e.params.map((p, k) => (p === "~" ? `_u${k}=_m.UNDEF` : `${pyName(p)}=_m.UNDEF`));
-    const sig = ["_n", ...params, ...(captured.length ? ["*", ...captured] : [])].join(", ");
-    return `_m.Anon(lambda ${sig}: ${body}, ${JSON.stringify(unparse(e))}, ${e.params.length})`;
+    const rest = e.params[e.params.length - 1] === "varargin";
+    const params = (rest ? e.params.slice(0, -1) : e.params).map((p, k) => (p === "~" ? `_u${k}=_m.UNDEF` : `${pyName(p)}=_m.UNDEF`));
+    // (varargin: the arguments left, in a cell array)
+    const sig = ["_n", ...params, ...(rest ? ["*varargin", ...captured] : captured.length ? ["*", ...captured] : [])].join(", ");
+    const fn = rest ? `lambda ${sig}: (lambda varargin: ${body})(_m.varargin_(varargin, 0))` : `lambda ${sig}: ${body}`;
+    return `_m.Anon(${fn}, ${JSON.stringify(unparse(e))}, ${rest ? "float('inf')" : e.params.length})`;
   }
 }
 
@@ -2699,6 +2760,8 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
     const cd = p.classFile();
     checkTreeDepth([], [...cd.locals, ...cd.methods.map((m) => m.f)]);
     const em = new Emitter(cd.locals, name);
+    em.fileFns = true;
+    em.path = path;
     // (mfilename('class') there: the class's name)
     em.mfile = `${JSON.stringify(path)}, ${JSON.stringify(cd.name)}`;
     if (priv) em.pv = privateOf(path);
@@ -2713,6 +2776,8 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
   // (path: the file's absolute path, which mfilename gives; "" when unknown)
   if (!stmts.length && p.functions.length) {
     const em = new Emitter(p.functions, "");
+    em.fileFns = true;
+    em.path = path;
     em.mfile = JSON.stringify(path);
     if (priv) em.pv = privateOf(path);
     if (/[\\/]private[\\/][^\\/]+$/.test(path)) em.privFile = JSON.stringify(path);
@@ -2729,6 +2794,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
   }
   const em = new Emitter(p.functions, name);
   em.mfile = JSON.stringify(path);
+  em.path = path;
   if (priv) em.pv = privateOf(path);
   em.topLit = "2";
   return ["#script", ...p.functions.map((f) => pyName(f.name))].join(" ") + "\n" + checkPython(em.scriptFile(stmts, src, name));
