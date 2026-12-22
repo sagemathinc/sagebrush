@@ -8,7 +8,7 @@
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
-import { setImplied, registerPackageCommands } from "./engine/demo-machine.mjs";
+import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
 import { setKatex } from "./engine/render.mjs";
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
@@ -370,6 +370,14 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(/Read more \(ABC\)/.test(r3), "edition.sty's \\renewcommand{\\href} after its \\RequirePackage{hyperref} survives a later \\usepackage{hyperref}", r3.slice(0, 120));
   const r4 = rl("\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}\n", "X \\url{manual.pdf} Y");
   check(/See manual\.pdf/.test(r4), "the document's \\renewcommand{\\url} survives \\usepackage{url} when hyperref already loaded url", r4.slice(0, 120));
+  // (the URL owners' own loads (demo-machine's URL_CLASSES and URL_PACKAGES, which work without implied.mjs's table) are the
+  //  table's: hyperref and url, of what pdfLaTeX's \listfiles shows each loading)
+  for (const [kind, table] of [["cls", URL_CLASSES], ["pkg", URL_PACKAGES]]) for (const key of Object.keys(IMPLIED_TABLE)) {
+    const m = new RegExp("^" + kind + ":([^\\[]+)$").exec(key); if (!m) continue;
+    const row = table.find(([re]) => re.test(m[1])); if (!row) continue;
+    const want = IMPLIED_TABLE[key].split(" ").filter((x) => x === "hyperref" || x === "url").sort().join(" ");
+    check(row[2].slice().sort().join(" ") === want, key + ": its URL owner's loads are the table's (" + want + ")", row[2]);
+  }
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }

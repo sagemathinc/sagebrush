@@ -121,6 +121,14 @@ const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includ
 let LOCAL_STY = true, STY_READ = [];
 // (the names url and hyperref define, \url and \href)
 const URL_NAMES = ["url", "href"];
+// (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
+//  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
+//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
+//  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
+const BOTH = ["url", "href"], URL_ONLY = ["url"];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
@@ -311,7 +319,7 @@ export class Machine extends CoreMachine {
   //  definition replaces it in TeX; the document's own, outside any package file, is kept)
   //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
   //  nothing again, as LaTeX's \usepackage of a loaded package)
-  ownPkg(st) { if (this.getS("ld:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.loadOwner("pkg", st.name); }
+  ownPkg(st) { if (this.getS("ld:pkg:" + st.name) || this.getS("ldu:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.urlLoads(URL_PACKAGES, st.name); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
@@ -583,7 +591,7 @@ export class Machine extends CoreMachine {
         if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
-      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
+      { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -1025,12 +1033,12 @@ export class Machine extends CoreMachine {
     //  hyperref themselves (beamer, acmart, revtex, mnras, AASTeX) give both; achemso loads url (llncs's own \\url reads
     //  % as a comment, so it isn't this one); among packages,
     //  hyperref and doi give both, and url, xurl, biblatex and uri give \url)
-    const BOTH = ["url", "href"], URL_ONLY = ["url"];
-    const URL_CLASSES = [[/^(beamer|acmart|revtex4-[12]|mnras|aastex\d*)$/, BOTH], [/^achemso$/, URL_ONLY]];
-    const URL_PACKAGES = [[/^(hyperref|doi)$/, BOTH], [/^(url|xurl|biblatex|uri)$/, URL_ONLY]];
     const urlOwners = (table, name) => table.find(([re]) => re.test(name))?.[1] ?? null;
     // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
     //  (or over a package file's own, \providecommand's fallback: those in over)
+    // (hyperref and url as loaded by a class or package that loads them itself ("ldu:", apart from loadOwner's "ld:", whose
+    //  registered commands are still to come with implied.mjs's table)
+    P.urlLoads = function (table, name) { for (const p of table.find(([re]) => re.test(name))?.[2] ?? []) this.setS("ldu:pkg:" + p, 1, true); };
     P.defineUrl = function (names, over) { for (const nm of names) if (this.getS("m:" + nm) === undefined || over?.has(nm)) { this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); over?.delete(nm); } };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
