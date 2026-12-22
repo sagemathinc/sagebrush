@@ -45,6 +45,9 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   credential confirms the artifact's engine is already published (`engine-check.mjs --present`).
 - **What DEV runs is written down first.** `dev-state.mjs prior` reads the Worker's deployed version, the served n and
   the stamp, and refuses unless they are the baseline's: a version this workflow didn't make is never overwritten.
+- **A new version takes a while to answer everywhere.** After the deploy, the checks read the static files (the engine's
+  `latest.json`, the smoke checks' pages) again every 5 s, up to 2 minutes, and the served release and stamp up to 90 s,
+  before they fail.
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).

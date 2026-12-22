@@ -6,10 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
-import { engineProblems } from "./engine-check.mjs";
+import { engineProblems, LATEST_WAIT_MS, LATEST_POLL_MS } from "./engine-check.mjs";
 import { note, noteText, LABEL } from "./issue.mjs";
 import { attemptPayload, start as startAttempt, finish as finishAttempt } from "./attempt.mjs";
 import { haltOf, baselineOf } from "./gates.mjs";
@@ -500,11 +502,89 @@ test("engine present: the manifest deep-equal and every object exact, with or wi
     return new Response("", { status: 404 });
   };
   assert.deepEqual(await engineProblems(SITE, man, { latest: false, fetchImpl: site() }), []);
-  assert.match((await engineProblems(SITE, man, { latest: true, fetchImpl: site() }))[0], /latest\.json names/, "deployed mode needs latest.json");
+  assert.match((await engineProblems(SITE, man, { latest: true, fetchImpl: site(), waitMs: 0, log: () => {} }))[0], /latest\.json names/, "deployed mode needs latest.json");
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response("", { status: 404 }) }) }))[0], /manifest: 404/);
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response(JSON.stringify({ ...man, x: 1 }), { status: 200 }) }) }))[0], /isn't this build's/);
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/a.wasm`]: new Response("other", { status: 200 }) }) }))[0], /1 of 1 engine objects/);
   assert.match((await engineProblems(SITE, { ...man, id: "x" }, { latest: false, fetchImpl: site() }))[0], /no engine id/);
+});
+
+// (run 51143732018: latest.json still the version before's 5 s after the deploy, which was then rolled back)
+test("engine deployed: latest.json is read again until it names this engine, every 5 s up to 2 minutes; right at once: no wait; --present never reads it", async () => {
+  const man = { id: "0123456789abcdef0123", files: {} };
+  const clock = () => { let t = 0; const c = { slept: [], now: () => t, sleep: async (ms) => { c.slept.push(ms); t += ms; }, pass: (ms) => { t += ms; } }; return c; };
+  // (`answers`: what each read of latest.json gets, the last one from then on)
+  const run = async (answers, o = {}) => {
+    const c = clock(), log = [];
+    let reads = 0;
+    const fetchImpl = async (url) => {
+      if (new URL(url).pathname !== "/engine/latest.json") return new Response(JSON.stringify(man), { status: 200 });
+      return answers[Math.min(reads++, answers.length - 1)](c);
+    };
+    const problems = await engineProblems(SITE, man, { fetchImpl, now: c.now, sleep: c.sleep, log: (l) => log.push(l), ...o });
+    return { problems, reads, slept: c.slept, log, t: c.now() };
+  };
+  const names = (id) => () => new Response(JSON.stringify({ id }), { status: 200 });
+  const right = names(man.id), stale = names("ffffffffffffffffffff");
+  const down = () => { throw new TypeError("fetch failed"); }, notJson = () => new Response("<!doctype html>", { status: 404 });
+  const failure = (id) => [`${SITE}/engine/latest.json names ${id}, not ${man.id}`];
+
+  let r = await run([right]);
+  assert.deepEqual([r.problems, r.reads, r.slept, r.log], [[], 1, [], ["latest.json: names this engine after 0 s, 1 read"]]);
+  r = await run([stale, stale, right]);
+  assert.deepEqual([r.problems, r.reads, r.slept, r.log], [[], 3, [5000, 5000], ["latest.json: names this engine after 10 s, 3 reads"]]);
+  // (unreadable: the same wait)
+  r = await run([down, notJson, right]);
+  assert.deepEqual([r.problems, r.reads], [[], 3]);
+  // (still stale at the limit: the same failure as ever, and no further than the limit)
+  r = await run([stale]);
+  assert.deepEqual([r.problems, r.reads, r.t], [failure("ffffffffffffffffffff"), 25, 120000]);
+  assert.deepEqual(r.log, ["latest.json: still not this engine after 120 s, 25 reads"]);
+  r = await run([down]);
+  assert.deepEqual([r.problems, r.t], [failure(undefined), 120000]);
+  // (reads that take long: none is started that would end past the limit; a clock that stands still: bounded all the same)
+  r = await run([(c) => { c.pass(15000); return stale(); }]);
+  assert.ok(r.t <= 120000 && r.reads === 6, `${r.reads} reads, ${r.t} ms`);
+  r = await run([stale], { now: () => 0 });
+  assert.equal(r.reads, 25);
+  // (before the deploy, --present: not read at all)
+  r = await run([stale], { latest: false });
+  assert.deepEqual([r.problems, r.reads, r.log], [[], 0, []]);
+  assert.deepEqual([LATEST_WAIT_MS, LATEST_POLL_MS], [120000, 5000]);
+});
+
+test("smoke-dev.sh: a static file still the version before's is asked again, up to the limit for all together; the Worker's own answers once", () => {
+  // (curl and sleep stand-ins first on PATH: `stale` lines "<path> <n>": wrong for its first n reads)
+  const run = (stale, args = ["--removed"]) => {
+    const d = mkdtempSync(join(tmpdir(), "smoke-"));
+    wfs(join(d, "stale"), Object.entries(stale).map(([p, n]) => `${p} ${n}\n`).join(""));
+    wfs(join(d, "curl"), `#!/bin/bash
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2;; -w|--max-time) shift 2;; -s) shift;; *) url=$1; shift;; esac; done
+p=/\${url#https://*/}; echo "$p" >> "$D/reads"; k=$(grep -cxF -- "$p" "$D/reads")
+n=$(awk -v p="$p" '$1 == p { print $2 }' "$D/stale")
+if [ "$k" -le "\${n:-0}" ]; then printf old > "$out"; printf 299; exit; fi
+case "$p" in /s/*) b='<!doctype html>' c=200;; /pkgset/*) b='no such package file' c=404;; /katex/*) b=katex c=200;; /icons/*) b=PNG c=200;; /api/share/me) b='sign in first' c=401;; /api/*) b='cross-site request' c=403;; *) b=none c=404;; esac
+printf '%s' "$b" > "$out"; printf '%s' "$c"
+`, { mode: 0o755 });
+    wfs(join(d, "sleep"), `#!/bin/bash\necho "$1" >> "$D/slept"\n`, { mode: 0o755 });
+    wfs(join(d, "slept"), "");
+    const r = spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${d}:${process.env.PATH}`, D: d } });
+    const lines = (f) => readFileSync(join(d, f), "utf8").split("\n").filter(Boolean);
+    return { status: r.status, out: r.stdout, reads: (p) => lines("reads").filter((l) => l === p).length, slept: lines("slept") };
+  };
+  let r = run({});
+  assert.deepEqual([r.status, r.slept, r.out.match(/^smoke ok/gm).length], [0, [], 11], r.out);
+  r = run({ "/katex/katex.min.css": 2, "/atlas/": 1 });
+  assert.deepEqual([r.status, r.slept, r.reads("/katex/katex.min.css"), r.reads("/atlas/")], [0, ["5", "5", "5"], 3, 2], r.out);
+  assert.match(r.out, /smoke ok: \/katex\/katex\.min\.css 200 \(read 3 times, /);
+  // (never right: failed with the same line as ever, the limit one for all)
+  r = run({ "/atlas/": 999, "/icons/icon-192.png": 999 });
+  assert.deepEqual([r.status, r.slept.length, r.reads("/atlas/"), r.reads("/icons/icon-192.png")], [1, 24, 25, 1], r.out);
+  assert.match(r.out, /^SMOKE FAILED: \/atlas\/ answered 299, wanted 404 with "-": old$/m);
+  assert.match(r.out, /FAILED: 2 smoke checks/);
+  // (the Worker's own answer: asked once)
+  r = run({ "/api/share/me": 1 }, []);
+  assert.deepEqual([r.status, r.slept, r.reads("/api/share/me"), r.reads("/atlas/")], [1, [], 1, 0], r.out);
 });
 
 // ---- the one auto-dev issue
