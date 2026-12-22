@@ -13,7 +13,9 @@ permissions:
 #  entry; every other event, and every other job, stays on GitHub's runners. A variable of its own, set only once the
 #  runner image whose hook admits app.yml (policy v2) is live: the image before it refuses app.yml's jobs. And this
 #  repository's own pull requests run the same four jobs on the PR pool under SB_CI_RUNNER_PR, as ci.yml's do; a
-#  fork's head repository isn't this one, so a fork's stay on GitHub's runners (the coordinator, Dec 4 2026))
+#  fork's head repository isn't this one, so a fork's stay on GitHub's runners (the coordinator, Dec 4 2026).  A
+#  train's batch/* pull request (same repository) always runs on the self-hosted PR pool, sagebrush-spot-pr, so
+#  SB_CI_RUNNER_PR can send ordinary pull requests to GitHub's runners (the coordinator, Dec 12 2026))
 
 on:
   push:
@@ -21,8 +23,10 @@ on:
     # (a signed and notarized Mac app: mac-release below)
     tags: ["app-v*"]
     paths: ["app/**", "web/**", "src/**", "lib/**", "wasm/pins.json", ".github/workflows/app.yml"]
-  # Required checks must also be reported for prose-only pull requests.
+  # Required checks must also be reported for prose-only pull requests.  (ready_for_review: a draft's queued runs
+  # are cancelled to keep the runner queue for ready PRs, so marking it ready runs this at its head)
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   # (nightly: the desktop builds of master, which the merge queue no longer runs)
@@ -49,7 +53,7 @@ jobs:
   # publishing credential.
   wasm-changes:
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/'))
-    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
@@ -60,11 +64,14 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - id: paths
         name: classify changed paths
         env:
           CI_PR_LABELS: ${{ github.event_name == 'pull_request' && join(github.event.pull_request.labels.*.name, ',') || '' }}
+          # (PR CI fast, as ci.yml's changes job: an ordinary pull request into master builds the app only when it changes
+          # it; scripts/ci-paths.mjs prFast, which also reads the run's base and head refs)
+          CI_PR_FAST_FILE: .github/pr-ci-fast
         # (PR CI light, the same checked-in switch as ci.yml's: a light pull request builds the app only when it changes
         # it, scripts/ci-paths.mjs app_build)
         run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
@@ -74,7 +81,7 @@ jobs:
   wasm-modules:
     needs: wasm-changes
     if: github.repository == 'sagemathinc/sagebrush' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/track/')) && needs.wasm-changes.outputs.wasm_build == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -92,7 +99,7 @@ jobs:
           cache-bin: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: build the four modules, and the pins they need
         run: |
           node scripts/build-engine.mjs
@@ -111,7 +118,7 @@ jobs:
     # (after them when they run, without them when they're skipped; never when either failed.  And not on a light pull
     # request that doesn't change the app, app_build: then app-ci passes the skipped build, its merge group builds it)
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && contains(fromJSON('["success", "skipped"]'), needs.wasm-changes.result) && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.wasm-changes.outputs.app_build != 'false' }}
-    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -120,7 +127,7 @@ jobs:
           version: 11
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
       - name: the signer page and its judge (node only)
         run: node app/selftest/test-signer-page.mjs && node app/selftest/test-signer-judge.mjs
@@ -172,7 +179,7 @@ jobs:
           path: app/dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       # (Native (Python)'s Rust tests need a CPython the app's rules accept, and the runners' own aren't: macOS's
       # Homebrew and /usr/local/bin folders are group-writable and its /usr/bin python3 is 3.9. So the oldest supported
       # CPython is installed and named to the tests, which also pins the version they run on.)
@@ -213,7 +220,9 @@ jobs:
       # still moving, so it has no bound of its own; the job's 40 minutes remain.
       # timeout runs under sudo so that it signals apt-get itself: run outside
       # sudo, it killed only sudo, and the apt-get left behind kept the lists
-      # lock, so the next tries failed at once)
+      # lock, so the next tries failed at once.
+      # A failed or stalled try puts back the runner's own mirror list before the next one: on Dec 19 kernel.org's
+      # mirror answered the probe but served 39 kB/s, and all three tries on it stalled, on three app runs in a row)
       - name: Linux libraries (WebKitGTK)
         if: runner.os == 'Linux'
         run: |
@@ -221,10 +230,19 @@ jobs:
           for try in 1 2 3; do
             if sudo timeout -k 10 90 apt-get -o Acquire::Retries=3 update; then break; fi
             if [ "$try" = 3 ]; then echo "::error::apt-get update failed or stalled 3 times"; exit 1; fi
-            echo "::warning::apt-get update try $try failed or stalled; trying again"
+            echo "::warning::apt-get update try $try failed or stalled; trying again on the runner's own apt mirrors"
+            scripts/ci-apt-mirror.sh --restore
             sleep 5
           done
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb
+          pkgs="libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb"
+          # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
+          #  mirror answered the probe and then timed out mid-install, Dec 18 14:56Z)
+          if ! sudo apt-get install -y $pkgs; then
+            echo "::warning::apt-get install failed; trying again on the runner's own apt mirrors"
+            scripts/ci-apt-mirror.sh --restore
+            sudo timeout -k 10 90 apt-get update
+            sudo apt-get install -y $pkgs
+          fi
       # (the exact CLI: its bundler, tauri-bundler 2.10.4, names the AppImage
       # tools below; the iOS and Android workflows pin the same 2.12.4)
       - run: npm install -g @tauri-apps/cli@2.12.4
@@ -370,7 +388,7 @@ jobs:
   app-ci:
     if: always() && github.repository == 'sagemathinc/sagebrush'
     needs: [wasm-changes, wasm-modules, page, app]
-    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
+    runs-on: ${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || 'ubuntu-latest' }}
     steps:
       - name: require the page, and every desktop platform outside the merge queue, to pass
         env:
@@ -416,7 +434,7 @@ jobs:
           path: app/dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
       # (no rust-cache here: a release build starts clean, from this commit's sources only)
       - run: npm install -g @tauri-apps/cli@2.12.4

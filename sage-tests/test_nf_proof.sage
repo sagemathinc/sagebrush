@@ -1,7 +1,5 @@
-# Class groups, class numbers, regulators and unit groups proven without
-# GRH (proof=True): Sagebrush's certificate against Sage's (PARI's
-# bnfcertify), on fields of degree 2 to 6 from
-# engine/classgroup/tests/proof_fixture.txt.
+# Compare the explicit unconditional certificate with Sage 10.10 proof=True.
+# Sagebrush adds the unconditional keyword to select it.
 x = polygen(QQ, 'x')
 for f in [x^2 - 7316798,
           x^2 - x - 599640,
@@ -42,9 +40,10 @@ for f in [x^2 - 7316798,
           x^6 + 4*x^4 - x^3 + x^2 - x + 4,
           x^6 - 2*x^5 + 2*x^4 - 3*x^3 - 4*x^2 + 4*x - 3]:
     K = NumberField(f, 'a')
+    opts = {"unconditional": True} if hasattr(K, "_bnf_checked") else {}
     print(f, K.discriminant())
-    print("  ", K.class_group(proof=True).invariants(), K.class_number(proof=True))
-    print("  ", K.regulator(proof=True))
-    print("  ", K.unit_group(proof=True))
-print(NumberField(x^2 + 2184, 'a').class_group(proof=True))
-print(NumberField(x^5 - 11, 'a').class_group(proof=True))
+    print("  ", K.class_group(proof=True, **opts).invariants(), K.class_number(proof=True, **opts))
+    print("  ", K.regulator(proof=True, **opts))
+    print("  ", K.unit_group(proof=True, **opts))
+print(NumberField(x^2 + 2184, 'a').class_group(proof=True, **opts))
+print(NumberField(x^5 - 11, 'a').class_group(proof=True, **opts))

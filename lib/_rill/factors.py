@@ -123,7 +123,17 @@ def factor(sess, call, args, force_ordered=False):
     # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
     # one a value)
     sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+    # (the values' text and the levels': the values' own when levels = isn't given, else the given ones in their
+    # place; numbers' text is long at a large scipen, mem.text_extra)
+    lv0 = _arg(args, "levels")
+    lv_src = lv0 if isinstance(lv0, RVector) else x
+    nlev = len(lv_src.data)
+    text = mem.text_extra(x) + mem.text_extra(lv_src)
+    # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
+    # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
+    index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
+                                                   extra_bytes=extra + text),
                          x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
@@ -132,13 +142,15 @@ def factor(sess, call, args, force_ordered=False):
                 used = {c for c in x.data if c is not None}
                 levels = [l for k, l in enumerate(levels_of(x)) if k + 1 in used]
             else:
-                levels = _sorted_unique(x, skey)
+                # (the sorted values' text, each text once: distinct doubles whose 15-digit text coincides share a
+                # level, R 4.5.3, factor(c(1/3, 1/3 + 1e-16)) has one level "0.333333333333333" and codes 1 1)
+                levels = list(dict.fromkeys(_sorted_unique(x, skey)))
         else:
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
         ex = _arg(args, "exclude")
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and ex.data == [None]):
+        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
             excluded = _strings(ex, "factor(exclude =)")
             if lv is MISSING and None not in excluded and any(s is None for s in values):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
@@ -155,9 +167,15 @@ def factor(sess, call, args, force_ordered=False):
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
             if len(labels) == k:
-                if len(set(labels)) != k or any(l is None for l in labels):
-                    raise NotSupported("factor() with duplicated or NA labels")
-                levels = labels
+                if any(l is None for l in labels):
+                    raise NotSupported("factor() with NA labels")
+                # (a label given twice merges its levels into one, at the first's place, R 4.5.3:
+                # factor(1:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
+                merged = list(dict.fromkeys(labels))
+                if len(merged) != k:
+                    at = {l: i + 1 for i, l in enumerate(merged)}
+                    codes = [None if c is None else at[labels[c - 1]] for c in codes]
+                levels = merged
             elif len(labels) == 1 and k == 0:
                 # (one label and no levels: that label is the factor's one level, R 4.5.3)
                 if labels[0] is None:
@@ -219,24 +237,76 @@ def droplevels(sess, call, args):
 
 # ---------------------------------------------------------------- as.vector
 
+# (as.vector(x, mode)'s atomic modes, each made as as.<mode>() makes it once the attributes are gone, R 4.5.3:
+# as.vector(array(1:2, 2L), mode = "double") is c(1, 2))
+ATOMIC_MODES = {"logical": "logical", "integer": "integer", "numeric": "double", "double": "double",
+                "complex": "complex", "character": "character"}
+# (the other modes R 4.5.3 takes, refused: raw vectors, lists, expressions, symbols, pairlists and functions; any
+# other string, NA or a non-string is R's "invalid 'mode' argument")
+OTHER_MODES = {"raw", "list", "expression", "symbol", "name", "pairlist", "function", "closure"}
+
+
 def as_vector(sess, call, args):
-    """as.vector(x) (mode "any"): a factor's labels as strings; an atomic vector without its attributes."""
+    """as.vector(x, mode = "any"): a factor's labels as strings; an atomic vector without its attributes, coerced
+    to an atomic mode when one is given."""
     x = _arg(args, "x")
     mode = _arg(args, "mode")
-    if mode is not MISSING and not (isinstance(mode, RVector) and mode.type == "character" and mode.data == ["any"]):
-        raise NotSupported("as.vector() with a mode other than \"any\"")
+    to = "any"
+    if mode is not MISSING:
+        m = mode.data[0] if isinstance(mode, RVector) and mode.type == "character" and len(mode.data) == 1 else None
+        if m != "any" and m not in ATOMIC_MODES and m not in OTHER_MODES:
+            # (a factor's error is from its S3 method's call, R 4.5.3)
+            if not is_factor(x):
+                raise RError("invalid 'mode' argument", call)
+            one = mode.data[0] if isinstance(mode, RVector) and len(mode.data) == 1 else None
+            if one is None or (isinstance(one, float) and one != one):
+                # (R 4.5.3's factor method tests the mode before as.vector does: NA, NULL, none or several of them
+                # are its own condition's errors, which Rill doesn't model)
+                raise NotSupported("as.vector() of a factor with this mode")
+            err = RError("invalid 'mode' argument", Lang(sym("as.vector"), [
+                (None, Lang(sym("unclass"), [(None, sym("x"))])), (None, sym("mode"))]))
+            err.frames = ["as.vector", "as.vector", "as.vector.factor", "as.vector"]
+            raise err
+        if m in OTHER_MODES:
+            raise NotSupported("as.vector() with mode \"%s\"" % m)
+        to = ATOMIC_MODES.get(m, "any")
     if x is NULL:
-        return NULL
+        return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
     n = len(x.data)
-    if is_factor(x):
+    if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):
             return RVector("character", labels_of(x))
+    # (as.vector is a closure: a coercion's warning names its call, inside with() too, R 4.5.3's
+    # "In as.vector(c("1", "x"), "numeric") : NAs introduced by coercion")
+    from .access import _to
+    if is_factor(x):
+        # (logical from the labels, numbers from the codes, as as.logical() and as.integer() make them, R 4.5.3)
+        if to == "complex":
+            raise NotSupported("as.vector() of a factor with mode \"complex\"")
+        if to == "logical":
+            # (the labels are a temporary the result's reservation covers)
+            with mem.reserve(n, "logical", (n, "character")):
+                try:
+                    labels = labels_of(x)
+                except RError:
+                    raise NotSupported("as.vector() of a malformed factor with mode \"logical\"")
+                return RVector("logical", _to(RVector("character", labels), "logical", call, sess, call))
+        with mem.reserve(n, to):
+            return RVector(to, list(x.data) if x.type == to else _to(RVector(x.type, x.data), to, call, sess, call))
     if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
         # (a matrix's or array's dim and dimnames go with its names, R 4.5.3: as.vector(array(1:8, c(2, 2, 2))) is
-        # 1:8; a classed value keeps its refusal)
+        # 1:8; a classed value keeps its refusal: as.vector(<Date>, "character") is its number, not as.character's
+        # date)
         raise NotSupported("as.vector() of a vector with these attributes")
+    if to == "character" and x.type in ("double", "complex") and sess.options["scipen"] != 0:
+        # (R 4.5.3 writes a number in fixed or scientific notation by scipen, "100000000" for 1e8 at scipen = 99;
+        # Rill's character coercion doesn't read scipen yet)
+        raise NotSupported("as.vector() of a number to character with options(scipen =) set")
+    if to != "any":
+        with mem.reserve(n, to):
+            return RVector(to, list(x.data) if x.type == to else _to(x, to, call, sess, call))
     with mem.reserve(n, x.type):
         return RVector(x.type, list(x.data))
 
@@ -329,7 +399,7 @@ def cut(sess, call, args):
         lab = _arg(args, "labels")
         if lab is MISSING or lab is NULL:
             levels = _interval_labels(breaks, dig, right, lowest)
-        elif isinstance(lab, RVector) and lab.type == "logical" and lab.data == [False]:
+        elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")

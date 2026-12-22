@@ -1,7 +1,7 @@
 {
  "lib/_graphics.py ::  :: 'leftrightarrows ⇆ rightharpoonup ⇀ leadsto ⇝ top ⊤ bot ⊥ vdash ⊢ dashv ⊣ models ⊧ cup ∪ cap ∩ ' #0": {
   "class": "none",
-  "owner": "matplotlib mathtext (@sagebrush-matlab)",
+  "owner": "matplotlib mathtext",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
  "lib/_graphics.py ::  :: AUTO_SVG_MAX = 1 << 20 #0": {
@@ -9,12 +9,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "figures (@sagebrush-board)",
+  "owner": "figures",
   "reason": "a display's protection: a figure whose SVG would be over 1 MB (a notebook cell's output limit, CoCalc's) is shown as a PNG instead, and said; nothing is refused, and figures('svg') shows the SVG anyway"
  },
  "lib/_graphics.py ::  :: _TEX_BIN = set(('pm mp times cdot div amalg ast barwedge bullet cap cup diamond lhd odot ominus oplus oslash otimes ' #0": {
   "class": "none",
-  "owner": "matplotlib mathtext (@sagebrush-matlab)",
+  "owner": "matplotlib mathtext",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
  "lib/_graphics.py :: Line._minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
@@ -26,6 +26,36 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "the line cap style (butt or round) of a drawn line, not a cap"
+ },
+ "lib/_graphics.py :: Panel._data_prims :: return [p for p in list(self.primitives) + list(self.options.get(\"undrawn_prims\") or ()) if not p.options.get(\"nolimits\")] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "which primitives count for the data limits (nolimits: add_collection(autolim=False)); not a size limit"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if mx and xlo is not None and xhi is not None and o.get(\"xmin\") is None and o.get(\"xmax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if my and ylo is not None and yhi is not None and o.get(\"ymin\") is None and o.get(\"ymax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and xlo > 0 and xhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and ylo > 0 and yhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\"): #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
  },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
   "class": "none",
@@ -111,6 +141,21 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: \"\"\"round_numbers on a log view (matplotlib's LogLocator.view_limits): out to the decades. An upper decade past #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: raise NotImplementedError(\"axes.autolimit_mode 'round_numbers' on a log %s axis whose data reach below \" #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: abs_min, abs_max = sorted([abs(lmin), abs(lmax)]) #0": {
   "class": "none",
@@ -207,7 +252,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "figures (@sagebrush-board)",
+  "owner": "figures",
   "reason": "a display's protection: a figure whose SVG would be over 1 MiB of UTF-8 (about a notebook cell's output limit, CoCalc's) is shown as a PNG instead, and said; nothing is refused, a PNG that can't be drawn falls back to the SVG, and figures('svg') shows the SVG anyway"
  },
  "lib/_graphics.py :: image_rgba :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
@@ -215,9 +260,14 @@
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
  },
- "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False): #0": {
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False): #0": {
   "class": "none",
-  "owner": "matplotlib",
-  "reason": "the axis view interval vmin/vmax that MaxNLocator ticks (and a 3-D Axes' flag), not a resource cap"
+  "owner": "matplotlib graphics",
+  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
+ },
+ "lib/_graphics.py :: mpl_ticks :: large = [i for i, s in enumerate(steps) if s >= raw and (not round_numbers or (_vmin // s) * s + s * nbins >= _vmax)] #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
  }
 }

@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "file-exists",
+   "status": 1,
+   "stderr": "Error in file.exists() : invalid 'file' argument\nExecution halted\n",
+   "stdout": "[1]  TRUE  TRUE FALSE FALSE FALSE\nlogical(0)\n[1] TRUE\n"
+  },
+  {
+   "id": "file-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one\"   \"\"      \"three\"\ncharacter(0)\n[1] \"one\" \"\"   \n[1] \"one\"   \"\"      \"three\"\ncharacter(0)\n"
+  },
+  {
+   "id": "file-scan",
+   "status": 0,
+   "stderr": "Read 6 items\n",
+   "stdout": "[1]  1  2  3  4  5 NA\n[1]  1  2  3  4  5 NA\n[1] \"red,blue\"  \"snow\"      \"\"          NA          \"λ\"         \"tree\"     \n[7] \"sky\"       \"two words\"\nnumeric(0)\n"
+  },
+  {
+   "id": "file-connection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"file\"       \"connection\"\ncharacter(0)\n[1] \"1 2\"\n[1]  3  4  5 NA\ncharacter(0)\n[1] FALSE\n[1] \"invalid connection\"\n[1] \"1 2\"  \"3 4\"  \"5 NA\"\n"
+  },
+  {
+   "id": "file-incomplete",
+   "status": 0,
+   "stderr": "Warning message:\nIn readLines(p) :\n  incomplete final line found on 'rill-tests/files/data/short.txt'\nWarning message:\nIn readLines(f, 1) :\n  incomplete final line found on 'rill-tests/files/data/short.txt'\n",
+   "stdout": "[1] \"first\"\n[1] \"first\" \"last\" \n[1] \"first\" \"last\" \n[1] \"first\"\n[1] \"last\"\ncharacter(0)\n"
+  },
+  {
+   "id": "file-read-missing",
+   "status": 1,
+   "stderr": "Error in file(con, \"r\") : cannot open the connection\nCalls: readLines -> file\nIn addition: Warning message:\nIn file(con, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "file-scan-missing",
+   "status": 1,
+   "stderr": "Error in file(file, \"r\") : cannot open the connection\nCalls: scan -> file\nIn addition: Warning message:\nIn file(file, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "file-read-dir",
+   "status": 1,
+   "stderr": "Error in file(con, \"r\") : cannot open the connection\nCalls: readLines -> file\nIn addition: Warning messages:\n1: In file(con, \"r\") :\n  'raw = FALSE' but 'rill-tests/files/data' is not a regular file\n2: In file(con, \"r\") :\n  cannot open file 'rill-tests/files/data': it is a directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "file-scan-dir",
+   "status": 1,
+   "stderr": "Error in file(file, \"r\") : cannot open the connection\nCalls: scan -> file\nIn addition: Warning messages:\n1: In file(file, \"r\") :\n  'raw = FALSE' but 'rill-tests/files/data' is not a regular file\n2: In file(file, \"r\") :\n  cannot open file 'rill-tests/files/data': it is a directory\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "file-open-edges",
+   "status": 0,
+   "stderr": "Warning message:\nIn file(\"rill-tests/files/data/absent\", \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\n",
+   "stdout": "[1] \"cannot open the connection\"\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "scan-sep-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a \\\"large\\\" box\" \"small\"          \n[1] \"x'y\" \"z\"  \n[1] \"\\\"\" \"x\" \n[1] \"abcd\" \"x\"   \n[1] \" a b \" \" c \"  \n[1] \"x a y\" \"z\"    \n[1] \"a \" \"b\"  \" c\" \"d\" \n"
+  },
+  {
+   "id": "readlines-n-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one\"\n[1] \"invalid 'n' argument\"\n[1] \"two\"   \"three\"\n"
+  },
+  {
+   "id": "file-implicit-reopen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 2\"\n[1] \"1 2\"\n[1]  1  2  3  4  5 NA\n[1] \"1 2\"\n[1] TRUE\n[1] 0\n[1] TRUE\n[1] 0\nlogical(0)\n[1] \"invalid 'file' argument\"\n"
+  },
+  {
+   "id": "scan-quotes-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\\"b\" \"c\"    \"a\\nb\" \"c\"   \n[1] \"\\\"a\\\"\\\"b\\\",c\" \"\\\"a\"          \"b\\\",c\"       \n[1] \"a\\\"b\" \"c\"   \n[1] \"open\\nmore\" \"x\"         \n[1] \"ab\\\"cd\\\"\" \"x\"       \n[1] \"ab\" \"cd\" \"x\" \n[1] \"a b\" \"c\"   \"d\"  \n[1] \"a\\\"b\" \"c\\\"d\" \"e\"   \n[1] \"abc\"\n"
+  },
+  {
+   "id": "file-review-round1",
+   "status": 0,
+   "stderr": "Warning message:\nIn file(con, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\n",
+   "stdout": "[1] \"BZhello\"\n[1] \"invalid connection\"\n[1] \"invalid connection\"\n[1] \"cannot open the connection\"\n"
+  },
+  {
+   "id": "file-exists-tempdir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/files/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

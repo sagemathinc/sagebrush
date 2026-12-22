@@ -134,7 +134,9 @@ export async function t1Write(st, id, { row, intent, start, local = true, noun =
     lv.bytes = rowCharge([row.nb, row.time], { env: row.env, j }) + rowCharge(lkey, { ...lv, bytes: Number.MAX_SAFE_INTEGER });
     const debt = { count: slot.debt.count + 1, bytes: slot.debt.bytes + lv.bytes };
     const ns = (await rq(st.get(DEBT)))?.v ?? { count: 0, bytes: 0 };
-    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes || ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw refusedWith(NO_ROOM_DEBT);
+    // (at both bounds, only this document's own ack can make room)
+    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "doc" });
+    if (ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "namespace" });
     st.put(rowOf(DEBT, { count: ns.count + 1, bytes: ns.bytes + lv.bytes }));
     st.put(rowOf(lkey, lv));
     changes.s = { ...slot, cseq: slot.cseq + 1, last: row.time, debt };
@@ -290,7 +292,8 @@ export async function pruneIntents(st, id, upTo) {
   return rows.length;
 }
 
-/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released. */
+/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released.
+ * A truthy result asks the caller to notify writers once that transaction commits. */
 export async function dropRows(st, id) {
   // (an id no journal row can have: none to drop)
   let reg;
@@ -310,6 +313,7 @@ export async function dropRows(st, id) {
   await charge(st, META, -reg.meta, Infinity, "");
   st.delete(IDBKeyRange.bound([SYNC_NB + reg.h, ""], [SYNC_NB + reg.h, "\uffff"]));
   st.delete(reg.key);
+  return !!slot?.debt?.count;
 }
 
 /** The document's journal as the history database has it: {J, intents: [{j, srev, value}] in increasing j, jOf:

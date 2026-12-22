@@ -9,7 +9,7 @@
 //   - importing pathlib decodes it exactly once, and pathlib, glob, fnmatch, stat, ntpath, errno and os's lazy part
 //     (os.walk, os.scandir) together still once;
 //   - its files are exactly LAZY_LIB's, and none of them is in the eager blob;
-//   - each keyed family (LAZY_FAMILIES: Rill's and Sprig's, design/rill.md and design/sprig-mvp.md §6.3) is its own
+//   - each keyed family (LAZY_FAMILIES: Magma's, Rill's and Sprig's, design/rill.md and design/sprig-mvp.md §6.3) is its own
 //     blob: no other mode's start decodes it, the Rill start decodes only Rill's and the Sprig start only Sprig's (and
 //     neither pathlib's), and its files are exactly the family's, in no other blob.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
@@ -33,16 +33,19 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, sprig: 0, sprigNames: null };
+const seen = { coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, graphics: 0, graphicsNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"sage_all.py":')) seen.eagerNames = Object.keys(JSON.parse(t));
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/datasets.py":')) { seen.datasets++; seen.datasetsNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/dplyr/__init__.py":')) { seen.dplyr++; seen.dplyrNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_rill/data/__init__.py":')) { seen.data++; seen.dataNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_rill/graphics.py":')) { seen.graphics++; seen.graphicsNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_sprig/__init__.py":')) { seen.sprig++; seen.sprigNames = Object.keys(JSON.parse(t)); }
   } catch {}
   return out;
@@ -71,11 +74,18 @@ try {
   for (const [what, args, want, input] of starts) {
     const r = run(args, input);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
+    check(r.seen.coeffpoly === 0, `${what}: Polynomial's module decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
     check(r.seen.rill === 0, `${what}: Rill's family decoded 0 times (${r.seen.rill})`);
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
+  // Both signatures in one session, with the parent and element checks from Magma 2.18-5.
+  const poly = run(["--magma", "-c", "R<y> := PolynomialRing(Integers()); b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b; Polynomial([1,2]);"]);
+  check(poly.stdout === "true\ntrue\n1\n2*y + 1\n" && poly.seen.coeffpoly === 1,
+    `Polynomial: both signatures decode the module once (${JSON.stringify(poly.stdout)}, ${poly.seen.coeffpoly})`);
+  check(JSON.stringify(poly.seen.coeffpolyNames) === JSON.stringify(["_magma_coeffpoly.py"]),
+    `magma-more contains only the Polynomial module (${JSON.stringify(poly.seen.coeffpolyNames)})`);
   // (the Rill start, hidden until A1.7: decodes its own family once, and not pathlib's)
   const rill = run(["--rill", "-c", "1"]);
   check(rill.stdout === "[1] 1\n", `--rill: runs (${JSON.stringify(rill.stdout)})`);
@@ -84,6 +94,17 @@ try {
   check(rillNames.length > 0 && rillNames.every((n) => familyOf(n) === "rill"), `Rill's blob holds only its family's files (${rillNames.length}: ${rillNames.join(", ")})`);
   check(rill.seen.datasets === 0 && !rillNames.includes("_rill/datasets.py"), "Rill starts without decoding the dataset family");
   check(rill.seen.dplyr === 0 && !rillNames.some((n) => n.startsWith("_rill/dplyr/") || n === "_rill/tibble.py"), "Rill starts without decoding the dplyr family");
+  check(rill.seen.data === 0 && !rillNames.some((n) => n.startsWith("_rill/data/")), "Rill starts without decoding the rill-data family");
+  // (a stored dataset decodes the rill-data family once; a second set decodes nothing more)
+  const data = run(["--rill", "-c", "swiss$Fertility[1]; nrow(trees)"]);
+  check(data.stdout === "[1] 80.2\n[1] 31\n" && data.seen.data === 1 && (data.seen.dataNames ?? []).every((n) => familyOf(n) === "rill-data"),
+    `swiss and trees: run and decode the rill-data family once (${JSON.stringify(data.stdout)}, ${data.seen.data})`);
+  check(rill.seen.graphics === 0 && !rillNames.includes("_rill/graphics.py"), "Rill starts without decoding the rill-graphics family");
+  // (the first graphics call decodes the rill-graphics family once, only graphics.py, and not rill-more; a second decodes nothing more)
+  const graphics = run(["--rill", "-c", 'par("mfrow"); par("cex")']);
+  check(graphics.stdout === "[1] 1 1\n[1] 1\n" && graphics.seen.graphics === 1 && graphics.seen.datasets === 0 &&
+    JSON.stringify(graphics.seen.graphicsNames) === JSON.stringify(["_rill/graphics.py"]),
+    `par(): runs and decodes the rill-graphics family once, graphics.py only (${JSON.stringify(graphics.stdout)}, ${graphics.seen.graphics}, rill-more ${graphics.seen.datasets})`);
   // (library(dplyr) decodes the rill-dplyr family once; a second library() and the verbs decode nothing more)
   const dplyr = run(["--rill", "-c", "suppressPackageStartupMessages(library(dplyr)); library(tibble); nrow(filter(data.frame(x = 1:3), x > 1))"]);
   check(dplyr.stdout === "[1] 2\n" && dplyr.seen.dplyr === 1 && dplyr.seen.rill === 1 && (dplyr.seen.dplyrNames ?? []).includes("_rill/tibble.py") &&
@@ -91,15 +112,15 @@ try {
     `library(dplyr): runs and decodes the rill-dplyr family once (${JSON.stringify(dplyr.stdout)}, ${dplyr.seen.dplyr}: ${(dplyr.seen.dplyrNames ?? []).join(", ")})`);
   const datasetImport = run(["-c", "import _rill.datasets; import _rill.datasets; print('datasets')"]);
   check(datasetImport.stdout.trim() === "datasets" && datasetImport.seen.datasets === 1 &&
-    JSON.stringify(datasetImport.seen.datasetsNames) === JSON.stringify(["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"]),
-    "the rill-more family contains datasets.py, graphics.py and kernels.py and decodes once on import: " + JSON.stringify(datasetImport.seen.datasetsNames));
+    JSON.stringify(datasetImport.seen.datasetsNames) === JSON.stringify(["_rill/datasets.py", "_rill/kernels.py", "_rill/packed.py"]),
+    "the rill-more family contains datasets.py, kernels.py and packed.py and decodes once on import: " + JSON.stringify(datasetImport.seen.datasetsNames));
   // (the Sprig start, hidden until S1.4: decodes its own family once, and not pathlib's or Rill's)
   const sprig = run(["--sprig", "-c", "1"]);
   check(sprig.stdout === "1\n", `--sprig: runs (${JSON.stringify(sprig.stdout)})`);
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["rill-more", "rill-dplyr", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "rill-more", "rill-dplyr", "rill-data", "rill-graphics", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);

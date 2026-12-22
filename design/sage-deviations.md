@@ -1,0 +1,351 @@
+# Sage deviations
+
+The places where Sagebrush's Sage preparser and Sage mode knowingly differ from Sage (the reference is the Sage 10.10
+oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
+is a bug.
+
+## A literal after a comment inside an f-string field is preparsed
+
+In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
+field, on the next lines, as written.  A Sage literal there, such as `2r`, then reaches Python unchanged, and Python
+rejects it: `2r` is a syntax error when the line runs.  Sagebrush preparses the rest of the field too, so the cell
+runs.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f'''{1.5 # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2}'''` |
+
+Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
+`test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
+
+## Certified numerical approximations
+
+On December 13, 2026, the ruling for `N()`, `n()` and `numerical_approx()` was to
+certify the rounding of expressions within the supported set or raise. Rounding the operands first can
+change the last bit of a product. A large power can amplify the error, and
+subtraction of nearly equal numbers can erase most of the significant digits.
+Sagebrush refines an enclosure of the symbolic expression until it can certify
+the rounding at the requested precision.
+
+| Input | Sage 10.10 | correctly rounded (reference) | Sagebrush |
+| --- | --- | --- | --- |
+| `N(pi^-700)` | `9.88755959459496e-349` | `9.88755959459469e-349` | `9.88755959459469e-349` |
+| `N(sqrt(10^800)*e)` | `2.71828182845904e400` | `2.71828182845905e400` | `2.71828182845905e400` |
+| `n(10^-400*pi)` | `3.14159265358979e-400` | `3.14159265358979e-400` | `3.14159265358979e-400` |
+| `n(10^-400*pi).exact_rational() * 2^1380` | `8289796871771114` | `8289796871771115` | `8289796871771115` |
+| `N(exp(pi*sqrt(163)) - 640320^3 - 744, digits=30)` | `-5.96855898038484156131744384766e-13` | `-7.49927402801814311120646143663e-13` | `-7.49927402801814311120646143663e-13` |
+
+The reference is Sage 10.10's `RealField(p)(x.n(1200))` for the symbolic
+expression `x`, with `p = 53` by default and `p = 103` for `digits=30`.
+Repeating at 2400 bits gave the same rounded values. The scaled row shows
+the one-bit difference hidden by the printed digits of `n(10^-400*pi)`.
+
+Complex intermediates can leave a small residual where an identity gives
+an exact zero. The powers below use `exp(I*pi) = -1`, and the trigonometric
+rows use `sin(1)^2 + cos(1)^2 = 1`. Sagebrush proves each vanishing component
+exactly and rounds the other from its enclosure. The last four rows retain
+a genuine `10^-40` component. The reference for those rows uses the same
+two working precisions as above, with the conjugate product reduced to 3.
+
+| Input | Sage 10.10 | correctly rounded (reference) | Sagebrush |
+| --- | --- | --- | --- |
+| `N(exp(I*pi/5)^5, 100)` | `-1.0000000000000000000000000000 + 3.9443045261050590270586428264e-31*I` | `-1.0000000000000000000000000000` | `-1.0000000000000000000000000000` |
+| `N(exp(I*pi/5)^5, 10)` | `-1.0 - 0.00098*I` | `-1.0` | `-1.0` |
+| `N(exp(I*pi/3)^3 + 1, 53)` | `2.22044604925031e-16 + 1.11022302462516e-16*I` | `0.000000000000000` | `0.000000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 53)` | `1.00000000000000 + 5.55111512312578e-17*I` | `1.00000000000000` | `1.00000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 100)` | `1.0000000000000000000000000000 - 3.9443045261050590270586428264e-31*I` | `1.0000000000000000000000000000` | `1.0000000000000000000000000000` |
+| `N(1 + I*(sin(1)^2+cos(1)^2-1), 10)` | `1.0 + 0.00049*I` | `1.0` | `1.0` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 53)` | `5.55111512312578e-17 + 1.00000000000000*I` | `1.00000000000000*I` | `1.00000000000000*I` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 100)` | `-3.9443045261050590270586428264e-31 + 1.0000000000000000000000000000*I` | `1.0000000000000000000000000000*I` | `1.0000000000000000000000000000*I` |
+| `N(I + (sin(1)^2+cos(1)^2-1), 10)` | `0.00049 + 1.0*I` | `1.0*I` | `1.0*I` |
+| `(exp(I*pi/7)-exp(-I*pi/7)+1/10^40).n()` | `0.867767478235116*I` | `1.00000000000000e-40 + 0.867767478235116*I` | `1.00000000000000e-40 + 0.867767478235116*I` |
+| `(exp(I*pi/7)+exp(-I*pi/7)-I/10^40).numerical_approx()` | `1.80193773580484` | `1.80193773580484 - 1.00000000000000e-40*I` | `1.80193773580484 - 1.00000000000000e-40*I` |
+| `N((sqrt(2)+I)*(sqrt(2)-I)-3+I/10^40)` | `4.44089209850063e-16 + 1.00000000000000e-40*I` | `1.00000000000000e-40*I` | `1.00000000000000e-40*I` |
+| `N((sqrt(2)+I)*(sqrt(2)-I)-3+1/10^40)` | `4.44089209850063e-16` | `1.00000000000000e-40` | `1.00000000000000e-40` |
+
+The `RR(...)` forms in [test_exp_field](../sage-tests/test_exp_field.deviations.md)
+and [test_rr_range](../sage-tests/test_rr_range.deviations.md) reproduce Sage
+10.10's evaluation path. [test/sage-certified-n.test.ts](../test/sage-certified-n.test.ts)
+pins the original symbolic inputs against the high-precision reference.
+
+### Cuts and cancellation
+
+For a strictly negative real input with an exactly zero imaginary part,
+the argument is π. A rectangle crossing the cut needs more precision.
+Conjugation reflects the result rectangle, so it also works when the
+first rectangle meets the cut. The reference below uses the two working
+precisions above. The inverse compositions are exact identities. The
+real parts at ±√2 use ±log(1+√2). For x > 1, arccos(x) uses
+i log(x+√(x²−1)), consistent with π/2−arcsin(x).
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `N(log(-1+10^-40))` | `3.14159265358979*I` | `-1.00000000000000e-40 + 3.14159265358979*I` |
+| `N(sqrt(-pi)+10^-40)` | `1.08531496757392e-16 + 1.77245385090552*I` | `1.00000000000000e-40 + 1.77245385090552*I` |
+| `N(cosh(10^-10)-1,80)` | `4.9994796222704992669228e-21` | `5.0000000000000000000042e-21` |
+| `N(arcsin(10^-10)-10^-10)` | `0.000000000000000` | `1.66666666666667e-31` |
+| `N(cos(10^-40)-1+I*arcsin(1/3))` | `0.339836909454122*I` | `-5.00000000000000e-81 + 0.339836909454122*I` |
+| `N(conjugate(log(-1-I*(exp(10^-40)-1))))` | `-3.14159265358979*I` | `5.00000000000000e-81 + 3.14159265358979*I` |
+| `N(sqrt(1+I/10^60)-1)` | `5.00000000000000e-61*I` | `1.25000000000000e-121 + 5.00000000000000e-61*I` |
+| `N(sinh(10^-10)-10^-10)` | `0.000000000000000` | `1.66666666666667e-31` |
+| `N(tanh(10^-10)-10^-10)` | `0.000000000000000` | `-3.33333333333333e-31` |
+| `N(arccos(10^-10)-pi/2)` | `-1.00000008274037e-10` | `-1.00000000000000e-10` |
+| `N(conjugate(sqrt(-pi))+10^-40)` | `1.08531496757392e-16 - 1.77245385090552*I` | `1.00000000000000e-40 - 1.77245385090552*I` |
+| `N(1+I*(sqrt(1+I/10^60)-1))` | `1.00000000000000` | `1.00000000000000 + 1.25000000000000e-121*I` |
+| `N(sin(1)^2+cos(1)^2-1+I/10^40)` | `1.11022302462516e-16 + 1.00000000000000e-40*I` | `1.00000000000000e-40*I` |
+| `N(conjugate(log(-1+I*(exp(10^-40)-1))))` | `-3.14159265358979*I` | `5.00000000000000e-81 - 3.14159265358979*I` |
+| `N(log(-1+10^-40)+I*(-pi+10^-100))` | `1.00000000000000e-100*I` | `-1.00000000000000e-40 + 1.00000000000000e-100*I` |
+| `N(conjugate(log(-1+10^-40)))` | `-3.14159265358979*I` | `-1.00000000000000e-40 - 3.14159265358979*I` |
+| `N(arcsin(1-10^-40)-pi/2)` | `0.000000000000000` | `-1.41421356237310e-20` |
+| `N(arccos(1-10^-40))` | `0.000000000000000` | `1.41421356237310e-20` |
+| `tanh(arctanh(2)).n()` | `2.00000000000000 + 1.83697019872103e-16*I` | `2.00000000000000` |
+| `cosh(arccosh(-2)).n()` | `-2.00000000000000 - 2.12115047744981e-16*I` | `-2.00000000000000` |
+| `arctanh(sqrt(2)).n(100)` | `NaN` | `0.88137358701954302523260932498 + 1.5707963267948966192313216916*I` |
+| `arccosh(-sqrt(2)).n(100)` | `NaN` | `-0.88137358701954302523260932498 + 3.1415926535897932384626433833*I` |
+| `arccos(-2).n()` | `NaN` | `3.14159265358979 - 1.31695789692482*I` |
+| `arccos(1+10^-40).n()` | `0.000000000000000` | `1.41421356237310e-20*I` |
+| `arccos(2).n()` | `NaN` | `1.31695789692482*I` |
+
+### Which expressions receive certified digits
+
+For finite constant symbolic expressions, the certified set covers arithmetic,
+powers, square roots, exponentials, logarithms, absolute value, conjugation,
+real and imaginary parts, sine, cosine, tangent and their hyperbolic and
+reciprocal functions. It includes real-input arcsine and arccosine, complex
+arctangent, arcsinh, arccosh and arctanh, and positive-real gamma, log gamma
+and digamma. The constants π, e and Euler's constant have enclosures.
+An undecided enclosure within this set still requires refinement. If the
+rounding cannot be certified, the call raises.
+
+On the imaginary axis, arctan(iy) has real part sign(y)π/2 for |y| > 1,
+and arcsinh(iy) uses i arcsin(y). Off the real axis, arccosh(z) uses
+log(z + √(z+1)√(z−1)). Exactly on the negative real ray below −1,
+arccosh(x) uses −arccosh(−x) + iπ. For real |x| > 1, arctanh(x) has
+imaginary part sign(x)π/2. A rectangle crossing a cut must refine before
+choosing a side.
+
+If a symbolic function anywhere in the expression lacks an enclosure,
+`N()`, `n()` and `numerical_approx()` use the original evaluator for the
+whole expression at the requested precision. Those digits are uncertified.
+For example, `N(erf(1) + I)` and `N(arccosh(2) + erf(1))` retain the
+original double evaluation. The same rule applies to zeta, Ei, Lambert W,
+complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
+exercise the original symbolic calls.
+
+## Symbolic equalities of logarithms
+
+Sagebrush proves zero for constant linear forms in principal logarithms
+using Baker's theorem. Sage 10.10 sometimes returns `False` for both
+`x.is_zero()` and `bool(x == 0)` on these zeros. The symbolic equation
+itself stays an equation. The tests pin the following differences.
+
+* For positive algebraic `a,b`, `log(a*b)-log(a)-log(b)` vanishes. This
+  includes `a=2,b=3`, larger coprime factors, and multiplication by
+  algebraic coefficients, whether distributed or factored. The quadratic
+  examples use the inverse pair `(1+sqrt(5))/2,(sqrt(5)-1)/2` and the
+  square `(1+sqrt(2))^2=3+2*sqrt(2)`. For the positive cube root `u` of
+  2, `(1+u)*(1-u+u^2)=3`.
+* For positive `a`, `log(a^n)=n*log(a)` for integral `n`, including
+  `a=2,n=1024`. Sage 10.10 raised a floating-point overflow (TypeError)
+  for the zero test at `n=4096` and for the nonzero
+  `log(2^1024+1)-log(2^1024)`. The latter is positive by monotonicity.
+* At `z=-1+I/10^310`, the argument is strictly between pi/2 and pi.
+  Hence `log(z^2)-2*log(z)+2*I*pi` is zero. Conjugating the input
+  reverses the correction. Exactly on the negative axis the principal
+  argument is +pi.
+
+A seeded differential check (seed 1215) used 100 forms each over the
+rationals and quadratic and cubic fields. The dependent inputs used
+`a=p/q,b=r` with distinct primes or `a=p+u,b=q+u` with distinct positive
+integers and `u` a positive square or cube root of a prime. The product
+was expanded before taking its log. All 150 differences were instances
+of the first identity with a nonzero algebraic coefficient. Both systems
+returned `False` on the other 150 inputs, including independent sums
+and perturbations by a nonzero multiple of a positive real logarithm.
+
+The implementation uses the algebraic constants representable in the
+symbolic ring. It does not add a way to embed arbitrary QQbar objects
+in that ring. The reduced form depends on the power basis chosen for
+the coefficients. Its zero criterion is independent of this choice.
+Expressions outside the recognized syntax or beyond the available
+number-field memory budget retain the prior symbolic behavior.
+
+Only a proved zero replaces the ordinary result of either simplifier.
+For the positive product `6 = 2*3`, both give the same deviation.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `(log(6)-log(2)-log(3)).simplify()` | `log(6) - log(3) - log(2)` | `0` |
+| `(log(6)-log(2)-log(3)).simplify_full()` | `log(6) - log(3) - log(2)` | `0` |
+
+### Ruling of December 15, 2026
+
+“Prove, diverge, document.” A Baker certificate may change a Sage
+`False` to `True`. A Sage `True` must stay `True`. Outside the fragment
+or beyond the memory guard's budget, keep the existing symbolic answer.
+
+Both answer columns apply to `e.is_zero()` and `bool(e == 0)` for the
+input `e`. The first 156 rows are all differences in the 324 inputs
+from seed 1215, including 24 edge cases. The last two rows show
+unchanged answers without a certificate.
+
+| Input | Sage 10.10 | Sagebrush | why |
+| --- | --- | --- | --- |
+| `sqrt(3)*log(35/11)-sqrt(3)*log(7/11)-sqrt(3)*log(5)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log(6/5)-log(2/5)-log(3))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(221/2)-sqrt(3)*log(17/2)-sqrt(3)*log(13)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log(22/3)-log(2/3)-log(11))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log(221/3)-3/7*log(13/3)-3/7*log(17)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log(34/13)-log(17/13)-log(2))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(91/3)-sqrt(3)*log(7/3)-sqrt(3)*log(13)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log(26/3)-log(13/3)-log(2))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log(247/3)-3/7*log(13/3)-3/7*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log(34/3)-log(2/3)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(65/19)-sqrt(3)*log(5/19)-sqrt(3)*log(13)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log(6/13)-log(2/13)-log(3))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log(57/13)-(1+sqrt(5))*log(3/13)-(1+sqrt(5))*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log(143/5)-log(11/5)-log(13))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log(10/3)-(1+sqrt(5))*log(2/3)-(1+sqrt(5))*log(5)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log(133/3)-log(19/3)-log(7))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(15/2)-sqrt(3)*log(5/2)-sqrt(3)*log(3)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log(15/17)-log(3/17)-log(5))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log(57/5)-I*log(19/5)-I*log(3)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log(51/11)-log(3/11)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log(51/5)-(1+sqrt(5))*log(3/5)-(1+sqrt(5))*log(17)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log(77/3)-log(7/3)-log(11))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(65/3)-sqrt(3)*log(13/3)-sqrt(3)*log(5)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log(51/13)-log(3/13)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log(247/2)-sqrt(2)*log(13/2)-sqrt(2)*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log(221/11)-log(13/11)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log(21/5)-(1+sqrt(5))*log(3/5)-(1+sqrt(5))*log(7)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log(10/17)-log(5/17)-log(2))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log(21/17)-(2-I)*log(7/17)-(2-I)*log(3)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log(14/5)-log(2/5)-log(7))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log(133/3)-sqrt(3)*log(19/3)-sqrt(3)*log(7)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log(187/2)-log(11/2)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log(77/3)-3/7*log(11/3)-3/7*log(7)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log(15/17)-log(3/17)-log(5))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log(247/5)-3/7*log(13/5)-3/7*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log(6/5)-log(3/5)-log(2))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log(95/2)-(1+sqrt(5))*log(5/2)-(1+sqrt(5))*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log(21/13)-log(7/13)-log(3))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log(85/2)-sqrt(2)*log(17/2)-sqrt(2)*log(5)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log(34/19)-log(2/19)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log(55/13)-(2-I)*log(11/13)-(2-I)*log(5)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log(22/13)-log(11/13)-log(2))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log(6/11)-sqrt(2)*log(3/11)-sqrt(2)*log(2)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log(6/11)-log(2/11)-log(3))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log(133/11)-I*log(7/11)-I*log(19)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log(51/2)-log(3/2)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log(21/19)-3/7*log(7/19)-3/7*log(3)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log(247/2)-log(19/2)-log(13))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log(91/17)-sqrt(2)*log(7/17)-sqrt(2)*log(13)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log(119/11)-log(7/11)-log(17))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((42+13*3^(1/2)+(3^(1/2))^2))-sqrt(2)*log((7+3^(1/2)))-sqrt(2)*log((6+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((18+11*2^(1/2)+(2^(1/2))^2))-log((9+2^(1/2)))-log((2+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((42+13*5^(1/2)+(5^(1/2))^2))-sqrt(3)*log((7+5^(1/2)))-sqrt(3)*log((6+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log((40+14*2^(1/2)+(2^(1/2))^2))-log((10+2^(1/2)))-log((4+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((50+15*7^(1/2)+(7^(1/2))^2))-(2-I)*log((10+7^(1/2)))-(2-I)*log((5+7^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((24+11*5^(1/2)+(5^(1/2))^2))-log((8+5^(1/2)))-log((3+5^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((35+12*3^(1/2)+(3^(1/2))^2))-I*log((5+3^(1/2)))-I*log((7+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((110+21*3^(1/2)+(3^(1/2))^2))-log((10+3^(1/2)))-log((11+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((99+20*5^(1/2)+(5^(1/2))^2))-(1+sqrt(5))*log((9+5^(1/2)))-(1+sqrt(5))*log((11+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((24+10*2^(1/2)+(2^(1/2))^2))-log((6+2^(1/2)))-log((4+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((110+21*5^(1/2)+(5^(1/2))^2))-(1+sqrt(5))*log((10+5^(1/2)))-(1+sqrt(5))*log((11+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log((40+13*5^(1/2)+(5^(1/2))^2))-log((5+5^(1/2)))-log((8+5^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((18+9*2^(1/2)+(2^(1/2))^2))-sqrt(3)*log((6+2^(1/2)))-sqrt(3)*log((3+2^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((54+15*3^(1/2)+(3^(1/2))^2))-log((9+3^(1/2)))-log((6+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((28+11*2^(1/2)+(2^(1/2))^2))-I*log((4+2^(1/2)))-I*log((7+2^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log((20+9*5^(1/2)+(5^(1/2))^2))-log((5+5^(1/2)))-log((4+5^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((18+11*3^(1/2)+(3^(1/2))^2))-I*log((9+3^(1/2)))-I*log((2+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((16+10*7^(1/2)+(7^(1/2))^2))-log((2+7^(1/2)))-log((8+7^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((56+15*3^(1/2)+(3^(1/2))^2))-sqrt(2)*log((8+3^(1/2)))-sqrt(2)*log((7+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((32+12*7^(1/2)+(7^(1/2))^2))-log((4+7^(1/2)))-log((8+7^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((35+12*7^(1/2)+(7^(1/2))^2))-(1+sqrt(5))*log((5+7^(1/2)))-(1+sqrt(5))*log((7+7^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((33+14*2^(1/2)+(2^(1/2))^2))-log((11+2^(1/2)))-log((3+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((88+19*5^(1/2)+(5^(1/2))^2))-3/7*log((11+5^(1/2)))-3/7*log((8+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((21+10*3^(1/2)+(3^(1/2))^2))-log((7+3^(1/2)))-log((3+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((90+19*2^(1/2)+(2^(1/2))^2))-(1+sqrt(5))*log((10+2^(1/2)))-(1+sqrt(5))*log((9+2^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((14+9*5^(1/2)+(5^(1/2))^2))-log((2+5^(1/2)))-log((7+5^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((16+10*3^(1/2)+(3^(1/2))^2))-(1+sqrt(5))*log((8+3^(1/2)))-(1+sqrt(5))*log((2+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((18+9*7^(1/2)+(7^(1/2))^2))-log((3+7^(1/2)))-log((6+7^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((15+8*7^(1/2)+(7^(1/2))^2))-3/7*log((3+7^(1/2)))-3/7*log((5+7^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((12+7*3^(1/2)+(3^(1/2))^2))-log((3+3^(1/2)))-log((4+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((63+16*5^(1/2)+(5^(1/2))^2))-(1+sqrt(5))*log((9+5^(1/2)))-(1+sqrt(5))*log((7+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((88+19*2^(1/2)+(2^(1/2))^2))-log((8+2^(1/2)))-log((11+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((12+7*3^(1/2)+(3^(1/2))^2))-I*log((4+3^(1/2)))-I*log((3+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((54+15*2^(1/2)+(2^(1/2))^2))-log((6+2^(1/2)))-log((9+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((56+15*5^(1/2)+(5^(1/2))^2))-I*log((8+5^(1/2)))-I*log((7+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((16+10*3^(1/2)+(3^(1/2))^2))-log((8+3^(1/2)))-log((2+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((99+20*3^(1/2)+(3^(1/2))^2))-sqrt(2)*log((11+3^(1/2)))-sqrt(2)*log((9+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((24+10*3^(1/2)+(3^(1/2))^2))-log((4+3^(1/2)))-log((6+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((50+15*2^(1/2)+(2^(1/2))^2))-3/7*log((10+2^(1/2)))-3/7*log((5+2^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((60+16*3^(1/2)+(3^(1/2))^2))-log((6+3^(1/2)))-log((10+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((12+7*3^(1/2)+(3^(1/2))^2))-3/7*log((3+3^(1/2)))-3/7*log((4+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log((27+12*2^(1/2)+(2^(1/2))^2))-log((9+2^(1/2)))-log((3+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((28+11*3^(1/2)+(3^(1/2))^2))-(1+sqrt(5))*log((7+3^(1/2)))-(1+sqrt(5))*log((4+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log((30+11*3^(1/2)+(3^(1/2))^2))-log((6+3^(1/2)))-log((5+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((63+16*5^(1/2)+(5^(1/2))^2))-(2-I)*log((7+5^(1/2)))-(2-I)*log((9+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((66+17*7^(1/2)+(7^(1/2))^2))-log((11+7^(1/2)))-log((6+7^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((45+14*5^(1/2)+(5^(1/2))^2))-(1+sqrt(5))*log((5+5^(1/2)))-(1+sqrt(5))*log((9+5^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((35+12*2^(1/2)+(2^(1/2))^2))-log((7+2^(1/2)))-log((5+2^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((21+10*3^(1/2)+(3^(1/2))^2))-(2-I)*log((7+3^(1/2)))-(2-I)*log((3+3^(1/2)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((42+13*3^(1/2)+(3^(1/2))^2))-log((7+3^(1/2)))-log((6+3^(1/2))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((56+15*3^(1/3)+(3^(1/3))^2))-(1+sqrt(5))*log((8+3^(1/3)))-(1+sqrt(5))*log((7+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((24+11*5^(1/3)+(5^(1/3))^2))-log((3+5^(1/3)))-log((8+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((20+9*3^(1/3)+(3^(1/3))^2))-(2-I)*log((4+3^(1/3)))-(2-I)*log((5+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*(log((40+14*3^(1/3)+(3^(1/3))^2))-log((4+3^(1/3)))-log((10+3^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((20+12*2^(1/3)+(2^(1/3))^2))-sqrt(3)*log((2+2^(1/3)))-sqrt(3)*log((10+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log((60+16*3^(1/3)+(3^(1/3))^2))-log((10+3^(1/3)))-log((6+3^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((54+15*2^(1/3)+(2^(1/3))^2))-I*log((9+2^(1/3)))-I*log((6+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((24+10*2^(1/3)+(2^(1/3))^2))-log((4+2^(1/3)))-log((6+2^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((45+14*3^(1/3)+(3^(1/3))^2))-sqrt(2)*log((9+3^(1/3)))-sqrt(2)*log((5+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((22+13*7^(1/3)+(7^(1/3))^2))-log((11+7^(1/3)))-log((2+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((40+14*3^(1/3)+(3^(1/3))^2))-sqrt(2)*log((4+3^(1/3)))-sqrt(2)*log((10+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((32+12*5^(1/3)+(5^(1/3))^2))-log((4+5^(1/3)))-log((8+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((33+14*5^(1/3)+(5^(1/3))^2))-(2-I)*log((11+5^(1/3)))-(2-I)*log((3+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((54+15*3^(1/3)+(3^(1/3))^2))-log((9+3^(1/3)))-log((6+3^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((14+9*3^(1/3)+(3^(1/3))^2))-(2-I)*log((7+3^(1/3)))-(2-I)*log((2+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((66+17*2^(1/3)+(2^(1/3))^2))-log((11+2^(1/3)))-log((6+2^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((14+9*5^(1/3)+(5^(1/3))^2))-(1+sqrt(5))*log((7+5^(1/3)))-(1+sqrt(5))*log((2+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log((56+15*5^(1/3)+(5^(1/3))^2))-log((8+5^(1/3)))-log((7+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((30+13*2^(1/3)+(2^(1/3))^2))-sqrt(2)*log((3+2^(1/3)))-sqrt(2)*log((10+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((40+13*3^(1/3)+(3^(1/3))^2))-log((8+3^(1/3)))-log((5+3^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((12+8*7^(1/3)+(7^(1/3))^2))-(1+sqrt(5))*log((2+7^(1/3)))-(1+sqrt(5))*log((6+7^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((77+18*5^(1/3)+(5^(1/3))^2))-log((7+5^(1/3)))-log((11+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((45+14*5^(1/3)+(5^(1/3))^2))-sqrt(2)*log((5+5^(1/3)))-sqrt(2)*log((9+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((55+16*7^(1/3)+(7^(1/3))^2))-log((5+7^(1/3)))-log((11+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((36+13*3^(1/3)+(3^(1/3))^2))-I*log((9+3^(1/3)))-I*log((4+3^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((10+7*7^(1/3)+(7^(1/3))^2))-log((5+7^(1/3)))-log((2+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((18+11*5^(1/3)+(5^(1/3))^2))-sqrt(3)*log((2+5^(1/3)))-sqrt(3)*log((9+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((27+12*5^(1/3)+(5^(1/3))^2))-log((9+5^(1/3)))-log((3+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((18+9*5^(1/3)+(5^(1/3))^2))-sqrt(2)*log((3+5^(1/3)))-sqrt(2)*log((6+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((56+15*2^(1/3)+(2^(1/3))^2))-log((7+2^(1/3)))-log((8+2^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `I*log((55+16*7^(1/3)+(7^(1/3))^2))-I*log((11+7^(1/3)))-I*log((5+7^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*(log((60+16*7^(1/3)+(7^(1/3))^2))-log((10+7^(1/3)))-log((6+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((22+13*2^(1/3)+(2^(1/3))^2))-3/7*log((11+2^(1/3)))-3/7*log((2+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*(log((18+9*2^(1/3)+(2^(1/3))^2))-log((3+2^(1/3)))-log((6+2^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((33+14*7^(1/3)+(7^(1/3))^2))-sqrt(3)*log((11+7^(1/3)))-sqrt(3)*log((3+7^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((24+10*3^(1/3)+(3^(1/3))^2))-log((6+3^(1/3)))-log((4+3^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((48+14*5^(1/3)+(5^(1/3))^2))-(2-I)*log((6+5^(1/3)))-(2-I)*log((8+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((14+9*7^(1/3)+(7^(1/3))^2))-log((2+7^(1/3)))-log((7+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(2)*log((54+15*5^(1/3)+(5^(1/3))^2))-sqrt(2)*log((6+5^(1/3)))-sqrt(2)*log((9+5^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log((77+18*2^(1/3)+(2^(1/3))^2))-log((11+2^(1/3)))-log((7+2^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*log((77+18*2^(1/3)+(2^(1/3))^2))-(1+sqrt(5))*log((7+2^(1/3)))-(1+sqrt(5))*log((11+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((20+9*7^(1/3)+(7^(1/3))^2))-log((5+7^(1/3)))-log((4+7^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((32+12*2^(1/3)+(2^(1/3))^2))-(2-I)*log((4+2^(1/3)))-(2-I)*log((8+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((30+11*5^(1/3)+(5^(1/3))^2))-log((6+5^(1/3)))-log((5+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*log((99+20*7^(1/3)+(7^(1/3))^2))-3/7*log((9+7^(1/3)))-3/7*log((11+7^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(1+sqrt(5))*(log((60+16*5^(1/3)+(5^(1/3))^2))-log((10+5^(1/3)))-log((6+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*log((40+14*2^(1/3)+(2^(1/3))^2))-(2-I)*log((10+2^(1/3)))-(2-I)*log((4+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `(2-I)*(log((30+13*5^(1/3)+(5^(1/3))^2))-log((3+5^(1/3)))-log((10+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `sqrt(3)*log((48+14*2^(1/3)+(2^(1/3))^2))-sqrt(3)*log((8+2^(1/3)))-sqrt(3)*log((6+2^(1/3)))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `3/7*(log((56+15*5^(1/3)+(5^(1/3))^2))-log((7+5^(1/3)))-log((8+5^(1/3))))` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `log(6)-log(2)-log(3)` | False | True | `log(a*b) = log(a)+log(b)` for positive `a,b` |
+| `log((1+sqrt(5))/2)+log((sqrt(5)-1)/2)` | False | True | Positive reciprocals have opposite logs |
+| `log(3+2*sqrt(2))-2*log(1+sqrt(2))` | False | True | The first argument is the square of the second, both positive |
+| `log(2^1024)-1024*log(2)` | False | True | Positive integral power of 2 |
+| `log((-1+I/10^310)^2)-2*log(-1+I/10^310)+2*I*pi` | False | True | Squaring crosses the cut above, subtracting `2*I*pi` |
+| `log((-1-I/10^310)^2)-2*log(-1-I/10^310)-2*I*pi` | False | True | Squaring crosses the cut below, adding `2*I*pi` |
+| `log(2)*log(3)` | False | False | Nonlinear product of logs |
+| `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |

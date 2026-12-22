@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "fuzz-16042-list-tag-newline",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`a\\nb`\n[1] 1\n\n$`c\\td`\n[1] 2\n\n"
+  },
+  {
+   "id": "fuzz-16042-list-tag-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`e\\\\f`\n[1] 3\n\n$`i\\rj`\n[1] 4\n\n$`z\\033y`\n[1] 5\n\n$`v\\vw`\n[1] 6\n\n"
+  },
+  {
+   "id": "fuzz-16042-map-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`a\\nb`\n[1] \"a\\nb !\"\n\n$x\n[1] \"x !\"\n\n"
+  },
+  {
+   "id": "fuzz-16042-nested-list-tag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n$b\n$b$`a\\nb`\n[1] \"x\"\n\n$b$`c d`\n[1] \"y\"\n\n\n"
+  },
+  {
+   "id": "fuzz-16042-call-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`a\\nb` + 1\n"
+  },
+  {
+   "id": "fuzz-16042-plain-tags-unchanged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`a b`\n[1] 1\n\n$`if`\n[1] 2\n\n$ok\n[1] 3\n\n"
+  }
+ ],
+ "file": "rill-tests/fuzz/test_16042.R",
+ "format": "rill-out",
+ "v": 1
+}

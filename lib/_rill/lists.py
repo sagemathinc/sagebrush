@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -22,8 +22,15 @@ def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
-def _only_names(v, what):
+def _only_names(v, what, simple_list=False):
+    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
+    accepted too, as is warnings(): their $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
+        cls = v.attrs.get("class")
+        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+            return
+        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
+            return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 
@@ -90,6 +97,9 @@ def double_bracket(sess, call, args):
     x, i = rest
     if x is NULL:
         return NULL
+    if isinstance(x, REnv):
+        from .envs import env_double_bracket
+        return env_double_bracket(sess, x, i, call)
     if isinstance(x, Lang):
         return _call_part(x, i, call)
     if not isinstance(x, (RVector, RList)):
@@ -107,7 +117,7 @@ def double_bracket(sess, call, args):
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        _only_names(x, "[[")
+        _only_names(x, "[[", simple_list=True)
     elif x.attrs and set(x.attrs) != {"names"}:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
@@ -210,7 +220,7 @@ def dollar_list(x, call):
     qr) is read as a list."""
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
-        _only_names(x, "$")
+        _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
         name = f.name
@@ -276,7 +286,9 @@ def _leaves(x):
         _only_names(lst, "unlist()")
         v = lst.data[i]
         names = names_of(lst)
-        tag = names.data[i] if names is not None else None
+        tag = names.data[i] if names is not None else ""
+        # (an NA name is a tag, written "NA": _unlist_names)
+        tag = "NA" if tag is None else tag
         tag_chars = depth_chars + (len(tag) + 1 if tag else 0)
         if tag:
             any_name = True
@@ -303,6 +315,9 @@ def _leaves(x):
     return leaves, total, top, any_name, chars
 
 
+_NA_TAG = object()  # (an element named NA: _unlist_names)
+
+
 def _unlist_names(x):
     """The names unlist gives x's leaves (R 4.5.3, rill-tests/list/; fitted to the oracle).  An element with a tag
     names its leaves as c() names its arguments' elements (base._c_names); a leaf from an untagged vector keeps
@@ -320,14 +335,20 @@ def _unlist_names(x):
             frame[1] = i + 1
             v = lst.data[i]
             names = names_of(lst)
-            t = names.data[i] if names is not None else None
-            t = t if t else None
+            t = names.data[i] if names is not None else ""
+            # (an NA name is a tag: written "NA" in the names it builds, NA itself where it alone names a leaf, R 4.5.3:
+            # unlist(setNames(list("x"), NA)) is named NA, setNames(list(1:2), NA) gives NA1 and NA2)
+            t = _NA_TAG if t is None else (t or None)
             if v is NULL:
                 continue
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
-            if t is not None:
+            if t is _NA_TAG:
+                inner = names_of(v)
+                alone = len(v.data) == 1 and (inner is None or inner.data[0] == "")
+                acc.extend([(None, False)] if alone else [(nm, False) for nm in _c_names("NA", v)])
+            elif t is not None:
                 acc.extend((nm, False) for nm in _c_names(t, v))
             else:
                 inner = names_of(v)
@@ -344,11 +365,12 @@ def _unlist_names(x):
             continue
         free_leaves = sum(1 for _, free in acc if free)
         out = []
+        written = "NA" if tag is _NA_TAG else tag
         for k, (nm, free) in enumerate(acc):
-            if nm:
-                out.append(("%s.%s" % (tag, nm), False))
+            if nm or nm is None:
+                out.append(("%s.%s" % (written, "NA" if nm is None else nm), False))
             elif free and free_leaves == 1:
-                out.append((tag, False))
+                out.append((None if tag is _NA_TAG else tag, False))
             else:
-                out.append(("%s%d" % (tag, k + 1), False))
+                out.append(("%s%d" % (written, k + 1), False))
         stack[-1][2].extend(out)

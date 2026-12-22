@@ -96,19 +96,6 @@ def _injected(sess, expr):
     return _walk(expr, f)
 
 
-def _prepared(mask, expr):
-    """expr (injected) to run: .data$x and .data[["x"]] of a column the mask has are the column's variable; any
-    other pronoun lookup is left to pronoun_get, when and if it runs."""
-    def f(e):
-        i = _pronoun_index(e)
-        if i is None:
-            return None
-        if isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and not i.attrs:
-            return Sym(i.data[0]) if i.data[0] in mask.cols else e
-        return e
-    return _walk(expr, f)
-
-
 class _NoColumn(RError):
     pass
 
@@ -148,7 +135,9 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     and the error's own message."""
     shown = _injected(sess, expr)
     try:
-        run = _prepared(mask, shown)
+        # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
+        # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
+        run = shown
         sess.scopes.append((mask.scope(), len(sess.stacks)))
         SIZES.append(mask.size)
         try:

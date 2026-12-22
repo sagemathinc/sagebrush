@@ -37,6 +37,7 @@ Inverse
 ISA
 IsEmpty
 IsEven
+IsMinusOne
 IsOdd
 IsOne
 IsPrimePower

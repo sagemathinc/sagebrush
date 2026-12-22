@@ -27,8 +27,10 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSyn
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The site's top-level directories that serve pages other than the notebook's: never on the entry. */
-export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge"];
+/** The site's top-level directories that serve pages other than the notebook's: never on the entry. (examples: the
+ * gallery's pages, in every dist since #18147; on the entry as before, none: its File ▸ Examples… says they aren't
+ * available there. Serving its data without its pages would want a security read of its own) */
+export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "examples"];
 /** The pages the entry serves: the notebook page and its code runner (the site's and each engine's). */
 export const PAGES = [/^index\.html$/, /^runner\/index\.html$/, /^engine\/[0-9a-f]{20}\/runner\/index\.html$/];
 /** The other files the entry serves, by kind: none is a page a browser runs script in (served with its type and

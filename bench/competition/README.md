@@ -123,8 +123,8 @@ either fails:
 - **exactly, in Python**, trusting no system: products by multiplying (zmul
   exactly, fpmul at random points modulo p); factorizations by multiplying
   the factors back, and their number of irreducible factors against Sage's;
-  gcds by dividing both inputs, and by being primitive with cofactors
-  coprime modulo a prime (so a too-small gcd, such as 1, is wrong); the determinant by Chinese remaindering past
+  gcds by dividing both inputs, and by having the inputs' common content with
+  cofactors coprime modulo a prime (so a too-small gcd, such as 1, is wrong); the determinant by Chinese remaindering past
   twice Hadamard's bound; the rank modulo two primes (with the inner
   dimension 150 as the upper bound, that proves it); the Smith form by its
   divisibility chain and the product of its diagonal against |det|; LLL by

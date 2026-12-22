@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkModules, MODULES, ROOT, SOURCE_PATHS, modulePath, pinsState, sha256, sourceIds, writeJsonAtomic, writeSidecar } from "./wasm-modules.mjs";
+import { checkModules, MODULES, ROOT, SOURCE_PATHS, modulePath, pinsState, sha256, sourceIds, sourcePathspecs, writeJsonAtomic, writeSidecar } from "./wasm-modules.mjs";
 import { removeTargetIfIdle } from "./install-engine-wasm.mjs";
 
 export { SOURCE_PATHS, sourceIds };
@@ -104,11 +104,12 @@ const gitIn = (root) => (args, opts = {}) =>
 export function sourceKey(root = ROOT, env = process.env) {
   const git = gitIn(root);
   const h = createHash("sha256");
-  h.update("engine-source v1\n");
+  h.update("engine-source v2\n");
   h.update(`RUSTFLAGS ${env.RUSTFLAGS ?? ""}\n`); // (the builds pass it to rustc)
   sourceIds(root, "HEAD").forEach((id, i) => h.update(`${SOURCE_PATHS[i]} ${id}\n`));
-  const diff = git(["diff", "HEAD", "--binary", "--", ...SOURCE_PATHS], { encoding: "buffer" });
-  const untracked = git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...SOURCE_PATHS]).split("\0").filter(Boolean).sort();
+  const specs = sourcePathspecs(root);
+  const diff = git(["diff", "HEAD", "--binary", "--", ...specs], { encoding: "buffer" });
+  const untracked = git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...specs]).split("\0").filter(Boolean).sort();
   h.update(diff);
   for (const f of untracked) h.update(`\0untracked ${f}\0`).update(readFileSync(join(root, f)));
   return { key: h.digest("hex"), dirty: diff.length > 0 || untracked.length > 0 };

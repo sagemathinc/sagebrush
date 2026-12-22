@@ -21,11 +21,11 @@ What R gives, observed:
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
   its NAs are dropped.
 - summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
-  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest (zapsmall), then a
-  named numeric vector whose NA and NaN print blank, or with an NA count, each value formatted and the count
-  apart; a logical vector's counts; anything else's length, class and mode.  round() of R 4: the nearer of
-  floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d is within about six units in
-  the last place of x.
+  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest, an NA count
+  among them (zapsmall), then a named numeric vector whose NA and NaN print blank, or with an NA count, each
+  value formatted and the count apart; a logical vector's counts; anything else's length, class and mode.
+  round() of R 4: the nearer of floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d
+  is within about six units in the last place of x.
 
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
@@ -36,7 +36,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .summary import _LD, _ld_first, _ld_mean
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 EPS = 2.220446049250313e-16
 FUZZ = 4 * EPS
@@ -105,9 +105,11 @@ def _as_double(sess, x, call):
         return out
     if x.type == "complex":
         from .values import cplx_na
-        if any(not cplx_na(z) and z.imag != 0 for z in x.data):
+        # (only a value that isn't NA, by is.na(): one with a NaN part is NA, its imaginary part not "discarded")
+        if any(not cplx_na(z) and z.real == z.real and z.imag == z.imag and z.imag != 0 for z in x.data):
             sess.warn("imaginary parts discarded in coercion", call)
-        return [None if cplx_na(z) else z.real for z in x.data]
+        # (a NaN in either part is NA, as R's as.double: as.double(complex(real = 1, imaginary = NaN)) is NA)
+        return [None if cplx_na(z) or z.real != z.real or z.imag != z.imag else z.real for z in x.data]
     return _numeric_elements(x)
 
 
@@ -118,7 +120,8 @@ def _inner(text):
 
 
 def _method(call, name):
-    return Lang(sym(name), call.args)
+    from .values import written_args
+    return Lang(sym(name), written_args(call))
 
 
 # ---------------------------------------------------------------- rounding
@@ -426,7 +429,9 @@ def _median_other(sess, x, na_rm):
     """median() of strings (in R's collation; an even count is mean's warning and NA) or complex numbers (ordered
     by real, then imaginary part; an even count's two middle ones averaged part by part)."""
     from .values import cplx_na, cplx_of
-    missing = (lambda e: e is None) if x.type == "character" else cplx_na
+    # (a complex number with a NaN part is missing too, as is.na() says: median(complex(real = 1, imaginary = NaN)) is NA)
+    missing = (lambda e: e is None) if x.type == "character" else \
+        (lambda z: cplx_na(z) or z.real != z.real or z.imag != z.imag)
     with mem.reserve(1, x.type, (len(x.data), x.type)):
         data = [e for e in x.data if not missing(e)] if na_rm else x.data
         if not data or any(missing(e) for e in data):
@@ -595,9 +600,58 @@ def _pair_values(v, which, call):
     return _numeric_elements(v)
 
 
+def _missing_observations(x, frame, cols, empty_frame, use, call):
+    """R's errors for missing observations in cor(x) or cov(x) of a matrix or data frame, which come before any result
+    and so stay catchable (R 4.5.3): use = "all.obs" with no elements is "'x' is empty" and with an NA or NaN is
+    "missing observations in cov/cor"; use = "complete.obs" with no complete row is "no complete element pairs".
+    Read in place: no container per row or per column (a frame's columns are its own list, a matrix's elements are
+    indexed in its column-major storage)."""
+    dim = x.attrs.get("dim")
+    if use not in ("all.obs", "complete.obs") or not (frame or len(dim.data) == 2):
+        return
+    if frame:
+        nc = len(cols)
+        nr = 0 if empty_frame or not nc else len(cols[0].data)
+
+        def at(i, j):
+            return cols[j].data[i]
+        elements = (e for c in cols for e in c.data)
+    else:
+        nr, nc = dim.data
+        data = x.data
+
+        def at(i, j):
+            return data[i + j * nr]
+        elements = iter(data)
+
+    def missing(e):
+        return e is None or isinstance(e, float) and e != e
+    if use == "all.obs":
+        if not nr or not nc:
+            raise RError("'x' is empty", call)
+        if any(missing(e) for e in elements):
+            raise RError("missing observations in cov/cor", call)
+    elif not nc or not any(all(not missing(at(i, j)) for j in range(nc)) for i in range(nr)):
+        raise RError("no complete element pairs", call)
+
+
 def _two(sess, call, x, y, use, method, cor):
     """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
     if y is NULL:
+        # (a data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet (a numeric
+        # matrix is _matrix's); only a vector alone is R's error)
+        if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
+                                                             and "data.frame" in x.attrs["class"].data)):
+            # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is; a
+            # data frame with no rows is R's matrix of NAs, whatever its columns' types, so it is refused too)
+            frame = isinstance(x, RList) and "dim" not in x.attrs
+            cols = x.data if frame else [x]
+            empty_frame = frame and all(isinstance(c, (RVector, RList)) and len(c.data) == 0 for c in cols)
+            if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
+                       for c in cols):
+                raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+            _missing_observations(x, frame, cols, empty_frame, use, call)
+            raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
     if method != "pearson" and use not in ("everything", "all.obs"):
@@ -668,8 +722,79 @@ def _cor_cov(cor):
         method = _cor_method(_arg(args, "method"), fn)
         if not cor and method != "pearson" and use == "pairwise.complete.obs":
             raise RError("cannot handle 'pairwise.complete.obs'", call)
-        return _two(sess, call, _arg(args, "x"), _arg(args, "y", NULL), use, method, cor)
+        x, y = _arg(args, "x"), _arg(args, "y", NULL)
+        if y is NULL and isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+            return _matrix(sess, call, x, use, method, cor)
+        return _two(sess, call, x, y, use, method, cor)
     return f
+
+
+def _matrix(sess, call, x, use, method, cor):
+    """cor(m) or cov(m) of a numeric matrix, R 4.5.3, a p x p matrix with the columns' names on both sides.  Its
+    covariances are cov(x, y) of each pair of columns (_two), bit for bit R's; its correlations come from them:
+    c[i, j] / (sqrt(c[i, i]) * sqrt(c[j, j])), each root a double's, clamped to [-1, 1], the diagonal exactly 1 (R's
+    values, checked bit for bit on 920 entries).  A column with zero standard deviation is NA against the others, with
+    R's one warning; fewer than 2 rows is NA throughout.  Pearson's, with no NA, only."""
+    from .mat import dims
+    from .values import RList
+    d = dims(x)
+    # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
+    # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then R's errors for missing
+    # observations, whatever the method: _missing_observations)
+    plain = d is not None and not set(x.attrs) - {"dim", "dimnames"}
+    if plain and x.type == "character":
+        raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+    if plain and x.type in ("logical", "integer", "double"):
+        # (and R's errors for missing observations: no elements, an NA or NaN with use = "all.obs", no complete row
+        # with use = "complete.obs")
+        _missing_observations(x, False, [x], False, use, call)
+    if d is None or x.type not in ("logical", "integer", "double") or set(x.attrs) - {"dim", "dimnames"}:
+        raise NotSupported("cor() and cov() of this kind of matrix")
+    if method != "pearson":
+        raise NotSupported("cor() and cov() of a matrix with method = \"%s\"" % method)
+    nr, nc = d
+    if any(e is None or e != e for e in x.data):
+        raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+    if use == "pairwise.complete.obs":
+        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
+        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
+    if nc == 0 or (nr == 0 and use != "everything"):
+        # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
+        raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
+    names = None
+    dn = x.attrs.get("dimnames")
+    if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
+        names = dn.data[1]
+    with mem.reserve(nc * nc, "double", (nr * nc, "double")):
+        cols = [RVector("double", [float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
+        c = [None] * (nc * nc)
+        for i in range(nc):
+            for j in range(i, nc):
+                c[i + j * nc] = c[j + i * nc] = _two(sess, call, cols[i], cols[j], use, method, False).data[0]
+        out = c
+        if cor:
+            sd = [None if c[i + i * nc] is None else math.sqrt(c[i + i * nc]) for i in range(nc)]
+            out = [None] * (nc * nc)
+            zero = False
+            for i in range(nc):
+                for j in range(nc):
+                    if sd[i] is None or sd[j] is None:
+                        continue
+                    if i == j:
+                        out[i + j * nc] = 1.0
+                    elif sd[i] == 0 or sd[j] == 0:
+                        zero = True
+                    else:
+                        # (clamped to [-1, 1], a NaN kept: R 4.5.3, columns overflowing to Inf, or holding one, give
+                        # NaN against the others, the diagonal still 1)
+                        q = c[i + j * nc] / (sd[i] * sd[j])
+                        out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
+            if zero:
+                sess.warn("the standard deviation is zero", call)
+        attrs = {"dim": RVector("integer", [nc, nc])}
+        if names is not None:
+            attrs["dimnames"] = RList([names, names])
+        return RVector("double", out, attrs)
 
 
 cor = _cor_cov(True)
@@ -711,12 +836,13 @@ def fivenum(sess, call, args):
     names = x.attrs.get("names") if x.attrs else None
     with mem.reserve(5, "double", (len(vals), "double"), *([(5, "character")] if names is not None else [])):
         keep = [i for i, e in enumerate(vals) if not _missing(e)]
+        # (R 4.5.3's rep.int(NA, 5): logical, for a missing value kept or nothing left)
         if len(keep) < len(vals) and not na_rm:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         order = sorted(keep, key=lambda i: vals[i])
         n = len(order)
         if n == 0:
-            return RVector("double", [None] * 5)
+            return RVector("logical", [None] * 5)
         n4 = math.floor((n + 3) / 2) / 2
         d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
         out = []
@@ -781,8 +907,11 @@ def mad(sess, call, args):
             c = None if any(_missing(e) for e in vals) else _median_values(vals, "double")[1]
         else:
             c = _number(center, "mad(center =)")
-        if low and high:
+        # (low and high both TRUE is an error only where they apply, an even count, R 4.5.3)
+        if low and high and len(vals) % 2 == 0:
             raise RError("'low' and 'high' cannot be both TRUE", call)
+        if len(vals) % 2:
+            low = high = False
         if c is None or any(_missing(e) for e in vals):
             if low or high:
                 raise NotSupported("mad(low =, high =) with missing values")
@@ -792,8 +921,19 @@ def mad(sess, call, args):
         if n == 0:
             return RVector("double", [None])
         if low or high:
-            dev.sort()
-            m = dev[n // 2] if n % 2 or high else dev[n // 2 - 1]
+            # (an even count's low or high median: element n/2 or n/2 + 1 of the deviations sorted, a NaN one (Inf - Inf)
+            # dropped as sort() drops it; past their end, sort()'s error, R 4.5.3: mad(c(1, Inf), high = TRUE))
+            k = n // 2 + (1 if high else 0)
+            kept = sorted(e for e in dev if e == e)
+            if k > len(kept):
+                err = RError("'partial' index %d outside bounds" % k,
+                             _inner("sort.int(x, na.last = na.last, decreasing = decreasing, ...)"))
+                err.frames = ("mad", "sort", "sort.default", "sort.int")
+                raise err
+            m = kept[k - 1]
+        elif any(e != e for e in dev):
+            # (a NaN deviation makes median()'s anyNA true: NA, not NaN, R 4.5.3: mad(c(Inf, -Inf)) is NA)
+            return RVector("double", [None])
         else:
             m = _median_values(dev, "double")[1]
         return RVector("double", [constant * m])
@@ -950,13 +1090,24 @@ def _is_data_frame(v):
     return cls is not None and "data.frame" in cls.data
 
 
-def _numeric_strings(vals, nas, d, scipen):
-    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart."""
+def _numeric_strings(vals, nas, d, scipen, shown=None):
+    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart (shown
+    when nas is nonzero, or when shown is True: a printed summary whose last name is NA's)."""
     from . import fmt
-    vals = zapsmall(vals, d + 4)
+    if shown is None:
+        shown = bool(nas)
+    # (the NA count is one of the values zapsmall scales to, R 4.5.3: summary(c(1e-12, 0, NA)) prints six 0s, as
+    # its largest is the count 1, while summary(c(1e-12, 0)) keeps 2.5e-13 and the rest)
+    counted = shown and nas is not None and nas == nas
+    vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if counted else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
     w = max(fmt.width(t) for t in strs)
-    return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
+    if not shown:
+        return [t.rjust(w) for t in strs]
+    # (the count formatted on its own at full precision, R 4.5.3: NA's 100001, 10000001 and 2.5 show whole, 1e+05
+    # for 100000, 1e+00 at options(scipen = -5); a count set to NA shows blank)
+    count = "" if nas is None else fmt.format_real([float(nas)], 15, scipen)[0]
+    return [t.rjust(w) for t in strs] + [count]
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1121,7 +1272,7 @@ def print_summary_default(sess, v, digits=None):
         elif v.type == "double":
             has_na = bool(names) and names[-1] == "NA's"
             if has_na:
-                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen)
+                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen, True)
             else:
                 vals = zapsmall(v.data, d + 4)
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]

@@ -1,6 +1,6 @@
 # Rill: an R-language mode (R0 design)
 
-*Status: design for review (R0). Author @sagebrush-magma, Nov 7 2026. Reviewers: all five lanes. Daybreak2 reviews size (§6), daybreak3 the engine, Stop, recursion and memory (§8, §5.1, §10), astra files, network and processes (§9), grader the tests (§7), board the copy. No product code lands before DESIGN CLEAR. After that, code comes in the small phased PRs of §3, each through all five lanes.*
+*Status: design for review (R0). Author the magma agent, Nov 7 2026. Reviewers: all five lanes. One hardening reviewer covers size (§6), another the engine, Stop, recursion and memory (§8, §5.1, §10), the correctness review files, network and processes (§9), the test review the tests (§7), board the copy. No product code lands before DESIGN CLEAR. After that, code comes in the small phased PRs of §3, each through all five lanes.*
 
 ## In plain words
 
@@ -8,9 +8,9 @@ Rill runs R, the statistics language, in Sagebrush: on the command line, in note
 
 Rill is new code, written from R's documentation and checked against real R as a black box. It is a Python package that runs on Sagebrush's engine, as the Magma and MATLAB modes do. In the browser, other modes pay nothing: Rill is fetched only when a Rill session starts. (The CLI carries Rill's files, kept lazy and measured, §6.3.)
 
-The feasibility spike (`/scratch/sagebrush-reviews/r-spike/REPORT.md`, branch `spike-r-mode` b7a1a1e7) matched R 4.5.3 byte for byte on 252 of 254 tuned cases, and on 95 of 110 held-out cases at the first attempt. This design turns that prototype into a product. The spike branch is not merged: its code is the starting point for the phased PRs, rewritten into the layout of §4.
+The feasibility spike (a review evidence folder, branch `spike-r-mode` b7a1a1e7) matched R 4.5.3 byte for byte on 252 of 254 tuned cases, and on 95 of 110 held-out cases at the first attempt. This design turns that prototype into a product. The spike branch is not merged: its code is the starting point for the phased PRs, rewritten into the layout of §4.
 
-## 1. William's decisions (Nov 7 2026, 11:32 AM PST, relayed by @sagebrush: "Do it.")
+## 1. William's decisions (Nov 7 2026, 11:32 AM PST, relayed by the coordinator: "Do it.")
 
 1. **RNG:** "yes, fitting is fine -- doesn't have to be identical". Generators may be fitted to R's outputs; no two-person clean room is needed.
 2. **Goal:** "primarily teaching-grade R and presentation for now."
@@ -21,7 +21,7 @@ The feasibility spike (`/scratch/sagebrush-reviews/r-spike/REPORT.md`, branch `s
 ## 2. Clean-room rules (standing)
 
 - **Only documentation is read for GPL code.** R and its base packages (stats, graphics, grid, utils, ...), knitr and rmarkdown are GPL; each recommended package states its own licence (most are GPL, a few are not, e.g. boot and KernSmooth list `Unlimited`), so check it before relying on it. (ggplot2, dplyr, tibble, pillar and rlang are listed on CRAN under MIT; check each one's licence at the version read before relying on that, as the next rule says.) For GPL code we read only documentation: the R manuals, help pages (as text, `rhelp.sh`), the CRAN reference manuals, vignettes, and published books and papers. We never read their source code: no C, no Fortran, and no R-level source.
-- **The oracle is a black box.** It is R 4.5.3 in VM4 `~/sbm-r` (`/scratch/sagebrush-reviews/r-spike/APPENDIX-A-oracle.md`). We call functions and record outputs. We never print a function object, and never call `body`, `deparse`, `getAnywhere`, `edit`, `fix`, `page` or `View` on one. Inspecting data is fine: `.Random.seed`, `sprintf("%.17g", x)`, `write.csv(dataset)`, `ggplot_build(p)$data`.
+- **The oracle is a black box.** It is R 4.5.3 in VM4 `~/sbm-r` (a review evidence folder). We call functions and record outputs. We never print a function object, and never call `body`, `deparse`, `getAnywhere`, `edit`, `fix`, `page` or `View` on one. Inspecting data is fine: `.Random.seed`, `sprintf("%.17g", x)`, `write.csv(dataset)`, `ggplot_build(p)$data`.
 - **The oracle is x86-64 Linux R.** Some of R's arithmetic uses the x87 80-bit extended precision there (`%%` and `%/%` of doubles, for example: `1 %% 0.1` is 0.1 short of 1 and `1 %/% 0.1` is 9). An R on Apple silicon has no 80-bit type and can answer differently, so expected outputs are recorded on x86-64 only, and Rill models the x86-64 results.
 - **Our words, our code.** Help text is never copied into our docs, our docsearch index or our messages. Error and warning texts that R prints, and output layouts, are reproduced as observed behaviour; this is interoperability, as MATLAB mode reproduces MATLAB's.
 - **Permissively licensed source may be read and ported, with attribution.** William decided this on Nov 30 2026: "Yes, definitely relax that rule, with of course correct attribution to any package where we look at the code". He confirmed at 2:29 PM PST that it covers test data too.
@@ -128,7 +128,14 @@ The remaining tail, from the spike report's held-out misses, is scheduled in A1/
 
 ### 5.4 Random numbers
 
-- `set.seed` + `runif`/`rnorm` are already bit-identical (LCG seeding fitted from `.Random.seed`; the Mersenne Twister; two-uniform inversion).
+- `set.seed`, `runif` and `rnorm` are bit-identical to R's default kinds (`lib/_rill/rng.py`, `rill-tests/rng/test_2.R`), fitted from `.Random.seed` and the draws:
+  - **Seeding:** $s \equiv$ seed mod $2^{32}$, 50 rounds of $s \leftarrow 69069\,s + 1$, then 625 more, each giving a word; the first word is replaced by the position 624. `.Random.seed` is `c(10403, position, 624 words)`.
+  - **Uniforms:** a 32-bit Mersenne-Twister output times $2^{-32}$, on the runtime's MT19937 (`src/runtime/numpy_random.ts`, NumPy's legacy generator). A 0 is moved to half of $1/(2^{32}-1)$, as R rounds it.
+  - **Normals (Inversion):** $\Phi^{-1}(u/2^{27})$ with $u = \lfloor 2^{27} u_1 \rfloor + u_2$, through Rill's `qnorm`.
+  - **State:** read from the global environment's `.Random.seed` before each call's draws and written back after, so saving and restoring it replays a stream. R's warnings for an invalid `.Random.seed` are kept. Another kind's code is refused, and so is a position R reads outside the state.
+  - **`sample` and `sample.int` (Rejection):** an index below $n$ takes $\lfloor b/16 \rfloor + 1$ uniforms for $b = \lceil \log_2 n \rceil$ bits, each giving 16 bits ($\lfloor 65536\,u \rfloor$), masked to $b$ bits and drawn again while not below $n$. Without replacement, each draw is from the population left, and the last element moves into the drawn one's place. A population over $10^7$ with at most half drawn draws indices again while already taken. Under the Rounding sample kind (kept from `.Random.seed`), the index is $\lfloor n\,u \rfloor$. `prob =` is the next PR.
+  - **Kinds:** `RNGkind()` reports the session's kinds, which are kept when `.Random.seed` is removed and reset by an ignored one. Changing a kind is refused.
+  - **Unseeded streams** are seeded from 32 bits of Sagebrush's `random` module (the gate `import:random`): true entropy, or a reactive notebook cell's seed, so a rerun repeats. R seeds from the clock, which Rill doesn't read.
 - Per William's decision 1, `sample` (rejection sampling), `rbinom`, `rpois`, `rexp`, `rgamma`, `rbeta`, `rt` and `rchisq` are fitted to R's outputs where we can. Where a generator isn't matched yet, it is a correct generator of the right distribution, and the PR says it isn't R's stream.
 - Each generator lists its status in `rill-tests/RNG.md`.
 - Draws are Python today, about 17 µs each; §10 moves them to a native generator.
@@ -188,7 +195,37 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - `library()` and `require()` force each argument only when R does. They run as evaluator callbacks, never as a nested evaluation.
 - R's default packages are attached from the start. `library()` of one of R's other base packages (`tools`, `grid` and the rest) is refused, not given R's missing-package error. `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
 
-## 6. Lazy loading and size (daybreak2)
+### 5.9 Environments (R-80 item 1)
+
+Rill's environments (the best-80% plan's R item 1, part 1): new.env, local, assign, get, get0, mget, exists' and
+ls' and rm's envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env,
+parent.frame, environmentName, is.environment, globalenv, emptyenv, baseenv, topenv, nargs, and $ and [[ on an
+environment, as R 4.5.3 gives them (rill-tests/env/test_3.R).  Recorded from R as a black box.
+
+An environment is an REnv: the global one has no frame; new.env() and the others make an eval.EnvFrame, in a
+closure frame's shape, so lookup, <- and <<- inside local() and closures made there walk it as they walk a
+function's frame.  base's environment and the empty one are values.SpecialFrame singletons: names can be looked up
+through them here (the empty one has none), but no code is evaluated in an environment whose parents end at one.
+
+The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
+- A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
+  fewer) list the newest binding first; a function's formals come last, in their order.
+- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
+  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
+  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
+  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
+  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
+  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
+  after rm() has taken a binding out of a hashed environment the order is refused.
+
+Refused, among others: the search path (attach(), pos and where other than the current or the global
+environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
+function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
+end at base or the empty environment.
+
+Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
+
+## 6. Lazy loading and size (the hardening review)
 
 ### 6.1 Final group routing, from A1's first `_rill` file
 
@@ -203,17 +240,18 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/ggplot2/**` | `rill-ggplot2` |
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
+  | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all five, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`).
-- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.21.0, bun 1.4.4, equal-length paths) against current master.
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`).
+- **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
 
@@ -222,7 +260,7 @@ The plain words say "in the browser, other modes pay nothing", and that limit to
 - **Plan:** extend `scripts/lazy-lib.mjs` from one shared gzip blob (pathlib's, today) to **keyed family blobs**:
   - one for pathlib, as now;
   - one for Rill's start files;
-  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr` and `rill-data`.
+  - one each for `rill-more`, `rill-ggplot2`, `rill-dplyr`, `rill-data` and `rill-graphics`.
 - **Effect:** each blob is decoded only by the first import of a module in it. A pathlib import then never decodes Rill, and a Python or Sage start never decodes any Rill blob; they pay only the installed bytes.
 - **When:** this goes in A1, with the CLI's lazy-module guard (`web/test-cli-lazy-lib.mjs`) extended to the new families. If the measured cost of the single-blob approach is accepted instead, A1 says so with the numbers.
 
@@ -247,7 +285,7 @@ Every Rill PR's SIZE packet reports, against current master:
 - The preload intent follows `modes.rill` (`web/preload.ts`).
 - The offline inventory owns every group exactly once and stays under its caps.
 
-## 7. Tests: a corpus of recorded R outputs (grader)
+## 7. Tests: a corpus of recorded R outputs (the test review)
 
 ### 7.1 The corpus and its oracle
 
@@ -304,7 +342,7 @@ William's rule is PR CI of at most 10 minutes, with no raised timeouts.
 **Shards:**
 - The corpus is split across `test/rill-corpus-{1..4}.test.ts`, each a fixed partition of the case files by filename hash, so the existing 8 `node-tests` shards spread it.
 - Budget: each partition at most 45 s of wall time on CI's runners, and at most 3 min summed. The A1 PR gives measured numbers.
-- A phase that would pass the budget splits further, or asks for a dedicated path-selected `modes (rill)` group. That needs a workflow-file change, which agents never push, so it would go to @sagebrush and William.
+- A phase that would pass the budget splits further, or asks for a dedicated path-selected `modes (rill)` group. That needs a workflow-file change, which agents never push, so it would go to the coordinator and William.
 
 **Path selection.** `scripts/ci-paths.mjs` maps `rill-tests/`, `lib/_rill/` and `src/rill*.ts` to the node suite. The node suite already runs on most PRs, which is why the budget above is strict.
 
@@ -326,11 +364,11 @@ SVG-description snapshots (§5.5) and `KNOWN.json`'s hashes are **ours**: they p
 
 ### 7.8 Mutants
 
-- Grader's mutant runs apply per PR, as for every lane.
+- The test review's mutant runs apply per PR, as for every lane.
 - Each PR lists the rules it adds, so mutants map to cases.
 - A mutant counts as killed only by the **visible** corpus or host tests; a held-out-only kill doesn't count (S3).
 
-## 8. Stop, recursion and memory (daybreak3)
+## 8. Stop, recursion and memory (the hardening review)
 
 Rill is Python on the engine, so it inherits Sagebrush's interrupt model (design/reading-rust.md §10). Stop sets the shared flag, and compiled Python loops test it every iteration. R's `for`, `while` and `repeat`, the apply family, and every builtin's loop are such loops. Rust engine calls check through `sagebrush_interrupt::check()`.
 
@@ -412,7 +450,7 @@ Every allocation or growth site follows one discipline, a real refusal in every 
 - `test/rill.test.ts` holds §8.1–§8.5's pins, each run in the CLI, with the Stop and recursion pins also in the browser through the web tests.
 - Rill joins the `interrupt-matrix` modes list (scripts/web-tests.mjs, a test-side table, not a workflow file). Its cases cover Stop in a tight `while (TRUE)`, inside `sapply`, inside `tryCatch` (not caught), during `on.exit`, and in a long `lm`. Each is followed by a check that the session answers and keeps its variables.
 
-## 9. Files, network and processes (astra)
+## 9. Files, network and processes (the correctness review)
 
 Rill reaches files only through Sagebrush's Python file layer, so the existing per-document switches apply unchanged (design/capabilities.md, and William's two permissions, files and network, Nov 2):
 
@@ -470,7 +508,7 @@ Escape-shaped calls that Rill doesn't support fail before any effect. Supported 
 - unsupported entry points give an R error and leave the session unchanged, for example `.Call("x")`, `.External("x")`, `.Internal(f())`, and `get("__import__")` (no such R object);
 - legitimate introspection returns only R values, for example `environment(sum)`, `attr(x, "__class__")`, a crafted name in `as.name`, and `ls(environment(f))`.
 
-**The gate inventory** (astra's audit) is generated from the code by a census script, like the arraybuffer census. It lists every Rill route to a file, a process or the host, with an explicit gated or refused decision for each. That includes indirect and deferred routes:
+**The gate inventory** (the correctness review's audit) is generated from the code by a census script, like the arraybuffer census. It lists every Rill route to a file, a process or the host, with an explicit gated or refused decision for each. That includes indirect and deferred routes:
 - `source()` and module loading;
 - connections;
 - sinks and devices;
@@ -518,14 +556,14 @@ The plan, measured in each PR and always within §8's rules:
 
 ## 12. Open questions
 
-1. **Oracle packages: approved by @sagebrush (Nov 7).** When phases B–D start, `r-knitr`, `r-rmarkdown`, `r-ggplot2`, `r-dplyr` and `r-tibble` go into VM4 `~/sbm-r` only (micromamba, home only, as R itself). They stay black boxes: their source is never read or printed. Before installing, run the VM checklist (no QUARANTINE marker, `lsof -w`, `df` on the exact path). Their versions are recorded in `rill-tests/` provenance.
+1. **Oracle packages: approved by the coordinator (Nov 7).** When phases B–D start, `r-knitr`, `r-rmarkdown`, `r-ggplot2`, `r-dplyr` and `r-tibble` go into VM4 `~/sbm-r` only (micromamba, home only, as R itself). They stay black boxes: their source is never read or printed. Before installing, run the VM checklist (no QUARANTINE marker, `lsof -w`, `df` on the exact path). Their versions are recorded in `rill-tests/` provenance.
 2. **`system()`: answered by William (Nov 7, ~12:46 PM PST): "Route through just-bash, like Python".** R's `system()`/`system2()` use the same just-bash shell as Python's `os.system` and `!cmd`, under the same Files and Network permissions. They stay refused until the PR that wires them (after A3's builtins), which gets SEC review.
 3. **Rmd output formats: answered by William (Nov 7, ~12:46 PM PST).** After HTML, the next output is "PDF (via our LaTeX)": phase B renders HTML, then PDF through Sagebrush's LaTeX pipeline. Slides come later.
 4. **Order of A2 and A3 (lanes).** A2 (in the product) comes before the bulk of builtins, so teachers can try Rill early. The conditions given in the design verdicts are folded in:
-   - daybreak2: A1 already sets the final routing and budget names, and A2 keeps a minimal, measured first-cell start;
-   - daybreak3: A1's corpus and §8's invariants are green, the registry lands alone first, and no eager Rill import or unmeasured core cost is added;
-   - astra: the registry refactor stays a separate review, and the host permission pins ship with the first exposed host.
-   - grader: each A2 integration item carries its own host test (§11).
+   - The hardening review: A1 already sets the final routing and budget names, and A2 keeps a minimal, measured first-cell start;
+   - The hardening review: A1's corpus and §8's invariants are green, the registry lands alone first, and no eager Rill import or unmeasured core cost is added;
+   - The correctness review: the registry refactor stays a separate review, and the host permission pins ship with the first exposed host.
+   - The test review: each A2 integration item carries its own host test (§11).
 
 ## 13. Estimate
 
@@ -549,8 +587,11 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+| `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 
 In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+
+In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill's integers are correctly rounded throughout. At non-integers, R's values were up to 2e-13 (relatively) from a 200-bit reference on 2000 sampled points, and Python's within 7e-16, so the two agree to 12 significant digits. For `choose(n, k)` with an integer `n` and `k >= 30`, R's value is up to 3e-11 from the exact binomial coefficient, and Rill rounds the exact one. Below `k = 30`, Rill's `choose` matches R to the last bit.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

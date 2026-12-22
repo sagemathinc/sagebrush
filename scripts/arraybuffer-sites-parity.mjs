@@ -44,13 +44,39 @@ type __SbWalk<T, D extends unknown[], P extends unknown[] = []> = __SbOn<T, P> e
     | (T extends ReadonlyMap<infer K, infer V> ? __SbWalk<K, R, [T, ...P]> | __SbWalk<V, R, [T, ...P]> : never)
     | (T extends ReadonlySet<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends WeakMap<infer K, infer V> ? __SbWalk<K, R, [T, ...P]> | __SbWalk<V, R, [T, ...P]> : never)
+    | (T extends WeakSet<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends WeakRef<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends MapIterator<infer E> | SetIterator<infer E> | ArrayIterator<infer E> | IterableIterator<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends ReadableStream<infer E> | ReadableStreamDefaultReader<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends FinalizationRegistry<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
+    | __SbIterArgs<T, R, [T, ...P]>
     | __SbProps<T, R, [T, ...P]>
   : "unresolved";
 type __SbProps<T, R extends unknown[], P extends unknown[]> = { [K in keyof T]-?: __SbWalk<T[K], R, P> }[keyof T];
+// An iterator, generator or iterable that IS one of the lib's (identical to it, __SbSame, its arguments inferred: a
+// class's own members, private state or a missing optional member included, make it none of them, and it is walked
+// by its members as before):
+// its TReturn and TNext are type arguments, which TypeScript 5.9's walk reads (Generator<string> is
+// Generator<string, any, any>: opaque, #15566). The one exception is a builtin iterator, IteratorObject<T,
+// BuiltinIteratorReturn, unknown> (ArrayIterator, MapIterator, SetIterator...), whose unknown TNext is the lib's, not an
+// argument: clean to 5.9. (Types can't tell an IteratorObject<T, undefined, unknown> written out from a builtin iterator,
+// nor a class whose only member is [Symbol.iterator] from an Iterable: disagreements the check reports, never a site it misses)
+type __Sb3<Y, V, N, R extends unknown[], P extends unknown[]> = __SbWalk<Y, R, P> | __SbWalk<V, R, P> | __SbWalk<N, R, P>;
+type __SbIterArgs<T, R extends unknown[], P extends unknown[]> =
+  T extends Generator<infer Y, infer V, infer N> ? (__SbSame<T, Generator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncGenerator<infer Y, infer V, infer N> ? (__SbSame<T, AsyncGenerator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends Iterator<infer Y, infer V, infer N>
+    ? (__SbSame<T, IteratorObject<Y, BuiltinIteratorReturn, unknown>> extends true ? __SbWalk<Y, R, P>
+      : __SbSame<T, IteratorObject<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbSame<T, IterableIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbSame<T, Iterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncIterator<infer Y, infer V, infer N>
+    ? (__SbSame<T, AsyncIteratorObject<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbSame<T, AsyncIterableIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P>
+      : __SbSame<T, AsyncIterator<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends Iterable<infer Y, infer V, infer N> ? (__SbSame<T, Iterable<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : T extends AsyncIterable<infer Y, infer V, infer N> ? (__SbSame<T, AsyncIterable<Y, V, N>> extends true ? __Sb3<Y, V, N, R, P> : never)
+  : never;
 type __SbKind<T> = [__SbWalk<T, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]>] extends [infer W]
   ? "store" extends W ? "store" : "opaque" extends W ? "opaque" : "unresolved" extends W ? "unresolved" : "clean"
   : never;
@@ -269,10 +295,58 @@ export function reusesEarly(flagged, expected) {
 // the table's reviewed parity sites, which are what pass 1 flags on a tree that agrees, and the plain pass too.  If pass
 // 1 flags exactly those sites, that pass 2 is the program the sequential check would have built; if not, pass 2 runs
 // again on exactly the flagged sites, as before.  So the result is the sequential check's, in either case.
+// The scoped check's candidate files (the PR's changed files, one repository-relative path a line, as `git diff
+// --name-only` prints them): every TypeScript or JavaScript source (.ts .tsx .mts .cts .js .jsx .mjs .cjs, not a
+// declaration file), git's C-quoted names ("caf\303\251.ts") decoded; blank lines, comments, CRLF and duplicates
+// dropped. Which of them the census tracks is the census program's own file list (checkParity's censusFiles), never
+// a path heuristic: src/compile.ts and web/lib-chunks.mts are census files too.
+const SOURCE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const DECL_EXT = /\.d\.(ts|mts|cts)$/;
+export function unquoteGitPath(f) {
+  if (!(f.length >= 2 && f.startsWith('"') && f.endsWith('"'))) return f;
+  const bytes = [];
+  const body = f.slice(1, -1);
+  const esc = { n: 10, t: 9, r: 13, '"': 34, "\\": 92, a: 7, b: 8, f: 12, v: 11 };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch !== "\\") {
+      for (const b of Buffer.from(ch, "utf8")) bytes.push(b);
+      continue;
+    }
+    const nx = body[i + 1];
+    if (/[0-7]/.test(nx ?? "")) {
+      bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
+      i += 3;
+    } else {
+      bytes.push(esc[nx] ?? nx.charCodeAt(0));
+      i += 1;
+    }
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+export function scopedFiles(text) {
+  const out = new Set();
+  for (const raw of String(text).split(/\r?\n/)) {
+    const t = raw.trim();
+    if (!t || t.startsWith("#")) continue;
+    const f = unquoteGitPath(t);
+    if (!SOURCE_EXT.test(f) || DECL_EXT.test(f)) continue;
+    out.add(f);
+  }
+  return [...out].sort();
+}
+
+// The reviewed parity entries for these files: the table's parity section, keyed "file :: ..."
+export function parityEntriesFor(table, files) {
+  const set = new Set(files);
+  return Object.entries(table.parity ?? {}).filter(([k]) => set.has(k.split(" :: ")[0]));
+}
+
 export async function checkParity(root = ROOT, opts = {}) {
   // (each phase's wall time, in ms, and how many pass-3 checks ran: the test prints them, so a run's cost is in its log)
+  // (opts.files: the scoped check, only these repository-relative files' sites, in the whole program)
   const t0 = Date.now(), timing = {};
-  const c = census(root);
+  const c = census(root, opts.files ? { only: new Set(opts.files) } : {});
   timing.census = Date.now() - t0;
   const known = new Set(Object.keys(readTable(root).parity ?? {}));
   const expected = c.spans.filter((s) => known.has(s.key) && !s.skip);
@@ -315,7 +389,7 @@ export async function checkParity(root = ROOT, opts = {}) {
   for (const u of unresolved) u.key = flagged.find((w) => atOf(w) === u.at)?.key;
   timing.pass3_ms = Date.now() - t;
   timing.whole = Date.now() - t0;
-  return { p1, kinds, unresolved, disagree, unplaced, environment: base.errors.length, early: same, timing };
+  return { p1, kinds, unresolved, disagree, unplaced, environment: base.errors.length, early: same, timing, censusFiles: c.files };
 }
 
 // tsc 7's kind at the given sites: each wrapped in a reveal whose type error names it

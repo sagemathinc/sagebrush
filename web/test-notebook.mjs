@@ -4,6 +4,7 @@
 // panel, share links.  Serve web/dist first:
 //   bun web/build.ts && (cd web/dist && python3 -m http.server 8765) &
 //   node web/test-notebook.mjs          (CHROME=... for another browser binary)
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,8 +41,8 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) pro
 const ready = () => until("document.querySelector('#status')?.textContent.startsWith('ready')");
 async function runCode(code) {
   await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
-  // (done: a prompt number; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
-  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return /\\[\\d+\\]/.test(c.querySelector('.n').textContent) || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
+  // (done: the elapsed time; or, in the reactive notebook, not run: waiting for a cell, or an error in the graph)
+  await until("(() => { const c = [...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1); return c.querySelector('.time').textContent.endsWith(' ms') || c.classList.contains('cancelled') || c.classList.contains('error'); })()");
   return ev("[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1).querySelector('.out').textContent");
 }
 // Start a cell, press Stop after `ms`, and return its output once it settles.
@@ -158,11 +159,32 @@ try {
   ok(out.includes("hello from python ['a,b', '1,2']"), "files survive a reload: " + out.trim());
   out = await runCode("from IPython.display import display, JSON\ndisplay(JSON({'exact': '9007199254740993/7', 'precision': 150}))\nprint('after json')");
   ok(out.includes("9007199254740993/7") && out.includes("after json"), "a JSON display result is shown: " + out.trim().slice(0, 80));
+  // IPython 9.19.1 / ipykernel 7.4.0 (#2818): even a text-only display is its own output.
+  const plain = (text) => ({ output_type: "display_data", data: { "text/plain": text }, metadata: {} });
+  const stdout = (...text) => ({ output_type: "stream", name: "stdout", text });
+  const rows = [
+    ["display(3)", [plain("3")]],
+    ["display('abc')", [plain("'abc'")]],
+    ["display([1, 'x'])", [plain("[1, 'x']")]],
+    ["class OnlyRepr:\n    def __repr__(self): return 'PLAIN'\ndisplay(OnlyRepr())", [plain("PLAIN")]],
+    ["display(1, 'two', [3])", [plain("1"), plain("'two'"), plain("[3]")]],
+    ["display(None, int)", [plain("None"), plain("int")]],
+    ["for i in range(2):\n    print('before', i)\n    display(i)\n    print('after', i, flush=True)",
+      [stdout("before 0\n"), plain("0"), stdout("after 0\n", "before 1\n"), plain("1"), stdout("after 1\n")]],
+  ];
+  for (const [code, outputs] of rows) {
+    const text = outputs.map((o) => o.data ? o.data["text/plain"] + "\n" : o.text.join("")).join("");
+    assert.equal(await runCode(code), text, code);
+  }
   // export .ipynb
   await ev("window.__blobs = []; URL.createObjectURL = (b) => { window.__blobs.push(b); return 'blob:x'; }; document.querySelector('[data-f=ipynb]').click()");
   const ipynb = await ev("window.__blobs[0].text()");
   const j = JSON.parse(ipynb);
   ok(j.cells.filter((c) => c.cell_type === "markdown").length === 2, "ipynb export has the Markdown cells");
+  for (const [code, outputs] of rows) {
+    const cell = j.cells.find((c) => c.source.join("") === code);
+    assert.deepEqual(cell?.outputs, outputs, code);
+  }
   const jouts = j.cells.flatMap((c) => c.outputs ?? []);
   const jd = jouts.find((o) => o.output_type === "display_data" && o.data?.["application/json"]);
   ok(jd?.data["application/json"].exact === "9007199254740993/7" && jouts.some((o) => o.output_type === "stream" && [o.text].flat().join("").includes("after json")),
@@ -194,6 +216,9 @@ try {
   // Sage mode: polynomial factoring and newforms on the Rust engine (WebAssembly)
   // (changing the language of a notebook with code asks first: yes)
   await ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change')); })()");
+  // Sage 10.10 in IPython 9.16.0 / ipykernel 7.2.0
+  assert.equal(await runCode("display(ZZ(7))"), "7\n");
+  assert.deepEqual(await ev("sagebrush.notebook.snapshot().cells.find(c => c.code === 'display(ZZ(7))').outputs"), [plain("7")]);
   out = await runCode("R.<x> = ZZ[]\nprint((x^4 - 1).factor(), Newforms(37, names='a'))");
   ok(out.includes("(x - 1) * (x + 1) * (x^2 + 1) [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6), q + q^3 - 2*q^4 + O(q^6)]"), "Sage mode factors polynomials and finds newforms: " + out.trim());
   // number fields, class groups and LLL (engine/classgroup in WebAssembly)

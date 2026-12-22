@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session
+from .eval import NotSupported, RError, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -30,29 +30,62 @@ ERROR_LINE = 73
 WARNING_LINE = 75
 
 
-def _error_text(message, call, frames=None):
+def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
     if call is None:
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call)
+    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
+        text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
 
 
-def _warning_lines(warnings, scipen=None):
+# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
+SHOW_N_CALLS = 50
+
+
+def _calls_line(frames):
+    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
+    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
+    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod"), even when
+    nothing is left out ("with ... with.default -> eval -> eval -> read.csv -> read.table").  A frame already
+    shortened by the code that raised the error (a Shortened, "as.Date ... as.Date.numeric", which knew the frames
+    it leaves out) begins the line whole when it is the outermost, and gives the line its outermost name when the
+    line is shortened further; under other frames (with()'s) only its inner name is listed, and None when the line
+    would need the frames it left out.  Any other name is one frame, " ... " in it or not (`a ... b`)."""
+    line = ""
+    for i in range(len(frames) - 1, -1, -1):
+        if len(line.encode("utf-8")) > SHOW_N_CALLS:
+            outer = frames[0].split(" ... ", 1)[0] if isinstance(frames[0], Shortened) else frames[0]
+            return outer + " ... " + line
+        f = frames[i]
+        if i and isinstance(f, Shortened):
+            f = f.split(" ... ", 1)[1]
+        line = f + " -> " + line if line else f
+        if i and isinstance(frames[i], Shortened) and len(line.encode("utf-8")) <= SHOW_N_CALLS:
+            return None
+    return line
+
+
+def _warning_lines(sess):
     """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
     messages:", and more than ten only counted (50 or more as "50 or more")."""
     from . import fmt
+    warnings, scipen = sess.warnings, sess.options["scipen"]
+    # R's default nwarnings is 50. Quiet statements leave the last reported batch intact.
+    # A synthetic call (e.g. do.call with a vector) may have no complete
+    # deparse. Keep the warning but omit that call from both reports.
+    sess.last_warnings = [(fmt.warning_call(c), m) for c, m in warnings[:50]]
     n = len(warnings)
     if n >= 50:
         return "There were 50 or more warnings (use warnings() to see the first 50)\n"
     if n > 10:
         return "There were %d warnings (use warnings() to see them)\n" % n
+    warnings = sess.last_warnings
     if n == 1:
         call, message = warnings[0]
         if call is None:
@@ -283,7 +316,19 @@ def run(src, write_out=None, write_err=None):
 
 
 def _run(sess, src, write_err, error=None):
-    """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
+    """error: a one-item list the error is put in, [message, R's text of it], before its text is written.  The
+    formatter reads this session's options (scipen) while it runs, and the outer run's again after it, a nested run
+    from an output callback included."""
+    from . import fmt
+    outer = fmt.SESSION_OPTIONS[0]
+    fmt.SESSION_OPTIONS[0] = sess.options
+    try:
+        return _run_statements(sess, src, write_err, error)
+    finally:
+        fmt.SESSION_OPTIONS[0] = outer
+
+
+def _run_statements(sess, src, write_err, error):
     def fail(message, text):
         if error is not None:
             error[0] = [message, text]
@@ -294,7 +339,7 @@ def _run(sess, src, write_err, error=None):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call) + "\n")
+            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -307,13 +352,14 @@ def _run(sess, src, write_err, error=None):
                 print_value(sess, value)
         except RError as e:
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else _error_text(e.message, e.call, e.frames)) + "\n"
+            text = (e.top_level() if hasattr(e, "top_level") else
+                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
                 # message:")
                 try:
-                    text += "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
+                    text += "In addition: " + _warning_lines(sess)
                 except NotSupported as n:
                     text = _not_supported(n.what) + "\n"
                     message = text[len("Error: "):-1]
@@ -325,7 +371,7 @@ def _run(sess, src, write_err, error=None):
             return fail(text.split("\n", 1)[0][len("Error: "):], text + "\n")
         if sess.warnings:
             try:
-                write_err(_warning_lines(sess.warnings, sess.options["scipen"]))
+                write_err(_warning_lines(sess))
             except NotSupported as e:
                 return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
 

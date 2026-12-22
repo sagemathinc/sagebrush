@@ -80,12 +80,26 @@ def _named_degree(n):
 
 
 def _parse_cycles(s):
-    s = s.strip().replace(" ", "")
+    import re
+    s = s.strip()
     if s in ("", "()"):
         return []
     if not (s.startswith("(") and s.endswith(")")):
         raise ValueError("cannot read %r as cycles" % s)
-    return [tuple(int(x) for x in c.split(",") if x) for c in s[1:-1].split(")(")]
+    # (as Sage reads them: spaces or tabs around a point, and spaces between cycles; a space inside a point, an empty
+    # point ("(1,,2)", "(1,2,)", "(\t)", "( )") or an empty cycle among others is an error, never dropped, B1320)
+    cycles = []
+    for c in re.split(r"\) *\(", s[1:-1]):
+        pts = []
+        for x in c.split(","):
+            x = x.strip()
+            if not x:
+                raise ValueError("cannot read %r as cycles: an empty point" % s)
+            if re.search(r"\s", x):
+                raise ValueError("invalid literal for int() with base 10: %r" % x)
+            pts.append(int(x))
+        cycles.append(tuple(pts))
+    return cycles
 
 
 def _cycles_of(g):
@@ -887,11 +901,15 @@ class PermutationGroup:
             dom = set(domain)
             if not dom:
                 return True
-            if not self.is_transitive(dom):
+            orbit = next((o for o in self.orbits() if dom == set(o)), None)
+            if orbit is None:
+                # (not transitive on the domain)
                 return False
             if len(dom) != self._n:
-                # The domain is one orbit; relabel its points 1..m.
-                points = sorted(_pt(x) for x in dom)
+                # The domain is one orbit; relabel its points 1..m.  (Its
+                # points are the orbit's integers, not the objects given,
+                # which need only equal them: Zp(5)(2) is the point 2.)
+                points = sorted(int(x) for x in orbit)
                 pos = {x: i for i, x in enumerate(points)}
                 gens = [PermutationGroupElement._make(pos[g[x - 1] + 1] for x in points) for g in self._gens]
                 return PermutationGroup(gens, domain=range(1, len(dom) + 1)).is_primitive()

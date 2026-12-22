@@ -1,78 +1,78 @@
 {
  "src/board-open.ts ::  :: ${limitsHelp()} #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts ::  :: --limit NAME=VALUE one of --edit's limits (or SAGEBRUSH_BOARD_OPEN_NAME in #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts ::  :: const USAGE = `usage: sagebrush board open FILE [--port N] [--no-browser] [--edit [--limit NAME=VALUE]...] #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts ::  :: import { limitsHelp, resolveLimits, type Limits } from \"./board-edit-limits\"; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: boardOpen :: const limitFlags: string[] = []; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: const r = resolveLimits(limitFlags, process.env); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: const server = new EditServer(started.hub, limits, editApi, Date.now); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: const started = await startEdit(path, limits, { now: Date.now }); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: const v = a === \"--limit\" ? argv[++i] : a.slice(8); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: else if (a === \"--limit\" || a.startsWith(\"--limit=\")) { #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: if (edit && limits) { #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: if (limitFlags.length && !edit) { say(\"--limit is for --edit\"); return 2; } #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: if (v === undefined) { say(\"--limit takes NAME=VALUE\"); return 2; } #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: let limits: Limits | null = null; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: limitFlags.push(v); #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: say :: limits = r.limits; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: statOf :: editing = { hub: started.hub, server, watch: new EditWatch(started.hub, server, path, limits.FILE_MAX, QUIET_MS, statOf) }; #0": {
   "class": "none",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: stop :: const r = await Promise.race([editing.hub.save(), new Promise<null>((ok) => setTimeout(() => ok(null), limits!.EXIT_FLUSH_MS).unref())]); #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  },
  "src/board-open.ts :: stop :: if (editing && limits && limits.EXIT_FLUSH_MS > 0 && editing.hub.unsaved()) { #0": {
   "class": "1",
-  "owner": "board open --edit (@sagebrush-board)"
+  "owner": "board open --edit"
  }
 }

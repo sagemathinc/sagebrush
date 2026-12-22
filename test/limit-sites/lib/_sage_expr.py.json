@@ -14,6 +14,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "A certified logarithm can compare with a finite complex key outside the symbolic exponent range. Other serialization errors propagate."
+ },
  "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "none",
   "owner": "symbolic engine",
@@ -44,9 +49,14 @@
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
+ "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
+ },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
  },
  "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
@@ -74,6 +84,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _finite_real :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an exception list, refuses nothing"
+ },
  "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -81,17 +96,17 @@
  },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #1": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #2": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _implied_offset :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
@@ -99,24 +114,29 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
+ },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: raise NotImplementedError(\"inverse_laplace: delay %s not known to be nonnegative\" % delay) #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _laplace :: raise NotImplementedError(\"laplace: no transform known for %s\" % f) #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _laplace :: raise NotImplementedError(\"laplace: no transform known for %s\" % f) #1": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
@@ -198,6 +218,46 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_expr.py :: _nonreal_algebraic :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #1": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a coefficient the target field can't take falls back to the symbolic solve (or Sage's TypeError over RR); refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #2": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a QQbar root from the symbolic solve that can't be converted keeps the symbolic solve; refuses nothing for size"
+ },
+ "lib/_sage_expr.py :: _ring_roots :: raise NotImplementedError(\"roots in QQbar of a polynomial with non-rational algebraic \" #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: def _struct_sign(s, _limit=200): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when the value's structure doesn't prove it nonzero within the node bound; a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: left = [_limit] #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "leaves the reciprocal unsubstituted, as Sage does, when the value's structure doesn't prove it nonzero within the node bound; a bound on a proof, not a refusal of the user's computation"
+ },
+ "lib/_sage_expr.py :: _struct_sign :: simplification, no expansion: one step a node, at most _limit nodes, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "docstring text that refuses nothing"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -205,12 +265,12 @@
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: raise NotImplementedError(\"the sum of an alternating series with a polynomial part is not available in sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: raise NotImplementedError(\"the sum of an alternating series with a polynomial part is not available in sagebrush yet\") #1": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
  "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
@@ -225,32 +285,102 @@
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
  },
  "lib/_sage_expr.py :: laplace :: except NotImplementedError: #0": {
   "class": "none",
-  "owner": "Sage kernel (@sagebrush-sage2)",
+  "owner": "Sage kernel",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: Maxima's factoring. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: algorithm='maxima' (as in Sage); to_poly_solve=True is accepted. #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: elif alg == \"maxima\": #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: solve :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "catches the complete answer's multiplicity refusal (a family) to give each final root its own proved multiplicity, or refuse; refuses nothing itself"
+ },
+ "lib/_sage_expr.py :: solve :: if alg == \"maxima\" and found and not maybe: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: if alg not in (None, \"maxima\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: if out and alg != \"maxima\" and not all(_plain(s) and str(s.lhs()) == str(x) for s in out) \\ #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: algorithm=%r is not available in Sagebrush (None or 'maxima')\" % (alg,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: raise NotImplementedError(\"solve: no explicit solution for %s (solution_dict needs one)\" % \", \".join(str(s) for s in bad)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an unsupported solve feature (refused, not a cap)"
+ },
+ "lib/_sage_expr.py :: solve :: sage: assume(x > 0); solve(arctan(x) == 0, x, algorithm='maxima'), solve(arcsin(x) == 0, x, algorithm='maxima'); forget() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: sage: assume(x, 'real'); assume(a > 0); solve(x^2 == a, x), solve(x^2 == a, x, algorithm='maxima'), solve(x == pi*a, x); forget() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
+ },
+ "lib/_sage_expr.py :: solve :: sage: solve(sin(x) == 1/2, x, algorithm='maxima'), solve(sin(x) == cos(x), x, algorithm='maxima') #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "matched text (Maxima, limit_denominator, algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #0": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "the doctest's expected output for that refusal (the review's N8 pin), not a cap"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #1": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #2": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
  },
  "lib/_sage_expr.py :: symbolic_sum :: NotImplementedError: the sum of an alternating series with a polynomial part is not available in sagebrush yet #3": {
   "class": "coverage",
-  "owner": "symbolic sums (@sagebrush-matlab)",
+  "owner": "symbolic sums",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
  },
  "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {

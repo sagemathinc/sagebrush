@@ -6,8 +6,11 @@ import { getattr } from "./runtime/object";
 /** An R program as the Python that runs it: lib/_rill's run(), whose result is the exit status.  (A JSON string is a
  * valid Python string literal.) */
 export function rillSource(src: string): string {
-  // (its figures shown as the other modes' are: SVG files, --figures DIR's, src/cli.ts R.host.display)
-  return `import sys, _rill\n_rill.host_shows_figures()\nsys.exit(_rill.run(${JSON.stringify(src)}))\n`;
+  // (its figures shown as the other modes' are: SVG files, --figures DIR's, src/cli.ts R.host.display; with
+  //  SAGEBRUSH_RILL_FIGURES=off none are, as a session no host asked figures of, lib/_rill run_cases': a program's
+  //  output is then its R output alone, test/rill-corpus-run.ts's process-of-its-own check)
+  const show = typeof process === "undefined" || process.env?.SAGEBRUSH_RILL_FIGURES !== "off";
+  return `import sys, _rill\n${show ? "_rill.host_shows_figures()\n" : ""}sys.exit(_rill.run(${JSON.stringify(src)}))\n`;
 }
 
 /** The command line's prompt shows R's figures as its other modes' are (SVG files, src/cli.ts R.host.display), as a

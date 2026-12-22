@@ -317,7 +317,7 @@ function seqOrder(n: Base, items: Base[]): void {
   }
   n.cnt = Math.min(2, items.reduce((k, x) => Math.min(2, k * x.cnt!), 1));
   // (one pass from the right: whether every item after j is always empty,
-  // so linear in the items, daybreak2's HARD-079-1)
+  // so linear in the items, the hardening review's HARD-079-1)
   let el = true, restEmpty = true;
   for (let j = items.length - 1; j >= 0 && el; j--) {
     const x = items[j];
@@ -328,7 +328,7 @@ function seqOrder(n: Base, items: Base[]): void {
 }
 
 // Facts of each node, made once, bottom up (so that the analysis is linear
-// in the pattern, daybreak2's HARD-079-1): the first group it can set (not
+// in the pattern, the hardening review's HARD-079-1): the first group it can set (not
 // one in a negative look-around), the first of those it may not set
 // (whichever way it matched), and whether it holds a reference
 interface Facts {
@@ -388,7 +388,7 @@ function copiedCaps(n: Node, inCopy: boolean, out: Set<number>): void {
 // before, a layer for each part that may not match (its own groups added
 // to it alone), only for the parts that hold a reference
 // (one set, with what each layer added undone when it ends: a layer is
-// a part of the recursion, so lookups are O(1) however deep, daybreak2's
+// a part of the recursion, so lookups are O(1) however deep, the hardening review's
 // HOLD on 61a5b305)
 class Defined {
   private set = new Set<number>();
@@ -511,7 +511,7 @@ export function shape(src: string, refuse: (msg: string) => never, patternError:
   };
   back = look(root);
   // (the source written within a bound, checked as it is written: a nest
-  // of rewritten repeats doubles at each level, daybreak2's HOLD on
+  // of rewritten repeats doubles at each level, the hardening review's HOLD on
   // 61a5b305)
   const budget = 16 * src.length + 4096;
   const tooBig = () => refuse("the pattern nests too many repeats of parts that can match the empty string");

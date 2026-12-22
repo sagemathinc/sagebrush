@@ -6,17 +6,42 @@
  },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
-  "owner": "number fields (@sagebrush-sage2)",
+  "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
  "lib/_sage_nf.py :: NumberField :: raise NotImplementedError(\"relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; \" #0": {
   "class": "coverage",
-  "owner": "number fields (@sagebrush-sage2)",
+  "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string') #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"this class group assumes more than ERH: %s (call with proof=False to accept it)\" % reason) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
   "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.class_group :: NotImplementedError. proof=False also accepts a stopping estimate #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Documentation of the class group proof options."
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: session limits nf.certify_norm_max and nf.certify_index_max make it #0": {
   "class": "3",
@@ -32,9 +57,29 @@
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.regulator :: raise NotImplementedError(\"regulator with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % \"; \".join(order)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A rank-zero regulator is 1 exactly, but a proof still requires a proven maximal order. ERH does not cover its probable primes."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
+ },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
  }
 }

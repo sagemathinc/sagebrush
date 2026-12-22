@@ -1,0 +1,17 @@
+{
+ "engine/arith/tests/resultant_const_alloc.rs :: pow_peak :: (peak, cap) = (peak.max(8 * (k + cap + m) + ntt), m); #0": {
+  "class": "none",
+  "owner": "engine arith (memory admission)",
+  "reason": "test code: pow_peak mirrors lib/_sage_poly.py's _resultant_pow_peak to check the admitted bytes against a counting allocator's live peak; cap is a vector's capacity in words, peak a running maximum; refuses nothing itself"
+ },
+ "engine/arith/tests/resultant_const_alloc.rs :: pow_peak :: let (mut peak, mut j, mut cap) = (0, 1, k); #0": {
+  "class": "none",
+  "owner": "engine arith (memory admission)",
+  "reason": "test code: pow_peak mirrors lib/_sage_poly.py's _resultant_pow_peak to check the admitted bytes against a counting allocator's live peak; cap is a vector's capacity in words, peak a running maximum; refuses nothing itself"
+ },
+ "engine/arith/tests/resultant_const_alloc.rs :: pow_peak :: peak.max(8 * (k + 2 * cap + cap / 8 + 2)) #0": {
+  "class": "none",
+  "owner": "engine arith (memory admission)",
+  "reason": "test code: pow_peak mirrors lib/_sage_poly.py's _resultant_pow_peak to check the admitted bytes against a counting allocator's live peak; cap is a vector's capacity in words, peak a running maximum; refuses nothing itself"
+ }
+}

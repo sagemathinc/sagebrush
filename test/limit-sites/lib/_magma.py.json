@@ -1,4 +1,9 @@
 {
+ "lib/_magma.py ::  :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition\").split()) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
  "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -23,6 +28,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py ::  :: _FF_SIGS[\"MaximalOrder\"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
  },
  "lib/_magma.py ::  :: _FUN_CACHE_BYTES_MAX = 4 << 20 #0": {
   "class": "2+3",
@@ -69,6 +79,11 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
+ "lib/_magma.py ::  :: _NTHPRIME_MAX = 455052511 #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
  "lib/_magma.py ::  :: _OWN_CONTAINERS_MAX = 0 #0": {
   "class": "none",
   "owner": "Magma compatibility/runtime memory",
@@ -108,6 +123,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py ::  :: _WRITABLE_BUDGET = 1 << 14 #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
  },
  "lib/_magma.py :: DihedralGroup :: if n > _SYM_MAX: #0": {
   "class": "3",
@@ -149,6 +169,21 @@
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
  },
+ "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: NthPrime :: if n > _NTHPRIME_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
+ "lib/_magma.py :: NthPrime :: raise _arg_error(\"NthPrime\", \"Integer is too large\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
+ },
  "lib/_magma.py :: PartialFractionDecomposition :: budget = _FunBudget() #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
@@ -168,6 +203,11 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: PrimesInInterval :: raise _arg_error(\"PrimesInInterval\", \"Limits are too large\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/integers",
+  "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
  },
  "lib/_magma.py :: Roots :: def Roots(f, R=None, *, Max=None): #0": {
   "class": "none",
@@ -233,6 +273,46 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: _MCoercionMap._through :: if inner > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
+ },
+ "lib/_magma.py :: _MCoercionMap._through :: if isinstance(x, MRange) and x.size() > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map applied to, or the preimage of, a range: the range is a sequence of its elements at either step, refused past the collection bound before any is made"
+ },
+ "lib/_magma.py :: _MCoercionMap._through :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX, where) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map applied to, or the preimage of, a range: the range is a sequence of its elements at either step, refused past the collection bound before any is made"
+ },
+ "lib/_magma.py :: _MCoercionMap._through :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX, where) #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
+ },
  "lib/_magma.py :: _MDihedralGroup._gens_fit :: \"\"\"Whether both generators print in at most `limit` characters, #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -258,6 +338,11 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the word Maximal (a quadratic field's maximal order printed by its field's name), not a limit: nothing is refused"
+ },
  "lib/_magma.py :: _MOrder._parts :: head = \"Maximal Equation Order\" if self._is_equation_order() else \"Maximal Order of Equation Order\" #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -267,6 +352,71 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
+ },
+ "lib/_magma.py :: _MPairUniverse._magma_coerce :: def _magma_coerce(self, x, budget=None): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _MPairUniverse._magma_coerce :: y = self.coerce(x, budget) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _MPairUniverse.cat :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+ },
+ "lib/_magma.py :: _MPairUniverse.cat.pair :: y = x if x is _UNDEF else target.coerce(x, budget) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _MPairUniverse.coerce :: a = _ff_into(self.ring, x[0], budget) if isinstance(self.ring, _MFinField) else _coerce_struct(x[0], self.ring) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+ },
+ "lib/_magma.py :: _MPairUniverse.coerce :: def coerce(self, x, budget=None): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
+ },
+ "lib/_magma.py :: _admit_field_cat :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_field_cat :: e = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_poly_ranges :: left, fields = _COLLECT_MAX, [] #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_poly_ranges :: return _ff_collection_budget(F, fields, \"'!'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _alt :: if n > _COLLECT_MAX: #0": {
   "class": "2",
@@ -293,6 +443,26 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
  },
+ "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "cat into a polynomial ring: count new polynomials against the collection bound before expanding ranges or coercing entries"
+ },
+ "lib/_magma.py :: _check_map_codomain :: raise MagmaError(\"a map into a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps into maximal orders require order elements, which Magma mode does not support."
+ },
+ "lib/_magma.py :: _check_map_domain :: raise MagmaError(\"application of a map on a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps on maximal orders require order elements, which Magma mode does not support."
+ },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
@@ -305,7 +475,7 @@
  },
  "lib/_magma.py :: _collect_max :: limit = _capacity.heap_figure() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/_magma.py :: _collect_max :: return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw)) #0": {
   "class": "1+2",
@@ -351,6 +521,21 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _ext :: shared Conway budget). ext<F | > is the polynomial ring over F, as #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
+ },
+ "lib/_magma.py :: _ff_collection_budget :: def _ff_collection_budget(U, items, where): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
+ "lib/_magma.py :: _ff_into :: def _ff_into(U, x, budget=None, where=\"'!'\"): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the optional error location identifies the caller of the existing budgeted coercion"
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
@@ -359,10 +544,60 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_magma.py :: _ffm_elim :: if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffm_matrix :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "one existing ff.work budget shared by all finite-field entries of a matrix"
+ },
+ "lib/_magma.py :: _ffm_matrix :: y = _ff_into(F, c, budget, \"'Matrix'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work budget to each finite-field entry's coercion"
+ },
+ "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: length at most cap), so that _FFPOLY_WORK, which bounds the Python #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: loops, does not apply: the engine's own limits and memory ledger do.\"\"\" #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
  "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
  },
  "lib/_magma.py :: _ffvec_coerce :: budget = [_ffsub.WORK] #0": {
   "class": "none",
@@ -373,6 +608,31 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "passes the shared ff.work budget to each entry's coercion; not a new cap"
+ },
+ "lib/_magma.py :: _field :: \"\"\"The number field of x (a number field or its maximal order) for the #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: _field :: if (name == \"MaximalOrder\" and poly) or (name == \"ClassNumber\" and _int(x)): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: _field :: if isinstance(x, _MFFPoly) and name == \"MaximalOrder\": #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
+ },
+ "lib/_magma.py :: _field :: raise MagmaError(\"Argument 1 must be a monic irreducible integer polynomial\", \"'MaximalOrder'\", True, _located(\"MaximalOrder\")) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
+ },
+ "lib/_magma.py :: _field :: where Magma has a signature for it (MaximalOrder(f), the equation #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
  "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
   "class": "2+3",
@@ -484,6 +744,11 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: _gen :: raise MagmaError(\"Argument 2 (%d) is too large\" % i, \"'.'\", True, pos) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's own error for a finite field's generator index of 2^30 or more (checked against Magma 2.18), not a Sagebrush limit"
+ },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -494,10 +759,35 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: _into_universe :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _into_universe :: coerce = lambda x: universe._magma_coerce(x, budget) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _into_universe :: paid = _ff_collection_budget(universe, items, _UNIVERSE_FAIL[kind]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
+ },
+ "lib/_magma.py :: _like :: y = u.coerce(x, budget) if budget is not None else _coerce_struct(x, u) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
@@ -568,9 +858,122 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
+ "lib/_magma.py :: _quadratic_field :: _ffsub.charge(budget, cost, refuse) #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "charges the quadratic nonresidue search against the existing ff.work budget"
+ },
+ "lib/_magma.py :: _quadratic_field :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "charges the quadratic nonresidue search against the existing ff.work budget"
+ },
  "lib/_magma.py :: _squarefree_part :: raise MagmaError(\"QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet\" % (d, _SQUAREFREE_TRIAL), \"'QuadraticField'\") #0": {
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py :: _usig :: if depth > _NEST_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "a sequence of sequences' universe read level by level: past the nesting bound the equality walks keep, nothing is decided here and the walks after refuse in words, before the host's recursion limit"
+ },
+ "lib/_magma.py :: _usig_into :: if made[0] > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "sequences made rational beside rational ones: the elements made, all together, bounded as one collection is, before they are made"
+ },
+ "lib/_magma.py :: _usig_into :: if made[0] > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "sequences made rational beside rational ones: the elements made, all together, bounded as one collection is, before they are made"
+ },
+ "lib/_magma.py :: _usig_into :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the collection bound's words, as _like's for a range made a sequence"
+ },
+ "lib/_magma.py :: _usig_into :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX) #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the collection bound's words, as _like's for a range made a sequence"
+ },
+ "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _writable_in :: from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _writable_in :: room = _WRITABLE_BUDGET - len(seen) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _zq_power :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: err = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: if d > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _zq_power :: raise MagmaError(\"a polynomial of degree more than %d is not supported yet\" % _COLLECT_MAX, \"'%s'\" % op, True, pos) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory"
  }
 }

@@ -123,3 +123,11 @@ t2 * c(NA, NA, NA, 1, 1, 1)
 t2 * c(NA, NA, NA, 1, 100, 1)
 t2 * c(NaN, NaN, NaN, 1.5, 1, 1)
 t2 * c(NA, NA, 1, NA, NA, NA)
+#-- table-class-without-dim-arith
+x <- c(a = 1L, b = 2L, c = 3L)
+class(x) <- "table"
+y <- x * 2
+y
+attributes(y)
+-x
+x + x

@@ -137,6 +137,106 @@ def _arrangements(counts, k):
             left[seq.pop()] += 1
 
 
+# Combinations(..., k) and Permutations(..., k) of a multiset count from the
+# engine from these k on: one series_pow per distinct multiplicity (m
+# elements of multiplicity c give (1 + x + ... + x^c)^m, or
+# (sum_{j <= c} x^j / j!)^m for arrangements) and a series_mul joining them,
+# all mod x^(k+1), exact (raw numerators over one denominator).  Each op
+# admits its own memory and refuses past its fixed caps.  Measured through
+# the engine's JSON calls against the quadratic loops below (TIMING in the PR).
+_ENGINE_CHOICES_MIN = 100
+_ENGINE_ARRANGEMENTS_MIN = 28
+# the series ops' fixed limits (engine/web/src/series_ops.rs SERIES_MAX_REQUEST
+# bytes of request; engine/arith/src/zseries.rs SERIES_N_MAX terms, B_MAX bits
+# of an input coefficient or denominator): a request past them is not built;
+# that input goes to the loop, decided from the input alone
+_SERIES_REQUEST_MAX = 1 << 24
+_SERIES_N_MAX = 1 << 17
+_SERIES_COEFF_BITS = 1 << 12
+_SERIES_REQUEST_SLACK = 256
+
+
+def _hex_chars(xs):
+    # an upper bound on len(",".join(format(x, "x") for x in xs))
+    return sum(abs(x).bit_length() // 4 + 2 for x in xs)
+
+
+def _series_raw(fn, **args):
+    """The engine's series op fn in raw form: (numerators, denominator)."""
+    from _sagebrush_lib._engine import call
+    r = call(fn, raw=True, **args)
+    c = r["c"]
+    return ([int(t, 16) for t in c.split(",")] if c else []), int(r["d"], 16)
+
+
+def _counts_engine(counts, k, arrangements):
+    """The coefficient of x^k in prod_c (1 + x + ... + x^c), or k! times that of
+    prod_c (sum_{j <= c} x^j / j!) (arrangements), by the engine's series ops
+    over the distinct multiplicities; None when a request would pass the ops'
+    fixed limits (checked from bounds before it is built) or an op refuses
+    past its caps (a ValueError): the loop answers instead.  A memory refusal
+    (SagebrushMemoryError) is raised, not retried."""
+    from math import factorial
+    room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK
+    if k + 1 > _SERIES_N_MAX:
+        return None
+    groups = {}
+    for c in counts:
+        if c:
+            groups[c] = groups.get(c, 0) + 1
+    hexl = lambda xs: ",".join(format(x, "x") for x in xs)
+    if arrangements and groups:
+        # every group's denominator top! (its largest value) within B_MAX bits,
+        # checked before any request is built: the largest top decides, the
+        # product stopping at the first factor past the limit
+        f = 1
+        for i in range(2, min(max(groups), k) + 1):
+            f *= i
+            if f.bit_length() > _SERIES_COEFF_BITS:
+                return None
+    n, acc = k + 1, None
+    try:
+        for c in sorted(groups):
+            top = min(c, k)
+            if arrangements:
+                f = factorial(top)
+                a, da = [f // factorial(j) for j in range(top + 1)], f
+            else:
+                a, da = [1] * (top + 1), 1
+            args = dict(a=hexl(a), k=groups[c], n=n)
+            if da != 1:
+                args["da"] = format(da, "x")
+            p = _series_raw("series_pow", **args)
+            if acc is None:
+                acc = p
+            else:
+                vals = acc[0] + p[0] + [acc[1], p[1]]
+                if max(abs(x).bit_length() for x in vals) > _SERIES_COEFF_BITS:
+                    return None
+                if _hex_chars(vals) > room:
+                    return None
+                args = dict(a=hexl(acc[0]), b=hexl(p[0]), n=n)
+                if acc[1] != 1:
+                    args["da"] = format(acc[1], "x")
+                if p[1] != 1:
+                    args["db"] = format(p[1], "x")
+                acc = _series_raw("series_mul", **args)
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    if acc is None:
+        return 1 if k == 0 else 0
+    nums, den = acc
+    v = nums[k] if k < len(nums) else 0
+    if arrangements:
+        v *= factorial(k)
+    q, r = divmod(v, den)
+    if r:
+        raise RuntimeError("multiset count: the engine's series gave a non-integer count")
+    return q
+
+
 def _count_choices(counts, k):
     # the coefficient of x^k in prod (1 + x + ... + x^c); an impossible k
     # is 0 before any storage or work
@@ -147,6 +247,10 @@ def _count_choices(counts, k):
         return r
     if not 0 <= k <= sum(counts):
         return 0
+    if k >= _ENGINE_CHOICES_MIN:
+        v = _counts_engine(counts, k, False)
+        if v is not None:
+            return v
     return _choice_poly(counts, k)
 
 
@@ -175,6 +279,10 @@ def _count_arrangements(counts, k):
         for c in counts:
             r //= factorial(c)
         return r
+    if k >= _ENGINE_ARRANGEMENTS_MIN:
+        v = _counts_engine(counts, k, True)
+        if v is not None:
+            return v
     return _arrangement_poly(counts, k)
 
 
@@ -194,6 +302,52 @@ def _arrangement_poly(counts, k):
 
 # --------------------------------------------------------------- counting
 
+# number_of_partitions(n) from the engine from this n on (its series_euler
+# and zpoly_divrem, each admitting its own memory and refusing past its fixed
+# caps): measured through the engine's JSON calls against the quadratic loop
+# below (TIMING in the PR).
+_ENGINE_PARTITIONS_MIN = 256
+
+
+def _partitions_engine(n):
+    """p(n) from the engine, or None when an op refuses past its fixed caps
+    (a ValueError: the loop answers instead).  1 / E(q) mod q^(n+1), E the
+    Euler product prod_(m>=1) (1 - q^m): with rev = q^n E(1/q) (monic, E(0) =
+    1), q^(2n) = Q rev + R, deg R < n, and Q reversed is 1 / E mod q^(n+1), so
+    p(n) is Q's constant term.  A memory refusal (SagebrushMemoryError) is
+    raised, not retried."""
+    from _sagebrush_lib._engine import call
+    try:
+        e = call("series_euler", n=n + 1)
+        coeffs = e.split(",") if e else []
+        coeffs += ["0"] * (n + 1 - len(coeffs))
+        rev = ",".join(reversed(coeffs))
+        q = call("zpoly_divrem", a="0," * (2 * n) + "1", b=rev)["q"]
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    first = q.split(",", 1)[0] if q else "0"
+    return int(first, 16)
+
+
+# number_of_partitions(n) by the Hardy-Ramanujan-Rademacher formula (the
+# engine's partitions_p, certified: every term's error proven, the integer
+# the only one within 1/2 of the sum) for these n: from the crossover with
+# the Euler-product route above (measured through the JSON calls: 0.64 ms
+# against 0.78 ms at n = 300, 0.82 against 0.70 at 350), to the engine's
+# largest (partitions_hrr::N_MAX).  Decided from n alone: an engine error is
+# raised, never sent to another route.
+_ENGINE_HRR_MIN = 350
+_ENGINE_HRR_MAX = 50000000000
+
+
+def _partitions_hrr(n):
+    """p(n) from the engine's partitions_p (hexadecimal)."""
+    from _sagebrush_lib._engine import call
+    return int(call("partitions_p", n=n), 16)
+
+
 def number_of_partitions(n):
     """The number of partitions of n.
 
@@ -201,10 +355,24 @@ def number_of_partitions(n):
 
         sage: number_of_partitions(10), number_of_partitions(100)
         (42, 190569292)
+
+    From n = 256 on, the engine's (the reciprocal of Euler's product), and
+    from n = 350 the Hardy-Ramanujan-Rademacher formula, certified::
+
+        sage: number_of_partitions(256), number_of_partitions(1000) % 10^9
+        (365749566870782, 149727991)
+        sage: number_of_partitions(10^7) % 10^9
+        677288980
     """
     n = int(_Z(n))
     if n < 0:
         raise ValueError("n (=%d) must be a nonnegative integer" % n)
+    if _ENGINE_HRR_MIN <= n <= _ENGINE_HRR_MAX:
+        return _Z(_partitions_hrr(n))
+    if n >= _ENGINE_PARTITIONS_MIN:
+        v = _partitions_engine(n)
+        if v is not None:
+            return _Z(v)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):

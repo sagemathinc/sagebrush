@@ -1,7 +1,7 @@
 {
  "src/latex-cli.ts ::  :: What the preview can't show or found wrong, each with its line number: unsupported commands and #0": {
   "class": "none",
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
  "src/latex-cli.ts ::  :: const PAGES_MAX = 60; #0": {
@@ -9,7 +9,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  },
  "src/latex-cli.ts ::  :: const TEX_MAX = 4 * 2 ** 20; #0": {
@@ -17,22 +17,22 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  },
  "src/latex-cli.ts ::  :: import { basename, dirname, join, resolve, relative, delimiter, sep, posix } from \"path\"; #0": {
   "class": "none",
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
  "src/latex-cli.ts ::  :: import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from \"../web/latex/engine/sagetex.mjs\"; #0": {
   "class": "none",
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: an import line"
  },
  "src/latex-cli.ts :: findBrowser :: for (const dir of (env.PATH ?? \"\").split(delimiter)) if (dir) for (const b of [\"google-chrome\", \"google-chrome-stable\", \"chromium\", \"chromium-browser\", \"microsoft-edge\", \"microsoft-edge-stable\", \"brave-browser\"]) cands.push(join(dir, b)); #0": {
   "class": "none",
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
  "src/latex-cli.ts :: inputsNow :: else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: \"too large\" }; #0": {
@@ -40,12 +40,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: an \\input/\\include file over web/latex/inputs.ts INPUT_BOUNDS.perFile (4 MiB, the editor's EDIT_MAX) is refused before it is read: the same bound the page applies to included files"
  },
  "src/latex-cli.ts :: katexCss :: .sb-standalone .page.beamer { max-width: none; width: ${SLIDE_W}px; margin: 0 auto; padding: 16px; background: transparent; box-shadow: none; box-sizing: content-box; } #0": {
   "class": "none",
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "matched text that refuses nothing: help text (unsupported), path.delimiter, CSS max-width"
  },
  "src/latex-cli.ts :: latexCommand :: if (st.size > TEX_MAX) return fail(`${file}: ${st.size} bytes, over the ${TEX_MAX} this reads`); #0": {
@@ -53,7 +53,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  },
  "src/latex-cli.ts :: loadWait :: export const loadWait = (bytes: number): number => Math.min(LOAD_WAIT_MAX, LOAD_WAIT_MIN + Math.ceil(bytes / 2 ** 20) * LOAD_WAIT_PER_MIB); #0": {
@@ -61,7 +61,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex render --png/--pdf: how long the browser's load of the HTML is waited for, 30 s and 10 s per MiB, at most 600 s (render's --timeout, at most 3600 s, sets it): a local command's wait, not a refusal of input"
  },
  "src/latex-cli.ts :: msgOf :: if (Buffer.byteLength(l) > MAX_RESULT) { states.push({ key, s: \"error\", msg: `${it.mode === \"sage\" ? \"the result's LaTeX\" : it.mode === \"py\" ? \"the result\" : \"the printed output\"} is over ${MAX_RESULT / 1024} KiB` }); failed = true; continue; } #0": {
@@ -69,7 +69,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: msgOf :: if (Buffer.byteLength(svg) > SVG_MAX || !/^\\s*(<\\?xml[^>]*>\\s*)?<svg[\\s>]/.test(svg)) { states.push({ key, s: \"error\", msg: Buffer.byteLength(svg) > SVG_MAX ? `the plot's SVG is over ${SVG_MAX / 2 ** 20} MiB` : \"the plot isn't an SVG\" }); failed = true; continue; } #0": {
@@ -77,7 +77,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: msgOf :: return out.join(\"\\n\").slice(-MSG_MAX); #0": {
@@ -85,7 +85,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: preHashes :: if (!d.name.endsWith(\".py\") || out.size >= DEPS_MAX) continue; #0": {
@@ -93,7 +93,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "Codex W01 (astra's DEP-SNAPSHOT-1): the folder's .py files hashed before a run, at most DEPS_MAX (1000) files and DEPS_BYTES (64 MiB); a run importing one past either records \"incomplete\", so its results aren't used (fails closed)"
  },
  "src/latex-cli.ts :: preHashes :: while (queue.length && out.size < DEPS_MAX) { #0": {
@@ -101,7 +101,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "Codex W01 (astra's DEP-SNAPSHOT-1): the folder's .py files hashed before a run, at most DEPS_MAX (1000) files and DEPS_BYTES (64 MiB); a run importing one past either records \"incomplete\", so its results aren't used (fails closed)"
  },
  "src/latex-cli.ts :: readResults :: _sbtx_r[\"out\"] = _sbtx_buf.getvalue()[-${MSG_MAX}:] #0": {
@@ -109,7 +109,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: readResults :: if (!existsSync(p) || statSync(p).size > RESULTS_MAX) return none; #0": {
@@ -117,7 +117,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: readResults :: if len(_sbtx_v.encode(\"utf-8\", \"surrogatepass\")) > (${SVG_MAX} if \"svg\" in _sbtx_r else ${MAX_RESULT}) or \"svg\" in _sbtx_r and not re.match(r\"\\\\s*(<\\\\?xml[^>]*>\\\\s*)?<svg[\\\\s>]\", _sbtx_v): #0": {
@@ -125,7 +125,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: readResults :: key: x.key, s: x.s, ...(typeof x.latex === \"string\" ? { latex: x.latex } : {}), ...(typeof x.src === \"string\" ? { src: x.src } : {}), ...(typeof x.msg === \"string\" ? { msg: x.msg.slice(0, MSG_MAX) } : {}), #0": {
@@ -133,7 +133,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: removeTemp :: try { rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); return true; } catch { return false; } #0": {
@@ -149,7 +149,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "Codex W01: the results' record of what their run imported from the .tex's folder holds at most DEPS_MAX (1000) paths; past it the run records \"incomplete\" and its results aren't used: parser protection of a results file"
  },
  "src/latex-cli.ts :: resultsPath :: const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000; #0": {
@@ -157,7 +157,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex run: bounds on the results file it writes and reads (32 MiB), a plot's SVG (2 MiB), a \\\\sage result (MAX_RESULT) and a message (4000): output and parser protection of a local command"
  },
  "src/latex-cli.ts :: screenshots :: for (let y = 0; y < r.height && out.length < ${PAGES_MAX}; y += H) out.push({ x: r.left + scrollX, y: r.top + scrollY + y, w: r.width, h: Math.min(H, r.height - y), over: 0 }); #0": {
@@ -165,7 +165,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex: the largest .tex read (4 MiB) and the most PNG pages of a non-beamer document (60): input and output bounds of a local command"
  },
  "src/latex-cli.ts :: sleep :: export const LOAD_WAIT_MIN = 30, LOAD_WAIT_PER_MIB = 10, LOAD_WAIT_MAX = 600; #0": {
@@ -173,7 +173,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the LaTeX CLI (@sagebrush-latex)",
+  "owner": "the LaTeX CLI",
   "reason": "sagebrush latex render --png/--pdf: how long the browser's load of the HTML is waited for, 30 s and 10 s per MiB, at most 600 s (render's --timeout, at most 3600 s, sets it): a local command's wait, not a refusal of input"
  }
 }

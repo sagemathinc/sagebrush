@@ -9,6 +9,8 @@ description = "The Sagebrush engine's memory ledger: a total from the host, fres
 [dependencies]
 
 [features]
+# The browser engine owns its wasm heap. Other consumers supply their own allocator.
+wasm-live = []
 # Tests only: a fake usage source and a pause between an admission's read and
 # its commit (plan C r13's tests)
 test-hooks = []

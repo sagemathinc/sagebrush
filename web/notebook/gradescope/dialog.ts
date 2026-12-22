@@ -27,6 +27,10 @@ export interface NotebookApi {
   saved?(): Promise<void>;
   /** The notebook's store: read-only while another tab of this browser is editing it. */
   store?: { readOnly?: boolean } | null;
+  /** The document shown, as a key: the `left` of a saved() rejection that names a notebook left. */
+  readonly docKey?: unknown;
+  /** Why the saves of the document `key` (a docKey) aren't made; null if they are, or are still to make. */
+  saveFailure?(key: unknown): unknown;
 }
 export interface Host {
   nb: NotebookApi;
@@ -42,7 +46,7 @@ export interface Host {
 function stateOf(c: LiveCell, snap: Cell | undefined): CellState {
   const out = c.out;
   return {
-    ran: !!out.firstElementChild || (snap?.n != null && snap.n !== ""),
+    ran: !!out.firstElementChild || (c.position != null ? c.ms != null : snap?.n != null && snap.n !== ""),
     // (a notebook just opened marks every cell edited until it runs: its outputs are the saved ones, "stale", which is
     // no reason to warn)
     edited: c.el.classList.contains("edited") && !c.el.classList.contains("stale"),

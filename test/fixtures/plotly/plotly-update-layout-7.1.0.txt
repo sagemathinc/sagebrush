@@ -1,0 +1,11 @@
+True
+{"scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}, "camera": {"eye": {"x": -1.5, "y": 1.25, "z": 0.8}}}, "legend": {"tracegroupgap": 0}, "margin": {"t": 60}}
+{"scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}, "camera": {"eye": {"x": -1.5, "y": 1.25, "z": 2}}}, "legend": {"tracegroupgap": 0}, "margin": {"t": 60}, "title": {"text": "T"}, "width": 500}
+{"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}, "camera": {"up": {"z": 1}}}
+{"eye": {"x": 2, "y": 1}} {'eye': {'x': 2, 'y': 1}}
+{"scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "a"}}, "yaxis": {"title": {"text": "b"}}, "zaxis": {"title": {"text": "z"}}}, "legend": {"title": {"text": "L"}, "tracegroupgap": 0}, "margin": {"t": 30, "l": 0, "r": 0, "b": 0}, "title": {"text": "T"}, "width": 600, "height": 400, "showlegend": false}
+{'scene_camera_eye_x': 'a'} ValueError: Invalid value of type 'builtins.str' received for the 'x' property of layout.scene.camera.eye
+{'width': 5} ValueError: Invalid value of type 'builtins.int' received for the 'width' property of layout
+{'scene_camera': {'eye': {'w': 1}}} ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'w'
+{'scene_camera_eye': [1, 2, 3]} ValueError: Invalid value of type 'builtins.list' received for the 'eye' property of layout.scene.camera
+{'eye': {'x': -1.5, 'y': 1.25, 'z': 0.8}}

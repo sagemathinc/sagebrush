@@ -160,6 +160,15 @@ async function unlost(w, ns, path, what) {
 function fakeClock(t0 = 1_900_000_000_000) {
   let t = t0, id = 0;
   const q = [];
+  function fireNext(end) {
+    q.sort((a, b) => a.at - b.at || a.id - b.id);
+    const e = q[0];
+    if (!e || e.at > end) return false;
+    q.shift();
+    t = e.at;
+    e.f();
+    return true;
+  }
   return {
     now: () => t,
     after(ms, f) {
@@ -169,21 +178,27 @@ function fakeClock(t0 = 1_900_000_000_000) {
     },
     random: () => 0.5,
     nextAt: () => (q.length ? Math.min(...q.map((e) => e.at)) : null),
+    fireNext,
     async advance(ms) {
       const end = t + ms;
-      for (;;) {
-        q.sort((a, b) => a.at - b.at || a.id - b.id);
-        const e = q[0];
-        if (!e || e.at > end) break;
-        q.shift();
-        t = e.at;
-        e.f();
-        await sleep(30);
-      }
+      while (fireNext(end)) await Promise.resolve();
       t = end;
-      await sleep(30);
     },
   };
+}
+
+// A request in the front's log needn't have been answered yet. Wait for the client
+// to have handled the answer before advancing its clock (or stopping for reload).
+async function armed(c, kind) {
+  if (!(await until(() => c.wakes.has(kind)))) throw new Error("no wake for " + kind);
+}
+
+// Give a halted (or just resumed) sender another turn before checking for
+// duplicate work. Finish the current message first, then drain the kick.
+async function senderTurn(c) {
+  await c.conn.chain;
+  c.kick();
+  if (!(await until(() => !c.running))) throw new Error("sender did not drain");
 }
 
 function client(w, opts = {}) {
@@ -358,17 +373,20 @@ async function rateProlonged() {
   const clock = fakeClock();
   const c = client(w, { clock });
   check(await until(async () => opsMessages(await ctl("log")).length === 1), "rate: the first message sent, and refused whole (rate)");
-  await sleep(200);
+  await armed(c, "ops");
   const ns = nsOf(c);
   const timer = await metaGet(w.ws, `sync:${ns}:retry:ops`);
   check((await outbox(w)) === 3 && timer?.at === clock.now() + 30_000, "rate: no record removed; the ops timer set to retry_after and kept in meta: " + J(timer));
   await clock.advance(29_000);
-  await sleep(300);
+  // (the sender's turn drained before the negative check: an early resend would have reached the front's log by now)
+  await senderTurn(c);
   check(opsMessages(await ctl("log")).length === 1, "rate: nothing resent before its timer");
   await clock.advance(1_000);
   check(await until(async () => opsMessages(await ctl("log")).length === 2), "rate: resent at its timer (refused again)");
+  await armed(c, "ops");
   await clock.advance(30_000);
   check(await until(async () => opsMessages(await ctl("log")).length === 3), "rate: resent at its next timer (refused again)");
+  await armed(c, "ops");
   await clock.advance(30_000);
   check(await until(() => settled(w, c)), "rate: then accepted: every record decided " + J(c.status));
   const sends = opsMessages(await ctl("log"));
@@ -392,14 +410,14 @@ async function reloadHonorsTimer() {
   const clock = fakeClock();
   const c1 = client(w, { clock });
   check(await until(async () => opsMessages(await ctl("log")).length === 1), "timer across a reload: refused (rate, 60 s)");
-  await sleep(200);
+  await armed(c1, "ops");
   await stop(c1);
   const persisted = await metaGet(w.ws, `sync:${nsOf(c1)}:retry:ops`);
   check(persisted?.at === clock.now() + 60_000, "timer across a reload: the timer persisted: " + J(persisted) + " now " + clock.now());
   const clock2 = fakeClock(clock.now() + 5_000);
   const c2 = client(w, { clock: clock2 });
   check(await until(() => c2.debug().writable === true), "timer across a reload: the next page's client connected");
-  await sleep(500);
+  await armed(c2, "ops");
   const lt = await ctl("log");
   check(opsMessages(lt).length === 1, "timer across a reload: nothing sent before the persisted timer ends: " + J(lt.sent.map((m) => m.t)) + " " + J(c2.debug()));
   await clock2.advance(55_000);
@@ -423,7 +441,7 @@ async function sealedAccountRefusal() {
   check(await until(() => c.debug().halted === "sealed-account"), "sealed account: the plaintext client's sending halted: " + J(c.debug()));
   check(await until(() => c.status.state === "paused" && /end-to-end encrypted/.test(c.status.reason ?? "")), "sealed account: the foot says why: " + J(c.status));
   await w.mkdir("/sa2");
-  await sleep(1500);
+  await senderTurn(c);
   // (the halted connection scans nothing further either: the later change stays in the local log, unsent)
   check(opsMessages(await ctl("log")).length === 1 && (await outbox(w)) >= 1, "sealed account: nothing more sent, the refused record kept: " + J({ sent: opsMessages(await ctl("log")).length, outbox: await outbox(w) }));
   await stop(c);
@@ -444,14 +462,14 @@ async function invalidRebuild() {
   const rb = await metaGet(w.ws, `sync:${nsOf(c)}:rebuild`);
   check(rb?.why === "invalid" && (await outbox(w)) === 1, "invalid rebuild: the rebuild asked for, the undecided record kept: " + J(rb));
   await w.mkdir("/i2");
-  await sleep(1500);
+  await senderTurn(c);
   check(opsMessages(await ctl("log")).length === 1 && c.status.state === "paused", "invalid rebuild: nothing more sent until the rebuild (step 4); the foot says paused: " + J(c.status));
   await stop(c);
   // (a reload: still halted, from the durable flag)
   await ctl("log", { reset: true });
   const c2 = client(w);
   check(await until(() => c2.debug().halted === "invalid"), "invalid rebuild: still halted after a reload");
-  await sleep(500);
+  await senderTurn(c2);
   check(opsMessages(await ctl("log")).length === 0 && (await outbox(w)) === 1, "invalid rebuild: …nothing sent, the record kept");
   await unlost(w, nsOf(c2), "/i2", "invalid rebuild");
   await nothingApplied(w, "invalid rebuild");
@@ -544,6 +562,7 @@ async function netWake() {
   for (let k = 0; k < 4; k++) {
     await until(() => cR.status.state === "offline" && clockR.nextAt() !== null);
     const at = cR.stats.connects, t1 = clockR.now();
+    if (k === 3) netR.on = true;
     if (k === 1 || k === 2) netR.back();
     else await clockR.advance(clockR.nextAt() - clockR.now());
     await until(() => cR.stats.connects === at + 1, 3000);
@@ -552,23 +571,8 @@ async function netWake() {
   await until(() => cR.status.state === "offline" && clockR.nextAt() !== null);
   const stepR = await metaGet(wR.ws, `sync:${nsOf(cR)}:retry:connect`);
   check(J(gapsR) === J([1000, 0, 0, 8000]) && stepR?.n === 5, "net wake: two wakes while the server keeps closing: the waits end at once, the step goes on (the 4th gap 8 s, then n 5), never back to 1 s: " + J({ gapsR, stepR }));
+  check(stepR?.at === clockR.now() + 15_000, "net wake: online again, the fifth drop waits 15 s: " + J(stepR));
   await stop(cR);
-  // (online: the backoff stops at 15 s)
-  await ctl("set", { set: { closeOnOpen: 0 } });
-  await ctl("set", { set: { closeOnOpen: 6 } });
-  const w2 = await fresh();
-  const clock2 = fakeClock(), c2 = client(w2, { clock: clock2, net: fakeNet(true) }), times = [];
-  for (let k = 0; k < 7; k++) {
-    if (!(await until(() => c2.stats.connects === k + 1))) break;
-    times.push(clock2.now());
-    if (k < 6) {
-      await until(() => c2.status.state === "offline" && clock2.nextAt() !== null);
-      await clock2.advance(clock2.nextAt() - clock2.now());
-    }
-  }
-  const gaps = times.slice(1).map((t, i) => t - times[i]);
-  check(J(gaps) === J([1000, 2000, 4000, 8000, 15000, 15000]), "net wake: online, the connection's backoff stops at 15 s: " + J(gaps));
-  await stop(c2);
   // (a wait the server asked for: kept when the network comes back, ended by its own time)
   await ctl("set", { set: { closeOnOpen: 0 } });
   await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/status", status: 503, body: { error: "busy", retry_after: 30_000 }, times: 1 }] } });
@@ -577,8 +581,7 @@ async function netWake() {
   await until(() => c3.status.state === "offline" && clock3.nextAt() !== null);
   const before = c3.stats.connects;
   net3.back();
-  await sleep(300);
-  const kept = c3.stats.connects === before && c3.status.state === "offline";
+  const kept = clock3.nextAt() === clock3.now() + 30_000 && c3.stats.connects === before && c3.status.state === "offline";
   await clock3.advance(30_000);
   check(kept && (await until(() => c3.status.state === "synced")), "net wake: the server's retry_after (30 s) kept when the network comes back, then connected at its time: " + J({ kept, before, status: c3.status }));
   await stop(c3);
@@ -592,7 +595,7 @@ async function twoTabs() {
   check(await until(() => c1.status.state === "synced"), "two tabs: the first syncs");
   const from = await w1.lastSeq();
   const c2 = client(w2);
-  await sleep(500);
+  await until(() => c2.status.state === "waiting");
   const l = await ctl("log");
   check(c2.status.state === "waiting" && l.sockets === 1, "two tabs: the second waits for the lock; one socket: " + J({ s: c2.status.state, open: l.open, sockets: l.sockets }));
   await w2.mkdir("/from-tab-2");
@@ -638,7 +641,7 @@ async function diverged() {
   const c = client(w);
   check(await until(() => c.debug().halted === "diverged"), "diverged: the server has decided dseqs this device never made: halted " + J(c.debug()));
   await until(async () => (await metaGet(w.ws, `sync:${nsOf(c)}:rebuild`))?.why === "diverged");
-  await sleep(300);
+  await senderTurn(c);
   const rb = await metaGet(w.ws, `sync:${nsOf(c)}:rebuild`);
   check(rb?.why === "diverged" && opsMessages(await ctl("log")).length === 0, "diverged: nothing sent, the rebuild asked for: " + J(rb));
   await unlost(w, nsOf(c), "/v1", "diverged");
@@ -718,11 +721,13 @@ async function pace() {
   const clock = fakeClock();
   const c = client(w, { clock });
   check(await until(async () => c.stats.opsSent === 500 && (await outbox(w)) === 700, 20_000), "pace: 500 ops at once (the bucket's burst), then waits " + J(c.stats));
+  await armed(c, "pace");
   await clock.advance(19_000);
-  await sleep(300);
+  await senderTurn(c);
   check(c.stats.opsSent === 500, "pace: nothing more for 20 s (25 a second): " + c.stats.opsSent);
   await clock.advance(1_000);
   check(await until(() => c.stats.opsSent === 1000), "pace: 500 more at 20 s: " + c.stats.opsSent);
+  await armed(c, "pace");
   await clock.advance(8_000);
   check(await until(async () => c.stats.opsSent === 1200 && (await outbox(w)) === 0, 20_000), "pace: the last 200 at 28 s, all decided: " + c.stats.opsSent);
   check(c.stats.maxOps <= 500 && c.stats.maxInflight <= 8, "pace: at most 500 ops a message, 8 requests unanswered: " + J({ ops: c.stats.maxOps, inflight: c.stats.maxInflight }));
@@ -731,7 +736,7 @@ async function pace() {
 }
 
 
-// ---- daybreak3's LIMIT-PR58-1 to 3
+// ---- the hardening review's LIMIT-PR58-1 to 3
 
 async function wakesBounded() {
   // (LIMIT-PR58-1: tens of thousands of changes while ops and uploads are both backed off: at most one wake-up a
@@ -748,18 +753,19 @@ async function wakesBounded() {
   const clock = fakeClock();
   const c = client(w, { clock });
   check(await until(async () => { const l = await ctl("log"); return opsMessages(l).length === 1 && l.http.some((h) => h.method === "PUT"); }), "wakes: the ops refused (rate, 60 s) and the upload refused (busy, 60 s)");
-  await sleep(200);
+  await armed(c, "ops");
+  await armed(c, "upload");
   for (let i = 0; i < 50_000; i++) {
     c.kick();
-    if (i % 500 === 0) await sleep(1);
+    if (i % 500 === 0) await scheduler.yield();
   }
   for (let i = 1; i <= 200; i++) await w.mkdir(`/k${i}`);
-  await sleep(300);
+  await c.conn.chain;
   const d = c.debug();
   check(d.wakes <= 8 && c.stats.maxWakes <= 8, "wakes: 50,000 kicks and 200 edits during both backoffs leave at most one wake-up a kind: " + J({ now: d.wakes, max: c.stats.maxWakes }));
   const fired = c.stats.wakesFired;
   await clock.advance(60_000);
-  await sleep(500);
+  await c.conn.chain;
   check(c.stats.wakesFired - fired <= 8, "wakes: …and at most one a kind fires when they end: " + (c.stats.wakesFired - fired));
   await stop(c);
   check(c.debug().wakes === 0, "wakes: none left after stop()");
@@ -844,17 +850,17 @@ async function replayPaced() {
     await otherOps(1800);
     await w.mkdir("/b");
     check(await until(async () => (await all(w.ws, "outbox")).some((r) => r.accepted !== undefined)), "replay paced: /b accepted, its echo 1,800 ops on");
-    await sleep(500);
+    await armed(c, "pull");
     check(c.stats.pulls === 1, "replay paced: the next pull waits for the pace (a token each 10 s): " + c.stats.pulls);
     await clock.advance(10_000);
     check(await until(() => c.stats.pulls === 2), "replay paced: a pull at 10 s: " + c.stats.pulls);
-    await sleep(300);
+    await armed(c, "pull");
     check(c.stats.pulls === 2, "replay paced: …then waits again (more to read): " + c.stats.pulls);
     await clock.advance(10_000);
     check(await until(() => c.stats.pulls === 3 && settled(w, c)), "replay paced: the next at 20 s reaches the echo; confirmed: " + J({ pulls: c.stats.pulls, cursor: c.debug().cursor }));
     // (others' ops after the target: not read, however many)
     await otherOps(100, 1800);
-    await sleep(500);
+    await c.conn.chain;
     check(c.stats.pulls === 3, "replay paced: ops past the target aren't pulled: " + c.stats.pulls);
   } finally {
     Object.assign(W.CLIENT, keep);
@@ -863,7 +869,7 @@ async function replayPaced() {
 }
 
 async function replayCapped() {
-  // (daybreak3's LIMIT-PR58-3, and their question 2: at most CLIENT.replayPages pages a slice; then a rest, and the
+  // (the hardening review's LIMIT-PR58-3, and their question 2: at most CLIENT.replayPages pages a slice; then a rest, and the
   // rest of the way on the same connection, never a stall)
   await account();
   const w = await fresh();
@@ -915,7 +921,7 @@ async function echoAcrossReload() {
 }
 
 
-// ---- astra's CORR-PR58-1 to 3
+// ---- the correctness review's CORR-PR58-1 to 3
 
 const signInOnly = (id) => post("/auth/dev", { token: "dev-token", account_id: id });
 const hashOf = async (id) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\n" + id)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -990,21 +996,20 @@ async function restoredCheckTimer() {
   await ctl("set", { set: { fakeHttp: [{ method: "POST", path: "/blobs/check", status: 429, body: { error: "rate", retry_after: 30_000 }, times: 1 }] } });
   await w.create("/ct.bin", { content: bytes(500, 51) });
   check(await until(async () => (await ctl("log")).http.some((h) => h.faked)), "check timer: the check refused (30 s)");
-  await sleep(200);
+  await armed(c1, "check");
   await stop(c1);
   const checks = async () => (await ctl("log")).http.filter((h) => h.check !== undefined).length;
   const clock2 = fakeClock(clock.now() + 5_000);
   const c2 = client(w, { clock: clock2 });
   check(await until(() => c2.debug().writable === true), "check timer: reloaded (5 s in)");
-  await sleep(400);
+  await armed(c2, "check");
   check((await checks()) === 1, "check timer: idle after the reload, nothing asked early");
   await clock2.advance(10_000);
-  await sleep(300);
   await stop(c2);
   const clock3 = fakeClock(clock2.now());
   const c3 = client(w, { clock: clock3 });
   check(await until(() => c3.debug().writable === true), "check timer: reloaded again (15 s in)");
-  await sleep(400);
+  await armed(c3, "check");
   check((await checks()) === 1, "check timer: …still nothing early");
   await clock3.advance(15_000);
   check(await until(() => settled(w, c3)), "check timer: at its end, with the page idle, the file goes: " + J(c3.status));
@@ -1028,7 +1033,7 @@ async function restoredPause() {
   const clock2 = fakeClock(paused.until - 1_000);
   const c2 = client(w, { clock: clock2 });
   check(await until(() => c2.debug().writable === true), "pause: reloaded 1 s before it ends");
-  await sleep(400);
+  await armed(c2, "unpause");
   check((await puts()) === 1 && (await outbox(w)) === 1, "pause: nothing sent early; the record kept");
   await clock2.advance(1_000);
   check(await until(() => settled(w, c2)), "pause: at its end, with the page idle, the upload and its op go: " + J(c2.status));
@@ -1054,7 +1059,7 @@ async function blobConflicts() {
     const path = `/conflict-${via}.bin`;
     await w.create(path, { content: bytes(300, via === "check" ? 71 : 72) });
     check(await until(() => /other bytes/.test(c.status.reason ?? "")), `blob conflict (${via}): halted, saying why: ` + J(c.status));
-    await sleep(400);
+    await senderTurn(c);
     check(c.debug().halted === "blob-conflict" && c.stats.blobConflicts >= 1, `blob conflict (${via}): the connection is halted, and counted`);
     check((await sentFor(path)) === 0 && (await outbox(w)) >= 1, `blob conflict (${via}): no op naming the file was sent; its record is kept`);
     if (via === "check") check((await puts()) === putsBefore, "blob conflict (check): nothing was uploaded either");
@@ -1062,7 +1067,7 @@ async function blobConflicts() {
     // (a reload: the new connection asks again, is told the same, and halts again; still nothing naming the file goes)
     const c2 = client(w);
     check(await until(() => c2.debug().halted === "blob-conflict" && /other bytes/.test(c2.status.reason ?? "")), `blob conflict (${via}): after a reload, halted again: ` + J(c2.status));
-    await sleep(400);
+    await senderTurn(c2);
     check((await sentFor(path)) === 0 && (await outbox(w)) >= 1, `blob conflict (${via}): after a reload, still no op naming the file`);
     if (via === "check") check((await puts()) === putsBefore, "blob conflict (check): after a reload, still nothing uploaded");
     await stop(c2);
@@ -1083,12 +1088,13 @@ async function indexThrottled() {
   check(await until(async () => (await pulls()) === 1), "index throttled: the first pull refused (60 s)");
   for (let i = 1; i <= 3; i++) await w.mkdir(`/i${i}`);
   check(await until(async () => (await all(w.ws, "outbox")).filter((r) => r.accepted !== undefined).length === 4), "index throttled: four records accepted, awaiting echoes");
-  await sleep(400);
+  await c.conn.chain;
   check((await pulls()) === 1, "index throttled: accepted acks pull nothing before the timer ends: " + (await pulls()));
   await clock.advance(60_000);
   check(await until(async () => (await pulls()) === 2), "index throttled: a pull at 60 s (refused again: prolonged)");
+  await armed(c, "index");
   await clock.advance(30_000);
-  await sleep(300);
+  await senderTurn(c);
   check((await pulls()) === 2, "index throttled: nothing during the prolonged wait");
   await clock.advance(30_000);
   check(await until(() => settled(w, c)), "index throttled: then pulled, every echo seen, every record confirmed");
@@ -1146,22 +1152,34 @@ async function manyMismatches() {
 
 
 async function lateAnswer() {
-  // (astra's narrowed CORR-PR58-1: A's PUT answered late, storage_full with no end, after the client has gone on
+  // (the correctness review's narrowed CORR-PR58-1: A's PUT answered late, storage_full with no end, after the client has gone on
   // as B: it pauses nothing, sets no timer or status of B's; B uploads as usual)
   const A = await account(), B = await account();
   await signInOnly(A);
   await ctl("reset");
   const w = await fresh();
-  const c = client(w);
+  const held = gate(), release = gate();
+  const c = client(w, { fetch: async (url, init) => {
+    const res = await fetch(url, init);
+    if (init.method === "PUT" && res.status === 507) { held.open(); await release.p; }
+    return res;
+  } });
   check(await until(() => settled(w, c)), "late answer: synced as A");
   const nsA = nsOf(c), hB = await hashOf(B);
-  await ctl("set", { set: { delayFakePut: { ms: 4000, status: 507, body: { error: "storage_full", message: "faked, late" } } } });
-  await w.create("/late.bin", { content: bytes(700, 81) });
-  check(await until(async () => (await ctl("log")).http.some((h) => h.method === "PUT")), "late answer: A's PUT on its way");
-  await signInOnly(B);
-  await ctl("closeAll");
-  check(await until(() => (nsOf(c) ?? "").startsWith(hB) && c.status.state === "synced", 15_000), "late answer: the client went on as B");
-  await sleep(4500);
+  await ctl("set", { set: { fakeHttp: [{ method: "PUT", status: 507, body: { error: "storage_full" }, times: 1 }] } });
+  try {
+    await w.create("/late.bin", { content: bytes(700, 81) });
+    await S("late answer: A's PUT held", () => held.p);
+    check(c.stats.putsAtOnce === 1, "late answer: A's PUT on its way");
+    await signInOnly(B);
+    await ctl("closeAll");
+    // B can receive its welcome while A's PUT holds the sender. The sender
+    // can report B synced only after the previous drain returns.
+    check(await until(() => c.conn?.welcomed && c.conn.ns.startsWith(hB)), "late answer: the client went on as B");
+  } finally {
+    release.open();
+  }
+  if (!(await until(() => c.stats.putsAtOnce === 0 && c.status.state === "synced"))) throw new Error("sender did not settle after the late PUT");
   check(c.debug().paused === null && c.status.state === "synced" && (await metaGet(w.ws, `sync:${nsA}:paused`)) === undefined && (await metaGet(w.ws, `sync:${nsOf(c)}:paused`)) === undefined, "late answer: A's late storage_full paused nothing, of B's or of A's namespace: " + J({ paused: c.debug().paused, status: c.status.state }));
   await w.create("/b-file.bin", { content: bytes(900, 82) });
   check(await until(async () => (await settledIn(w, c, nsOf(c))) && (await ctl("log")).http.some((h) => h.method === "PUT" && (h.status === 201 || h.status === 200))), "late answer: B uploads and syncs as usual");
@@ -1170,7 +1188,7 @@ async function lateAnswer() {
 
 
 async function cutRead() {
-  // (daybreak3's third round on LIMIT-PR58-2: a narrow read cut short (the page killed while it held the value)
+  // (the hardening review's third round on LIMIT-PR58-2: a narrow read cut short (the page killed while it held the value)
   // leaves its mark; the next start takes the bytes as untrusted and reads wide; a read that ends clears its mark
   // in the transaction that read)
   await account();
@@ -1203,7 +1221,7 @@ async function cutRead() {
 
 
 async function restUnderAcks() {
-  // (astra's narrowed CORR-PR58-4: acks keep coming during a replay's rest; the rest still ends when it first said)
+  // (the correctness review's narrowed CORR-PR58-4: acks keep coming during a replay's rest; the rest still ends when it first said)
   await account();
   const w = await fresh();
   const keep = { ...W.CLIENT };
@@ -1222,11 +1240,12 @@ async function restUnderAcks() {
       await w.mkdir(`/during${k}`);
       await until(async () => (await all(w.ws, "outbox")).filter((r) => r.accepted !== undefined).length === k + 1);
     }
-    await sleep(300);
+    await c.conn.chain;
     check(c.stats.pulls === 0, "rest under acks: five acks during the rest pull nothing: " + c.stats.pulls);
     await clock.advance(t0 + 60_000 - clock.now());
     check(await until(() => c.stats.pulls === 1), "rest under acks: the slice resumes at the first rest's end (60 s), not pushed back: " + J({ pulls: c.stats.pulls, at: clock.now() - t0 }));
     // (then another rest (1 page a slice), and on to the echoes)
+    await armed(c, "replay");
     await clock.advance(60_000);
     check(await until(() => c.stats.pulls === 2), "rest under acks: the next slice a rest later");
     for (let i = 0; i < 3 && !(await settled(w, c)); i++) await clock.advance(60_000);
@@ -1284,7 +1303,7 @@ async function liveCheck() {
   // (the liveness check: A's socket goes dead without a close (the front's `dead`: nothing passes either way), B changes
   // something; A catches up once the page is shown again, or by the periodic check while visible, and never while
   // hidden; a live socket is never replaced; one check at a time)
-  const keep = { ...W.CLIENT };
+  const clock = fakeClock();
   const fid = () => "/c-" + Math.random().toString(36).slice(2, 8) + ".txt";
   // (A connected and settled, its socket then dead; B, connected after, makes `p`; how long until A has it)
   const round = async (a, ca, b, p) => {
@@ -1303,50 +1322,60 @@ async function liveCheck() {
   // (a front without the `dead` control (one made before it): said, not failed)
   const probe = await ctl("dead").catch(() => null);
   if (typeof probe?.dead !== "number") return void check(true, "skipped: liveCheck, this front has no `dead` control");
+  const probeDead = async (c) => {
+    await armed(c, "live");
+    await clock.advance(W.CLIENT.liveMs);
+  };
+  let ca;
   try {
-    // (1) shown again: caught up within 5 s; one check failed, one reconnect
+    // (1) shown again: one check failed, one reconnect
     await account();
     let a = await fresh(), b = await fresh();
-    let ca = viewClient(a);
+    ca = viewClient(a, { clock, live: true });
     let p = fid();
     await round(a, ca, b, p);
     const c0 = ca.stats.connects, f0 = ca.stats.liveFails;
-    check(!(await has(a, p, 1500)), "live: a dead socket: A doesn't have it by itself");
-    const t0 = Date.now();
+    await clock.advance(1500);
+    check(!(await a.stat(p)), "live: a dead socket: A doesn't have it by itself");
     document.dispatchEvent(new Event("visibilitychange"));
+    await probeDead(ca);
     const ok1 = await has(a, p, 5000);
-    check(ok1 && ca.stats.liveFails === f0 + 1 && ca.stats.connects === c0 + 1, `live: shown again: A has it after ${Date.now() - t0} ms, one check failed, one reconnect: ` + J({ fails: ca.stats.liveFails - f0, connects: ca.stats.connects - c0 }));
+    check(ok1 && ca.stats.liveFails === f0 + 1 && ca.stats.connects === c0 + 1, "live: shown again: caught up, one check failed, one reconnect: " + J({ fails: ca.stats.liveFails - f0, connects: ca.stats.connects - c0 }));
     // (a live socket: checks pass, nothing replaced, however often asked; one check at a time)
+    await clock.advance(1);
     const n0 = ca.stats.liveChecks, c1 = ca.stats.connects;
     for (let i = 0; i < 5; i++) { document.dispatchEvent(new Event("visibilitychange")); dispatchEvent(new Event("focus")); }
-    await sleep(W.CLIENT.liveMs + 1500);
+    await armed(ca, "live");
+    if (!(await until(() => ca.conn.heard === clock.now()))) throw new Error("live pull not answered");
+    await clock.advance(W.CLIENT.liveMs);
     check(ca.stats.liveChecks - n0 >= 1 && ca.stats.liveChecks - n0 <= 2 && ca.stats.liveFails === f0 + 1 && ca.stats.connects === c1, "live: a live socket checked (once per check at most), never replaced: " + J({ checks: ca.stats.liveChecks - n0, fails: ca.stats.liveFails - f0, connects: ca.stats.connects - c1, state: ca.status.state, reason: ca.status.reason, ends: ca.stats.ends }));
     await stop(ca);
     // (2) the periodic check while visible: caught up with nothing shown or focused
-    W.CLIENT.liveEveryMs = 2000;
     a = await fresh();
-    ca = viewClient(a);
+    ca = viewClient(a, { clock, live: true });
     p = fid();
     await round(a, ca, b, p);
-    const t1 = Date.now();
-    const ok2 = await has(a, p, 2000 + W.CLIENT.liveMs + 5000);
-    check(ok2, `live: visible, nothing done: the periodic check catches up after ${Date.now() - t1} ms`);
+    await clock.advance(W.CLIENT.liveEveryMs);
+    await probeDead(ca);
+    check(await has(a, p, 5000), "live: visible, nothing done: the periodic check catches up");
     await stop(ca);
     // (3) hidden: no periodic check; shown: caught up
     let back = null;
     const net = { online: () => true, onBack: (f) => { back = f; return () => { back = null; }; }, visible: () => false };
     a = await fresh();
-    ca = viewClient(a, { net });
+    ca = viewClient(a, { clock, live: true, net });
     p = fid();
     await round(a, ca, b, p);
     const h0 = ca.stats.liveChecks;
-    check(!(await has(a, p, 2000 + W.CLIENT.liveMs + 1500)) && ca.stats.liveChecks === h0, "live: hidden: no periodic check, not caught up: " + J({ checks: ca.stats.liveChecks - h0 }));
+    await clock.advance(W.CLIENT.liveEveryMs + W.CLIENT.liveMs);
+    await ca.conn.chain;
+    check(!(await a.stat(p)) && ca.stats.liveChecks === h0, "live: hidden: no periodic check, not caught up: " + J({ checks: ca.stats.liveChecks - h0 }));
     net.visible = () => true;
     back?.();
+    await probeDead(ca);
     check(await has(a, p, 5000), "live: …then shown: caught up");
-    await stop(ca);
   } finally {
-    Object.assign(W.CLIENT, keep);
+    if (ca) await stop(ca);
   }
 }
 
@@ -1443,11 +1472,11 @@ async function idleMidPage() {
     check(await until(() => entered, 10_000), "idle mid-page: a page is being applied (held)");
     const pulls = c.stats.pulls;
     await clock.advance(W.CLIENT.idlePullMs + 1000);
-    await sleep(300);
     hold = null;
     release();
     check(await until(async () => !!(await w.stat("/m9")), 10_000), "idle mid-page: the page applied");
-    await sleep(500);
+    await c.conn.chain;
+    if (!(await until(() => c.debug().inflight === 0 && c.status.state === "synced"))) throw new Error("pull did not settle");
     check(!c.stats.ends.closed && c.stats.connects === 1 && c.status.state === "synced", "idle mid-page: the idle pull waited for the page; the same connection: " + J({ ends: c.stats.ends, connects: c.stats.connects, pulls: c.stats.pulls - pulls, state: c.status.state }));
   } finally {
     await stop(c);
@@ -1472,7 +1501,7 @@ async function indexRetryMidPage() {
     // (the next pull refused for a while: the index timer set, its retry a wake-up)
     await ctl("set", { set: { fakePull: [{ code: "rate", detail: { message: "faked", retry_after: 4000 } }] } });
     await ctl("notice", { head });
-    await sleep(300);
+    await armed(c, "index");
     check(await until(() => c.debug().inflight === 0 && c.debug().wakes > 0, 5000), "index retry mid-page: the pull refused, its retry set: " + J(c.debug()));
     // (a page of those ops, pushed by the server, held while it is applied; the retry's time comes meanwhile)
     let release;
@@ -1480,11 +1509,11 @@ async function indexRetryMidPage() {
     await ctl("frame", { frame: { t: "index", ops: all.filter((o) => o.seq > 0 && /^\/q\d$/.test(o.path)), more: false } });
     check(await until(() => entered, 10_000), "index retry mid-page: a page is being applied (held)");
     await clock.advance(5000);
-    await sleep(300);
     hold = null;
     release();
     check(await until(async () => !!(await w.stat("/q4")), 10_000), "index retry mid-page: the page applied");
-    await sleep(500);
+    await c.conn.chain;
+    if (!(await until(() => c.debug().inflight === 0 && c.status.state === "synced"))) throw new Error("pull did not settle");
     check(!c.stats.ends.closed && c.stats.connects === 1 && c.status.state === "synced", "index retry mid-page: the retry's pull waited for the page; the same connection: " + J({ ends: c.stats.ends, connects: c.stats.connects, state: c.status.state }));
   } finally {
     await stop(c);
@@ -1494,15 +1523,14 @@ async function indexRetryMidPage() {
 async function liveSlowPage() {
   // (a liveness check asked while a page is being applied for longer than the check's deadline: the check begins when
   // the page is done, its deadline from then; the live connection is kept)
-  const keep = { ...W.CLIENT };
+  const clock = fakeClock();
   await account();
   const w = await fresh();
   const base = W.confirmedIndex(w);
   let hold = null, entered = false;
   const onIndex = async (page) => { if (hold) { entered = true; await hold.wait; } return base(page); };
-  const c = viewClient(w, { onIndex });
+  const c = viewClient(w, { clock, onIndex });
   try {
-    W.CLIENT.liveMs = 500;
     check(await until(() => settled(w, c)), "slow page: synced");
     await otherOps(5, 0, "s");
     let release;
@@ -1511,14 +1539,16 @@ async function liveSlowPage() {
     check(await until(() => entered, 10_000), "slow page: a page is being applied (held)");
     const f0 = c.stats.liveFails, k0 = c.stats.liveChecks;
     document.dispatchEvent(new Event("visibilitychange"));
-    await sleep(3 * W.CLIENT.liveMs);
+    await clock.advance(3 * W.CLIENT.liveMs);
+    check(c.stats.liveChecks === k0, "slow page: no probe started during the held page");
     hold = null;
     release();
     check(await until(async () => !!(await w.stat("/s4")), 10_000), "slow page: the page applied");
-    await sleep(2 * W.CLIENT.liveMs + 500);
+    await armed(c, "live");
+    if (!(await until(() => c.conn.heard === clock.now()))) throw new Error("live pull not answered");
+    await clock.advance(W.CLIENT.liveMs);
     check(c.stats.liveChecks - k0 === 1 && c.stats.liveFails === f0 && !c.stats.ends.stale && c.stats.connects === 1, "slow page: the check asked mid-page ran after it, with its own deadline; the live connection kept: " + J({ checks: c.stats.liveChecks - k0, fails: c.stats.liveFails - f0, ends: c.stats.ends, connects: c.stats.connects }));
   } finally {
-    Object.assign(W.CLIENT, keep);
     await stop(c);
   }
 }
@@ -1537,14 +1567,14 @@ async function idleDiscovery() {
     await otherOps(1500, 0, "i");
     const pulls = c.stats.pulls;
     await clock.advance(W.CLIENT.idlePullMs - 1000);
-    await sleep(300);
+    await c.conn.chain;
     check(c.stats.pulls === pulls && !(await w.stat("/i0")), "idle discovery: nothing pulled before the 5 minutes: " + (c.stats.pulls - pulls));
     await clock.advance(1000);
     check(await until(async () => !!(await w.stat("/i1499")), 20_000), "idle discovery: at 5 minutes, every op of a two-page log here");
     check(c.stats.pulls - pulls === 2 && c.stats.connects === 1, "idle discovery: two pulls (two pages), the same connection: " + J({ pulls: c.stats.pulls - pulls, connects: c.stats.connects }));
     const listed = (await w.list("/")).filter((e) => /^\/i\d+$/.test(e.path)).length;
     check(listed === 1500, "idle discovery: all 1,500 folders listed: " + listed);
-    await sleep(300);
+    await c.conn.chain;
     check(c.stats.pulls - pulls === 2, "idle discovery: …then idle again (no further pull until the next 5 minutes)");
   } finally {
     await stop(c);
@@ -1620,19 +1650,27 @@ async function downloadChecks() {
   const clock = fakeClock(Date.now());
   const { a, b, ca, cb } = await twoDevices({ fetch: fakeFetch, clock });
   try {
-    for (const m of ["missing", "malformed", "different", "longer"]) {
+    for (const [i, m] of ["missing", "malformed", "different", "longer"].entries()) {
       mode = m;
-      const p = `/c-${m}.bin`;
-      await a.create(p, { content: bytes(3000, m.length) });
-      check(await until(() => settled(a, ca)), `download checks (${m}): up`);
+      const p = `/c-${m}.bin`, data = bytes(3000, m.length);
       const failed = cb.stats.fetchFailed;
-      await seen(b, cb, p);
+      await a.create(p, { content: data });
+      check(await until(() => settled(a, ca)), `download checks (${m}): up`);
+      await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq });
+      // fetchFail counts and notes the failure before it persists the backoff and arms the wake.
+      // Move only to that wake, once the failed queue has returned and can be kicked again.
+      const due = clock.now() + W.CLIENT.backoff.min;
       check(await until(() => cb.stats.fetchFailed === failed + 1), `download checks (${m}): the item failed: ` + cb.stats.fetchFailed);
-      check((await b.stat(p))?.remote === true && cb.stats.installed === 0 + (["missing", "malformed", "different", "longer"].indexOf(m)), `download checks (${m}): not installed`);
+      check(await until(() => !cb.fetching && cb.wakes.get("fetch")?.at === due && clock.nextAt() === due), `download checks (${m}): retry armed for the first backoff`);
+      const entry = await b.stat(p);
+      check(entry?.remote === true && cb.stats.installed === i, `download checks (${m}): not installed`);
       // (B5: the failure said on the file's row, never "on another device" in silence)
-      check(await until(async () => typeof (await b.stat(p))?.fetchFailed?.why === "string" && !(await b.stat(p)).fetchFailed.final), `download checks (${m}): the failure noted on its entry, to be tried again: ` + J((await b.stat(p))?.fetchFailed));
-      await clock.advance(70_000);
-      check(await until(async () => (await b.stat(p))?.remote === undefined), `download checks (${m}): the retry, after its timer, installs the real bytes`);
+      check(typeof entry?.fetchFailed?.why === "string" && !entry.fetchFailed.final, `download checks (${m}): the failure noted on its entry, to be tried again: ` + J(entry?.fetchFailed));
+      check(clock.fireNext(due), `download checks (${m}): retry timer fired`);
+      check(await until(async () => {
+        const file = await b.stat(p);
+        return file && file.remote === undefined && !cb.fetching && cb.stats.installed === i + 1 && sameBytes(await b.contents(file), data);
+      }), `download checks (${m}): the retry, after its timer, installs the real bytes`);
       check((await b.stat(p))?.fetchFailed === undefined, `download checks (${m}): …and the note is gone`);
     }
     check(cb.stats.urls === 4, "download checks: each item's signed URL asked for once, reused for its retry: " + cb.stats.urls);
@@ -1694,8 +1732,9 @@ async function downloadBudget() {
     const ns = nsOf(cb);
     check(await until(async () => (await metaGet(b.ws, `sync:${ns}:fetchPause`))?.until > clock.now()), "download budget: the queue paused, durably");
     const asked = cb.stats.urls;
+    if (!(await until(() => !cb.fetching))) throw new Error("download queue still running");
     await clock.advance(300_000);
-    await sleep(300);
+    await armed(cb, "fetchPause");
     check(cb.stats.urls === asked && (await b.stat("/q1.bin")).remote && (await b.stat("/q2.bin")).remote, "download budget: nothing asked during the pause: " + J({ asked, urls: cb.stats.urls, installed: cb.stats.installed }));
     await clock.advance(300_001);
     check(await until(async () => !(await b.stat("/q1.bin")).remote && !(await b.stat("/q2.bin")).remote), "download budget: resumed at its end; both installed: " + J({ urls: cb.stats.urls, installed: cb.stats.installed, failed: cb.stats.fetchFailed, debug: cb.debug() }));
@@ -1870,7 +1909,7 @@ async function rebuildCrashAfterAnnounce() {
   try {
     check(await until(async () => (await ctl("log")).rebuilt.length >= 2 && (await settled(w, c2)), 15_000), "rebuild crash: the next start sends rebuilt again, with the same through, and converges: " + J((await ctl("log")).rebuilt.map((r) => r.through)));
     // (exactly one more, from the next start, and none after it (r4: no second send while its answer is recorded))
-    await sleep(500);
+    await senderTurn(c2);
     const r = (await ctl("log")).rebuilt;
     check(r.length === 2 && r[1].at >= t2 && r[0].through === r[1].through, "rebuild crash: …exactly one send after the restart, with the same through " + J(r.map((x) => ({ through: x.through, afterRestart: x.at - t2 }))));
   } finally {
@@ -1901,7 +1940,7 @@ async function rebuildAckWindow() {
   const c = viewClient(w);
   try {
     check(await until(async () => (await ctl("log")).rebuilt.length >= 1 && (await settled(w, c)), 15_000), "rebuild ack window: announced and converged");
-    await sleep(500);
+    await senderTurn(c);
     const r = (await ctl("log")).rebuilt;
     check(ran === 1 && r.length === 1 && c.debug().inflight === 0, `rebuild ack window: the driver run twice inside the answer, one rebuilt sent, nothing left pending (${J({ ran, sent: r.length, inflight: c.debug().inflight })})`);
   } finally {
@@ -1919,7 +1958,7 @@ async function rebuildAckThrows() {
   const c = viewClient(w);
   try {
     check(await until(async () => (await ctl("log")).rebuilt.length >= 2 && (await settled(w, c)), 20_000), `rebuild ack throws: announced again on the next connection and converged (${J({ thrown, sent: (await ctl("log")).rebuilt.length, connects: c.stats.connects })})`);
-    await sleep(500);
+    await senderTurn(c);
     const r = (await ctl("log")).rebuilt;
     check(thrown >= 1 && r.length === 2 && r[0].through === r[1].through && c.stats.connects >= 2 && c.debug().inflight === 0, `rebuild ack throws: two sends (one a connection), the same through, nothing left pending (${J({ thrown, sent: r.length, connects: c.stats.connects, inflight: c.debug().inflight })})`);
   } finally {
@@ -1946,7 +1985,8 @@ async function rebuildExclusive() {
       }
       if (via === "idle") await clock.advance(W.CLIENT.idlePullMs + 1000);
       if (via === "ops") await w.mkdir("/mine");
-      await sleep(800);
+      if (via === "ops") await senderTurn(c);
+      else await until(() => c.stats.deferred > d0);
       const during = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
       const waited = via === "ops" || c.stats.deferred > d0;
       check(during.length === 0 && waited, `${what}: nothing else sent while the answer is held (${J({ sent: during, deferred: c.stats.deferred - d0 })})`);
@@ -1963,7 +2003,7 @@ async function rebuildExclusive() {
 }
 
 async function rebuildInvalidCrash() {
-  // (astra's qualification on #104: the page dies between halt() (in memory) and its flag's write.  The server's
+  // (the correctness review's qualification on #104: the page dies between halt() (in memory) and its flag's write.  The server's
   // invalid comes only once this device's refusals are at its cap, and each refusal acked here recorded the obligation
   // "refused" with its record's removal (refusalAtomic): so the crash loses the reason (invalid), never the rebuild.
   // Here the hook records that obligation, as those refusals have, then the page dies; restarted, the client rebuilds
@@ -1997,7 +2037,7 @@ async function rebuildInvalidCrash() {
   const c2 = viewClient(w);
   try {
     check(await until(async () => (await outbox(w)) === 0 && (await settled(w, c2)), 20_000), "rebuild invalid crash: restarted, converged, the record decided " + J(c2.status));
-    // (the order the front received them in: log.sent is appended as each message arrives (astra2's CORR-PR111-1: not
+    // (the order the front received them in: log.sent is appended as each message arrives (the correctness review's CORR-PR111-1: not
     // their times, which can be equal))
     const log = await ctl("log"), sent = log.sent.map((m) => m.t);
     const iReb = sent.indexOf("rebuilt"), iOps = sent.indexOf("ops"), nReb = sent.filter((t) => t === "rebuilt").length;
@@ -2317,7 +2357,7 @@ async function rebuildKickAfterHalt() {
     // once, (1) the server's log holding exactly that one ops message, (2) the client's current connection still the
     // one that sent it, with that ops request pending (unanswered: the held refusal), and (3) the sender idle: its loop
     // not running and no further run queued (running and again both false).  The log is read first; then the client's
-    // state is read synchronously, with no await between those reads and the release's request (astra3's snapshot
+    // state is read synchronously, with no await between those reads and the release's request (the correctness review's snapshot
     // hole: state read before an await is stale after it).  No sleep gates the release: the polling only waits for
     // that state, and then the state itself is the condition)
     const conn = await (async () => { for (let i = 0; i < 400; i++) { const k = c.conn; if (k && [...k.pending.values()].some((p) => p.kind === "ops")) return k; await sleep(25); } return null; })();
@@ -2348,7 +2388,7 @@ async function rebuildKickAfterHalt() {
 }
 
 async function rebuildCapUnsupported() {
-  // (astra's CORR-PR65-IMPL-2: the server's refusal limit (its exact answer, `invalid` "too many refused ops"), then
+  // (the correctness review's CORR-PR65-IMPL-2: the server's refusal limit (its exact answer, `invalid` "too many refused ops"), then
   // the rebuild's announce to core's real server, which has no `rebuilt` ("unknown message"): no reset, so a stable,
   // said halt, never a fabricated ack; nothing sent, no rebuild again, across a reconnect too)
   await account();
@@ -2363,7 +2403,7 @@ async function rebuildCapUnsupported() {
   try {
     check(await until(() => (c.status.reason ?? "").includes("can't reset"), 20_000), "cap, no reset: halted, said: " + J(c.status));
     const ns = nsOf(c);
-    await sleep(3000);
+    await senderTurn(c);
     const lg = await ctl("log");
     check(opsMessages(lg).length === 1 && lg.rebuilt.length === 1 && c.stats.rebuildPasses === 1, "cap, no reset: one announce, no op sent after it, no second rebuild (no loop): " + J({ ops: opsMessages(lg).length, rebuilt: lg.rebuilt.length, passes: c.stats.rebuildPasses }));
     check((await metaGet(w.ws, `sync:${ns}:rebuild`))?.why === "invalid" && (await all(w.ws, "outbox")).length === 1, "cap, no reset: the obligation kept, the record kept (nothing cleared by a made-up ack)");
@@ -2371,7 +2411,7 @@ async function rebuildCapUnsupported() {
     await ctl("log", { reset: true });
     const c2 = viewClient(w);
     check(await until(() => (c2.status.reason ?? "").includes("can't reset"), 20_000), "cap, no reset: a reconnect finds it halted");
-    await sleep(2500);
+    await senderTurn(c2);
     const lg2 = await ctl("log");
     check(opsMessages(lg2).length === 0 && lg2.rebuilt.length === 0 && c2.stats.rebuildPasses === 0, "cap, no reset: …and neither rebuilds nor sends: " + J({ ops: opsMessages(lg2).length, rebuilt: lg2.rebuilt.length, passes: c2.stats.rebuildPasses }));
     await stop(c2);
@@ -2381,7 +2421,7 @@ async function rebuildCapUnsupported() {
 }
 
 async function rebuildRefusalCoreServer() {
-  // (astra: an ordinary local rebuild against core's server (no `rebuilt`): a plain refusal needs no reset, so the
+  // (the correctness review: an ordinary local rebuild against core's server (no `rebuilt`): a plain refusal needs no reset, so the
   // pass completes on "unknown message" and sending resumes, once)
   await account();
   const w = await fresh();
@@ -2395,7 +2435,7 @@ async function rebuildRefusalCoreServer() {
   const c = viewClient(w);
   try {
     check(await until(() => c.stats.rebuildPasses >= 1 && c.status.state === "synced", 20_000), "core rebuild: refused, rebuilt, resumed: " + J({ passes: c.stats.rebuildPasses, status: c.status }));
-    await sleep(2000);
+    await senderTurn(c);
     check(c.stats.rebuildPasses === 1 && (await ctl("log")).rebuilt.length === 1, "core rebuild: one pass, one announce (no loop)");
     await w.mkdir("/after-core");
     check(await until(async () => (await settled(w, c)) && (await serverOps(w)).mine.some((o) => o.path === "/after-core")), "core rebuild: a later op accepted");
@@ -2490,37 +2530,7 @@ const hostOf = (w, answers = {}) => ({ say: () => {}, fail: () => {}, usage: () 
 const buttons = (el) => [...el.querySelectorAll("button")].map((b) => (b.disabled ? "[x] " : "") + b.textContent);
 const text = (el) => el.textContent;
 
-async function s5Poll() {
-  // (PanelPoll: one request in flight, one timer, the clamp, the backoff, and nothing after close)
-  check(W.clampDelay(-1) === undefined && W.clampDelay(1.5) === undefined && W.clampDelay("5") === undefined && W.clampDelay(Infinity) === undefined && W.clampDelay(10) === 1000 && W.clampDelay(5e9) === 600_000 && W.clampDelay(30_000) === 30_000, "poll: the server's delay validated and clamped to [1 s, 600 s]");
-  const clock = fakeClock();
-  let calls = 0, release = [];
-  const ask = () => { calls++; return new Promise((ok) => release.push(() => ok({ ok: false, why: "network" }))); };
-  const answers = [];
-  const p = new W.PanelPoll(ask, (a) => answers.push(a), () => 0.5, (ms, f) => clock.after(ms, f));
-  p.request(); p.request(); p.request();
-  check(calls === 1 && p.busy, "poll: single-flight (three asks, one request)");
-  const waits = [];
-  for (let i = 0; i < 7; i++) {
-    release.shift()();
-    await sleep(10);
-    waits.push(p.later());
-    await clock.advance(waits.at(-1));
-  }
-  check(J(waits) === J([2000, 4000, 8000, 16000, 32000, 60000, 60000]), "poll: the fallback backoff 2 s doubling to 60 s (jitter at its middle): " + J(waits));
-  // (closed during a fetch: its answer dropped; closed during a wait: no request after)
-  const n0 = answers.length;
-  p.close();
-  release.shift()?.();
-  await sleep(10);
-  await clock.advance(120_000);
-  check(answers.length === n0 && calls === 8 && !p.armed && !p.busy && clock.nextAt() === null, "poll: closed during a fetch, the answer dropped; no timer, no request after: " + J({ calls, timers: clock.nextAt() }));
-  const p2 = new W.PanelPoll(async () => ({ ok: false, why: "network" }), () => {}, () => 0.5, (ms, f) => clock.after(ms, f));
-  p2.request(); p2.later(5000); p2.close();
-  await clock.advance(10_000);
-  check(p2.requests === 1 && clock.nextAt() === null, "poll: closed during its backoff, nothing more");
-}
-
+// PanelPoll itself is in test-sync-client-units.mjs.
 async function s5Section() {
   // (the switch's shapes, from status alone; delete only with the server's precondition)
   const w = await fresh();
@@ -2538,9 +2548,7 @@ async function s5Section() {
   for (const [status, ok, what] of shapes) {
     const el = document.createElement("div"), srv = fakeServer(status);
     const s = W.syncSection(w, el, hostOf(w), { fetch: srv.fetch });
-    await until(() => el.textContent !== "" || status.reason === "not_allowlisted", 3000);
-    await sleep(50);
-    check(ok(el), "section: " + what + ": " + J(buttons(el)) + " " + text(el).slice(0, 120));
+    check(await until(() => srv.statusReads > 0 && !s.poll.busy && ok(el), 3000), "section: " + what + ": " + J(buttons(el)) + " " + text(el).slice(0, 120));
     check(srv.posts.length === 0, "section: " + what + ": nothing POSTed without a click");
     s.dispose();
   }
@@ -2569,8 +2577,10 @@ async function s5Reasons() {
   };
   const panel = async (w, status) => {
     const el = document.createElement("div"), s = W.syncSection(w, el, hostOf(w), { fetch: fetchAs(status) });
-    await until(() => el.textContent !== "", 2000);
-    await sleep(100);
+    // The hidden shape never acquires text. The status answer starts a
+    // final read of the local lifecycle, so queue a write barrier behind it.
+    if (!(await until(() => !s.poll.busy))) throw new Error("status unanswered");
+    await rawTx(w.ws, ["meta"], () => {});
     const t = text(el);
     s.dispose();
     return t;
@@ -2592,11 +2602,15 @@ async function s5Delete() {
   const status = { available: true, state: "active", generation: 3, limit_bytes: 1000, used_bytes: 10 };
   const run = async (answers, what, extra = {}) => {
     const el = document.createElement("div"), srv = fakeServer(extra.status ?? status), clock = fakeClock();
-    srv.next = answers;
+    srv.next = [...answers];
     const s = W.syncSection(w, el, hostOf(w, extra), { fetch: srv.fetch, random: () => 0.5, after: (ms, f) => clock.after(ms, f) });
     await until(() => /Delete my synced data/.test(buttons(el).join()), 3000);
     [...el.querySelectorAll("button")].find((b) => /Delete my synced data/.test(b.textContent)).click();
-    await sleep(200);
+    // The prompt follows the lifecycle read. The cancelled path ends
+    // there, the others redraw on a reply (or the follow-up status).
+    if (!answers.length) await rawTx(w.ws, ["meta"], () => {});
+    const reply = /another account|Try again in|turned on again since|Deleting your synced data|Couldn't confirm the deletion/;
+    if (answers.length && !(await until(() => reply.test(text(el))))) throw new Error("delete not drawn");
     return { el, srv, clock, s, what };
   };
   // (409: nothing deleted, said; the body carried the account and the generation)
@@ -2611,7 +2625,6 @@ async function s5Delete() {
   r = await run([{ status: 429, body: { retry_after: 5000 } }]);
   check(/\[x\] Try again in 5 s/.test(buttons(r.el).join()), "delete: 429: Retry disabled for the server's wait: " + J(buttons(r.el)));
   await r.clock.advance(60_000);
-  await sleep(50);
   check(r.srv.deletes.length === 1 && /Delete my synced data/.test(buttons(r.el).join()) && !/\[x\] Delete/.test(buttons(r.el).join()), "delete: after the wait, enabled again, still one POST (no automatic retry): " + J(buttons(r.el)));
   r.s.dispose();
   check(r.clock.nextAt() === null, "delete: closed: no timer left");
@@ -2630,14 +2643,12 @@ async function s5Delete() {
   r.s.dispose();
   // (a lost answer: one read-only status; same generation active: Retry by a click only)
   r = await run([{ throw: true }]);
-  await sleep(200);
   check(r.srv.deletes.length === 1 && /Couldn't confirm the deletion/.test(text(r.el)), "delete: a lost answer: said, no POST again: " + text(r.el).slice(0, 100));
   r.s.dispose();
   // (a lost answer, and status shows a later generation: the stale branch)
   // (the first status read (the panel's draw) at generation 3; every later one (the lost answer's) at 5)
   let reads = 0;
   r = await run([{ throw: true }], "", { status: () => (reads++ === 0 ? status : { ...status, generation: 5 }) });
-  await sleep(300);
   check(/turned on again since/.test(text(r.el)) && r.srv.deletes.length === 1, "delete: lost, then a later generation active: the stale branch");
   r.s.dispose();
 }
@@ -2726,84 +2737,81 @@ async function s5Retry() {
     if (me === "other") return new Response(JSON.stringify({ account_id: "00000000-0000-4000-8000-0000000000ff" }), { status: 200, headers: { "content-type": "application/json" } });
     return new Response("{}", { status: me, headers: { "content-type": "application/json" } });
   };
+  const clock = fakeClock();
   const saved = { ...W.OWNER };
   Object.assign(W.OWNER, { retryMs: 100, retryMaxMs: 400 });
   try {
     for (const transient of ["throw", 503, 429]) {
       me = transient;
       asked = 0;
-      const o = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+      const o = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
       o.start();
-      // (each try asks once: 1 at load, then after 100, 200, 400, 400 ms…)
-      const t0 = Date.now();
-      check(await until(() => asked >= 4, 5000), `retry (${transient}): asked again on its own: ${asked}`);
-      const took = Date.now() - t0;
-      check(o.client === null && took >= 650, `retry (${transient}): no client while it can't ask, the waits doubling (4 asks after ${took} ms)`);
-      const n = asked;
-      await new Promise((r) => setTimeout(r, 900));
-      check(asked - n >= 1 && asked - n <= 3, `retry (${transient}): the wait bounded at its maximum: ${asked - n} asks in 900 ms`);
-      // (the session answers again: a client starts, and nothing waits any more)
-      me = "real";
+      // Each completed reconcile has either armed the retry or started the client.
+      for (const [i, ms] of [100, 200, 400, 400].entries()) {
+        await S("retry: reconcile", () => o.reconciling);
+        check(o.client === null && asked === i + 1 && clock.nextAt() === clock.now() + ms, `retry (${transient}): ask ${asked}, next in ${ms} ms`);
+        if (i === 3) me = "real";
+        await clock.advance(ms);
+      }
       check(await until(() => o.view().s.state === "synced", 15_000), `retry (${transient}): the session answers: a client starts and syncs`);
-      const settled = asked;
-      await new Promise((r) => setTimeout(r, 900));
-      check(asked === settled && o.stats.retries >= 3, `retry (${transient}): once running, no more tries: ${asked - settled}`);
+      check(!o.retry && o.retryWait === W.OWNER.retryMs && o.stats.retries === 4, `retry (${transient}): once running, no more tries`);
       o.destroy();
     }
     // (a request that hangs is given up after its bound, and tried again: the owner never waits on it for good)
-    Object.assign(W.OWNER, { askMs: 200 });
     me = "hang";
     asked = 0;
-    const oh = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+    const oh = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
     oh.start();
-    check(await until(() => asked >= 3 && oh.stats.retries >= 2, 5000), "retry: a hung /api/share/me is given up after its bound and tried again: " + J({ asked, retries: oh.stats.retries }));
-    me = "real";
+    for (const [i, ms] of [100, 200].entries()) {
+      if (!(await until(() => asked === i + 1))) throw new Error("session request missing");
+      await clock.advance(W.OWNER.askMs);
+      await S("retry: reconcile", () => oh.reconciling);
+      if (i === 1) me = "real";
+      await clock.advance(ms);
+    }
+    check(await until(() => asked >= 3 && oh.stats.retries >= 2), "retry: a hung /api/share/me is given up after its bound and tried again: " + J({ asked, retries: oh.stats.retries }));
     check(await until(() => oh.view().s.state === "synced", 15_000), "retry: …and once it answers, a client starts");
     oh.destroy();
-    Object.assign(W.OWNER, { askMs: saved.askMs });
     // (final answers: no try again)
     for (const final of [401, 403, "other"]) {
       me = final;
       asked = 0;
-      const o = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+      const o = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
       o.start();
-      await until(() => asked >= 1, 5000);
-      await new Promise((r) => setTimeout(r, 900));
-      check(asked === 1 && o.client === null && o.stats.retries === 0, `retry: ${final} is a final no: asked once, no client, no try again (${asked})`);
+      await S("retry: reconcile", () => o.reconciling);
+      check(asked === 1 && o.client === null && o.stats.retries === 0 && !o.retry, `retry: ${final} is a final no: asked once, no client, no try again (${asked})`);
       o.destroy();
     }
     // (back online: a waiting try goes at once, the wait being long)
     Object.assign(W.OWNER, { retryMs: 60_000, retryMaxMs: 60_000 });
     me = "throw";
     asked = 0;
-    const o1 = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+    const o1 = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
     o1.start();
-    await until(() => asked >= 1, 5000);
+    await S("retry: reconcile", () => o1.reconciling);
     me = "real";
-    const tOn = Date.now();
     window.dispatchEvent(new Event("online"));
     // (synced long before the 60 s wait, its timer never having fired; the client itself asks /api/share/me too)
-    check(await until(() => o1.view().s.state === "synced", 15_000) && Date.now() - tOn < 15_000 && o1.stats.retries === 0, "retry: an online event sends the waiting try at once (not its timer): " + J({ ms: Date.now() - tOn, retries: o1.stats.retries }));
-    // (a client starting reset the wait: unreachable again after it stops, the first wait is the shortest again)
+    check(await until(() => o1.view().s.state === "synced", 15_000) && o1.stats.retries === 0, "retry: an online event sends the waiting try at once (not its timer): " + J({ retries: o1.stats.retries }));
     o1.destroy();
     Object.assign(W.OWNER, { retryMs: 100, retryMaxMs: 400 });
     // (pagehide: the waiting try cleared, nothing more asked)
     me = "throw";
     asked = 0;
-    const o2 = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+    const o2 = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
     o2.start();
-    await until(() => asked >= 1, 5000);
+    await S("retry: reconcile", () => o2.reconciling);
     o2.suspend();
-    await new Promise((r) => setTimeout(r, 700));
-    check(asked === 1 && o2.stats.retries === 0, "retry: pagehide clears the waiting try: " + asked);
+    await clock.advance(W.OWNER.retryMs);
+    check(asked === 1 && o2.stats.retries === 0 && !o2.retry, "retry: pagehide clears the waiting try: " + asked);
     o2.destroy();
     // (sync off here: the session isn't asked, and nothing waits)
     await new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); const m = tx.objectStore("meta"); const r = m.get("sync:current"); r.onsuccess = () => m.put({ ...r.result, off: true }, "sync:current"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     asked = 0;
-    const o3 = W.SyncOwner.of(w, { origin: location.origin, fetch: fetchMe });
+    const o3 = W.SyncOwner.of(w, { origin: location.origin, clock, fetch: fetchMe });
     o3.start();
-    await new Promise((r) => setTimeout(r, 700));
-    check(asked === 0 && o3.stats.retries === 0 && o3.client === null, "retry: sync off here: nothing asked, nothing waits: " + asked);
+    await S("retry: reconcile", () => o3.reconciling);
+    check(asked === 0 && o3.stats.retries === 0 && o3.client === null && !o3.retry, "retry: sync off here: nothing asked, nothing waits: " + asked);
     o3.destroy();
   } finally {
     Object.assign(W.OWNER, saved);
@@ -2867,15 +2875,19 @@ async function s5UnsentTail() {
   [...el.querySelectorAll("button")].find((b) => /Turn on sync/.test(b.textContent)).click();
   check(await until(() => o0.view().s.state === "synced", 15_000), "tail: sync on, a client synced");
   sec.dispose();
+  const run = o0.run, c0 = o0.client;
   o0.destroy();
+  await S("unsent: sender stopped", () => run);
+  // (the sender's loop (kick, drain: what scans and writes the watermark) runs outside `run`: a drain under way when the
+  // client stopped finishes after it, so it is waited for too)
+  check(await until(() => !c0?.running, 15_000), "unsent: the stopped client's sender drained");
   // (the watermark, once the stopped client has left it still: what the tail is counted from)
   const scannedMark = () => new Promise((ok, no) => {
     const st = w.ws.transaction("meta").objectStore("meta"), k = st.getAllKeys();
     k.onsuccess = () => { const key = k.result.find((x) => /^sync:.*:scanned$/.test(String(x))); if (key === undefined) return ok(null); const g = st.get(key); g.onsuccess = () => ok(g.result ?? null); g.onerror = () => no(g.error); };
     k.onerror = () => no(k.error);
   });
-  let mark = await scannedMark();
-  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 250)); const m = await scannedMark(); if (m === mark && i >= 3) break; mark = m; }
+  const mark = await scannedMark();
   // (the tail: TAIL ops applied from the server, logged past the watermark, as a stopped client leaves them)
   const TAIL = 5000;
   await new Promise((ok, no) => { const tx = w.ws.transaction("ops", "readwrite"); const ops = tx.objectStore("ops"); for (let i = 0; i < TAIL; i++) ops.add({ op: "noop", origin: "server", t: 0 }); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
@@ -2918,8 +2930,12 @@ async function s5UnsentCap() {
   [...el.querySelectorAll("button")].find((b) => /Turn on sync/.test(b.textContent)).click();
   check(await until(() => o0.view().s.state === "synced", 15_000), "cap: sync on, a client synced");
   sec.dispose();
+  const run = o0.run, c0 = o0.client;
   o0.destroy();
-  await sleep(1000);
+  await S("unsent: sender stopped", () => run);
+  // (the sender's loop (kick, drain: what scans and writes the watermark) runs outside `run`: a drain under way when the
+  // client stopped finishes after it, so it is waited for too)
+  check(await until(() => !c0?.running, 15_000), "unsent: the stopped client's sender drained");
   // (the namespace's watermark moved to the last op: nothing past it; then the outbox and the ops set as each control asks)
   const tx = (mode, f) => new Promise((ok, no) => { const t = w.ws.transaction(["meta", "ops"], mode); let out; Promise.resolve(f(t)).then((x) => (out = x)); t.oncomplete = () => ok(out); t.onerror = () => no(t.error); });
   const ns = await tx("readonly", (t) => new Promise((ok) => { const k = t.objectStore("meta").getAllKeys(); k.onsuccess = () => ok(String(k.result.find((x) => /^sync:.*:scanned$/.test(String(x)))).slice(5, -8)); }));
@@ -3055,145 +3071,7 @@ async function readyClient() {
     await stop(c);
   }
 }
-async function readyWrapper() {
-  // (syncReady's own rules, with owners made here: one deadline and the caller's abort over the whole call, its first
-  // reads included, and nothing done after it ends; another lifecycle: off; a log that can't be read: refused)
-  const life = { ns: "n:1", epoch: 0 };
-  const fake = (o = {}) => {
-    const f = { refreshed: [], subs: new Set(), snap: { state: "synced" }, life: { ...life }, gen: 1,
-      reconcile: () => Promise.resolve(), durable: () => Promise.resolve({ ...life }),
-      lifecycle() { return this.life ? { ...this.life } : null; }, holderGen() { return this.gen; },
-      refresh(t) { this.refreshed.push(t); }, view() { return { from: "own", s: this.snap }; },
-      onChange(cb) { this.subs.add(cb); return () => this.subs.delete(cb); }, tell() { for (const cb of [...this.subs]) cb(); }, ...o };
-    return f;
-  };
-  const never = () => new Promise(() => {});
-  const timed = async (p) => { const t = performance.now(); const r = await p; return { r, ms: performance.now() - t }; };
-  // (a reconcile that never ends: the deadline still ends the call, and nothing is asked or listened to after)
-  {
-    const f = fake({ reconcile: never });
-    const { r, ms } = await timed(W.syncReady(f, { timeoutMs: 150 }));
-    check(r === "timeout" && ms < 1000 && f.refreshed.length === 0 && f.subs.size === 0, "ready wrapper: a stalled reconcile: timeout at the deadline, nothing refreshed or listened to: " + J({ r, ms: Math.round(ms), refreshed: f.refreshed.length }));
-  }
-  // (a timeout asked past the cap: the deadline used is the cap's, SYNC_READY.maxMs (the timer's delay, read where it is
-  // set: the timer itself run at once))
-  {
-    const f = fake({ reconcile: never });
-    const real = globalThis.setTimeout, delays = [];
-    globalThis.setTimeout = (cb, d, ...a) => { delays.push(d); return real(cb, 0, ...a); };
-    // (the timer is set as the call is made, synchronously: the stub only for that)
-    let p;
-    try {
-      p = W.syncReady(f, { timeoutMs: 10 * W.SYNC_READY.maxMs });
-    } finally {
-      globalThis.setTimeout = real;
-    }
-    const r = await p;
-    check(r === "timeout" && delays[0] === W.SYNC_READY.maxMs, "ready wrapper: a timeout past the cap waits the cap, never longer: " + J({ r, delays }));
-  }
-  // (the time the first reads take counts against the deadline)
-  {
-    const f = fake({ reconcile: () => sleep(200) });
-    const { r, ms } = await timed(W.syncReady(f, { timeoutMs: 300 }));
-    check(r === "timeout" && ms < 600, "ready wrapper: 200 ms of reconcile counts: timeout at about 300 ms, not 500: " + J({ r, ms: Math.round(ms) }));
-  }
-  // (aborted during reconcile, and during durable: ended at once, no refresh or listener after, even when they end later)
-  for (const at of ["reconcile", "durable"]) {
-    let go;
-    const gate = new Promise((ok) => (go = ok));
-    const f = fake(at === "reconcile" ? { reconcile: () => gate } : { durable: () => gate.then(() => ({ ...life })) });
-    const ac = new AbortController();
-    const p = W.syncReady(f, { signal: ac.signal, timeoutMs: 10_000 });
-    await sleep(50);
-    ac.abort();
-    const { r, ms } = await timed(p);
-    go();
-    await sleep(50);
-    check(r === "timeout" && ms < 200 && f.refreshed.length === 0 && f.subs.size === 0, `ready wrapper: aborted during ${at}: ended at once, nothing asked after it ends: ` + J({ r, ms: Math.round(ms), refreshed: f.refreshed.length, subs: f.subs.size }));
-  }
-  // (an error reading the owner's state, in reconcile or in durable: timeout, never off)
-  for (const at of ["reconcile", "durable"]) {
-    const f = fake(at === "reconcile" ? { reconcile: () => Promise.reject(new Error("storage")) } : { durable: () => Promise.reject(new Error("storage")) });
-    const r = await W.syncReady(f, { timeoutMs: 5000 });
-    check(r === "timeout" && f.refreshed.length === 0, `ready wrapper: ${at} failing: timeout, not off: ` + r);
-  }
-  // (the lifecycle known at the call changed while reconcile was held: off, no token given; none known at the call:
-  // the one the first reconcile finds)
-  {
-    let go;
-    const f = fake({ reconcile: () => new Promise((ok) => (go = ok)) });
-    const p = W.syncReady(f, { timeoutMs: 5000 });
-    await sleep(20);
-    f.life = { ns: "other:1", epoch: 0 };
-    go();
-    check((await p) === "off" && f.refreshed.length === 0, "ready wrapper: another account while reconcile was held: off, no token given");
-    const e = fake();
-    let go2;
-    e.reconcile = () => new Promise((ok) => (go2 = ok));
-    e.life = { ns: "n:1", epoch: 0 };
-    const p2 = W.syncReady(e, { timeoutMs: 5000 });
-    await sleep(20);
-    e.life = { ns: "n:1", epoch: 1 };
-    go2();
-    check((await p2) === "off", "ready wrapper: another epoch while reconcile was held: off");
-    const g = fake({ life: null });
-    g.reconcile = () => { g.life = { ...life }; return Promise.resolve(); };
-    const p3 = W.syncReady(g, { timeoutMs: 5000 });
-    await sleep(30);
-    check(g.refreshed.length === 1, "ready wrapper: no lifecycle known at the call: the first reconcile's taken, the token given");
-    g.snap = { state: "synced", ready: [g.refreshed[0]] };
-    g.tell();
-    check((await p3) === "current", "ready wrapper: …and answered");
-  }
-  // (already aborted: timeout, nothing read)
-  {
-    let read = 0;
-    const f = fake({ reconcile: () => { read++; return Promise.resolve(); } });
-    const ac = new AbortController();
-    ac.abort();
-    check((await W.syncReady(f, { signal: ac.signal })) === "timeout" && read === 0, "ready wrapper: called aborted: timeout, nothing read");
-  }
-  // (another account's lifecycle meanwhile, before and after the token is given: off)
-  {
-    const f = fake();
-    const p = W.syncReady(f, { timeoutMs: 5000 });
-    await sleep(30);
-    check(f.refreshed.length === 1, "ready wrapper: the token given once");
-    f.life = { ns: "other:1", epoch: 0 };
-    f.tell();
-    check((await p) === "off", "ready wrapper: another account meanwhile: off");
-    const g = fake({ durable: () => Promise.resolve({ ns: "other:1", epoch: 0 }) });
-    check((await W.syncReady(g, { timeoutMs: 5000 })) === "off" && g.refreshed.length === 0, "ready wrapper: the durable lifecycle not the owner's: off, no token given");
-    const h = fake({ life: null });
-    check((await W.syncReady(h, { timeoutMs: 5000 })) === "off", "ready wrapper: sync off: off");
-  }
-  // (a log that can't be read: refused; the token's answer: current, its own only; another holder: given again)
-  {
-    const f = fake();
-    const p = W.syncReady(f, { timeoutMs: 5000 });
-    await sleep(30);
-    f.snap = { state: "paused", stuck: true };
-    f.tell();
-    check((await p) === "refused", "ready wrapper: the holder's log stuck: refused");
-    const g = fake();
-    const q = W.syncReady(g, { timeoutMs: 5000 });
-    await sleep(30);
-    g.snap = { state: "synced", ready: ["zzzzzzzzzzzz"] };
-    g.tell();
-    await sleep(30);
-    g.gen = 2;
-    g.tell();
-    check(g.refreshed.length === 2 && g.refreshed[0] === g.refreshed[1], "ready wrapper: another holder: the same token given to it");
-    g.snap = { state: "synced", ready: [g.refreshed[0]] };
-    g.tell();
-    check((await q) === "current", "ready wrapper: only its own token answers it");
-    // (each call its own token: a caller's is never taken)
-    const k = fake();
-    const a = W.syncReady(k, { timeoutMs: 200 }), b = W.syncReady(k, { timeoutMs: 200, token: "zzzzzzzzzzzz" });
-    await Promise.all([a, b]);
-    check(k.refreshed.length === 2 && k.refreshed[0] !== k.refreshed[1] && !k.refreshed.includes("zzzzzzzzzzzz") && k.refreshed.every((t) => /^[0-9a-z]{12}$/.test(t)), "ready wrapper: each call makes its own token, never the caller's: " + J(k.refreshed));
-  }
-}
+// The wrapper with a stand-in owner is in test-sync-client-units.mjs.
 async function readyOwner() {
   // (syncReady through the owner: the holding tab answers; a follower's call answered by the holder; the holder going
   // away meanwhile (another tab takes over): answered by the new one; sync turned off meanwhile: "off"; never "current"
@@ -3308,7 +3186,7 @@ async function s5Rows() {
   owner.destroy();
 }
 
-// ---- step 5, review round 1 (#130): astra3's CORR-PR130-1/2, daybreak3's CORR-PR130-1 and TEST-PR130-2
+// ---- step 5, review round 1 (#130): the correctness review's CORR-PR130-1/2, the hardening review's CORR-PR130-1 and TEST-PR130-2
 
 /** A gate: a promise and the function that opens it. */
 function gate() { let open; const p = new Promise((ok) => (open = ok)); return { p, open }; }
@@ -3317,7 +3195,7 @@ const nsFor = (w, lead, gen = 1) => `${lead.repeat(64)}:${gen}:${w.device}`;
 const click = (el, re) => [...el.querySelectorAll("button")].find((b) => re.test(b.textContent)).click();
 
 async function s5Races() {
-  // (astra3's CORR-PR130-1: a late delete or enable answer is applied here only if this browser's lifecycle is still
+  // (the correctness review's CORR-PR130-1: a late delete or enable answer is applied here only if this browser's lifecycle is still
   // the one the action saw; another tab's newer lifecycle is never turned off or replaced)
   const status = { available: true, state: "active", generation: 3, limit_bytes: 1000, used_bytes: 10 };
   const lease = (w) => metaGet(w.ws, "sync:current");
@@ -3337,7 +3215,6 @@ async function s5Races() {
     if (answer.throw) st = { ...status, state: "deleting" };
     g.open();
     await until(() => /changed meanwhile|Deleting your synced data|no synced data/.test(text(el) + buttons(el).join()), 3000);
-    await sleep(100);
     const l = await lease(w);
     if (change) check(l.ns === nsB && !l.off && /changed meanwhile/.test(text(el)), `races: delete answered ${what} after another tab turned on B: B left on, and said: ` + J({ l, note: text(el).slice(0, 160) }));
     else check(l.off === true, `races: delete answered ${what}, nothing changed meanwhile: sync off here, as before: ` + J(l));
@@ -3358,14 +3235,20 @@ async function s5Races() {
     await until(() => srv.posts.length === 1, 3000);
     const nsB = nsFor(w, "e");
     if (change) await W.switchTo(w, nsB);
-    s.dispose();
-    g.open();
-    await sleep(300);
+    // (the late answer's lease transaction opens right after this hook: reached, then a meta barrier queued behind it)
+    let reached = false;
+    W.OLD_SYNC_HOOK.between = async () => { setTimeout(() => (reached = true), 0); };
+    try {
+      s.dispose();
+      g.open();
+      check(await until(() => reached, 5000), "races: the late answer reached its lease transaction");
+    } finally { delete W.OLD_SYNC_HOOK.between; }
+    await rawTx(w.ws, ["meta"], () => {});
     const l = await lease(w);
     if (change) check(l.ns === nsB && !l.off, "races: an enable answered after another tab turned on B (the panel closed): B kept: " + J(l));
     else check(l && /:9:/.test(l.ns) && !l.off, "races: an enable answered with nothing changed meanwhile: applied: " + J(l));
   }
-  // (astra3's CORR-PR130-3, their sequence: A's delete loses its answer; the follow-up status read is held after /me;
+  // (the correctness review's CORR-PR130-3, their sequence: A's delete loses its answer; the follow-up status read is held after /me;
   // another tab switches this browser to B, whose limit is 2,000; A's "off, limit 1,000" status is then released.  It
   // is never applied: not to the lease, not to the plan's limit (what the holder publishes), not to the panel; the
   // status is asked afresh and B's applied)
@@ -3388,7 +3271,7 @@ async function s5Races() {
     owner.limit = { limit_bytes: 2000, used_bytes: 5 };
     st = { available: true, state: "off", limit_bytes: 1000, used_bytes: 10 };
     held.open();
-    await sleep(300);
+    await until(() => srv.statusReads >= r0 + 2);
     const l = await lease(w);
     check(l.ns === nsB && !l.off && owner.limit?.limit_bytes === 2000 && /Delete my synced data/.test(buttons(el).join()) && !/no synced data/.test(text(el)), "races: A's stale status after the switch to B: B left on, B's limit kept (the publication's source), the panel not drawn from it: " + J({ l, limit: owner.limit, buttons: buttons(el), text: text(el).slice(0, 160) }));
     st = { available: true, state: "active", generation: 4, limit_bytes: 2000, used_bytes: 5 };
@@ -3412,7 +3295,7 @@ async function s5Races() {
 }
 
 async function s5DetailsGap() {
-  // (daybreak3's CORR-PR130-1-R2: the draw's generation checked after every await: a details read completing after its
+  // (the hardening review's CORR-PR130-1-R2: the draw's generation checked after every await: a details read completing after its
   // draw went stale (the panel closed, or redrawn) starts nothing more, not even the second durable read)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "d"));
@@ -3430,7 +3313,7 @@ async function s5DetailsGap() {
     s.dispose();
     const d0 = durables;
     reads[0].open(result(1));
-    await sleep(200);
+    await reads[0].p;
     check(durables === d0, `details gap: closed between the read and the second durable read: that read never begun (${durables - d0} begun)`);
     // (redrawn in the gap: the older draw's completion begins nothing; the newer one's runs and renders)
     const el2 = document.body.appendChild(document.createElement("div"));
@@ -3440,7 +3323,7 @@ async function s5DetailsGap() {
     await until(() => reads.length === 3, 3000);
     const d1 = durables;
     reads[1].open(result(2));
-    await sleep(200);
+    await reads[1].p;
     check(durables === d1, `details gap: redrawn between the read and the second durable read: the older draw began no read (${durables - d1} begun)`);
     reads[2].open(result(3));
     check(await until(() => /3 items sync kept aside/.test(text(el2)), 3000) && durables === d1 + 1 && !/2 items/.test(text(el2)), "details gap: …the newest draw's completion reads and renders: " + text(el2).slice(0, 120));
@@ -3453,7 +3336,7 @@ async function s5DetailsGap() {
 }
 
 async function s5Refused() {
-  // (sync-docs' follow-up, @sagebrush's calls: a change the server refused never leaves the foot at "Synced" alone.  The
+  // (sync-docs' follow-up, the coordinator's calls: a change the server refused never leaves the foot at "Synced" alone.  The
   // foot counts the refusals nobody has looked at and points to their list; the list shows every one kept; opening it
   // marks them looked at by number (never by clock), the mark only moving on; the count goes, the list stays open)
   const now = Date.now();
@@ -3517,7 +3400,7 @@ async function s5Refused() {
 }
 
 async function s5ConfirmFetched() {
-  // (@sagebrush's ruling (b) on the backlog's item 3: turning sync on again where it was used before, the confirm says
+  // (the coordinator's ruling (b) on the backlog's item 3: turning sync on again where it was used before, the confirm says
   // the files may include ones fetched from other devices; a device that never used sync says nothing of it)
   const said = {};
   for (const [name, used, files] of [["used", true, 1], ["usedNoFiles", true, 0], ["never", false, 1]]) {
@@ -3605,7 +3488,7 @@ async function s5SidebarStale() {
     owner.changed();
     const off = await until(() => fsync() === "Sync off", 3000);
     release({ ids: ["n1", "n2"], over: false });
-    await sleep(200);
+    await scheduler.yield();
     check(pending && off && reads === 1 && fsync() === "Sync off", "sidebar line: a read begun while offline, resolved after sync went off, never paints over \"Sync off\": " + J({ pending, off, reads, line: fsync() }));
   } finally {
     release?.({ ids: [], over: false });
@@ -3617,7 +3500,7 @@ async function s5SidebarStale() {
 }
 
 async function s5Notebooks() {
-  // (follow-up 3, @sagebrush's (C): the foot counts notebooks with edits waiting while offline or syncing, says those
+  // (follow-up 3, the coordinator's (C): the foot counts notebooks with edits waiting while offline or syncing, says those
   // this page's document sync stopped as "can't sync", says "notebook edits" when they can't be counted, and nothing for
   // none; never "patches")
   const now = Date.now();
@@ -3670,37 +3553,8 @@ async function s5Notebooks() {
   }
 }
 
-async function s5Wire() {
-  // (daybreak3's TEST-PR130-2-R2: a status publication within STATUS_PUB.maxBytes, the whole serialized message
-  // measured, UTF-8: a maximum-width namespace, the largest numbers, every optional field, and long reasons, of ASCII,
-  // of 4-byte characters, mixed and random; the reason cut by code points to the longest that fits)
-  const MAX = Number.MAX_SAFE_INTEGER;
-  const ns = `${"f".repeat(64)}:${"9".repeat(15)}:${"e".repeat(16)}`;
-  const bytes = (m) => new TextEncoder().encode(JSON.stringify(m)).length;
-  const hexr = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n / 2)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const reasons = { ascii: "x".repeat(2000), astral: "\u{1F600}".repeat(600), mixed: Array.from({ length: 900 }, (_, i) => ["a", "\u00e9", "\u6f22", "\u{1F600}"][i % 4]).join(""), random: hexr(1500), quotes: '"\\'.repeat(400) };
-  const out = {};
-  for (const [k, reason] of Object.entries(reasons)) {
-    const m = W.statusMessage(ns, MAX, MAX, MAX, { state: "offline", waiting: MAX, reason, lastSynced: MAX, resumesAt: MAX, full: true, limit: { limit_bytes: MAX, used_bytes: MAX } });
-    const n = bytes(m), r = m.snapshot.reason ?? "";
-    out[k] = n;
-    check(n <= W.STATUS_PUB.maxBytes && n > W.STATUS_PUB.maxBytes - 16 && m.t === "status" && m.ns === ns && m.rev === MAX && reason.startsWith(r) && r.length > 0 && !/[\ud800-\udbff]$/.test(r), `wire: ${k} reason: the whole message ${n} UTF-8 bytes (at most ${W.STATUS_PUB.maxBytes}), its reason cut to ${Array.from(r).length} code points, whole ones`);
-  }
-  // (a short one untouched)
-  // (syncReady's answers too, at their most (READY.tokens), with `stuck` and `used`: within the bound, the reason first
-  // to go, then the oldest answers; the newest answer kept)
-  {
-    const ready = Array.from({ length: W.READY.tokens }, (_, i) => "t".repeat(10) + String(i).padStart(2, "0"));
-    const big = W.statusMessage(ns, MAX, MAX, MAX, { state: "paused", waiting: MAX, reason: "x".repeat(600), used: true, lastSynced: MAX, resumesAt: MAX, full: true, limit: { limit_bytes: MAX, used_bytes: MAX }, ready, stuck: true });
-    const nb = bytes(big);
-    check(nb <= W.STATUS_PUB.maxBytes && big.snapshot.stuck === true && big.snapshot.ready?.at(-1) === ready.at(-1) && big.snapshot.reason === undefined, "wire: the worst case with syncReady's answers, stuck and used: within the bound, the newest answer kept: " + J({ bytes: nb, kept: big.snapshot.ready?.length }));
-  }
-  const m = W.statusMessage(ns, 1, 2, 3, { state: "synced", reason: "ok" });
-  check(m.snapshot.reason === "ok" && bytes(m) <= W.STATUS_PUB.maxBytes, "wire: a message that fits is sent as it is: " + J(out));
-}
-
 async function s5Takeover() {
-  // (astra3's CORR-PR130-2: the holder's connection drops and another tab takes the lock while it rediscovers; the
+  // (the correctness review's CORR-PR130-2: the holder's connection drops and another tab takes the lock while it rediscovers; the
   // former holder follows the new holder's foot and publishes nothing, even asked)
   await account();
   const nm = names();
@@ -3731,7 +3585,7 @@ async function s5Takeover() {
 }
 
 async function s5Details() {
-  // (daybreak3's CORR-PR130-1: details reads resolved out of order, across a lifecycle switch, after close: only the
+  // (the hardening review's CORR-PR130-1: details reads resolved out of order, across a lifecycle switch, after close: only the
   // newest draw's read renders, once, in its own container; nothing touches the panel after close; a failure is said)
   const w = await fresh();
   await W.switchTo(w, nsFor(w, "f"));
@@ -3748,9 +3602,11 @@ async function s5Details() {
   await until(() => reads.length > n1, 3000);
   // (the newest first, then every older one: the older answers, resolved last, are dropped)
   reads.at(-1).open(result(2));
-  await sleep(100);
+  await until(() => blocks().includes("2 items sync kept aside"));
   for (const r of reads.slice(0, -1)) r.open(result(1));
-  await sleep(150);
+  await Promise.all(reads.slice(0, -1).map((r) => r.p));
+  // (the panel renders only after its own durable() read: barrier on meta, so a stale render lands before the check)
+  await rawTx(w.ws, ["meta"], () => {});
   check(J(blocks()) === J(["2 items sync kept aside"]), "details: older reads resolved last never render; one block, the newest: " + J(blocks()));
   // (a read across a lifecycle switch: not rendered)
   const n2 = reads.length;
@@ -3759,7 +3615,8 @@ async function s5Details() {
   const across = reads.at(-1);
   await W.switchTo(w, nsFor(w, "9"));
   across.open(result(3));
-  await sleep(150);
+  await across.p;
+  await rawTx(w.ws, ["meta"], () => {});
   check(!blocks().includes("3 items sync kept aside"), "details: a read across a lifecycle switch is not rendered: " + J(blocks()));
   // (a failed read: said in its own container, nothing unhandled)
   const n3 = reads.length;
@@ -3767,7 +3624,7 @@ async function s5Details() {
   await until(() => reads.length > n3, 3000);
   for (const r of reads.slice(n3, -1)) r.open(result(4));
   reads.at(-1).open(Promise.reject(new Error("read failed")));
-  await sleep(150);
+  await until(() => /sync details can't be read now/.test(text(el)));
   check(/sync details can't be read now/.test(text(el)) && blocks().length === 0, "details: a failed read is said in its container: " + text(el).slice(0, 160));
   // (closed with a read pending: nothing changes after)
   const n4 = reads.length;
@@ -3776,13 +3633,14 @@ async function s5Details() {
   const before = el.innerHTML;
   s.dispose();
   for (const r of reads.slice(n4)) r.open(result(9));
-  await sleep(150);
+  await Promise.all(reads.slice(n4).map((r) => r.p));
+  await rawTx(w.ws, ["meta"], () => {});
   check(el.innerHTML === before, "details: reads resolved after close change nothing");
   el.remove();
 }
 
 async function s5Flood() {
-  // (daybreak3's TEST-PR130-2, plan r4 §4: status? at 1,000 a second for 10 s; a follower opened during it answered by
+  // (the hardening review's TEST-PR130-2, plan r4 §4: status? at 1,000 a second for 10 s; a follower opened during it answered by
   // the next slot; the holder killed during it and a waiting tab taking over; every publication within 512 UTF-8
   // bytes; at most one per STATUS_PUB.minGapMs per holder)
   await account();
@@ -3863,7 +3721,7 @@ async function s5Flood() {
 }
 
 async function s5Account() {
-  // (astra3's CORR-PR130-4: the session's account and the status read together: the local lifecycle unchanged
+  // (the correctness review's CORR-PR130-4: the session's account and the status read together: the local lifecycle unchanged
   // (namespace A's), another tab signs in as B across the panel's read, (1) after /me answered A but before the status
   // is asked, (2) while A's status is in flight.  The answer is never taken as A's: B's limit never lands under A's
   // namespace, the status is asked again and is B's, and a delete then carries B's account with B's generation)
@@ -3887,7 +3745,7 @@ async function s5Account() {
     await until(() => (when === "after /me" ? srv.meReads > m0 : srv.statusReads > r0), 3000);
     srv.me = "acct-y";
     g.open();
-    await sleep(300);
+    await until(() => srv.statusReads >= r0 + 2 && !s.poll.busy);
     srv.statusEarly = false;
     check(owner.limit?.limit_bytes === 1000 && srv.statusReads >= r0 + 2, `account (${when}): the session changed to B across the read: B's limit not taken under A's namespace, the status asked again: ` + J({ limit: owner.limit, statusReads: srv.statusReads - r0, meReads: srv.meReads - m0 }));
     await until(() => /Delete my synced data/.test(buttons(el).join()), 3000);
@@ -3901,7 +3759,7 @@ async function s5Account() {
 }
 
 async function s5Echo() {
-  // (astra3's CORR-PR130-4, A, B, A: /me answers A, the status is computed for B (its echo B's), /me answers A again.
+  // (the correctness review's CORR-PR130-4, A, B, A: /me answers A, the status is computed for B (its echo B's), /me answers A again.
   // The local lifecycle unchanged (A's).  The echo doesn't match: never applied, nothing taken, and asked again only
   // after the poll's backoff (no immediate retry); a matching echo applies (the control); an old server (no echo): the
   // answer shown, its limit not taken, no delete offered)
@@ -3918,7 +3776,7 @@ async function s5Echo() {
   srv.statusAs = "acct-y";
   s.refresh();
   await until(() => srv.statusReads > r0, 3000);
-  await sleep(600);
+  await until(() => s.poll.armed && !s.poll.busy);
   check(owner.limit?.limit_bytes === 1000 && !/Delete my synced data/.test(buttons(el).join()) && srv.statusReads === r0 + 1, "echo: /me A, the status computed for B (echo B), /me A: not applied (B's limit not taken, no delete from it), and not asked again at once: " + J({ limit: owner.limit, reads: srv.statusReads - r0, text: text(el).slice(0, 120) }));
   srv.statusAs = null;
   check(await until(() => /Delete my synced data/.test(buttons(el).join()) && srv.statusReads >= r0 + 2, 8000) && owner.limit?.limit_bytes === 1000, "echo: …asked again after the backoff, A's status (echo A's) applied: " + J({ reads: srv.statusReads - r0 }));
@@ -3932,12 +3790,12 @@ async function s5Echo() {
   const el2 = document.createElement("div"), srv2 = fakeServer({ ...A });
   srv2.echo = false;
   const s2 = W.syncSection(w2, el2, hostOf(w2), { fetch: srv2.fetch });
-  check(await until(() => /Sync/.test(text(el2)) && srv2.statusReads >= 1, 3000) && (await sleep(200), true) && !owner2.limit && !/Delete my synced data/.test(buttons(el2).join()), "echo: an old server (no echo): shown, its limit not taken, no delete offered: " + J({ limit: owner2.limit, buttons: buttons(el2) }));
+  check(await until(() => /Sync/.test(text(el2)) && srv2.statusReads >= 1 && !s2.poll.busy, 3000) && !owner2.limit && !/Delete my synced data/.test(buttons(el2).join()), "echo: an old server (no echo): shown, its limit not taken, no delete offered: " + J({ limit: owner2.limit, buttons: buttons(el2) }));
   s2.dispose();
 }
 
 async function s5Verified() {
-  // (astra3's CORR-PR130-5: a verified delete of A whose answer is lost; the fallback status has no echo (an old,
+  // (the correctness review's CORR-PR130-5: a verified delete of A whose answer is lost; the fallback status has no echo (an old,
   // mixed or rolled-back server), /me says A both times: nothing durable is done from it (A stays on, its epoch kept);
   // with A's echo it applies (the controls: off, and deleting followed); a followed deletion completes only on a
   // verified answer)
@@ -3955,8 +3813,8 @@ async function s5Verified() {
     srv.echo = echo;
     st = { available: true, state, generation: 3 };
     click(el, /Delete my synced data/);
-    await until(() => srv.deletes.length === 1, 3000);
-    await sleep(500);
+    const drawn = !echo ? /didn't say which account/ : state === "off" ? /no synced data to delete/ : /Deleting your synced data/;
+    if (!(await until(() => srv.deletes.length === 1 && drawn.test(text(el))))) throw new Error("lost delete not drawn");
     const l = await metaGet(w.ws, "sync:current"), e1 = (await metaGet(w.ws, "sync:epoch")) ?? 0;
     return { w, el, s, srv, l, e0, e1, set: (v) => (st = v) };
   };
@@ -3974,8 +3832,7 @@ async function s5Verified() {
       const n0 = r.srv.statusReads;
       r.srv.echo = false;
       r.set({ available: true, state: "off" });
-      await until(() => r.srv.statusReads > n0, 8000);
-      await sleep(200);
+      await until(() => r.srv.statusReads > n0 && !r.s.poll.busy, 8000);
       const notDone = !/was deleted/.test(text(r.el)) && /Deleting your synced data/.test(buttons(r.el).join());
       r.srv.echo = true;
       const done = await until(() => /was deleted/.test(text(r.el)), 10000);
@@ -4382,7 +4239,7 @@ async function t14Large() {
   }
 }
 
-/** The committed planning allowance for a stored ledger row, bytes (daybreak3's storage ruling after the 996.2294
+/** The committed planning allowance for a stored ledger row, bytes (the hardening review's storage ruling after the 996.2294
  * observation, Oct 25): A = max(960, 64 ceil(1.25 M / 64)), M the largest comparable isolated live-invariant peak of
  * this 10,000-row fixture: 996.2294 at 233aa3b3 (the predeclared ten-run series that followed peaked at 776.6629; 822
  * at e074d3a1), so 1280.  A planning envelope for this canary, not a physical bound and not the full-cap P (303.4): a
@@ -4391,7 +4248,7 @@ const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
-  // stored size measured in the live invariant's shape (daybreak3's ruling r3, option (i)): exactly three legal
+  // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
   // the usage sampled right after each commit and once settled, held to the committed allowance ROW_ALLOWANCE)
   const w = await fresh();
@@ -4422,7 +4279,7 @@ async function t14Figures() {
   // (a measurement with no sample above its baseline is void: the browser compacted or freed earlier data meanwhile,
   // so it says nothing about these rows (every sample negative on #467's CI, a peak of -55 B a row). It is done again,
   // the rows cleared, after a settle, from a fresh baseline, at most 3 times; the allowance is held to the first that
-  // says something: @sagebrush, agents-ui)
+  // says something: the coordinator, agents-ui)
   let samples = [], tries = 0;
   for (; tries < 3; tries++) {
     if (tries) {
@@ -4453,7 +4310,7 @@ async function t14Figures() {
 }
 
 async function t14Review() {
-  // (regressions for astra3's review of #128)
+  // (regressions for the correctness review's review of #128)
   const w = await fresh();
   const { ns } = await localNs(w, "d1");
   const hub = W.hubOf(w.ws), epoch = (await metaGet(w.ws, "sync:epoch")) ?? 0, gen = (await metaGet(w.ws, "sync:current")).gen;
@@ -4518,7 +4375,7 @@ async function t14Review() {
 }
 
 async function t14Review2() {
-  // (daybreak3's round 2: the refusal code bounded where a row takes it; the generation fence bounded and still a fence)
+  // (the hardening review's round 2: the refusal code bounded where a row takes it; the generation fence bounded and still a fence)
   const w = await fresh();
   const { ns, ob } = await localNs(w, "e1");
   const col = [];
@@ -4561,8 +4418,32 @@ async function t14Review2() {
   check(fut === false && cur === false, "review2: a future epoch's message neither applies nor fences the current epoch: " + J({ fut, cur }));
 }
 
+/** A single sent wait on a seeded workspace. The initial meta read registers the listener and posts hello.
+ * Its one-page ledger read is already queued at hello: a readwrite transaction on meta runs after it (and
+ * any local holder's microtask reply). From then on hub.post delivers and releases a satisfied wait inline. */
+async function sentWait(w, ns, epoch, seqs) {
+  const hub = W.hubOf(w.ws), ab = new AbortController();
+  let nonce = null;
+  const off = hub.on((m) => { if (m.t === "hello" && m.ns === ns && m.epoch === epoch) nonce = m.nonce; });
+  const p = w.waitSync(seqs, { level: "sent", signal: ab.signal });
+  try {
+    await rawTx(w.ws, ["meta"], () => {}); // after registration
+  } finally { off(); }
+  await rawTx(w.ws, ["meta"], () => {}); // after the ledger read
+  const pending = () => W.waitCount(w) === 1;
+  check(nonce !== null && pending(), "review3: registered at the durable epoch, hello observed and wait still pending");
+  return {
+    nonce, pending,
+    async result() {
+      // No more progress is coming. Release a stranded wait and fail its check without a timeout.
+      if (pending()) ab.abort();
+      return p.catch((e) => { if (e.name === "AbortError") return null; throw e; });
+    },
+  };
+}
+
 async function t14Review3() {
-  // (astra3's CORR-PR128-6: a message claiming a future epoch can't anchor the fence of a namespace it has no entry for
+  // (the correctness review's CORR-PR128-6: a message claiming a future epoch can't anchor the fence of a namespace it has no entry for
   // (a fresh hub, or after eviction), so a real wait registered at the durable epoch still takes that epoch's progress)
   const w = await fresh();
   const { ns, lease } = await localNs(w, "e3");
@@ -4574,11 +4455,10 @@ async function t14Review3() {
   hub.post({ t: "sent", ns, epoch: epoch + 1, gen: 999, seqs: [] });
   hub.post({ t: "holder", ns, epoch: epoch + 1, gen: 999, rev: 0 });
   check(hub.fences <= 1 && hub.seen(ns, epoch) === 0, "review3: ordinary messages of a future epoch set nothing for the current epoch (at most a tentative entry)");
-  const pa = w.waitSync(a, { level: "sent", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pa = await sentWait(w, ns, epoch, a);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen, seqs: a });
-  const ra = await caught(pa) ?? await pa;
-  check(ra.sync === "sent", "review3: fresh hub, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(ra.sync ?? String(ra)));
+  const ra = await pa.result();
+  check(ra?.sync === "sent" && ra.counts.sent === a.length, "review3: fresh hub, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(ra?.sync ?? String(ra)));
   // (after eviction: three other namespaces moved by lifecycle changes push this one out; a future claim again; a new
   // real wait re-anchors at the durable epoch and takes its progress)
   for (const lead of ["b", "c", "d"]) hub.post({ t: "lifecycle", ns: `${lead.repeat(16)}:1:${w.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
@@ -4589,11 +4469,10 @@ async function t14Review3() {
   hub.holding(ns, epoch, lease.gen);
   const b = [];
   await w.mkdir("/fe", { collect: b });
-  const pb = w.waitSync(b, { level: "sent", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pb = await sentWait(w, ns, epoch, b);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen, seqs: b });
-  const rb = await caught(pb) ?? await pb;
-  check(rb.sync === "sent", "review3: after eviction, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(rb.sync ?? String(rb)));
+  const rb = await pb.result();
+  check(rb?.sync === "sent" && rb.counts.sent === b.length, "review3: after eviction, a future-epoch claim first: a real wait at the durable epoch takes its sent: " + J(rb?.sync ?? String(rb)));
   // (an ordinary message's generation, before any wait, is still kept for the next wait of its epoch (CORR-PR128-2,
   // after eviction): tentative, then confirmed by the wait's durable read)
   for (const lead of ["b", "c", "d"]) hub.post({ t: "lifecycle", ns: `${lead.repeat(16)}:2:${w.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
@@ -4601,24 +4480,21 @@ async function t14Review3() {
   hub.holding(ns, epoch, lease.gen + 5);
   const d = [];
   await w.mkdir("/ft", { collect: d });
-  const pd = w.waitSync(d, { level: "sent", signal: new AbortController().signal });
-  await sleep(50);
+  const pd = await sentWait(w, ns, epoch, d);
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 4, seqs: d });
-  check(!(await settledYet(pd)) && hub.seen(ns, epoch) === lease.gen + 5, "review3: after eviction, a holder announced before the wait: its older generation's sent is dropped by a new wait");
+  check(pd.pending() && hub.seen(ns, epoch) === lease.gen + 5, "review3: after eviction, a holder announced before the wait: its older generation's sent is dropped by a new wait");
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 5, seqs: d });
-  check((await pd).sync === "sent", "review3: …and the announced generation's sent counts");
+  check((await pd.result())?.sync === "sent", "review3: …and the announced generation's sent counts");
   // (and still a fence: re-anchored, an older generation's sent after a newer holder is dropped by a real wait)
   const c = [];
   await w.mkdir("/fg", { collect: c });
-  const ab = new AbortController();
-  const pc = w.waitSync(c, { level: "sent", signal: ab.signal });
-  await sleep(50);
+  const pc = await sentWait(w, ns, epoch, c);
   hub.post({ t: "holder", ns, epoch, gen: lease.gen + 6, rev: 0 });
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 5, seqs: c });
-  check(!(await settledYet(pc)) && hub.fences <= W.HUB.maxNamespaces, "review3: re-anchored, an older generation's sent after a newer holder is dropped; the bound kept");
+  check(pc.pending() && hub.fences <= W.HUB.maxNamespaces, "review3: re-anchored, an older generation's sent after a newer holder is dropped; the bound kept");
   hub.post({ t: "sent", ns, epoch, gen: lease.gen + 6, seqs: c });
-  check((await pc).sync === "sent", "review3: …and the newer generation's sent counts");
-  // (astra3's CORR-PR128-6-R4: the announced holder and a future-epoch claim together, in both orders, on a fresh hub and
+  check((await pc.result())?.sync === "sent", "review3: …and the newer generation's sent counts");
+  // (the correctness review's CORR-PR128-6-R4: the announced holder and a future-epoch claim together, in both orders, on a fresh hub and
   // after eviction: the claim neither erases nor hides the durable epoch's announced generation; a real wait registered
   // after both drops the older generation's sent and takes the announced one's)
   for (const evicted of [false, true])
@@ -4638,15 +4514,14 @@ async function t14Review3() {
       if (evicted) hub2.holding(n2, e2, l2.gen + 5);
       const c2 = [];
       await w2.mkdir("/r4", { collect: c2 });
-      const p2 = w2.waitSync(c2, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
+      const p2 = await sentWait(w2, n2, e2, c2);
       hub2.post({ t: "sent", ns: n2, epoch: e2, gen: l2.gen + 4, seqs: c2 });
-      check(!(await settledYet(p2)), `review3: ${what}: holder ${l2.gen + 5} announced, a claim of epoch ${e2 + 1}: a new wait drops generation ${l2.gen + 4}'s sent`);
+      check(p2.pending(), `review3: ${what}: holder ${l2.gen + 5} announced, a claim of epoch ${e2 + 1}: a new wait drops generation ${l2.gen + 4}'s sent`);
       hub2.post({ t: "sent", ns: n2, epoch: e2, gen: l2.gen + 5, seqs: c2 });
-      const r2 = await Promise.race([p2, sleep(3000).then(() => null)]);
+      const r2 = await p2.result();
       check(r2?.sync === "sent" && hub2.fences <= W.HUB.maxNamespaces, `review3: ${what}: …and takes generation ${l2.gen + 5}'s: ` + J(r2?.sync ?? null));
     }
-  // (astra3's and daybreak3's CORR-PR128-6-R5: the tentative bound overflowed (the current epoch's announced holder,
+  // (the correctness review's and the hardening review's CORR-PR128-6-R5: the tentative bound overflowed (the current epoch's announced holder,
   // then HUB.maxTentative other epochs, or those first and the holder last), on a fresh hub and after eviction: no
   // overflow can let an older generation's sent resolve a real wait; the wait takes nothing until the live sender's own
   // answer to its hello, then that generation's sent)
@@ -4665,28 +4540,24 @@ async function t14Review3() {
       for (const m of seqOf(cur, older, future)) hub3.post(m);
       const c3 = [];
       await w3.mkdir("/r5", { collect: c3 });
-      let nonce = null;
-      const off = hub3.on((m) => { if (m.t === "hello" && m.ns === n3) nonce = m.nonce; });
-      const p3 = w3.waitSync(c3, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
+      const p3 = await sentWait(w3, n3, e3, c3);
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 4, seqs: c3 });
-      check(!(await settledYet(p3)), `review3 R5: ${what}: generation ${l3.gen + 4}'s sent after holder ${l3.gen + 5} and the overflow: the wait stays pending`);
+      check(p3.pending(), `review3 R5: ${what}: generation ${l3.gen + 4}'s sent after holder ${l3.gen + 5} and the overflow: the wait stays pending`);
       // (fail closed: without the live sender's answer, not even the announced generation's sent counts)
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 5, seqs: c3 });
-      const early = await settledYet(p3);
+      const early = !p3.pending();
       // (the live sender answers this wait's hello (its own nonce): the generation confirmed, then its sent counts; an
       // older one never)
-      off();
       hub3.holding(n3, e3, l3.gen + 5);
-      hub3.post({ t: "hello", ns: n3, epoch: e3, nonce });
-      await sleep(20);
+      hub3.post({ t: "hello", ns: n3, epoch: e3, nonce: p3.nonce });
+      await Promise.resolve(); // the local holder replies in a microtask
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 4, seqs: c3 });
-      const still = !(await settledYet(p3));
+      const still = p3.pending();
       hub3.post({ t: "sent", ns: n3, epoch: e3, gen: l3.gen + 5, seqs: c3 });
-      const r3 = await Promise.race([p3, sleep(3000).then(() => null)]);
-      check(nonce !== null && !early && still && r3?.sync === "sent" && hub3.unknown(n3, e3) === false && hub3.fences <= W.HUB.maxNamespaces, `review3 R5: ${what}: nothing counted before the live sender's answer, an older generation never, the answered one's sent counted: ` + J({ settledBeforeAnswer: early, olderStillPendingAfter: still, final: r3?.sync ?? null }));
+      const r3 = await p3.result();
+      check(p3.nonce !== null && !early && still && r3?.sync === "sent" && hub3.unknown(n3, e3) === false && hub3.fences <= W.HUB.maxNamespaces, `review3 R5: ${what}: nothing counted before the live sender's answer, an older generation never, the answered one's sent counted: ` + J({ settledBeforeAnswer: early, olderStillPendingAfter: still, final: r3?.sync ?? null }));
     }
-  // (astra3's CORR-PR128-6-R6: a registered unknown wait hears a newer generation (a holder, a sent or a reset of 6),
+  // (the correctness review's CORR-PR128-6-R6: a registered unknown wait hears a newer generation (a holder, a sent or a reset of 6),
   // the namespace is then evicted (or not: the control), and a delayed answer to its own hello from an older sender
   // (5, its nonce) arrives: it never counts; the newer generation's own answer does.  Every generation-bearing hint
   // raises the wait's floor even while unknown, and none confirms it)
@@ -4700,11 +4571,7 @@ async function t14Review3() {
       for (const e of [1, 2, 3, 4, 6]) hub4.post({ t: "holder", ns: n4, epoch: e, gen: 1, rev: 0 });
       const c4 = [];
       await w4.mkdir("/r6", { collect: c4 });
-      let nonce4 = null;
-      const off4 = hub4.on((m) => { if (m.t === "hello" && m.ns === n4) nonce4 = m.nonce; });
-      const p4 = w4.waitSync(c4, { level: "sent", signal: new AbortController().signal });
-      await sleep(50);
-      off4();
+      const p4 = await sentWait(w4, n4, e4, c4);
       const unknown = hub4.unknown(n4, e4);
       const newer = l4.gen + 5, older = l4.gen + 4;
       if (kind === "holder") hub4.post({ t: "holder", ns: n4, epoch: e4, gen: newer, rev: 0 });
@@ -4713,12 +4580,12 @@ async function t14Review3() {
       if (evicted) for (const lead of ["b", "c", "d"]) hub4.post({ t: "lifecycle", ns: `${lead.repeat(16)}:5:${w4.device}`, fromEpoch: 0, toEpoch: 1, kind: "switch" });
       const gone = evicted ? hub4.seen(n4, e4) === 0 : true;
       // (the delayed answer from the older sender, to this wait's own hello)
-      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: older, nonce: nonce4, seqs: c4 });
-      const pendingAfterOlder = !(await settledYet(p4));
+      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: older, nonce: p4.nonce, seqs: c4 });
+      const pendingAfterOlder = p4.pending();
       // (the newer generation's own answer)
-      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: newer, nonce: nonce4, seqs: c4 });
-      const r4 = await Promise.race([p4, sleep(3000).then(() => null)]);
-      check(unknown && gone && nonce4 !== null && pendingAfterOlder && r4?.sync === "sent", `review3 R6: ${what}: a ${kind} of ${newer} heard while unknown, then the older sender's delayed answer (${older}, the wait's nonce): not counted; the ${newer} answer counts: ` + J({ unknown, evictedFromHub: evicted ? gone : null, pendingAfterOlder, final: r4?.sync ?? null }));
+      hub4.post({ t: "inflight", ns: n4, epoch: e4, gen: newer, nonce: p4.nonce, seqs: c4 });
+      const r4 = await p4.result();
+      check(unknown && gone && p4.nonce !== null && pendingAfterOlder && r4?.sync === "sent" && r4.counts.sent === c4.length, `review3 R6: ${what}: a ${kind} of ${newer} heard while unknown, then the older sender's delayed answer (${older}, the wait's nonce): not counted; the ${newer} answer counts: ` + J({ unknown, evictedFromHub: evicted ? gone : null, pendingAfterOlder, final: r4?.sync ?? null }));
     }
 }
 
@@ -4753,7 +4620,6 @@ async function docWire() {
   // routed to its request, and never forwarded)
   const l0 = await ctl("log");
   const r0 = link.reserve(), a0 = await askT(r0, { t: "batch", owner: link.owner, doc: doc4, epoch: 1, kind: "notebook", patches: [{ cseq: 1, id: pid, parents: [], size: body.length }], body: b64 });
-  await sleep(200);
   const l1 = await ctl("log");
   check(a0.t === "error" && a0.req === r0 && a0.code === "invalid" && /^batch fgen/.test(a0.detail?.message ?? "") && l1.fgenRefused === l0.fgenRefused + 1 && l1.batchesUp === l0.batchesUp,
     "docWire: a batch without fgen is refused (invalid, batch fgen), routed to its request, never forwarded (no batch went upstream): " + J({ a: a0, refused: l1.fgenRefused - l0.fgenRefused, up: l1.batchesUp - l0.batchesUp }).slice(0, 200));
@@ -4786,7 +4652,13 @@ async function docWire() {
   await ctl("frame", { frame: { t: "error", code: "readonly", detail: { message: "this account's plan doesn't include sync: read-only", purge_after: Date.now() + 86_400_000 } } });
   check(await until(() => calls.filter((x) => x === "disconnected").length > nDisc, 3000), "docWire: an unasked readonly notice: document sync told the link is gone: " + J(calls));
   const a5 = await Promise.race([link2.ask(link2.reserve(), { t: "pull", owner: link2.owner, doc: id, epoch: 1, after: 0 }), sleep(3000).then(() => ({ t: "no answer in 3 s" }))]);
-  await sleep(200);
+  // (a marker frame on the same socket, after the answer: the front logs every frame it receives, in order, so once the
+  // marker is logged, anything the request sent before it is too; a socket already closed sends nothing at all)
+  const ws5 = c.conn?.ws;
+  if (ws5?.readyState === WebSocket.OPEN) {
+    ws5.send(JSON.stringify({ t: "x_barrier" }));
+    check(await until(async () => (await ctl("log")).sent.some((m) => m.t === "x_barrier"), 5000), "docWire: the marker frame reached the front");
+  }
   const sent5 = (await ctl("log")).sent.slice(before5).filter((m) => m.t === "pull" || m.t === "batch" || m.t === "doc_claim");
   check(a5.t === "error" && a5.code === "busy" && sent5.length === 0, "docWire: …and a document request after it answered busy, never sent: " + J({ a: a5, sent: sent5.map((m) => m.t) }));
   await stop(c);
@@ -5239,7 +5111,7 @@ async function sealedLogFull() {
   await ctl("log", { reset: true });
   await w.mkdir("/full");
   check(await until(() => c.debug().halted === "sealed-log-full" && /log is full/.test(c.status.reason ?? ""), 15_000), "sealed log full: halted, saying why: " + J(c.status));
-  await sleep(500);
+  await senderTurn(c);
   check(sealedSends(await ctl("log")).length === 1 && (await outbox(w)) >= 1, "sealed log full: tried once, no retry loop; the record kept");
   await ctl("sealedCap", { n: 1_000_000 });
   await stop(c);
@@ -5374,6 +5246,7 @@ async function sealedBlobs() {
       // (the note on its entry is written just after the failure is counted: waited for)
       check(await until(async () => { const e = await wb.stat(p); return e?.remote === true && /didn't open/.test(e.fetchFailed?.why ?? ""); }), `sealed blobs: …nothing installed, and why said on its entry: ` + J((await wb.stat(p))?.fetchFailed));
       alterB = null;
+      await armed(b, "fetch");
       await clock.advance(3_600_000);
       check(await until(async () => { const g = await binOf(wb, p); return g?.length === 4000 && g.every((x, i) => x === content[i]); }, 20_000), `sealed blobs: …and served as it is, on its next try, the file is opened and installed`);
     }
@@ -5388,9 +5261,11 @@ async function sealedBlobs() {
       check(at && /^a1:/.test(at.address) && at.address !== other, "sealed blobs: B keeps the file's address and epoch, from its verified op: " + J(at));
       await rawPut(wb.ws, "meta", { ...at, address: other }, `sync:${nsB}:addr:${sha}`);
       const failed = b.stats.fetchFailed;
+      if (!(await until(() => !b.fetching))) throw new Error("download queue still running");
       await clock.advance(600_001);
       check(await until(() => b.stats.fetchFailed > failed, 20_000) && (await wb.stat("/sb/moved.bin"))?.remote === true, "sealed blobs: the address B keeps altered (another file's): the download refused, nothing installed");
       await rawPut(wb.ws, "meta", at, `sync:${nsB}:addr:${sha}`);
+      await armed(b, "fetch");
       await clock.advance(3_600_000);
       check(await until(async () => (await binOf(wb, "/sb/moved.bin"))?.length === 3000, 20_000), "sealed blobs: …its own address back, the next try opens and installs it");
     }
@@ -5459,7 +5334,10 @@ async function sealedBlobs() {
       check(await until(async () => { const g = await binOf(wb, "/sb/grow.bin"); return g instanceof Uint8Array && g.length === 3000; }, 20_000), "sealed blobs: a file under the largest PUT, synced");
       const n0 = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
       await wa.write("/sb/grow.bin", grown);
-      await sleep(1500);
+      // (its op scanned into A's outbox (it stays there, undecided: never sent), then a whole turn of A's sender, which is
+      // where any upload of it would be made)
+      check(await until(async () => (await metaGet(wa.ws, `sync:${nsOf(a)}:scanned`)) >= (await wa.lastSeq()), 15_000), "sealed blobs: the grown version scanned");
+      await senderTurn(a);
       const after = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
       const g = await binOf(wb, "/sb/grow.bin");
       check(after === n0 && g instanceof Uint8Array && g.length === 3000, "sealed blobs: grown past the largest PUT (its sealed frame larger still): no PUT, no manifest, nothing of it sent; B keeps the version it had: " + J({ puts: after - n0, b: g?.length }));
@@ -5488,7 +5366,7 @@ async function docsUnderSealedHalt() {
   let link = null;
   ds.connected = (l) => { link = l; return was(l); };
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit }, docs: ds });
-  check(await until(() => settled(wb, b) && link !== null), "docs under a sealed halt: B synced, its notebooks' sync connected");
+  check(await until(async () => (await settled(wb, b)) && link !== null), "docs under a sealed halt: B synced, its notebooks' sync connected");
   const ask = () => link.ask(link.reserve(), { t: "pull", owner: link.owner, doc: "d0c5d0c5d0c5", epoch: 1, after: 0 });
   const before = await ask();
   await ctl("set", { set: { tamperIndexEnv: 1, tamperFor: wb.device, serverNotices: true } });
@@ -5508,7 +5386,7 @@ async function docsUnderSealedHalt() {
   let linkf = null;
   dsf.connected = (l) => { linkf = l; return wasf(l); };
   const cf = client(wf, { e2e: { keys: f.provider, kit: f.kit }, docs: dsf });
-  check(await until(() => settled(wf, cf) && linkf !== null), "docs under a full sealed log: synced, its notebooks' sync connected");
+  check(await until(async () => (await settled(wf, cf)) && linkf !== null), "docs under a full sealed log: synced, its notebooks' sync connected");
   const askf = () => linkf.ask(linkf.reserve(), { t: "pull", owner: linkf.owner, doc: "d0c5d0c5d0c7", epoch: 1, after: 0 });
   const beforeF = await askf();
   await ctl("sealedCap", { n: 0 });
@@ -5561,14 +5439,25 @@ async function docKeysFrozenAtHalt() {
   const declared = await outcome(a.docDeclarations().declare(D), 15_000);
   check(declared.ok?.cekId === D.cekId, "frozen at a halt: A's new document key confirmed, after B's halt");
   // (a live notice past B's cursor, the idle pull's wake, and a liveness check (the network back))
-  await ctl("notice", { head: haltCursor + 10 });
-  await sleep(300);
+  // (a notice waited for until B's socket of the moment has it (its index_changed at `head`) and B's message chain has
+  // handled it: B's handler wrapped for that one frame)
+  const noticeHandled = async (head) => {
+    const ws = b.conn.ws, h = ws.onmessage;
+    let got = false;
+    ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.t === "index_changed" && m.head === head) got = true; } catch {} h.call(ws, ev); };
+    try {
+      await ctl("notice", { head });
+      check(await until(() => got, 5000), "frozen at a halt: B heard the notice at " + head);
+      await b.conn.chain;
+    } finally { if (ws.onmessage !== h) ws.onmessage = h; }
+  };
+  await noticeHandled(haltCursor + 10);
   const afterNotice = b.stats.pulls;
   await clock.advance(W.CLIENT.idlePullMs + 1000);
-  await sleep(300);
+  await b.conn.chain;
   const afterIdle = b.stats.pulls;
   net.back();
-  await sleep(500);
+  await b.conn.chain;
   const db = b.docDeclarations();
   const cur = await db.current(doc, f.server.head);
   const ex = await outcome(db.exact(doc, D.cekId, 1), 1_000);
@@ -5579,8 +5468,7 @@ async function docKeysFrozenAtHalt() {
   // (a rebuild's log read is the freeze's one exception, and never with the sealing module: a log mode set under a
   // sealed halt (no path sets one today) still asks for nothing)
   b.conn.logMode = true;
-  await ctl("notice", { head: haltCursor + 20 });
-  await sleep(300);
+  await noticeHandled(haltCursor + 20);
   check(b.stats.pulls === pulls && b.debug().cursor === haltCursor, "frozen at a halt: a log mode under a sealed halt asks for no page: " + J({ pulls: b.stats.pulls - pulls, cursor: b.debug().cursor }));
   await ctl("set", { set: { serverNotices: false } });
   await stop(b);
@@ -5599,7 +5487,8 @@ async function docKeysFrozenAtHalt() {
   await wc.mkdir("/frozen-c");
   check(await until(() => c.debug().halted === "sealed-log-full", 15_000), "frozen at a halt, in flight: C halted (the sealed log full) with the page out: " + J(c.debug().halted));
   await ctl("release");
-  await sleep(1_000);
+  if (!(await until(() => !c.conn.pulling))) throw new Error("held pull not answered");
+  await c.conn.chain;
   const cur2 = await c.docDeclarations().current(doc2, f.server.head);
   const ex2 = await outcome(c.docDeclarations().exact(doc2, D2.cekId, 1), 1_000);
   const seen2 = { before, cursor: c.debug().cursor, halted: c.debug().halted, current: cur2?.cekId === D2.cekId, exact: ex2.ok ? ex2.ok.cekId === D2.cekId : ex2.code ?? "pending" };
@@ -5635,7 +5524,7 @@ async function sealedPullHalt() {
     await ctl("set", { set: { ...set, tamperFor: wb.device, serverNotices: true } });
     await wa.mkdir("/tampered");
     check(await until(() => b.debug().halted === "sealed-halt" && /doesn't verify/.test(b.status.reason ?? ""), 15_000), `sealed pull halt (${kind}): B halted, saying the log doesn't verify: ` + J({ status: b.status, why: b.stats.sealedHalt }));
-    await sleep(300);
+    await senderTurn(b);
     const ns = nsOf(b);
     const pull0 = J(await metaGet(wb.ws, `sync:${ns}:sealedPull`) ?? null);
     check(b.debug().halted === "sealed-halt" && !(await wb.stat("/tampered")) && (await metaGet(wb.ws, `sync:${ns}:cursor`)) === cursor0, `sealed pull halt (${kind}): still halted, nothing of it applied, B's cursor where it was`);
@@ -5645,7 +5534,7 @@ async function sealedPullHalt() {
       // what it had verified unchanged)
       const b2 = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
       check(await until(() => b2.debug().halted === "sealed-halt", 15_000), `sealed pull halt (${kind}): after a reload, halted again at it: ` + J({ why: b2.stats.sealedHalt }));
-      await sleep(300);
+      await senderTurn(b2);
       check(!(await wb.stat("/tampered")) && (await metaGet(wb.ws, `sync:${ns}:cursor`)) === cursor0 && J(await metaGet(wb.ws, `sync:${ns}:sealedPull`) ?? null) === pull0,
         `sealed pull halt (${kind}): after the reload, nothing applied, the cursor and what B verified unchanged`);
       await stop(b2);
@@ -5714,7 +5603,7 @@ async function releaseSweep() {
     // (each device's keys are under its own namespace's index generation: compared without it)
     const bare = async (w) => (await ledgerOf(w.ws)).replace(/sync:[^"]*?#\d+:refs:/g, "refs:");
     const same = async () => (await bare(wa)) === (await bare(wb));
-    check(await until(async () => settled(wb, b) && b.debug().cursor === a.debug().cursor && (await same()), 15_000) && b.debug().halted === undefined, "release sweep: B reads the release ops, checks each against what it verified before it, and goes on: " + J({ b: b.debug(), a: a.debug().cursor, why: b.stats.sealedHalt }));
+    check(await until(async () => (await settled(wb, b)) && b.debug().cursor === a.debug().cursor && (await same()), 15_000) && b.debug().halted === undefined, "release sweep: B reads the release ops, checks each against what it verified before it, and goes on: " + J({ b: b.debug(), a: a.debug().cursor, why: b.stats.sealedHalt }));
     check((await ledgerOf(wa.ws)).length > 2 && (await same()), "release sweep: A's ledger and B's are the same");
     await ctl("set", { set: { serverNotices: false } });
     await stop(a);
@@ -5737,7 +5626,7 @@ async function releaseHistory() {
   const rows = await refRows(id), live = rows.filter(([, , rel]) => rel === null);
   check(done && live.length === 1 && live[0][1] === adds[2].add, "release history: delete old versions released the file's two older adds at once, its current bytes' add live: " + J(rows));
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/h.txt")) === "three", 15_000) && b.debug().halted === undefined, "release history: B accepts the release (history of a live file) and has the file as it is: " + J({ halted: b.debug().halted, why: b.stats.sealedHalt }));
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/h.txt")) === "three", 15_000) && b.debug().halted === undefined, "release history: B accepts the release (history of a live file) and has the file as it is: " + J({ halted: b.debug().halted, why: b.stats.sealedHalt }));
   await stop(a);
   await stop(b);
 }
@@ -5779,15 +5668,15 @@ async function releaseHistoryView() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit }, WebSocket: Holding });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release history view: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release history view: A and B synced");
   await ctl("set", { set: { serverNotices: true } });
   const adds = await threeAdds(id, wa, a, "/v.txt");
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/v.txt")) === "three", 15_000), "release history view: B has the third version");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/v.txt")) === "three", 15_000), "release history view: B has the third version");
   holdSops = true;
   await wa.mkdir("/v-held");
   await wa.dropVersions("/v.txt");
   await wb.write("/v.txt", "four");
-  check(await until(async () => settled(wb, b) && (await contentOf(wa, "/v.txt")) === "four", 15_000), "release history view: B's fourth version written, and verified by A, while A's request waits");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wa, "/v.txt")) === "four", 15_000), "release history view: B's fourth version written, and verified by A, while A's request waits");
   holdSops = false;
   for (const go of held.splice(0)) go();
   check(await until(async () => (await refRows(id)).filter(([x, sq, rel]) => adds.some((p) => p.address === x && p.add === sq) && rel !== null).length >= 2 && settled(wa, a), 20_000), "release history view: A's request made into releases");
@@ -5817,18 +5706,33 @@ async function releaseBacklog() {
     await wa.write("/k.txt", "two");
     await wa.write("/k.txt", "three");
     await wa.dropVersions("/k.txt");
-    await wa.mkdir("/k-after");
+    const folder = await wa.mkdir("/k-after");
+    // (let the writes reach the server but drop their acks, even if sent separately: the scan must
+    // still be waiting at the request when the first client stops)
+    await ctl("set", { set: { dropAcks: 3 } });
     const a1 = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    await sleep(300);
+    check(await until(ackDropped), "release backlog: a write reached the server before the reload");
     await stop(a1);
+    await ctl("set", { set: { dropAcks: 0 } });
     const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-    const done = await until(async () => settled(wa, a) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
+    const done = await until(async () => (await settled(wa, a)) && (await refRows(id)).filter(([, , rel]) => rel !== null).length === 2, 20_000);
     const rows = (await refRows(id)).sort((x, y) => x[1] - y[1]);
     check(done && rows.length === 3 && rows[0][2] !== null && rows[1][2] !== null && rows[2][2] === null && a.debug().halted === undefined,
       "release backlog: two ops a page, a reload in the middle: the writes sent, then the request's two older adds released, the current one live: " + J(rows));
     // (the mkdir after the request went too, after it)
     const log = (await ctl("indexRefs", { account: id })).rows.length;
-    check(log === 3 && !!(await wa.stat("/k-after")) && (await outbox(wa)) === 0, "release backlog: the op after the request sent too; nothing left");
+    const stat = await wa.stat("/k-after");
+    const records = await all(wa.ws, "outbox");
+    check(log === 3, "release backlog: reference count: " + log);
+    check(!!stat, "release backlog: /k-after: " + J(stat));
+    check(records.length === 0, "release backlog: remaining outbox records: " + J({ count: records.length, records }));
+    // (the echo clears the outbox before its page is applied to the confirmed index)
+    let confirmed;
+    const sent = await until(async () => {
+      confirmed = await W.confirmedEntry(wa, nsOf(a), folder.fid);
+      return confirmed?.path === "/k-after" && confirmed.seq > rows[0]?.[2] && confirmed.seq > rows[1]?.[2];
+    });
+    check(sent, "release backlog: mkdir confirmed after both releases: " + J({ confirmed, rows }));
     await stop(a);
   } finally {
     W.OUTBOX.page = page;
@@ -5851,13 +5755,13 @@ async function releaseGeneration() {
   check(del.status === 202, "(release generation: the synced data deleted)");
   check((await post("/api/sync/v1/enable", {})).ok, "(release generation: sync on again)");
   const a2 = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
-  check(await until(() => settled(wa, a2) && nsOf(a2) !== ns1, 20_000), "release generation: A synced in the new generation: " + J({ ns: nsOf(a2), status: a2.status }));
+  check(await until(async () => (await settled(wa, a2)) && nsOf(a2) !== ns1, 20_000), "release generation: A synced in the new generation: " + J({ ns: nsOf(a2), status: a2.status }));
   // (the file adopted into the new generation first, then two writes, each settled)
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 1, 15_000), "(release generation: the file adopted into the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 1, 15_000), "(release generation: the file adopted into the new generation)");
   await wa.write("/g.txt", "four");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 2, 15_000), "(release generation: a write in the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 2, 15_000), "(release generation: a write in the new generation)");
   await wa.write("/g.txt", "five");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 3, 15_000), "(release generation: another)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 3, 15_000), "(release generation: another)");
   const rows0 = await refRows(id);
   check(rows0.length >= 2 && rows0.some(([, sq]) => sq <= view1), "(release generation: the new generation's adds have seqs within the old view): " + J({ rows0, view1, refused: await metaGet(wa.ws, `sync:${nsOf(a2)}:refused`), debug: a2.debug(), stats: { opsSent: a2.stats.opsSent, puts: a2.stats.puts }, entry: await wa.stat("/g.txt") }));
   // (the old generation's request, as it would be if asked before the switch and scanned after it)
@@ -5868,7 +5772,7 @@ async function releaseGeneration() {
     tx.onerror = () => no(tx.error);
   });
   await wa.mkdir("/g-after");
-  check(await until(async () => settled(wa, a2) && !!(await wa.stat("/g-after")), 15_000), "(release generation: the op after it sent)");
+  check(await until(async () => (await settled(wa, a2)) && !!(await wa.stat("/g-after")), 15_000), "(release generation: the op after it sent)");
   await sleep(500);
   check((await refRows(id)).every(([, , rel]) => rel === null), "release generation: the old generation's request released nothing in the new one: " + J(await refRows(id)));
   // (and one asked now releases this generation's history)
@@ -5916,13 +5820,13 @@ async function releaseGenerationMid() {
   const logged = ops.filter((o) => o.op === "dropVersions").at(-1);
   check(logged?.viewNs === ns1 && Number.isInteger(logged?.view) && logged.view >= viewBefore && logged.view <= viewAtHold, "release generation mid: the request names the namespace and view it was asked in (A's: its view between A's cursor just before it and at its hold), not the one current when it was logged: " + J({ logged, ns1, viewBefore, viewAtHold, ns2: nsOf(a2) }));
   // (B's history made after: adopted, then two writes, each settled; then an op after the request, and nothing released)
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 1, 15_000), "(release generation mid: the file adopted into the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 1, 15_000), "(release generation mid: the file adopted into the new generation)");
   await wa.write("/m.txt", "four");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 2, 15_000), "(release generation mid: a write in the new generation)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 2, 15_000), "(release generation mid: a write in the new generation)");
   await wa.write("/m.txt", "five");
-  check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 3, 15_000), "(release generation mid: another)");
+  check(await until(async () => (await settled(wa, a2)) && (await refRows(id)).length >= 3, 15_000), "(release generation mid: another)");
   await wa.mkdir("/m-after");
-  check(await until(async () => settled(wa, a2) && !!(await wa.stat("/m-after")), 15_000), "(release generation mid: the op after it sent)");
+  check(await until(async () => (await settled(wa, a2)) && !!(await wa.stat("/m-after")), 15_000), "(release generation mid: the op after it sent)");
   await sleep(500);
   check((await refRows(id)).every(([, , rel]) => rel === null), "release generation mid: the request asked in A released nothing in B: " + J(await refRows(id)));
   await stop(a2);
@@ -5939,7 +5843,7 @@ async function releaseCurrent() {
   check(await until(() => settled(wa, a)), "release current: A synced");
   const adds = await threeAdds(id, wa, a, "/c.txt");
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/c.txt")) === "three", 15_000), "release current: B has the file");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/c.txt")) === "three", 15_000), "release current: B has the file");
   const ns = nsOf(b), cursor0 = await metaGet(wb.ws, `sync:${ns}:cursor`), ledger0 = await ledgerOf(wb.ws);
   await ctl("set", { set: { serverNotices: true } });
   await a.testRelease([adds[0], adds[2]]);
@@ -5973,7 +5877,7 @@ async function releaseRace() {
   await wa.emptyTrash();
   check(await until(() => settled(wa, a), 15_000), "release race: the file forgotten");
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && !(await wb.stat("/x.txt")), 15_000), "release race: B has read it all");
+  check(await until(async () => (await settled(wb, b)) && !(await wb.stat("/x.txt")), 15_000), "release race: B has read it all");
   const dB = await b.testRelease([adds[1]]);
   check(await until(async () => (await refRows(id)).some(([address, add, rel]) => address === adds[1].address && add === adds[1].add && rel !== null), 15_000), "release race: B's release of the middle add accepted: " + J({ dB, adds, rows: await refRows(id) }));
   await ctl("log", { reset: true });
@@ -6037,7 +5941,7 @@ async function releasePlaintext() {
   await threeAdds(id, wa, a, "/p.txt");
   await ctl("set", { set: { serverNotices: true } });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(async () => settled(wb, b) && (await contentOf(wb, "/p.txt")) === "three", 15_000), "release plaintext: B has the file");
+  check(await until(async () => (await settled(wb, b)) && (await contentOf(wb, "/p.txt")) === "three", 15_000), "release plaintext: B has the file");
   const nsB = nsOf(b), fid = (await wb.stat("/p.txt")).fid, gen = `${nsB}#${(await metaGet(wb.ws, `sync:${nsB}:indexGen`)) ?? 0}`;
   check(typeof (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === "number" && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) > 0, "release plaintext: B's ledger: the file's current bytes held by its last sealed add");
   plain = true;
@@ -6059,7 +5963,7 @@ async function forgottenThree(id, wa, a, wb, b, path) {
   await wa.remove(path);
   await wa.emptyTrash();
   check(await until(() => settled(wa, a), 15_000), `(${path} forgotten)`);
-  check(await until(async () => settled(wb, b) && !(await wb.stat(path)), 15_000), `(${path}: B has read it all)`);
+  check(await until(async () => (await settled(wb, b)) && !(await wb.stat(path)), 15_000), `(${path}: B has read it all)`);
   return adds;
 }
 const refusedOf = (w, c) => metaGet(w.ws, `sync:${nsOf(c)}:releaseRefused`);
@@ -6082,7 +5986,7 @@ async function releaseRetry() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release retry: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release retry: A and B synced");
   const adds = await forgottenThree(id, wa, a, wb, b, "/y.txt");
   await b.testRelease([adds[1]]);
   check(await until(async () => (await refRows(id)).some(([x, s, rel]) => x === adds[1].address && s === adds[1].add && rel !== null), 15_000), "release retry: B ended the middle add");
@@ -6102,7 +6006,7 @@ async function releaseRetry() {
     for (const go of held.splice(0)) go();
     await ctl("set", { set: { serverNotices: true } });
     await wb.mkdir("/nudge");
-    check(await until(async () => settled(wa, a2) && (await refusedOf(wa, a2)) === undefined && a2.stats.releasesDropped === 1, 15_000),
+    check(await until(async () => (await settled(wa, a2)) && (await refusedOf(wa, a2)) === undefined && a2.stats.releasesDropped === 1, 15_000),
       "release retry: the resend refused (a second race): never sent a third time, its pair still live dropped, nothing stopped: " + J({ debug: a2.debug(), dropped: a2.stats.releasesDropped, why: a2.stats.sealedHalt, refused: await refusedOf(wa, a2) }));
     await sleep(500);
     const rows = await refRows(id), first = rows.find(([x, s]) => x === adds[0].address && s === adds[0].add);
@@ -6135,7 +6039,7 @@ async function releaseRoom() {
   }
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit }, WebSocket: Holding });
   const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "release room: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "release room: A and B synced");
   const adds = await forgottenThree(id, wa, a, wb, b, "/z.txt");
   await b.testRelease([adds[0]]);
   check(await until(async () => (await refRows(id)).some(([x, s, rel]) => x === adds[0].address && s === adds[0].add && rel !== null), 15_000), "release room: B ended the first add");
@@ -6270,7 +6174,7 @@ async function docKeyRace() {
   const pb = await f.device();
   const wa = await fresh(), wb = await fresh();
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } }), b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "doc key race: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "doc key race: A and B synced");
   await ctl("set", { set: { serverNotices: true } });
   const doc = crypto.randomUUID(), DA = await declFor(f, f.provider, doc, 1), DB = await declFor(f, pb, doc, 1);
   const [ra, rb] = await Promise.all([outcome(a.docDeclarations().declare(DA), 20_000), outcome(b.docDeclarations().declare(DB), 20_000)]);
@@ -6322,7 +6226,7 @@ async function docKeyExact() {
   const pb = await f.device();
   const wa = await fresh(), wb = await fresh();
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } }), b = viewClient(wb, { e2e: { keys: pb, kit: f.kit } });
-  check(await until(() => settled(wa, a) && settled(wb, b)), "doc key exact: A and B synced");
+  check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), "doc key exact: A and B synced");
   const doc = crypto.randomUUID(), D = await declFor(f, f.provider, doc, 1);
   check((await outcome(a.docDeclarations().declare(D), 15_000)).ok?.cekId === D.cekId, "(doc key exact: A declared)");
   const db = b.docDeclarations(), n0 = b.stats.dkCatchUps;
@@ -6351,7 +6255,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyWrapper, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Poll, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Wire, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
@@ -6675,7 +6579,7 @@ const CONTROL_CASES = {
     // K-R1: a quiet during a pending ctl sees that op, never itself
     async kR1() {
       const p = ctl("hang").catch(() => {});
-      await sleep(200);
+      await until(async () => (await quietNow()).inflight.some((e) => e.label === "ctl hang"));
       const q = await quietNow();
       check(q.inflight.length === 1 && q.inflight[0].label === "ctl hang" && !q.inflight.some((e) => /proof|quiet/.test(e.label)), "K-R1: quiet sees the pending ctl hang and never itself: " + J(q.inflight));
       await ctl("release");
@@ -6848,7 +6752,7 @@ export async function runControls(page) {
     const mode = await diagnosticMode();
     const out = [];
     if (page === "P7") {
-      // (r6, a NAMED DEVIATION from plan r3/r4's "one trivial case", @sagebrush's (A): the empty selection, the legacy
+      // (r6, a NAMED DEVIATION from plan r3/r4's "one trivial case", the coordinator's (A): the empty selection, the legacy
       // loop with zero iterations. No case in CASES is code-bounded in legacy (account(), :19-28, makes bare fetches);
       // with a name no case has, every entry of the pinned loop continues before f() and before ctl("reset"). The
       // runner proves from its own count that this page made no request at all while it ran.)

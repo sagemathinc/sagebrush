@@ -132,7 +132,7 @@ buffer staying here, and the page's answer is written to it.
         Atomics.store(ctl, 0, 2);
         Atomics.notify(ctl, 0);
       };
-      const LIVE_BYTES = 8 + (8 << 20);
+      const LIVE_BYTES = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
       const lives = new Map();
       const retireLive = (id) => {
         for (const [key, e] of lives) if (id === undefined || e.id === id) lives.delete(key);

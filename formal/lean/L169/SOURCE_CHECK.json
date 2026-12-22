@@ -1,0 +1,128 @@
+{
+  "source_commit": "8e1ef22864c9a80256643ece8d41a3753d32910b",
+  "source_files": [
+    {
+      "path": "engine/arith/src/nmod_mat.rs",
+      "git_blob": "bf2f2c21c93d7392ef47d2a090c0afbf07b62307",
+      "sha256": "b29bb6276a77110294b68d4680a5e681e604457a2deec186f941d68eb3134508",
+      "identical_to_previous_survey": true
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2",
+    "rustc": "nightly-2026-11-25 (739adecd444342128b4ef32cbbd8352856cb1651)"
+  },
+  "extraction_target": {
+    "rust_target": "x86_64-unknown-linux-gnu",
+    "cfg": "Default host library build; no additional feature or target flags",
+    "profiles": [
+      "dev",
+      "release"
+    ],
+    "wasm32_extraction_performed": false
+  },
+  "extraction_roots": [
+    "sagebrush_arith::nmod_mat::reductions"
+  ],
+  "emitted_program_items": [
+    "nmod_mat.reductions"
+  ],
+  "external_templates": [],
+  "existing_backend_models_used": [
+    "Usize checked division with divisionByZero",
+    "checked Usize addition and multiplication with integerOverflow",
+    "Usize.wrapping_add and wrapping_mul",
+    "Result total WP"
+  ],
+  "trusted_primitives": [],
+  "profile_artifact_sha256": {
+    "extractions/dev/source.llbc": "ba887c6b999c202a4ac80de54bb35932e29f31c71bb7a5be8b0ada8dffccca5e",
+    "extractions/dev/Engine/Types.lean": "410a95faf3be7f7241b060c68330ef14cf5dea7f1320ed82e46d9c455802a227",
+    "extractions/dev/Engine/Funs.lean": "797884f98de8318e0a848af2bea935f22c4351217be8854c885c5955c8398102",
+    "extractions/release/source.llbc": "28c09704f1343163f72e868b2ef53c398699d695d1964afef0e18f2391389c65",
+    "extractions/release/Engine/Types.lean": "410a95faf3be7f7241b060c68330ef14cf5dea7f1320ed82e46d9c455802a227",
+    "extractions/release/Engine/Funs.lean": "37ef040f9734567f10ae363b28673284d124d7b2585a1585a5d9d3b73d7ef6cc"
+  },
+  "profiles_semantically_different": true,
+  "release_library_conversion": "Aeneas rerun on unchanged release LLBC with namespace L169Release and subdir Release; namespace/end and Engine.Types->Release.Types import are the only differences from raw release Lean",
+  "release_library_regenerated_and_byte_identical": true,
+  "extraction_commands": {
+    "charon": "$CHARON cargo --preset aeneas --start-from sagebrush_arith::nmod_mat::reductions --dest-file <profile>/source.llbc --format json -- --lib --locked --offline -p sagebrush-arith --profile <dev|release>",
+    "aeneas": "$AENEAS -backend lean -namespace L169 -dest <profile> -subdir Engine -split-files -emit-json <profile>/source.llbc",
+    "release_library": "$AENEAS -backend lean -namespace L169Release -dest <dir> -subdir Release -split-files -emit-json <release>/source.llbc"
+  },
+  "accepted_packet_archive_sha256": "af2778360b807afadfb67df1136b2d9f4d8d574c12c739773df2f38b40c12752",
+  "statement_acceptance": {
+    "lead": "CLEAR",
+    "independent_opus": "ACCEPT-WITH-CHANGES; revised headers reviewed by lead and accepted by coordinator",
+    "coordinator": "ACCEPTED",
+    "required_theorems_sha256": "ef61e3888b8f64e01f2a05baf91ad16c80305c7a192d46796b5d0c185a068777"
+  },
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "reviewer": "sagebrush-cx1",
+    "source_tools_rebuilt": false,
+    "tool_binaries_sha256": {
+      "charon": "47cfcbad19f00fea7e3be2344fa2c1c9facdf3464dba9a87a9872f98ca1b56ac",
+      "charon-driver": "ba76ba519c6b2c998ad7006df2efa218908a51aa0307f58219cf3358c40284ee",
+      "main.exe": "5a0c777cd05d8d097493972af19bbf22f6ad871503f84fb60a8062186da12587"
+    },
+    "each_raw_profile_llbc_and_lean_byte_identical": true,
+    "both_namespaces_built": true,
+    "strict_generated_file_gate": "PASS",
+    "plain_lake_build": "PASS",
+    "theorems_audited": 37,
+    "required_types_matched": 15,
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only",
+    "started_at": "2026-12-09T11:20:59Z",
+    "finished_at": "2026-12-09T11:21:31Z",
+    "evidence_manifest_sha256": "d0aa75e3902bf00540e46593d6a573adbbe4b7e67cc0af9ad085b6bdc357faa1",
+    "publication_rebuild": "PASS; 37 printed inventories and 15 exact required types",
+    "publication_evidence_manifest_sha256": "b2a5478134c402741b1aab3dee17cf4d26fd4427b5ef24d00f45ec9f57dd9ead",
+    "checker_sha256": "0699bf5f537fdee7fd19bcdd654880e4dfef0e2455ad7371037a66a42da5be7b",
+    "tool_provenance": "Hash-verified reuse of the reviewer-owned tools freshly source-built for L125 at the same pins; no author proof cache."
+  },
+  "trust_boundary": "Pinned compiler and Charon/Aeneas translation, unchanged existing Aeneas backend models, Lean kernel and the listed standard axioms. No new external model.",
+  "publication_changes": {
+    "generated_sources": "Unchanged Engine and Release libraries",
+    "proof_terms": "Proofs/Reductions.lean unchanged",
+    "axiom_inventory": "Print all 37 public theorem dependencies",
+    "documentation": "Replace stale draft status; retain reviewed contract/caller exclusions",
+    "extraction_intermediates": "Retained in frozen accepted archive and independent evidence, omitted from source-only publication"
+  },
+  "lean_source_bindings": {
+    "Engine/Funs.lean": {
+      "accepted_sha256": "797884f98de8318e0a848af2bea935f22c4351217be8854c885c5955c8398102",
+      "published_sha256": "797884f98de8318e0a848af2bea935f22c4351217be8854c885c5955c8398102"
+    },
+    "Engine/Types.lean": {
+      "accepted_sha256": "410a95faf3be7f7241b060c68330ef14cf5dea7f1320ed82e46d9c455802a227",
+      "published_sha256": "410a95faf3be7f7241b060c68330ef14cf5dea7f1320ed82e46d9c455802a227"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "ef868bd09a7cd170581958fc2a43b3429046abdc85e083358ee9fa135f41d99a",
+      "published_sha256": "bcb18d9bbbc0c7b6e8301bf80a871a9660e40d090affb9fab234df0616e220ae"
+    },
+    "Proofs/Reductions.lean": {
+      "accepted_sha256": "915562b3919c03f2429d3d254726999f886799aa0c329a13715ad390a6a76cbc",
+      "published_sha256": "915562b3919c03f2429d3d254726999f886799aa0c329a13715ad390a6a76cbc"
+    },
+    "REQUIRED_THEOREMS.lean": {
+      "accepted_sha256": null,
+      "published_sha256": "ef61e3888b8f64e01f2a05baf91ad16c80305c7a192d46796b5d0c185a068777"
+    },
+    "Release/Funs.lean": {
+      "accepted_sha256": "948851636db6b2d0d36f196a172c853d0feceea43bc8bb4d923171cd71d9325e",
+      "published_sha256": "948851636db6b2d0d36f196a172c853d0feceea43bc8bb4d923171cd71d9325e"
+    },
+    "Release/Types.lean": {
+      "accepted_sha256": "e940294327020ae0b28a04c792595395bd0b4d8c2423d49f8ad29615467bb86b",
+      "published_sha256": "e940294327020ae0b28a04c792595395bd0b4d8c2423d49f8ad29615467bb86b"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "4fa55d8b8fe3eed72fef23169abcbca2e651b4a329028f842dc813417110a31b",
+      "published_sha256": "4fa55d8b8fe3eed72fef23169abcbca2e651b4a329028f842dc813417110a31b"
+    }
+  }
+}

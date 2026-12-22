@@ -1,0 +1,9 @@
+[package]
+name = "sagebrush-kernels-pocketfft"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "NumPy's pocketfft (BSD 3-Clause, Max-Planck-Society), ported for sagebrush's numpy.fft kernels"
+
+[lib]
+path = "src/lib.rs"

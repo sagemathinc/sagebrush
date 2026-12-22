@@ -15,6 +15,7 @@ import re
 
 from ..eval import NotSupported, RError
 from ..fmt import deparse
+from ..rregex import translate
 from ..values import Lang, RVector, Sym
 
 
@@ -96,10 +97,12 @@ def positions(sess, e, names):
         return [i for i in range(n) if i not in drop]
     if name == "c":
         out = []
-        for argname, a in e.args:
+        for k, (argname, a) in enumerate(e.args):
             if argname is not None:
                 raise NotSupported("select() of a named element of c()")
-            if _excludes(a) and not out:
+            # (only a first element that excludes starts from every column; a later one removes from what came
+            # before, even when nothing is left: c(a, -a, -b) is no column, dplyr 1.2.1)
+            if _excludes(a) and k == 0:
                 out = list(range(n))
             if _excludes(a):
                 drop = set(positions(sess, a.args[0][1], names))
@@ -131,7 +134,7 @@ def positions(sess, e, names):
             q = p.lower() if ignore and name != "matches" else p
             if name == "matches":
                 try:
-                    rx = re.compile(p, re.IGNORECASE if ignore else 0)
+                    rx = re.compile(translate(p, names, "matches()"), re.DOTALL | (re.IGNORECASE if ignore else 0))
                 except re.error:
                     raise NotSupported("matches() with a pattern Rill can't compile as a regular expression")
             for i, col in enumerate(names):
@@ -158,6 +161,10 @@ def positions(sess, e, names):
         v = sess.evaluate(e.args[0][1])
         if not (isinstance(v, RVector) and v.type == "character"):
             raise NotSupported("%s() of something other than strings" % name)
+        if v.attrs and v.attrs.get("names") is not None:
+            # (its names rename the columns in select() and are an error where renaming isn't allowed (drop_na());
+            # neither is done here yet: refused rather than the names dropped)
+            raise NotSupported("%s() of a named vector" % name)
         out = []
         for s in v.data:
             if s in names:
@@ -169,7 +176,9 @@ def positions(sess, e, names):
 
 
 def _excludes(e):
-    return _fn_name(e) in ("-", "!") and len(e.args) == 1
+    """-sel: removes from what came before (from every column when it comes first).  !sel is not one: it selects
+    sel's complement, joined like any other selection (select(d, a, !b) is a and c, dplyr 1.2.1)."""
+    return _fn_name(e) == "-" and len(e.args) == 1
 
 
 def _one(sess, e, names):

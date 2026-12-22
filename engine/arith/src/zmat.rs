@@ -1,11 +1,14 @@
 //! Dense matrices over Z (and so over Q, by clearing denominators), by
 //! multimodular and p-adic methods with certified results.
 //!
-//! - [`solve`]: Dixon's p-adic lifting (J. D. Dixon, "Exact solution of
+//! - [`solve`]: Cramer numerators by CRT for small systems, otherwise
+//!   Dixon's p-adic lifting (J. D. Dixon, "Exact solution of
 //!   linear equations using p-adic expansions", Numer. Math. 40 (1982))
 //!   with rational reconstruction (Wang; von zur Gathen and Gerhard,
-//!   section 5.10) at geometrically spaced checkpoints; every answer is
+//!   section 5.10) at geometrically spaced checkpoints; each lifted answer is
 //!   verified exactly (A X = d B) before it is returned.
+//! - [`det`] and [`rref`] first try checked fraction-free elimination for
+//!   small dimensions and entries. Otherwise:
 //! - [`det`]: a large divisor d of det A from the denominator of a solve
 //!   with a random right-hand side, then det A / d from a few primes up to
 //!   the Hadamard bound (Abbott, Bronstein and Mulders, "Fast deterministic
@@ -28,6 +31,8 @@
 //! each, and a word product with no reduction (an i128 sum) a 1 x 1 limb
 //! product; copies of entries are Move, a unit per limb.  Scans that only
 //! read sizes or signs (max_bits, the zero tests) are not counted.
+
+mod small;
 
 use crate::cost::{bigdiv_units, bigeuclid_units, biggcd_units, bigmul_units, bigsqrt_units, size_product, Family, Local, Units};
 use crate::nmod::{Modulus, Primes};
@@ -475,6 +480,11 @@ pub fn solve(a: &ZMat, b: &ZMat) -> Option<(ZMat, BigInt)> {
     if n == 0 {
         return Some((ZMat::zero(0, k), BigInt::one()));
     }
+    if n <= small::ROWS && k == 1 {
+        if let Some(x) = small::solve(a, b) {
+            return Some(x);
+        }
+    }
     // a 62-bit lifting prime when a * digit sums fit in i128, else 31 bits
     let a64 = a.as_i64().filter(|_| a.max_bits() <= 62);
     let logn = (usize::BITS - n.leading_zeros()) as u64;
@@ -806,6 +816,11 @@ pub fn det_with_solve(a: &ZMat) -> (BigInt, Option<(ZMat, BigInt)>) {
     if n <= 6 || (n <= 12 && a.max_bits() > 200) {
         return (det_bareiss(a), None);
     }
+    if small::fits(a) {
+        if let Some(d) = small::det(a) {
+            return (d, None);
+        }
+    }
     let h = hadamard_log2(a);
     if h == f64::NEG_INFINITY {
         return (BigInt::zero(), None);
@@ -851,6 +866,16 @@ fn minor_bound_log2(a: &ZMat, r: usize) -> f64 {
 pub fn rref(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
     if a.d.iter().all(|x| x.is_zero()) {
         return (ZMat::zero(0, a.cols), BigInt::one(), vec![]);
+    }
+    if small::fits(a) {
+        if let Some(form) = small::rref(a) {
+            return form;
+        }
+    }
+    // A wide matrix has at least one free column. Below the Dixon
+    // threshold neither shortcut can apply, whatever the first prime.
+    if a.cols > a.rows && a.rows < DIXON_FREE_RATIO {
+        return rref_multimodular(a);
     }
     let cols = a.cols;
     let p = Primes::new().next().expect("a prime");
@@ -1027,7 +1052,9 @@ pub fn rref_multimodular(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
         }
         // (only below the share of the bound where a stop may be tried; each
         // prime costs one test, a reconstruction only at doubling checkpoints)
-        if bits < EARLY_STOP_SHARE * target {
+        // On small forms requiring only a few primes, reconstructing a
+        // trial rational costs more than finishing the modular passes.
+        if bits < EARLY_STOP_SHARE * target && !(small::shape(a) && target <= 6.0 * 61.0) {
             let mut stable = false;
             if let Some((n, d)) = &sentinel.last {
                 acc.n(Family::ModArith, reduce_units(n) + reduce_units(d) + 1);
@@ -1060,8 +1087,13 @@ pub fn rref_multimodular(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
     let piv = best.unwrap();
     let k = piv.len();
     let mut all = early.unwrap_or_else(|| crt_all(&primes, &res));
-    let mut den = all.pop().unwrap();
-    let mut nm = ZMat { rows: k, cols, d: all };
+    let den = all.pop().unwrap();
+    let (nm, den) = lowest_terms(ZMat { rows: k, cols, d: all }, den);
+    (nm, den, piv)
+}
+
+fn lowest_terms(mut nm: ZMat, mut den: BigInt) -> (ZMat, BigInt) {
+    let mut acc = Local::new();
     // lowest terms, positive denominator (the fold charged at the running
     // gcd's size, and stopped at 1)
     let mut g = den.clone();
@@ -1089,7 +1121,7 @@ pub fn rref_multimodular(a: &ZMat) -> (ZMat, BigInt, Vec<usize>) {
             *x = &*x / &g;
         }
     }
-    (nm, den, piv)
+    (nm, den)
 }
 
 /// The share of the bound below which the trigger entry is reconstructed:
@@ -1869,6 +1901,77 @@ mod tests {
 
     fn rand_zmat(r: usize, c: usize, range: i64, s: &mut u64) -> ZMat {
         ZMat { rows: r, cols: c, d: (0..r * c).map(|_| BigInt::from((rng(s) % (2 * range as u64 + 1)) as i64 - range)).collect() }
+    }
+
+    #[test]
+    fn small_solve_agrees_with_dixon() {
+        // A second, zero RHS forces Dixon with the same least denominator.
+        let dixon = |a: &ZMat, b: &ZMat| {
+            let mut rhs = ZMat::zero(a.rows, 2);
+            for (r, v) in rhs.d.chunks_mut(2).zip(&b.d) {
+                r[0] = v.clone();
+            }
+            solve(a, &rhs).map(|(x, d)| (x.select(&(0..a.rows).collect::<Vec<_>>(), &[0]), d))
+        };
+        let mut seed = 197;
+        for n in [1, 2, 9, 10, 11, 12, 13] {
+            for range in [127, (1 << 41) - 1, (1 << 62) - 1] {
+                let a = rand_zmat(n, n, range, &mut seed);
+                let b = rand_zmat(n, 1, range, &mut seed);
+                assert_eq!(solve(&a, &b), dixon(&a, &b));
+                if n <= small::ROWS {
+                    assert!(small::solve(&a, &b).is_some());
+                }
+            }
+        }
+        // A zero column, but a pivot in the augmented column.
+        let b = zm(2, 1, vec![0, 1]);
+        assert_eq!(solve(&zm(2, 2, vec![1, 0, 0, 0]), &b), None);
+        // An unlucky prime and an out-of-range RHS must both fall back.
+        let p = Primes::new().next().unwrap() as i64;
+        for (a, b) in [(p, 1), (1, i64::MIN)] {
+            let (a, b) = (zm(1, 1, vec![a]), zm(1, 1, vec![b]));
+            assert!(small::solve(&a, &b).is_none());
+            assert_eq!(solve(&a, &b), dixon(&a, &b));
+        }
+        // 61 bits is just too much for a signed residue at the first prime.
+        let rhs = zm(1, 1, vec![(1 << 61) - 1]);
+        assert_eq!(solve(&ZMat::identity(1), &rhs), Some((rhs, BigInt::one())));
+    }
+
+    #[test]
+    fn small_bareiss_boundaries() {
+        let mut s = 83;
+        for n in [1, 6, 7, 9, 10, 11, 12, 13] {
+            let a = rand_zmat(n, n, 100, &mut s);
+            assert_eq!(small::fits(&a), n <= 12);
+            assert_eq!(det(&a), det_bareiss(&a));
+            for cols in [4, 15, 16, 17] {
+                let h = (n / 2).max(1);
+                let c = rand_zmat(n, h, 5, &mut s).mul(&rand_zmat(h, cols, 80, &mut s));
+                assert_eq!(small::fits(&c), n <= 12 && cols <= 16);
+                assert_eq!(rref(&c), rref_multimodular(&c), "{n} by {cols}");
+            }
+        }
+        // The selected route can overflow well before the determinant.
+        let a = ZMat::identity(12).scale(&BigInt::from(4095));
+        assert!(small::fits(&a));
+        assert!(!small::fits(&ZMat::identity(12).scale(&BigInt::from(4096))));
+        assert!(small::det(&a).is_none());
+        assert_eq!(det(&a), det_bareiss(&a));
+        assert_eq!(rref(&a), rref_multimodular(&a));
+    }
+
+    #[test]
+    fn small_bareiss_swap_and_skipped_columns() {
+        let mut a = ZMat::identity(7);
+        a.d.swap(0, 7);
+        a.d.swap(1, 8);
+        assert_eq!(det(&a), BigInt::from(-1));
+        // Zero first row and column, dependent last row, non-unit gcd.
+        let b = zm(4, 5, vec![0, 0, 0, 0, 0, 0, 0, 0, -6, 3, 0, 4, 2, 0, 1, 0, 4, 2, -6, 4]);
+        let want = zm(2, 5, vec![0, 4, 2, 0, 1, 0, 0, 0, 4, -2]);
+        assert_eq!(rref(&b), (want, BigInt::from(4), vec![1, 3]));
     }
 
     #[test]
