@@ -19,6 +19,7 @@ import { decideDelete, decideWrite, isLegacyPrefix, validKey } from "./policy.ts
 import { RateLimiter, ReadCounts, emptyDay, usageKey, utcDay, type DayRecord } from "./usage.ts";
 import { errorLine } from "./log.ts";
 import { MemLedgers, type Ledger } from "./ledger.ts";
+import { checkPlace, recordPlace, type Jurisdiction } from "./jurisdiction.ts";
 
 export interface Env {
   /** base64url of 32 random bytes: signs every token and owner key */
@@ -38,7 +39,12 @@ export interface Env {
   pruneGraceMs?: number;
   /** a volume's ledger (ledger.ts); default: in this process, in memory (tests) */
   ledger?: (bucket: string, volume: string) => Ledger;
-  /** where the store keeps its own records (_sb/...); default "sb" */
+  /** (the Worker) the jurisdiction of each bucket served; undefined: not served. Absent: a store with no jurisdictions */
+  jurisdictionOf?: (bucket: string) => Jurisdiction | undefined;
+  /** (the Worker) claim a volume's ledger, and find one that a volume with no record can't have (jurisdiction.ts) */
+  claimLedger?: (bucket: string, volume: string, recorded?: boolean) => Promise<void>;
+  strayLedger?: (bucket: string, volume: string) => Promise<boolean>;
+  /** where the store records the volumes it made (_sb/volumes/, the default bucket's only); default "sb" */
   META_BUCKET?: string;
   /** the path the store is mounted at, e.g. "/sb-store" (requests may arrive with or without it) */
   BASE_PATH?: string;
@@ -76,6 +82,8 @@ interface State {
   reads: ReadCounts; rl: RateLimiter; ring: Keyring; lastFlush: number; ledger: (bucket: string, volume: string) => Ledger;
   /** each volume's epoch, as last read from its ledger, for reads (at most EPOCH_CACHE_MS old) */
   epochs: Map<string, { epoch: number; at: number }>;
+  /** volumes ("<bucket>/<volume>") whose recorded jurisdiction was found to be their bucket's */
+  placed: Set<string>;
 }
 
 /** Prune deletes no repository object younger than this, by the store's own clock (a writer may still be using it). */
@@ -150,10 +158,26 @@ function state(env: Env): State {
       reads: new ReadCounts(now, (b, v, days) => ledger(b, v).count(days)), rl: new RateLimiter(now), ring: keyring(env), lastFlush: now(),
       ledger,
       epochs: new Map(),
+      placed: new Set(),
     };
     states.set(env, s);
   }
   return s;
+}
+
+// (what a volume's owner and its tokens are told; the admin gets the reason)
+const NOT_HERE = "this store can't serve the volume now; its admin can find out why";
+
+/** checkPlace, remembered once it holds (the record and this store's table don't change). Asked before any ledger is. */
+async function misplaced(env: Env, st: State, bucket: string, volume: string, first: boolean): Promise<string | null> {
+  const id = `${bucket}/${volume}`;
+  if (st.placed.has(id)) return null;
+  const why = await checkPlace(env, bucket, volume, first);
+  if (why === null) {
+    if (st.placed.size > 10_000) st.placed.clear();
+    st.placed.add(id);
+  }
+  return why;
 }
 
 // ---------- responses ----------
@@ -354,6 +378,7 @@ async function createVolume(req: Request, env: Env, st: State, ip: string, publi
   const r = crypto.getRandomValues(new Uint8Array(22));
   const volume = "v_" + [...r].map((x) => B32[x & 31]).join("");
   const rec = new TextEncoder().encode(JSON.stringify({ volume, created: new Date((env.now ?? Date.now)()).toISOString() }));
+  await recordPlace(env, DEFAULT_BUCKET, volume);
   const put = await env.backend.put(env.META_BUCKET ?? DEFAULT_BUCKET, `_sb/volumes/${volume}.json`, rec, { size: rec.length, ifNoneMatch: true, contentType: "application/json" });
   if (!put.ok) return jsonErr(500, "InternalError", "volume id collision; try again");
   return jsonResp({ volume, ...(withOwnerKey ? { ownerKey: await ownerKeyFor(st.ring.current.key, volume) } : {}), endpoint: publicUrl + "/s3", bucket: DEFAULT_BUCKET, region: "auto" });
@@ -369,6 +394,8 @@ async function bumpEpoch(req: Request, env: Env, st: State): Promise<Response> {
   const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
   if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
   if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
   const epoch = await st.ledger(bucket, volume).fence();
   return jsonResp({ volume, bucket, epoch });
 }
@@ -390,6 +417,8 @@ async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const size = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
   if (!size(b.q) || !size(b.b) || !size(b.l)) return jsonErr(400, "InvalidArgument", "q, b and l: whole numbers of bytes, or null");
   if (b.snapshot !== undefined && b.snapshot !== null && (typeof b.snapshot !== "string" || !/^[0-9a-f]{8,64}$/.test(b.snapshot))) return jsonErr(400, "InvalidArgument", "snapshot: a hex id");
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
   const led = st.ledger(bucket, volume);
   const budget = await led.setBudget({ q: b.q, b: b.b, l: b.l, snapshot: b.snapshot });
   const s = await led.state();
@@ -411,6 +440,8 @@ async function inventory(req: Request, env: Env, st: State): Promise<Response> {
   if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
   if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
   if (b.cursor !== undefined && typeof b.cursor !== "string") return jsonErr(400, "InvalidArgument", "cursor: a string");
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
   const prefix = (b.legacy === true ? "lock/" : "") + volumePrefix(volume);
   const page = await env.backend.list(bucket, { prefix, max: 1000, ...(b.cursor ? { cursor: b.cursor } : {}) });
   const adopted = await st.ledger(bucket, volume).adopt(page.objects.map((o) => ({ key: o.key, etag: o.etag, size: o.size })));
@@ -427,6 +458,8 @@ async function reissueOwnerKey(req: Request, env: Env, st: State): Promise<Respo
   const volume = b?.volume;
   if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
   if (!(await volumeExists(env, volume))) return jsonErr(404, "NoSuchVolume", "no such volume");
+  const wrong = await misplaced(env, st, DEFAULT_BUCKET, volume, false);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
   return jsonResp({ volume, ownerKey: await ownerKeyFor(st.ring.current.key, volume), keyId: st.ring.current.id });
 }
 
@@ -489,6 +522,9 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   } else if (!(await volumeExists(env, volume))) {
     return jsonErr(404, "NoSuchVolume", "no such volume");
   }
+  // (an owner's volume exists, so its first mint may record it as well as the admin's)
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", who.admin ? wrong : NOT_HERE);
   const maxTtl = mode === "ro" ? 7 * 86400 : mode === "prune" ? PRUNE_TTL_S : 6 * 3600;
   const ttl = Math.max(60, Math.min(maxTtl, b.ttlSec === undefined ? 3600 : Math.floor(Number(b.ttlSec)) || 3600));
   const expires = Math.floor((env.now ?? Date.now)() / 1000) + ttl;
@@ -512,13 +548,15 @@ async function usage(req: Request, env: Env, st: State, u: URL): Promise<Respons
   const who = await checkSigned(req, env, st, volume, (t) => `sb-usage\n${volume}\n${t}`, (t) => `sb-admin-usage\n${volume}\n${t}`);
   if (who instanceof Response) return who;
   if (!who.admin && bucket !== DEFAULT_BUCKET) return jsonErr(403, "AccessDenied", "an owner sees its own bucket's usage only");
+  const wrong = await misplaced(env, st, bucket, volume, false);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", who.admin ? wrong : NOT_HERE);
   const c = conf(env);
   await st.reads.flush();
   const led = st.ledger(bucket, volume);
   let rec = await led.usage(day);
   if (!rec?.seeded) {
-    // (a day from before the ledger kept usage, or partly so: the record in the meta bucket)
-    const g = await env.backend.get(env.META_BUCKET ?? DEFAULT_BUCKET, usageKey(bucket, volume, day));
+    // (a day from before the ledger kept usage, or partly so: the record in the volume's bucket)
+    const g = await env.backend.get(bucket, usageKey(bucket, volume, day));
     const old: DayRecord | null = g?.body ? JSON.parse(await new Response(g.body as BodyInit).text()) : null;
     rec = (await led.usage(day, old)) ?? old ?? emptyDay();
   }
@@ -612,6 +650,10 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   const scoped = (k: string) => prefixes.find((p) => k.startsWith(p));
   // (reads and lists only: a write or a delete is counted by the ledger as it settles it)
   const count = (cls: "A" | "B") => st.reads.count(bucket, vol, claims.r, cls);
+
+  // (before the volume's ledger is asked for: in another jurisdiction it would be another, empty one)
+  const wrong = await misplaced(env, st, bucket, vol, false);
+  if (wrong) return s3Error(403, "AccessDenied", NOT_HERE, method);
 
   // (reads are fenced too: a token from before the volume's epoch reads nothing, within EPOCH_CACHE_MS of the new epoch)
   const readable = async () => {

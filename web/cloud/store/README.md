@@ -12,6 +12,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `ledger.ts` | each volume's ledger: admission (stored plus outstanding bytes), epochs, and exact accounting by reservation, commit and reconcile |
 | `ledger-do.ts` | the ledger as a Durable Object (`VolumeLedger`), with an alarm that reconciles |
 | `ledger-disk.ts` | the ledger under Bun: one SQLite database in the data directory |
+| `jurisdiction.ts` | each bucket's jurisdiction, and each volume's, recorded once |
 | `usage.ts` | the day records' shape, the reads counted in memory, and rate limits |
 | `log.ts` | what a log line may say about an error: paths, keys, tokens, long ids and quoted, bucket or volume names are taken out by pattern |
 | `backend*.ts` | the object store: R2 (`backend-r2.ts`) or a directory (`backend-disk.ts`) |
@@ -28,18 +29,26 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
   - L, the current snapshot's logical size as the admin measured it.
 
   The admin sets Q, B and L (`POST /v1/budget`). With Q and no B, the ceiling is four saves of Q plus an allowance.
+- **Every bucket's jurisdiction is stated** on the Worker (`BUCKET_JURISDICTIONS`: `eu`, `us`, `fedramp` or `none`), and a bucket that isn't listed isn't served. The volume's ledger lives in that jurisdiction.
+  - A volume's place (its bucket's name and jurisdiction) is recorded in its own bucket, `_sb/places/<volume>.json`, when the volume is made, or at the first mint or admin request for a volume from before the records or one the hub names itself. If the table later disagrees, every request for the volume is refused: the same ledger name in another jurisdiction is another, empty ledger, which would accept revoked tokens.
+  - A volume whose ledger was used, or claimed in another jurisdiction, and whose bucket holds no record of it isn't given a new one. It's refused, and the ledger's alarm leaves the bucket alone.
+  - **Never change a bucket's jurisdiction, name or R2 bucket once it holds a volume.** For another jurisdiction, add a bucket with a new name. Moving a volume there isn't supported.
+  - One Worker can serve buckets in different jurisdictions: a volume's objects, usage and place are in its own bucket, and its counts in its own ledger. If `META_BUCKET` moves the records of the volumes made here, it must be in the default bucket's jurisdiction.
+  - A version from before the table keeps every ledger unrestricted. Deploy this one to all traffic at once, and don't roll back past it once a volume is in a jurisdiction.
+  - Cloudflare may log Durable Object ids outside a jurisdiction. They're derived from the bucket's and the volume's names, which they don't show.
+  - The Bun entry has no jurisdictions.
 - **Prune** deletes no repository object younger than 48 hours, by the store's clock. A prune token lives at most an hour.
 - **While a delete is on its way**, no write on its key is admitted (503 `SlowDown`: retry), so a delete can only take the object it looked at. A delete whose answer is lost holds its key for ten minutes at most.
 - **A `bases/<client>.json` record** belongs to the host that first wrote it. A token without a host can't write one, new or old.
 - **A record created before the ledger existed** (counted by the inventory) has no host, so the first token with a host to write it claims it. Where several writers share a volume, whichever writes such a record first owns it from then on.
 - **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within a shared 64 MiB allowance above the larger of the ceiling and starting usage. Outstanding and committed writes share this space. Prune may also create 1000 objects above the object limit. Its lease is always admitted, so prune can always start deleting. One that has used up its allowance (interrupted runs) writes no new index until old ones are deleted, or the admin raises the ceiling. `forgotten.json` counts as prune's own writing.
 - **Disk upgrades** keep the existing names on case-sensitive filesystems. On a case-insensitive filesystem the first startup escapes uppercase letters in existing object paths. Back up the directory before upgrading. A conflicting destination or a segment too long after escaping stops startup without replacing that object.
-- **Usage by day** is kept by the ledger, which counts a write or a delete in the same step that changes the stored total. `GET /v1/usage` answers from it. A copy goes to `_sb/usage/<bucket>/<volume>/` at most once a minute; it holds the ledger's whole numbers, so it can be late but not wrong.
+- **Usage by day** is kept by the ledger, which counts a write or a delete in the same step that changes the stored total. `GET /v1/usage` answers from it. A copy goes to `_sb/usage/<bucket>/<volume>/` in the volume's bucket at most once a minute; it holds the ledger's whole numbers, so it can be late but not wrong.
   - Reads, heads and lists are counted in memory and handed to the ledger every few seconds. If the process or Worker isolate stops first, those requests are missing from the counts. Bytes never are.
   - Where a look has to settle which of two crossing requests came last, it corrects bytes only: no request is counted twice. One whose answer never reached the ledger may go uncounted if another write on its key was open.
   - The ledger keeps a short row for every key ever written, deleted or not (so a late look or answer is recognized). It grows with the number of writes, never with the bytes.
   - A day tells 64 roles apart; the rest are added up as `other`.
-  - A day record written before the ledger kept usage is added to that day once. `total.json` is the ledger's total, so run the inventory for a volume older than its ledger.
+  - A day record written before the ledger kept usage is added to that day once, if it's in the volume's own bucket. Earlier versions wrote the records of every bucket's volumes to the default bucket or `META_BUCKET`: copy those over first. `total.json` is the ledger's total, so run the inventory for a volume older than its ledger.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
 - **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.
 
@@ -59,7 +68,9 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 Not done by this directory's PRs. A deploy needs an explicit GO in a turn with the Cloudflare connector, on the DEV account only (its label is recorded privately). There is no PROD deployment, and only synthetic data.
 
 1. Create the R2 bucket, and put its name in `wrangler.jsonc`'s binding (left as a placeholder here).
+   For a bucket made in a jurisdiction, give the binding the same `jurisdiction`, and state it in `BUCKET_JURISDICTIONS`. The Worker can't check that the two agree.
 2. Set the secrets by name: `STORE_KEY` (base64url of 32 random bytes); `ADMIN_KEY` only if a hub mints.
 3. Deploy with `wrangler deploy -c web/cloud/store/wrangler.jsonc`, then add the route (its own hostname, not the site's).
 4. Check: `GET /v1/health` answers `{ok: true}`; then the sb-cloud end-to-end test against the deployed URL, with synthetic data.
-5. For a bucket that already holds volumes, run the inventory for each volume before writes go through the store.
+5. On an upgrade from a version that recorded no places, mint a token once for each existing volume (its admin or its owner): until then its earlier tokens are refused. One mint of a hub-named volume also shows that the account may use every jurisdiction the store looks in.
+6. For a bucket that already holds volumes, run the inventory for each volume before writes go through the store.
