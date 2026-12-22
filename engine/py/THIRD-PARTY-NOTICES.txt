@@ -40,6 +40,8 @@ matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
 and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
 object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
+`lib/matplotlib/gridspec.py` follows matplotlib 3.11.1's `gridspec.py` (`GridSpecBase.get_grid_positions`,
+`SubplotSpec`, `GridSpecFromSubplotSpec`), rewritten in plain Python for Sagebrush's own Axes.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

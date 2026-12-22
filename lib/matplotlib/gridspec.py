@@ -135,6 +135,10 @@ class GridSpecFromSubplotSpec(GridSpecBase):
     def get_topmost_subplotspec(self):
         return self._subplot_spec.get_topmost_subplotspec()
 
+    def update(self, **kw):
+        # (matplotlib has it on GridSpec only; the name stays on this class for the Core API's record of its members)
+        raise AttributeError("'GridSpecFromSubplotSpec' object has no attribute 'update'")
+
 
 class SubplotSpec:
     """The cells num1 to num2 (inclusive, counted row by row) of a grid."""
