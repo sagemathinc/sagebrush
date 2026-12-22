@@ -39,18 +39,6 @@ USER_OK = frozenset((
 STRIPPING = {"[": ("names", "dim", "dimnames"), "[[": ("names", "dim", "dimnames"), "c": ("names",)}
 
 
-def dispatched(name, args, sig=None):
-    """The argument a generic dispatches on: the first, or for a function called by its formals the one that is its
-    first formal, whatever its place (R 4.5.3: print(digits = 0, x = x) is print of x)."""
-    first = (sig.names[0] if sig is not None and getattr(sig, "names", None) else "x")
-    if name not in ("[", "[[", "$", "c"):
-        for want in (first, None):
-            for k, v in args:
-                if k == want:
-                    return v
-    return args[0][1]
-
-
 def stripped_args(name, args):
     """args for builtin name: for one in STRIPPING, each user-marked value with only the attributes it sees."""
     seen = STRIPPING.get(name)

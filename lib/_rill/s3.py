@@ -19,14 +19,22 @@ What R does, observed with the corpus oracle as a black box:
   replaces the argument of that name, any other is added after them.  No method left is "no method to invoke".
 
 - a builtin that is a generic in R (DISPATCHES) calls the user's method for a class of the user's: on its first
-  argument, or for an operator on either; f[i] and f[[i]] before the index is evaluated.  Autoprint calls
-  print.foo(x), a list's elements too; format.foo and toString.foo play no part in it.
+  argument, or for an operator on either.  Autoprint calls print.foo(x), a list's elements too, with print's other
+  arguments; format.foo and toString.foo play no part in it.
+- one R writes as a function (GENERICS: mean, print, ...) matches its own formals first (rev(f, TRUE) is "unused
+  argument (TRUE)" whatever rev.foo takes), then calls the method before its other arguments are evaluated, whose
+  value may be invisible; a primitive (length, c, +, ...) evaluates them all first, but for f[i], f[[i]] and rep(),
+  and its result is always visible ("[.foo" <- function(x, i) y <- 1; f[1] prints [1] 1).
+- on an error's "Calls:" line the generic comes before the method (mean -> mean.foo), but for the operators and the
+  Math, Summary and complex functions (UNFRAMED); an autoprint's or a list element's is <Anonymous> -> print.foo.
 
 The evaluator enters a method through _Method (eval.py), which carries what NextMethod() needs in the frame.
 """
 
-from .eval import NotSupported, RError, _Frame, _Method, _Promise
-from .values import MISSING, Lang, RBuiltin, RClosure, RVector, Sym, chr_, sym, user_marked
+from .args import Closure, match
+from .eval import EMPTY_DOT, NotSupported, RError, _Frame, _Literal, _Method, _Promise, call_args, values_call
+from .values import (MISSING, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
+                     written_args)
 
 
 def dispatch_class(v):
@@ -109,6 +117,59 @@ GROUP = {n: g for g, ns in (
     ("Summary", ("all", "any", "sum", "prod", "max", "min", "range"))) for n in ns}
 
 
+# the ones that are functions in R, with the generic's own formals (names(formals(mean)), R 4.5.3); the rest are
+# primitives
+GENERICS = {n: Closure(*f.split()) for n, f in (
+    ("aggregate", "x ..."), ("all.equal", "target current ..."), ("as.Date", "x ..."), ("as.list", "x ..."),
+    ("as.vector", "x mode"), ("barplot", "height ..."), ("boxplot", "x ..."), ("cbind", "... deparse.level"),
+    ("rbind", "... deparse.level"), ("chol", "x ..."), ("close", "con ..."), ("conditionMessage", "c"),
+    ("cut", "x ..."), ("diff", "x ..."), ("droplevels", "x ..."), ("duplicated", "x incomparables ..."),
+    ("format", "x ..."), ("formula", "x ..."), ("head", "x ..."), ("hist", "x ..."), ("julian", "x ..."),
+    ("labels", "object ..."), ("levels", "x"), ("lines", "x ..."), ("mean", "x ..."), ("median", "x na.rm ..."),
+    ("merge", "x y ..."), ("model.frame", "formula ..."), ("model.matrix", "object ..."), ("months", "x abbreviate"),
+    ("plot", "x y ..."), ("points", "x ..."), ("pretty", "x ..."), ("print", "x ..."), ("quantile", "x ..."),
+    ("rev", "x"), ("seq", "..."), ("solve", "a b ..."), ("sort", "x decreasing ..."), ("str", "object ..."),
+    ("subset", "x ..."), ("summary", "object ..."), ("t", "x"), ("tail", "x ..."), ("terms", "x ..."),
+    ("text", "x ..."), ("transform", "_data ..."), ("unique", "x incomparables ..."), ("units", "x"),
+    ("unlist", "x recursive use.names"), ("weekdays", "x abbreviate"), ("with", "data expr ..."))}
+# the generics that call the method before their other arguments are evaluated
+LAZY = (frozenset(GENERICS) - {"as.vector", "unlist"}) | {"[", "[[", "rep"}
+# the ones whose method's value always prints: the primitives, and these functions
+VISIBLE = (DISPATCHES - frozenset(GENERICS)) | {"as.vector", "unlist", "cbind", "rbind"}
+# the ones that aren't on the "Calls:" line
+UNFRAMED = frozenset(GROUP) | {"Arg", "Conj", "Im", "Mod", "Re", "crossprod", "tcrossprod"}
+# the primitives whose method takes more arguments than the builtin's own (length(f, 3) is length's own error, "2
+# arguments passed to 'length' which requires 1", whatever length.foo takes)
+OPEN = frozenset(("as.raw", "crossprod", "rep", "round", "tcrossprod", "trunc"))
+# the Math functions of a number and a second argument, matched by their formals
+TWO_ARGS = {"round": Closure("x", "digits", "..."), "signif": Closure("x", "digits"), "log": Closure("x", "base")}
+
+
+def position(name, e):
+    """The place in call e of the argument builtin name looks for a method on: the one its own first formal gets
+    (print(digits = 3, f) is print.foo's), or else the first (mean(z = f)); an error of the generic's own matching."""
+    if name in GENERICS or name in TWO_ARGS:
+        sig = GENERICS.get(name) or TWO_ARGS[name]
+        plan = match(e, sig, name)
+        first = sig.formals[0] if sig.formals[0] != "..." else None
+        if first in plan:
+            return plan.index(first)
+    if GROUP.get(name) == "Summary":
+        return next((i for i, (t, _) in enumerate(e.args) if t != "na.rm"), 0)
+    return 0
+
+
+def unmatched(name, e, err):
+    """Call e's arguments aren't builtin name's own to match (err): the place of the one whose class may have a
+    method that takes them; or None, when the generic itself doesn't."""
+    if isinstance(err, RError) and name not in GENERICS and name not in OPEN:
+        return None
+    at = position(name, e)
+    if name == "round" and "x" not in match(e, TWO_ARGS[name], name):
+        return None
+    return at
+
+
 def _of_class(sess, generic, c, frame):
     """The user's method of generic for class c, or its group's: (function, name), or None."""
     for g in (generic, GROUP.get(generic)):
@@ -143,9 +204,21 @@ def _forced(expr, frame, value):
     return p
 
 
+def _call(name, e, method):
+    """The method's call for builtin name's call e, with the arguments as they were written."""
+    return values_call(method, call_args(e))
+
+
+def _entered(sess, name, e, found, call, actuals, via=None):
+    """The _Method for the method _users found."""
+    f, _, classes = found
+    if via is None:
+        via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
+    return _Method(f, call, actuals, name, classes, sess.frame, via, name in VISIBLE)
+
+
 def _actuals(sess, e, args):
-    """The arguments of call e, evaluated to args, as promises already forced: deparse(substitute(x)) in the method
-    is what the caller wrote."""
+    """The arguments of call e, evaluated to args, as promises already forced."""
     if len(e.args) != len(args) or any(isinstance(a, Sym) and a.name == "..." for _, a in e.args):
         return [(t, v if v is MISSING else _forced(v, sess.frame, v)) for t, v in args]
     out = []
@@ -159,41 +232,94 @@ def _actuals(sess, e, args):
 
 def builtin_method(sess, name, e, args):
     """The user's method a call e of builtin name, its arguments evaluated to args, goes to (a _Method), or None."""
-    if name not in DISPATCHES or not args:
+    if name not in DISPATCHES or not args or getattr(e.fn, "name", None) in ("<-", "=", "<<-"):
+        # (a replacement's method was looked for by replacement_method)
         return None
     if GROUP.get(name) == "Ops":
         found = [_users(sess, name, v) for _, v in args[:2]]
         if len(found) == 2 and found[0] and found[1] and found[0][0] is not found[1][0]:
             # (R 4.5.3 warns "Incompatible methods" and uses neither)
             raise NotSupported("%s of two values with different methods of the user's own" % name)
-        found = next((f for f in found if f), None)
+        found, at = next((f for f in found if f), None), 0
     else:
-        from .attrs import dispatched
-        found = _users(sess, name, dispatched(name, args, sess.formals.get(name)))
+        at = position(name, e) if len(e.args) == len(args) else 0
+        found = _users(sess, name, args[at][1])
     if found is None:
         return None
-    f, method, classes = found
-    actuals = _actuals(sess, e, args)
+    call, actuals = _call(name, e, found[1]), _actuals(sess, e, args)
     if name == "$":
         # (the name after $ is given as a string)
         from .eval import _dollar_name
-        actuals = [actuals[0], (None, chr_([_dollar_name(e.args[1][1])]))]
-        actuals[1] = (None, _forced(actuals[1][1], sess.frame, actuals[1][1]))
-    return _Method(f, Lang(sym(method), e.args), actuals, name, classes, sess.frame)
+        field = chr_([_dollar_name(e.args[1][1])])
+        return _entered(sess, name, e, found, call, [actuals[0], (None, _forced(field, sess.frame, field))])
+    if name in ("as.vector", "unlist"):
+        # (each passes its own formals on, their defaults too, R 4.5.3: as.vector.foo(x, mode) gets mode "any")
+        given = dict(zip(match(e, GENERICS[name], name), actuals))
+        out = []
+        for formal in GENERICS[name].formals:
+            v = chr_(["any"]) if formal == "mode" else lgl([True])
+            out.append((None, given[formal][1] if formal in given else _forced(v, sess.frame, v)))
+        return _entered(sess, name, e, found, Lang(sym(found[1]), [(None, sym(n)) for n in GENERICS[name].formals]),
+                        out, (getattr(e, "alias", None) or name, name))
+    if GROUP.get(name) == "Summary":
+        # (na.rm comes last, FALSE when it wasn't given: max.foo(1, na.rm = FALSE))
+        no = lgl([False])
+        last = [a for a in actuals if a[0] == "na.rm"] or [("na.rm", _forced(no, sess.frame, no))]
+        actuals = [a for a in actuals if a[0] != "na.rm"] + last
+    elif name in ("round", "signif"):
+        # (x first, by position; signif's digits too, 6 when it wasn't given)
+        rest = [a for i, a in enumerate(actuals) if i != at]
+        if name == "signif":
+            six = int_([6])
+            rest = [(None, v) for _, v in rest] or [(None, _forced(six, sess.frame, six))]
+        actuals = [(None, actuals[at][1])] + rest
+    elif name == "log" and at:
+        # (x's value first, the names where they were: log.foo gets x = 2 from log(base = 2, x = f), R 4.5.3)
+        tags, values = zip(*actuals)
+        actuals = list(zip(tags, (values[at], *values[:at], *values[at + 1:])))
+    elif name == "sort":
+        _sort_checked(e, args)
+    if GROUP.get(name) == "Summary" or name in ("round", "signif"):
+        call = values_call(found[1], [(t, a if a is MISSING else _Literal(a.value)) for t, a in actuals])
+    return _entered(sess, name, e, found, call, actuals)
 
 
-def index_method(sess, name, e, x):
-    """The user's method of builtin name for x, the first argument of call e, the others not evaluated yet; or None."""
+def _sort_checked(e, args):
+    """sort() evaluates and checks its own decreasing before the method, and no other argument (R 4.5.3)."""
+    plan = match(e, GENERICS["sort"], "sort")
+    if "decreasing" not in plan:
+        return
+    v = args[plan.index("decreasing")][1]
+    if len(args) > 2 or not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1):
+        raise NotSupported("sort() of a value with a method of the user's own with these arguments")
+
+
+def lazy_method(sess, name, e, at, x):
+    """The user's method of builtin name for x, the argument of call e at place at, the others not evaluated yet;
+    None for no method, or for a builtin that evaluates them all first (builtin_method's)."""
+    if name not in LAZY or name not in DISPATCHES or position(name, e) != at:
+        return None
+    if name == "sort" and "decreasing" in match(e, GENERICS["sort"], "sort"):
+        return None
     found = _users(sess, name, x)
     if found is None:
         return None
-    f, method, classes = found
-    rest = [(t, a if a is MISSING else sess._promise(a)) for t, a in e.args[1:]]
-    if not rest and name in ("[", "[["):
-        # (f[] has an empty index: two arguments, R 4.5.3)
-        rest = [(None, MISSING)]
-    return _Method(f, Lang(sym(method), e.args), [(e.args[0][0], _forced(e.args[0][1], sess.frame, x))] + rest, name,
-                   classes, sess.frame)
+    own = e.args[at][1]
+    actuals = [(t, _forced(own.expr if isinstance(own, _Promise) else own, sess.frame, x) if i == at else
+                MISSING if a is EMPTY_DOT else sess._promise(a)) for i, (t, a) in enumerate(e.args)]
+    if name in ("cbind", "rbind"):
+        # (R 4.5.3 names the method's call cbind(deparse.level, ...), deparse.level first when it was given)
+        actuals.sort(key=lambda a: a[0] != "deparse.level")
+        return _entered(sess, name, e, found, Lang(sym(name), [(None, sym("deparse.level")), (None, sym("..."))]),
+                        actuals)
+    if len(actuals) == 1 and name in ("[", "[[") and not _dotted(written_args(e)):
+        # (f[] has an empty index, two arguments; f[...] with nothing in ... has one, R 4.5.3)
+        actuals.append((None, MISSING))
+    return _entered(sess, name, e, found, _call(name, e, found[1]), actuals)
+
+
+def _dotted(args):
+    return any(isinstance(a, Sym) and a.name == "..." for _, a in args)
 
 
 def replacement_method(sess, lv, x, args, value):
@@ -260,13 +386,14 @@ def _string(v, what):
 
 def use_method(sess, call):
     """UseMethod(generic, object): a generator, for Callback; the evaluator returns its value from the generic."""
-    from .args import Closure, match
     frame = sess.frame
     if not isinstance(frame, _Frame):
         raise RError("'UseMethod' used in an inappropriate fashion", call)
     args = {n: v for (_, v), n in zip(call.args, match(call, Closure("generic", "object"), "UseMethod"))}
     if "generic" not in args:
-        raise RError("'generic' argument required", call) if not call.args else NotSupported("UseMethod() without generic")
+        if call.args:
+            raise NotSupported("UseMethod() without generic")
+        raise RError("there must be a 'generic' argument", call)
     generic = yield args["generic"]
     if not (isinstance(generic, RVector) and generic.type == "character"):
         raise RError("'generic' argument must be a character string", call)
@@ -287,7 +414,7 @@ def use_method(sess, call):
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
     f, name, rest = found
-    return (yield _Method(f, Lang(sym(name), frame.call.args), frame.actuals, generic, rest, where))
+    return (yield _Method(f, values_call(name, call_args(frame.call)), frame.actuals, generic, rest, where))
 
 
 def next_method(sess, call):
@@ -323,5 +450,5 @@ def next_method(sess, call):
         err.frames = ["NextMethod"]
         raise err
     f, name, rest = found
-    shown = [(t, a) for t, a in frame.call.args if t is None or t not in [x for x, _ in added]] + added
-    return (yield _Method(f, Lang(sym(name), shown), actuals, m.generic, rest, m.frame))
+    shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
+    return (yield _Method(f, values_call(name, shown), actuals, m.generic, rest, m.frame))

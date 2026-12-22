@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym, written_args
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -128,17 +128,31 @@ class _Promise:
 class _Method:
     """A method to enter as UseMethod() or NextMethod() does (s3.py): the function, the call that names it, the
     generic's arguments (promises), and what NextMethod() needs from it: the generic, the classes from this method's
-    on ([] for a default) and the frame methods are looked for from."""
-    __slots__ = ("target", "call", "actuals", "generic", "classes", "frame")
+    on ([] for a default) and the frame methods are looked for from.  via: the frames of a builtin generic it was
+    called from, on an error's "Calls:" line; visible: its value prints even when it is invisible, as a primitive's
+    does.  generic None: no method, but a user's own replacement function (Session._replace)."""
+    __slots__ = ("target", "call", "actuals", "generic", "classes", "frame", "via", "visible")
 
-    def __init__(self, target, call, actuals, generic, classes, frame):
+    def __init__(self, target, call, actuals, generic, classes, frame, via=(), visible=False):
         self.target, self.call, self.actuals, self.generic = target, call, actuals, generic
-        self.classes, self.frame = classes, frame
+        self.classes, self.frame, self.via, self.visible = classes, frame, via, visible
 
 
-class _DefaultCall(Lang):
+class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
+
+
+class _Unmatched:
+    """In a builtin's place when its arguments aren't its own to match (err) but may be a user's method's, once all of
+    them are evaluated, as a primitive's are: no method, and err is raised."""
+    __slots__ = ("err",)
+
+    def __init__(self, err):
+        self.err = err
+
+    def __call__(self, sess, call, args):
+        raise self.err
 
 
 class _ReturnJump(Exception):
@@ -540,14 +554,21 @@ class Session:
                         elif isinstance(e, Lang):
                             mode, expr, val = self._enter(e, konts, False)
                         elif isinstance(e, _Method):
+                            if e.visible:
+                                konts.append(("paren", None))
+                                self.depth += 1
                             if isinstance(e.target, RClosure):
                                 mode, expr, val = self._enter_closure(e.target, e.call, konts, method=e)
                             else:
                                 # (the generic's own builtin, its default; or another the user bound to the
                                 # method's name, c.foo <- rev, which is called as itself)
-                                own = e.target.name == e.generic
-                                mode, expr, val = self._enter_builtin(e.target.name, (_DefaultCall if own else Lang)(
-                                    sym(e.target.name), e.actuals), konts)
+                                name = e.target.name
+                                own = name == e.generic
+                                # (R names `[`'s own error in a NextMethod() `[.default`(f, 4))
+                                shown = values_call(name + ".default" if own and name in ("[", "[[") else name,
+                                                    call_args(e.call))
+                                mode, expr, val = self._enter_builtin(name, (_DefaultCall if own else ShownCall)(
+                                    sym(name), e.actuals, shown), konts)
                         elif e is MISSING:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
@@ -649,13 +670,14 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
-                        if (i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[[")
-                                and type(e) is not _DefaultCall):
-                            # (a user's own method is called before the index is evaluated, R 4.5.3)
+                        if (i == 1 and getattr(val, "attrs", None) and type(e) is not _DefaultCall
+                                and type(f) is not _Unmatched):
+                            # (a user's own method of [, mean, print, ... is called before the other arguments are
+                            # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
                             from .values import user_marked
                             if user_marked(val):
-                                from .s3 import index_method
-                                method = index_method(self, e.fn.name, e, val)
+                                from .s3 import lazy_method
+                                method = lazy_method(self, e.fn.name, e, order[0], val)
                                 if method is not None:
                                     mode, expr, val = "eval", method, None
                                     continue
@@ -676,9 +698,9 @@ class Session:
                             mode, expr, val = self._resume(val, None, konts)
                             continue
                     elif kind == "method_or":
-                        _, name, e, err = k
-                        from .s3 import index_method
-                        method = index_method(self, name, e, val)
+                        _, name, e, err, at = k
+                        from .s3 import lazy_method
+                        method = lazy_method(self, name, e, at, val)
                         if method is None:
                             if isinstance(err, RError):
                                 _as_method(e, err)
@@ -742,7 +764,10 @@ class Session:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
                         raise
-                except RError as err:
+                except (RError, RecursionError) as err:
+                    if isinstance(err, RecursionError):
+                        # (Python's stack ran out in a nested evaluation: R's own error, which tryCatch() catches)
+                        err = RError(NESTED_TOO_DEEPLY)
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
@@ -863,10 +888,14 @@ class Session:
                 plan = match(matching_call, closure.signature, None, multiline=True)
             except RError as err:
                 err.call = call
+                if method is not None and method.via:
+                    err.frames = list(method.via)
                 raise
             actuals = [(tag, self._promise(arg)) for tag, arg in actuals]
             frame = _Frame(closure, call, recall is not None)
-            frame.actuals, frame.plan, frame.s3 = actuals, plan, method
+            frame.actuals, frame.plan = actuals, plan
+            if method is not None and method.generic is not None:
+                frame.s3 = method
             for name, default in formals:
                 if name == "...":
                     frame.dots = []
@@ -902,9 +931,9 @@ class Session:
         if dots is None:
             raise RError("%s used in an incorrect context, no ... to look in" % name)
         if not dots:
-            raise RError("the ... list contains fewer than %d elements" % index)
+            raise RError("the ... list contains fewer than %d element%s" % (index, "" if index == 1 else "s"))
         if not 0 < index <= len(dots):
-            raise RError("the ... list contains fewer than %d elements" % index)
+            raise RError("the ... list contains fewer than %d element%s" % (index, "" if index == 1 else "s"))
         return dots[index - 1][1]
 
     def _expand_dots(self, args, builtin=False):
@@ -1228,6 +1257,8 @@ class Session:
                 frame = k[1]
                 if frame.via_recall:
                     frames.append("Recall")
+                if frame.s3 is not None:
+                    frames.extend(frame.s3.via)
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 names = k[1].frame_names
@@ -1630,10 +1661,17 @@ class Session:
                 from .args import check_required
                 check_required(e, sig, plan)
         except (RError, NotSupported) as err:
-            if args and args[0][1] is not MISSING and type(e) is not _DefaultCall and self._has_methods(name):
-                # (print(f, n = 5): the arguments are the user's method's to match, if the first one's class has one)
-                konts.append(("method_or", name, e, err))
-                return "eval", args[0][1], None
+            if args and type(e) is not _DefaultCall and self._has_methods(name):
+                # (print(f, n = 5): the arguments are the user's method's to match, if the generic itself takes them
+                # and the class of the one it dispatches on has a method)
+                from .s3 import LAZY, unmatched
+                at = unmatched(name, e, err)
+                if at is not None and args[at][1] is not MISSING:
+                    if name in LAZY:
+                        konts.append(("method_or", name, e, err, at))
+                        return "eval", args[at][1], None
+                    konts.append(("args", e, _Unmatched(err), [], 1, None, list(range(len(args)))))
+                    return "eval", args[0][1], None
             if isinstance(err, NotSupported):
                 raise
             _as_method(e, err)
@@ -1656,6 +1694,13 @@ class Session:
             order = order if plan is None else [j for j in order if plan[j] is not None]
             if not order:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
+        if plan is not None and _first_later(sig, plan[order[0]]) and type(e) is not _DefaultCall and \
+                self._has_methods(name):
+            # (the argument a method is chosen by is evaluated first: mean(trim = stop("e"), x = f), R 4.5.3)
+            from .s3 import LAZY, position
+            at = position(name, e) if name in LAZY else order[0]
+            if at in order:
+                order = [at] + [j for j in order if j != at]
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -1797,15 +1842,16 @@ class Session:
     def _has_methods(self, name):
         """Whether the user has bound a name that could be a method of builtin name (print.foo), at top level or in
         the function being run."""
-        from .s3 import DISPATCHES
-        if name not in DISPATCHES:
-            return False
         dot, frame = name + ".", self.frame
         while frame is not None and not isinstance(frame, SpecialFrame):
             if any(k.startswith(dot) for k in frame.bindings):
-                return True
+                break
             frame = frame.parent
-        return any(k.startswith(dot) for k in self._bindings(None))
+        else:
+            if not any(k.startswith(dot) for k in self._bindings(None)):
+                return False
+        from .s3 import DISPATCHES
+        return name in DISPATCHES
 
     def _applied(self, f, lv, args, e):
         """x$a or x[i] read inside a replacement's target: a user's own method for it, else the builtin's value."""
@@ -1975,6 +2021,55 @@ def _for_factor_item(code, levels):
     return chr_([levels[code - 1]])
 
 
+class _MethodCall(ShownCall):
+    """A method's call with values (_Literal) among its arguments: R shows each as its deparse, without its attributes
+    but its names (print.foo(1), Summary.foo(1:2, 3, na.rm = FALSE)); written only when an error needs it, and
+    match.call() refuses it."""
+    __slots__ = ()
+
+    def __init__(self, fn, args):
+        Lang.__init__(self, fn, args)
+
+    @property
+    def shown(self):
+        from .sumfactor import _CALL_CODES, _call_value
+        out = []
+        for t, a in self.args:
+            v = a.value if isinstance(a, _Literal) else None
+            if isinstance(v, (RVector, RList)):
+                names = {"names": v.attrs["names"]} if v.attrs and "names" in v.attrs else None
+                try:
+                    a = _call_value(RList(v.data, names) if isinstance(v, RList) else RVector(v.type, v.data, names),
+                                    [_CALL_CODES], top=True)
+                except NotSupported:
+                    pass
+            out.append((t, a))
+        return Lang(self.fn, out)
+
+
+# (an argument R names by its own code's expression, Map's dots[[1L]][[1L]], which Rill doesn't make: an error that
+# would show it is refused, fmt.warning_call)
+_UNSHOWN = _Literal(UNFORCED)
+
+
+def call_args(call):
+    """call's arguments for the call of a method it goes to: as written, or do.call()'s values."""
+    if isinstance(call, (_MethodCall, ValuesCall)) or getattr(call, "values", False):
+        return call.args
+    args = written_args(call)
+    return [(None, _UNSHOWN)] if any(isinstance(a, _Literal) for _, a in args) else args
+
+
+def values_call(name, args):
+    """The call of function name with args, some of them values (_Literal)."""
+    args = [(t, a.value) if isinstance(a, _Literal) and _plain_scalar(a.value) else (t, a) for t, a in args]
+    return (_MethodCall if any(isinstance(a, _Literal) for _, a in args) else Lang)(sym(name), args)
+
+
+def _plain_scalar(v):
+    return v is NULL or isinstance(v, RVector) and not v.attrs and len(v.data) == 1
+
+
 def _method_of(e):
     """The method R's function dispatches to for this builtin call (base.METHODS), or None."""
     from .base import METHODS
@@ -1998,11 +2093,12 @@ class _AliasCall(ShownCall):
     an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
     black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
     d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
-    __slots__ = ("alias",)
+    __slots__ = ("alias", "values")
 
-    def __init__(self, name, args, alias, shown=None):
+    def __init__(self, name, args, alias, shown=None, values=False):
         ShownCall.__init__(self, sym(name), args, shown)
-        self.alias = alias
+        # (values: do.call()'s, a ValuesCall)
+        self.alias, self.values = alias, values
 
     @property
     def written(self):
@@ -2021,7 +2117,7 @@ def _named_call(name, call):
         alias, shown = "<Anonymous>", None
     if alias == name and shown is call:
         return Lang(sym(name), call.args)
-    return _AliasCall(name, call.args, alias, shown)
+    return _AliasCall(name, call.args, alias, shown, isinstance(call, ValuesCall))
 
 
 def _aliased(e, names):
@@ -2051,6 +2147,9 @@ def _as_method(e, err):
     frames = METHODS.get(getattr(getattr(e, "fn", None), "name", None))
     if frames is None or getattr(err, "frames", None) is not None:
         return
+    if type(e) is _DefaultCall:
+        # (called by the user's method, or by the user's own generic: only its own frame)
+        frames = frames[-1:]
     if err.call is e:
         err.call = _method_call(e, frames[-1])
     err.frames = frames
@@ -2086,6 +2185,12 @@ def _argument_order(name, sig, plan, count):
             # cut(1:3, labels = print("L")) prints nothing)
             order = [j for j in order if plan[j] == "x"]
     return order
+
+
+def _first_later(sig, formal):
+    """Whether the argument to be evaluated first, matched to formal (None: `...`), isn't a closure's first formal."""
+    formals = getattr(sig, "formals", None)
+    return bool(formals) and formal != (None if formals[0] == "..." else formals[0])
 
 
 def _in_call_order(e, order, done):
