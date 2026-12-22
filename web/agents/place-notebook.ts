@@ -289,7 +289,8 @@ export function mountPlaceNotebook(o: {
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
     interrupt: () => comp?.interrupt(),
-    unsaved: () => alive && !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
+    // (while it closes too: until the close has written or copied it, the edit is only here)
+    unsaved: () => alive && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed" || dirty),
     // (Keep mine: the person's notebook written over the version there now; then saved as usual)
     keepMine: async () => {
       owed = true;

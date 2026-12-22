@@ -220,6 +220,16 @@ try {
       await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await until(`/kept as a copy/.test(${barText})`, 9000);
       ok("FE-nb-failed-close", (await held()) && (await ev(cells)) === "x = 10", "a close that could neither save nor keep a copy: it stays, and leaving the page asks", await ev(cells));
     },
+    async leaveClosing() {
+      await notebook(); await T(`t.slowWrite = 1500`); await type(cell, "0"); await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await sleep(700);
+      const a = { held: await held(), file: /x = 10/.test(await file("/notes.ipynb")) }; await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 6000); await sleep(700);
+      ok("FE-nb-leave-closing", a.held && !a.file && !(await held()), "a notebook closed while its save is on its way: leaving the page asks until it's written, then no more", { a, held: await held() });
+    },
+    async leaveReading() {
+      await notebook(); await T(`t.theirs("/notes.ipynb", ${JSON.stringify(nb([["c1", "x = 5"]]))}, true)`); await type(cell, "0"); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await T(`t.slowRead = 3000`); await rename("notes.ipynb", "kept.ipynb"); await sleep(150);
+      ok("FE-nb-leave-reading", (await held()) && !(await ev(barText)), "a renamed notebook with edits, its file still being read: leaving the page asks", await ev(barText));
+    },
     async lookedAt() {
       const plain = nb([["c1", "x = 1"]]); await notebook(); await press("pic.png");
       await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(300);

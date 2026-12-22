@@ -286,6 +286,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     writeKept(key, null);
     const unsaved = () => nb.unsaved();
     unsavedDocs.add(unsaved);
+    guardLeave(); // (text put back: leaving while its file is still being read asks too)
     // (the place registered again under its id: its file read and written through that one, the old one never again, its
     //  kernel and cells as they are; gone: said, what's typed kept here till it's back)
     let at = loc;
@@ -395,7 +396,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     },
     state: () => { if (gone) return; paintState(); keep(); },
   });
-  const isUnsaved = () => !closing && (doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed");
+  // (while it closes too: until the close has written or copied it, the text is only here)
+  const isUnsaved = () => doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.add(isUnsaved);
   // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
@@ -456,6 +458,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   };
   if (before) {
     void doc.restore(before.text, before.base, before.sent ?? null).then(keep);
+    guardLeave(); // (at once: leaving while the file is still being read asks too)
     void doc.ready().then(() => back(carry?.focus ?? false));
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
   show(false);
