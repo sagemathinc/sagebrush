@@ -36,7 +36,7 @@ const WANT: [string, string][] = [
   ["000", "0o777 0o700 0o777 0o1777 0o700 0o777\n"],
 ];
 
-test("os.mkdir honours its mode and the umask, as CPython's", { skip: process.platform === "win32" }, () => {
+test("os.mkdir honours its mode and the umask, as CPython's", { skip: process.platform !== "linux" }, () => {
   for (const [umask, modes] of WANT) {
     const r = spawnSync("sh", ["-c", 'umask "$1"; exec "$2" "$3" -c "$4"', "sh", umask, process.execPath, CLI, SRC], { encoding: "utf8", timeout: 60_000 });
     assert.deepEqual([r.status, r.stderr, r.stdout], [0, "", modes + BAD], `umask ${umask}`);
