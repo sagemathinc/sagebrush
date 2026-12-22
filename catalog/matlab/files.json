@@ -118,6 +118,28 @@
     "status": "partial"
   },
   {
+    "name": "fseek",
+    "kind": "function",
+    "signature": "fseek(fileID, offset, origin)\nstatus = fseek(___)",
+    "summary": "Moves to a position in an open file.",
+    "doc": "`offset` is in bytes from `origin`: `'bof'` or -1, the beginning; `'cof'` or 0, the current position; `'eof'` or 1, the end. `status` is 0, or -1 when the position would be before the beginning or after the end; the file's position then does not change.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abcdef'); fclose(f);\nf=fopen('a.txt'); fseek(f,-2,'eof'); disp(fgetl(f)); disp(ftell(f)); fclose(f);",
+        "expected": "ef\n     6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ftell",
+      "fread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
     "name": "ftell",
     "kind": "function",
     "signature": "position = ftell(fileID)",

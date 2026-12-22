@@ -6,7 +6,7 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import (Cell, Char, Sparse, Str, StrArr, _arr, _bi, _box, _bs, _dims, _err, _int_arg,
-    _is_nan_key, _isnumlike, _istext, _text, class_, isequaln_, isnan_, sort_)
+    _isnumlike, _istext, _text, class_, isequaln_, isnan_, sort_)
 
 
 @_bs("anynan")

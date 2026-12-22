@@ -1426,9 +1426,9 @@ const OP_FN: Record<string, string> = {
 // clear's ItemType words, and those of them that clear the variables in scope
 const CLEAR_ITEMTYPES = new Set(["all", "classes", "functions", "global", "import", "java", "mex", "variables"]);
 const CLEAR_VARIABLE_ITEMTYPES = new Set(["all", "classes", "java", "variables"]);
-// (whos's global and persistent attributes: the names the calling scope declares, passed to who and whos only)
+// (whos's global and persistent attributes: the names the calling scope declares, passed to who, whos and save, whose MAT-files keep the global flag)
 const wsDecl = (name: string, scope: { globals: Set<string>; persistents: Set<string> }): string =>
-  (name === "who" || name === "whos") && (scope.globals.size || scope.persistents.size)
+  (name === "who" || name === "whos" || name === "save") && (scope.globals.size || scope.persistents.size)
     ? `, (${JSON.stringify([...scope.globals].sort())}, ${JSON.stringify([...scope.persistents].sort())})` : "";
 const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
 

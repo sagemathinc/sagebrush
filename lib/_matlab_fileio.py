@@ -19,6 +19,31 @@ def ftell_(fid):
         return -1.0
 
 
+@_bs("fseek")
+def fseek_(fid, offset, origin=Char("bof")):
+    """fseek(fid, offset, origin): 0, or -1 when the position is before the file's start or after its end (the
+    position then stays)"""
+    fh = _fh(fid)
+    key = _text(origin).lower() if _istext(origin) else origin if type(origin) is float else None
+    base = {"bof": 0, -1.0: 0, "cof": 1, 0.0: 1, "eof": 2, 1.0: 2}.get(key)
+    if base is None:
+        raise _err("fseek: the origin must be 'bof', 'cof', 'eof', -1, 0 or 1.")
+    n = float(_m._scalar(offset))
+    if n != _math.floor(n):
+        raise _err("fseek: the offset must be an integer.")
+    try:
+        now = fh.tell()
+        end = fh.raw.seek(0, 2)
+        fh.raw.seek(now)
+        to = int(n) + (0, now, end)[base]
+        if not 0 <= to <= end:
+            return -1.0
+        fh.seek(to)
+        return 0.0
+    except OSError:
+        return -1.0
+
+
 _SCAN_NUM = {
     "d": r"[+-]?[0-9]+", "u": r"[+-]?[0-9]+", "o": r"[+-]?[0-7]+",
     "x": r"[+-]?(?:0[xX])?[0-9a-fA-F]+",

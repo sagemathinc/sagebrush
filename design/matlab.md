@@ -466,7 +466,12 @@ Format":
 - compressed (`-v7`, the default) or not (`-v6`);
 - `S = load(f)`, `load(f, 'x', 'y')`, `save(f, 'x', '-append')` and
   `save(f, '-struct', 's')`;
-- `-ascii` files both ways.
+- `load` and `save` with `-regexp`, `save -fromstruct`, `-nocompression`;
+- `-append` keeps the other variables' bytes as they are, so what Sagebrush
+  does not hold (an object, say) survives, and so do global flags;
+- Level 4 files (`-v4`), read in both byte orders;
+- `-ascii` files both ways, in the columns `save`'s page shows (8 digits, or
+  17 with `-double`).
 
 MAT-files store arrays column-major, which is the C order of Sagebrush's
 reversed-axes arrays, so this boundary needs no transpose. Tests pin it in

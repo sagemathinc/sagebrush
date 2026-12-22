@@ -10289,7 +10289,7 @@ def _escapes(s, keep=""):
     return "".join(out)
 
 
-_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*(?:(?P<wpos>[1-9]\d*)\$)?|\d+)?(?:\.(?P<prec>\*(?:(?P<ppos>[1-9]\d*)\$)?|\d+))?(?P<conv>[diouxXfFeEgGcsbt]|l[diouxX]|h[diouxX])")
+_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*(?:(?P<wpos>[1-9]\d*)\$)?|\d+)?(?:\.(?P<prec>\*(?:(?P<ppos>[1-9]\d*)\$)?|\d+))?(?P<conv>[diouxXfFeEgGcs]|[lh][diouxX]|[bt][ouxX])")
 
 
 def _parse_format(f):
@@ -10411,10 +10411,16 @@ def _is_code(item):
 
 def _conv(m, item, width, prec):
     conv = m.group("conv")[-1]
-    if conv in "bt":
-        raise _err("The %%b and %%t conversion subtypes are not supported in Sagebrush.")
     if conv in "diuoxXcfFeEgG" and type(item) is str:
         return None  # (expanded by the caller: a text's character codes under a numeric conversion)
+    if m.group("conv")[0] in "bt":
+        # (%bx, %tu, ...: a number's bits as a double's (b) or a single's (t), in hexadecimal, octal or decimal)
+        import struct
+        if m.group("conv")[0] == "b":
+            item = struct.unpack(">Q", struct.pack(">d", float(item)))[0]
+        else:
+            with np.errstate(over="ignore"):
+                item = struct.unpack(">I", struct.pack(">f", float(np.array(float(item)).astype(np.float32))))[0]
     if conv == "s":
         if type(item) is str:
             return _pyspec(m, "s", width, prec) % item
@@ -13125,7 +13131,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             if i + 1 >= len(words):
                 raise _err("%s: -file must be followed by a file name." % name)
             src, gl = {}, set()
-            for n, v, g in _mat_file_vars(words[i + 1]):
+            import _matlab_mat
+            for n, v, g in _matlab_mat.file_vars(words[i + 1]):
                 src[n] = v
                 if g:
                     gl.add(n)
@@ -13151,11 +13158,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
         # a local that only shares a global's name is neither)
         per = set()
         if src is ns:
-            gl = set(decl[0]) if decl else set()
+            gl = _ws_globals(ns, decl, vs)
             per = set(decl[1]) if decl else set()
-            if "__name__" in ns:
-                # (the base workspace keeps a global declared earlier: another cell, a script, eval('global g'))
-                gl |= {v for v in vs if v in _globals}
 
         def cplx(x):
             return _isnumlike(x) and not _sp.isreal(x)
@@ -13180,16 +13184,13 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             _write("\n".join(lines) + "\n\n")
         return NOVAL
     if name in ("load", "save"):
-        return _matfile(name, ns, args, nargout)
+        import _matlab_mat
+        return _matlab_mat.load(ns, args, nargout) if name == "load" else _matlab_mat.save(ns, args, decl)
     raise _undefined(name)
 
 
 _PYKW = set(("False None True and as assert async await break class continue def del elif else except finally for from global "
              "if import in is lambda nonlocal not or pass raise return try while with yield match case type globals locals print exec").split())
-
-
-def _matfile_unused(name, ns, args, nargout):
-    pass
 
 
 
@@ -15286,152 +15287,17 @@ def _bytes(v):
     return 8
 
 
-# ------------------------------------------------------------------ load and save (.mat files: lib/_matlab_mat.py; text with -ascii)
+# ------------------------------------------------------------------ load and save (lib/_matlab_mat.py)
 
 
-def _matfile(name, ns, args, nargout):
-    import _matlab_mat as mat
-    words = [_text(a) for a in args]
-    flags = [w.lower() for w in words if w.startswith("-")]
-    rest = [w for w in words if not w.startswith("-")]
-    if name == "load":
-        return _load(mat, ns, rest, flags, nargout)
-    return _save(mat, ns, rest, flags, args)
-
-
-def _mat_file_vars(fname):
-    """a MAT-file's variables as (name, value, global) triples, as load reads them (who/whos -file)"""
-    import _matlab_mat as mat
-    path = _mat_path(fname, True)
-    try:
-        with open(path, "rb") as fh:
-            data = fh.read()
-    except OSError:
-        raise _err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
-    try:
-        return mat.read(data)
-    except mat.MatError as e:
-        raise _err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
-
-
-def _mat_path(f, must_exist):
-    import os
-    if os.path.splitext(f)[1] == "" and not (must_exist and os.path.exists(f)):
-        return f + ".mat"
-    return f
-
-
-def _load(mat, ns, rest, flags, nargout):
-    import os
-    if not rest:
-        rest = ["matlab.mat"]
-    fname = rest[0]
-    names = rest[1:]
-    path = _mat_path(fname, True)
-    try:
-        with open(path, "rb") as fh:
-            data = fh.read()
-    except OSError:
-        raise _err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
-    ascii_ = "-ascii" in flags or (not data[126:128] in (b"IM", b"MI") and "-mat" not in flags and not path.endswith(".mat"))
-    if ascii_:
-        rows = []
-        for line in data.decode("latin1").splitlines():
-            line = line.split("%")[0].strip()
-            if not line:
-                continue
-            rows.append([float(x) for x in _re.split(r"[\s,]+", line) if x])
-        if rows and any(len(r) != len(rows[0]) for r in rows):
-            raise _err("Number of columns on line %d of ASCII file %s must be the same as previous lines." % (2, fname))
-        value = _unmat(np.array(rows, dtype=np.float64)) if rows else np.zeros((0, 0))
-        if nargout >= 1:
-            return value
-        var = _re.sub(r"\W", "_", os.path.splitext(os.path.basename(fname))[0])
-        if not var or not var[0].isalpha():
-            var = "X" + var
-        _ws_set(ns, var, value)
-        return NOVAL
-    try:
-        variables = mat.read(data)
-    except mat.MatError as e:
-        raise _err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
-    if names:
-        variables = [x for x in variables if any(_glob_match(n, x[0]) for n in names)]
-        for n in names:
-            if "*" not in n and not any(x[0] == n for x in variables):
-                warning_("Variable '%s' not found." % n)
-    if nargout >= 1:
-        return _struct1({n: v for n, v, _ in variables})
-    for n, v, g in variables:
-        if g:
-            global_set(n, v)
-        _ws_set(ns, n, v)
-    return NOVAL
-
-
-def _ws_set(ns, name, v):
-    key = "_k_" + name if name in _PYKW else name
-    if ns is not _workspace_globals_check(ns):
-        raise _err("load can only create variables in a script or the Command Window here: use S = load(...) in a function.")
-    ns[key] = v
-
-
-def _workspace_globals_check(ns):
-    # (a function's locals() is a copy: assignments to it do not reach its variables)
-    return ns if "__name__" in ns else None
-
-
-def _save(mat, ns, rest, flags, args):
-    _latex_refuse("save")
-    import os
-    fname = rest[0] if rest else "matlab.mat"
-    names = rest[1:]
-    if "-struct" in flags:
-        # save(f, '-struct', 's' [, fields]): the fields of s as variables
-        sname = names[0]
-        s = ns.get("_k_" + sname if sname in _PYKW else sname)
-        if type(s) is not Struct or len(s.a) != 1:
-            raise _err("The argument to -STRUCT must be the name of a scalar structure variable.")
-        fields = names[1:] or s.fields
-        variables = [(f, s.a[0][f]) for f in fields]
-    else:
-        allv = _ws_vars(ns)
-        if names:
-            chosen = []
-            for n in names:
-                hit = [v for v in allv if _glob_match(n, v)]
-                if not hit:
-                    raise _err("Variable '%s' not found." % n, "MATLAB:save:couldNotWriteFile")
-                chosen.extend(h for h in hit if h not in chosen)
-        else:
-            chosen = allv
-        variables = [(v, ns["_k_" + v if v in _PYKW else v]) for v in chosen]
-        variables = [(n, v) for n, v in variables if not _iscallable(v) or type(v) in (Anon, Handle)]
-    if "-ascii" in flags:
-        digits = 16 if "-double" in flags else 8
-        sep = "\t" if "-tabs" in flags else "   "
-        lines = []
-        for n, v in variables:
-            if not _isnumlike(v):
-                warning_("Attempt to write an unsupported data type to an ASCII file. Variable '%s' not written to file." % n)
-                continue
-            M = _mat(v)
-            for row in M:
-                lines.append("".join(sep + ("% .*e" % (digits - 1, float(x))) for x in row))
-        with open(fname, "w") as fh:
-            fh.write("\n".join(lines) + ("\n" if lines else ""))
-        return NOVAL
-    if "-v7.3" in flags:
-        raise _err("Saving -v7.3 (HDF5) files is not supported: use -v7.")
-    path = _mat_path(fname, False)
-    existing = []
-    if "-append" in flags and os.path.exists(path):
-        with open(path, "rb") as fh:
-            existing = [(n, v) for n, v, _ in mat.read(fh.read()) if n not in {x[0] for x in variables}]
-    data = mat.write(existing + variables, compress="-v6" not in flags and "-v4" not in flags)
-    with open(path, "wb") as fh:
-        fh.write(data)
-    return NOVAL
+def _ws_globals(ns, decl, vs):
+    """which of the variables vs of a workspace are global: those the calling scope declares (decl, from the
+    translation), and in the base workspace those declared earlier (another cell, a script, eval('global g'));
+    elsewhere a local that only shares a global's name is not one"""
+    gl = set(decl[0]) if decl else set()
+    if "__name__" in ns:
+        gl |= {v for v in vs if v in _globals}
+    return gl
 
 
 # ------------------------------------------------------------------ files and folders
@@ -15721,13 +15587,31 @@ def _file_encoding(e):
     raise _err("fopen: the encoding '%s' is not supported in Sagebrush yet." % name)
 
 
+def _data_file(t):
+    """the file a program reads by the name t: t itself, or for a name without a full path the first of the search
+    path's folders that has it; None when there is none"""
+    if _os.path.isfile(t):
+        return t
+    if not _os.path.isabs(t):
+        for d in _search_path:
+            p = _os.path.join(d, t)
+            if _os.path.isfile(p):
+                return p
+    return None
+
+
 @_bi("fopen")
 def fopen_(nargout, f, mode=None, *rest):
     # (fopen(fid): a file's name; a file name, which as a char array is numlike too, opens it)
     if not _istext(f) and _isnumlike(f) and _scalar(f) == _math.floor(_scalar(f)):
         fid = int(_scalar(f))
         h = _files.get(fid)
-        return Char(h.name) if h else Char("")
+        if nargout <= 1:
+            return Char(h.name) if h else Char("")
+        # ([filename, permission, machinefmt, encoding]: the permission with its b for a file opened in binary)
+        return [Char(x) for x in ((h.name, h.mode if "t" in h.mode else h.mode[0] + "b" + h.mode[1:].replace("b", ""),
+                                   ("ieee-be" if h.big else "ieee-le") + (".l64" if h.l64 else ""),
+                                   {"utf-8": "UTF-8", "ascii": "US-ASCII"}.get(h.fh.enc, "ISO-8859-1")) if h else ("",) * 4)]
     t = _text(f)
     m = _text(mode) if mode is not None else "r"
     if _latex[0] and (set(m.lower()) - set("rtb") or "r" not in m.lower()):
@@ -15735,6 +15619,8 @@ def fopen_(nargout, f, mode=None, *rest):
         raise _err(_LATEX_FOPEN % m)
     # (binary, as MATLAB opens every file, with the text functions over it: _ByteFile; 'r+', 'w+', 'a+' as C's)
     pm = m.replace("t", "").replace("b", "") or "r"
+    # ('W' and 'A': 'w' and 'a' without the flush after each write, which changes no file's contents)
+    pm = {"W": "w", "A": "a"}.get(pm, pm)
     if pm not in ("r", "w", "a", "r+", "w+", "a+"):
         raise _err("Invalid permission.", "MATLAB:fopen:InvalidPermission")
     # (a machine format, 'ieee-be' or 'b', makes fread and fwrite big-endian; native and little-endian are the same here)
@@ -15742,8 +15628,13 @@ def fopen_(nargout, f, mode=None, *rest):
     if fmt not in ("n", "native", "l", "ieee-le", "b", "ieee-be", "a", "s", "ieee-le.l64", "ieee-be.l64"):
         raise _err("Invalid machine format.", "MATLAB:fopen:InvalidMachineFormat")
     enc = _file_encoding(rest[1]) if len(rest) >= 2 else "utf-8"
+    if pm[0] == "r":
+        # (a file read: the current folder's, then the search path's; its name is then the full path)
+        t = _data_file(t) or t
     try:
         fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]), enc)
+        if pm == "a+":
+            fh.seek(0)  # (read from the beginning at first, as on Linux; each write still goes to the end)
     except OSError as e:
         # (the system's message, without Python's "[Errno 2]" and file name)
         if nargout >= 2:
@@ -15753,7 +15644,7 @@ def fopen_(nargout, f, mode=None, *rest):
     _next_fid[0] += 1
     mf = _MFile()
     mf.fh = fh
-    mf.name = t
+    mf.name = _os.path.abspath(t) if pm[0] == "r" else t
     mf.mode = m
     mf.big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
     mf.l64 = fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
@@ -15804,25 +15695,39 @@ def _fh(fid):
     return h.fh
 
 
-@_bs("fgetl")
-def fgetl_(fid):
+def _line_end(line):
+    """a line read as (its text, its terminator)"""
+    end = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+    return line[:len(line) - len(end)], end
+
+
+def _line_out(nargout, text, end):
+    """fgetl's and fgets's outputs: the text (or -1), and with two the terminator's character codes"""
+    if nargout < 2:
+        return text
+    return [text, _box(np.array([[float(ord(c))] for c in end])) if end else _empty_double()]
+
+
+@_bi("fgetl")
+def fgetl_(nargout, fid):
     line = _fh(fid).readline()
     if not line:
-        return -1.0
-    return Char(line.rstrip("\n").rstrip("\r"))
+        return _line_out(nargout, -1.0, "")
+    text, end = _line_end(line)
+    return _line_out(nargout, Char(text), end)
 
 
-@_bs("fgets")
-def fgets_(fid, n=None):
+@_bi("fgets")
+def fgets_(nargout, fid, n=None):
     fh = _fh(fid)
     if n is not None:
         n = _int_arg(n, "character count")
         if n < 0:
             raise _err("fgets: the character count must be nonnegative.")
         if n == 0:
-            return Char("")
+            return _line_out(nargout, Char(""), "")
     line = fh.readline(n)
-    return Char(line) if line else -1.0
+    return _line_out(nargout, Char(line) if line else -1.0, _line_end(line)[1])
 
 
 @_bs("feof")
@@ -16271,6 +16176,6 @@ _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
 _lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
 _lazy_family("_matlab_text", ("strtok", "base2dec"))
-_lazy_family("_matlab_fileio", ("fscanf", "ftell"))
+_lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 import _matlab_more  # noqa: E402,F401  (split, replace, dec2bin and the others, sub2ind, ind2sub, mat2cell)
