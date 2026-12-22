@@ -243,3 +243,40 @@ print(boxplot(formula = mpg ~ cyl, data = mtcars)$n)
 #-- boxplot-repeated-infinite-outlier
 boxplot(c(1, Inf, Inf))
 boxplot(c(1:4, Inf, Inf, -Inf))
+#-- boxplot-formula-by-name-subset
+y <- 1:4; d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(boxplot(formula = y ~ g, data = d, subset = y > 2, plot = FALSE)$n)
+print(boxplot(formula = y ~ g, data = d, subset = y > 3, plot = FALSE)[c("n", "names", "stats")])
+f <- y ~ g; print(boxplot(formula = f, data = d, subset = y > 3, plot = FALSE)$n)
+h <- function() { z <- 5; boxplot(formula = y ~ g, data = d, subset = y >= z)$n }; print(h()); print(par("usr"))
+#-- boxplot-formula-by-name-subset-column
+d <- data.frame(y = 1:6, g = c("a", "b"), k = c(1, 1, 0, 1, 1, 1))
+print(boxplot(formula = y ~ g, data = d, subset = k == 1, plot = FALSE)$n)
+#-- boxplot-formula-by-name-no-data
+y <- 1:4; g <- c("u", "u", "v", "v"); print(boxplot(formula = y ~ g, subset = y > 1, plot = FALSE)$n)
+#-- boxplot-formula-by-name-second
+d <- data.frame(y = 1:4, g = c("a", "b")); boxplot(data = d, formula = y ~ g)
+#-- boxplot-formula-by-name-not-one
+boxplot(formula = 1:3)
+#-- boxplot-formula-data-shortened-names
+y <- 1:4; g <- c("u", "u", "v", "v"); d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+f <- function(b) { print(b$n); print(b$names); print(b$stats) }
+f(boxplot(y ~ g, dat = d, subset = y > 3, plot = FALSE))
+f(boxplot(y ~ g, d = d, plot = FALSE))
+f(boxplot(form = y ~ g, data = d, subset = y > 3, plot = FALSE))
+f(boxplot(form = y ~ g, dat = d, subset = y > 3, plot = FALSE))
+boxplot(y ~ g, dat = d, main = "M", subset = y > 3); print(par("usr"))
+#-- boxplot-formula-arguments-in-other-orders
+y <- 1:4; g <- c("u", "u", "v", "v"); d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(boxplot(formula = y ~ g, subset = y > 3, data = d, plot = FALSE)$n)
+print(boxplot(data = d, y ~ g, subset = y > 3, plot = FALSE)$n)
+print(boxplot(subset = y > 3, y ~ g, data = d, plot = FALSE)$n)
+#-- boxplot-formula-do-call
+y <- 1:4; g <- c("u", "u", "v", "v"); d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(do.call(boxplot, list(formula = y ~ g, data = d, subset = c(TRUE, FALSE, TRUE, TRUE), plot = FALSE))$n)
+print(do.call("boxplot", list(formula = y ~ g, data = quote(d), subset = quote(y > 3), plot = FALSE))$n)
+print(do.call("boxplot", list(y ~ g, dat = quote(d), subset = quote(y > 3), plot = FALSE))$n)
+#-- boxplot-formula-mtcars-subset
+hp <- 1:32
+print(boxplot(formula = mpg ~ cyl, data = mtcars, subset = hp > 100, plot = FALSE)$n)
+print(boxplot(mpg ~ cyl, mtcars, subset = hp > 100, plot = FALSE)$n)
