@@ -21,18 +21,33 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { stdout } from "node:process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_NOTE, makeNote, newestMerged, noNote } from "./notes.mjs";
+import { NO_NOTE, makeNote, newestMerged, noNote, plain } from "./notes.mjs";
 
 const args = process.argv.slice(2);
-const opt = (name, dflt = null) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
-const all = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
+// (every option known, with its value, and given once (--pr as often as wanted): a mistyped or valueless one is an
+// error, never quietly the default, since for --private that would be no filter at all)
+const given = new Map();
+for (let i = 0; i < args.length; i++) {
+  const name = args[i];
+  if (name === "--fetch-only") continue;
+  if (!["--pr", "--sample", "--input", "--out", "--runner", "--model", "--private", "--repo"].includes(name)) throw new Error("an argument that isn't one of the options (each is written --name VALUE)");
+  const value = args[++i];
+  if (value === undefined || !value.trim() || value.startsWith("--")) throw new Error(`${name} needs a value`);
+  if (given.has(name) && name !== "--pr") throw new Error(`${name} given twice`);
+  given.set(name, [...(given.get(name) ?? []), value]);
+}
+const opt = (name, dflt = null) => given.get(name)?.[0] ?? dflt;
+const all = (name) => given.get(name) ?? [];
+for (const name of ["--pr", "--sample"]) if (!all(name).every((v) => /^[1-9]\d*$/.test(v))) throw new Error(`${name} takes a number from 1`);
 const repo = opt("--repo", "sagemathinc/sagebrush");
 const runner = opt("--runner", "codex");
 const model = opt("--model");
 const out = opt("--out");
 const privateFile = opt("--private");
 if (privateFile && !existsSync(privateFile)) throw new Error("--private: no such file (refusing to run without the private names)");
-const extra = privateFile ? readFileSync(privateFile, "utf8").split("\n").map((s) => s.trim()).filter(Boolean) : [];
+const extra = privateFile ? readFileSync(privateFile, "utf8").split(/\r\n|\r|\n/).filter((s) => plain(s)) : [];
+if (privateFile && !extra.length) throw new Error("--private: no names in the file (refusing to run without the private names)");
+if (extra.some((s) => /[\0\ufffd]/.test(s))) throw new Error("--private: the file isn't UTF-8 text");
 if (!["codex", "claude"].includes(runner)) throw new Error(`--runner codex or claude, not ${runner}`);
 
 const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
