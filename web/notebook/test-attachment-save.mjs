@@ -3,7 +3,9 @@
 // Chromium (IndexedDB), released and loaded again: the saved record and the reloaded notebook hold exactly the
 // attachments submitted (Codex B06: the history's record comparison dropped every nested key, so such an edit was
 // reported saved but kept the previous bytes). Cases: an attachment's bytes replaced in place, its MIME type changed, a
-// second one added, one of two removed, and one of two replaced while the other stays.
+// second one added, one of two removed, and one of two replaced while the other stays. Then a raw cell's PNG through
+// the editor (#21909): a save that doesn't touch it, a save of its own text, the history's latest version and a revert
+// (history.docAt, then the editor's replace) each keep it byte for byte, in the stored record and after a reload.
 //   CHROME=google-chrome bun web/notebook/test-attachment-save.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -71,6 +73,20 @@ try {
   }
   if ("retry" in raw) check(raw.retry, "retry after closing the editor keeps the PNG", raw.reply);
   check(raw.requests === 0, "no write offered to the editor", raw);
+  // (a raw cell's attachments through the editor, its history and a revert: the PNG byte for byte, #21909)
+  const re = await ev("window.runRawEditor()", 120000);
+  check(re?.start === true, "raw editor: the PNG is stored before the editor opens", re);
+  for (const k of ["markdown", "rawText", "revert"]) {
+    const r = re?.[k];
+    check(r?.saved === true, `${r?.what ?? k}: saved`, r);
+    check(r?.kept === true, `${r?.what ?? k}: the stored raw cell keeps its PNG byte for byte`, r?.raw);
+    check(r?.reloaded === true, `${r?.what ?? k}: a new store's load keeps the PNG`, r);
+  }
+  check(re?.revert?.restored === true, "a revert to an earlier version: the raw cell's text is the version's", re?.revert);
+  check(re?.version?.versions > 0 && re?.version?.kept === true, "the history's latest version keeps the raw cell's PNG byte for byte", re?.version);
+  check(re?.older?.found === true, "the history holds the version with the earlier PNG", re?.older);
+  check(re?.older?.saved === true, "a revert to the version with the earlier PNG: the stored raw cell holds that PNG byte for byte", re?.older?.raw);
+  check(re?.older?.reloaded === true, "a revert to the version with the earlier PNG: a new store's load holds it", re?.older);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

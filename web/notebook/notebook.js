@@ -3242,7 +3242,7 @@ export function createNotebook(root, opts = {}) {
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value }
+            ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -3479,7 +3479,9 @@ export function createNotebook(root, opts = {}) {
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
-    if (cell.type === "raw") return;
+    // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
+    //  them, #21909)
+    if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
     if (cell.type === "markdown") {
       cell.attachments = c.attachments ?? null;
       renderMd(cell);
@@ -3694,12 +3696,12 @@ export function createNotebook(root, opts = {}) {
         setInput(c, text);
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
-      if (c.type === "markdown") {
+      if (c.type === "markdown" || c.type === "raw") {
         const attachments = rc.attachments ?? null;
         if (prior && b && c.attachments !== b.attachments && JSON.stringify(b.attachments) === JSON.stringify(attachments) &&
             JSON.stringify(c.attachments ?? null) !== JSON.stringify(attachments)) dirty = true;
         else c.attachments = attachments;
-        if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
+        if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
         if (lo !== ro) {
