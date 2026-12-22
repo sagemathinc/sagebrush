@@ -1232,8 +1232,9 @@ class rv_discrete(_Dist):
         if not np.any(ok):
             res = [_done(np.full(loc.shape, _NAN), shape) for _ in moments]  # (one for each letter: SciPy's)
             moments = ""
-        # (in this order, each once, as SciPy's; only the mean moves with loc, an infinite one too)
-        for c, r in (("m", np.asarray(m, dtype=float) + loc), ("v", v), ("s", s), ("k", k)):
+        # (in this order, each once, as SciPy's; only the mean moves with loc, an infinite one too, and a -0.0 of the
+        # others is 0.0)
+        for c, r in (("m", np.asarray(m, dtype=float) + loc), *[(c, np.asarray(r, dtype=float) + 0.0) for c, r in (("v", v), ("s", s), ("k", k))]):
             if c not in moments:
                 continue
             r = np.broadcast_to(np.asarray(r, dtype=float), loc.shape)
