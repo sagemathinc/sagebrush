@@ -887,8 +887,17 @@ def _matrix_divide(A, B):
         [-1  5]
         sage: vector(QQ, [1, 2]) / matrix(QQ, [[2, 1], [1, 1]])
         (-1, 3)
+        sage: vector(QQ['x'], [polygen(QQ), 1]) / matrix([[1, 2], [3, 4]])
+        (-2*x + 3/2, x - 1/2)
     """
     RA, RB = A.base_ring(), B.base_ring()
+    import _sage_matrix
+    if RB in (_sa().ZZ, _sa().QQ) and B.is_square() and (_sage_matrix._poly_base(RA) or _loose(A)):
+        # (over polynomials, by the rational inverse where there is one)
+        try:
+            return A * B.change_ring(_sa().QQ).inverse()
+        except ZeroDivisionError:
+            pass
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)
@@ -1188,7 +1197,13 @@ def _vector_op(u, v, op):
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, u.parent(), v.parent()))
     if _loose(u) or _loose(v):
         return _loose_op(u, v, op)
-    P = _vector_pushout(R, S)
+    try:
+        P = _vector_pushout(R, S)
+    except NotImplementedError:
+        if _ring_class(_order_field(R)) is not None and _ring_class(_order_field(S)) is not None:
+            raise
+        # (polynomials in several variables, fractions over RR: entry by entry)
+        return _loose_op(u, v, op)
     if P is None:
         if op in ("dot", "cross"):
             raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (R, S))
@@ -1208,7 +1223,7 @@ def _vector_op(u, v, op):
     elif op == "cross":
         r = _cross(a, b)
     else:
-        s = P.zero() if P is not _sa().SR else 0
+        s = P(0) if P is not _sa().SR else 0
         for x, y in zip(a, b):
             s = s + x * y
         return _symbolic(s) if P is _sa().SR else s
@@ -1236,11 +1251,21 @@ def _loose_op(u, v, op):
         for x, y in zip(a, b):
             s = s + x * y
         return s
+    return _loose_vector(r)
+
+
+def _loose_vector(r):
+    """The vector of the elements r, over the ring they meet in where that is
+    known, else one whose ring isn't recorded (_loose)."""
+    import _sage_matrix
     w = _sage_matrix.Vector(r)
     P = _sa().ZZ
     for x in r:
         E = _scalar_parent(x)
-        P = None if E is None else _vector_pushout(P, E)
+        try:
+            P = None if E is None else _vector_pushout(P, E)
+        except NotImplementedError:
+            return w
         if P is None:
             return w
     return FFVector(P, [P(x) for x in r]) if _is_ff(P) else _sage_matrix.vector(P, r) if _sage_matrix._poly_base(P) else w
@@ -2617,8 +2642,14 @@ class FFMatrix:
         if _vec_base(o) is not None:
             # (an FFVector, or a plain ZZ/QQ vector: one was multiplied as a
             # scalar, entry by entry, into a vector of matrices)
+            w = self._loose_product(o, False)
+            if w is not None:
+                return w
             A, o = self._vector_operand(o, False)
             return FFVector(A._base, [FFVector(A._base, r)._dot(o._e) for r in A._rows])
+        p = self._poly_product(o, False)
+        if p is not None:
+            return p
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "*")
@@ -2626,6 +2657,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[a * c for a in r] for r in self._rows], self._ncols)
 
     def __rmul__(self, o):
+        p = self._poly_product(o, True)
+        if p is not None:
+            return p
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "*")
@@ -2651,7 +2685,43 @@ class FFMatrix:
             A = FFMatrix(P, self._rows, self._ncols)
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
+    def _loose_product(self, v, left):
+        """v * self when left, else self * v, for a vector v whose ring isn't
+        recorded (_loose) of the right length, entry by entry; None for
+        another v.
+
+        TESTS::
+
+            sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order(); y = polygen(QQ)
+            sage: M = matrix([[a, 1], [2, 3]]); w = vector([O(a), O(1)])
+            sage: M*vector([y, 1]), vector([y, 1])*M, w*M, M*w
+            ((a*x + 1, 2*x + 3), (a*x + 2, x + 3), (-3, a + 3), (-4, 2*a + 3))
+            sage: M*y == y*M, (M*y)[0, 0]
+            (True, a*x)
+        """
+        if not _loose(v) or len(v) != (len(self._rows) if left else self._ncols):
+            return None
+        rows = self._rows if not left else [[r[j] for r in self._rows] for j in range(self._ncols)]
+        out = []
+        for r in rows:
+            s = 0
+            for a, b in zip(r, v):
+                s = s + (b * a if left else a * b)
+            out.append(s)
+        return _loose_vector(out)
+
+    def _poly_product(self, o, left):
+        """self * o (o * self when left) for a matrix over a number field and
+        a polynomial or fraction o, entry by entry; None for another o."""
+        import _sage_matrix
+        if not _nf_base(self._base) or not _sage_matrix._poly_scalar(o):
+            return None
+        return _sage_matrix.Matrix(_sa().SR, [[o * a if left else a * o for a in r] for r in self._rows], self._ncols)
+
     def _vecmat(self, v):
+        w = self._loose_product(v, True)
+        if w is not None:
+            return w
         A, v = self._vector_operand(v, True)
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
