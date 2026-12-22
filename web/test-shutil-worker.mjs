@@ -144,7 +144,7 @@ s = Session(print, print)
 def attempt(src):
     err = []
     status = _rill._run(s, src, err.append)
-    print(status, "".join(err).splitlines()[:1])
+    print(status, "".join(err).splitlines()[:2])
 attempt('f <- file("held", "w"); cat("before", file = f)')`);
   ranOk(opened, "Rill opens and writes while allowed");
   check(opened.stdout === "0 []\n", "Rill file connection opened");
@@ -162,11 +162,17 @@ attempt('print(unlink("keep.txt"))')
 print(os.path.exists("made-by-rill"), open("keep.txt").read(), open("held").read())`);
   ranOk(denied, "Rill handles the worker's permission errors");
   check((denied.stdout.match(/cannot open the connection/g) ?? []).length === 4 &&
-    (denied.stdout.match(/error writing to connection/g) ?? []).length === 3 &&
+    (denied.stdout.match(/error writing to connection/g) ?? []).length === 2 &&
     denied.stdout.includes("FALSE") && denied.stdout.includes("[1] 1") &&
-    denied.stdout.endsWith("False kept before\n"), `Rill denied creation, truncation, flush, close and removal (${denied.stdout})`);
+    denied.stdout.endsWith("False kept before\n"), `Rill denied creation, truncation, flush and removal (${denied.stdout})`);
   const deniedLog = await log("rill");
-  check(deniedLog.changed.length === 0 && deniedLog.refused.length >= 9, "each Rill attempt hit the gate without a change");
+  check(deniedLog.changed.length === 0 && deniedLog.refused.length >= 8, "each Rill attempt hit the gate without a change");
+  const scratch = await run("rill", `attempt('p <- tempfile()')
+print(os.path.exists(s.r_tempdir))
+attempt('writeLines("ok", p)')
+print(oct(os.stat(s.r_tempdir).st_mode & 0o777), len(os.listdir(s.r_tempdir)))`);
+  ranOk(scratch, "Rill's temporary directory with file changes off");
+  check(scratch.stdout === "0 []\nFalse\n0 []\n0o700 1\n", `a private temporary directory, made by the first write (${scratch.stdout})`);
   await stop("rill");
 
   // ---- the files permission: a held descriptor, then every change refused once it is off

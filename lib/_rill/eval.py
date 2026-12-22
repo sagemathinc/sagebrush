@@ -1408,7 +1408,10 @@ class Session:
                 plan = match(e, sig, name)
             check = self.preflight.get(name)
             if check is not None:
-                check(e, plan)
+                if getattr(check, "with_session", False):
+                    check(e, plan, self)
+                else:
+                    check(e, plan)
             if sig is not None:
                 from .args import check_required
                 check_required(e, sig, plan)
@@ -1817,6 +1820,10 @@ def _argument_order(name, sig, plan, count):
             if name == "warning" and plan.count(None) > 1:
                 fs = (*fs[1:], "...")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name == "cat":
+            # (R 4.5.3's cat forces file, then append, before what it writes: cat({cat("T"); "a"}, file = {cat("F");
+            # "x"}) prints F, then T)
+            order.sort(key=lambda j: ("file", "append").index(plan[j]) if plan[j] in ("file", "append") else 2)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

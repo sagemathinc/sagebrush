@@ -1539,9 +1539,9 @@ def _cat(sess, args, sep):
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
 # matched, None for `...`) and before any argument is evaluated (Session._enter): a refusal never follows an
 # argument's effect (astra's R1)
-def _preflight_cat(call, plan):
+def _preflight_cat(call, plan, sess):
     if "file" in plan or "append" in plan:
-        _preflight_connection(call, plan)
+        _preflight_connection(call, plan, sess)
     for formal in plan:
         if formal in ("fill", "labels"):
             raise NotSupported("cat(%s =)" % formal)
@@ -1591,10 +1591,13 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-def _preflight_connection(call, plan):
+def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
-    preflight(call, plan)
+    preflight(call, plan, sess)
+
+
+_preflight_cat.with_session = _preflight_connection.with_session = True
 
 
 def _refuse_connection(call, plan):

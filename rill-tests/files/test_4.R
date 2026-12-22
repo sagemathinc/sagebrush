@@ -77,3 +77,97 @@ f <- file("no-such-dir/x", "w")
 
 #-- inline-file-missing-dir
 writeLines("a", file("no-such-dir/x", "w"))
+
+#-- write-unopened-connection
+con <- file(p <- tempfile())
+writeLines(c("a", "b"), con)
+readLines(p)
+writeLines("c", con)
+cat("d\n", file = con, append = TRUE)
+readLines(p)
+readLines(con)
+z <- close(con)
+z
+for (m in c("wt", "at")) { f <- file(p, m); writeLines(m, f); close(f) }
+f <- file(p, "rt")
+readLines(f)
+tryCatch(writeLines("q", f), error = function(e) conditionMessage(e))
+close(f)
+
+#-- write-remove-then-close
+g <- function() {
+  tmp <- tempfile()
+  con <- file(tmp, "w")
+  on.exit(unlink(tmp))
+  on.exit(close(con), add = TRUE)
+  writeLines("z", con)
+  7
+}
+g()
+con <- file(p <- tempfile(), "w")
+writeLines("header", con)
+print(unlink(p))
+z <- close(con)
+z
+file.exists(p)
+
+#-- write-two-connections
+p <- tempfile()
+a <- file(p, "a")
+b <- file(p, "a")
+writeLines("1", a)
+writeLines("2", b)
+close(a)
+close(b)
+cat("4\n", file = p, append = TRUE)
+readLines(p)
+
+#-- write-user-file-function
+file <- function(name, dir) paste0(dir, "_", name)
+p <- tempfile()
+writeLines("a", file("x", dir = p))
+readLines(paste0(p, "_x"))
+
+#-- cat-file-order
+p <- tempfile()
+cat({ cat("T\n"); "a" }, file = { cat("F\n"); p })
+readLines(p, warn = FALSE)
+
+#-- remove-arguments
+e <- function(x) tryCatch(x, error = function(e) conditionMessage(e))
+print(unlink(NULL))
+e(file.remove())
+e(file.remove(1))
+file.remove(character(0))
+
+# (the next four are KNOWN, class file-safety: design/rill.md section 14's two deliberate deviations)
+#-- cat-file-argument-fails
+p <- tempfile()
+writeLines("keep", p)
+tryCatch(cat("a", stop("no"), file = p), error = function(e) conditionMessage(e))
+readLines(p)
+
+#-- cat-file-reads-itself
+p <- tempfile()
+writeLines(c("a", "b"), p)
+cat(readLines(p), "c", file = p, sep = "\n")
+readLines(p, warn = FALSE)
+
+#-- write-read-before-close
+p <- tempfile()
+f <- file(p, "w")
+writeLines("a", f)
+readLines(p)
+close(f)
+readLines(p)
+
+#-- write-interleaved-appends
+p <- tempfile()
+a <- file(p, "a")
+b <- file(p, "a")
+writeLines("1", a)
+writeLines("2", b)
+writeLines("3", a)
+close(a)
+close(b)
+readLines(p)

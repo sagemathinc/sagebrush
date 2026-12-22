@@ -1631,7 +1631,7 @@ cases = [
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
     ("count-effect", 'readLines(cat("effect"), 1e10)'),
     ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
-    ("output", 'f <- file("unused"); writeLines("x", f)'),
+    ("update-mode", 'f <- file("unused", "r+")'),
     ("path-output", 'writeLines("x", "file://unused")'),
 ]
 for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
@@ -1742,6 +1742,10 @@ test("§9: regular file writes and removal use the Python file layer", () => {
 test("§9: the session's temporary directory is made by the first write into it and removed at exit, only if still its own", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
   try {
+    // (the CLI's os has no symlink: the linked fixture is made here)
+    mkdirSync(join(dir, "fixture"));
+    writeFileSync(join(dir, "target"), "keep");
+    symlinkSync("../target", join(dir, "fixture", "link"));
     const got = py(String.raw`
 import json, os, shutil, _rill
 from _rill import paths
@@ -1780,22 +1784,19 @@ paths._remove_tempdir(d, old)
 res["replaced"] = os.listdir(d)
 shutil.rmtree(d)
 # a link in it is removed, never followed; a directory in it is left
-d += "-old"
-open("target", "w").close()
-os.symlink(os.path.abspath("target"), d + "/link")
-os.mkdir(d + "/sub")
-paths._remove_tempdir(d, old)
-res["kept"] = [os.listdir(d), os.path.exists("target")]
-shutil.rmtree(d)
+shutil.rmtree(d + "-old")
+os.mkdir("fixture/sub")
+paths._remove_tempdir("fixture", ident("fixture"))
+res["kept"] = [os.listdir("fixture"), open("target").read()]
 print(json.dumps(res))
 `, dir);
-    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], true] });
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: ["keep"], kept: [["sub"], "keep"] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("§9: recheck the opened file at each flush and close, refusing links and stale destinations", () => {
+test("§9: recheck the opened file at each flush and close, refusing links and stale destinations; close touches no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
   try {
     mkdirSync(join(dir, "folder"));
@@ -1838,8 +1839,10 @@ for mode in ["w", "a"]:
             with open("other", "w") as other:
                 other.write("keep")
             os.replace("other", "x")
-        for code in ['writeLines("bad", f)', 'cat("bad", file = f)', 'close(f)']:
+        for code in ['writeLines("bad", f)', 'cat("bad", file = f)']:
             failures.append(run(code))
+        # Closing has nothing left to write, so it touches no file (R 4.5.3: unlink(tmp); close(con) is no error).
+        assert run('close(f)') == [0, ""]
         if change in ("replaced", "recreated"):
             assert open("x").read() == "keep"
             os.unlink("x")
@@ -1850,7 +1853,7 @@ for mode in ["w", "a"]:
             os.unlink("moved")
 print(json.dumps(failures))
 `, dir);
-    assert.equal(results.length, 24);
+    assert.equal(results.length, 16);
     for (const [status, message] of results) {
       assert.equal(status, 1);
       assert.match(message, /error writing to connection/);
@@ -1946,9 +1949,9 @@ with tempfile.TemporaryDirectory() as d:
         except KeyboardInterrupt:
             pass
         conns.os.write = short
-        for code in ['cat("done", file = f)', 'close(f)']:
-            assert run(code, ample)[0] == 0 and len(requests) == 1
-            assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('cat("done", file = f)', ample)[0] == 0 and len(requests) == 1
+        assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('close(f)', ample)[0] == 0 and not requests  # (nothing is left to write)
     finally:
         conns.os.open, conns.os.close, conns.os.write = real_open, real_close, real_write
 print(json.dumps(rows))
@@ -3648,16 +3651,17 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // The only file routes are the specific operations in conns.py.
+  // The only file routes are the specific operations in conns.py, and paths.py's for the session's temporary directory.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
     "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
-    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek", "host:os.lstat",
-    "host:os.open", "host:os.read", "host:os.stat", "host:os.unlink", "host:os.write",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.listdir", "host:os.lseek",
+    "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
+    "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "listdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
