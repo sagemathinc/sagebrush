@@ -234,7 +234,8 @@ export function lex(src: string, octave = false): Tok[] {
         while (src[k] === " " || src[k] === "\t") k++;
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w));
+        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
+          || (d === "+" && w === "format" && /^\+[ \t]*(\r?\n|[;,%]|$)/.test(src.slice(k, k + 200)));
         if (isCmd) {
           const args: string[] = [];
           let a = k;
@@ -2255,6 +2256,9 @@ class Emitter {
       // (an end in them, x(min(end, 5)), reads the call's frame: its code is the lookup itself)
       if (!this.isFn(f.name, scope)) {
         e.frame.code = base;
+        // (display(X) of a variable shows its name)
+        const shown = f.name === "display" && e.args.length === 1 ? e.args[0] : undefined;
+        if (shown?.k === "id" && this.isVar(shown.name, scope)) base = `_m.display_as(${base}, ${JSON.stringify(shown.name)})`;
         return `_m.paren_r(${this.argList(e.args, scope)}, ${base}, ${nargout})`;
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
