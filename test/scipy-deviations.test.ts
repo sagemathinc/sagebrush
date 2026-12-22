@@ -38,6 +38,29 @@ for dtype in ("uint8", "int8", "uint16", "int16", "uint32", "int32"):
         near(D.cosine(u, v), 1 - dot / norms)
         near(D.cosine(u, v), float(D.cdist([u], [v], "cosine")[0, 0]))
 
+# uint64, past int64's range too (built by shifts: larger literals are refused).
+dtype = "uint64"
+for a, b, shift in (([1, 2, 0], [0, 0, 0], 62), ([1, 3, 2], [3, 0, 2], 61), ([10, 250], [20, 240], 0), ([1, 0], [0, 0], 63)):
+    u, v = [np.left_shift(np.array(x, dtype), np.uint64(shift)) for x in (a, b)]
+    d = [(x - y) << shift for x, y in zip(a, b)]
+    root = math.sqrt(sum(x * x for x in d))
+    assert int(D.cityblock(u, v)) == sum(map(abs, d)), (a, b)
+    assert int(D.chebyshev(u, v)) == max(map(abs, d)), (a, b)
+    near(D.euclidean(u, v), root)
+    near(D.minkowski(u, v, 1), sum(map(abs, d)))
+    near(D.minkowski(u, v, np.inf), max(map(abs, d)))
+    near(D.seuclidean(u, v, np.full(len(a), 4.)), root / 2)
+    near(D.mahalanobis(u, v, np.eye(len(a))), root)
+    # (off the diagonal the signs of the differences count)
+    VI = np.eye(len(a))
+    VI[0, 1] = VI[1, 0] = .5
+    near(D.mahalanobis(u, v, VI), math.sqrt(sum(x * x for x in d) + d[0] * d[1]))
+
+# A long integer vector gives cdist's cosine by a plain product.
+dtype = "uint8"
+u, v = [np.array([rng.randint(0, 255) for _ in range(5000)], dtype) for _ in range(2)]
+near(D.cosine(u, v), float(D.cdist([u], [v], "cosine")[0, 0]))
+
 dtype = "bool"
 x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)
 near(D.cosine(x, y), 1 - 1 / math.sqrt(6))

@@ -302,7 +302,9 @@ SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own
 other narrow or unsigned types wrap around, and the products of boolean vectors are booleans.  Its `pdist` and
 `cdist` convert the same rows to `float64` first and give the right distance.  Sagebrush's scalar metrics subtract as
 `int64` (`cityblock`, `chebyshev`, `euclidean`, `minkowski`, `seuclidean`, `mahalanobis`) or convert to `float64`
-(`cosine`, `canberra`), so they agree with `cdist`.  Where nothing wraps, values and dtypes are SciPy's;
+(`cosine`, `canberra`), so they agree with `cdist`.  Two `uint64` vectors subtract the smaller entry from the larger.
+`int64` differences of 2**63 and above still wrap around, as SciPy's do, and so do the products in `russellrao` and
+`sokalsneath`.  Where nothing wraps, values and dtypes are SciPy's;
 `chebyshev` returns `np.int64` when the largest difference doesn't fit the vectors' type.
 
 With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100, -100], [-100, 100]], np.int8)` and

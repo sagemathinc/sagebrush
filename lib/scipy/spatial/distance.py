@@ -25,8 +25,11 @@ def _weights(w):
 
 
 def _difference(u, v):
-    """u - v. Integers subtract as int64: narrow and unsigned types would wrap around."""
-    if np.result_type(u, v).kind in "iu":
+    """u - v, or its absolute value for uint64. Narrow and unsigned types would wrap around."""
+    dtype = np.result_type(u, v)
+    if dtype == np.uint64:
+        return np.maximum(u, v).astype(dtype) - np.minimum(u, v).astype(dtype)
+    if dtype.kind in "iu":
         u, v = u.astype(np.int64), v.astype(np.int64)
     return u - v
 
@@ -100,7 +103,10 @@ def seuclidean(u, v, V):
 
 def mahalanobis(u, v, VI):
     """Mahalanobis distance with inverse covariance VI."""
-    d = _difference(_vector(u), _vector(v))
+    u, v = _vector(u), _vector(v)
+    d = _difference(u, v)
+    if d.dtype == np.uint64:
+        d = np.where(u < v, -1., 1.) * d
     return np.sqrt(_inner(np.dot(d, np.atleast_2d(VI)), d))
 
 
@@ -115,7 +121,9 @@ def canberra(u, v, w=None):
 
     Undefined terms (0/0, or a missing value) are left out of the sum.
     """
-    u, v = _vector(u, float), _vector(v, float)
+    u, v = _vector(u), _vector(v, float)
+    if u.dtype.kind in "biu":
+        u = u.astype(float)
     with np.errstate(invalid="ignore"):
         return np.nansum(_weighted(abs(u - v) / (abs(u) + abs(v)), w))
 
@@ -133,12 +141,16 @@ def correlation(u, v, w=None, centered=True):
         v = v - (v.mean() if w is None else np.float64(_inner(v, w)))
     dtype = np.float32 if w is None and np.result_type(u, v) == np.float32 else np.float64
     # Products of narrow integers would wrap around, and those of booleans are booleans.
+    whole = w is None and u.dtype.kind in "biu" and v.dtype.kind in "biu"
     u, v = [x.astype(float) if x.dtype.kind in "biu" else x for x in (u, v)]
     uw, vw = (u, v) if w is None else (u * w, v * w)
-    den = math.sqrt(_inner(u, uw) * _inner(v, vw))
+    # Sums of integers below 2**53 are exact in any order.
+    whole = whole and len(u) and len(u) * max(abs(u).max(), abs(v).max())**2 < 2**53
+    inner = np.dot if whole else _inner
+    den = math.sqrt(inner(u, uw) * inner(v, vw))
     if not den:
         return dtype(np.nan)
-    dist = 1.0 - _inner(u, vw) / den
+    dist = 1.0 - inner(u, vw) / den
     # min and max would turn NaN into 0, the distance of equal vectors.
     return dtype(dist if math.isnan(dist) else min(2., max(0., dist)))
 
@@ -392,6 +404,11 @@ def _divide(a, b):
     return math.nan if not a or math.isnan(a) else math.copysign(math.inf, a) * math.copysign(1., b)
 
 
+def _root(x):
+    # C's sqrt: NaN below zero.
+    return math.nan if x < 0 else math.sqrt(x)
+
+
 def _binary(name, x, y, weights, weighted):
     diff = tt = tf = ft = ff = union = n = 0.
     for a, b, w in zip(x, y, weights):
@@ -449,7 +466,7 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
             largest = 0.
             for a, b, t in zip(x, y, weights):
                 d = abs(a - b)
-                if t and d > largest:
+                if t > 0 and d > largest:
                     largest = d
             return largest
         return cheb
@@ -466,14 +483,14 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
                                          for a, b, t in zip(x, y, weights) if a or b)
     if name == "seuclidean":
         variances = V.tolist()
-        return lambda x, y: math.sqrt(_two_lanes(_divide((a-b) * (a-b), v)
-                                                   for a, b, v in zip(x, y, variances)))
+        return lambda x, y: _root(_two_lanes(_divide((a-b) * (a-b), v)
+                                             for a, b, v in zip(x, y, variances)))
     if name == "mahalanobis":
         inverse = VI.tolist()
 
         def mahal(x, y):
             z = [a - b for a, b in zip(x, y)]
-            return math.sqrt(_dot(z, [_dot(z, row) for row in inverse]))
+            return _root(_dot(z, [_dot(z, row) for row in inverse]))
         return mahal
     if name == "jensenshannon":
         return _js

@@ -109,3 +109,20 @@ for dtype in ("int8", "uint8", "int16", "int32", "int64", "float64", "float32"):
     row(dtype, lambda: distance.correlation(v, u))
     row(dtype, lambda: distance.cosine(u, v))
 row("large", lambda: distance.correlation(np.array([0, 2e18, 2e18, 1, 0]), np.array([3e18, 0, 3e18, 0, 0], np.float32)))
+
+# A complex first vector keeps its imaginary part; a negative or NaN divisor or weight.
+row("complex", lambda: distance.canberra([3+4j, 0, 1j], [0., 1, 1]))
+pair = np.array([[1., 2, 0, 4], [2., 0, 0, 1]])
+row("seuclidean", lambda: distance.pdist(pair, "seuclidean", V=[-0.0, 1, 1, 1]).tolist())
+row("seuclidean", lambda: distance.pdist(pair, "seuclidean", V=[-1., 1, 1, 1]).tolist())
+row("seuclidean", lambda: distance.pdist(pair, "seuclidean", V=[-.1, 1, 1, 1]).tolist())
+row("mahalanobis", lambda: distance.pdist(pair, "mahalanobis", VI=np.diag([-20., 1, 1, 1])).tolist())
+row("chebyshev", lambda: distance.pdist(pair, "chebyshev", w=[1, np.nan, 1, 1]).tolist())
+row("chebyshev", lambda: distance.pdist(pair, "chebyshev", w=[np.nan] * 4).tolist())
+
+# uint64 beyond int64's range, larger minus smaller, so that nothing wraps in SciPy either.
+high, low = [np.array(x, np.uint64) << np.uint64(62) for x in ([1, 3, 1], [0, 1, 1])]
+for name in ("cityblock", "chebyshev", "euclidean", "cosine"):
+    row("uint64", lambda: getattr(distance, name)(high[1:2], low[:1]))
+row("uint64", lambda: distance.chebyshev(high, low))
+row("uint64", lambda: distance.euclidean(high, low))

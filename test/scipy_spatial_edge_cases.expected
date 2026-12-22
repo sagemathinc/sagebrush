@@ -231,3 +231,16 @@ float32 np.float32(1.0944911)
 float32 np.float32(1.0944911)
 float32 np.float32(0.51761806)
 large np.float64(0.8333333321725853)
+complex np.float64(2.7071067811865475)
+seuclidean [nan]
+seuclidean [3.4641016151377544]
+seuclidean [1.7320508075688772]
+mahalanobis [nan]
+chebyshev [3.0]
+chebyshev [0.0]
+uint64 np.uint64(13835058055282163712)
+uint64 np.uint64(13835058055282163712)
+uint64 np.float64(1.3835058055282164e+19)
+uint64 np.float64(nan)
+uint64 np.uint64(9223372036854775808)
+uint64 np.float64(1.0312043428088988e+19)
