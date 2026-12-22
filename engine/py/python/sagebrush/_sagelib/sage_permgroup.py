@@ -1320,7 +1320,7 @@ class DihedralGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n must be positive")
-        new = (cls, int(n)) not in _standard_groups
+        new = _standard_groups.get((cls, int(n))) is None
         G = _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
         n = int(n)
         if new and n >= 3:
