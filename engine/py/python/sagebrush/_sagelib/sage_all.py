@@ -310,9 +310,17 @@ def norm(x):
 
         sage: norm(vector([3, 4])), norm(3 + 4*I)
         (5, 25)
+
+    A complex ball too, where Sage has no norm::
+
+        sage: norm(CBF(3, 4)), norm(CBF(0, 1))  # sagebrush only (Sage: AttributeError)
+        (25.00000000000000, 1.000000000000000)
     """
     if hasattr(x, "norm"):
         return x.norm()
+    from _sage_balls import ComplexEnclosure as _C
+    if isinstance(x, _C):
+        return x._norm()
     if isinstance(x, complex):
         return x.real ** 2 + x.imag ** 2
     try:

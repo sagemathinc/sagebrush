@@ -493,6 +493,8 @@ class Vector(list):
             (5, Rational Field)
             sage: vector([3, -4]).norm(1), vector([3, -4]).norm(Infinity)
             (7, 4)
+            sage: vector([QQbar(I), 1]).norm(), vector([CBF(3, 4), 12]).norm()
+            (1.414213562373095?, 13.00000000000000)
             sage: vector([3, 4]).norm(3)  # sagebrush only (Sage: 91^(1/3))
             Traceback (most recent call last):
             ...
@@ -526,7 +528,12 @@ class Vector(list):
             return ff._p_norm([], p, None)
         if (R is not sa.ZZ and R is not sa.QQ) or not all(isinstance(a, int) or type(a).__name__ == "Rational" for a in self):
             if p == 2:
-                r = sa.sqrt(sum(a * a for a in self))
+                # (|a|^2, not a^2: the entries may be complex, as in QQbar or CBF)
+                s = sum(abs(a) ** 2 for a in self)
+                if hasattr(s, "contains_zero"):
+                    # (a ball or an interval: its own root, never symbolic)
+                    return s.sqrt()
+                r = sa.sqrt(s)
                 return sa.SR(r) if R is sa.SR else r
             raise NotImplementedError("the %s-norm of a vector over %r is not available in sagebrush yet" % (p, R))
 

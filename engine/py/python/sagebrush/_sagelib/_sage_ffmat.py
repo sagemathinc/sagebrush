@@ -1574,6 +1574,8 @@ class FFVector:
             1.41421356237310e200
             sage: v = vector(QQbar, [I, 1]).norm(); v, v.parent()
             (1.414213562373095?, Algebraic Real Field)
+            sage: vector(CBF, [CBF(3, 4), 12]).norm(), vector(CBF, [CBF(3, 4), 12]).norm(1)
+            (13.00000000000000, 17.00000000000000)
             sage: vector(GF(7), [3, 4]).norm()
             Traceback (most recent call last):
             ...
@@ -1619,6 +1621,9 @@ class FFVector:
                 e = R(1) / R(q) if isinstance(q, int) or type(q).__name__ == "Integer" else R(1 / q)
                 return s ** e
             return _p_norm(vals, p, root, R=R)
+        if getattr(B, "_enclosure", False) and self._e and (p == 1 or p == 2):
+            s = sum(abs(x) ** p for x in self._e)
+            return s if p == 1 else s.sqrt()
         raise NotImplementedError("the norm of a vector over %r is not available in sagebrush yet" % (B,))
 
     def is_zero(self):

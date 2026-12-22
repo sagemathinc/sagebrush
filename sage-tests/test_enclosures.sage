@@ -287,3 +287,17 @@ for t in [sqrt(near), log(near), cosh(b), exp(b)]:
 s = abs(RBF(-1,2))
 print(s.mid(), s.rad(), -1 in s, -2 in s, 3 in s, -1 in RealBallField(80)(s))
 print(a.sqrt(), a.log())
+
+# the norm of a vector takes |a|^2, not a^2, of complex entries: each row is
+# the norm's field, and whether it contains the exact root, tightly
+b = CBF(0, 1)
+for v, sq in [(vector([b, 1]), 2), (vector([CBF(3, 4), 1]), 26), (vector([CIF(0, 1), 1]), 2), (vector([CIF(3, 4), 1]), 26),
+              (vector([RBF(-3), 4]), 25), (vector([RIF(-3), 4]), 25), (vector(CBF, [b, 1]), 2), (vector(CIF, [CIF(3, 4), 1]), 26),
+              (vector([ComplexBallField(80)(0, 1), 1]), 2)]:
+    n = v.norm()
+    lo, hi = n.lower().exact_rational(), n.upper().exact_rational()
+    print(parent(n), lo^2 <= sq <= hi^2, hi - lo < 1/10^14)
+print(vector([CBF(3, 4), 12]).norm(), norm(vector([CBF(3, 4), 12])), vector(CBF, [CBF(3, 4), 12]).norm(1))
+n = vector([CBF(0, RBF(1, 1/8)), 1]).norm()
+print(n.lower()^2 <= 1 + (7/8)^2, n.upper()^2 >= 1 + (9/8)^2, n.upper() < 2)
+print(vector([QQbar(I), 1]).norm(), vector([QQbar(I), 1]).norm()^2 == 2, vector([AA(-3), 1]).norm())

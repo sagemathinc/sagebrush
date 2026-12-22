@@ -181,3 +181,15 @@ True True True
 [+/- 2.72] True True True False False True True
 1.00000000000000 2.0000000 True False True True
 nan nan
+Real ball field with 53 bits of precision True True
+Real ball field with 53 bits of precision True True
+Real Interval Field with 53 bits of precision True True
+Real Interval Field with 53 bits of precision True True
+Real ball field with 53 bits of precision True True
+Real Interval Field with 53 bits of precision True True
+Real ball field with 53 bits of precision True True
+Real Interval Field with 53 bits of precision True True
+Real ball field with 80 bits of precision True True
+13.00000000000000 13.00000000000000 17.00000000000000
+True True True
+1.414213562373095? True 3.162277660168380?
