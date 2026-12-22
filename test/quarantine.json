@@ -362,16 +362,6 @@
   },
   {
     "suite": "web",
-    "name": "web/shell/test-term-bridge.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47983494751
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -398,36 +388,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47993275884
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cli-prompt-signals.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46266274344
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cli-workers.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      46585332374
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-cocalc-entry-page.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47816233674
     ]
   },
   {
@@ -478,16 +438,6 @@
     "expires": "2026-12-28",
     "evidence": [
       49105504140
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/test-port-devtools.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49039753885
     ]
   },
   {
