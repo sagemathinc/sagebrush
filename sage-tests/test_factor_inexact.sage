@@ -65,6 +65,8 @@ for label, x in [e for e in elements + python if e[0] in ("12.0", "7.0", "-6.0",
         show(name + " " + label, lambda: f(x))
 for label, x in [("1.0", 1.0), ("0.5", 0.5), ("2.0", 2.0), ("RDF(1)", RDF(1)), ("RealField(100)(2)", R100(2)), ("float 1", float(1)), ("-3.5", -3.5), ("RR(nan)", RR(nan)), ("float nan", nan), ("RR(-oo)", RR(-oo))]:
     show("euler_phi " + label, lambda: euler_phi(x))
+for label, x in [("CC(0)", CC(0)), ("CC(1)", CC(1)), ("CC(2)", CC(2)), ("CC(-3)", CC(-3)), ("CC(12)", CC(12)), ("CC(2, 1)", CC(2, 1)), ("CDF(1)", CDF(1)), ("CDF(2, 1)", CDF(2, 1)), ("ComplexField(100)(1)", ComplexField(100)(1)), ("complex 1", complex(1))]:
+    show("euler_phi " + label, lambda: euler_phi(x))
 import numpy
 show("is_squarefree numpy", lambda: (is_squarefree(numpy.float64(0)), is_squarefree(numpy.float64(12))))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:

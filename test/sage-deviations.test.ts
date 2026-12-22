@@ -39,3 +39,22 @@ test("factor of NaN and of an infinity: no factorization, as for 0 (Sage 10.10 h
   assert.deepEqual(out.trim().split("\n"), rows.map(r => r[2]));
   rows.forEach(r => assert.notEqual(r[1], r[2]));
 });
+
+test("euler_phi of a complex number that isn't real is refused (Sage 10.10 orders it by its real part)", () => {
+  // [input, Sage 10.10's answer, Sagebrush's]
+  const rows = [
+    ["CC(0, 1)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CDF(0, 1)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CC(-3, 5)", "0", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
+    ["CC(RR('NaN'))", "0", "ValueError: cannot convert NaN or infinity to Pari float"],
+  ];
+  const src = `for x in [${rows.map(r => r[0]).join(", ")}]:
+    try:
+        print(euler_phi(x))
+    except Exception as e:
+        print(type(e).__name__ + ":", e)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), rows.map(r => r[2]));
+  rows.forEach(r => assert.notEqual(r[1], r[2]));
+});

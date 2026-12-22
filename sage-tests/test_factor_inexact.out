@@ -278,6 +278,16 @@ euler_phi -3.5 | 0
 euler_phi RR(nan) | ValueError
 euler_phi float nan | PariError
 euler_phi RR(-oo) | 0
+euler_phi CC(0) | 0
+euler_phi CC(1) | 1
+euler_phi CC(2) | 1
+euler_phi CC(-3) | 0
+euler_phi CC(12) | PariError
+euler_phi CC(2, 1) | PariError
+euler_phi CDF(1) | 1
+euler_phi CDF(2, 1) | PariError
+euler_phi ComplexField(100)(1) | 1
+euler_phi complex 1 | TypeError
 is_squarefree numpy | (False, True)
 prime_divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
 divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined

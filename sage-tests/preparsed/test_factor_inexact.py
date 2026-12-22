@@ -66,6 +66,8 @@ for label, x in [e for e in elements + python if e[_sage_const_0 ] in ("12.0", "
         show(name + " " + label, lambda: f(x))
 for label, x in [("1.0", _sage_const_1p0 ), ("0.5", _sage_const_0p5 ), ("2.0", _sage_const_2p0 ), ("RDF(1)", RDF(_sage_const_1 )), ("RealField(100)(2)", R100(_sage_const_2 )), ("float 1", float(_sage_const_1 )), ("-3.5", -_sage_const_3p5 ), ("RR(nan)", RR(nan)), ("float nan", nan), ("RR(-oo)", RR(-oo))]:
     show("euler_phi " + label, lambda: euler_phi(x))
+for label, x in [("CC(0)", CC(_sage_const_0 )), ("CC(1)", CC(_sage_const_1 )), ("CC(2)", CC(_sage_const_2 )), ("CC(-3)", CC(-_sage_const_3 )), ("CC(12)", CC(_sage_const_12 )), ("CC(2, 1)", CC(_sage_const_2 , _sage_const_1 )), ("CDF(1)", CDF(_sage_const_1 )), ("CDF(2, 1)", CDF(_sage_const_2 , _sage_const_1 )), ("ComplexField(100)(1)", ComplexField(_sage_const_100 )(_sage_const_1 )), ("complex 1", complex(_sage_const_1 ))]:
+    show("euler_phi " + label, lambda: euler_phi(x))
 import numpy
 show("is_squarefree numpy", lambda: (is_squarefree(numpy.float64(_sage_const_0 )), is_squarefree(numpy.float64(_sage_const_12 ))))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:

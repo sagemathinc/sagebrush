@@ -3297,13 +3297,17 @@ def euler_phi(n):
     """
     if _inexact_number(n):
         # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
-        # complex has no order: a TypeError)
-        if not hasattr(n, "parent") or _real_kind(n):
-            if n <= 2:
-                return Integer(0 if n <= 0 else 1)
-            if hasattr(n, "parent") and (n != n or n - n != 0):
-                raise ValueError("cannot convert NaN or infinity to Pari float")
+        # complex has no order: a TypeError).  A number of CC or CDF counts as its real part where it is real; Sage
+        # orders the others by their real parts, so its phi(i) is 1: design/sage-deviations.md
         from _sage_numfun import PariError
+        if hasattr(n, "parent") and not _real_kind(n):
+            if n.imag() != 0 and n == n:
+                raise PariError("incorrect type in eulerphi (t_COMPLEX)")
+            n = n.real()
+        if n <= 2:
+            return Integer(0 if n <= 0 else 1)
+        if hasattr(n, "parent") and (n != n or n - n != 0):
+            raise ValueError("cannot convert NaN or infinity to Pari float")
         raise PariError("incorrect type in eulerphi (t_REAL)")
     n = int(n)
     if n < 1:
