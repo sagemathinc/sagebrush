@@ -139,7 +139,7 @@ export function versionOf(doc) {
 const splitLines = (t) => { const l = t.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/); if (l.at(-1) === "") l.pop(); return l; };
 /** One nbformat cell (4, or when `v3` (its version, 1 to 3) an older one's as nbformat upgrades it: 3's input, prompt_number, collapsed, html
  * and heading, 1's code and text, its outputs upgraded) as Sagebrush's; an Error for a heading level not 1 to 6. */
-export function cellOf(c, v3 = false) {
+export function cellOf(c, v3 = 0) {
   const t = joinOld(c.source ?? c.input ?? c.code ?? c.text, v3), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
@@ -178,7 +178,7 @@ export function fromNbformat(doc) {
   if (doc.nbformat === undefined && v === undefined && !doc.cells.some(isNbCell)) return doc;
   checkVersion(doc.nbformat);
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
-  const v3 = v < 4 && v;
+  const v3 = v < 4 ? v : 0;
   // (nbformat 1's code is in `code`, as Sagebrush's is)
   const nb = (c) => isNbCell(c) || (v === 1 && typeof c?.cell_type === "string");
   return { ...rest, cells: doc.cells.map((c) => (nb(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
