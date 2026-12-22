@@ -97,6 +97,7 @@ const listOf = (v: Float64Array): any[] => {
 const hasOwn = Object.prototype.hasOwnProperty;
 const NAMES = ["t", "t_old", "t_bound", "direction", "status", "nfev", "h_abs", "h_previous", "_y", "_f", "_y_old", "_K", "n",
   "_complex", "vectorized", "max_step", "_first_step", "_rtol", "_atol", "_conv", "_error_exponent"];
+NAMES.push("_ya", "_yo", "_f_live", "_fun_rule", "_keep_first", "_seen");
 const plainVer = new WeakMap<object, number>();
 function plainInstance(o: any): boolean {
   const cls = o !== null && typeof o === "object" ? o.$cls : undefined;
@@ -175,6 +176,10 @@ class State {
   rtol!: Float64Array; atol!: Float64Array;
   status: string = "running"; nfev = 0;
   tab!: Tab;
+  // ode's dopri5 and dop853 (_fun_rule "dopri"): what f changes in place in the state's own array is kept (_keep)
+  keep = false;
+  // vode and lsoda: only what the first call after set_initial_value changes (_keep_first)
+  keepFirst = false;
   K: (Float64Array | null)[] = [];
 }
 
@@ -182,13 +187,14 @@ class State {
 // array of y (np.array(y, dtype=float)), f(t, ya, *args), and what f returned read as g reads it: a float64 ndarray
 // of shape (n,), or a 0-d one for n = 1 (rhs_floats' rule for ode's integrators), or an exact list of n ints, floats
 // or bools ([float(v) for v in r]) directly; anything else through g's own conversion (the solver's _conv), which
-// raises its errors.
-function fun(S: State, t: number, y: Float64Array): Float64Array {
+// raises its errors. own: y is the solver's state, and what f changes in it in place is kept.
+function fun(S: State, t: number, y: Float64Array, own = false): Float64Array {
   const n = S.n;
   S.nfev += 1;
   const Y = newF64!(n);
   (Y.data as Float64Array).set(y);
   const r = Obj.callObj(S.f, [O.mkfloat(t), Y, ...S.args]);
+  if (own) y.set((Y.data as Float64Array).subarray(0, n));
   const out = new Float64Array(n);
   if (r instanceof Object && Obj.typeOf(r) === ndarrayType && (r as any).dt?.name === "float64") {
     const sh = (r as any).shape;
@@ -282,7 +288,7 @@ function rkStep(S: State, t: number, y: Float64Array, f: Float64Array, h: number
     for (let k = 0; k < B.length; k++) acc += K[k]![j] * B[k];
     yNew[j] = y[j] + h * acc;
   }
-  K[tab.C.length] = fun(S, t + h, yNew);
+  K[tab.C.length] = fun(S, t + h, yNew, S.keep);
   return yNew;
 }
 
@@ -400,6 +406,8 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
   S.f = f;
   S.args = args as any[];
   S.conv = getA(P, solver, "_conv");
+  S.keep = getA(P, solver, "_fun_rule") === "dopri";
+  S.keepFirst = getA(P, solver, "_keep_first") === true;
   S.tab = tab;
   const maxStep = exactNum(getA(P, solver, "max_step"));
   const firstStepObj = getA(P, solver, "_first_step");
@@ -436,7 +444,7 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
     S.nfev = 0;
     S.yOld = null;
     // (_begin)
-    S.fy = fun(S, S.t, S.y);
+    S.fy = fun(S, S.t, S.y, S.keep || S.keepFirst);
     if (firstStep === null) {
       S.hAbs = initialStep(S, S.t, S.y, S.fy, S.direction, tab.errOrder, Math.abs(S.tBound - S.t), S.maxStep);
     } else {
@@ -499,6 +507,10 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
       setA(P, solver, "_f", listOf(S.fy));
       setA(P, solver, "h_previous", S.hPrev === null ? null : O.mkfloat(S.hPrev));
       setA(P, solver, "_y_old", S.yOld === null ? null : listOf(S.yOld));
+      setA(P, solver, "_ya", null);
+      setA(P, solver, "_seen", false);
+      setA(P, solver, "_yo", null);
+      setA(P, solver, "_f_live", null);
       setA(P, solver, "_K", S.K.map((k) => (k === null ? null : listOf(k))));
     }
     if (restart === true) {
