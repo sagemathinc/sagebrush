@@ -34,15 +34,6 @@ for grid in (np.mgrid, np.ogrid):
         print("ogrid" if grid is np.ogrid else "mgrid", key)
         try:
             result = grid[key]
-            # numpy#12715. Both forms reach exactly .07 on NumPy 2.5.1.
-            if key == slice(0, .07, .01) or key == (slice(0, .07, .01), slice(1)):
-                count = 7 if sys.implementation.name == "pyjs" else 8
-                axis = result if isinstance(key, slice) else result[0][:, 0]
-                assert axis.dtype == np.float64 and axis.tolist() == [i * .01 for i in range(count)]
-                if not isinstance(key, slice):
-                    assert result[0].shape == (count, 1) and np.all(result[1] == 0)
-                print("checked exclusive stop")
-                continue
             print(type(result).__name__)
             if isinstance(result, tuple):
                 for axis in result:
@@ -59,3 +50,8 @@ try:
     show(np.mgrid[0:1:5j])
 except Exception as e:
     print(type(e).__name__, str(e))
+
+# the number of points for real steps, dense and sparse, in one and two dimensions
+for start, stop, step in ((.89, .6, -.01), (.47, .49, .01), (1, 1.3, .1), (0, 1, .1)):
+    print(start, stop, step, np.mgrid[start:stop:step].shape, np.ogrid[start:stop:step].shape,
+          np.mgrid[start:stop:step, 0:2].shape, [g.shape for g in np.ogrid[start:stop:step, 0:2]])

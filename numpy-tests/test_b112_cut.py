@@ -66,13 +66,13 @@ def show(name, f):
         print(name, "raises", type(e).__name__, e)
 
 
-# lstsq: the rank rule (one singular value: rank 1 unless it is 0; rcond <= 0 or > 1 means 2^-53)
+# lstsq: the rank rule (one singular value: rank 1 unless it is 0; rcond <= 0 or >= 1 means 2^-53)
 show("lstsq rcond=1", lambda: L.lstsq([[1.0]], [1.0], rcond=1))
 show("lstsq rcond=-1", lambda: L.lstsq(np.diag([1.0, 0]), [1.0, 1], rcond=-1))
-# numpy#33427
-x, res, rank, sv = L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1)
-assert rank == (1 if sagebrush else 2) and x.tolist() == [0.5, 0. if sagebrush else 1.]
-assert res.size == 0 and sv.tolist() == [2., 1.]
+show("lstsq rcond=1 2x2", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1))
+# equal singular values, computed a rounding apart
+print("lstsq rcond=1 orthogonal", L.lstsq([[1.0, 1], [1, -1]], [1.0, 2], rcond=1)[2],
+      all(L.lstsq(np.linalg.qr(np.random.default_rng(k).normal(size=(4, 4)))[0], np.ones(4), rcond=1)[2] == 4 for k in range(50)))
 show("lstsq rcond=.5 equal", lambda: L.lstsq(np.diag([1.0, 0.5]), [1.0, 1], rcond=0.5))
 show("lstsq rcond=.5 cutoff 1.0", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.5))
 show("lstsq rcond=.4", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.4))

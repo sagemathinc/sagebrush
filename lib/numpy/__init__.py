@@ -6075,27 +6075,6 @@ def _grid_points(start, stop, step, n, dt):
     return arange(n, dtype=dt) * step + start
 
 
-def _grid_length(n, point, stop, step):
-    # Rounding can push ceil((stop-start)/step) too far. Compare actual
-    # points, without a tolerance that could drop an interior value.
-    ascending = step is None or step > 0
-
-    def inside(i):
-        return point(i) < stop if ascending else point(i) > stop
-
-    if n <= 0 or inside(n - 1):
-        return n
-    # Several final points can round to the same value.
-    lo, hi = 0, n - 1
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if inside(mid):
-            lo = mid + 1
-        else:
-            hi = mid
-    return lo
-
-
 class _Grid:
     """Slice indexing for mgrid and ogrid, adapted from NumPy 2.5.1's
     nd_grid in lib/_index_tricks_impl.py (BSD-3-Clause, see NOTICE.md)."""
@@ -6117,12 +6096,7 @@ class _Grid:
         if isinstance(step, (complexfloating, complex)):
             count = _builtins.abs(step)
             return _grid_points(start, stop, step, int(count), result_type(start, stop, count))
-        points = _grid_arange(start, stop, step)
-        if stop is not None and points.dtype.kind == "f":
-            n = _grid_length(points.size, lambda i: points[i], stop, step)
-            if n < points.size:
-                return points[:n]
-        return points
+        return _grid_arange(start, stop, step)
 
     def _multiple(self, key):
         sizes, numbers, axes = [], [0], []
@@ -6143,10 +6117,6 @@ class _Grid:
         # Form just one vector per axis. Assignment broadcasts it into a
         # dense plane, while ogrid keeps the singleton dimensions as views.
         ndim = len(axes)
-        if dt.kind == "f":
-            for i, (start, stop, step) in enumerate(axes):
-                if not isinstance(step, (complexfloating, complex)):
-                    sizes[i] = _grid_length(sizes[i], lambda k: dt.type(k) * step + start, stop, step)
         out = [] if self.sparse else empty([ndim] + sizes, dtype=dt)
         for i, (start, stop, step) in enumerate(axes):
             points = _grid_points(start, stop, step, sizes[i], dt)

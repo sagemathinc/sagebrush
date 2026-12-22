@@ -93,10 +93,6 @@ pass, and CI runs them.
 
 ## What is there
 
-- **Index grids.** Real steps in `mgrid` and `ogrid` exclude the stop even when
-  floating-point rounding adds an endpoint in NumPy 2.5.1 (#12715).
-  Complex steps still specify a point count with both endpoints included.
-
 - **The `ndarray` and dtypes:** dtypes bool, int8–64, uint8–64, float32/64,
   complex64/128. Arrays are views (`shape`, `strides`, `offset`).
 - **Indexing:** basic, advanced and boolean indexing, including NumPy's rule
@@ -145,7 +141,6 @@ pass, and CI runs them.
   - Differences from NumPy 2.5.1 covered by the upstream issue tests
     - `matrix_rank` compares a vector's length against explicit tolerances (#7906).
     - Integer and boolean `pinv` use float64 for `rtol=None` and empty results (#30917, #18527).
-    - At `rcond=1`, `lstsq` keeps only the largest nonzero singular values, including ties (#33427).
     - Euclidean and Frobenius norms scale extreme inputs (#19097). Zero entries in
       negative-order vector norms give zero without a divide warning (#5422).
   - For `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's

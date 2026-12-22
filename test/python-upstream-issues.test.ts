@@ -209,16 +209,6 @@ x = n.pinv(np.empty((2,0,3),np.int32),rtol=None)
 assert x.shape == (2,3,0) and x.dtype == np.float64
 `);
 
-row("numpy#33427", "2 [1.0, 1.0]", "1 [1.0, 0.0]", `
-a = np.diag([2.,1.])
-x, res, rank, sv = n.lstsq(a,[2.,1.],rcond=1.)
-print(rank, x.tolist())
-assert sv.tolist() == [2.,1.] and res.size == 0
-assert n.lstsq(a,[2.,1.],rcond=.75)[2] == 1
-assert n.lstsq(np.eye(2),[2.,1.],rcond=1.)[2] == 2
-assert n.lstsq(a.astype(complex),[2.,1.],rcond=1.)[2] == 1
-`);
-
 row("numpy#5422", "0.0 ['RuntimeWarning']", "0.0 []", `
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
@@ -284,15 +274,4 @@ else:
 
 row("numpy#33396", "[False, False, False] (indeterminate padding)", "[True, True, True]", `
 print([bool(np.fft.hfft(np.array([],dtype=np.int64),n=1)[0] == 0) for k in range(3)])
-`);
-
-row("numpy#12715", "[0.47, 0.48, 0.49] True", "[0.47, 0.48] False", `
-a = np.mgrid[.47:.49:.01]
-print(a.tolist(), bool(a[-1] == .49))
-for grid in (np.mgrid,np.ogrid):
-    assert len(grid[.46:.49:.01]) == 3
-    assert grid[.49:.47:-.01].tolist() == [.49,.48]
-    assert grid[.47:.49:3j].tolist() == [.47,.48,.49]
-assert np.mgrid[.47:.49:.01, :3].shape == (2,2,3)
-assert np.ogrid[:3, .47:.49:.01][1].shape == (1,2)
 `);

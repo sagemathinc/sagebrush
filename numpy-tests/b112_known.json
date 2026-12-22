@@ -194,11 +194,11 @@
    "numpy_rank": 4,
    "numpy_s_last": 2.113424745808649e-15,
    "numpy_residual": 4.651484427033539,
-   "sagebrush_rank": 1,
+   "sagebrush_rank": 5,
    "sagebrush_s_last": 6.5326555262805855e-15,
-   "sagebrush_residual": 6.426816492295993,
-   "residual_check": false,
-   "reason": "numpy#33427: NumPy resets rcond=1 to machine precision. Sagebrush keeps the largest singular value only. Residual checked independently by projecting b onto the first left singular vector."
+   "sagebrush_residual": 4.699541824409589,
+   "residual_check": true,
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order"
   },
   {
    "row": 368,

@@ -549,9 +549,9 @@ def lstsq(a, b, rcond):
     eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
-    # (LAPACK's: a cutoff of 0 or less, or above 1, is machine precision, dlamch's eps, 2^-53; a NaN one drops
+    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision, dlamch's eps, 2^-53; a NaN one drops
     # nothing)
-    if rcond <= 0 or rcond > 1:
+    if rcond <= 0 or rcond >= 1:
         rcond = eps / 2
     # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
@@ -577,8 +577,6 @@ def lstsq(a, b, rcond):
     # (dropped where at most the cutoff, as LAPACK's dlalsd: a NaN cutoff keeps all; a zero matrix has rank 0
     # and x 0 whatever b, as dgelsd's)
     keep = ~(sv <= rcond * (sv.max() if sv.size else 0.0)) if _np.any(M) else _np.zeros(sv.shape, dtype=bool)
-    if rcond == 1 and sv.size:  # numpy#33427, keep all nonzero maxima
-        keep = (sv == sv.max()) & (sv > 0)
     rank = _np.int32(_np.sum(keep))
     if cplx:
         keep = _np.repeat(keep, 2)
