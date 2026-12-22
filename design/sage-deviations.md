@@ -379,4 +379,4 @@ For a root far below 1 that is exactly representable in the target field, Sage 1
 
 The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
 
-Ruling: December 21, 2026 (@sagebrush), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
+Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
