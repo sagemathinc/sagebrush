@@ -251,6 +251,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2 3\n[1] 1 2\n     [,1]\n[1,]    1\n[1] \"X..i..\"\n\n1 \n1 \n     [,1]\n[1,]    2\n[1] \"X..i..\"\n\n2 \n1 \n[1] 1 2\n"
+  },
+  {
+   "id": "eapply-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n     [,1] [,2]\n[1,]    1    2\n\n$a\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[1] \"X..i..\" \"X5\"    \n"
+  },
+  {
+   "id": "curve-labels",
+   "status": 1,
+   "stderr": "Error in curve(function(...) { : \n  'expr' must be a function, or a call or an expression containing 'x'\nExecution halted\n",
+   "stdout": "$x\n[1] 0 1\n\n$y\n     x\n[1,] 0\n[2,] 1\n\n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

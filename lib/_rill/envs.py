@@ -914,6 +914,7 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     env = yield from _force(vals["env"], call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
+    from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
     target = yield from _target(sess, vals["FUN"], call)
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
@@ -934,7 +935,7 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
             values.append(v)
         out = []
         for v in values:
-            out.append((yield _invoke(target, [(None, v)], extra)))
+            out.append((yield _invoke(target, [(None, v)], extra, written=FUN_ARGS)))
         return RList(out, {"names": RVector("character", names)} if use else None)
 
 

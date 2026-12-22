@@ -114,3 +114,8 @@ print(factor(1:3), right = TRUE); print(factor(c("a", "bbb", NA)), right = TRUE)
 #-- filter-labels
 Filter(function(...) all(rbind(...) > 1), 1:3); Filter(cbind, 0:2)
 Filter(function(...) { print(rbind(...)); print(names(data.frame(...))); print(table(...)); TRUE }, 1:2)
+#-- eapply-labels
+e <- new.env(); assign("a", 1:2, e)
+eapply(e, rbind); eapply(e, cbind, 3:4); names(eapply(e, data.frame, 5)[[1]])
+#-- curve-labels
+r <- curve(cbind, 0, 1, n = 2); r; r <- curve(function(...) { print(names(data.frame(...))); c(...) }, 0, 1, n = 2)
