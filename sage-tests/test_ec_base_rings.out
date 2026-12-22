@@ -224,6 +224,15 @@ m.d1 [1, 1, 1]
 m.d2 Abelian group of points on Elliptic Curve defined by y^2 = x^3 + x + 1 over Finite Field of size 5
 m.d3 Abelian group of points on Elliptic Curve defined by y^2 = x^3 - x over Rational Field
 m.d6 Elliptic Curve defined by y^2 = x^3 - x over Rational Field
+x.1 [True, True, True, False, False, True, False]
+x.2 [False, False, False, False]
+x.3 [True, True, True]
+x.4 (1 : 0 : 1)
+x.5 (0 : 1 : 0)
+x.6 (1 : 0 : 1)
+x.7 [True, True, False, False, False, True, False]
+x.8 [False, False, False, False]
+x.9 [False, False]
 z.1 [Elliptic Curve defined by y^2 = x^3 - x over Integer Ring, 'EllipticCurve_generic_with_category', (0, 0, 0, -1, 0), Integer Ring, 64, 1728, Integer Ring, Rational Field]
 z.3 [(0 : 1 : 0), (1 : 0 : 1), (0 : 0 : 1), (0 : 1 : 0), (0 : 0 : 1)]
 z.4 TypeError: Coordinates [2, 1, 1] do not define a point on Elliptic Curve defined by y^2 = x^3 - x over Integer Ring

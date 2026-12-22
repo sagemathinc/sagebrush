@@ -3702,6 +3702,8 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('37a1').point([1, 0, 1], check=False)
             (1 : 0 : 1)
         """
+        if len(args) == 2 and (isinstance(args[0], (list, tuple, EllipticCurvePoint)) or isinstance(args[1], bool)):
+            args = args[:1]  # (the second argument is Sage's check)
         return self(*args)
 
     def is_on_curve(self, x, y):
@@ -3725,8 +3727,10 @@ class EllipticCurve_rational_field:
         """
         if isinstance(P, EllipticCurvePoint):
             return P._E == self
-        if not isinstance(P, (list, tuple)):
-            return isinstance(P, int) and P == 0
+        from _sage_matrix import Vector
+        if not isinstance(P, (list, tuple)) or isinstance(P, Vector):
+            # (a number 0 is the identity; a vector is no point, as in Sage)
+            return isinstance(P, (int, float, _Fr)) and P == 0
         try:
             self(P)
             return True
