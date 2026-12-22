@@ -947,7 +947,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         // with the same data reuses its result.
         let m1 = terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize;
         let fp = fingerprint(an, n, m1.min(an.len() - 1));
-        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == fp).map(|x| x.1));
+        let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == fp).and_then(|x| x.1));
         let check = check && !(known.is_some() && (eps.is_none() || eps == known));
         let eps = eps.or(known);
         let (p2, q2, full) = if check {
