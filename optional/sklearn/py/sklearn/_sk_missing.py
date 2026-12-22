@@ -6,7 +6,12 @@ from ._sk_names import MODULES
 
 def missing(module, name):
     if name in MODULES.get(module, ()):
-        raise NotImplementedError("%s.%s is not in Sagebrush's sklearn 0.x subset" % (module, name))
+        hint = ""
+        if module == "sklearn.datasets" and name.startswith("fetch_"):
+            # (scikit-learn's fetch_* download a dataset over the network into a local cache: say what works here)
+            hint = ("; it downloads its data from the internet. Load the data from a file instead (numpy.loadtxt or "
+                    "pandas.read_csv), or use a bundled dataset: load_iris, load_wine, load_breast_cancer, load_digits")
+        raise NotImplementedError("%s.%s is not in Sagebrush's sklearn 0.x subset%s" % (module, name, hint))
     raise AttributeError("module %r has no attribute %r" % (module, name))
 
 

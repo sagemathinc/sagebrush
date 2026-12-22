@@ -8,7 +8,7 @@
 import { DATA_SVG, STALE_TITLE, utf8len } from "./engine/sagetex.mjs";
 
 // ---- an item's @interacts, as the Run's session printed them (run-core's driver), checked before the results file
-// holds them, as a result is (this chunk's, so Run's own carries only the driver: daybreak2's SIZE design, Beamer plan PR
+// holds them, as a result is (this chunk's, so Run's own carries only the driver: the hardening review's SIZE design, Beamer plan PR
 // 3): at most INTERACT_LIMITS.n an item, each with its controls (only the fields drawn, by kind), what its function
 // printed at the defaults (bounded) and what it showed (a plot only as an SVG, as \sageplot's; text bounded)
 export const INTERACT_LIMITS = { n: 8, controls: 20, shows: 4, text: 4000, options: 50, label: 200, svg: 2 * 2 ** 20 };   // (svg: Run's RUN_LIMITS.svg)
@@ -108,7 +108,7 @@ export function interactsHtml(list: unknown, stale: boolean | string = false): s
  * `s`'s session made (`ids`, live()); how many it drew. */
 export function draw(root: ParentNode, s: InteractSession | null = null, ids: RunIds = new Set()): number {
   // (a new Run's ids: all drawn again, at their defaults, and its values and output from them, not from a copy made
-  //  live first (Present's, before the preview's redraw: daybreak3's #961 race). A Run after the interpreter started
+  //  live first (Present's, before the preview's redraw: the hardening review's #961 race). A Run after the interpreter started
   //  again gives its ids again, so the same output leaves the preview's HTML, and its widgets, as they were)
   if (ids.size && ids !== drawnFor) { drawnFor = ids; states.clear(); root.querySelectorAll<HTMLElement>(".sageinteract-at").forEach((at) => delete at.dataset.drawn); }
   let n = 0;
@@ -130,7 +130,7 @@ export function draw(root: ParentNode, s: InteractSession | null = null, ids: Ru
 // (the kernel's targetSink: output addressed to it). Every copy of it on the page (the preview's, Present's) shows the
 // same values and output, kept here, so a widget drawn again (a redraw, Present's copy) is put back as it was. One whose
 // session is gone (a reload: its results from the file) stays as drawn, saying to run the code first.
-// What is live belongs to one Run (astra, #937): its ids (a new Set each Run, run-core's interactIds, with the kernel's
+// What is live belongs to one Run (the correctness review, #937): its ids (a new Set each Run, run-core's interactIds, with the kernel's
 // generation then), in the document it was of (the page gives no ids for another, and marks them `over` when it leaves
 // the document). A new Run, another document or the interpreter started again (a new generation: its interacts are
 // gone) ends it: its values and output dropped, a
@@ -250,7 +250,7 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
   for (const w of Array.from(root.querySelectorAll<HTMLElement>(".sageinteract[data-iid]"))) {
     const iid = +(w.dataset.iid ?? 0);
     // (a Run's ids live only once draw() has drawn for them: a copy made live before (Present's, while the Run's results
-    //  are still to be drawn: daybreak3's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
+    //  are still to be drawn: the hardening review's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
     if (!s || !k || ids.over || ids.gen !== k.generation || ids !== drawnFor || !ids.has(iid) || w.classList.contains("sagestale")) { if (w.dataset.live) dead(w); else if (!w.title) w.title = NOT_LIVE; continue; }
     if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
     const st = states.get(iid)!;

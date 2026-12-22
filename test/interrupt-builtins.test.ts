@@ -53,8 +53,13 @@ function interruptWorker(w: Worker, ms: number | null, wait: number, startupMs =
       if (m.intr) {
         ready = true;
         clearTimeout(startup);
-        timer = setTimeout(() => finish("not interrupted"), (ms ?? 0) + wait);
-        if (ms !== null) stop = setTimeout(() => Atomics.store(new Int32Array(m.intr), 0, 1), ms);
+        // The recognition window starts when Stop is actually published: a
+        // parent stall past both deadlines must not fire them back to back.
+        if (ms === null) timer = setTimeout(() => finish("not interrupted"), wait);
+        else stop = setTimeout(() => {
+          Atomics.store(new Int32Array(m.intr), 0, 1);
+          timer = setTimeout(() => finish("not interrupted"), wait);
+        }, ms);
       }
       if (m.done) finish(m.done, ready ? undefined : new Error(`interrupt worker completed before readiness: ${m.done}`));
     });
@@ -85,6 +90,23 @@ test("a ready worker that ignores Stop still fails its recognition bound (HARD-3
     for (;;) {}
   `, { eval: true });
   assert.equal(await interruptWorker(w, 10, 100), "not interrupted");
+});
+test("a stalled parent does not shorten the Stop recognition window (#4459)", async () => {
+  // The worker answers 50 ms after it sees Stop; the parent's event loop is
+  // blocked from 100 ms to 2,400 ms after readiness, past both the Stop
+  // (300 ms) and the old readiness-armed recognition (2,300 ms) deadlines.
+  const w = new Worker(`
+    const { parentPort } = require("node:worker_threads");
+    const intr = new Int32Array(new SharedArrayBuffer(8));
+    parentPort.postMessage({ intr: intr.buffer });
+    while (!Atomics.load(intr, 0)) Atomics.wait(intr, 0, 0, 5);
+    Atomics.wait(intr, 0, 1, 50);
+    parentPort.postMessage({ done: "KeyboardInterrupt" });
+  `, { eval: true });
+  w.on("message", (m) => {
+    if (m.intr) setTimeout(() => { const end = Date.now() + 2300; while (Date.now() < end); }, 100);
+  });
+  assert.equal(await interruptWorker(w, 300, 2000), "KeyboardInterrupt");
 });
 
 test("Stop interrupts math.fsum and math.prod over a long range (HARD-2ED-1)", async () => {

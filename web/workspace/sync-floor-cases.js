@@ -3,7 +3,7 @@
 // oldFront), against core's reference server with floors (PR 0), through the runner's front (CASES=floors).  Each row
 // starts and ends with the floors reset (bound 0, served 1) and raises them to bound 1 only by an asserted step; each has
 // a positive witness from the front's log, so no row passes because nothing happened.  A failed check is labelled with
-// its kind: a "precondition" or a "witness" failing in an unmutated run is a STOP (grader N1).
+// its kind: a "precondition" or a "witness" failing in an unmutated run is a STOP (the test review N1).
 //   P0-0    it is the old front: its checkout's HEAD is c1df54b2e, and its own refusalOf maps stale_build to a final
 //           `invalid` (the hazard D-1 avoids); the bundle the page loaded is the one built
 //   P0-pos  no floor: the old front syncs as it always has

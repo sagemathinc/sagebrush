@@ -32,6 +32,15 @@ for (const [f, d] of docs) {
   check(t.endsWith("}\n") && !t.includes("\t") && t.split("\n").every((l) => /^( {2})*\S/.test(l) || l === ""), `${f}: not two spaces of indent and a final newline`);
 }
 
+// The two mode lists must agree on the fallback languages, both on a board and on an item.
+for (const [mode, item] of [["cpython", "gnur"], ["gnur", "cpython"]]) {
+  const saved = JSON.parse(canonical({ mode, nodes: [{ id: "a", mode: item, code: "print(1)" }] }));
+  check(saved.mode === mode && saved.nodes[0].mode === item, `a ${mode} board keeps its ${item} item`);
+}
+
+const python = JSON.parse(canonical({ mode: "python", nodes: [{ id: "a", mode: "python", code: "1" }] }));
+check(!("mode" in python) && python.nodes[0].mode === "python", "only the board omits its default Python mode");
+
 // the keys' order is the file's, not the document's
 const d = {
   images: { "a-picture": { h: 20, w: 30 } },

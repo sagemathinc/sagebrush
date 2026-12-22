@@ -61,7 +61,7 @@ try {
   check(await until(`window.sagebrush.workspace.read("/Slides for Friday.board.json").then((r) => r.content?.nodes?.some((x) => x.text === "kept"))`), "…and a later edit is saved there");
   const all = await boards();
   check(JSON.stringify(all.filter((p) => /Talk|Slides/.test(p))) === JSON.stringify(["/Slides for Friday.board.json", "/Talk.board.json"]), `the files: ${JSON.stringify(all)}`);
-  // astra's BOARD-RENAME-1: another writer's newer title, written after the page read the board and before the rename
+  // the correctness review's BOARD-RENAME-1: another writer's newer title, written after the page read the board and before the rename
   // is admitted: nothing moves, the newer title and contents stay at the old path
   await send("Page.navigate", { url: "about:blank" });
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/board/?new=python` });

@@ -200,7 +200,7 @@ try {
   await sleep(300);
   check((await code()).endsWith("\nissubclass\n    "), "Tab on an empty line indents: " + JSON.stringify(await code()));
   // (more names than are listed, as numpy's: ↑/↓ and Enter choose among the
-  // ones listed, the rest said, astra's UI-7A6-1)
+  // ones listed, the rest said, the correctness review's UI-7A6-1)
   await toEnd();
   await type("\nimport numpy as np\nclass K: pass\nfor i in range(600): setattr(K, 'a%d' % i, i)");
   await key("Enter", { windowsVirtualKeyCode: 13, modifiers: 8 });
@@ -225,10 +225,10 @@ try {
   await key("Enter", { windowsVirtualKeyCode: 13 });
   check(up2.last && await until(`document.querySelector('.board-editing .be-code').value.endsWith("\\nK." + ${JSON.stringify(up2.text ?? "?")})`, 3000), "...↑ from the first: the last listed, and Enter puts it in: " + JSON.stringify([up2, (await code()).slice(-12)]));
   // a slow first index: a search Esc cancelled, or one the box was left
-  // during, doesn't come back when it arrives (astra's CORR-7A6-2)
+  // during, doesn't come back when it arrives (the correctness review's CORR-7A6-2)
   await ev("(() => { const f = window.fetch; window.__fetch = f; window.fetch = (u, ...a) => String(u).includes('docs-index') ? new Promise((r) => setTimeout(() => r(f(u, ...a)), 2500)) : f(u, ...a); return 1; })()");
   await ev("document.querySelector('.ip-bar .ip-docs-q').focus(), 1");
-  // (typed a character at a time while it loads: one load waited on, not one per character, daybreak2's HARD-BEC-1)
+  // (typed a character at a time while it loads: one load waited on, not one per character, the hardening review's HARD-BEC-1)
   for (const ch of "factorial of a big number") await type(ch);
   check(await ev("document.querySelector('.ip-bar .ip-docs').dataset.loads") === "1", "a slow index, 25 characters typed: one search waiting, not one each: " + await ev("document.querySelector('.ip-bar .ip-docs').dataset.loads"));
   await ev("(() => { const q = document.querySelector('.ip-bar .ip-docs-q'); q.select(); return 1; })()");
@@ -393,7 +393,7 @@ try {
   await type("<img src=x onerror=window.__pwn=1>");
   await outside();
   check(await until("[...document.querySelectorAll('.board-note b')].some((b) => b.textContent === '<img src=x onerror=window.__pwn=1>')", 3000) && await ev("!window.__pwn && !document.querySelector('.board-note b img')"), "markup typed in a title stays text");
-  // another document shown while a note is being written, with an item of the same id (CORR-A48-4, daybreak): what was being written is dropped, not written into the new one
+  // another document shown while a note is being written, with an item of the same id (CORR-A48-4, the hardening review): what was being written is dropped, not written into the new one
   const one = (title) => ({ title: "Doc " + title, nodes: [{ id: "same-edit", title, x: 0, y: 0, w: 300 }] });
   await ev(`window.sagebrush.board.load(${JSON.stringify(one("OLD A"))}).then(() => window.sagebrush.board.editing(true)).then(() => 1)`);
   await show("same-edit");
@@ -617,7 +617,7 @@ try {
   check(!kids3.includes("r") && kids3.includes("q"), "B3: an item dragged out of the group leaves it: " + JSON.stringify(kids3));
   check(Math.abs(after3.w - before3.w) <= 1 && Math.abs(after3.h - before3.h) <= 1 && Math.abs(after3.x - before3.x) <= 1 && Math.abs(after3.y - before3.y) <= 1, "B3: ...and the group keeps its size and place: " + JSON.stringify([before3, after3]));
   // its top-left item taken out of a group a person sized: the other items
-  // stay where they are (astra's, on bdc8eef); and one dragged above and
+  // stay where they are (the correctness review's, on bdc8eef); and one dragged above and
   // left of its origin: the group moves out to hold it, the others staying
   const SZ = { title: "Sized", nodes: [{ id: "sg", kind: "group", x: 100, y: 100, w: 700, h: 400, children: [{ id: "sa", title: "A", x: 0, y: 0, w: 160 }, { id: "sb", title: "B", x: 300, y: 160, w: 160 }] }] };
   await ev(`window.sagebrush.board.load(${JSON.stringify(SZ)}).then(() => 1)`);
@@ -641,7 +641,7 @@ try {
   check(Math.abs(sb3.x - sb2.x) <= 1 && Math.abs(sb3.y - sb2.y) <= 1, "B3: ...its other item stays where it is: " + JSON.stringify([sb2, sb3]));
   check(Math.abs(sa3.x - (sa2w.x - 12)) <= 2 && Math.abs(sa3.y - (sa2w.y - 10)) <= 2, "B3: ...and it is where it was dropped: " + JSON.stringify([sa2w, sa3]));
   // the selected item's grip over another note's link: the grip's, by mouse
-  // and by touch, the link not followed (astra's UI-BDC-2)
+  // and by touch, the link not followed (the correctness review's UI-BDC-2)
   // (a link out of the board: a "#" one is the board's own since round 0's
   // 15, held back and gone to by the board itself; each click on it is
   // recorded, whether held back, and never followed)
@@ -681,7 +681,7 @@ try {
     check(clicks.every((held) => held), `B2: ...and the link is not followed, any click on it held back (${how}): ` + JSON.stringify(clicks));
   }
   // ...and once that drag is done, out of Edit with no other press, the
-  // link opened from the keyboard is the link's (astra's UI-36C-1: the
+  // link opened from the keyboard is the link's (the correctness review's UI-36C-1: the
   // guard was left on until the next press on the board)
   await ev("window.sagebrush.board.editing(false), 1");
   await sleep(300);

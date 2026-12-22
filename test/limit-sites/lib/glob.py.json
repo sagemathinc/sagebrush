@@ -1,22 +1,22 @@
 {
  "lib/glob.py ::  :: @functools.lru_cache(maxsize=512) #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's glob, copied unchanged: a cache's size, not a cap"
  },
  "lib/glob.py :: _GlobberBase.concat_path :: raise NotImplementedError #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's glob, copied unchanged: an abstract method's body, not a cap"
  },
  "lib/glob.py :: _GlobberBase.lexists :: raise NotImplementedError #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's glob, copied unchanged: an abstract method's body, not a cap"
  },
  "lib/glob.py :: _GlobberBase.scandir :: raise NotImplementedError #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython 3.14's glob, copied unchanged: an abstract method's body, not a cap"
  }
 }

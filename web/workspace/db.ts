@@ -49,7 +49,7 @@
 //            found by one bounded lookup.  Entries made before have no
 //            nkey until the migrator gives them one: the upgrade drops
 //            the migration's state, so a migration already done runs
-//            again (astra's CORR-D01-1)
+//            again (the correctness review's CORR-D01-1)
 //
 // Version 4 (design/sync-client.md §3a, for sync; schema only, as 3 was):
 //
@@ -74,10 +74,10 @@
 //   this step)
 //   prunable  the versions not kept for sync, by [fid, id] ({fid, id, t, size}: a file's oldest first), with an
 //            index byId (everyone's oldest first): a save's pruning, and the cleanup's, read a bounded few from
-//            the front, never a file's whole list (daybreak2's LIMIT-E5C-2).  A pinned version has no record
+//            the front, never a file's whole list (the hardening review's LIMIT-E5C-2).  A pinned version has no record
 //            here; its release puts one.  A store of its own, made empty, so the upgrade builds no index over
 //            the versions already kept, whatever their number: schema only, as every upgrade is, and as quick
-//            with 50,000 versions as with none (daybreak2's LIMIT-563-2).  The versions kept before are put here
+//            with 50,000 versions as with none (the hardening review's LIMIT-563-2).  The versions kept before are put here
 //            afterwards, a bounded slice at a time, by the cleanup (sync-pins.ts, from the marker
 //            `versions:backfill`); until then they are in none, so kept, never wrongly dropped (none was pinned)
 //

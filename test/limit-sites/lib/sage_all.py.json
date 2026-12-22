@@ -1,4 +1,9 @@
 {
+ "lib/sage_all.py ::  :: \"diff\", \"derivative\", \"integrate\", \"integral\", \"integrate_steps\", \"numerical_integral\", \"integral_numerical\", \"max_symbolic\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
+ },
  "lib/sage_all.py ::  :: _CF_MAX_BITS = 10**6 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -54,9 +59,14 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py ::  :: derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve, #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The symbolic maximum is a mathematical operation."
+ },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Primes()[a:b] of an open-ended or negative slice: an unsupported form (an infinite list), not a cap"
  },
  "lib/sage_all.py :: Rational._sqrt_prec :: if prec > _SQRT_MAX_PREC: #0": {
@@ -68,6 +78,11 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: Rational.height :: \"\"\"Maximum of the absolute numerator and the positive denominator. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "The docstring defines a mathematical extremum."
  },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
@@ -99,42 +114,94 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if total > _CF_MAX_TOTAL_BITS: #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: if self._stop is not None and total > _CF_MAX_TOTAL_BITS: #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: if work > _CF_MAX_WORK: #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: if work > _CF_MAX_WORK: #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents of more than %d bits in all\" % _CF_MAX_TOTAL_BITS) #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0": {
+ "lib/sage_all.py :: _LazyConvergents.__iter__ :: raise NotImplementedError(\"a slice of convergents: more than %d bit operations\" % _CF_MAX_WORK) #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-4"
+   },
+   "3": {
+    "followup": "FU-B5-4"
+   }
+  },
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _LazyConvergents.__getitem__ :: raise NotImplementedError(\"only finite slices of an infinite list\") #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for %s is not implemented\" % type(x).__name__) #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base\") #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d\") #0": {
+  "class": "coverage",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside the cases implemented: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910): unsupported features, not caps"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: cap = _prime_cells() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: e.need_bytes, e.limit_bytes, e.capacity = (stop - start) + _math.isqrt(max(stop - 1, 0)), cap, _capacity.capacity() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/sage_all.py :: _binom_general :: if bits // 8 > limit: #0": {
   "class": "2",
@@ -180,6 +247,14 @@
   },
   "owner": "combinatorics",
   "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
+ },
+ "lib/sage_all.py :: _c_long :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage kernel",
+  "reason": "Sage raises OverflowError outside the signed C long range for integer bases, trial bounds and expansion indices."
  },
  "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
   "class": "2+3",
@@ -256,14 +331,6 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "sage2",
-  "reason": "Integer(s, base): a base beyond a C long is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
- },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -289,12 +356,33 @@
   "owner": "p-adics",
   "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
  },
+ "lib/sage_all.py :: _pocklington :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "sage layer (is_prime proofs)",
+  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
+ "lib/sage_all.py :: _qq_base :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base): a base beyond a C unsigned int is Sage's OverflowError, also where the base is then unused (a type check, not a user work limit)"
+ },
+ "lib/sage_all.py :: _qq_base :: raise OverflowError(\"value too large to convert to unsigned int\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base): a base beyond a C unsigned int is Sage's OverflowError, also where the base is then unused (a type check, not a user work limit)"
+ },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"value too large to convert to unsigned int\") #0": {
@@ -302,7 +390,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sage2",
+  "owner": "Sage kernel",
   "reason": "Rational(s, base): a base beyond a C unsigned int is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
  "lib/sage_all.py :: _simplest_rational :: if p > _SIMPLEST_MAX_PREC: #0": {
@@ -314,6 +402,16 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: binomial :: except (TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage layer (binomial)",
+  "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
+ },
+ "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
  },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",

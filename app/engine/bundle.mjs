@@ -26,15 +26,16 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { bundleAgent } from "./agent-bundle.mjs";
+import { bundleAgent, fetchChecked } from "./agent-bundle.mjs";
 
-// Node 24.21.0 (the version CI's size gate pins), from nodejs.org/dist/v24.21.0/SHASUMS256.txt
+// Node 24.22.3, from nodejs.org/dist/v24.22.3/SHASUMS256.txt (its signature checked against the Node.js release keys):
+// the security releases 24.22.1 and 24.22.3 (the HTTP/1.1 parser, undici's brotli) for the Node the app ships
 export const NODE = {
-  version: "24.21.0",
-  "darwin-arm64": { file: "node-v24.21.0-darwin-arm64.tar.xz", sha256: "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe", triple: "aarch64-apple-darwin" },
+  version: "24.22.3",
+  "darwin-arm64": { file: "node-v24.22.3-darwin-arm64.tar.xz", sha256: "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5", triple: "aarch64-apple-darwin" },
   // (Linux: the executable as shipped has RUNPATH $ORIGIN/../lib, set here before anything hashes it; patched_sha256
   //  is that result, checked)
-  "linux-x64": { file: "node-v24.21.0-linux-x64.tar.xz", sha256: "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6", triple: "x86_64-unknown-linux-gnu", patched_sha256: "81f6b048127364cc918366fe542e580225634f0724801623b82c252fdcacc502" },
+  "linux-x64": { file: "node-v24.22.3-linux-x64.tar.xz", sha256: "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb", triple: "x86_64-unknown-linux-gnu", patched_sha256: "f482a8bbda87c922b878aaa2042e8f78ebd702003fb498cb961d8c6c91843613" },
 };
 // The AppImage's bundler (linuxdeploy) sets RUNPATH $ORIGIN/../lib on every executable in usr/bin, the Node too, after
 // the app (and the agent's manifest, with the Node's SHA-256) is built. So on Linux the Node gets exactly that RUNPATH
@@ -54,17 +55,9 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  rmSync(at, { force: true });
-  const part = at + ".part";
-  execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
-  const got = sha256(readFileSync(part));
-  if (got !== want) {
-    rmSync(part, { force: true });
-    throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
-  }
-  cpSync(part, at);
-  rmSync(part, { force: true });
-  return at;
+  // (no rmSync of `at` first: the rename replaces a file with other bytes, and a checked one another build sharing the
+  //  cache has just put there is never deleted, #5819; the .part is this call's own and removed on any failure)
+  return fetchChecked(at, want, file, (part) => execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" }));
 }
 
 function main(argv) {
@@ -84,19 +77,7 @@ function main(argv) {
 
   // Node: downloaded once, checked, then only its executable taken
   mkdirSync(cache, { recursive: true });
-  const archive = join(cache, pin.file);
-  if (!existsSync(archive) || sha256(readFileSync(archive)) !== pin.sha256) {
-    rmSync(archive, { force: true });
-    const part = archive + ".part";
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== pin.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`${pin.file}: SHA-256 ${got}, not the pinned ${pin.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
-  }
+  const archive = fetchPinned(cache, pin.file, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`, pin.sha256);
   const unpack = join(tmpdir(), `sagebrush-node-${process.pid}`);
   rmSync(unpack, { recursive: true, force: true });
   mkdirSync(unpack, { recursive: true });

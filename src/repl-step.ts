@@ -6,7 +6,8 @@
 import { R } from "./compile";
 import { needsMore, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit } from "./magic-syntax";
-import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage } from "./magma";
+import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabIsIncomplete } from "./matlab";
 import { getattr } from "./runtime/object";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
@@ -29,6 +30,8 @@ export type StepResult = { end: number } | { code: number | null };
 
 export class PromptSession {
   private host: any = null;
+  // (Magma: the names the session's inputs have bound, for the next input's translation, #3496)
+  private magma = new MagmaSession();
   constructor(
     readonly main: any,
     readonly mode: ReplMode,
@@ -91,7 +94,7 @@ export class PromptSession {
       this.io.guarded(() => R.loader.exec(MAGIC_PRE, this.host, "exec", "<autoreload>"));
       code = this.io.guarded(() => {
         try {
-          R.loader.exec(ipythonSyntax(src, this.sage) + "\n", this.main, "single", "<stdin>", { ...this.opts(), transform: magicTransform(this.sage) });
+          R.loader.exec(ipythonSyntax(src, this.sage) + "\n", this.main, "single", "<stdin>", { ...this.opts(), transform: magicTransform(this.sage, src) });
         } catch (e) {
           if (R.typeOf(R.toPyExc(e)).$mro.includes(R.T.SystemExit)) left = true;
           throw e;
@@ -115,14 +118,18 @@ export class PromptSession {
     if (this.mode === "magma") {
       let py: string;
       try {
-        py = magmaToPython(src, "<stdin>", { recover: "session" });
+        py = magmaToPython(src, "<stdin>", { recover: "session", session: this.magma });
       } catch (e) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         this.io.out(magmaSyntaxMessage(e, src, "<stdin>"));
         this.io.syntaxError?.();
         return null;
       }
-      return this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.opts()));
+      try {
+        return this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.opts()));
+      } finally {
+        magmaSessionRan(this.magma, this.main);
+      }
     }
     let py: string;
     try {

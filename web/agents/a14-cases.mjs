@@ -5,12 +5,8 @@
 // load state, the bar's text, whether the record is there, the Connect control); the record's secret is never printed.
 // The expiry cases run on a fixed clock: the page's Date.now reads localStorage "__sbclock", and timers over 60 s fire
 // only when the test advances it (window.__sbAdvance), so no case depends on the wall clock.
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
@@ -182,7 +178,7 @@ const STAGES = `(() => {
 // (test-only: the page's FIRST `n` opens of the workspace store each answered `ms` later: the real open is made then
 // and its events passed on; the forced form of a slow first open, A14-22..24. window.__slowWs counts the delayed opens
 // made, answered (success or error) and settled (an error, or its database closed), so a test waits for a late open
-// to be over instead of assuming it is: the grader's 0bc37cc7, K14-e's A14-24 on a loaded host)
+// to be over instead of assuming it is: the test review's 0bc37cc7, K14-e's A14-24 on a loaded host)
 const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
   const open = indexedDB.open.bind(indexedDB);
   const st = (window.__slowWs = { made: 0, answered: 0, settled: 0 });
@@ -211,9 +207,9 @@ const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
 const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace";
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
+// (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
 export async function browser() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-a14-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -237,13 +233,11 @@ export async function browser() {
     B.attach = (targetId, o) => attach(B, targetId, o);
     /** A new tab (about:blank), attached, with its scripts, ready to navigate. */
     B.tab = async (o = {}) => B.attach((await B.send("Target.createTarget", { url: "about:blank" })).targetId, o);
-    B.close = async () => { try { ws.close(); } catch {} chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); };
+    B.close = async () => { try { ws.close(); } catch {} await close(); };
     return B;
   } catch (error) {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
-    await sleep(200);
-    rmSync(profile, { recursive: true, force: true });
+    await close();
     throw error;
   }
 }
@@ -525,7 +519,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const quiet = await A.quiet(1000), bar = await Q.bar();
     ok(said && quiet && A.hellos === h0 && A.upgrades === u0 && bar.status === COPY.otherTab && bar.act === "Connect" && !(await Q.connected()) && (await P.connected()), "A14-3d: a new tab while the first is connected says the other tab has Claude (no attempt, no hello); the first stays connected", { said, quiet, bar });
     // (#1688: meanwhile this tab isn't the scripted demo: its header says where Claude is, no preview banner, Send inert)
-    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: (document.querySelector('#banner')?.textContent ?? '') })`);
+    // (the page has had no banner since #1953: none at all is "no preview banner", read as empty)
+    const look = () => Q.ev(`({ who: document.querySelector('#who')?.textContent ?? null, banner: document.querySelector('#banner')?.textContent ?? '' })`);
     // (in a new chat of its own: one the demo could otherwise answer)
     const n0 = await Q.ev(`document.querySelectorAll('#threads .thread').length`);
     await Q.ev(`(document.querySelector('#new').click(), true)`);
@@ -687,7 +682,7 @@ export async function runA14({ site, ok, want = () => true }) {
     A.hold = false;
   });
   await run("A14-stop-touch", async (B, A) => {
-    // (William, Dec 10 2026, after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or
+    // (after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or
     //  a tap elsewhere, stops nothing; Stop in the question stops it)
     const P = await B.tab({ retry: true });
     await pair(P, A, site, "3600000", true);
@@ -1209,7 +1204,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-19 (astra S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
+  // A14-19 (the correctness review S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
   // no silent attempt with either; "unusable", [Connect], and the remembered grant only offered, used on its click
   for (const [id, kind] of [["A14-19.malformed", "malformed"], ["A14-19.remove", "remove"]]) {
     await run(id, async (B, A) => {
@@ -1248,7 +1243,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-20 (astra S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
+  // A14-20 (the correctness review S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
   // the bar offers [Connect], never A's [Reconnect]; A is never contacted again
   await run("A14-20", async (B, A) => {
     const A2 = fakeAgent();
@@ -1274,7 +1269,7 @@ export async function runA14({ site, ok, want = () => true }) {
     }
   });
 
-  // A14-21 (astra S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
+  // A14-21 (the correctness review S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
   await run("A14-21", async (B, A) => {
     const A2 = fakeAgent();
     try {
@@ -1306,7 +1301,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(Date.now() - t >= 4000 && !st.err && !st.connectHidden, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
   });
 
-  // A14-23 (@sagebrush's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
+  // A14-23 (the coordinator's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
   // [Retry], never a silent demo. The first three opens answer after 16 s (past the 15 s deadline): the message; a
   // [Retry] by keyboard that fails again says so anew (the prefix: the text changes, so role=alert re-announces; focus
   // stays on [Retry]); a second failed [Retry] (the same prefixed text: cleared, then set again) re-announces too; a

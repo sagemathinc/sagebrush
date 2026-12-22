@@ -1,11 +1,12 @@
 {
   "v": 1,
-  "source": "3dae41320d0c6574966c3bf65d8618ebbdffee04ebf93f717406ad8e61591116",
+  "source": "908632a49d8c863111882d09449d099b02554c5bb57bd9d3398856b154efbc5e",
   "modules": {
-    "sagebrush-engine.wasm": { "sha256": "7f213b04375fce7b75e7dbac79362be464788f2cfccdb2c22e83e316e037e8c1", "bytes": 9113363 },
+    "sagebrush-engine.wasm": { "sha256": "f4f1c70caa3f2f278ee720ef23ae3118890fbadb4811b66ea16813b713a83bdd", "bytes": 9378540 },
     "sagebrush-raster.wasm": { "sha256": "aadebee9b5313cdb54c513fea0f421d17e2e3cc9428a00f0a80337c52b7ab8a8", "bytes": 916164 },
-    "sagebrush-mp.wasm": { "sha256": "fc94e5a7d60ae5e6d61b970630e2a9a6f45c06cb703ff38380306f06e2854a2b", "bytes": 217433 },
-    "sagebrush-nd.wasm": { "sha256": "9d1e367949073a4f4abfa08f396162bd149158b6fef1d6b4108b327bfb249533", "bytes": 88140 },
-    "sagebrush-skltree.wasm": { "sha256": "b9c16d276a5f68806de81a0b1628e1aa64d371138a861ef3b4b2ffa54a3fce4a", "bytes": 38239 }
+    "sagebrush-mp.wasm": { "sha256": "1be93bd678b3b3691123566d383562d52cce756a96df327c6808d0e66de8d495", "bytes": 231309 },
+    "sagebrush-nd.wasm": { "sha256": "498ecaa3c9006d1597888b377ec60b04a6df540044a911406729bfb42e7f78f4", "bytes": 90288 },
+    "sagebrush-skltree.wasm": { "sha256": "bd835fe96fc75d5354aeb537892927c0010bef46d2b9031563faa174edea9d5f", "bytes": 38239 },
+    "sagebrush-cloud-core.wasm": { "sha256": "2892f33291825742b190efc54b66f9d4b570f699e3c3dfd1c2bd06bfc57c18c6", "bytes": 687896 }
   }
 }

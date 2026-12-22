@@ -80,15 +80,16 @@ fn pinned_units_on_fixed_inputs() {
 
 // Families in Family order: MulSchool, MulNtt, Div, DivNewton, Gcd, Move,
 // ModArith, Other.  The products at p = 65537 use one transform prime; the
-// 300 x 200 product transforms at N = 512: 3 (N/2) log N + N = 7424
-// butterflies and pointwise products, 2N = 1024 zero fills, 500 + 499
+// 300 x 200 product uses 499 of 512 frequencies. The two forwards take
+// 2288 and 2232 butterflies, the inverse 2288. With 499 pointwise
+// products that is 7307 units. There are 2N = 1024 zero fills, 500 + 499
 // input and result reductions and 499 CRT reductions = 1498.
 const PINNED: [(&str, [u64; FAMILIES]); 5] = [
-    ("mul 300x200", units_of(&[(MulNtt, 7424), (Move, 1024), (ModArith, 1498)])),
+    ("mul 300x200", units_of(&[(MulNtt, 7307), (Move, 1024), (ModArith, 1498)])),
     ("divrem 300/20", units_of(&[(MulSchool, 5620), (Move, 300), (ModArith, 1)])),
-    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 17408), (Move, 3259), (ModArith, 2915)])),
+    ("divrem 300/200", units_of(&[(MulSchool, 5460), (MulNtt, 12268), (Move, 3259), (ModArith, 2915)])),
     ("gcd 300,200", units_of(&[(MulSchool, 59604), (Move, 500), (ModArith, 202)])),
-    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 396032), (Move, 55654), (ModArith, 50818)])),
+    ("powmod 65537", units_of(&[(MulSchool, 7855), (MulNtt, 257864), (Move, 55654), (ModArith, 50818)])),
 ];
 
 /// Regions nest: each charges its own meter with the work in its own span
@@ -221,6 +222,41 @@ fn progress_is_published_during_the_call() {
     assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
     let seen = seen.lock().unwrap();
     assert!(matches!(seen[..], [t] if 0 < t && t < total), "progress was seen mid-call, below the end's {total}: {seen:?}");
+}
+
+/// The Euclid gcd above publishes at each of its loop's Stop polls, not
+/// only once near its end, nor at some polls only (which the watcher's
+/// single value above cannot tell apart).  The values are recorded on the
+/// computing thread, so the same on any machine.  The loop polls when its
+/// weighted count reaches 2^16 (a multiply-add weighs 1, a leading
+/// coefficient's inverse, one ModArith unit, 128), each count overshooting
+/// 2^16 by less than its largest single add, a remainder row's 2 deg b <
+/// 2^11: so it makes at least W / (2^16 + 2^11) polls, W the weighted
+/// units charged (monic's inverse, after the loop, left out), and as many
+/// publishes must precede the end's.  Between two of them the values rise
+/// by at most one poll's 2^16, that overshoot and the copies counted but
+/// not polled (1700 here): under 2^16 + 2^12.  The last value is the
+/// end's, equal to the charge.
+#[cfg(feature = "test-hooks")]
+#[test]
+fn the_euclid_loop_publishes_at_each_poll() {
+    let m = Modulus::new(65537);
+    let f = poly(2000, 11, &m);
+    let mut meter = acct();
+    let ((), seen) = with_publishes_recorded(|| metered_with(&mut meter, Some(Progress::new()), || drop(np::gcd(&f[..900], &f[1000..1800], &m))));
+    let total = meter.used();
+    let totals: Vec<u64> = seen.iter().map(|u| u.total().unwrap()).collect();
+    assert_eq!(totals.last(), Some(&total), "the end's publish equals the charge: {totals:?}");
+    let u = meter.units();
+    let weighted = u.get(MulSchool) + 128 * (u.get(ModArith) - 1);
+    let polls = weighted / ((1 << 16) + (1 << 11));
+    assert!(polls >= 8, "a long gcd, many polls: {u:?}");
+    assert!(totals.len() > polls as usize, "{} publishes before the end's, for at least {polls} polls: {totals:?}", totals.len() - 1);
+    let mut prev = 0;
+    for &t in &totals {
+        assert!(prev <= t && t - prev < (1 << 16) + (1 << 12), "a step from {prev} to {t} (of {total}): progress lost between polls: {totals:?}");
+        prev = t;
+    }
 }
 
 /// metered needs an accounting meter (it charges after the work).
@@ -371,7 +407,7 @@ fn nmod_mat_pinned_units() {
         ("solve 40 by 1", units_of(&[(MulSchool, 22100), (Move, 2598), (ModArith, 2548)])),
         ("inverse 40", units_of(&[(MulSchool, 103480), (Move, 11378), (ModArith, 8170)])),
         ("nullspace 40x50 rank 20", units_of(&[(MulSchool, 32140), (Move, 6001), (ModArith, 4081)])),
-        ("charpoly 40 small p (Hessenberg)", units_of(&[(MulSchool, 29640), (Move, 1600), (ModArith, 35840)])),
+        ("charpoly 40 small p (Hessenberg)", units_of(&[(MulSchool, 62480), (Move, 4880), (ModArith, 4839)])),
         ("charpoly 40 big p (Krylov)", units_of(&[(MulSchool, 106640), (Move, 5519), (ModArith, 10375)])),
     ];
     assert_eq!(ops.len(), PINNED.len());

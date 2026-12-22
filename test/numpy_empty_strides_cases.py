@@ -55,6 +55,19 @@ cases = [
     ("max keepdims", lambda: np.max(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
     ("mean keepdims", lambda: np.mean(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
     ("complex sum keepdims", lambda: np.sum(np.zeros((2, 0, 3), complex), axis=0, keepdims=True)),
+    # np.interp and np.searchsorted of an empty x on their loop paths: all-zero strides (review of #7492)
+    ("interp int fp", lambda: np.interp(np.empty((0, 3)), [0., 1.], [0, 1])),
+    ("interp complex fp", lambda: np.interp(np.empty((0, 3)), [0., 1.], [0j, 1j])),
+    ("interp period", lambda: np.interp(np.empty((0, 3)), [0., 1.], [0., 1.], period=2)),
+    ("interp float fp", lambda: np.interp(np.empty((2, 0)), [0., 1.], [0., 1.])),
+    ("searchsorted", lambda: np.searchsorted([1, 2], np.empty((0, 3)))),
+    ("searchsorted list", lambda: np.searchsorted([1, 2], [])),
+    # unique along an axis: reshape's strides, through the flat rows
+    ("unique (2, 0) axis=1", lambda: np.unique(np.empty((2, 0)), axis=1)),
+    ("unique (0, 3) axis=0", lambda: np.unique(np.empty((0, 3)), axis=0)),
+    ("unique (3, 0) axis=0", lambda: np.unique(np.zeros((3, 0)), axis=0)),
+    ("unique (2, 0, 3) axis=2", lambda: np.unique(np.zeros((2, 0, 3)), axis=2)),
+    ("unique (4, 3) axis=0", lambda: np.unique(np.zeros((4, 3)), axis=0)),
     ("zeros(3)", lambda: np.zeros(3)),
     ("zeros((2, 3))", lambda: np.zeros((2, 3))),
 ]
