@@ -169,6 +169,7 @@ export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
   close() {
+    this.peerSaves = null;
     // The page has switched notebooks. Detach its UI now, but keep the old
     // graph for the autosaves already waiting for the authored patch.
     const pending = this.pendingKeep;
@@ -178,6 +179,31 @@ export class NotebookHistory extends PatchHistory {
       return;
     }
     super.close();
+  }
+  // A peer saved these while its history was loading. Wait until our
+  // editor actually builds on them before taking over the recording.
+  queueSaved(doc, base, autosaveId) {
+    if (!this.session || !autosaveId) return;
+    (this.peerSaves ??= []).push({ doc: fromRecords(toRecords(doc)), base, rev: doc.rev, meta: { autosaveId } });
+  }
+  // Different tabs can deliver the same save via the editor, its store
+  // and the history channel. Only an explicit patch id acknowledges it.
+  recordBatch(edits, seen = new Set()) {
+    if (!edits.length) return;
+    for (const time of this.editTimes()) {
+      const id = this.metaOf(time)?.autosaveId;
+      if (id) seen.add(id);
+    }
+    let prior;
+    for (const edit of edits) {
+      const id = edit.meta?.autosaveId;
+      if (!id || !seen.has(id)) {
+        // Fast consecutive flushes can share a synced base until storage catches up.
+        this.record(edit.doc, prior?.base === edit.base ? prior.doc : edit.base, edit.meta);
+        if (id) seen.add(id);
+      }
+      prior = edit;
+    }
   }
   /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
@@ -196,7 +222,34 @@ export class NotebookHistory extends PatchHistory {
       pending.edits.push({ doc: toRecords(doc), before, meta });
       return null;
     }
-    return this.commit(this.mergedWith(doc, base), meta);
+    if (this.peerSaves) {
+      const edits = this.peerSaves;
+      this.peerSaves = null;
+      this.recordBatch(edits);
+    }
+    const next = this.mergedWith(doc, base);
+    if (!meta?.autosaveId || this.paused || this.tail || this.admit) return this.commit(next, meta);
+    if (next.isEqual(this.committed())) return null;
+    const { env, earliest } = this.classicEnvelope(next, meta);
+    if (this.store.append(env, earliest) === false) { this.refused(env.time); return null; }
+    this.session.applyRemote(env);
+    return env;
+  }
+  // A child queued before IndexedDB settles must name the same parent
+  // whichever tab wins. Use the save's creation clock and identity, with
+  // the usual logical clock floor above its parents.
+  classicEnvelope(next, meta) {
+    const preview = this.session.previewCommit(next, { meta });
+    this.session.cancelPreview(preview);
+    const id = meta?.autosaveId;
+    if (!id) return { env: { ...preview, time: encodePatchId(decodePatchId(preview.time).timeMs, makeClientId()) }, earliest: "" };
+    const wall = Number(id.split(".")[2]);
+    const stamped = Number.isSafeInteger(wall) && wall >= 0;
+    const ms = stamped ? wall : preview.wall;
+    return {
+      earliest: stamped ? encodePatchId(ms, id) : "",
+      env: { ...preview, wall: ms, time: encodePatchId(Math.max(ms, this.seenMs() + 1), id) },
+    };
   }
   /** The head with what `doc` changed from `base` merged in (record's version, before it is committed). */
   mergedWith(doc, base) {
@@ -228,6 +281,30 @@ export class NotebookHistory extends PatchHistory {
     if (paused()) throw new Error(this.session ? "TimeTravel is paused for this notebook" : "its TimeTravel isn't open");
     await this.store.allowed?.();
     if (paused()) throw new Error("TimeTravel is paused for this notebook");
+    if (meta?.step === "before") {
+      // The notebook record can precede its history. Adopt received
+      // saves through this exact revision, in order, before staging the
+      // agent's edit. Use their saved documents, never a three-way merge
+      // of stale input into the agent's result.
+      const pending = this.peerSaves ?? [];
+      while (pending.length && pending[0].rev <= doc.rev) {
+        const edit = pending[0];
+        await this.keep(edit.doc, edit.meta);
+        pending.shift();
+      }
+      if (doc.historyAutosaveId) meta = { ...meta, autosaveId: doc.historyAutosaveId };
+    }
+    if (meta?.autosaveId) {
+      await this.store.appending;
+      const latest = await this.store.latestVersionTime?.();
+      if (paused()) throw new Error("TimeTravel is paused for this notebook");
+      if (latest && !this.editTimes().includes(latest)) {
+        const { patches } = await this.store.loadInitial();
+        if (paused()) throw new Error("TimeTravel is paused for this notebook");
+        this.session.applyRemoteBatch(patches);
+      }
+      if (this.editTimes().some(t => this.metaOf(t)?.autosaveId === meta.autosaveId)) return null;
+    }
     // (the state before a change, not kept again only when it is the immediately preceding version: this history's
     // head, or the version an agent's change kept last in this browser (any tab's, which this history may not have
     // merged yet) while it is still the latest one stored. An older version with the same content is no reason: a
@@ -243,10 +320,8 @@ export class NotebookHistory extends PatchHistory {
     // no edit in the shown notebook can take it as a parent. A separate client
     // id leaves the session free to issue an edit in the very same millisecond.
     const session = this.session;
-    const preview = session.previewCommit(next, { meta });
-    session.cancelPreview(preview);
-    const env = { ...preview, time: encodePatchId(decodePatchId(preview.time).timeMs, makeClientId()) };
-    if (this.store.append(env) === false) throw new Error("TimeTravel couldn't keep this version");
+    const { env, earliest } = this.classicEnvelope(next, meta);
+    if (this.store.append(env, earliest) === false) throw new Error("TimeTravel couldn't keep this version");
     const pending = { session, gen: this.gen, edits: [], closing: false };
     this.pendingKeep = pending;
     let applied = false;
@@ -256,13 +331,14 @@ export class NotebookHistory extends PatchHistory {
       const out = typeof this.store.appended === "function"
         ? await this.store.appended(env.time)
         : (await this.store.appending, (await this.store.has?.(env.time)) ? { kept: true } : { refused: "that version wasn't kept" });
-      if (this.refusedTime === env.time || !out?.kept) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
+      if (this.refusedTime === env.time || (!out?.kept && !out?.duplicate)) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
       if (this.session === session && this.gen === pending.gen) {
-        session.applyRemote(env);
+        session.applyRemote(out.duplicate ?? env);
         applied = true;
       }
-      setLastKept(this.store.id, { key, time: env.time });
-      return env.time;
+      const time = out.duplicate?.time ?? env.time;
+      if (meta?.step) setLastKept(this.store.id, { key, time });
+      return time;
     } finally {
       if (this.pendingKeep === pending) this.pendingKeep = null;
       // Never replay queued edits into a reopened or cleared history. If the
@@ -403,6 +479,7 @@ export class NotebookHistory extends PatchHistory {
   }
   /** Forget every version; the history starts again from `doc`. */
   async clear(doc) {
+    this.peerSaves = null;
     await super.clear();
     if (doc) this.record(doc, NO_VERSIONS);
     this.emit();

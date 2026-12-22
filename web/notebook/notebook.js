@@ -239,6 +239,12 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
 <tr><td>${k("H")}</td><td>this list</td></tr></table></div></div>
 <p>Drag a cell by its prompt (or the ⠿ handle) to move it. On a Mac, ${k("Cmd")} works where ${k("Ctrl")} is shown, except in ${k("Ctrl", "M")}.</p>`;
 
+let saveTab, saveSequence = 0;
+function nextAutosaveId() {
+  saveTab ??= crypto.getRandomValues(new Uint32Array(4)).join("-");
+  return saveTab + "." + ++saveSequence + "." + Date.now();
+}
+
 /**
  * A notebook in `root`.
  * @param {HTMLElement} root
@@ -3003,10 +3009,10 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
-  function saveFailed(mine, st, sent, json, seq, afterMerge, error) {
+  function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
-    failed.set(mine, { st, sent, json, seq, afterMerge, error });
+    failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error });
     outstanding.add(mine);
   }
   function saveSucceeded(mine, seq) {
@@ -3284,14 +3290,16 @@ export function createNotebook(root, opts = {}) {
     lastJson = json;
     // lastJson describes the editor so a later flush without edits leaves the replacement alone.
     if (replacement && reactive()) useCounts(doc, replacement);
-    emit("change", doc, mine.synced?.doc ?? null);
-    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null);
+    // Stamp once, before history and storage take their separate paths.
+    const autosaveId = store?.journaled ? undefined : nextAutosaveId();
+    emit("change", doc, mine.synced?.doc ?? null, autosaveId ? { autosaveId } : undefined);
+    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null, autosaveId);
   }
   // (a save the workspace's lock didn't let through in time, "busy" (notebook/stores.js LOCK_WAIT): kept by
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
   // nothing of it is lost while another tab holds the lock)
   const busy = new Map();
-  function queueSave(mine, st, doc, json, seen, afterMerge) {
+  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
@@ -3313,7 +3321,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3364,7 +3372,7 @@ export function createNotebook(root, opts = {}) {
           // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
           if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
-          saveFailed(mine, st, sent, json, seq, afterMerge, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
+          saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
           if (mine !== shown || store !== st) return;
           emit("saved", refused);
           return;
@@ -3386,7 +3394,7 @@ export function createNotebook(root, opts = {}) {
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
-        saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
+        saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
     }
@@ -3412,7 +3420,7 @@ export function createNotebook(root, opts = {}) {
         // A fresh load may omit its revision. Guard the whole-document retry even
         // when a reopen saved the late result instead of the detached writer.
         if (m.left) m.synced.rev ??= 0;
-        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge);
+        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
       }
       await saveChain;
       for (const [m, seq] of resent) {
