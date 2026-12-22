@@ -1,7 +1,8 @@
 """scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
 fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
-bracketing root finders brentq, brenth, bisect and ridder.  (Under CPython,
+bracketing root finders brentq, brenth, bisect and ridder, plus
+linear_sum_assignment for dense cost matrices.  (Under CPython,
 use SciPy itself.)
 
 The algorithms are SciPy 1.18's scipy/optimize (BSD 3-Clause, see NOTICE.md),
@@ -12,7 +13,8 @@ ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
 L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
 _lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
 finders are not SciPy's code: they are written from the literature (Brent
-1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  What is not
+1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  The
+assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
 ported (other methods, constraints, sparse differences) raises
 NotImplementedError, never a plausible answer.
 """
@@ -22,6 +24,7 @@ from warnings import warn
 from math import sqrt, fsum, nextafter, copysign, isqrt
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
+from array import array as _array
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -35,7 +38,7 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
-           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults"]
+           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults", "linear_sum_assignment"]
 
 
 def _unsupported(what):
@@ -4524,6 +4527,238 @@ def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "ridder", full_output, disp)
+
+
+_NO_ARRAY_METHOD = object()
+
+
+def _assignment_array(value):
+    # SciPy requests doubles, but a provider can return another dtype.
+    # Keep that array for the safe-cast check (or a nested row's cast).
+    if isinstance(value, np.ndarray):
+        return value
+    if isinstance(value, memoryview) and value.ndim > 1:
+        return np.asarray(value)
+    if not isinstance(value, (np.generic, int, float, complex, str, bytes)):
+        method = getattr(value, "__array__", _NO_ARRAY_METHOD)
+        if method is not _NO_ARRAY_METHOD:
+            a = method(np.dtype(float))
+            if not isinstance(a, np.ndarray):
+                raise ValueError("object __array__ method not producing an array")
+            return a
+
+
+class _AssignmentInput:
+    # As in asarray(cost, dtype=float), discover the common shape before
+    # converting any cells. Keep arrays whole for NumPy's casts, and
+    # ranges compact until the fill. Going through an object array loses
+    # complex rows' dtype and materializes every integer in a range.
+    def __init__(self):
+        self.parts = []
+        self.retained = 0
+        self.ragged = False
+
+    def admit(self, extra):
+        # Part references with list slack, arrays returned by providers
+        # (data and headers), and fixed scratch for conversion.
+        _admit(16 * len(self.parts) + self.retained + extra + 8192, "linear_sum_assignment's input")
+
+    def discover(self, x, depth=0):
+        if depth:
+            a = _assignment_array(x)
+            if a is not None:
+                # A 0-d provider contributes the original scalar to the fill.
+                if a.ndim and a is not x:
+                    self.retained += 192 + a.nbytes
+                    self.admit(16)
+                self.parts.append(a if a.ndim else x)
+                return a.shape
+        if isinstance(x, (range, bytearray, memoryview, _array)):
+            self.parts.append(x)
+            return x.shape if isinstance(x, memoryview) else (len(x),)
+        if (isinstance(x, (str, bytes, np.generic, dict)) or
+                not hasattr(type(x), "__len__") or not hasattr(type(x), "__getitem__")):
+            self.parts.append(x)
+            return ()
+        if depth == 64:  # NumPy's maximum rank, including self-referential lists
+            raise ValueError("setting an array element with a sequence. The requested array would exceed "
+                             "the maximum number of dimension of 64.")
+        self.admit(16 * len(x))
+        shape = None
+        for item in x:
+            dims = self.discover(item, depth + 1)
+            if shape is None:
+                shape = dims
+            elif shape != dims:
+                self.ragged = True
+                while shape != dims[:len(shape)]:
+                    shape = shape[:-1]
+        return (len(x),) + (shape or ())
+
+    def values(self):
+        for part in self.parts:
+            if isinstance(part, np.ndarray):
+                yield from np.asarray(part, dtype=float).flat
+            elif isinstance(part, memoryview) and part.ndim == 0:
+                yield float(part)
+            elif isinstance(part, memoryview) and part.format == "c":
+                for b in part:
+                    try:
+                        yield float(b)
+                    except ValueError:
+                        raise ValueError("could not convert string to float: np.bytes_(%r)" % b) from None
+            elif isinstance(part, _array) and part.typecode in "uw":
+                yield from (float(np.str_(c)) for c in part)
+            elif isinstance(part, (range, bytearray, memoryview, _array)):
+                yield from map(float, part)
+            else:
+                try:
+                    value = float(part) if part is not None else float("nan")
+                except (TypeError, ValueError):
+                    if not isinstance(part, (str, bytes, dict)) and hasattr(type(part), "__getitem__"):
+                        raise ValueError("setting an array element with a sequence.") from None
+                    raise
+                yield value
+
+
+def _assignment_matrix(cost):
+    a = _assignment_array(cost)
+    if a is not None:
+        if a.dtype.kind in "biuf" and a.dtype.itemsize <= 8:
+            if a is not cost and a.dtype != np.dtype(float):
+                _admit(a.nbytes + 8 * a.size, "linear_sum_assignment's input")
+            return np.asarray(a, dtype=float)
+        dtype, ndim = repr(a.dtype), a.ndim
+    elif isinstance(cost, memoryview) and cost.format == "c":
+        dtype, ndim = "dtype('S1')", cost.ndim
+    elif isinstance(cost, _array) and cost.typecode in "uw":
+        dtype, ndim = "dtype('<U1')", 1
+    else:
+        data = _AssignmentInput()
+        shape = data.discover(cost)
+        if data.ragged:
+            raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape after "
+                             "%d dimensions. The detected shape was %r + inhomogeneous part." % (len(shape), shape))
+        size = 1
+        for n in shape:
+            size *= n
+        # fromiter's floats and result, plus a row cast. Even empty
+        # rows must be cast (a complex one still gives ComplexWarning).
+        data.admit(56 * size)
+        return np.fromiter(data.values(), dtype=float, count=size or -1).reshape(shape)
+    raise TypeError("Cannot cast %s from %s to dtype('float64') according to the rule 'safe'"
+                    % ("array data" if ndim else "scalar", dtype))
+
+
+def linear_sum_assignment(*args, **kwargs):
+    """linear_sum_assignment(cost_matrix, maximize=False)
+
+    Return sorted row indices and corresponding column indices for a
+    minimum-cost assignment, or maximum-cost if maximize is true. Each
+    index on the smaller side of a rectangular matrix is matched once.
+    """
+    # SciPy's C argument parser counts keywords too, and truth-tests
+    # maximize before converting the cost matrix.
+    nargs = len(args) + len(kwargs)
+    if nargs > 2:
+        raise TypeError("function takes at most 2 arguments (%d given)" % nargs)
+    if not args and "cost_matrix" not in kwargs:
+        raise TypeError("function missing required argument 'cost_matrix' (pos 1)")
+    if args and "cost_matrix" in kwargs:
+        raise TypeError("argument for function given by name ('cost_matrix') and position (1)")
+    cost = args[0] if args else kwargs.pop("cost_matrix")
+    maximize = args[1] if len(args) == 2 else kwargs.pop("maximize", False)
+    if kwargs:
+        # The same CPython keyword spelling hints as the C constructors.
+        from hashlib import _suggestion
+        key = next(iter(kwargs))
+        hint = _suggestion(key, ("cost_matrix", "maximize"))
+        raise TypeError("this function got an unexpected keyword argument '%s'%s" % (key, hint))
+    if isinstance(maximize, np.ndarray) and not maximize.size:
+        raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.")
+    maximize = bool(maximize)
+
+    matrix = _assignment_matrix(cost)
+    if matrix.ndim != 2:
+        raise ValueError("expected a matrix (2-D array), got a %d array" % matrix.ndim)
+    nr, nc = matrix.shape
+    if not nr or not nc:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+
+    # Array, list of floats and transposition, plus row headers,
+    # search vectors (including replacements), matches and outputs.
+    _admit(56 * nr * nc + 384 * (nr + nc) + 4096, "linear_sum_assignment's working memory")
+    costs = matrix.tolist()
+    inf = float("inf")
+    invalid = False
+    for row in costs:
+        for j, value in enumerate(row):
+            if maximize:
+                value = -value
+            row[j] = value
+            if value != value or value == -inf:
+                invalid = True
+    if invalid:
+        raise ValueError("matrix contains invalid numeric entries")
+    tall = nr > nc
+    if tall:
+        costs = [[row[j] for row in costs] for j in range(nc)]
+        nr, nc = nc, nr
+
+    # Rectangular Jonker-Volgenant without initialization (Crouse, 2016).
+    # Grow a shortest augmenting path from each new row. The scan order
+    # matters even for columns of equal cost: start backwards, prefer the
+    # last free column at the minimum, and fill each hole from the end.
+    u = [0.0] * nr
+    v = [0.0] * nc
+    col_for_row = [-1] * nr
+    row_for_col = [-1] * nc
+    parent = [-1] * nc
+    for root in range(nr):
+        remaining = list(range(nc - 1, -1, -1))
+        distance = [inf] * nc
+        visited = []
+        i = root
+        length = 0.0
+        while True:
+            best = inf
+            row = costs[i]
+            for k, j in enumerate(remaining):
+                candidate = length + row[j] - u[i] - v[j]
+                if candidate < distance[j]:
+                    distance[j] = candidate
+                    parent[j] = i
+                if distance[j] < best or (distance[j] == best and row_for_col[j] == -1):
+                    best = distance[j]
+                    pos = k
+            if best == inf:
+                raise ValueError("cost matrix is infeasible")
+            length = best
+            j = remaining[pos]
+            visited.append(j)
+            remaining[pos] = remaining[-1]
+            remaining.pop()
+            i = row_for_col[j]
+            if i == -1:
+                break
+
+        # Update duals along the search tree, then flip the path back
+        # from the free column to the root.
+        u[root] += length
+        for col in visited:
+            r = row_for_col[col]
+            if r != -1:
+                u[r] += length - distance[col]
+            v[col] -= length - distance[col]
+        while j != -1:
+            i = parent[j]
+            row_for_col[j] = i
+            j, col_for_row[i] = col_for_row[i], j
+
+    if tall:
+        rows = [j for j, i in enumerate(row_for_col) if i != -1]
+        return np.array(rows, dtype=np.int64), np.array([row_for_col[j] for j in rows], dtype=np.int64)
+    return np.arange(nr, dtype=np.int64), np.array(col_for_row, dtype=np.int64)
 
 
 try:

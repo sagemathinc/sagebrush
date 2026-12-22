@@ -1,0 +1,29 @@
+{
+  "lockSha256": "abd048e15d8e58182a979d8b5a4a4c82b3e33c3da28f2781a908ebb8b610d993",
+  "files": {
+    "bin/xoctave.js": {
+      "sha256": "647ed0f8d56bf150195a2f19c434b1180cdc3553584fbe72c813bc0258032650"
+    },
+    "bin/xoctave.wasm": {
+      "sha256": "d7f9a8cda0f292eb74c6787e539f0016c91a7feedbe4d11f6757f553a26beb4e"
+    },
+    "kernel_packages/mount_0.tar.gz": {
+      "sha256": "ee2dbedd33749189e6ffcf2e6eec6a5c92dc759523af6650a8123242738d0bac"
+    },
+    "kernel_packages/mount_1.tar.gz": {
+      "sha256": "8b64921cc466ab4433d05f2ec8f8a513e3edadf0c1331f02a9685d3a7ea1b808"
+    },
+    "libxeus.so": {
+      "sha256": "8bb3b0acda20d412e96dd03cae7d6dd206f8430adf67f727a5864340dc913d73"
+    },
+    "xoctave/liboctave.so": {
+      "sha256": "e4d82bc6a458c3947b4317d91f95d8db2e5038d41cb22d0c4facd0fd7cd04dbe"
+    },
+    "xoctave/liboctinterp.so": {
+      "sha256": "a37bb5e5d70b37be95f67655e6efdf320b49033806a7d7b9dd69867ffe524c08"
+    },
+    "xoctave/libz.so": {
+      "sha256": "cbb4b0162cd1df20705773ab39e09d86ee7a2e913fa066d4dc9f47c5e534b954"
+    }
+  }
+}
