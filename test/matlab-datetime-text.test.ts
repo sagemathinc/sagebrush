@@ -139,3 +139,12 @@ test("split refuses a remainder that no unit asked for holds", () => {
     "2   NaN",
   ]);
 });
+
+test("split of negative and NaN calendar durations", () => {
+  const out = lines([
+    "t = [calmonths(-14)+caldays(-3), calmonths(NaN), calmonths(14)+caldays(3)+hours(-1.5)];",
+    "[m,d,h] = split(t,{'months','days','time'}); disp(m), disp(d), disp(hours(h))",
+    "[y,m] = split(calmonths(-14),{'years','months'}); disp([y m]), [w,d] = split(caldays(-17),{'weeks','days'}); disp([w d])",
+  ].join("\n"));
+  assert.deepEqual(out.map((l) => l.split(/\s+/).map(Number)), [[-14, NaN, 14], [-3, NaN, 3], [0, NaN, -1.5], [-1, -2], [-2, -3]]);
+});
