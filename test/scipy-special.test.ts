@@ -71,7 +71,7 @@ for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambd
 });
 
 test("scipy.special: a call's total variable work beyond the bound is refused before any element", () => {
-  // (daybreak3's R5 ruling: 10**6 terms over the whole broadcast, admitted
+  // (the hardening review's R5 ruling: 10**6 terms over the whole broadcast, admitted
   // before any element begins, non-finite entries charging nothing but
   // never letting a finite one through; _work_started counts the elements begun, and
   // each refusal must leave it unchanged and come within 0.5 s)
@@ -303,4 +303,51 @@ t = [-709.79, -710.0, -720.0, -740.0, -745.0, -745.13, -745.14, -1000.0]
 print([bool(expit(x) == math.exp(x)) for x in t], expit(np.array(t)).tolist()[:2], bool(expit(-745.0) > 0))
 `);
   assert.equal(out, "[True, True, True, True, True, True, True, True] [5.522296106702186e-309, 4.47628622567513e-309] True\n");
+});
+
+test("scipy.special: unsupported loops, keywords and recurrence work are refused by name", () => {
+  const out = py(`
+import numpy as np
+import scipy.special as sc
+
+def refused(name, *args, **kw):
+    try:
+        getattr(sc, name)(*args, **kw)
+    except NotImplementedError as e:
+        assert "scipy.special." + name in str(e), str(e)
+        return
+    raise AssertionError(name)
+
+for name in ("airy", "airye", "fresnel"):
+    refused(name, 1+2j)
+    refused(name, 1., out=None)
+for name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2"):
+    refused(name, [4, 4.5, 5], 1+2j)
+for name in ("eval_chebyt", "eval_laguerre"):
+    refused(name, 2, 1j)
+    refused(name, 2.5, 1.)
+refused("eval_jacobi", 2, .5, .5, 1j)
+refused("eval_jacobi", 2, -1, 1, .25)
+refused("assoc_legendre_p", 2, 1, 1j)
+refused("legendre_p", [1, 2], [0., .5, 1.])
+refused("assoc_legendre_p", [1, 2], 1, [0., .5, 1.])
+refused("sph_harm_y", [1, 2], 1, [0., .5, 1.], 0.)
+refused("assoc_legendre_p", 2, 1, .25, branch_cut=3)
+refused("sph_harm_y", 2, 1, 1., .5, diff_n=1)
+refused("spherical_jn", 3, 2j)
+refused("spherical_jn", 0, 1e-10+1e-10j)
+refused("spherical_yn", 0, 1e-10j, True)
+refused("hankel1", 100, 1.)
+refused("hankel2", 100, 1.)
+refused("spherical_yn", 1, np.float32(.2))
+refused("struve", 0, 100.)
+refused("expn", 2**32, 1.)
+refused("ellipj", 1, .5, None)
+refused("eval_chebyt", [1, 10**9], 1.)
+refused("jn_zeros", 1, 10**9)
+refused("roots_legendre", 10**9)
+refused("roots_hermite", 10**9)
+print("ok")
+`);
+  assert.equal(out, "ok\n");
 });

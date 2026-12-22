@@ -48,9 +48,6 @@ async function main() {
       /cloud-private|sagebrush-private/i.test(root + '\n' + common)) throw new Error('Only the public sagemathinc/sagebrush repository may be previewed');
   const host = `${name}.sagebrush.cloud`;
   const source = { branch: git('branch', '--show-current') || '(detached)', commit: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain') };
-  if (options.SAGEBRUSH_LATEX_PREVIEW && !readFileSync(join(root, 'web/build.ts'), 'utf8').includes('SAGEBRUSH_PREVIEW_HOST')) {
-    throw new Error('This branch lacks the LaTeX lane hosted-preview host gate; obtain its reviewed change first');
-  }
   // Keep build children away from inherited CoCalc, AWS, Cloudflare and production tokens.
   // Credentials are read only AFTER every build process has exited.
   const env = Object.fromEntries(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR'].filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));

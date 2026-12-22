@@ -1,4 +1,4 @@
-// What looks like a secret in a file about to be shared (Share folder, book links B2; @sagebrush's Nov 4 ruling:
+// What looks like a secret in a file about to be shared (Share folder, book links B2; the coordinator's Nov 4 ruling:
 // a file holding a key-like string starts unticked, with the reason and where). Small on purpose: a known key's
 // shape anywhere, or a long hex or base64 token assigned to a name saying key, token, secret or password. It reads
 // text only, line by line, and says the first finding of a file; a miss is possible, so the author still decides.

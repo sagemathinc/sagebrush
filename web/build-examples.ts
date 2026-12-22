@@ -126,7 +126,7 @@ export async function boardHtml(file: string, name: string): Promise<{ html: str
 
 /**
  * A LaTeX preview as served: the committed preview.html with the corpus's one KaTeX stylesheet back where its
- * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; astra: the renderer's own
+ * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; the correctness review: the renderer's own
  * resource, never CSS from an example); the preview may hold no script.
  */
 export function latexPreview(committed: string, css: string): string {
@@ -289,12 +289,51 @@ function inert(file: string, html: string): string {
   return html;
 }
 
-function gitDate(rel: string): string {
-  try {
-    return execFileSync("git", ["log", "-1", "--format=%cs", "--", rel], { cwd: root }).toString().trim() || new Date().toISOString().slice(0, 10);
-  } catch {
-    return new Date().toISOString().slice(0, 10);
+// (each example's last change, from one walk of examples/' history, newest first: one git call for the whole corpus,
+//  not one per example, which took about two minutes in a large clone; a path git doesn't know is today). As
+//  `git log -1 -- <folder>` dates it: a merge is a folder's change where the folder differs from every parent (-m: the
+//  merge's diff against each parent in turn; a parent it doesn't differ from in examples/ has no entry), otherwise the
+//  change is the side's own commit, met later in the walk
+let dates: Map<string, string> | null = null;
+/** The folders' dates from `git log -m --format=%x00%H %cs %P --name-only` output (exported for the unit rows). */
+export function datesFromLog(out: string): Map<string, string> {
+  const d = new Map<string, string>();
+  const folders = (files: string[]) => {
+    const f = new Set<string>();
+    // (every folder above the file: an example's own folder is one of them)
+    for (const line of files) for (let p = line, k = p.lastIndexOf("/"); k > 0; p = p.slice(0, k), k = p.lastIndexOf("/")) f.add(p.slice(0, k));
+    return f;
+  };
+  // (one commit's entries: one, or a merge's one per parent it differs from)
+  let hash = "", date = "", parents = 0, entries: string[][] = [];
+  const flush = () => {
+    if (!hash) return;
+    const sets = entries.map(folders);
+    const changed = parents <= 1 ? sets[0] ?? new Set<string>() : sets.length < parents ? new Set<string>() : new Set([...sets[0]].filter((f) => sets.every((x) => x.has(f))));
+    for (const f of changed) if (!d.has(f)) d.set(f, date);
+  };
+  for (const line of out.split("\n")) {
+    if (line.startsWith("\0")) {
+      const [h, at, ...ps] = line.slice(1).split(" ");
+      if (h !== hash) { flush(); hash = h; date = at; parents = ps.filter(Boolean).length; entries = []; }
+      entries.push([]);
+      continue;
+    }
+    if (line && entries.length) entries[entries.length - 1].push(line);
   }
+  flush();
+  return d;
+}
+function gitDate(rel: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!dates) {
+    try {
+      dates = datesFromLog(execFileSync("git", ["log", "-m", "--format=%x00%H %cs %P", "--name-only", "--", "examples/"], { cwd: root, maxBuffer: 256 << 20 }).toString());
+    } catch {
+      dates = new Map();
+    }
+  }
+  return dates.get(rel.replace(/\/+$/, "")) || today;
 }
 
 function facts(e: Example): string[] {

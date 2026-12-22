@@ -35,7 +35,7 @@ setTimeout(() => { console.log(`FAIL the test did not end within 240 s (stuck in
 // (every wait has an end: a promise not settled within `ms` rejects, naming what it waited for)
 const bounded = (p, ms, what) => { let timer; return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what}: no end within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(timer)); };
 // (every browser and server this test starts, killed however it ends: a failed case or the deadline's exit leaves none,
-// the grader's note on a17c3f58)
+// the test review's note on a17c3f58)
 const children = new Set();
 process.on("exit", () => { for (const c of children) try { c.kill("SIGKILL"); } catch {} });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { console.log(`FAIL stopped by ${sig} (in: ${phase})`); process.exit(1); });
@@ -121,7 +121,7 @@ const COUNTER = `(() => { window.__warms = []; const count = (m) => { if (m && m
 async function chromium(init = "") {
   const profile = mkdtempSync(join(tmpdir(), "sb-preload-chrome-"));
   // (--password-store=basic: no OS keyring, whose absence stalls a fresh profile's first fetch 25 s on a host with a
-  // desktop session bus; the grader's note on 3f7a00c3)
+  // desktop session bus; the test review's note on 3f7a00c3)
   const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   children.add({ kill: (sig) => { try { process.kill(-chrome.pid, sig); } catch {} } });
   const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -283,7 +283,7 @@ try {
     ok((await t.ev("sagebrush.notebook.meta.pkgset")) === S, "...and pinned the set it used at the Run: the latest, the one prefetched");
   });
 
-  // 9. the set's index served with other bytes than its id's (the grader's H1, on 3803c922): refused, so no chunk of it
+  // 9. the set's index served with other bytes than its id's (the test review's H1, on 3803c922): refused, so no chunk of it
   // is fetched at idle
   await kase("pandas.ipynb", async (t, s) => {
     for (let i = 0; i < 200 && (await t.ev("sagebrush.preload.outcome")) === null; i++) await sleep(100);
@@ -292,7 +292,7 @@ try {
     ok(index.length >= 1 && pkg.length === 0, "the set's index with other bytes than its id's: no chunk of it fetched at idle: " + JSON.stringify({ index: index.length, pkg, outcome: await t.ev("sagebrush.preload.outcome") }));
   }, { alter: `/pkgset/${S}.json` });
 
-  // 10. an import line in a Magma or a MATLAB notebook (the grader's H6, on a003dea1): not Python, so no package chunk is
+  // 10. an import line in a Magma or a MATLAB notebook (the test review's H6, on a003dea1): not Python, so no package chunk is
   // fetched at idle, nor the set's index
   for (const [name, mode] of [["pandas-magma.ipynb", "magma"], ["pandas-matlab.ipynb", "matlab"]]) await kase(name, async (t, s) => {
     for (let i = 0; i < 200 && (await t.ev("sagebrush.preload.outcome")) === null; i++) await sleep(100);

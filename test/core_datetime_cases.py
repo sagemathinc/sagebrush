@@ -1,5 +1,5 @@
 # datetime's types named as CPython's C ones, in messages and in pickles
-# (sage2); compared with CPython by test/core-semantics.test.ts
+# (the engine review); compared with CPython by test/core-semantics.test.ts
 import datetime, pickle
 print(datetime.date.__module__, datetime.date.__qualname__, repr(datetime.date(2020, 1, 2)), datetime.timezone.utc)
 for o in (datetime.date(2020, 1, 1), datetime.timedelta()):

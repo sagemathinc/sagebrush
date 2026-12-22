@@ -185,18 +185,20 @@ try {
       "phone: File > New offers LaTeX document, in the file panel's order (U0), File and the item in view and not covered", { fb, items, mr });
     await mark(); await ev(`([...document.querySelectorAll('.fmgroup[aria-label="New"] button')].find((b) => b.textContent === "LaTeX document").click(), true)`);
     check(await madeAs("/Untitled (2).tex"), "phone: File > New > LaTeX document: /Untitled (2).tex made and opened in the editor");
-    // the editor's File > New > From an example… on a phone, on a site without the examples gallery (this test's
-    // server: web/examples/open.ts finds no catalog): the item fits and is reachable; chosen, an alert says the examples
-    // aren't available here, and no list of the editor's own is shown (the gallery's panel is the only one)
+    // the editor's File > New > From an example… on a phone (the gallery in every dist since #18147, so this test's
+    // server has its catalog): the item fits and is reachable; chosen, the gallery's panel opens, no alert, and no list
+    // of the editor's own is shown (the gallery's panel is the only one)
     await ev(`(document.querySelector(".tex-filebtn").click(), true)`);
     await until(`!!document.querySelector('.tex-filemenu .fmgroup[aria-label="New"]')`, 10000);
     await ev(`(document.querySelector('.tex-filemenu button[data-group="new"]').click(), true)`);
     const exItem = await reach('.tex-filemenu .fmgroup[aria-label="New"] button', "Examples…");
     const d0 = dialogText.length;
     await ev(`(document.querySelector('.tex-filemenu [data-item="fromExample"]').click(), true)`);
-    const said = await (async () => { for (let i = 0; i < 100 && dialogText.length === d0; i++) await sleep(100); return dialogText.slice(d0); })();
-    check(exItem.found && exItem.inView && exItem.top && said.length === 1 && said[0] === "The examples aren't available here." && !(await ev(`!!document.querySelector("dialog.sb-tex-examples, dialog.sb-examples[open]")`)),
-      "phone: the editor's File > New > From an example… without the gallery: the item reachable; an alert says the examples aren't available here, no list", { exItem, said });
+    const panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000).catch(() => false);
+    const said = dialogText.slice(d0);
+    check(exItem.found && exItem.inView && exItem.top && panel && said.length === 0 && !(await ev(`!!document.querySelector("dialog.sb-tex-examples")`)),
+      "phone: the editor's File > New > From an example…: the item reachable; the gallery's panel opens with its examples, no alert, no list of its own", { exItem, panel, said });
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); true`);
     await send("Emulation.clearDeviceMetricsOverride");
   }
@@ -319,12 +321,15 @@ try {
     await ev(`localStorage.setItem("sagebrush-files-sidebar", "1"); true`);
     await open(fa);
     await until(`document.querySelector(".tex-preview").textContent.includes("File A here.")`, 20000);
+    const d1 = dialogText.length;
     const nm = await ev(`(async () => { document.querySelector(".tex-filebtn").click(); await new Promise((r) => setTimeout(r, 50)); document.querySelector('.tex-filemenu button[data-group="new"]').click();
       const items = [...document.querySelectorAll('.tex-filemenu .fmgroup[aria-label="New"] button')].map((b) => b.dataset.item);
       document.querySelector('.tex-filemenu [data-item="fromExample"]').click(); await new Promise((r) => setTimeout(r, 300));
       return { items, closed: document.querySelector(".tex-filemenu").hidden }; })()`);
-    nm.said = dialogText.at(-1);
-    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.said === "The examples aren't available here." && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (here, without one: said)", nm);
+    nm.panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000);
+    nm.said = dialogText.slice(d1);
+    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.panel && nm.said.length === 0 && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (its panel, with its examples)", nm);
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     const sel = (p) => JSON.stringify(`.frow[data-path="${p}"]`);
     await until(`!!document.querySelector(${sel("/sw/b.tex")}) || (document.querySelector('.frow[data-path="/sw"]')?.click(), false)`, 20000);
     const sw = await ev(`(async () => {
@@ -2801,6 +2806,35 @@ try {
   const a2 = await until(`!!document.querySelector(".tex-preview .mathopen") && document.querySelector(".tex-preview").textContent.includes("After words here.")`, 20000);
   check(a2 && await ev(`[...document.querySelectorAll(".tex-preview .katex")].every((k) => !k.textContent.includes("After")) && document.querySelector(".tex-preview h2")?.textContent.includes("Later") && (() => { const d = [...document.querySelectorAll(".tex-preview .dmath")].pop(); return !!d && !!d.querySelector(".katex") && d.textContent.includes("y=1"); })()`), "A2: $$ not closed: a note, the text after the blank line not math, the section and a later display after it rendered", await ev(`(document.querySelector(".tex-preview") ?? document.body).textContent.slice(0, 300)`));
 
+  // the source's own diagnostics (William, Dec 7: "show the error about no package in the code part of the doc; not the
+  // rendered version"): a package TeX Live doesn't have and a misspelt \usepackage marked as errors in the source, a
+  // package the preview doesn't support as a warning, each name coloured and a gutter marker at its line whose tooltip
+  // is the message; the preview has none of them, and psmatrix in \[...\] is a placeholder there, not red source;
+  // an edit clears the marks until the next reply
+  const fdg = await mk("/t/diags.tex", enc("\\documentclass{article}\n\\usepackage{pst-node}\n\\uspackage{auto-pst-pdf}\n\\usepackage{amsmath,fubar}\n\\begin{document}\n\\[ \\begin{psmatrix} A & B \\end{psmatrix} \\]\nText.\n\\end{document}\n"));
+  await open(fdg);
+  const dg = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3`, 20000);
+  const dgr = dg && await ev(`(() => {
+    const marks = [...document.querySelectorAll(".tex-gut .diag-mark")].map((m) => [m.className, m.title, m.getBoundingClientRect().top]);
+    const lines = [...document.querySelectorAll(".tex-hl .hl-line")];
+    const spans = [...document.querySelectorAll(".tex-hl .diag-err, .tex-hl .diag-warn")].map((x) => [x.className, x.textContent, lines.indexOf(x.closest(".hl-line"))]);
+    const tops = [1, 2, 3].map((k) => lines[k].getBoundingClientRect().top);
+    const pv = document.querySelector(".tex-preview");
+    return { marks, spans, tops, ph: pv.querySelector(".placeholder")?.textContent ?? null, red: !!pv.querySelector(".katex-error"), said: /not supported|not found|Undefined/.test(pv.textContent) };
+  })()`);
+  check(dgr && dgr.spans.length === 3 && JSON.stringify(dgr.spans.map((x) => x.slice(1))) === JSON.stringify([["pst-node", 1], ["\\uspackage", 2], ["fubar", 3]])
+    && dgr.spans[0][0] === "diag-warn" && dgr.spans[1][0] === "diag-err" && dgr.spans[2][0] === "diag-err"
+    && dgr.marks.length === 3 && /not supported in the preview yet/.test(dgr.marks[0][1]) && /Undefined control sequence \\uspackage/.test(dgr.marks[1][1]) && /File .fubar\.sty' not found/.test(dgr.marks[2][1])
+    && dgr.marks.every((m, k) => Math.abs(m[2] - dgr.tops[k]) < 4),
+    "the source's own diagnostics: a missing package and a misspelt \\usepackage as errors, an unsupported package as a warning, coloured in the source with a gutter marker at each line whose tooltip says it", dgr);
+  check(dgr && dgr.ph === "[psmatrix (pst-node): not drawn by the preview]" && !dgr.red && !dgr.said, "the preview stays clean: no diagnostic in it, and psmatrix in \\[...\\] a placeholder naming its package, not KaTeX's red source", dgr);
+  await typeInto(await ev(`document.querySelector(".tex-src").value.replace("uspackage", "usepackage")`));
+  const dg2 = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3 && [...document.querySelectorAll(".tex-gut .diag-mark")].some((m) => /auto-pst-pdf/.test(m.title))`, 20000);
+  check(dg2 && await ev(`!document.querySelector(".tex-hl .diag-err")?.textContent.includes("uspackage")`), "the misspelling fixed: its mark gone, auto-pst-pdf now said as unsupported at that line");
+  // (the marks' styles are the tools' chunk's (diags.ts), not the page's PAGE_CSS: added once, with the first marks)
+  const dgs = await ev(`(() => { const m = document.querySelector(".tex-gut .diag-mark"), w = document.querySelector(".tex-hl .diag-warn"); return { n: document.querySelectorAll("style[data-sb-diag]").length, pos: m && getComputedStyle(m).position, warn: w && getComputedStyle(w).textDecorationStyle }; })()`);
+  check(dgs.n === 1 && dgs.pos === "absolute" && dgs.warn === "wavy", "the marks' styles come with their chunk, added once however many replies marked the source", dgs);
+
   // TikZ in the browser (tikz.mjs): the picture's box is its span's, in the page's pt; every path lies in it (the box is
   // TeX's, with half the line and the tips); a node's text (KaTeX's) is where its box is; the text after it starts below
   // it; each arrow's marker exists, its id once
@@ -4290,7 +4324,7 @@ The end.
         // (a widget whose id isn't among its Run's (an older result kept past a stopped Run, say): never live)
         k.generation = 3; box.innerHTML = html(2).replace('data-iid="901"', 'data-iid="902"'); lv(runOf(3));
         r.otherId = { dis: slider().disabled, title: w().title };
-        // (grader's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
+        // (the test review's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
         //  data is checked (an SVG that is one, a PNG in base64), never as HTML: L10-L12, L9, L8)
         held.length = 0; k.generation = 4; box.innerHTML = html(2); lv(runOf(4));
         const shown = () => { const o = w().querySelector(".si-outs"); return { text: o.textContent, tags: Array.from(o.querySelectorAll("*")).map((e) => e.tagName.toLowerCase()).join() }; };

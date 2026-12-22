@@ -130,6 +130,7 @@
   #landing .lhead { font-size: 24px; line-height: 1.3; margin: 10px 0 6px; letter-spacing: -0.01em; }
   #landing .lhead span { color: var(--accent); }
   #landing .ltag { color: var(--muted); margin: 0 0 10px; }
+  #landing .ltm { color: var(--muted); font-size: 0.75rem; }
   #landing .start { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 4px; }
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
@@ -610,6 +611,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   </div>
   <footer>
   <p>Developed on <a href="https://cocalc.ai">CoCalc.ai</a> · a project of <a href="https://sagemath.com">SageMath, Inc.</a> · <a href="https://github.com/sagemathinc/sagebrush">GitHub</a> · <a href="/blog/">Blog</a> · <a href="/articles/">Articles</a> · <a href="/llms.txt">llms.txt</a> · <a href="/THIRD-PARTY-NOTICES.txt">Licenses</a></p>
+  <p class="ltm">Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.</p>
   <p class="sbver" id="sbversion" hidden></p>
   </footer>
 </section>
@@ -719,6 +721,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
+  <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -869,6 +872,7 @@ import { mountVersionStamp } from "./version.ts";
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
 import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
+import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -906,7 +910,7 @@ import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIM
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
-import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
+import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
 import { phoneOpenFilters } from "./open-filters.ts";
@@ -965,21 +969,26 @@ const MODE_TITLE = {
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
   ...FALLBACK_TITLES,
 };
-// (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
+// (the fallback runtimes, prototype (Dec 11 2026): CPython, GNU R and GNU Octave, offered in the language
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
-const offerFallbacks = () => {
-  for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
+const offerFallbacks = (selected) => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) {
+    const option = modeEl.querySelector(`option[value="${m}"]`);
+    if (m === "octave" && !__SB_OCTAVE__ && selected !== m) option?.remove();
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m] }));
+  }
 };
 if (FALLBACK_ON) offerFallbacks();
 // (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
 //  gone again from any other notebook's menu)
 function showMode(m) {
-  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks();
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
   else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  $("#octave-info").hidden = m !== "octave";
   modeEl.value = m;
   modeEl.title = MODE_TITLE[modeEl.value] ?? "";
 }
@@ -1596,8 +1605,8 @@ const analyzeWaiting = new Map();
 // testing it before it is the default (src/dataflow.ts, R_NAMES_DEFAULT); not kept)
 const R_NAMES_FLAG = new URLSearchParams(location.search).get("rnames");
 const analyzer = {
-  analyze(code, mode) {
-    return this.ask({ code, mode, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
+  analyze(code, mode, octave = false) {
+    return this.ask({ code, mode, octave, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {
@@ -2651,7 +2660,7 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
 // (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
 const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
@@ -4262,7 +4271,11 @@ const fileMenu = $("#filemenu"), fileBtn = $("#filebtn");
 // stops here (wsShowFiles), and the early script before the page draws has the same test)
 const texEmbedded = (() => { const q = new URLSearchParams(location.search); return q.has("tex") && q.get("embed") === "1" && parent !== window; })();
 // (whether this page has the LaTeX editor: New ▸ LaTeX document in the File menu and the file panel, U0)
-const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && latexHereFor(location.hostname, desktopApp());
+// (the CLI's own page (sagebrush notebook, window.__SAGEBRUSH_LOCAL__): the editor and the examples where its server
+//  serves them (LOCAL.extras: its sidecar is beside the bundle, src/notebook.ts, #18145); a build without the sidecar (a
+//  single executable, a checkout's tsc) says they're coming there. Everywhere else a build with the editor has it on)
+const cliComing = !!LOCAL && !LOCAL.extras;
+const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && !cliComing;
 // (the editor's Run sandbox and Share on this page, for latexBoot and the app self-test's mount alike: no Share on the
 //  CLI's page or in the app, which can't publish (the editor's Share says why); no sandbox in the app, RUNNER)
 // (the desktop app has no runner frame: its LaTeX Run's interpreter is the app's engine, as its notebooks' is (#1540),
@@ -4287,9 +4300,11 @@ function drawFileMenu() {
     // (File ▸ New window: the desktop app only, #1541)
     newWindow: TAURI && desktopApp() ? "newwindow" : undefined,
     keys: { newNotebook: "new", newBoard: "whiteboard", newLatex: "newlatex", newFolder: "newfolder", fromExample: "examples", open: "open", upload: "import", saveCopy: "duplicate", rename: "rename", print: "print", share: "share", delete: "delete" },
-    // (the examples are the gallery's, which `sagebrush notebook`'s page doesn't carry: disabled there, saying where they are)
-    disabled: { newFolder: none, fromExample: none || !!LOCAL, share: !!TAURI },
-    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
+    // (the examples are the gallery's, which `sagebrush notebook`'s page carries only with its sidecar (cliComing): disabled
+    // without it, saying where they are)
+    disabled: { newFolder: none, fromExample: none || cliComing, share: !!TAURI },
+    // (both entries, From an example… and Examples…, show it: coming to this page, #18145)
+    why: cliComing || TAURI ? { ...(cliComing ? { fromExample: "The examples are coming to this page (#18145); meanwhile they are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
     downloads: [
       { key: "ipynb", label: ".ipynb" },
       { key: "py", label: ".py" },
@@ -5782,6 +5797,9 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
+    if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
+      .then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
     window.sagebrush.workspace = w.forAgent("agent:page");
     // (tests: the workspace itself, its verbs with a check of the test's own (admit): loopback pages only)
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__sbTestWs = w;
@@ -6362,8 +6380,8 @@ function wsShowFiles(on) {
       openAs: (e, as) => openAs(e, as),
       // (New ▸ LaTeX document and From an example…, as the File menu has them: filemenu.ts NEW_ITEMS, U0)
       ...(latexHere ? { newLatex: (folder) => { saveNow(); void texNew(ws, folder); } } : {}),
-      // (the CLI's page has no gallery: no From an example there, rather than a button that does nothing)
-      fromExample: LOCAL ? undefined : () => fileMenu.querySelector('[data-f="examples"]:not([disabled])')?.click(),
+      // (the CLI's page without its sidecar has no gallery: no From an example there, rather than a button that does nothing)
+      fromExample: cliComing ? undefined : () => fileMenu.querySelector('[data-f="examples"]:not([disabled])')?.click(),
       close: () => wsShowFiles(false),
       // (the Storage panel's export: its lazy chunk beside this page; the open notebook saved first)
       exportUrl: (f) => new URL(f, location.href).href,
@@ -6518,7 +6536,13 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (the code page's hooks for the file panel and the preview first: on the LaTeX editor's page too, a code file opens
   //  on its own page (/?code=) as from a notebook, by this page's way out, which has the editor write its edit first)
   codeHooks((url, fromCodePage) => leaveTo(url, !fromCodePage));
-  if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare, agent: agentHere }))) return void dispatchEvent(new Event("sb-term-place"));
+  // (a .tex on the CLI's page: one line, until its server serves the editor's files (#18145))
+  if (cliComing && editorQ.has("tex")) {
+    const d = document.createElement("p"), a = Object.assign(document.createElement("a"), { href: "https://github.com/sagemathinc/sagebrush/pull/18145", target: "_blank", rel: "noopener noreferrer", textContent: "#18145" });
+    d.append("The LaTeX editor is coming to this page (", a, ").");
+    document.body.prepend(d);
+  }
   // (a code or text file's own page, /?code=<fid> (1a): web/code/boot.ts; its hooks for the file browser and the preview either way)
   if (await codeBoot(ws, (e, how) => openEntry(e, how), agentHere && ws ? codeAgent(ws) : null, (url, fromCodePage) => leaveTo(url, !fromCodePage))) {
     codePageUp = true;
@@ -6668,6 +6692,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     if (e.handedOff) window.close();
     entryBar = e.bar ?? null;
   }
+  // (the CLI's page: its file; or one of this browser's notebooks asked for by ?nb= (a copy from the gallery, opened
+  //  from the LaTeX editor, which leaves for this page's own path, web/latex/boot.ts pageAt), if it is here)
+  else if (LOCAL && nbParam && /^[\w-]{1,64}$/.test(nbParam) && (await openId(nbParam))) {}
   else if (LOCAL) {
     // (the file's path follows a rename, localRenameSoon: every read and write after it goes to the new name)
     const url = () => `api/file?path=${encodeURIComponent(LOCAL.path)}`;
@@ -6761,7 +6788,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     doc: () => { if (!current.id) return null; const s = nb.snapshot(); return { mode: s.mode ?? nb.mode, codes: s.cells.filter((c) => !c.type).map((c) => c.code ?? "") }; },
     // the LaTeX editor's two files, where the editor is on here and the workspace has a .tex (latexExtra)
     extra: () => latexExtra({
-      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws, hosts: typeof __SB_LATEX_HOSTS__ === "undefined" ? [] : __SB_LATEX_HOSTS__, host: location.hostname,
+      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws,
       hasTex: async () => (await ws.list("/", { recursive: true })).some((e) => /\.tex$/i.test(e.path)), base: location.href,
     }),
     // the notebook's optional package set (pandas, plan-modular-packages-r4), after the library's files: the one its

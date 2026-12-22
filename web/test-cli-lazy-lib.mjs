@@ -3,13 +3,13 @@
 // files LAZY_LIB lists are a second gzip blob in the bundle, decoded the first time one of them is read, never at
 // startup. Counted from outside, with nothing added to the runtime: a --require preload wraps zlib.gunzipSync (the
 // decoder lib-embed.ts calls through the zlib module) and counts the decodes whose output is the lazy blob's JSON
-// (its own files' names, and none of the eager library's), reported at exit. Checked (daybreak2's and daybreak3's
+// (its own files' names, and none of the eager library's), reported at exit. Checked (the hardening review's and the hardening review's
 // requirements on the design):
 //   - every CLI start path decodes it 0 times: -c, a .py file, -m, the REPL, --sage, --magma, --matlab;
 //   - importing pathlib decodes it exactly once, and pathlib, glob, fnmatch, stat, ntpath, errno and os's lazy part
 //     (os.walk, os.scandir) together still once;
 //   - its files are exactly LAZY_LIB's, and none of them is in the eager blob;
-//   - each keyed family (LAZY_FAMILIES: Rill's and Sprig's, design/rill.md and design/sprig-mvp.md §6.3) is its own
+//   - each keyed family (LAZY_FAMILIES: Magma's, Rill's and Sprig's, design/rill.md and design/sprig-mvp.md §6.3) is its own
 //     blob: no other mode's start decodes it, the Rill start decodes only Rill's and the Sprig start only Sprig's (and
 //     neither pathlib's), and its files are exactly the family's, in no other blob.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
@@ -33,12 +33,13 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
+const seen = { coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, eagerNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
+    else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"sage_all.py":')) seen.eagerNames = Object.keys(JSON.parse(t));
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/datasets.py":')) { seen.datasets++; seen.datasetsNames = Object.keys(JSON.parse(t)); }
@@ -72,11 +73,18 @@ try {
   for (const [what, args, want, input] of starts) {
     const r = run(args, input);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
+    check(r.seen.coeffpoly === 0, `${what}: Polynomial's module decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
     check(r.seen.rill === 0, `${what}: Rill's family decoded 0 times (${r.seen.rill})`);
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
+  // Both signatures in one session, with the parent and element checks from Magma 2.18-5.
+  const poly = run(["--magma", "-c", "R<y> := PolynomialRing(Integers()); b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b; Polynomial([1,2]);"]);
+  check(poly.stdout === "true\ntrue\n1\n2*y + 1\n" && poly.seen.coeffpoly === 1,
+    `Polynomial: both signatures decode the module once (${JSON.stringify(poly.stdout)}, ${poly.seen.coeffpoly})`);
+  check(JSON.stringify(poly.seen.coeffpolyNames) === JSON.stringify(["_magma_coeffpoly.py"]),
+    `magma-more contains only the Polynomial module (${JSON.stringify(poly.seen.coeffpolyNames)})`);
   // (the Rill start, hidden until A1.7: decodes its own family once, and not pathlib's)
   const rill = run(["--rill", "-c", "1"]);
   check(rill.stdout === "[1] 1\n", `--rill: runs (${JSON.stringify(rill.stdout)})`);
@@ -105,7 +113,7 @@ try {
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);

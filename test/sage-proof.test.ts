@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 // independent check runs, that a cached GRH result is never used for it,
 // that a disagreement is a RuntimeError, and that refusals and failures of
 // the certificate are NotImplementedError.
-const sage = (src: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", "x = polygen(QQ, 'x')\n" + src], { encoding: "utf8" });
+const sage = (src: string, ...options: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...options, "--sage", "-c", "x = polygen(QQ, 'x')\n" + src], { encoding: "utf8" });
 const err = (src: string) => sage("try:\n    " + src + "\nexcept Exception as e:\n    print(type(e).__name__ + ': ' + str(e))\n").trim();
 
 test("unconditional=True: the independent check for each kind of quadratic field", () => {
@@ -89,11 +89,18 @@ for certified, assumes in [(False, ["GRH"]), (True, ["GRH", "unknown"]), (True, 
 `), "['unknown', 'estimate']\n2 (2,) 1 5.58720662606091\n" + ("NotImplementedError\n".repeat(5) + "2\n").repeat(3));
 });
 
+const indexedField = "K = NumberField(x**2 - 2*(2**89 - 1)**2, 'a')";
+
+test("unlimited work proves the index prime and the field invariants", () => {
+  // Sage 10.10 for the same field as the finite-work refusal below.
+  assert.equal(sage(`${indexedField}
+print(K.class_number(proof=True), K.regulator(), K.unit_group().rank(), len(K.units()), K.maximal_order().class_number())
+print(K._nfdata()["assumes"], K._bnf["certified"], K._bnf["assumes"])
+`), "1 0.881373587019543 1 1 1\n[] True ['GRH']\n");
+});
+
 test("proof.number_field controls defaults, explicit choices win, and the order must be proven", () => {
-  assert.equal(sage(`
-import _erh
-_erh.MILLER_DISCHARGE_LIMIT = 0  # (the gate itself; 2^89 - 1 is proven with it on: sage-erh-order-primes.test.ts)
-K = NumberField(x**2 - 2*(2**89 - 1)**2, 'a')
+  assert.equal(sage(`${indexedField}
 with proof.WithProof('number_field', False):
     print(K.class_number())
     try:
@@ -105,6 +112,12 @@ for call in [K.class_number, K.regulator, K.unit_group, K.units, K.maximal_order
         call()
     except Exception as e:
         print(type(e).__name__)
+`, "--limits", __dirname + "/../../magma-tests/test_stdin_erh_error.limits.json"),
+    "1\nNotImplementedError True\n" + "NotImplementedError\n".repeat(5));
+});
+
+test("principal ideals and maximal orders respect the certificate and unconditional proof", () => {
+  assert.equal(sage(`
 L = QuadraticField(-1)
 P = L.prime_above(5)
 print(P.is_principal(), L.units(), L.units(proof=True, unconditional=True))
@@ -114,7 +127,7 @@ try:
 except Exception as e:
     print(type(e).__name__)
 print(P.is_principal(proof=True, unconditional=True), L.maximal_order().class_number(proof=True, unconditional=True))
-`), "1\nNotImplementedError True\n" + "NotImplementedError\n".repeat(5) + "True () ()\nNotImplementedError\nTrue 1\n");
+`), "True () ()\nNotImplementedError\nTrue 1\n");
 });
 
 test("Magma Regulator, ClassNumber, ClassGroup and UnitGroup all check the same data", () => {
@@ -163,7 +176,7 @@ except Exception as e:
     print(type(e).__name__)
 print(K.unit_group(proof=False).rank())
 try:
-    NumberField(x**3 - 11, 'a').units()
+    NumberField(x**3 - 3*x + 1, 'a').units()  # rank two
 except Exception as e:
     print(type(e).__name__)
 `), "SagebrushMemoryError\nNotImplementedError\n1\nNotImplementedError\n");

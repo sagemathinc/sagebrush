@@ -53,6 +53,9 @@ function folderQueue(files, path) {
   return folders.get(path);
 }
 
+// (a save of this store's under way, about to be sent, or queued behind one: #16381)
+export const saving = (s) => !!(s?.pending || s?.inflight || s?.queuedDoc != null);
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -111,11 +114,13 @@ export class HistoryRecorder {
   seal() { this.input?.flush(); return this.run("seal"); }
   hasUnsealed() { return !!this.input?.rec || this.open.length > 0 || this.fresh().length > 0; }
   // Discard supplies its existing deadline. A switch has its own save allowance.
+  // (a save queued behind another (the store's queuedDoc, web/notebook/notebook.js queueSave) is still outstanding: the
+  //  moment between the first landing and the queued one starting is no settling, #16381)
   async waitForSave(deadline) {
     const s = this.store;
     let off, timer;
     const settled = new Promise((resolve) => {
-      off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) resolve(); });
+      off = s.onState?.(() => { if (!saving(s) || !this.writable()) resolve(); });
     });
     deadline ??= new Promise((resolve) => { timer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
     try { await Promise.race([settled, deadline]); }
@@ -133,25 +138,37 @@ export class HistoryRecorder {
     this.reset();
     this.finalPatches = [...this.history.patches()];
     const s = this.store;
-    let sealTimer;
+    let sealTimer, waitTimer, finish;
+    // (the page detaches the notebook right after this, and that flushes its last edit into a save, queued if another
+    //  is out, synchronously: the store is looked at once that has happened, never before it (a Codex review). The
+    //  save allowance starts now, and the folder queue's end is this retirement's, the final seal included, so what
+    //  waits on the queue still sees that seal)
+    const saveDeadline = new Promise((resolve) => { waitTimer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
+    const prior = this.queue.done;
+    this.queue.done = new Promise((resolve) => { finish = resolve; });
     try {
-      if (s?.pending || s?.inflight) await this.waitForSave();
-      if (this.writable() && !s?.pending && !s?.inflight) {
+      await null;
+      if (saving(s)) await this.waitForSave(saveDeadline);
+      this.env.clearTimeout(waitTimer);
+      if (this.writable() && !saving(s)) {
         const deadline = new Promise((resolve) => {
           sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
         });
-        await Promise.race([this.seal(), deadline]);
+        this.sealAfter = prior;
+        const sealing = this.seal();
+        finish(sealing);
+        await Promise.race([sealing, deadline]);
       }
-    } finally { this.env.clearTimeout(sealTimer); this.close(); }
+    } finally { finish(prior); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); }
   }
 
   // Recheck priority after asynchronous compression and before any project write.
   // A pending save can span the five-second write gap. Resume as soon as it lands.
   available() {
     if (!this.writable()) return false;
-    if (!this.store?.pending && !this.store?.inflight) return true;
+    if (!saving(this.store)) return true;
     this.afterSave ??= this.store.onState?.(() => {
-      if (this.store.pending || this.store.inflight) return;
+      if (saving(this.store)) return;
       this.afterSave?.();
       this.afterSave = null;
       this.changed();
@@ -187,6 +204,10 @@ export class HistoryRecorder {
       }
       if (!this.closed && before !== this.notice) this.onNotice(this.notice);
     };
+    // (a retirement's final seal follows the work queued before it, and is the queue's end itself: retire)
+    const after = this.sealAfter;
+    this.sealAfter = null;
+    if (after) return after.then(work);
     return this.queue.done = this.queue.done.then(work);
   }
 

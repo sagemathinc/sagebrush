@@ -9,6 +9,7 @@ Each case prints "ok CASE ..." lines and raises on a failure.
     correct    the binary route against the loop, exactly: p in {2, 3,
                65537, 2^31 - 1, 2^62 - 57-ish 63-bit}, square, non-square,
                thin, entries p - 1; zero dimensions stay on the loop
+    gf2        packed products, Sage 10.10 results, parents and errors
     threshold  r k c = _MUL_BIN_MIN - 1 keeps the loop, _MUL_BIN_MIN takes
                the route, at thin and square shapes
     frame      binary at the frame cap (the frame cap hook); one byte past
@@ -139,6 +140,54 @@ def case_correct():
         got, s = calls(lambda: A * B)
         assert s == [] and (got.nrows(), got.ncols()) == (r, c) and all(x == 0 for row in got.rows() for x in row), (r, k, c)
     ok(n, "products equal to the loop's, each one binary call; zero dimensions on the loop")
+
+
+def case_gf2():
+    F = GF(2)
+    g = _random.Random(80493)
+    # Below the Python cutoff, above it with packed naive, then M4RM.
+    for lo, hi in [(1, 6), (7, 15), (64, 80)]:
+        for i in range(20):
+            r, k = g.randint(lo, hi), g.randint(lo, hi)
+            c = g.randint(1, 4) if lo == 64 else g.randint(lo, hi)
+            A, B = rand_matrix(F, r, k, i), rand_matrix(F, k, c, i + 20)
+            if i % 2:
+                A._rows  # mix materialized and packed inputs
+            C, s = calls(lambda: A * B)
+            assert s == ([(r, k, c)] if r * k * c >= T else [])
+            if s:
+                assert FM._packed_words(C) is not None
+                assert FM._packed_words(B) is not None
+            assert C == loop(lambda: A * B)
+            assert C.parent() == MatrixSpace(F, r, c) and C.dimensions() == (r, c)
+
+    # Sage 10.10, including a partial panel and partial output word.
+    for r, k, c, checksum in [(7, 9, 5, 261), (129, 131, 65, 14733995),
+                               (0, 1, 3, 0), (3, 0, 2, 0), (2, 4, 0, 0)]:
+        A = matrix(F, r, k, [int((i * i + 3 * i + 5) % 17 < 8) for i in range(r * k)])
+        B = matrix(F, k, c, [int((i * i + 5 * i + 7) % 23 < 11) for i in range(k * c)])
+        C = A * B
+        assert C.dimensions() == (r, c)
+        assert repr(C.parent()) == "Full MatrixSpace of %d by %d dense matrices over Finite Field of size 2" % (r, c)
+        assert sum((i + 1) * int(x) for i, x in enumerate(C.list())) == checksum
+        if r == 7:
+            assert "".join(str(x) for x in C.list()) == "10011100000010001101000011011000011"
+        if r == 129:
+            need = FB._mul_need(r, k, c, 2, FB._ech_out_cost(F, r, c))
+            assert with_figure(FM._HEAP_SHARE * need, lambda: A * B) == C
+            try:
+                with_figure(FM._HEAP_SHARE * need - 1, lambda: calls(lambda: A * B))
+                raise AssertionError("admitted one byte short")
+            except _memguard.SagebrushMemoryError as e:
+                assert CALLS == [] and e.need_bytes == need
+    try:
+        calls(lambda: matrix(F, 8, 9) * matrix(F, 8, 7))
+        raise AssertionError("incompatible dimensions accepted")
+    except TypeError as e:
+        assert CALLS == []
+        assert str(e) == ("unsupported operand parent(s) for *: 'Full MatrixSpace of 8 by 9 dense matrices over Finite Field of size 2'"
+                          " and 'Full MatrixSpace of 8 by 7 dense matrices over Finite Field of size 2'")
+    ok("60 products against the loop, Sage 10.10 values, parents, shapes, error and admission")
 
 
 def case_threshold():
@@ -391,6 +440,7 @@ def case_oracle():
 
 {
     "correct": case_correct,
+    "gf2": case_gf2,
     "threshold": case_threshold,
     "frame": case_frame,
     "preflight": case_preflight,

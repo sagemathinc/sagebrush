@@ -57,13 +57,19 @@
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy
-!! NotImplementedError: pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
 == c3.series-object-values
-!! NotImplementedError: pandas.Series.values of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
+== c3.frame-object-decimal-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
+== c3.frame-object-complex-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-to_numpy
-!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([[1, 'x'],
+       [2, 'y']], dtype=object)
 == c3.frame-str-values
-!! NotImplementedError: pandas.DataFrame.values of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([[1, 'x'],
+       [2, 'y']], dtype=object)
 == c3.frame-numeric-to_numpy-object
 !! NotImplementedError: pandas.DataFrame.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.frame-int-bool-to_numpy
@@ -156,8 +162,8 @@
 !! NotImplementedError: pandas.Series.str is not in Sagebrush's pandas 0.x subset
 == name.Series.rolling
 !! NotImplementedError: pandas.Series.rolling is not in Sagebrush's pandas 0.x subset
-== name.Series.cumsum
-!! NotImplementedError: pandas.Series.cumsum is not in Sagebrush's pandas 0.x subset
+== name.Series.cummax
+!! NotImplementedError: pandas.Series.cummax is not in Sagebrush's pandas 0.x subset
 == name.Series.mode
 !! NotImplementedError: pandas.Series.mode is not in Sagebrush's pandas 0.x subset
 == name.Series.map
@@ -217,7 +223,8 @@
 == d1.unique-str-missing
 !! NotImplementedError: pandas.Series.unique() of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == d1.frame-to_numpy-str-missing
-!! NotImplementedError: pandas.DataFrame.to_numpy() of str columns with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([['a'],
+       [nan]], dtype=object)
 == d1.rename-level
 !! NotImplementedError: pandas.DataFrame.rename(level=) is not in Sagebrush's pandas 0.x subset
 == d1.reset_index-level
@@ -315,9 +322,9 @@
 == reach.any-datetime
 !! NotImplementedError: pandas.Series.any of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == reach.frame-any-axis1
-!! NotImplementedError: pandas.DataFrame.any(axis=, **kwargs) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.any(axis=1) is not in Sagebrush's pandas 0.x subset
 == reach.series-all-bool-only
-!! NotImplementedError: pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.Series.all(axis=, bool_only=) is not in Sagebrush's pandas 0.x subset
 == reach.take-kwargs
 !! NotImplementedError: pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset
 == arith.with-frame
@@ -463,8 +470,6 @@ Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 !! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.min-axis-none-category
 !! NotImplementedError: pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset
-== param.DataFrame.sum-axis-none-mixed-missing
-!! NotImplementedError: pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.mean-axis-none-object
 !! NotImplementedError: pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.T-category-missing-int
@@ -581,24 +586,12 @@ Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 !! NotImplementedError: read_excel from a URL isn't supported; download the file into the project first
 == csv.url-nothing-opened
 []
-== csv.dtype-uint8
-!! NotImplementedError: pandas.read_csv(dtype=uint8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int32
-!! NotImplementedError: pandas.read_csv(dtype=int32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int8
-!! NotImplementedError: pandas.read_csv(dtype=int8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint16
-!! NotImplementedError: pandas.read_csv(dtype=uint16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-float32
-!! NotImplementedError: pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-index-col
+!! NotImplementedError: pandas.read_csv(dtype=int8 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-dict-index
+!! NotImplementedError: pandas.read_csv(dtype=float32 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-position-usecols-index
+!! NotImplementedError: pandas.read_csv(dtype={position: float32 or a smaller integer} with usecols= and index_col=) is not in Sagebrush's pandas 0.x subset
 == num.int-beyond-int64-str
 !! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
 == num.int-beyond-int64
@@ -722,6 +715,38 @@ dtype: int64
 !! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-list
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-name
+!! NotImplementedError: pandas: reading the time 'Jan 1 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-year-month
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-quarter
+!! NotImplementedError: pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-am-pm
+!! NotImplementedError: pandas: reading the time '2024-01-01 12 a.m.' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-hour-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 1hour' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-word-alone
+!! NotImplementedError: pandas: reading the time 'today' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-now
+!! NotImplementedError: pandas: reading the time 'now' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-alone
+!! NotImplementedError: pandas: reading the time 'Jan' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-year
+!! NotImplementedError: pandas: reading the time 'January 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-weekday
+!! NotImplementedError: pandas: reading the time 'Monday' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-time
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-dict
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-day-first-frame
+!! NotImplementedError: pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word
+!! NotImplementedError: pandas: reading the time '2024-01-01 junk' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-date-like-word-dict
+!! NotImplementedError: pandas: reading the time '2024-01-01 12:00 EST' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-parser-words-refused
+(53, [])
 == setting.layout-deep-copy
 !! NotImplementedError: pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.layout-head
@@ -860,3 +885,35 @@ dtype: int64
 !! NotImplementedError: pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset
 == setting.upcast-fraction-dropped.iloc-one-value.state
 "refused | 'x': [8.0, nan, 3.0] float64, 'y': [8.0, nan, 6.0] float64"
+== align.dates-format-month.loc
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-month.loc.state
+[[1.0, 2.0]]
+== align.dates-format-month.ctor
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-month.column
+!! NotImplementedError: pandas: reading the time '2024-01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-slash.loc
+!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.dates-format-slash.loc.state
+[[1.0, 2.0]]
+== align.dates-format-slash.ctor
+[10, 20]
+== align.dates-format-slash.column
+!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
+== c3.frame-str-missing-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
+== merge.column-refusal
+!! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
+== to_csv.empty-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.duplicate-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.assigned-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== merge.refusal-class
+[True, False, True]
+== to_csv.refusal-class
+[True, False, True]

@@ -5,12 +5,12 @@
 // images <img>s of data: URLs); a LaTeX preview's stylesheet put back only where its marker names the corpus's one
 // copy (r4.1); the ZIPs readable, the same bytes as the files, the same bytes every build.
 //   bun web/test-build-examples.mjs
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
-import { buildExamplesInto, latexPreview, notebookHtml, outputHtml, zip, esc, handlerIn, SITE_CAPS, ALPHA_NOTICE } from "./build-examples.ts";
+import { buildExamplesInto, datesFromLog, latexPreview, notebookHtml, outputHtml, zip, esc, handlerIn, SITE_CAPS, ALPHA_NOTICE } from "./build-examples.ts";
 import { sitemapXml, buildSitemap, ROBOTS, docsIndexJson, DOCS_INDEX_PATH, DOCS_PAGES_FILE } from "./build-sitemap.ts";
 import { sha256, fontsMark, filesJson } from "../scripts/examples-lib.mjs";
 
@@ -225,7 +225,7 @@ try {
 }
 check(back.get("a/ü.txt")?.toString() === "hi" && back.get("b.bin")?.length === 0, "a UTF-8 name and an empty file come back");
 check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.bin", bytes: Buffer.alloc(0) }])), "the same files, the same ZIP");
-// (and unzip() refuses what a strict reader refuses: grader's E19-E22, each one field of z1 zeroed)
+// (and unzip() refuses what a strict reader refuses: the test review's E19-E22, each one field of z1 zeroed)
 {
   const cdOff = z1.readUInt32LE(z1.length - 6), second = z1.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), cdOff + 1);
   const e = z1.length - 22;
@@ -246,7 +246,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   throws(() => unzip(both), /CRC-32 [0-9a-f]+, not 0/, "a ZIP whose CRCs agree but are wrong is refused by the CRC-32");
 }
 
-// ---- grader's E27: a LaTeX example's main source, escaped in its page (markup in it reaches the page only as text)
+// ---- the test review's E27: a LaTeX example's main source, escaped in its page (markup in it reaches the page only as text)
 {
   const c = join(tmp(), "examples");
   cpSync(FIX, c, { recursive: true });
@@ -258,7 +258,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   check(h.includes(esc(hostile)) && !/<a href=x|<form|<iframe src=z/.test(h), "a LaTeX example's main source is text in its page: its </code></pre>, link, form and iframe escaped");
 }
 
-// ---- grader's S2: the sitemap the build writes lists the gallery (buildSitemap, into a folder of the test's own)
+// ---- the test review's S2: the sitemap the build writes lists the gallery (buildSitemap, into a folder of the test's own)
 {
   const site = tmp();
   const art = [{ url: "/", date: "2026-11-05" }, { url: "/articles/a/", date: "2026-11-05" }];
@@ -319,7 +319,7 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   } else console.log("(the built site's docs-index.json and docs-pages.json: not built here)");
 }
 
-// ---- grader's E26: a rebuild into the same folder drops an example the corpus no longer has
+// ---- the test review's E26: a rebuild into the same folder drops an example the corpus no longer has
 {
   const c = join(tmp(), "examples");
   cpSync(FIX, c, { recursive: true });
@@ -330,6 +330,30 @@ check(z1.equals(zip([{ name: "a/ü.txt", bytes: Buffer.from("hi") }, { name: "b.
   await buildExamplesInto(o, c);
   const left = walk(join(o, "examples"));
   check(!left.some((f) => f.startsWith(join("notebook", "sage-basics"))) && !readFileSync(join(o, "examples", "index.json"), "utf8").includes("sage-basics"), "a rebuild drops an example removed from the corpus: no page, file or catalog entry is left");
+}
+
+// ---- each example's date, from one walk of examples/' history, as `git log -1 -- <folder>` gives it: in a repository
+// made here, the manifest changed on Dec 2 and the document on a branch on Dec 3, merged on Dec 4 (the folder differs
+// from both parents: the merge's date); then a branch's change on Dec 5 merged on Dec 6 with nothing else (the folder is
+// the branch's: its own commit's date)
+{
+  const { execFileSync } = await import("node:child_process");
+  const r = mkdtempSync(join(tmpdir(), "sb-examples-dates-"));
+  const git = (args, date) => execFileSync("git", args, { cwd: r, env: { ...process.env, GIT_AUTHOR_DATE: date ?? "2026-12-01T12:00:00Z", GIT_COMMITTER_DATE: date ?? "2026-12-01T12:00:00Z", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } }).toString();
+  const put = (f, t) => { mkdirSync(dirname(join(r, f)), { recursive: true }); writeFileSync(join(r, f), t); };
+  git(["init", "-q", "-b", "main"]);
+  put("examples/latex/a/example.json", "m"); put("examples/latex/a/a.tex", "d"); put("examples/latex/b/b.tex", "x");
+  git(["add", "-A"]); git(["commit", "-qm", "base"], "2026-12-01T12:00:00Z");
+  git(["checkout", "-qb", "side"]); put("examples/latex/a/a.tex", "d2"); git(["commit", "-qam", "doc"], "2026-12-03T12:00:00Z");
+  git(["checkout", "-q", "main"]); put("examples/latex/a/example.json", "m2"); git(["commit", "-qam", "manifest"], "2026-12-02T12:00:00Z");
+  git(["merge", "-q", "--no-ff", "side", "-m", "merge"], "2026-12-04T12:00:00Z");
+  git(["checkout", "-qb", "side2"]); put("examples/latex/b/b.tex", "x2"); git(["commit", "-qam", "b"], "2026-12-05T12:00:00Z");
+  git(["checkout", "-q", "main"]); git(["merge", "-q", "--no-ff", "side2", "-m", "merge2"], "2026-12-06T12:00:00Z");
+  const d = datesFromLog(git(["log", "-m", "--format=%x00%H %cs %P", "--name-only", "--", "examples/"]));
+  const want = (f) => git(["log", "-1", "--format=%cs", "--", f]).trim();
+  check(d.get("examples/latex/a") === "2026-12-04" && want("examples/latex/a") === "2026-12-04", `a folder changed on both sides of a merge: the merge's date (${d.get("examples/latex/a")})`);
+  check(d.get("examples/latex/b") === "2026-12-05" && want("examples/latex/b") === "2026-12-05", `a folder only one side of a merge changed: that side's commit's date (${d.get("examples/latex/b")})`);
+  rmSync(r, { recursive: true, force: true });
 }
 
 console.log(`${n - fails.length}/${n} passed`);

@@ -741,6 +741,7 @@ For the hardening review's review. Each is enforced by the server, and each has 
   - The classes are compiled into the site's Worker either way. Without a binding, nothing can reach them.
 - **On dev, only allowlisted accounts may sync,** because dev.sagebrush.space is public and anyone can sign in there (the coordinator, Oct 19).
   - The list is config, not code: `SYNC_ACCOUNTS`, a text binding of comma-separated account ids. Unset means nobody.
+  - On hosted DEV (`SHARE_DEV=1`), an account in `SYNC_ACCOUNTS` gets the fixed DEV sync plan: sync's limit is 1 GiB, and sync counts the account's sharing usage against it (§6.1). Sharing keeps its own limit (the free plan plus any grants), so the two limits can differ. Even for a new account, status and enable make no external plan request (`web/cloud/design/sync-server.md` §6).
   - Every sync and agent route checks it after authenticating, with 403 "sync isn't enabled for this account".
   - So does every object, on each request. A test account removed from the list is refused at once, its sockets included, at their next message.
 - **Turning it on in production** is a change to `web/site/cloudflare.config.ts`, and only William makes it (§7.4: no production storage of private user data until he says so).

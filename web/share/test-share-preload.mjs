@@ -129,7 +129,7 @@ try {
   ok(runAgain.every((x) => x.cached || (x.bytes !== null && x.bytes < 2048)) && count(COPY) === 0, "…downloaded neither file again (each asked again answered from the cache), and running fetched no copy's chunk: " + J(runAgain));
 
   // ---- 2. the copy's chunk is never fetched ahead: not by a focus of a cell's editor either (it isn't named by its
-  // content, so the site can't let a browser keep it; daybreak2 on 8dbfb7f4); the first edit fetches it, as before
+  // content, so the site can't let a browser keep it; the hardening review on 8dbfb7f4); the first edit fetches it, as before
   await ev("document.querySelector('#nb .cell textarea').focus(); true");
   await sleep(1500);
   ok(count(COPY) === 0, "a focus of a cell's editor: the copy's chunk not fetched");
@@ -159,7 +159,7 @@ try {
   ok((await ev("window.shared.preload.outcome")) === "off" && lib().length === 0 && count(COPY) === 0, "the tests' switch: nothing at idle, nothing at a focus: " + J([await ev("window.shared.preload.outcome"), lib(), count(COPY)]));
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: off.identifier });
 
-  // ---- 5. import lines only in a markdown cell: not code, so nothing (the grader's C1, on 8b3c24c2)
+  // ---- 5. import lines only in a markdown cell: not code, so nothing (the test review's C1, on 8b3c24c2)
   await fresh();
   await send("Page.navigate", { url: link + "?f=md.ipynb" });
   await until("!!document.querySelector('#nb .cell')");
@@ -168,7 +168,7 @@ try {
   ok((await ev("window.shared.preload.outcome")) === "nothing" && lib().length === 0, "import lines only in a markdown cell: nothing fetched (outcome nothing): " + J([await ev("window.shared.preload.outcome"), lib()]));
 
   // ---- 6. a Magma chapter whose code says `import numpy`: its mode's groups' files, each once, and not sci (an import
-  // line names a library group in Python and Sage only; the grader's C2)
+  // line names a library group in Python and Sage only; the test review's C2)
   await fresh();
   await send("Page.navigate", { url: link + "?f=magma.ipynb" });
   await until("!!document.querySelector('#nb .cell')");
@@ -177,7 +177,7 @@ try {
   await sleep(1000);
   ok((await ev("window.shared.preload.outcome")) === "fetched" && J([...new Set(lib())].sort()) === J([...MAGMA_FILES].sort()) && MAGMA_FILES.every((f) => count(f) === 1), "a Magma chapter with `import numpy`: exactly Magma's groups' files, each once, not sci: " + J([lib(), await ev("window.shared.preload.urls.map((u) => new URL(u).pathname)")]));
 
-  // ---- 7. a Run asked before the idle preload starts: the page's execute hook stops it (the grader's S1). The page's
+  // ---- 7. a Run asked before the idle preload starts: the page's execute hook stops it (the test review's S1). The page's
   // idle callback is put off 3 s here, so the Run comes first however soon the page is idle
   const later = await send("Page.addScriptToEvaluateOnNewDocument", { source: "{ const ric = window.requestIdleCallback.bind(window); window.requestIdleCallback = (f, o) => setTimeout(() => ric(f, o), 3000); }" });
   await fresh();

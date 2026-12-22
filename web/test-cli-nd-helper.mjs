@@ -1,7 +1,7 @@
 // ci: checks.3 order=11 -- build/cli/pyjs.cjs
 // The CLI bundle carries engine/nd's thread-pool helper (src/runtime/nd-helper.ts, scripts/build-cli.mjs) once, as
 // the code its worker_threads helpers run (src/runtime/nd.ts): without it the CLI's large products never get
-// threads (grader K1 on #775). Checked by taking the helper's code out of the bundle and running it as nd.ts does,
+// threads (the test review K1 on #775). Checked by taking the helper's code out of the bundle and running it as nd.ts does,
 // as a Worker of that code: sent a malformed bootstrap, it must answer that it refused it.
 //   node web/test-cli-nd-helper.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { readFileSync } from "node:fs";

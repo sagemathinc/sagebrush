@@ -43,11 +43,15 @@ let pinFails = 0;
 }
 
 const driver = String.raw`
-import ast, json, sys, types
+import ast, asyncio, json, sys, types
 code = types.ModuleType("pyodide.code")
 code.CodeRunner = object
+ffi = types.ModuleType("pyodide.ffi")
+ffi.can_run_sync = lambda: True
+ffi.run_sync = asyncio.run
 sys.modules["pyodide"] = types.ModuleType("pyodide")
 sys.modules["pyodide.code"] = code
+sys.modules["pyodide.ffi"] = ffi
 ns = {}
 exec(sys.stdin.read(), ns)
 
@@ -68,19 +72,23 @@ def value(src, key="k", g=None):
     return eval(compile(ast.Expression(last.value), "<cell>", "eval"), g) if last else None
 
 # Run the helper itself, including the empty sanitized key of cell "_".
-import asyncio
 class Runner:
-    def __init__(self, code, filename):
+    def __init__(self, code, filename, *, flags):
         self.ast = ast.parse(code, filename)
+        self.flags = flags
     def compile(self):
-        self.code = compile(self.ast, "<cell>", "exec")
+        self.code = compile(self.ast, "<cell>", "exec", flags=self.flags)
     async def run_async(self, g):
-        exec(self.code, g)
+        pending = eval(self.code, g)
+        if pending is not None:
+            await pending
 ns["CodeRunner"] = Runner
 ns["G"] = {}
 def reactive_run(code, key):
     return asyncio.run(ns["run"](code, key, bool(key), [], {}, None))
 hint = "a reactive notebook has no Out[]/_N"
+assert reactive_run("import asyncio; result = await asyncio.sleep(0, result=42)", "c0")[0] == ""
+assert ns["G"]["result"] == 42
 assert reactive_run("def f(): return _i2", "c1")[0] == ""
 kind, text = reactive_run("f()", "c2")
 assert kind == "error" and "NameError: name '_i2' is not defined" in text and hint in text and "_c1_i2" not in text, text

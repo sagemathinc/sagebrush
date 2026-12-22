@@ -5,12 +5,8 @@
 // load state, the bar's text, whether the record is there, the Connect control); the record's secret is never printed.
 // The expiry cases run on a fixed clock: the page's Date.now reads localStorage "__sbclock", and timers over 60 s fire
 // only when the test advances it (window.__sbAdvance), so no case depends on the wall clock.
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
 
 const KEY = "sb-agent-reload-v1";
@@ -182,7 +178,7 @@ const STAGES = `(() => {
 // (test-only: the page's FIRST `n` opens of the workspace store each answered `ms` later: the real open is made then
 // and its events passed on; the forced form of a slow first open, A14-22..24. window.__slowWs counts the delayed opens
 // made, answered (success or error) and settled (an error, or its database closed), so a test waits for a late open
-// to be over instead of assuming it is: the grader's 0bc37cc7, K14-e's A14-24 on a loaded host)
+// to be over instead of assuming it is: the test review's 0bc37cc7, K14-e's A14-24 on a loaded host)
 const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
   const open = indexedDB.open.bind(indexedDB);
   const st = (window.__slowWs = { made: 0, answered: 0, settled: 0 });
@@ -211,9 +207,9 @@ const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
 const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace";
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
+// (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
 export async function browser() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-a14-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -237,13 +233,11 @@ export async function browser() {
     B.attach = (targetId, o) => attach(B, targetId, o);
     /** A new tab (about:blank), attached, with its scripts, ready to navigate. */
     B.tab = async (o = {}) => B.attach((await B.send("Target.createTarget", { url: "about:blank" })).targetId, o);
-    B.close = async () => { try { ws.close(); } catch {} chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); };
+    B.close = async () => { try { ws.close(); } catch {} await close(); };
     return B;
   } catch (error) {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
-    await sleep(200);
-    rmSync(profile, { recursive: true, force: true });
+    await close();
     throw error;
   }
 }
@@ -686,6 +680,170 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(4000);
     ok(moved && !(await P.connected()) && (await P.users()) === users && users >= 1 && P.errors.length === 0 && A.live.size === 1, "A14-3e: released during a running turn: the first tab keeps its chat and throws nothing late, and stays let go; the second is connected", { moved, users, now: await P.users(), errors: P.errors.slice(0, 3), live: A.live.size });
     A.hold = false;
+  });
+  await run("A14-stop-touch", async (B, A) => {
+    // (after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or a tap elsewhere, stops
+    //  nothing; Stop in the question stops the turn it was asked about, and no other)
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "3600000", true);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    ok(await P.ev(`matchMedia("(pointer: coarse)").matches`), "A14-stop-touch: a touch screen (coarse pointer)");
+    A.hold = true;
+    const start = async () => {
+      await P.ev(`document.querySelector('#new').click()`);
+      await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+      await P.ev(`document.querySelector('[data-try]').click()`);
+      await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+    };
+    await start();
+    const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+    const open = () => P.ev(`!!document.querySelector('.stop-confirm')`), running = () => P.ev(`!document.querySelector('#stop').hidden`);
+    const ask = async () => { await P.ev(`document.querySelector('#stop').click()`); await P.until(`!!document.querySelector('.stop-confirm')`, 5000); };
+    const press = (text) => P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const focus = () => P.ev(`document.activeElement?.id || document.activeElement?.tagName`);
+    const n0 = stops();
+    await ask();
+    const asked = await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); return { text: b.textContent, buttons: [...b.querySelectorAll('button')].map((x) => x.textContent) }; })()`);
+    await sleep(300);
+    ok(/Stop this turn\?/.test(asked.text) && JSON.stringify(asked.buttons) === JSON.stringify(["Keep going", "Stop"]) && stops() === n0 && (await running()), "A14-stop-touch: Stop asks \"Stop this turn?\" (Keep going / Stop), and nothing is stopped yet", asked);
+    // (Enter on the focused Keep going)
+    await P.key("Enter");
+    await sleep(300);
+    const back = await focus();
+    ok(!(await open()) && stops() === n0 && (await running()) && back === "stop", "A14-stop-touch: Keep going, by the keyboard: the question goes, nothing is sent, and the focus is on Stop again", { back, stops: stops() - n0 });
+    await ask();
+    await P.ev(`document.querySelector('#who')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await sleep(300);
+    ok(!(await open()) && stops() === n0, "A14-stop-touch: a tap elsewhere: the question goes, nothing sent");
+    // (Escape held until it repeats: the first press closes the question, the repeats stop nothing)
+    await ask();
+    for (const autoRepeat of [false, true, true]) await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, autoRepeat });
+    await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    ok(!(await open()) && stops() === n0 && (await focus()) === "stop", "A14-stop-touch: Escape held down closes the question and stops nothing", { stops: stops() - n0, focus: await focus() });
+    // (the window turned, then as narrow as a phone, with the question open: all of it stays in the window)
+    const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await size(1024, 768);
+    await ask();
+    const seen = [];
+    for (const [w, h] of [[1024, 768], [768, 1024], [390, 844], [320, 568]]) {
+      await size(w, h);
+      await sleep(200);
+      seen.push(await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); if (!b) return "gone"; const off = [b, ...b.children].filter((x) => { const r = x.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !r.width || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(top); }); return innerWidth + "x" + innerHeight + (off.length ? " out: " + off.map((x) => x.textContent).join("|") : " ok"); })()`));
+    }
+    ok(JSON.stringify(seen) === JSON.stringify(["1024x768 ok", "768x1024 ok", "390x844 ok", "320x568 ok"]), "A14-stop-touch: the window turned or narrowed with the question open: the question and both choices stay in it", seen);
+    await press("Keep going");
+    await size(1280, 900);
+    // (another message queued; the turn ends with the question open, and the queued one's turn starts at once: the
+    //  question was about the first turn, so it goes)
+    const turnEvent = (conversation, turn_id, event) => A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id, event } }));
+    const first = A.messages().at(-1).conversation;
+    A.turns = await P.ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => { try { return Array.isArray(JSON.parse(localStorage.getItem(k)).threads); } catch { return false; } }))).threads.find((t) => t.id === ${JSON.stringify(first)}).entries.filter((e) => e.kind === "turn").map((e) => e.turn_id)`);
+    await P.draft("and then this");
+    await P.key("Enter", { modifiers: 1 });
+    await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+    await ask();
+    const sent0 = A.messages().length;
+    turnEvent(first, A.turns.at(-1), { type: "turn_finished", outcome: "completed" });
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    await sleep(300);
+    ok(A.messages().length === sent0 + 1 && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: the turn ends and a queued message's starts: the question about the first goes, and the second runs on", { sent: A.messages().length - sent0, open: await open(), stops: stops() - n0 });
+    // (two chats running: the question asked in one goes when the other is shown, by the keyboard, no tap)
+    await start();
+    const second = A.messages().at(-1).conversation;
+    await ask();
+    await P.ev(`(document.querySelector('#threads .thread:not(.on)').focus(), document.activeElement.click(), true)`);
+    await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
+    ok(second !== first && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
+    await ask();
+    await sleep(500);
+    await press("Stop");
+    for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
+    await sleep(200);
+    const sent = A.notes.filter((m) => m.method === "chat.interrupt").slice(n0).map((m) => m.params.conversation);
+    ok(JSON.stringify(sent) === JSON.stringify([first]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    A.hold = false;
+  });
+  await run("A14-stop-double", async (B, plain) => {
+    // (a phone, where the row of buttons takes one line or two: the question never opens under the finger that tapped
+    //  Stop, and a double tap there stops nothing)
+    const steerable = fakeAgent({ features: ["chat.steer"] });
+    try {
+      for (const [who, A] of [["an agent that can't be steered", plain], ["one that can", steerable]]) {
+        const P = await B.tab({ retry: true });
+        const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+        await pair(P, A, site, "3600000", true);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+        A.hold = true;
+        await P.ev(`document.querySelector('#new').click()`);
+        await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+        await P.ev(`document.querySelector('[data-try]').click()`);
+        await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
+        // (the clicks the taps make, so a tap that made none doesn't pass for one that did nothing)
+        await P.ev(`(window.__clicks = [], addEventListener('click', (e) => __clicks.push(e.target.closest('.stop-confirm') ? 'question' : e.target.id), true), true)`);
+        const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+        const center = (sel) => P.ev(`(() => { const r = ${sel}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        const tap = async (at) => { await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+        const red = `[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Stop')`;
+        for (const queued of [0, 1]) {
+          if (queued) {
+            await P.draft("and then this");
+            await P.key("Enter", { modifiers: 1 });
+            await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
+          }
+          for (const [w, h] of [[390, 844], [360, 740], [320, 568]]) {
+            await size(w, h);
+            await sleep(200);
+            const n0 = stops(), at = await center(`document.querySelector('#stop')`);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            const open = await P.until(`!!document.querySelector('.stop-confirm')`, 3000).then(() => true, () => false);
+            const box = open && (await P.ev(`(() => { const b = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }; const s = b(document.querySelector('#stop')), y = b(${red}), q = b(document.querySelector('.stop-confirm')); const meet = (a, c) => a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b; return { apart: !meet(s, y) && !meet(s, q), inside: q.l >= 0 && q.t >= 0 && q.r <= innerWidth && q.b <= innerHeight, stop: s, red: y }; })()`));
+            const what = `A14-stop-double: ${w}x${h}, ${who}, ${queued} queued`;
+            ok(open && box.apart && box.inside, `${what}: the question opens clear of the Stop that opened it, in the window`, box);
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+            await sleep(500);
+            await P.ev(`(__clicks.length = 0, true)`);
+            await tap(at);
+            await sleep(60);
+            await tap(at);
+            await sleep(500);
+            const clicks = await P.ev(`__clicks`);
+            ok(stops() === n0 && clicks.length === 2, `${what}: a double tap on Stop stops nothing`, { stops: stops() - n0, clicks });
+            await P.ev(`document.querySelector('.stop-confirm button')?.click()`);
+          }
+        }
+        // (its Stop, pressed as soon as it is there: nothing yet; a moment later, by a tap: one stop. Its Enter key held
+        //  down says nothing either)
+        const n1 = stops();
+        await P.ev(`(document.querySelector('#stop').click(), ${red}.click(), true)`);
+        await sleep(500);
+        const early = stops() - n1;
+        await P.ev(`${red}?.focus()`);
+        await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", autoRepeat: true });
+        await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        await sleep(200);
+        const held = stops() - n1, still = await P.ev(`!!${red}`);
+        ok(early === 0 && held === 0 && still, `A14-stop-double: ${who}: the question's Stop takes no press as it opens, nor a key held down`, { early, held, still });
+        if (still) await tap(await center(red));
+        await sleep(500);
+        ok(stops() - n1 === 1, `A14-stop-double: ${who}: a tap on it a moment later stops the turn, once`, { stops: stops() - n1 });
+        // (an artifact shown over the whole page while the question is open: the question is under it)
+        await P.ev(`document.querySelector('#stop').click()`);
+        await P.until(`!!document.querySelector('.stop-confirm')`, 3000);
+        const q = await center(`document.querySelector('.stop-confirm')`), m = A.messages().at(-1);
+        const turn_id = await P.ev(`(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).threads.find((t) => t.id === ${JSON.stringify(m.conversation)}); return t.entries.filter((e) => e.kind === "turn").at(-1).turn_id; } catch {} } })()`);
+        A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation: m.conversation, turn_id, event: { type: "artifact", id: "a1", kind: "markdown", title: "Notes", body: "# Notes" } } }));
+        await P.until(`document.body.classList.contains('has-artifact')`, 5000);
+        await sleep(200);
+        const over = await P.ev(`(() => { const e = document.elementFromPoint(${q.x}, ${q.y}); return e?.closest('#artifacts') ? "pane" : e?.closest('.stop-confirm') ? "question" : e?.tagName; })()`);
+        ok(over === "pane", `A14-stop-double: ${who}: an artifact that covers the page covers the question too`, over);
+        await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+        A.hold = false;
+        A.stop();
+      }
+    } finally { try { steerable.stop(); } catch {} }
   });
   await run("A14-3e-two", async (B, A) => {
     // (two remembered agents in this browser: the second tab says which one it connected; the first only that it let go)
@@ -1175,7 +1333,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-19 (astra S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
+  // A14-19 (the correctness review S1): a record the page may not use (malformed; or exact but not removable) beside a remembered grant:
   // no silent attempt with either; "unusable", [Connect], and the remembered grant only offered, used on its click
   for (const [id, kind] of [["A14-19.malformed", "malformed"], ["A14-19.remove", "remove"]]) {
     await run(id, async (B, A) => {
@@ -1214,7 +1372,7 @@ export async function runA14({ site, ok, want = () => true }) {
     });
   }
 
-  // A14-20 (astra S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
+  // A14-20 (the correctness review S2): A lost (its record kept for [Reconnect]), then B connected with a remembered grant, then B lost:
   // the bar offers [Connect], never A's [Reconnect]; A is never contacted again
   await run("A14-20", async (B, A) => {
     const A2 = fakeAgent();
@@ -1240,7 +1398,7 @@ export async function runA14({ site, ok, want = () => true }) {
     }
   });
 
-  // A14-21 (astra S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
+  // A14-21 (the correctness review S2, revoke): A lost; B connected (this page only), then B revoked: no bar, no [Reconnect]; A untouched
   await run("A14-21", async (B, A) => {
     const A2 = fakeAgent();
     try {
@@ -1272,7 +1430,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(Date.now() - t >= 4000 && !st.err && !st.connectHidden, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
   });
 
-  // A14-23 (@sagebrush's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
+  // A14-23 (the coordinator's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
   // [Retry], never a silent demo. The first three opens answer after 16 s (past the 15 s deadline): the message; a
   // [Retry] by keyboard that fails again says so anew (the prefix: the text changes, so role=alert re-announces; focus
   // stays on [Retry]); a second failed [Retry] (the same prefixed text: cleared, then set again) re-announces too; a

@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, cpus } from "node:os";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tokens, compare, htmlText } from "./fidelity.mjs";
 
 const here = new URL(".", import.meta.url).pathname, root = join(here, "..", "..");
@@ -35,12 +35,18 @@ const DOCS = want ? CORPUS.filter((d) => want.includes(d.id)) : CORPUS;
 const CACHE = arg("cache", join(here, "corpus-cache", "arxiv"));
 const OUT = arg("out", join(here, "results", new Date().toISOString().slice(0, 10) + "-scoreboard"));
 const JOBS = Number(arg("jobs", String(Math.max(1, Math.floor(cpus().length * 0.75)))));
+// (the scorer's changes of 2026-12-22, each its own switch so a table can show what each one moved: --old-headings counts
+//  only <h1>-<h4> and \chapter-\subsubsection, as before; --no-talk-dedupe scores a talk's repeated lines once per page)
+const OLD_HEADINGS = process.argv.includes("--old-headings"), TALK_DEDUPE = !process.argv.includes("--no-talk-dedupe");
+// (--rescore DIR: score DIR's saved run again (its docs' PDF text and preview HTML, the archives from the cache), no TeX
+//  and no CLI run; TeX's and the CLI's own results, and check's problems, are DIR's)
+const RESCORE = arg("rescore", null);
 const CLI = process.env.CLI ?? join(root, "build", "cli", "pyjs.cjs");
 const TEX_S = Number(process.env.SCOREBOARD_TEX_S ?? 300), CLI_S = Number(process.env.SCOREBOARD_CLI_S ?? 120);
 const BAR = { text: 0.85, struct: 0.9, visual: 0.8 };
 
-const run = (cmd, args, cwd, secs) => new Promise((res) => {
-  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true });
+const run = (cmd, args, cwd, secs, env) => new Promise((res) => {
+  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
   let out = "";
   p.stdout.on("data", (b) => { if (out.length < 4 << 20) out += b; }); p.stderr.on("data", (b) => { if (out.length < 4 << 20) out += b; });
   const k = setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} }, secs * 1000);
@@ -92,7 +98,9 @@ function sourceText(dir, main) {
 function sourceCounts(dir, main) {
   const t = sourceText(dir, main);
   return {
-    headings: count(t, /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g),
+    // (every sectioning level, \paragraph and \subparagraph too: the preview draws those run in, as the AMS classes do
+    //  every level below \section, and counts them below (since 2026-12-22; before, \chapter to \subsubsection only)
+    headings: count(t, OLD_HEADINGS ? /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g : /\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\s*\*?\s*(\[[^\]]*\])?\s*\{/g),
     displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray|displaymath|flalign|alignat)\*?\}/g) + count(t, /(^|[^\\])\\\[/g) + Math.floor(count(t, /\$\$/g) / 2),
     captions: count(t, /\\caption\s*(\[[^\]]*\])?\s*\{/g),
     items: count(t, /\\item\b/g),
@@ -107,7 +115,63 @@ function sourceCounts(dir, main) {
 // (and a command KaTeX doesn't know, which it draws in red inside the formula: <span ... style="color:#cc0000;">\name)
 //  in any of its forms: mord, mord text, mtight in a sub/superscript, mathbf and the like)
 const RED_CMD = /<span class="mord[^"]*" style="color:#cc0000;">[^<]*<\/span>/g, RED_OPEN = /<span class="mord[^"]*" style="color:#cc0000;">/;
-const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " "));
+// (and inside a drawn formula, its parts run together as the PDF's text has them: pdftotext gives x_j as "xj", u_\varepsilon
+//  as "uε", \mathrm{SL}_2 as "sl2"; KaTeX's HTML puts the base and the script in spans of their own, which htmlText
+//  would part with spaces and tokens() would then drop as one-letter words, so every subscripted variable counted as
+//  missing. Within each katex-html, tags go without a space, except where KaTeX draws one (mspace) and around a
+//  fraction's line, whose halves the PDF has on lines of their own)
+function katexWords(html) {
+  let out = "", i = 0;
+  for (let k; (k = html.indexOf('<span class="katex-html"', i)) >= 0; ) {
+    out += html.slice(i, k);
+    // (the formula's spans as a tree, then read as pdftotext reads the page)
+    const root = { cls: "", style: "", kids: [] }, stack = [root]; let j = k;
+    for (const re = /<span\b([^>]*)>|<\/span>|[^<]+|<[^>]*>/g; ; ) {
+      re.lastIndex = j; const m = re.exec(html); if (!m) { j = html.length; break; }
+      j = re.lastIndex;
+      if (m[0].startsWith("<span")) {
+        const n = { cls: /class="([^"]*)"/.exec(m[1])?.[1] ?? "", style: /style="([^"]*)"/.exec(m[1])?.[1] ?? "", kids: [] };
+        stack.at(-1).kids.push(n); stack.push(n);
+      } else if (m[0] === "</span>") { stack.pop(); if (stack.length === 1) break; }
+      else if (!m[0].startsWith("<")) stack.at(-1).kids.push(m[0]);
+    }
+    out += " " + mathRead(root, "split") + " "; i = j;
+  }
+  return out + html.slice(i);
+}
+// (rows: a vlist's rows, each a span with a top: in its style; read top to bottom, as pdftotext does)
+const topOf = (n) => parseFloat(/top:\s*(-?[\d.]+)em/.exec(n.style)?.[1] ?? "0");
+function mathRows(n, out = []) {
+  for (const c of n.kids) if (typeof c !== "string") { if (/\btop:/.test(c.style)) out.push(c); else mathRows(c, out); }
+  return out;
+}
+// mode: "split" (rows part words: a fraction's halves, a matrix's cells, a large operator's limits, a \substack),
+// "join" (a base's own decoration: \overline, an accent: one word with it)
+function mathRead(n, mode) {
+  if (typeof n === "string") return n;
+  const c = n.cls;
+  // (KaTeX's spaces part words; a negative one (\!) doesn't)
+  if (/\bmspace\b/.test(c)) return /margin-right:\s*-/.test(n.style) ? "" : " ";
+  if (/\b(frac-line|arraycolsep)\b/.test(c)) return " ";
+  // (a base's scripts: one word with the base, superscript before subscript as the page reads them, then a word
+  //  break after; on a large operator (\int_0^1, \sum_{i=1}^n), the limits are words of their own)
+  if (/\bmsupsub\b/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, "join")).join(n.big ? " " : "") + " ";
+  }
+  if (/\bvlist\b/.test(c) && !/\bvlist-[a-z]/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, mode)).join(mode === "join" ? "" : " ");
+  }
+  const m = /\b(overline|underline|accent)\b/.test(c) ? "join" : /\b(mtable|op-limits)\b/.test(c) ? "split" : mode;
+  let s = "", prev = null;
+  for (const k of n.kids) {
+    if (typeof k !== "string" && /\bmsupsub\b/.test(k.cls)) k.big = typeof prev === "object" && prev !== null && /\b(op-symbol|large-op)\b/.test(prev.cls);
+    s += mathRead(k, m); prev = k;
+  }
+  return s;
+}
+const scoreText = (html) => htmlText(katexWords(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " ")));
 // the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
 // command in red is not drawn; null with none
 const mathScore = (html) => {
@@ -118,7 +182,9 @@ const mathScore = (html) => {
 function previewCounts(html) {
   return {
     // (the contents' own heading isn't a section: the toc block is left out)
-    headings: count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g),
+    //  (a heading is an <h1>-<h6> or a run-in heading's span, render.mjs's sec- ids: amsart's \subsection and every
+    //  \paragraph are run in)
+    headings: OLD_HEADINGS ? count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g) : count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-6]\b(?![^>]*class="(bibhead|titleblock)")/g) + count(html, /<span class="runin" id="sec-\d+"/g),
     displays: count(html, /class="dmath\b/g),
     captions: count(html, /class="caption\b/g),
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
@@ -129,6 +195,64 @@ function previewCounts(html) {
     graphics: count(html, /<img\b/g) + count(html, /class="imgph\b/g),
     placeholders: count(html, /class="imgph\b/g),
   };
+}
+
+// ---- a talk's repeated lines (the coordinator's ruling, 2026-12-22): a theme's headline and footline (title, author,
+// date, section navigation, "3 / 20") are on every slide of the PDF. In a document with frames, a line on at least half
+// its pages (the PDF's, a page without text counted too) or frames (the preview's) counts once, on each side, so a
+// footline drawn on every frame isn't scored against us and one not drawn at all still costs once. Lines match with
+// whitespace collapsed and the page's own numbers alike: a number equal to its page's (frame's) number or to the count
+// of pages (frames), "3 / 20" on page 3 of 20; any other number is the line's own, so a table's values never merge.
+// Papers' running heads are scored as they are.
+const lineKey = (l, i, n) => l.replace(/\s+/g, " ").trim().replace(/\d+/g, (d) => (+d === i + 1 || +d === n ? "#" : d));
+export function dedupeRepeated(parts) {
+  const n = parts.length, seen = new Set(), c = new Map();
+  if (n < 2) return parts.flat().join("\n");
+  parts.forEach((p, i) => { for (const k of new Set(p.map((l) => lineKey(l, i, n)).filter(Boolean))) c.set(k, (c.get(k) ?? 0) + 1); });
+  const rep = new Set([...c].filter(([, v]) => v * 2 >= n).map(([k]) => k)), out = [];
+  parts.forEach((p, i) => { for (const l of p) { const k = lineKey(l, i, n); if (rep.has(k)) { if (seen.has(k)) continue; seen.add(k); } out.push(l); } });
+  return out.join("\n");
+}
+// (the PDF's pages, pdftotext's form feeds, each kept, a page without text too (the last form feed ends the last page);
+//  the preview's frames, each <section data-frame> to its own </section>, its blocks as lines; what is between and
+//  around them is scored too, outside the count)
+const pdfPages = (t) => { const ps = t.split("\f"); if (ps.length > 1 && !ps[ps.length - 1].trim()) ps.pop(); return ps.map((p) => p.split("\n")); };
+const BLOCK = /<(\/?)(div|p|li|h[1-6]|br|tr|section|header|footer|table|ul|ol|figure|figcaption)\b/gi;
+export function frameSplit(html) {
+  const frames = [], rest = [], re = /<(\/?)section\b[^>]*>/gi;
+  let depth = 0, start = -1, last = 0, m;
+  while ((m = re.exec(html))) {
+    if (!m[1]) { if (depth === 0 && /data-frame="/.test(m[0])) { rest.push(html.slice(last, m.index)); start = m.index; } if (start >= 0) depth++; }
+    else if (start >= 0 && --depth === 0) { frames.push(html.slice(start, re.lastIndex)); last = re.lastIndex; start = -1; }
+  }
+  rest.push(html.slice(start >= 0 ? start : last));
+  return { frames, rest: rest.join("") };
+}
+const lines = (h) => scoreText(h.replace(BLOCK, "\n<$1$2")).split("\n");
+const textOf = (d, html, pdfText) => {
+  const talk = TALK_DEDUPE && (d.cls === "beamer" || /<section [^>]*data-frame="/.test(html));
+  if (!talk) return [pdfText, scoreText(html)];
+  const { frames, rest } = frameSplit(html);
+  // (a preview without frames is scored whole, as a paper's)
+  return [dedupeRepeated(pdfPages(pdfText)), frames.length ? dedupeRepeated(frames.map(lines)) + "\n" + scoreText(rest) : scoreText(html)];
+};
+
+// ---- a document's scores, from TeX's PDF text and image count, the preview's HTML and the source (r.renders and r.tex set)
+function scoreDoc(r, d, fresh, html, pdfText, pdfImages) {
+  if (!(r.renders && r.tex?.pdf)) { r.pass = false; return r; }
+  const [refText, ourText] = textOf(d, html, pdfText);
+  const c = compare(tokens(refText), tokens(ourText));
+  r.math = mathScore(html);
+  r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
+  const s = sourceCounts(fresh, d.main), p = previewCounts(html);
+  r.counts = { source: s, preview: p, pdf_images: pdfImages };
+  const structParts = { headings: ratio(s.headings, p.headings), displays: ratio(s.displays, p.displays), captions: ratio(s.captions, p.captions), items: ratio(s.items, p.items) };
+  if (d.cls === "beamer") structParts.frames = ratio(s.frames, p.frames);
+  const visualParts = { tikz: ratio(s.tikz, p.tikz), graphics: ratio(Math.max(pdfImages ? Math.min(pdfImages, s.graphics || pdfImages) : 0, s.graphics), p.graphics) };
+  r.struct = { score: mean(Object.values(structParts)), parts: structParts };
+  r.visual = { score: mean(Object.values(visualParts)), parts: visualParts };
+  r.pass = r.text.dice >= BAR.text && r.struct.score >= BAR.struct && r.visual.score >= BAR.visual;
+  return r;
 }
 
 async function one(d) {
@@ -150,12 +274,17 @@ async function one(d) {
     const cwd = join(tdir, dirname(d.main)), file = basename(d.main), pdf = file.replace(/\.tex$/i, ".pdf");
     // (only the output PDF a previous run left beside the main file; an asset of the same name elsewhere is kept)
     rmSync(join(cwd, pdf), { force: true });
-    const tex = await run("latexmk", [d.engine === "xelatex" ? "-xelatex" : "-pdf", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S);
+    // (the archive's own files, themes in a subfolder too, found as a TeX distribution finds them: TEXINPUTS searches its root
+    //  recursively, then the defaults. -norc: a third-party archive's latexmkrc is Perl, never run here (one sets
+    //  --shell-escape); -pvc- as well, so continuous preview, which never exits, can't start)
+    const tex = await run("latexmk", ["-norc", d.engine === "xelatex" ? "-xelatex" : "-pdf", "-pvc-", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S, { TEXINPUTS: tdir + "//:" });
     // (usable: a PDF made by this run, which didn't time out; a nonzero exit with a PDF is kept and counted apart)
     r.tex = { ms: tex.ms, rc: tex.rc, timeout: tex.timeout, pdf: !tex.timeout && existsSync(join(cwd, pdf)) };
     let pdfText = "", pdfImages = 0;
     if (r.tex.pdf) {
       pdfText = spawnSync("pdftotext", ["-enc", "UTF-8", pdf, "-"], { cwd, encoding: "utf8", maxBuffer: 256 << 20 }).stdout ?? "";
+      // (kept beside the preview's HTML, so a run can be scored again without TeX)
+      writeFileSync(join(OUT, "docs", d.id + ".pdf.txt"), pdfText);
       r.tex.pages = Number(/Pages:\s+(\d+)/.exec(spawnSync("pdfinfo", [pdf], { cwd, encoding: "utf8" }).stdout ?? "")?.[1] ?? 0);
       pdfImages = Math.max(0, (spawnSync("pdfimages", ["-list", pdf], { cwd, encoding: "utf8", maxBuffer: 64 << 20 }).stdout ?? "").split("\n").filter((l) => /^\s*\d+\s+\d+\s+image\b/.test(l)).length);
     }
@@ -172,19 +301,7 @@ async function one(d) {
     writeFileSync(join(OUT, "docs", d.id + ".check.json"), chk.out);
     // ---- the scores
     r.renders = ren.rc === 0 && !ren.timeout && html.length > 0;
-    if (r.renders && r.tex.pdf) {
-      const c = compare(tokens(pdfText), tokens(scoreText(html)));
-      r.math = mathScore(html);
-      r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
-      const s = sourceCounts(fresh, d.main), p = previewCounts(html);
-      r.counts = { source: s, preview: p, pdf_images: pdfImages };
-      const structParts = { headings: ratio(s.headings, p.headings), displays: ratio(s.displays, p.displays), captions: ratio(s.captions, p.captions), items: ratio(s.items, p.items) };
-      if (d.cls === "beamer") structParts.frames = ratio(s.frames, p.frames);
-      const visualParts = { tikz: ratio(s.tikz, p.tikz), graphics: ratio(Math.max(pdfImages ? Math.min(pdfImages, s.graphics || pdfImages) : 0, s.graphics), p.graphics) };
-      r.struct = { score: mean(Object.values(structParts)), parts: structParts };
-      r.visual = { score: mean(Object.values(visualParts)), parts: visualParts };
-      r.pass = r.text.dice >= BAR.text && r.struct.score >= BAR.struct && r.visual.score >= BAR.visual;
-    } else r.pass = false;
+    scoreDoc(r, d, fresh, html, pdfText, pdfImages);
     writeFileSync(join(OUT, "docs", d.id + ".html"), html);
     return r;
   } catch (e) {
@@ -250,6 +367,8 @@ if (process.argv.includes("--self-test")) {
     // (the narrow on d40f389d: generated files named ./part or with a space before the brace, a % inside \verb in a
     //  generated body, a filecontents shown inside verbatim, [overwrite] over a file on disk, a braced quoted name)
     const hd = (name, src) => { writeFileSync(join(d, name), src); return sourceCounts(d, name).headings; };
+    ok(hd("pt.tex", "\\part{Basics}\n\\paragraph{Details} text\n") === 2 && hd("ps.tex", "\\section{Intro}\n\\paragraph *{Details} text\n") === 2, "\\part counts, and a star after a space", 0);
+    ok(hd("pp.tex", "\\section{A}\n\\paragraph{B} text\n\\subparagraph*{C} text\n\\paragraphmark{D}\n") === 3, "\\paragraph and \\subparagraph are headings too (the preview counts them run in); \\paragraphmark isn't", 0);
     ok(hd("g1.tex", "\\begin{filecontents*}{gen1.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{./gen1}\n") === 1, "a generated file read as ./name", 0);
     ok(hd("g2.tex", "\\begin{filecontents*} {gen2.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{gen2}\n") === 1, "filecontents with a space before its name", 0);
     ok(hd("g3.tex", "\\begin{filecontents*}{gen3.tex}\n\\verb|50%| \\section{Visible}\n\\end{filecontents*}\n\\input{gen3}\n") === 1, "a % inside \\verb in a generated body", 0);
@@ -280,6 +399,16 @@ if (process.argv.includes("--self-test")) {
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
+  // (a formula's words as pdftotext reads the page, checked on KaTeX's own HTML: the narrow on #18179's first head)
+  const katex = (await import("katex").catch(() => null))?.default;
+  if (katex) {
+    const bag = (t) => [...tokens(t).entries()].flatMap(([w, k]) => Array(k).fill(w)).sort().join(" ");
+    for (const [tex, want, display] of [["u_\\varepsilon", "uε"], ["x_j+w_m", "xj wm"], ["\\mathrm{SL}_2", "sl2"], ["\\int_0^1 f(x)\\,dx", "1 dx 0", true], ["x_1^2", "x21"],
+      ["\\sum_{\\substack{i=1\\\\j=2}} a", "1 2"], ["a^2b^2", "a2 b2"], ["\\overline{x}_j", "xj"], ["S\\!L_2", "sl2"], ["\\frac{dx}{dt}", "dx dt"], ["\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}", "1 0 0 1"]]) {
+      const got = bag(scoreText(katex.renderToString(tex, { output: "htmlAndMathml", displayMode: !!display, throwOnError: false })));
+      ok(got === bag(want), `formula words: ${tex} reads as "${want}"`, got);
+    }
+  } else console.error("(the formula-word rows need katex installed: skipped)");
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
   const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
   for (const cls of ["mord mtight", "mord text mtight", "mord mathbf"]) { const k = '<span class="katex"><span class="katex-html"><span class="mfrac"><span class="' + cls + '" style="color:#cc0000;">\\mathdollar</span></span></span></span>'; ok(mathScore(k).score === 0 && !scoreText(k).includes("mathdollar"), "a red command inside a fraction, subscript or bold (" + cls + ") isn't drawn", mathScore(k)); }
@@ -287,6 +416,32 @@ if (process.argv.includes("--self-test")) {
   ok(JSON.stringify(mathScore(kx)) === JSON.stringify({ score: 0.5, drawn: 1, errors: 1 }) && mathScore("<p>no math</p>").score === null, "math: formulas drawn of those in the preview", mathScore(kx));
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
   ok(pc.headings === 1, "the contents heading isn't a section", pc);
+  const rh = previewCounts('<h2 id="sec-1">One</h2><p><span class="runin" id="sec-2">1.1. Two.</span> text</p><p><span class="runin" id="sec-3">Three</span></p><h5 id="sec-4">Four</h5><span class="runin">x</span>');
+  ok(rh.headings === 4, "run-in headings (amsart's \\subsection, \\paragraph) count, an <h5> too; a run-in span without a section id doesn't", rh);
+  // (a talk's repeated lines: once on each side, page and frame numbers alike)
+  const dd = dedupeRepeated([["Intro", "Ann Example · 1 / 3"], ["Middle", "Ann Example · 2 / 3", "Rare"], ["End", "Ann Example · 3 / 3"]]);
+  ok(dd === "Intro\nAnn Example · 1 / 3\nMiddle\nRare\nEnd", "a line on at least half the pages counts once, its page number and the page count aside; a rarer line stays", dd);
+  ok(dedupeRepeated([["x", "x"]]) === "x\nx" && dedupeRepeated([["a", "f"], ["b"], ["c"], ["d", "f"], ["e"]]) === "a\nf\nb\nc\nd\nf\ne", "one page, or a line on under half the pages: as it is", 0);
+  const fh = '<section class="frame" data-frame="1"><h2>One</h2><div class="foot">Ann · 1</div></section><section class="frame" data-frame="2"><p>Two</p><div class="foot">Ann · 2</div></section>';
+  const fp = frameSplit(fh).frames.map(lines).map((f) => f.map((l) => l.trim()).filter(Boolean));
+  ok(JSON.stringify(fp) === JSON.stringify([["One", "Ann · 1"], ["Two", "Ann · 2"]]), "the preview's frames, each block a line", fp);
+  ok(JSON.stringify(textOf({ cls: "beamer" }, fh, "One\nAnn · 1\n\fTwo\nAnn · 2\n").map((t) => t.split("\n").map((l) => l.trim()).filter(Boolean))) === JSON.stringify([["One", "Ann · 1", "Two"], ["One", "Ann · 1", "Two"]]), "a talk: the footline once on each side", textOf({ cls: "beamer" }, fh, "One\nAnn · 1\n\fTwo\nAnn · 2\n"));
+  ok(textOf({ cls: "article" }, "<p>Head</p><p>x</p>", "Head\nx\n\fHead\ny\n")[0] === "Head\nx\n\fHead\ny\n", "a paper's running heads are scored as they are", 0);
+  ok(JSON.stringify([...tokens("中文 abc")]) === JSON.stringify([["中", 1], ["文", 1], ["abc", 1]]), "CJK is a token per character (fidelity.mjs tokens())", [...tokens("中文 abc")]);
+  // (Codex round 1 on #22057: each finding a row)
+  // (a page without text still counts: "Learning goals" on 2 of 5 pages is under half, kept twice on both sides)
+  const lg = textOf({ cls: "beamer" }, [1, 2, 3, 4, 5].map((k) => '<section data-frame="' + k + '"><p>' + (k === 1 || k === 4 ? "Learning goals" : k === 2 || k === 5 ? "" : "Body") + "</p></section>").join(""), "Learning goals\n\f\fBody\n\fLearning goals\n\f\f");
+  ok(lg.every((t) => t.split("Learning goals").length === 3), "a talk's pages without text count: a line on 2 of 5 pages is kept on both sides", lg);
+  // (a table's values on every page are the line's own, never merged as page numbers)
+  const tv = dedupeRepeated([["Trial 21"], ["Trial 32"], ["Trial 48"], ["Trial 52"]]);
+  ok(tv === "Trial 21\nTrial 32\nTrial 48\nTrial 52", "numbers other than the page's own and the page count keep their lines apart", tv);
+  ok(dedupeRepeated([["x 3"], ["x 3"], ["x 3"]]) === "x 3", "a page count on every page is the footline's (three pages, '3')", 0);
+  // (between and around frames: scored, outside the count)
+  const ib = frameSplit('<p>Before</p><section data-frame="1"><p>One</p></section><h2>Between</h2><section data-frame="2"><section><p>Two</p></section></section><p>After</p>');
+  ok(ib.frames.length === 2 && /Before.*Between.*After/s.test(scoreText(ib.rest)) && /Two/.test(ib.frames[1]), "text between and around frames scored apart; a nested section stays in its frame", ib);
+  ok(textOf({ cls: "beamer" }, "<p>Just text</p>", "Just text\n")[1].includes("Just text"), "a talk's preview without frames is scored whole", 0);
+  const rs = previewCounts('<span class="runin" id="sec-note">x</span><span class="runin" id="sec-3">y</span>');
+  ok(rs.headings === 1, "a run-in span counts only with a numbered section id", rs);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
   ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
   ok(med([0, 0, 1, 1]) === 0.5 && med([1, 2, 3]) === 2 && med([]) === null, "the median of an even group is its middle pair's mean", [med([0, 0, 1, 1]), med([1, 2, 3])]);
@@ -297,8 +452,36 @@ if (process.argv.includes("--self-test")) {
 // ---- the pool
 mkdirSync(join(OUT, "docs"), { recursive: true });
 const results = []; let next = 0;
+// (a rescore keeps the run's own provenance (its preview commit, TeX, machine); the scorer that rescored it is said apart)
+let savedHost = null;
 const t0 = Date.now();
-await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () => {
+// (a run's results are never overwritten: an --out that already holds a scoreboard, or the rescored run's own folder, is
+//  refused; --force replaces one deliberately)
+if (existsSync(join(OUT, "scoreboard.json")) && !process.argv.includes("--force")) { console.error(`${OUT} already holds a scoreboard.json: choose another --out (or --force)`); process.exit(2); }
+if (RESCORE && resolve(RESCORE) === resolve(OUT)) { console.error("--rescore: --out must be another folder than the run scored again"); process.exit(2); }
+if (RESCORE) {
+  // (each saved document scored again: TeX's PDF text and the preview's HTML as saved, the source from the cached
+  //  archive, verified against its pin as in a run)
+  const run = JSON.parse(readFileSync(join(RESCORE, "scoreboard.json"), "utf8")), saved = run.results;
+  savedHost = run.host;
+  for (const old of saved) {
+    const d = DOCS.find((x) => x.id === old.id); if (!d) continue;
+    const r = Object.fromEntries(Object.entries(old).filter(([k]) => ["id", "name", "field", "cls", "tags", "tex", "preview", "problems", "checkFailed", "renders", "error"].includes(k)));
+    if (r.error || !r.renders || !r.tex?.pdf) { results.push({ ...r, pass: false }); continue; }
+    const src = join(CACHE, d.dir ?? d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
+    const arch = [src + ".eprint", src + ".tar.gz", src + ".tgz"].find((f) => existsSync(f));
+    if (!arch || createHash("sha256").update(readFileSync(arch)).digest("hex") !== d.archive.sha256) { results.push({ ...r, error: "rescore: the pinned archive isn't in the cache", pass: false }); continue; }
+    const tmp = mkdtempSync(join(tmpdir(), "sb-rescore-"));
+    try {
+      const fresh = join(tmp, "src"), why = unpackArchive(arch, fresh);
+      if (why) { results.push({ ...r, error: why, pass: false }); continue; }
+      const hp = join(RESCORE, "docs", d.id + ".html"), tp = join(RESCORE, "docs", d.id + ".pdf.txt");
+      if (!existsSync(hp) || !existsSync(tp)) { results.push({ ...r, error: "rescore: the run's saved HTML or PDF text is missing", pass: false }); continue; }
+      const html = readFileSync(hp, "utf8"), pdfText = readFileSync(tp, "utf8");
+      results.push(scoreDoc(r, d, fresh, html, pdfText, old.counts?.pdf_images ?? 0));
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+} else await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () => {
   while (next < DOCS.length) {
     const d = DOCS[next++];
     const r = await one(d);
@@ -308,6 +491,7 @@ await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () =
 }));
 results.sort((a, b) => a.id.localeCompare(b.id));
 const host = { cpus: cpus().length, cpu: cpus()[0]?.model, node: process.version, tex: spawnSync("pdflatex", ["--version"], { encoding: "utf8" }).stdout?.split("\n")[0], commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim() };
+if (savedHost) Object.assign(host, savedHost, { rescoredBy: host.commit });
 writeFileSync(join(OUT, "scoreboard.json"), JSON.stringify({ started: new Date(t0).toISOString(), minutes: (Date.now() - t0) / 60000, host, bar: BAR, results }, null, 1) + "\n");
 
 // ---- the scoreboard
@@ -318,7 +502,7 @@ const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => 
 const groups = (k) => [...new Set(typeset.map(k))].sort().map((g) => line(g, typeset.filter((r) => k(r) === g)));
 const md = [
   `# LaTeX preview scoreboard (${new Date(t0).toISOString().slice(0, 10)})`, "",
-  `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}.`,
+  `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}${host.rescoredBy ? `; scored again by scoreboard.mjs at ${host.rescoredBy.slice(0, 10)}` : ""}.`,
   `A document passes when the preview renders, text Dice >= ${BAR.text}, structure >= ${BAR.struct} and visual >= ${BAR.visual}. Medians below; math is the formulas drawn of those in the preview (a red KaTeX error is one not drawn; reported, not part of the pass), and red is their total count. Text leaves out KaTeX's MathML copy and a red formula's source.`, "",
   "| group | docs | pass | renders | text | struct | visual | math | red |", "|---|---|---|---|---|---|---|---|---|",
   line("**all**", typeset), ...groups((r) => r.field), ...["beamer", "tikz", "pgfplots", "xelatex"].map((t) => line("tag: " + t, typeset.filter((r) => r.tags?.includes(t)))), "",

@@ -1,6 +1,6 @@
 // ci: web-browser/board-unit.2 order=10 runner=bun
 // A board's file, edited without losing anything (web/board/lossless.ts; plan-board-open-edit r7 §3.1, §3.4):
-// the repository's example boards and astra's probes come back as they were through the records an edit merges
+// the repository's example boards and the correctness review's probes come back as they were through the records an edit merges
 // (tools, extension fields, an edge's own id, pages without edges); stable page ids, unique even against an id
 // that collides; the bytes written are exactly the board; and a board that can't come back is said so.
 //   bun web/board/test-lossless.mjs
@@ -16,7 +16,7 @@ const fails = [];
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
 const B = (d) => ({ format: "sagebrush-board", version: 1, ...d });
 
-// ---- astra2's CORR-PR121-2: extension keys with inherited names, at the top, in a node, an edge and a page
+// ---- the correctness review's CORR-PR121-2: extension keys with inherited names, at the top, in a node, an edge and a page
 for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"]) {
   const k = JSON.stringify(name);
   for (const [where, json] of [
@@ -58,7 +58,7 @@ for (const f of [...EXAMPLES.keys()].filter((f) => f.endsWith(".board.json")).so
   check(bytesAre(bytes, d).ok, `${f}: the bytes written are the board`);
 }
 
-// ---- astra's probes and the fields the history's records leave out
+// ---- the correctness review's probes and the fields the history's records leave out
 {
   const d = B({ title: "t", custom: "keep", tools: ["note"], nodes: [{ id: "a", text: "x", custom: "keep" }], edges: [] });
   check(roundTrips(d).ok, "tools and extension fields come back");

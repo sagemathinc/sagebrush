@@ -83,6 +83,9 @@ const inShape = (sh, group) => sh.find((x) => x.startsWith(group + "▸["))?.sli
 // (File ▸ Examples…, sim run 12: the gallery's catalog as a site with the gallery serves it (this test's server has
 // none): one notebook and one board, as each page's panel opens on its own kind)
 const STUB_CATALOG = `(() => { const f0 = window.__sbFetch0 ??= window.fetch; window.fetch = (u, o) => new URL(String(u?.url ?? u), location.href).pathname === "/examples/index.json" ? Promise.resolve(new Response(JSON.stringify({ examples: [{ id: "notebook/stub", kind: "notebook", title: "Stub notebook", summary: "" }, { id: "board/stub", kind: "board", title: "Stub board", summary: "" }] }), { headers: { "content-type": "application/json" } })) : f0(u, o); return 1; })()`;
+// (a site without the gallery, as the CLI's page or a build without examples/: its catalog answers 404; every site
+//  this test builds has the gallery since #18147)
+const NO_CATALOG = `(() => { const f0 = window.__sbFetch0 ??= window.fetch; window.fetch = (u, o) => new URL(String(u?.url ?? u), location.href).pathname === "/examples/index.json" ? Promise.resolve(new Response("not found", { status: 404 })) : f0(u, o); return 1; })()`;
 const UNSTUB = `(() => { if (window.__sbFetch0) window.fetch = window.__sbFetch0; return 1; })()`;
 // (the panel open on this page's own kind first: its example listed, the other kind's not)
 const galleryShown = (own, other) => `!!document.querySelector("dialog.sb-examples[open]") && (() => { const t = [...document.querySelectorAll("dialog.sb-examples [role=option]")].map((b) => b.textContent); return t.some((x) => x.includes(${JSON.stringify(own)})) && !t.some((x) => x.includes(${JSON.stringify(other)})); })()`;
@@ -107,7 +110,7 @@ try {
   await until(`!!${W} && !!document.querySelector("#filemenu [data-item=open]:not([disabled])")`, 60000);
   // the same items in the same order, on both pages
   const nbShape = await shape(NB), nbLabels = await labels(NB);
-  check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Gradescope template…,Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
+  check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newLatex,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Gradescope template…,Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
   // (and each of Download's entries drawn when a person opens it, as listed)
   const nbDl = await shown("#filebtn", NB, "download");
   check(nbDl.join(",") === inShape(nbShape, "download"), "the notebook page's Download ▸, opened, shows each of its entries: " + JSON.stringify(nbDl));
@@ -128,6 +131,7 @@ try {
   await shot("notebook-file-menu");
   // File ▸ Examples…: New ▸ From an example…, at the top. A site without the gallery: said, and no list of the page's
   // own (the gallery's panel is the only one)
+  await ev(NO_CATALOG);
   await ev(`(() => { document.querySelector("#filemenu [data-item=examples]").click(); return 1; })()`);
   // (said in the status line and announced: the announcement read too, as the status line's next news (the interpreter
   //  ready) can replace it first on a slow machine)
@@ -265,6 +269,7 @@ try {
   const held = await until(`window.__sbTestLoadHeld === true && !!document.querySelector("[data-sbb=filemenu] [data-item=examples]:not([disabled])")`, 60000);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hold.identifier });
   check(held, "(the board's first load held)");
+  await ev(NO_CATALOG);
   await ev(`(() => { document.querySelector("[data-sbb=filemenu] [data-item=examples]").click(); return 1; })()`);
   const saidHeld = await until(`/The examples aren't available here\\./.test(document.querySelector("[data-sbb=say]")?.textContent ?? "")`);
   await ev("(window.__sbReleaseLoad(), 1)");
@@ -285,6 +290,7 @@ try {
   // (why Share… is disabled, said where it is: run 12, X01 clicked it and got nothing)
   check(await ev(`/isn't available yet.*HTML \\(one file\\)/.test(document.querySelector("[data-sbb=filemenu] [data-item=share]").title)`), "…its disabled Share… says why, and what to do instead (Download ▸ HTML)");
   // File ▸ Examples… on the board page: said here, without the gallery; the gallery's panel where the site has it
+  await ev(NO_CATALOG);
   await ev(`(() => { document.querySelector("[data-sbb=filemenu] [data-item=examples]").click(); return 1; })()`);
   check(await until(`/The examples aren't available here\./.test(document.querySelector("[data-sbb=say]")?.textContent ?? "")`) && !(await ev(`!!document.querySelector("[data-sbb=exdlg], dialog.sb-examples")`)), "the board page's File ▸ Examples… on a site without the gallery: the examples aren't available here, no list");
   await ev(STUB_CATALOG);

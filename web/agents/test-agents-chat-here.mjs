@@ -239,6 +239,10 @@ try {
   const width = await ev("innerWidth");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   ok(await until("innerWidth === 390"), "A1: the phone viewport takes effect", await ev("innerWidth"));
+  // (at this width the side list is a drawer, slid off to the left by a .15 s transform transition: measured before the
+  //  slide ends, its Files foot (Trash) still sits where it was, over the composer's row, which no one sees once the
+  //  transition has run; so wait for the drawer to be off screen, as a person sees it)
+  ok(await until("document.querySelector('nav.side').getBoundingClientRect().right <= 0", 3000), "A1: at a phone's width the closed side list has slid off screen", await ev("(() => { const r = document.querySelector('nav.side').getBoundingClientRect(); return [r.left, r.right]; })()"));
   const phone = await ev(`(() => { const c = document.querySelector('.composer').getBoundingClientRect(), i = document.querySelector('.sbag-bar button.chip').getBoundingClientRect(), s = document.querySelector('#send').getBoundingClientRect();
     return { icon: i.width > 0 && i.left >= c.left && i.right <= c.right, send: s.width > 0 && s.right <= innerWidth && s.left >= 0 }; })()`);
   const clear = await ev(BAR_CLEAR);
@@ -250,7 +254,10 @@ try {
 
   // a chat turn through the leg
   await ev(`document.querySelector('#new').click()`);
-  await until(`!!document.querySelector('[data-try]')?.offsetParent`);
+  // (the example buttons must all be shown: every [data-try], by checkVisibility with visibility and opacity, as a
+  // hidden one would still take a programmatic click below (#16369); offsetParent alone misses visibility:hidden)
+  const TRIES_SHOWN = "(() => { const b = [...document.querySelectorAll('[data-try]')]; return b.length > 0 && b.every((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true })); })()";
+  ok(await until(TRIES_SHOWN), "a new chat shows its example buttons, every one", await ev(`[...document.querySelectorAll('[data-try]')].map((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true }))`).catch((e) => String(e)));
   await ev(`document.querySelector('[data-try]').click()`);
   ok(await until(`document.body.innerText.includes('hello from laptop')`), "a message goes to the agent on laptop, and its turn comes back");
 

@@ -5,6 +5,7 @@
 import builtins
 import io
 import math
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -51,6 +52,10 @@ case("dt.format-year-0", lambda: pd.to_datetime("0000-01-01", format="%Y-%m-%d")
 case("c3.series-str-to_numpy-object", lambda: ss.to_numpy(dtype=object))
 case("c3.series-object-to_numpy", lambda: so.to_numpy())
 case("c3.series-object-values", lambda: so.values)
+# (a Decimal or complex NaN in an object column is missing in pandas, not in the subset's isna: a frame export with
+# na_value would keep it, so it is refused, as before)
+case("c3.frame-object-decimal-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([Decimal("NaN")], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
+case("c3.frame-object-complex-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([complex(float("nan"), 1)], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
 case("c3.frame-str-to_numpy", lambda: dfs.to_numpy())
 case("c3.frame-str-values", lambda: dfs.values)
 case("c3.frame-numeric-to_numpy-object", lambda: df.to_numpy(dtype=object))
@@ -106,8 +111,8 @@ case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
-    case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
+    case("name.DataFrame." + name, lambda name=name: getattr(df, name)() if name in ("merge", "to_csv") else getattr(df, name))
+for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
@@ -287,11 +292,10 @@ case("param.Series.sum-axis", lambda: s.sum(axis=1))
 case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.DataFrame.mean-axis1-str", lambda: dfs.mean(axis=1))
-# (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
-# object values that are neither numbers nor str)
+# (axis=None, over both axes: datetime and category columns, and the mean of object values that are neither
+# numbers nor str)
 case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
 case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
-case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
 case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
 # (a row across a categorical holding missing values whose common dtype is an integer or bool: pandas casts them to it)
 case("param.DataFrame.T-category-missing-int", lambda: pd.DataFrame({"c": pd.Categorical([1, None]), "n": [1, 2]}).T)
@@ -389,16 +393,11 @@ try:
 finally:
     builtins.open = real_open
 case("csv.url-nothing-opened", lambda: opened)
-# (the smaller integers and float32 as read_csv's dtype: pandas parses into them; refused rather than mis-built)
-case("csv.dtype-uint8", lambda: rc("a,b\n1,2\n", dtype="uint8"))
-case("csv.dtype-dict-int32", lambda: rc("a,b\n1,2\n", dtype={"b": "int32"}))
-case("csv.dtype-dict-int8", lambda: rc("a,b\n1,2\n", dtype={"a": np.int8}))
-case("csv.dtype-dict-uint16", lambda: rc("a,b\n1,2\n", dtype={"a": "uint16"}))
-case("csv.dtype-int16", lambda: rc("a,b\n1,2\n", dtype="int16"))
-case("csv.dtype-dict-int16", lambda: rc("a,b\n1,2\n", dtype={"a": "int16"}))
-case("csv.dtype-uint32", lambda: rc("a,b\n1,2\n", dtype="uint32"))
-case("csv.dtype-dict-uint32", lambda: rc("a,b\n1,2\n", dtype={"b": "uint32"}))
-case("csv.dtype-float32", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}))
+# (float32 or a smaller integer for an index column: pandas makes that index its own way (an int64 RangeIndex for
+# consecutive integers, numeric missing markers after the cast); refused rather than mis-built)
+case("csv.dtype-narrow-index-col", lambda: rc("a,b\n1,2\n3,4\n", dtype="int8", index_col=0))
+case("csv.dtype-narrow-dict-index", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}, index_col=0))
+case("csv.dtype-narrow-position-usecols-index", lambda: rc("a,b,c\n1,2,5\n", usecols=["b", "c"], index_col=0, dtype={0: "float32"}))
 
 # to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
 # dtype) or a value of another kind, so these raise rather than give another dtype
@@ -561,6 +560,56 @@ case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), 
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+# a DatetimeIndex's target of strings with one in a format Sagebrush doesn't read yet (#15967): pandas reads them all
+# as times (1, 1 below); a string with a word no time holds ("junk1", _pd_series._NEVER) is none
+# (test_dict_series_labels' "item1"), so only these refuse rather than match nothing
+_on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
+case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
+case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
+# (and with a word of pandas' parser, the Codex HOLD at 070a4889: a quarter, am/pm, an hour word, a word alone)
+case("align.str-target-quarter", lambda: pd.Series(_on_time, index=["2024-01-01", "2024Q1"]))
+case("align.str-target-am-pm", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 12 a.m."]))
+case("align.str-target-hour-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 1hour"]))
+case("align.str-target-word-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "today"]))
+case("align.str-target-now", lambda: pd.Series(_on_time, index=["2024-01-01", "now"]))
+case("align.str-target-month-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan"]))
+case("align.str-target-month-year", lambda: pd.Series(_on_time, index=["January 2024"]))
+case("align.str-target-weekday", lambda: pd.Series(_on_time, index=["2024-01-01", "Monday"]))
+# (a date-like string, digits on both sides of a date or time separator, that the parser fails on refuses whatever
+# its words, #15967 Codex round 3: pandas reads day-first dates with a time, which Sagebrush doesn't yet)
+_day_first = pd.Series([7, 8], index=pd.DatetimeIndex(["2024-01-13 12:00", "2024-01-14 00:00"]))
+case("align.str-target-day-first-time", lambda: pd.Series(_day_first, index=["13/01/2024 12:00", "14/01/2024"]))
+case("align.str-target-day-first-dict",
+     lambda: pd.Series(dict(zip(_day_first.index, [7, 8])), index=["13/01/2024 12:00", "2024-01-14"]))
+case("align.str-target-day-first-frame",
+     lambda: pd.DataFrame({"x": _day_first}, index=["14/01/2024", "13/01/2024 12:00"], dtype=float))
+case("align.str-target-date-like-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 junk"]))
+case("align.str-target-date-like-word-dict",
+     lambda: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01 12:00 EST", "2024-01-01"]))
+
+
+def _hold_strings():
+    # (the HOLD's 53 strings, each beside a date string: those Sagebrush doesn't refuse, with what it gives; pandas
+    # reads each as a time, so none may be listed)
+    q = ["2024Q1", "2024q1", "2024-Q1", "2024-q1", "1Q2024", "1q2024", "1Q24", "1q24", "24Q1", "24q1", "1Q-2024",
+         "1q-24", "2024Q2", "2024Q3", "2024Q4"]
+    alone = ["12a", "12p", "12a.m.", "3 p.m.", "12:00P", "1:15 p", "1:30:00 a.m.", "1hour", "1minute", "1second"]
+    day = ["2024-01-01 " + x for x in ["1 a", "1 P", "1a.m.", "1p.m.", "1:30 a.m.", "1:30 p.m.", "12 a.m.", "12 p.m.",
+                                       "1a", "1p", "1A", "1P", "12a", "12p", "1 p.m.", "1 a.m.",
+                                       "1 hour 2 minutes 3 seconds", "1 hour", "1 HOURS", "1hour", "1hours", "1Hour",
+                                       "1hOuRs", "1minute", "1minutes", "1second", "1seconds", "1 hours"]]
+    given = []
+    for st in q + alone + day:
+        for ctor in [lambda t: pd.Series(_on_time, index=t), lambda t: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=t),
+                     lambda t: pd.DataFrame({"x": _on_time}, index=t, dtype=float)["x"]]:
+            try:
+                given.append((st, ctor(["2024-01-01", st]).tolist()))
+            except NotImplementedError:
+                pass
+    return (len(q + alone + day), given)
+
+
+case("align.str-target-parser-words-refused", _hold_strings)
 
 
 # (a Series set through .loc across the columns of a frame derived from another: pandas' answer depends on its
@@ -759,3 +808,53 @@ for _fname, _first in _UP:
         _run, _after = _derived(_upcast(_first), _write)
         case("setting.upcast-%s.%s" % (_fname, _nname), _run)
         case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
+# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse ('2024-01',
+# '2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
+# would set NaN silently, #18463 Codex round 2), and .loc[:] = keeps the target's values (the .state rows)
+_ALIGN_DT = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2024-01-01", "2024-02-01"]))
+for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/01", "2024/02/01"])]:
+    def _aloc(_alabels=_alabels, _keep=None):
+        d = pd.Series([1., 2.], index=_alabels)
+        try:
+            d.loc[:] = _ALIGN_DT()
+        finally:
+            if _keep is not None:
+                _keep.append(d.tolist())
+        return d.tolist()
+
+    def _astate(_aloc=_aloc):
+        kept = []
+        try:
+            _aloc(_keep=kept)
+        except NotImplementedError:
+            pass
+        return kept
+
+    def _adf(_alabels=_alabels):
+        df = pd.DataFrame({"a": [1., 2.]}, index=_alabels)
+        df["b"] = _ALIGN_DT()
+        return df["b"].tolist()
+    case("align.dates-format-%s.loc" % _aname, _aloc)
+    case("align.dates-format-%s.loc.state" % _aname, _astate)
+    case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
+    case("align.dates-format-%s.column" % _aname, _adf)
+case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
+case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))
+
+# Audits B2011/B1921: lookup is a callable method, and invocation keeps the clean subset refusal.
+case("merge.column-refusal", lambda: pd.DataFrame({"merge": [7]}).merge(pd.DataFrame({"merge": [7]}), on="merge", indicator=True))
+case("to_csv.empty-column-refusal", lambda: pd.DataFrame({"to_csv": []}).to_csv(index=False))
+case("to_csv.duplicate-column-refusal", lambda: pd.DataFrame([[1, 2]], columns=["to_csv", "to_csv"]).to_csv(index=False))
+case("to_csv.assigned-column-refusal", lambda: pd.DataFrame({"x": [1]}).assign(to_csv=7).to_csv(index=False))
+
+
+def method_refusal_class(name):
+    try:
+        getattr(pd.DataFrame({name: [1]}), name)()
+    except Exception as e:
+        return [isinstance(e, NotImplementedError), isinstance(e, AttributeError), type(e) is NotImplementedError]
+
+
+# Call-time refusals are not missing attributes: an AttributeError fallback must not swallow them.
+case("merge.refusal-class", lambda: method_refusal_class("merge"))
+case("to_csv.refusal-class", lambda: method_refusal_class("to_csv"))

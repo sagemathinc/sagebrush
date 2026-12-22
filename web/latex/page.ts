@@ -11,7 +11,7 @@ import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, type Known } from "./inputs";
+import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
@@ -126,6 +126,9 @@ type Host = {
   /** The desktop app (boot.ts mountTex): no Agent button or pairing, as its notebook page has none; Run's code runs on
    * this computer (the app's engine), not in a browser */
   desktop?: boolean;
+  /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
+   * whose origin the pairing doesn't accept; the CLI's page) */
+  noAgent?: boolean;
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -439,7 +442,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (embedded: the pane has its tab, Close and the file's name, and the Agents page's pairing is the only one: none here,
   //  so the agent chunk isn't fetched at all; the page's left edge is the frame's, whatever the hosting page's files do)
   if (host.embed) { for (const e of [back, home, title, fileBtn, agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
-  if (host.app || host.desktop || host.embed) agentBtn.hidden = true;
+  if (host.app || host.desktop || host.embed || host.noAgent) agentBtn.hidden = true;
   else if ((globalThis as any)[Symbol.for("sagebrush.pairLink")] || new URLSearchParams(location.search).has("pair") || reloadNow) void pairAgent(host.ws).catch(agentFailed);
   else void host.ws.agentGrants().then((k) => { if (Object.keys(k ?? {}).length) void pairAgent(host.ws).catch(agentFailed); }, () => {});
   const main = el("div", "tex-main");
@@ -479,7 +482,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // ---- a notebook opened while this page is up (from the files beside it, a row's menu, Open as a notebook, an
   // upload): the notebook page's openId() asks here first (index.html, in a LaTeX build only) and its page is opened
   // by URL instead, as a board's is; without this it would be loaded unseen under the editor
-  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy("/?nb=" + encodeURIComponent(id)); return true; };
+  // (the notebook page's address: this page's own path on the CLI's page (/nb/<file>/, window.__SAGEBRUSH_LOCAL__), whose
+  //  server answers / with a listing; the site's root elsewhere)
+  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy(((globalThis as any).__SAGEBRUSH_LOCAL__ ? location.pathname : "/") + "?nb=" + encodeURIComponent(id)); return true; };
   (globalThis as any).__sbTexLeave = leaveThen;
   // another .tex (from the files beside this page, New, an example): opened here, in place, its URL pushed; a new tab
   // as before (boot.ts's hook); unsaved changes asked about first
@@ -503,7 +508,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const go = () => {
       const q = new URLSearchParams(location.search); q.set("tex", e.fid!);
       const at = typeof history.state?.sbTex === "number" ? history.state.sbTex : shownAt;
-      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", "/?" + q.toString());
+      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", location.pathname + "?" + q.toString());
       openHere(e.fid!);
     };
     // (a switch past its decision, its mount waiting on this editor's close: nothing of this mount is left to settle,
@@ -701,8 +706,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
           if (!r) k = { why: "not readable" };
           else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
           else {
-            const count = [...inputs.known.values()].filter((x) => "text" in x).length;
-            k = admitInput(r.content, inputBytes, count);
+            const count = includedCount(inputs.known);
+            k = admitInput(r.content, inputBytes, count, undefined, p);
             if ("text" in k) inputBytes += r.content.length;
           }
         }
@@ -941,7 +946,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop ? new BroadcastChannel(MADE_CHANNEL) : null;
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && !host.noAgent ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };

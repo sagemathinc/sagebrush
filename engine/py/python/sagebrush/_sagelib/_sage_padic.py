@@ -417,7 +417,7 @@ class pAdicGeneric_:
             import _sage_series
             return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
-        ns = _sage_poly.ring_names(names)
+        ns = _sage_poly.ring_names(names.strip() if isinstance(names, str) else names)
         if len(ns) != 1:
             # (Sage: a multivariate polynomial ring, Qp(5)['x,y'] or [('x', 'y')])
             raise NotImplementedError("multivariate polynomial rings over p-adic rings are not available in sagebrush yet")
@@ -649,6 +649,34 @@ def _series_pushout(X, Y):
     return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet)
 
 
+class _PadicExpansion:
+    """A finite sequence of digits displayed with its source element."""
+
+    def __init__(self, value, digits, mode):
+        self._value, self._digits, self._mode = value, digits, mode
+
+    def __repr__(self):
+        suffix = {"simple": "", "smallest": " (balanced)", "teichmuller": " (teichmuller)"}
+        return "%s-adic expansion of %s%s" % (self._value._x.p, self._value, suffix[self._mode])
+
+    def __iter__(self):
+        return iter(self._digits)
+
+    def __len__(self):
+        return len(self._digits)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            from itertools import islice
+            return islice(self, i.start, i.stop, i.step)
+        i = _sa()._c_long(i)
+        if i < 0:
+            raise ValueError("negative indices not supported")
+        if i >= len(self._digits):
+            raise PrecisionError("the element is not known to that precision")
+        return self._digits[i]
+
+
 class pAdicCappedRelativeElement:
     """An element of Zp(p, prec) or Qp(p, prec): p^v u + O(p^(v + r)).
 
@@ -874,6 +902,8 @@ class pAdicCappedRelativeElement:
 
         EXAMPLES::
 
+            sage: Zp(3, 6)(28).expansion()
+            3-adic expansion of 1 + 3^3 + O(3^6)
             sage: list(Zp(5, 6)(23).expansion()), Zp(5, 6)(23).expansion(1)
             ([3, 4, 0, 0, 0, 0], 4)
         """
@@ -891,7 +921,7 @@ class pAdicCappedRelativeElement:
             if lift_mode == "simple":
                 return _sa().Integer(x.u // x.p ** (n - x.v) % x.p)
         elif x.is_zero():
-            return []
+            return _PadicExpansion(self, [], lift_mode)
         start = x.v if P._field else min(0, x.v)
         if start_val is not None:
             start = _prec_arg(start_val)
@@ -913,8 +943,10 @@ class pAdicCappedRelativeElement:
         if n is not None:
             return next(d for e, d in enumerate(ds, x.v) if e == n)
         if start > x.v:
-            return [d for e, d in enumerate(ds, x.v) if e >= start]
-        return [_sa().Integer(0)] * (x.v - start) + list(ds)
+            out = [d for e, d in enumerate(ds, x.v) if e >= start]
+        else:
+            out = [_sa().Integer(0)] * (x.v - start) + list(ds)
+        return _PadicExpansion(self, out, lift_mode)
 
     def is_zero(self, absprec=None):
         """Whether self is zero (to its precision, or modulo p^absprec).

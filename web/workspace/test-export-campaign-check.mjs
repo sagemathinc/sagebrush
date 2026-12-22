@@ -1,5 +1,5 @@
 // ci: export-controls order=30
-// The campaign 3 parser and gate (export-campaign-check.mjs) on exact fixtures (grader's and daybreak2's list), and,
+// The campaign 3 parser and gate (export-campaign-check.mjs) on exact fixtures (the test review's and the hardening review's list), and,
 // given TRACE=<a saved run record from the scale test's trace pass>, on that real trace as saved and with one
 // main-thread MajorGC of 60 ms inserted into its export window: the unmodified trace judged as it was, the mutated one
 // failing the GC bound and nothing else.
@@ -49,7 +49,7 @@ const gcFails = (events) => judgeRun(runWith({ majorGc: gcOf(events) })).fix.len
   const e = [...base(), X("MajorGC", 10, 500, 60), X("MajorGC", 10, 9500, 60)];
   check(gcOf(e).length === 0, "MajorGCs before the click and after the export's end: outside the window, not counted");
 }
-// ---- r6 (campaign 3's finding; @sagebrush's ruling): the page's main thread, and the GC measure's availability
+// ---- r6 (campaign 3's finding; the coordinator's ruling): the page's main thread, and the GC measure's availability
 {
   // (two renderer processes, an idle one named first, as in campaign 3's runs 2 and 3)
   const idleFirst = [{ name: "thread_name", ph: "M", pid: 2, tid: 30, args: { name: "CrRendererMain" } }, ...base(), X("MajorGC", 10, 3000, 60), { name: "MajorGC", ph: "X", pid: 2, tid: 30, ts: 3000 * 1000, dur: 5 * 1000 }];
@@ -90,14 +90,14 @@ const gcFails = (events) => judgeRun(runWith({ majorGc: gcOf(events) })).fix.len
   const j = judgeRun(runWith({ heartbeatGap: maxGap(hb) }));
   check(maxGap(hb) === 531 && j.heartbeatGap === 531 && j.fix.length === 0, "a heartbeat series with a 531 ms gap: reported as 531, and no failure from the heartbeat alone");
 }
-// ---- r2 (daybreak2's R1, R2): each measure's availability; absent evidence is INVALID, never zero or a pass
+// ---- r2 (the hardening review's R1, R2): each measure's availability; absent evidence is INVALID, never zero or a pass
 {
   check(maxGap([]) === null && maxGap([5]) === null, "a series of zero or one time has no gap (null, not 0)");
   const inv = (over) => { const j = judgeRun(runWith(over)); return !j.valid && j.fix.length === 0; };
   check(inv({ progressWrites: 0, progressGap: null }), "no progress rewrite observed: the run is INVALID, not a pass");
   check(inv({ progressWrites: 1, progressGap: null }), "one progress rewrite observed: INVALID");
   check(inv({ progressWrites: 5, progressGap: 100 }), "five rewrites (the measure not activated: more than 10 needed): INVALID");
-  // (r3, grader's V-1: the boundary itself)
+  // (r3, the test review's V-1: the boundary itself)
   check(inv({ progressWrites: 10, progressGap: 100 }), "exactly 10 rewrites: not activated, INVALID");
   { const j = judgeRun(runWith({ progressWrites: 11, progressGap: 100 })); check(j.valid && j.fix.length === 0, "11 rewrites: activated, valid, no failure"); }
   // (r3, V-2: the handoff ends the series; a stall in the finishing tail is a gap)

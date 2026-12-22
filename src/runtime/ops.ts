@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -383,7 +383,14 @@ function seqBase(x: any): PyType | undefined {
   if (Array.isArray(x)) return (x as any).$t ? T.tuple : T.list;
   if (x instanceof PyByteArray) return T.bytearray;
   if (x instanceof PyBytes) return T.bytes;
+  if (arrayHooks.cls !== null && x instanceof arrayHooks.cls) return (T as any).$arrayType;
   return undefined;
+}
+// Whether t's method name is base's own: inherited, or assigned in a class body
+// (`__iter__ = dict.__iter__` holds base's self-checking form, CORR-57F-1).
+export function inheritsNative(t: PyType, base: PyType, name: string): boolean {
+  const m = lookupType(t, name), b = lookupType(base, name);
+  return m === b || (b !== undefined && m === b.$selfChecked);
 }
 function nativeSeqMethod(x: any, name: string): boolean {
   const base = seqBase(x);
@@ -440,7 +447,8 @@ function seqRepeat(seq: any, n: any): any {
   if (seq instanceof PrimBox) seq = seq.$v;
   if (typeof seq === "string") return strRepeat(seq, c);
   if (Array.isArray(seq)) return repeatArray(seq, c);
-  return repeatBytes(seq, c);
+  if (seq instanceof PyBytes) return repeatBytes(seq, c);
+  return lookupType((T as any).$arrayType, "__mul__")(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
   const [name, rname, bsym] = OPS[op];
@@ -466,16 +474,13 @@ export function binaryDunder(a: any, b: any, op: string): any {
   // types' own name)
   if (op === "add" && nativeSeqMethod(a, "__add__")) {
     const base = seqBase(a)!;
-    if (base === T.bytes || base === T.bytearray) raise(T.TypeError, `can't concat ${tb.$name} to ${ta.$name}`);
+    if (base === (T as any).$arrayType) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
+    if (base === T.bytes || base === T.bytearray) return lookupType(base, "__add__")(a, b);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
-  // (array.array's, likewise, if its type keeps array's __add__)
-  const arrayType = (T as any).$arrayType;
-  if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
-  // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -484,7 +489,11 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
   // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
-  const left = (x: any) => ((seqMul && seqRepeats(x)) || (op === "add" && (typeOf(x) as any).$sqConcat === true) ? undefined : special(x, name));
+  const left = (x: any) => {
+    if ((seqMul && seqRepeats(x)) || (op === "add" && x instanceof PyBytes && nativeSeqMethod(x, name))) return undefined;
+    if (op === "add" && (typeOf(x) as any).$sqConcat === true) return undefined;
+    return special(x, name);
+  };
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
   // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
   // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)
@@ -586,16 +595,17 @@ function addSlow(a: any, b: any): any {
     const r = a.concat(b);
     return (a as any).$t ? tuple(r) : r;
   }
-  if (a instanceof PyBytes) {
-    const bb = bufferOf(b);
-    if (bb !== undefined) {
-      const r = new Uint8Array(a.n + bb.length);
-      r.set(a.a.subarray(0, a.n), 0);
-      r.set(bb, a.n);
-      return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
-    }
-  }
+  if (a instanceof PyBytes && typeOf(a) === seqBase(a) && b instanceof PyBytes && typeOf(b) === seqBase(b)) return concatBytes(a, b);
   return binaryDunder(a, b, "add");
+}
+
+export function concatBytes(a: PyBytes, b: any): PyBytes {
+  const bb = bufferOf(b);
+  if (bb === undefined) raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+  const r = new Uint8Array(a.n + bb.length);
+  r.set(a.a.subarray(0, a.n), 0);
+  r.set(bb, a.n);
+  return a instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
 }
 
 export function sub(a: any, b: any): any {
@@ -1216,11 +1226,13 @@ function imulSlow(a: any, b: any): any {
   if (r !== NotImplemented) return r;
   if (Array.isArray(a) && (a as any).$t !== true && nativeSeqMethod(a, "__imul__")) return listInplaceRepeat(a, b);
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__imul__")) return bytearrayInplaceRepeat(a, b);
+  if (seqBase(a) === (T as any).$arrayType && nativeSeqMethod(a, "__imul__")) {
+    return lookupType((T as any).$arrayType, "__imul__")(a, seqCount(b));
+  }
   if (seqRepeats(a)) return seqRepeat(a, b);
-  if (seqRepeats(b)) return seqRepeat(b, a);
-  // (each type by its tp_name, as binaryDunder's refusal: x *= 0.5 for a Decimal x names 'decimal.Decimal')
-  const ta: any = typeOf(a), tb: any = typeOf(b);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${ta.$tpName ?? ta.$name}' and '${tb.$tpName ?? tb.$name}'`);
+  // A heap type's inplace slot does not fall back to repeating the right sequence.
+  if (seqRepeats(b) && (typeOf(a) as any).$heap !== true) return seqRepeat(b, a);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
@@ -1479,7 +1491,7 @@ export function contains(c: any, x: any): boolean {
     return SP.indexOf(c, x, 0) >= 0;
   }
   if (c instanceof PyDict && c.$cls === T.dict) return dictGet(c, x) !== undefined;
-  if (c instanceof PySet && (c.$cls === T.set || c.$cls === T.frozenset)) return dictGet(c.$d, x) !== undefined;
+  if (c instanceof PySet && (c.$cls === T.set || c.$cls === T.frozenset)) return setLookup(c, x);
   if (c instanceof PyBytes) {
     if (isPyInt(x)) {
       const v = Number(x);
@@ -1683,7 +1695,7 @@ export function hashExact(x: any): any {
   }
   // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; the test review's
   // TYPE-HASH-ROUND-1, a metaclass's result was rounded)
-  const cls = x !== null && typeof x === "object" && x.$cls !== undefined && !(x instanceof PySet) ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
+  const cls = x !== null && typeof x === "object" && x.$cls !== undefined ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
   if (cls !== undefined) {
     // (cls is typeOf(x))
     const f = hashSlot(x, cls);
@@ -1699,7 +1711,6 @@ export function hashExact(x: any): any {
     }
   }
   if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t === true) return normBig(hashTupleExact(x));
-  if (x instanceof PySet && x.$frozen) return normBig(hashFrozensetExact(x));
   return hashAny(x);
 }
 
@@ -1777,7 +1788,6 @@ export function hashAny(x: any): number {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
-  if (x instanceof PySet && x.$frozen) return Number(hashFrozensetExact(x));
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
@@ -1893,7 +1903,7 @@ export function hashSliceOf(a: any[]): any {
 }
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
-function hashFrozensetExact(x: PySet): bigint {
+export function hashFrozensetExact(x: PySet): bigint {
   return hashOfLanes(Array.from(setItems(x), hashLane));
 }
 // (a frozenset's hash from its members' own (hashLane), already computed, as CPython's frozenset_hash: what a union
@@ -2533,6 +2543,23 @@ export function forEach(x: any, f: (v: any) => void) {
   }
 }
 
+// forEach as CPython's PyObject_GetIter loops: a list or tuple subclass's own __iter__ is called (math.fsum,
+// statistics.fmean). (forEach itself now does too, for a subclass with its own __iter__; callers that read stored
+// items as CPython's PySequence_Fast or PySequence_GetItem do, math.dist's tuples and __all__, read them directly)
+export function forEachIterated(x: any, f: (v: any) => void) {
+  if (Array.isArray(x) && (x as any).$cls !== undefined && !layoutPlain((x as any).$cls)) {
+    const it = iter(x);
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0) pollInterrupt();
+      const v = next(it, ITER_DONE);
+      if (v === ITER_DONE) return;
+      f(v);
+    }
+  }
+  forEach(x, f);
+}
+const ITER_DONE = {};
+
 export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
@@ -2587,6 +2614,13 @@ const tooMany = (x: any, n: number) => {
   const known = t === T.list || t === T.tuple || t === T.dict ? `, got ${len(x)}` : "";
   return raise(T.ValueError, `too many values to unpack (expected ${n}${known})`);
 };
+// (numpy.ts: `x, y, z = a` of an exact 1-d ndarray of a plain real numeric dtype (bool, int, uint, float; never str,
+// object or complex) of exactly that length, its elements made as ndarray's __iter__ makes them, without the
+// iterator and its list; undefined for anything else, which iterates as before)
+let ndUnpack: ((x: any, n: number) => any[] | undefined) | null = null;
+export function registerNdUnpack(f: (x: any, n: number) => any[] | undefined): void {
+  ndUnpack = f;
+}
 export function unpack(x: any, n: number): any[] {
   if (Array.isArray(x)) {
     const c = (x as any).$cls;
@@ -2595,6 +2629,9 @@ export function unpack(x: any, n: number): any[] {
       if (x.length < n) raise(T.ValueError, `not enough values to unpack (expected ${n}, got ${x.length})`);
       tooMany(x, n);
     }
+  } else if (ndUnpack !== null && x !== null && typeof x === "object") {
+    const r = ndUnpack(x, n);
+    if (r !== undefined) return r;
   }
   const it = unpackIter(x);
   const out: any[] = [];
@@ -2652,6 +2689,24 @@ export function setAdd(s: PySet, v: any) {
 }
 // (each stored member of `from` added to `into` with its stored hash, never hashed again, an equal member already in
 // `into` kept, as CPython's set_merge)
+// Containment, discard, and remove retry an unhashable mutable set as a frozenset, as CPython's set_contains and
+// set_discard_key. Insertion still requires a hashable element.
+export function setLookup(s: PySet, key: any, remove = false): boolean {
+  let h: number | undefined;
+  if (key instanceof PySet && !key.$frozen) {
+    try {
+      h = dictKeyHash(s.$d, key);
+    } catch (e) {
+      if (!isExc(e, T.TypeError)) throw e;
+      const frozen = new PySet();
+      frozen.$frozen = true;
+      frozen.$d = key.$d;
+      key = frozen;
+    }
+  }
+  return remove ? dictDelete(s.$d, key, h) : dictGet(s.$d, key, h) !== undefined;
+}
+
 export function setMergeInto(into: PySet, from: PySet): void {
   const fd = from.$d, td = into.$d;
   if (fd.$buckets === null && td.$buckets === null) {
@@ -2785,9 +2840,46 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
+// A copy of a dict, as CPython 3.14's dict.copy (copy_lock_held). A compact
+// dict, one whose keys are at least two thirds of its entries counting the
+// deleted ones, has its table cloned: each entry keeps the hash stored with
+// it, so no key's __hash__ or __eq__ runs again. Any other is rebuilt by
+// inserting each key with its stored hash, in order (dict_dict_merge): no
+// __hash__ runs, but colliding keys are compared with __eq__, so a key made
+// equal to an earlier one since it was stored merges into it (the earlier
+// key, the later value). Deleted entries are counted since the dict was
+// made, cleared or copied compactly; CPython's resizes on growth, which also
+// drop them, are not modelled.
 export function dictCopy(d: PyDict): PyDict {
+  const used = d.$m.size;
+  if (d.$dead > 0 && d.$m.constructor === Map && used < Math.floor(((used + d.$dead) * 2) / 3)) {
+    const r = new PyDict();
+    for (const [k, v] of [...d.$m]) {
+      if (k !== null && typeof k === "object") dictSet(r, k.k, v, k.h);
+      else dictSet(r, dictKeyOf(d, k), v);
+      if (d.$m.size !== used) raise(T.RuntimeError, "dict mutated during update");
+    }
+    return r;
+  }
   const r = new PyDict();
-  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
+  r.$dead = d.$dead;
+  const m = r.$m;
+  let buckets: Map<number, any[]> | null = null;
+  for (const [k, v] of d.$m) {
+    if (k !== null && typeof k === "object") {
+      // (an object key's entry {k, h}: a new one, so that the two dicts'
+      // buckets stay apart)
+      const e = { k: k.k, h: k.h };
+      buckets ??= new Map();
+      const list = buckets.get(e.h);
+      if (list === undefined) buckets.set(e.h, [e]);
+      else list.push(e);
+      m.set(e, v);
+    } else m.set(k, v);
+  }
+  r.$buckets = buckets;
+  if (d.$orig !== null && d.$orig.size > 0) r.$orig = new Map(d.$orig);
+  r.$hasNum = d.$hasNum;
   return r;
 }
 const NO_KEYS = {};
@@ -3141,7 +3233,14 @@ function byteValue(v: any): number {
 }
 
 function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
-  const src: Uint8Array = bufferOf(v)?.slice() ?? Uint8Array.from(toArray(v).map(byteValue));
+  // (otherwise bytearray(v), as CPython's: each item converted as the iteration yields it, so a bad item raises
+  // before the iterator's later error)
+  let src: Uint8Array | undefined = bufferOf(v)?.slice();
+  if (src === undefined) {
+    const out: number[] = [];
+    forEach(v, (x) => void out.push(byteValue(x)));
+    src = Uint8Array.from(out);
+  }
   const [start, step, n] = sliceIndices(k, o.n);
   if (step === 1) {
     if (src.length !== n) checkResizable(o);

@@ -1,5 +1,5 @@
 // ci: web-runner order=121 chrome
-// pathlib on the browser's file system (P3a: the friction plan's step 2; @sagebrush's ruling, Nov 7: pinned on the
+// pathlib on the browser's file system (P3a: the friction plan's step 2; the coordinator's ruling, Nov 7: pinned on the
 // CLI's real file system, test/pathlib.test.ts, and on the browser worker's, here), in headless Chromium against the
 // built worker (web/worker.ts, web/shims/fs.ts):
 //   - test/pathlib_cases.py, run in a worker, prints what CPython 3.14 prints for it, line for line (each run in a

@@ -88,7 +88,7 @@ class RealDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -233,6 +233,16 @@ class RealDoubleElement(float):
     """
 
     __slots__ = ()
+
+    def prec(self):
+        """Return the precision in bits.
+
+        EXAMPLES::
+
+            sage: RDF(-3).prec()
+            53
+        """
+        return 53
 
     def __repr__(self):
         return _frepr(self)
@@ -744,7 +754,7 @@ class ComplexDoubleField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Double Field
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __new__(cls):
         if cls._instance is None:
@@ -903,7 +913,7 @@ class ComplexDoubleElement:
 
     __slots__ = ("_z",)
 
-    def __init__(self, re, im=0.0):
+    def __init__(self, re, im):
         self._z = complex(float(re), float(im))
 
     def __repr__(self):
@@ -1021,23 +1031,30 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
+        z = self._z
+        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
+            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
+            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
+            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
+            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
+            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
+            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
+            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
+            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
+            if e == -1:
+                nan = float("nan")
+                return ComplexDoubleElement(nan, nan)
+            odd = e % 2 and e > -2 ** 53
+            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
         w = self._c(e)
         if w is None:
             # (no number: the other operand's power, M.__rpow__)
             return NotImplemented
-        z = self._z
         if z == 0:
             # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one is 0.0 (Codex review of #9255))
+            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
-            if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
-                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
-                if e == -1:
-                    nan = float("nan")
-                    return ComplexDoubleElement(nan, nan)
-                return ComplexDoubleElement(float("inf"), 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
@@ -1304,7 +1321,7 @@ def _elt(base, x):
 def _from_array(base, a):
     import _sage_ffmat
     # (the result's size and heap, over the complex field when the array is
-    # complex, before tolist() or any element is made: daybreak2's
+    # complex, before tolist() or any element is made: the hardening review's
     # HARD-21A-1)
     cx = getattr(getattr(a, "dtype", None), "kind", "c") == "c"
     _sage_ffmat._admit_size(base if _is_complex_base(base) or not cx else (CDF if base is RDF else _sa().CC),
@@ -1545,13 +1562,9 @@ def _norm(M, p=2):
     a = _array(M)
     if p == "frob" or p == "fro":
         return RealDoubleElement(float(np.linalg.norm(a, "fro")))
-    if p == _Infinity_sym():
-        return RealDoubleElement(float(np.linalg.norm(a, np.inf)))
-    return RealDoubleElement(float(np.linalg.norm(a, p)))
-
-
-def _Infinity_sym():
-    return float("inf")
+    from _sage_ffmat import _inf_sign
+    sign = _inf_sign(p)
+    return RealDoubleElement(float(np.linalg.norm(a, sign * np.inf if sign else p)))
 
 
 def _solve_right(M, b):

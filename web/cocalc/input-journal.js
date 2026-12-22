@@ -14,6 +14,41 @@ const WINDOW_MS = 2000, MAX_BYTES = 64000;
 const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
 const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart : ta.selectionEnd;
 
+// A run's error lines: the locations its error names in the cell, never text that only looks like one (#16225).
+// - A raised error's own output (a <pre> marked sbKind "error", web/notebook/notebook.js appendText): its message
+//   (sbError.evalue) taken out, then traceback frames and IPython cell headers (indented as IPython prints them).
+// - A MATLAB or Magma run's own error shapes, raised or on stderr, only in a run of that language: prose on stderr in
+//   another language's cell never counts (#18305). The run's language and source are the ones it was sent with, so an
+//   edit or a language switch while it runs changes nothing.
+//   - MATLAB's stack (lib/_matlab.py report_cell: each "Error in f (line N)" after an empty line);
+//   - a MATLAB syntax error (src/matlab.ts matlabSyntaxMessage: "line N", the message, an empty line, then the run's
+//     own line N exactly as sent and its caret, #18256): text in that shape that doesn't quote the run's line N is
+//     not one;
+//   - a Magma syntax error (src/notebook-session.ts: the ">>" line, the caret line, then "User error: bad syntax: ...
+//     (line N)").
+const FRAMES = /^\s*File "[^"\n]+", line (\d+)\b|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
+const MATLAB = /\n\nError in [^\n]*? \(line (\d+)\)(?=\n|$)/g;
+const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n([^\n]*)\n *\^$/gm;
+const MAGMA = /^>> [^\n]*\n *\^\nUser error: bad syntax: [^\n]* \(line (\d+)\)$/gm;
+export function errorLines(el, { mode = null, source = "" } = {}) {
+  let text = String(el.textContent ?? "");
+  const found = [];
+  if (el.sbKind === "error") {
+    const message = el.sbError?.evalue;
+    if (typeof message === "string" && message) {
+      const at = text.lastIndexOf(message);
+      if (at >= 0) text = text.slice(0, at) + text.slice(at + message.length);
+    }
+    for (const m of text.matchAll(FRAMES)) found.push(m[1] ?? m[2]);
+  }
+  if (mode === "matlab") {
+    for (const m of text.matchAll(MATLAB)) found.push(m[1]);
+    const lines = String(source).split("\n");
+    for (const m of text.matchAll(MATLAB_SYNTAX)) if (lines[Number(m[1]) - 1] === m[2]) found.push(m[1]);
+  } else if (mode === "magma") for (const m of text.matchAll(MAGMA)) found.push(m[1]);
+  return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+}
+
 export class InputJournal {
   constructor(recorder, root) {
     this.recorder = recorder;
@@ -140,18 +175,19 @@ export class InputJournal {
   }
 
   agent(name, id, from, to) {
-    this.add(null, "agent:" + name, id, this.recorder.history.changedChars(from, to));
+    // (counted as the editor holds the text: its line endings normalized to \n, as a paste's are)
+    const lf = (s) => String(s).replace(/\r\n?/g, "\n");
+    this.add(null, "agent:" + name, id, this.recorder.history.changedChars(lf(from), lf(to)));
   }
 
-  run(cell, failed) {
+  // (`sent`: the run as it was sent, {mode, source}: its language says which runtime's error shapes its output can
+  //  hold, whatever the page shows by the time it ends)
+  run(cell, failed, sent = {}) {
     if (this.closed) return;
     const lines = new Set();
     if (failed) for (const el of cell.out.querySelectorAll("pre.txt")) {
       if (el.sbKind !== "error" && !el.querySelector(".e")) continue;
-      for (const m of el.textContent.matchAll(/(?:^\s*File ".+?", |^Cell [^\n]*?, |\()line (\d+)\b/gm)) {
-        const n = Number(m[1]);
-        if (Number.isSafeInteger(n) && n > 0) lines.add(n);
-      }
+      for (const n of errorLines(el, { mode: sent?.mode ?? null, source: sent?.source ?? "" })) lines.add(n);
     }
     this.add(null, "run", cell.id, [...lines]);
   }

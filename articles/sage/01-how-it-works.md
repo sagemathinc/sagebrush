@@ -174,11 +174,15 @@ fields and Buchmann's method for general fields (see
 [class groups](/articles/number-theory/04-class-groups)). By default
 `proof.number_field()` is true. The fast analytic certificate proves the
 result when only GRH remains in the engine's assumptions (see `lib/_erh.py`).
-A stopping estimate or a probable prime in the maximal order raises
-`NotImplementedError` unless you pass `proof=False` or disable the flag.
-For an independent proof without RH, use
-`K.class_group(proof=True, unconditional=True)`. The same options work for
-`class_number`, `regulator`, `unit_group` and `units`.
+The maximal order computation proves large primes with Miller's test
+under GRH. Its work allowance (`poly.work`) is unlimited by default.
+If work or memory limits prevent a prime proof, or if the result relies
+on a stopping estimate, Sagebrush raises `NotImplementedError` unless
+you pass `proof=False` or disable the flag.
+Use `K.class_group(proof=True, unconditional=True)` for the independent
+class group certificate. Both certificates require the same maximal order
+checks. These options also work for `class_number`, `regulator`,
+`unit_group` and `units`.
 
 `unit_group()` reports the rank and torsion order and also checks that all
 roots of unity have been found when proof is enabled. `units()` returns an
@@ -292,8 +296,9 @@ as a bug.
 **`proof=True` means proven.** Where Sage distinguishes proven from
 probable results, Sagebrush does too:
 
-- `is_prime(n)` with `proof=True` either proves primality or raises
-  `NotImplementedError`. "Composite" is always proven.
+- `is_prime(n)` with `proof=True` proves the answer or raises a resource
+  error if the proof exceeds the available work or memory. "Composite"
+  is always proven.
 - Class groups use the analytic proof by default (see `lib/_erh.py`).
 - Gröbner bases over $\mathbb{Q}$ are proven by default, as Sage expects.
 

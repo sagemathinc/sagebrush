@@ -3,21 +3,23 @@
 # notebooks and data, and 3D views made by running the notebooks with
 # Sagebrush.  Run after `bun web/build.ts` and `npm run build`:
 #
-#   sh web/demo/jfm/build.sh [directory with the published files]
+#   sh web/demo/jfm/build.sh DATA_DIR INTRO_DIR
 #
-# The directory (default ~/scratch/cup) has U-vortices-plot.ipynb,
+# (or set JFM_DATA_DIR and JFM_INTRO_DIR; both directories are required)
+#
+# The data directory has U-vortices-plot.ipynb,
 # U-vortices_data.mat and D-vortices-data.mat.  The D notebook is the U one
 # with its own data file and color range, as published.
 #
 # Also the notebooks of "Introducing JFM Notebooks" (Meneveau & Caulfield,
 # J. Fluid Mech. 952, E1, 2022; CC BY 4.0): its supplementary material
 # (S002211202200903Xsup001.zip from the article's page), unzipped in the
-# second directory (default ~/scratch/jfm-intro).  A file over the host's
+# second directory.  A file over the host's
 # 25 MiB limit (figure 3's data.npy) is served in parts with a manifest the
 # page joins (file=...parts.json).
 set -e
-src=${1:-$HOME/scratch/cup}
-intro=${2:-$HOME/scratch/jfm-intro}/S002211202200903Xsup001
+src=${1:-${JFM_DATA_DIR:?usage: sh web/demo/jfm/build.sh DATA_DIR INTRO_DIR (or set JFM_DATA_DIR)}}
+intro=${2:-${JFM_INTRO_DIR:?usage: sh web/demo/jfm/build.sh DATA_DIR INTRO_DIR (or set JFM_INTRO_DIR)}}/S002211202200903Xsup001
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 out=$root/web/site/public/demo/jfm

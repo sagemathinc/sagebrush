@@ -1,6 +1,6 @@
 // ci: web-browser/board-unit.1 order=130 runner=bun
 // boardMerge3 (web/board/merge.ts; plan-board-open-edit r7 §3), on records as
-// history.ts makes them: fixed cases (astra's probes among them) and seeded
+// history.ts makes them: fixed cases (the correctness review's probes among them) and seeded
 // random boards and edits: symmetry, determinism, merge3(x, x, y) == y, and no
 // edit lost (each change present in the result, or reported with its
 // alternative); the work ledger at its exact bound and one unit less.
@@ -31,7 +31,7 @@ const board = recs({
 
 // ---- fixed cases
 {
-  // astra's probe: crossed reparenting (A under B on one side, B under A on the other): no record lost
+  // the correctness review's probe: crossed reparenting (A under B on one side, B under A on the other): no record lost
   const x = edit(board, "a", (r) => ({ ...r, parent: "b" })), y = edit(board, "b", (r) => ({ ...r, parent: "a" }));
   const r = m3(board, x, y);
   check(!r.refused, "crossed reparenting: merged, not refused");
@@ -40,7 +40,7 @@ const board = recs({
   check(canon(m3(board, y, x).records) === canon(r.records), "crossed reparenting: symmetric");
 }
 {
-  // astra's probe: extension fields survive a merge on both sides
+  // the correctness review's probe: extension fields survive a merge on both sides
   const x = edit(board, "n", (r) => ({ ...r, x: 5 })), y = edit(board, "n", (r) => ({ ...r, text: "hello brave world" }));
   const r = m3(board, x, y);
   const n = item(r.records, "n");
@@ -76,14 +76,14 @@ const board = recs({
   check(short.every((r) => r.refused === "work"), `every budget below ${used} units refused as work: ${JSON.stringify(short.map((r) => r.refused ?? "merged"))}`);
 }
 {
-  // (astra, #197) a merged text that is the word "exhausted" is merged, not taken for exhaustion, in both orders
+  // (the correctness review, #197) a merged text that is the word "exhausted" is merged, not taken for exhaustion, in both orders
   const base3 = edit(board, "n", (r) => ({ ...r, text: "x\nexhausteD" }));
   const x = edit(base3, "n", (r) => ({ ...r, text: "exhausteD" })), y = edit(base3, "n", (r) => ({ ...r, text: "x\nexhausted" }));
   const r1 = m3(base3, x, y), r2 = m3(base3, y, x);
   check(!r1.refused && !r2.refused && item(r1.records, "n").text === "exhausted" && item(r2.records, "n").text === "exhausted", `a merged text "exhausted": merged, both orders (${JSON.stringify([r1.refused, r2.refused])})`);
 }
 {
-  // (daybreak2, #197) a line diff past TEXT_DIFF_PRODUCT_LIMIT end to end: refused as work, never a conflict or a result
+  // (the hardening review, #197) a line diff past TEXT_DIFF_PRODUCT_LIMIT end to end: refused as work, never a conflict or a result
   const n = 2000;
   const base3 = edit(board, "n", (r) => ({ ...r, text: Array.from({ length: n }, (_, i) => `b${i}\n`).join("") }));
   const x = edit(base3, "n", (r) => ({ ...r, text: Array.from({ length: n + 1 }, (_, i) => `a${i}\n`).join("") }));
@@ -143,7 +143,7 @@ const board = recs({
   check(!r.records.some((e) => e.type === "edge"), "an edge with a missing end: removed");
   check(r.reports.some((p) => p.kind === "edge-removed") && r.alternatives.some((p) => p.records?.some((x) => x.record.id === "n")), "...reported, its end restorable");
 }
-// astra2's CORR-PR121-3: a removed edge that was edited comes back, with every edit and the ends it needs
+// the correctness review's CORR-PR121-3: a removed edge that was edited comes back, with every edit and the ends it needs
 for (const gone of [["a"], ["a", "b"]]) {
   const base = recs({ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], edges: [{ from: "a", to: "b", label: "old" }] });
   const x = drop(base, (r) => (r.type === "item" && gone.includes(r.id)) || r.type === "edge");
@@ -166,7 +166,7 @@ for (const gone of [["a"], ["a", "b"]]) {
     check(!again.refused && again.records.some((q) => q.type === "edge" && q.label === "new"), `edited dangling edge (${gone}): the restored board is whole`);
   }
 }
-// astra2's CORR-PR121-1: a field named "__proto__" (or any inherited name) merged field by field stays a field
+// the correctness review's CORR-PR121-1: a field named "__proto__" (or any inherited name) merged field by field stays a field
 for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   const base = toRecords(JSON.parse(`{"format":"sagebrush-board","version":1,"nodes":[{"id":"n","text":"old","x":0,${JSON.stringify(name)}:{"keep":true}}],"edges":[]}`));
   const a = base.map((r) => (r.type === "item" ? { ...r, x: 1 } : r)), b = base.map((r) => (r.type === "item" ? { ...r, text: "new" } : r));

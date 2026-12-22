@@ -156,7 +156,7 @@ const DELETION_RECORD_DAYS = 30, ADMIN_RECORD_DAYS = 365, DELETION_RECORDS_MAX =
  * share's attempt gets 410 for DELETION_RECORD_DAYS, or until the account has deleted this many newer
  * shares; after either, it makes a new share with a new id (the deleted link stays dead).  So the table
  * holds at most MAX_COLLECTIONS + RETIRED_RECEIPTS_MAX rows per account, however fast shares are made
- * and deleted (daybreak3's S1).
+ * and deleted (the hardening review's S1).
  */
 const RETIRED_RECEIPTS_MAX = 1000;
 /** the deleted shares' receipts past their days, removed per scheduled run: pages of 500, until none is left or this many */
