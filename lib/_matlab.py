@@ -2047,7 +2047,7 @@ class StrArr:
 
     def __init__(self, a, shape):
         self.a = a
-        self.shape = tuple(shape)
+        self.shape = _canon_dims(shape)
 
     def _like(self, a, shape):
         return _strarr(a, shape)
@@ -2226,7 +2226,12 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
-    return field(obj, name)
+    return field_b(obj, name)
+
+
+def cfield_b(obj, name, ctx):
+    """cfield as the base of a further index (field_b)"""
+    return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
 def cfield(obj, name, ctx):
@@ -3144,6 +3149,9 @@ def _positions(dims, args):
         if colon_:
             out = (total, 1)
         else:
+            if idx.size == 0 and type(args[0]) is not Char and _isnumlike(args[0]) and _numel(args[0]) == 1:
+                # (the index is one false: A(false) is 0-by-0, a vector's too, as find(false) is)
+                return idx.reshape((0, 0)), (0, 0)
             src_vec = len(dims) == 2 and (dims[0] == 1 or dims[1] == 1)
             ivec = len(idims) == 2 and (idims[0] == 1 or idims[1] == 1)
             if src_vec and ivec and not (dims[0] == 1 and dims[1] == 1):
@@ -3318,6 +3326,32 @@ def brace(obj, args):
     if not vals:
         raise _err("Index exceeds the number of array elements. Index must not exceed %d." % _numel(obj), "MATLAB:badsubscript")
     return vals[0]
+
+
+def _one_base(k, kind):
+    if k > 1:
+        raise _err("Intermediate %s indexing produced a comma-separated list with %d values, but it must produce a single value "
+                   "when followed by subsequent indexing operations." % ("brace '{}'" if kind == "b" else "dot '.'", k),
+                   "MATLAB:index:expected_one_output_from_intermediate_indexing")
+
+
+def brace_b(obj, args):
+    """c{args} as the base of a further index, c{args}(k) or c{args}.f: one value only"""
+    if type(obj) is not Cell or len(args) != 1 or type(args[0]) is not float:
+        vals = brace_cs(obj, args)
+        _one_base(len(vals), "b")
+        if len(vals) == 1:
+            return vals[0]
+    return brace(obj, args)
+
+
+def field_b(obj, name):
+    """s.name as the base of a further index, s.name(k) or s.name.f: of one structure only"""
+    if type(obj) is Struct or type(obj) is HandleArr:
+        if type(obj) is Struct and name not in obj.fields:
+            return field(obj, name)  # (its error)
+        _one_base(len(obj.a), "f")
+    return field(obj, name)
 
 
 def fieldname(v):
@@ -3527,6 +3561,14 @@ def assign(base, path, v):
     return _asg(base, path, 0, v)
 
 
+def _new_field(name):
+    """a structure field's name, checked where the field is made: a letter, then letters, digits and underscores,
+    namelengthmax (63) characters at most (struct's page)"""
+    if not _re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,62}", name):
+        raise _err('Invalid field name: "%s".' % name, "MATLAB:AddField:InvalidFieldName")
+    return name
+
+
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
@@ -3563,6 +3605,7 @@ def _asg(cur, path, i, v):
                 raise _err("Scalar structure required for this assignment.")
         d = s.a[0]
         if arg not in d:
+            _new_field(arg)
             s.fields.append(arg)
             for e in s.a:
                 e[arg] = _empty_double()
@@ -3579,13 +3622,32 @@ def _asg(cur, path, i, v):
         if inner is not None and _isempty_double(inner):
             inner = None
         nv = _asg(inner, path, i + 1, v)
-        if cur is None and type(nv) is Struct:
-            cur = Struct([], (0, 0), list(nv.fields))
+        if type(nv) is Struct:
+            if cur is None:
+                cur = Struct([], (0, 0), list(nv.fields))
+            elif type(cur) is Struct:
+                # (S(k).f = v: a field new to S is added to every element, [] in the others, and a new element has all of S's)
+                for S, T in ((cur, nv), (nv, cur)):
+                    for f in T.fields:
+                        if f not in S.fields:
+                            S.fields.append(f)
+                            for e in S.a:
+                                e[f] = _empty_double()
         return _assign_paren(cur, arg, nv)
     # brace
     c = cur
     if c is None or _isempty_double(c):
         c = Cell([], (0, 0))
+    if type(c) is Str or type(c) is StrArr:
+        # (S{k} of a string array is its element's character vector: S{k}(2) = '-' changes one of its characters)
+        if not last:
+            if type(v) is Str and v.s is not None:
+                v = Char(v.s)
+            v = _asg(brace_b(c, arg), path, i + 1, v)
+        if type(v) is not Char or len(_dims(v)) != 2 or _dims(v)[0] > 1:
+            raise _err("Unable to perform assignment: an element of a string array indexed with braces takes a character vector.",
+                       "MATLAB:string:MustBeCharVector")
+        return _assign_paren(c, arg, Str(v.text()))
     if type(c) is not Cell:
         raise _err("Unable to perform assignment because brace indexing is not supported for variables of this type.", "MATLAB:cellAssToNonCell")
     if last:
@@ -3682,9 +3744,13 @@ def _grow_dims(dims, args, vdims):
         return tuple(list(grown[:n - 1]) + list(dims[n - 1:])) if grown[:n - 1] != d[:n - 1] else dims
     # vdims: the right side's non-singleton dimensions, for colons over empty dimensions
     vnon = [x for x in vdims if x != 1]
+    none = _prod(dims) == 0 and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
     for k in range(n):
         a = args[k]
         if a is COLON:
+            if none:
+                # (another subscript selects nothing: nothing is assigned, and the colon adds nothing)
+                continue
             if d[k] == 0 and _prod(dims) == 0:
                 d[k] = vnon.pop(0) if vnon else 1
             elif vnon and d[k] == vnon[0]:
@@ -3804,6 +3870,9 @@ def _assign_paren_any(cur, args, v, brace=False):
         tc = StrArr
     if tv is Cell and (tc is np.ndarray or tc is Char):
         raise _err("Conversion to %s from cell is not possible." % class_(cur), "MATLAB:invalidConversion")
+    if tc is Struct and tv is Struct and not cur.a and not cur.fields:
+        # (struct([]), of no fields and no elements, takes the fields of the structure assigned into it)
+        cur = Struct([], cur.shape, list(v.fields))
     if tc is Struct and _isempty_double(v):
         # (an empty value that isn't the literal [] is assigned, not deleted: into a struct array, MATLAB's error)
         raise _err("Assignment between unlike types is not allowed.")
@@ -3836,6 +3905,10 @@ def _assign_paren_any(cur, args, v, brace=False):
             raise _err("Unable to perform assignment because the left and right sides have a different number of elements.",
                        "MATLAB:matrix:singleSubscriptNumelMismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
+    if nv > 1 and len(args) > 1 and [k for k in out if k != 1] != [k for k in vd if k != 1]:
+        # (with two subscripts or more the sizes must agree but for dimensions of 1, not only the counts)
+        raise _err("Unable to perform assignment because the size of the left side is %s and the size of the right side is %s."
+                   % ("-by-".join(str(k) for k in out), "-by-".join(str(k) for k in vd)), "MATLAB:subsassigndimmismatch")
     if grows:
         # (the positions being assigned: an object array's growth makes no default object for them)
         if made is None:
@@ -3856,19 +3929,10 @@ def _assign_paren_any(cur, args, v, brace=False):
     if tc is Struct:
         if type(v) is not Struct:
             raise _err("Conversion to struct from %s is not possible." % class_(v), "MATLAB:invalidConversion")
-        for f in v.fields:
-            if f not in cur.fields:
-                cur.fields.append(f)
-                for e in cur.a:
-                    e[f] = _empty_double()
+        if set(v.fields) != set(cur.fields):
+            raise _err("Subscripted assignment between dissimilar structures.", "MATLAB:heterogeneousStrucAssignment")
         for k, p in enumerate(pos):
             src = v.a[0 if nv == 1 else k]
-            if set(src.keys()) != set(cur.fields):
-                if len(cur.a) > 1 or nv > 1:
-                    if any(f not in src for f in cur.fields):
-                        src = dict(src)
-                        for f in cur.fields:
-                            src.setdefault(f, _empty_double())
             cur.a[int(p)] = cp(src) if nv == 1 and k else src
         return cur
     if tc is ObjArr:
@@ -4014,6 +4078,9 @@ def _delete(cur, args):
             keep = np.array([], dtype=np.int64)
         else:
             idx, _, _ = _del_ivec(a, total, -1)
+            if idx.size == 0:
+                # (nothing deleted: A keeps its size)
+                return cur
             mask = np.ones(total, dtype=bool)
             mask[idx] = False
             keep = np.nonzero(mask)[0]
@@ -4204,8 +4271,10 @@ def _cat(vals, dim, narrow=True, keep=None):
         for v in parts:
             if type(v) is not Struct:
                 raise _err("Concatenation of a struct with a value of another type is not possible.")
-        f0 = parts[0].fields
-        for v in parts[1:]:
+        # (an empty structure's fields count too, but for struct([]), which has none)
+        schemas = [v for v in vals if type(v) is Struct and (v.a or v.fields)] or parts
+        f0 = schemas[0].fields
+        for v in schemas[1:]:
             if set(v.fields) != set(f0):
                 raise _err("Concatenation of structures requires that their fields be the same.", "MATLAB:catenate:structFieldBad")
         return _cat_containers(parts, dim, Struct)
@@ -4939,7 +5008,7 @@ def _blocks(v):
             return ["  %s char array" % _dimstr(d)], ["\n".join("    '%s'" % r for r in v.rows())], False
         return ["  %s char array" % _dimstr(d)], ["    " + repr(v.text())], False
     if t is Str:
-        return [], ['    "%s"' % v.s], True
+        return [], ['    "%s"' % v.s if v.s is not None else "    <missing>"], True
     if t is StrArr:
         d = v.shape
         if not v.a:
@@ -5085,7 +5154,7 @@ def _disp_text(v):
             return ""
         return "\n".join(v.rows()) + "\n"
     if t is Str:
-        return v.s + "\n"
+        return ("<missing>" if v.s is None else v.s) + "\n"
     head, body, obj = _blocks(v)
     if t is ObjArr:
         return "\n\n".join(head + body) + "\n\n"
@@ -6008,6 +6077,15 @@ def _pad_rows(rows):
     return _rows_char([r.ljust(w) for r in rows])
 
 
+def _cell_string(e):
+    """one cell's content as string() converts it: a character vector's text, a number's digits"""
+    if _isnumlike(e) and type(e) is not Char:
+        if _numel(e) != 1:
+            raise _err("Conversion to string from cell is not possible: each cell must hold a character vector, a string scalar or one number.")
+        return string_(e).s
+    return _text(e)
+
+
 @_bs("string")
 def string_(x):
     t = type(x)
@@ -6019,12 +6097,14 @@ def string_(x):
             return Str(x.text())
         return StrArr(x.rows(), (d[0], 1))
     if t is Cell:
-        return _strarr([_text(e) for e in x.a], x.shape)
+        return _strarr([_cell_string(e) for e in x.a], x.shape)
     if _isnumlike(x):
         a = _arr(x)
         if a.dtype.kind == "c":
             return _strarr([_num2str_scalar(complex(v)) for v in a.reshape(-1)], _dims(x))
-        return _strarr([_num2str_g(float(v)) if a.dtype.kind != "b" else ("true" if v else "false") for v in a.reshape(-1)], _dims(x))
+        # (NaN is <missing>, string's page)
+        return _strarr([("true" if v else "false") if a.dtype.kind == "b" else None if v != v else _num2str_g(float(v))
+                        for v in a.reshape(-1)], _dims(x))
     raise _err("Conversion to string from %s is not possible." % class_(x))
 
 
@@ -6042,7 +6122,8 @@ def cellstr_(x):
     if type(x) is Cell:
         return cp(x)
     if type(x) is Char:
-        rows = [r.rstrip(" ") for r in x.rows()] if x.a.size else [""]
+        # (each row without its trailing white space, but for the significant kind, no-break spaces: cellstr's page)
+        rows = [r.rstrip(_STRCAT_WS) for r in x.rows()] if x.a.size else [""]
         return Cell([Char(r) for r in rows], (len(rows), 1))
     if type(x) is Str:
         return Cell([Char(x.s)], (1, 1))
@@ -8351,7 +8432,7 @@ def trapz_(*args):
 
 @_bs("reshape")
 def reshape_(x, *args):
-    x = ObjArr(x.cls, [x], (1, 1)) if type(x) is Obj else x
+    x = ObjArr(x.cls, [x], (1, 1)) if type(x) is Obj else StrArr([x.s], (1, 1)) if type(x) is Str else x
     n = _numel(x)
     if not args:
         raise _err("Not enough input arguments.")
@@ -10300,7 +10381,7 @@ def mat2str_(x, *opts):
             return Char("''")
         return Char("[" + ";".join("'" + r.replace("'", "''") + "'" for r in rows) + "]")
     if t is Str:
-        return Char('"' + x.s + '"')
+        return Char('"' + x.s + '"' if x.s is not None else "string(missing)")
     if not _isnumlike(x):
         raise _err("Input argument must be a numeric, character, or logical array.")
     d = _dims(x)
@@ -11374,35 +11455,28 @@ def cell_(*args):
 def struct_(*args):
     if not args:
         return Struct([{}], (1, 1), [])
-    if len(args) == 1 and type(args[0]) is Obj:
-        return _cd().to_struct(args[0])
+    if len(args) == 1:
+        if type(args[0]) is Obj:
+            return _cd().to_struct(args[0])
+        if _isempty_double(args[0]):
+            return Struct([], (0, 0), [])
+        if type(args[0]) is Struct:
+            return cp(args[0])
     if len(args) % 2:
         raise _err("Field and value input arguments must come in pairs.")
-    names = []
-    vals = []
-    shape = (1, 1)
-    n = 1
+    vals = {}  # (a name given twice is one field, its last value)
+    shape = None
     for k in range(0, len(args), 2):
-        names.append(_text(args[k]))
         v = args[k + 1]
-        vals.append(v)
+        vals[_new_field(_text(args[k]))] = v
         if type(v) is Cell and len(v.a) != 1:
-            if n != 1 and len(v.a) != n:
+            if shape is not None and v.shape != shape:
                 raise _err("Array dimensions of input cell arrays must match.", "MATLAB:StructConversion:DimensionMismatch")
-            n = len(v.a)
             shape = v.shape
-    items = []
-    for i in range(n):
-        d = {}
-        for name, v in zip(names, vals):
-            if type(v) is Cell:
-                d[name] = cp(v.a[i if len(v.a) > 1 else 0]) if v.a else _empty_double()
-            else:
-                d[name] = cp(v)
-        items.append(d)
-    if n == 0:
-        return Struct([], shape, names)
-    return Struct(items, shape, names)
+    if shape is None:
+        shape = (1, 1)
+    items = [{f: cp(v.a[i if len(v.a) > 1 else 0]) if type(v) is Cell else cp(v) for f, v in vals.items()} for i in range(_prod(shape))]
+    return Struct(items, shape, list(vals))
 
 
 @_bs("fieldnames")
@@ -11441,7 +11515,15 @@ def isfield_(s, name):
 
 @_bs("rmfield")
 def rmfield_(s, name):
-    names = [_text(e) for e in name.a] if type(name) is Cell else [_text(name)]
+    if type(name) is Cell:
+        names = [_text(e) for e in name.a]
+    elif type(name) is StrArr:
+        names = list(name.a)
+    elif type(name) is Char and _dims(name)[0] > 1:
+        names = [e.rstrip(" ") for e in name.rows()]  # (a row a name)
+    else:
+        names = [_text(name)]
+    names = list(dict.fromkeys(names))
     for n in names:
         if n not in s.fields:
             raise _err("Unrecognized field name \"%s\"." % n)
@@ -11535,11 +11617,20 @@ def cell2mat_(c):
         raise _err("cell2mat: C must be a cell array.")
     if not c.a:
         return np.zeros((0, 0))
-    rows, cols = c.shape[0], _prod(c.shape[1:])
-    rowvals = []
-    for i in range(rows):
-        rowvals.append(_cat([c.a[j * rows + i] for j in range(cols)], 2) if cols > 1 else c.a[i])
-    return _cat(rowvals, 1) if rows > 1 else rowvals[0] if type(rowvals[0]) is not np.ndarray else rowvals[0].copy()
+    for e in c.a:
+        if type(e) is Cell or _iscallable(e):
+            raise _err("cell2mat: C cannot contain cell arrays or function handles.", "MATLAB:cell2mat:UnsupportedCellContent")
+    # (along the rows, then down the columns, then along each further dimension)
+    items, d = list(c.a), list(c.shape)
+    for ax in [1, 0] + list(range(2, len(d))):
+        if d[ax] == 1:
+            continue
+        step = _prod(d[:ax])
+        n = d[ax]
+        items = [_cat([items[lo + k * step] for k in range(n)], ax + 1)
+                 for hi in range(0, len(items), step * n) for lo in range(hi, hi + step)]
+        d[ax] = 1
+    return cp(items[0])
 
 
 def _fn_arg(f):
@@ -11551,25 +11642,41 @@ def _fn_arg(f):
     raise _err("Expected a function handle.")
 
 
-def _uniform_opts(args):
-    """(arrays, uniform, error handler) from cellfun's or arrayfun's arguments"""
+def _uniform_opts(args, who="cellfun"):
+    """(arrays, uniform, error handler) from cellfun's, arrayfun's or structfun's arguments: the arrays, then the
+    options, each a name and its value"""
     arrays = []
     uniform = True
     handler = None
-    i = 0
     args = list(args)
-    while i < len(args):
-        a = args[i]
-        if _istext(a) and i + 1 < len(args) and _text(a).lower() in ("uniformoutput", "errorhandler"):
-            k = _text(a).lower()
-            if k == "uniformoutput":
-                uniform = _flag_arg(args[i + 1], "UniformOutput")
-            else:
-                handler = args[i + 1]
-            i += 2
-            continue
-        arrays.append(a)
+
+    def option(a):
+        # (a name may be cut short, 'uni', after the first array)
+        t = _text(a).lower() if type(a) is Str and a.s is not None or type(a) is Char and _dims(a)[0] == 1 else ""
+        for k in ("uniformoutput", "errorhandler"):
+            if t == k or len(t) >= 3 and k.startswith(t) and (arrays or who == "structfun"):
+                return k
+        return None
+
+    i = 0
+    while i < len(args) and not (i + 1 < len(args) and option(args[i])):
+        arrays.append(args[i])
         i += 1
+    while i < len(args):
+        k = option(args[i])
+        if k is None or i + 1 == len(args):
+            raise _err("%s: after the arrays come the options 'UniformOutput' and 'ErrorHandler', each with its value." % who,
+                       "MATLAB:%s:InvalidSecondInput" % who)
+        v = args[i + 1]
+        if k == "uniformoutput":
+            uniform = _flag_arg(v, "UniformOutput")
+            if _scalar(v) not in (0, 1):
+                raise _err("The value of 'UniformOutput' must be a logical scalar (true or false).")
+        else:
+            if not _iscallable(v):
+                raise _err("%s: the value of 'ErrorHandler' must be a function handle." % who)
+            handler = v
+        i += 2
     return arrays, uniform, handler
 
 
@@ -11589,39 +11696,40 @@ def _apply_each(nargout, f, arrays, uniform, handler, elems, shape, nonscalar=""
     for k in range(n):
         argv = elems(k)
         try:
-            r = outputs(f.call(nout, argv))
+            # (a statement's call asks f for no output: @disp gives none)
+            r = outputs(f.call(nargout, argv))
         except MatlabError as e:
             if handler is None:
                 raise
             st = _struct1({"message": Char(e.message), "identifier": Char(e.identifier), "index": float(k + 1)})
-            r = outputs(handler.call(nout, [st] + argv))
+            r = outputs(handler.call(nargout, [st] + argv))
         for j in range(nout):
             results[j].append(r[j])
-    outs = []
-    for j in range(nout):
-        vals = results[j]
-        if uniform:
-            for v in vals:
-                if not _isnumlike(v) or _numel(v) != 1:
-                    raise _err("Non-scalar in Uniform output. Set 'UniformOutput' to false.", nonscalar)
-            if not vals:
-                outs.append(np.zeros(_stored(shape)))
-                continue
-            cls = _cat_class(vals)
-            if cls == "logical":
-                arr = np.array([bool(_arr(v).reshape(-1)[0]) for v in vals], dtype=bool)
-            elif cls == "char":
-                arr = np.array([float(_arr(v).reshape(-1)[0]) for v in vals])
-            elif cls in _INTS or cls == "single":
-                arr = np.array([_arr(v).reshape(-1)[0] for v in vals]).astype(_INTS[cls][0] if cls in _INTS else np.float32)
-            else:
-                cvals = [_arr(v).reshape(-1)[0] for v in vals]
-                arr = np.array([complex(v) for v in cvals]) if any(np.iscomplexobj(np.asarray(v)) for v in cvals) else np.array([float(v) for v in cvals])
-            arr = arr.reshape(_stored(shape))
-            outs.append(Char(arr) if cls == "char" else _box(arr) if cls in ("double", "logical") else _canon(arr))
-        else:
-            outs.append(Cell(vals, shape))
+    if any(v is NOVAL or v is None for vals in results for v in vals):
+        if nargout == 0:
+            return NOVAL
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    outs = [_uniform_out(vals, shape, nonscalar) if uniform else Cell(vals, shape) for vals in results]
     return outs[0] if nargout <= 1 else outs
+
+
+def _uniform_out(vals, shape, nonscalar):
+    """the array of a uniform output's values, one a call: scalars of one class, of any class that forms arrays"""
+    if not vals:
+        return np.zeros(_stored(shape))
+    cls = class_(vals[0])
+    for k, v in enumerate(vals):
+        if _iscallable(v) or _numel(v) != 1:
+            raise _err("Non-scalar in Uniform output. Set 'UniformOutput' to false.", nonscalar)
+        if class_(v) != cls:
+            raise _err("Uniform output needs one class, but the output is %s for the first element and %s for element %d. "
+                       "Set 'UniformOutput' to false." % (cls, class_(v), k + 1),
+                       nonscalar.replace("NotAScalarOutput", "ClassMismatch"))
+    if not _isnumlike(vals[0]):
+        r = _cat(vals, 1)
+        return r if _dims(r) == tuple(shape) else r._like(r.a, shape)
+    arr = np.array([_arr(v).reshape(-1)[0] for v in vals]).reshape(_stored(shape))
+    return Char(arr) if type(vals[0]) is Char else _box(arr) if cls in ("double", "logical") else _canon(arr)
 
 
 def _str_cells(v):
@@ -11640,12 +11748,33 @@ def cellfun_(nargout, f, *args):
     # (a string array: each element as though it were a character vector, as cellfun's page says)
     arrays = [_str_cells(a) if type(a) in (Str, StrArr) else a for a in arrays]
     if _istext(f):
+        # (func as text: one of the names cellfun's page lists)
         name = _text(f)
+        if name in ("size", "isclass"):
+            if len(args) != 2 or type(arrays[0]) is not Cell:
+                raise _err("cellfun('%s', C, %s): C must be a cell array, followed by %s." % (
+                    (name, "k", "a dimension") if name == "size" else (name, "classname", "a class name")))
+            if name == "size":
+                k = _int_arg(args[1], "dimension")
+                if k < 1:
+                    raise _err("cellfun('size', C, k): k must be a positive integer.")
+                vals = [float((_dims(e) + (1,) * k)[k - 1]) for e in arrays[0].a]
+            else:
+                k = _text(args[1])
+                vals = [class_(e) == k for e in arrays[0].a]
+            return _box(np.array(vals, dtype=np.float64 if name == "size" else bool).reshape(_stored(arrays[0].shape)))
         legacy = {"isempty": lambda e: _numel(e) == 0, "length": length_, "ndims": ndims_, "prodofsize": lambda e: float(_numel(e)),
                   "isreal": isreal_, "islogical": islogical_}
-        if name in legacy and len(arrays) == 1:
+        if name not in legacy:
+            raise _err("cellfun: '%s' is not one of the function names it takes as text (isempty, islogical, isreal, length, ndims, "
+                       "prodofsize, size, isclass); use a function handle, @%s." % (name, name), "MATLAB:cellfun:InvalidFirstInput")
+        if len(arrays) != 1 or type(arrays[0]) is not Cell:
+            raise _err("cellfun('%s', C): C must be one cell array." % name)
+        else:
             c = arrays[0]
             vals = [legacy[name](e) for e in c.a]
+            if not uniform:
+                return Cell(vals, c.shape)
             dt = bool if name in ("isempty", "isreal", "islogical") else np.float64
             return _box(np.array(vals, dtype=dt).reshape(_stored(c.shape)))
     fh = _fn_arg(f)
@@ -11691,7 +11820,7 @@ def _element(a, k):
 
 @_bi("arrayfun")
 def arrayfun_(nargout, f, *args):
-    arrays, uniform, handler = _uniform_opts(args)
+    arrays, uniform, handler = _uniform_opts(args, "arrayfun")
     if not arrays:
         raise _err("Not enough input arguments.", "MATLAB:minrhs")
     fh = _fn_arg(f)
@@ -11705,15 +11834,18 @@ def arrayfun_(nargout, f, *args):
 
 @_bi("structfun")
 def structfun_(nargout, f, s, *args):
-    _, uniform, handler = _uniform_opts(args)
+    extra, uniform, handler = _uniform_opts(args, "structfun")
+    if extra:
+        raise _err("structfun: after the structure come the options 'UniformOutput' and 'ErrorHandler', each with its value.")
     fh = _fn_arg(f)
     # (MATLAB's structfun takes one structure: a structure array is refused, not read
     # at its first element)
     if type(s) is not Struct or _numel(s) != 1:
         raise _err("structfun: S must be a scalar structure.")
     vals = [s.a[0][n] for n in s.fields]
-    r = _apply_each(nargout, fh, [], uniform, handler, lambda k: [vals[k]], (len(vals), 1))
-    if not uniform:
+    r = _apply_each(nargout, fh, [], uniform, handler, lambda k: [vals[k]], (len(vals), 1),
+                    "MATLAB:structfun:NotAScalarOutput")
+    if not uniform and r is not NOVAL:
         # (each output a structure with S's fields)
         outs = [r] if nargout <= 1 else r
         sts = [_struct1({n: o.a[k] for k, n in enumerate(s.fields)}) for o in outs]
@@ -11825,9 +11957,12 @@ def _isequal2(a, b, nan_equal):
             a, ta = Str(_text(a)), Str
         if tb is Char and len(_dims(b)) == 2 and _dims(b)[0] <= 1:
             b, tb = Str(_text(b)), Str
+        if not (ta in (Str, StrArr, Char) and tb in (Str, StrArr, Char)):
+            # (a string equals text only: isequal("1", 1) is false, isequal's page)
+            return False
         try:
-            sa = _strings_of(a) if ta is not Cell else None
-            sb = _strings_of(b) if tb is not Cell else None
+            sa = _strings_of(a)
+            sb = _strings_of(b)
         except MatlabError:
             return False
         # (a <missing> string is like NaN: unequal to everything under isequal, equal to a
@@ -13324,7 +13459,12 @@ def num2cell_n(x, dims=None):
     if dims is None:
         return num2cell_(x)
     # the dimensions listed go into each cell
-    ds = sorted(int(k) for k in _arr(dims).reshape(-1))
+    order = [_int_arg(float(k), "dimension") for k in _farr(dims).reshape(-1)]
+    ds = sorted(order)
+    if not ds or ds[0] < 1 or len(set(ds)) != len(ds):
+        raise _err("num2cell: the dimensions must be different positive integers.")
+    if order != ds and ds[-1] != len(ds):
+        raise _err("num2cell: Sagebrush reorders the dimensions of each cell only when they are the first ones, as in num2cell(A, [2 1]).")
     d = list(_dims(x))
     nd = max(len(d), max(ds))
     d = d + [1] * (nd - len(d))
@@ -13338,6 +13478,10 @@ def num2cell_n(x, dims=None):
             rem //= outer[k]
         args = [COLON if (k + 1) in ds else float(sub[k] + 1) for k in range(nd)]
         cells.append(index(x, args))
+    if order != ds:
+        # (each cell's array has its dimensions in the order listed)
+        perm = _box(np.array([order], dtype=np.float64).reshape((len(order), 1)))
+        cells = [_B["permute"].call(1, [e, perm]) for e in cells]
     return Cell(cells, outer)
 
 
