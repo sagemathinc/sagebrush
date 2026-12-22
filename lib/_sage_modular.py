@@ -3364,33 +3364,35 @@ class EllipticCurve_rational_field:
 
         INPUT:
 
-        - ``proof`` -- (default: False) if True, return only a proved order
-          of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
-          are enclosed on balls (engine/ap/src/lcert.rs: every exponential
-          and E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
-          enclosure proves it with no floating-point assumption.  For r >= 2
-          it is the certified rank (see rank()): the order of vanishing of
-          L(E,s) at s = 1 equals the rank of E(Q) for every E/Q, proved in
-          the preprint cited in rank().  A numerically small L^(k)(E,1) is
-          never taken to be 0; when the rank is not certified this raises
-          NotImplementedError.
+        - ``algorithm`` -- (default: None) None, or one of Sage's names
+          ('pari', 'sympow', 'rubinstein', 'zero_sum', 'magma', 'all'): the
+          series below in doubles, and the enclosures of 'dokchitser' when
+          the doubles rest on a threshold (r >= 2, where a lower derivative
+          below 1e-6 was taken for a zero, or |L^(r)(E,1)| below 1e-4) or
+          fail; 'dokchitser': the enclosures always.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
-        - ``algorithm`` -- (default: None) None: the series below in doubles,
-          and the enclosures of 'dokchitser' when the doubles rest on a
-          threshold: for r >= 2 (a lower derivative below 1e-6 was taken for
-          a zero) or |L^(r)(E,1)| below 1e-4; 'dokchitser': the enclosures
-          always.
+        - ``proof`` -- (default: False) if True, return only a proved order
+          of vanishing, with no numerics in the way.  For 0 and 1 the root
+          number and L(E,1) or L'(E,1) are enclosed on balls
+          (engine/ap/src/lcert.rs: every exponential and E_1 enclosed, the
+          tails bounded with |a_n| <= 2n), so a nonzero enclosure proves it.
+          For r >= 2 it is the certified rank (see rank()): the order of
+          vanishing of L(E,s) at s = 1 equals the rank of E(Q) for every
+          E/Q, proved in the preprint cited in rank().  A numerically small
+          L^(k)(E,1) is never taken to be 0; when the rank is not certified
+          this raises NotImplementedError.
 
         ALGORITHM: L^(r)(E,1) = 2 r! sum_n a_n/n G_r(2 pi n / sqrt(N)) with
         generalized exponential integrals G_r (Buhler, Gross and Zagier), in
-        doubles.  With 'dokchitser' (or when the doubles are ambiguous),
-        L^(k)(E,1) for k up to 12 are enclosed on balls by Dokchitser's method
-        (E.lseries().dokchitser(), engine/ap/src/lfun.rs): r is the first k of
-        the root number's parity whose enclosure excludes 0, the precision
-        rising until one does.  The lower ones' enclosures contain 0:
-        evidence, not proof, that they vanish (proof=True is what certifies
-        r).
+        doubles.  The enclosures: L^(k)(E,1) for k up to 12 on balls by
+        Dokchitser's method (E.lseries().dokchitser(), engine/ap/src/lfun.rs);
+        r is the first k of the root number's parity whose enclosure excludes
+        0, the precision rising from 53 to 848 bits until one does, and every
+        lower derivative of that parity is checked again at twice that
+        precision.  Their enclosures containing 0 is evidence, not proof,
+        that they vanish (proof=True is what certifies r).  Past order 12 it
+        raises ArithmeticError.
 
         EXAMPLES::
 
@@ -3400,6 +3402,29 @@ class EllipticCurve_rational_field:
             (2, 1.51863300057685)
             sage: EllipticCurve('389a1').analytic_rank(algorithm='dokchitser', leading_coefficient=True)  # abs tol 1e-12
             (2, 1.51863300057685)
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='pari')  # Sage's default name
+            2
+
+        A tiny nonzero lower derivative is not passed over: with a stand-in
+        evaluator where L(E,1) = 2^-60 (inside its 53-bit ball, outside its
+        106-bit one) and L''(E,1) = 5, the order is 0, not 2::
+
+            sage: import _sage_ec as _ec  # sagebrush only
+            sage: from fractions import Fraction as Fr  # sagebrush only
+            sage: def stand_in(E, s, k=0, prec=53, check=False):  # sagebrush only
+            ....:     tiny, rad = Fr(1, 2**60), Fr(1, 2**prec)
+            ....:     d = [(tiny - rad, tiny + rad, 0, 0, complex(2.0**-60))] + [(-rad, rad, 0, 0, 0j)] * k
+            ....:     if k >= 2:
+            ....:         d[2] = (5 - rad, 5 + rad, 0, 0, 5 + 0j)
+            ....:     return {"eps": 1, "derivs": d[:k + 1], "check": None}
+            sage: real, _ec.lseries_values = _ec.lseries_values, stand_in  # sagebrush only
+            sage: r = _ec.analytic_rank_balls(EllipticCurve('11a1')); _ec.lseries_values = real  # sagebrush only
+            sage: r[0], r[1] == 2.0**-60  # sagebrush only
+            (0, True)
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='lcalc')
+            Traceback (most recent call last):
+            ...
+            ValueError: algorithm must be None, 'dokchitser' or one of Sage's names (pari, sympow, rubinstein, zero_sum, magma, all), not 'lcalc'
             sage: EllipticCurve('37a1').analytic_rank(proof=True)  # sagebrush only
             1
             sage: EllipticCurve('389a1').analytic_rank(proof=True)  # sagebrush only
@@ -3419,34 +3444,41 @@ class EllipticCurve_rational_field:
             4
         """
         import _sage_ec as _ec
+        sage_names = ("pari", "sympow", "rubinstein", "zero_sum", "magma", "all")
+        if algorithm is not None and algorithm != "dokchitser" and algorithm not in sage_names:
+            raise ValueError("algorithm must be None, 'dokchitser' or one of Sage's names (%s), not %r"
+                             % (", ".join(sage_names), algorithm))
         ld = self._ldata()
-        if algorithm not in (None, "dokchitser"):
-            raise ValueError("algorithm must be None or 'dokchitser', not %r" % (algorithm,))
+        if proof:
+            # (proved, with no numerics in the way: 0 and 1 from the balls of
+            # lcert.rs, r >= 2 the certified rank, which equals it)
+            low = _ec.certified_low_rank(ld)
+            if low is not None:
+                r = low
+            else:
+                try:
+                    r = self.rank(proof=True)
+                except NotImplementedError as e:
+                    raise NotImplementedError("the analytic rank is not proved here: L(E,1) and L'(E,1) do not "
+                                              "decide it and the rank, equal to it, is not certified (%s); use "
+                                              "proof=False" % (e,))
+            if not leading_coefficient:
+                return r
+            from sage_all import RR
+            v = _ec.lseries_values(self, 1.0, r, 53)["derivs"][r][4].real
+            return r, RR(v)
         if algorithm == "dokchitser":
-            r, v = _ec.analytic_rank_balls(self)
+            r, v, _ = _ec.analytic_rank_balls(self)
         else:
-            r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
-            if r >= 2 or abs(v) < 1e-4:
-                # (the doubles took a lower derivative below 1e-6 for a zero, or
-                # stopped at a small one: decide on the enclosures, whose radii
-                # are far below that threshold)
-                r, v = _ec.analytic_rank_balls(self)
-        if proof and r >= 2:
-            # (the order of vanishing is the rank, a theorem: the rank, when
-            # certified, is the analytic rank; small numerical values of
-            # L^(k)(E,1) are never taken as zeros)
             try:
-                rc = self.rank(proof=True)
-            except NotImplementedError as e:
-                raise NotImplementedError(
-                    "analytic rank %d is only numerical: the rank, equal to it, is not certified here (%s); "
-                    "use proof=False" % (r, e))
-            if rc != r and leading_coefficient:
-                raise NotImplementedError("analytic rank %d (the certified rank) but the numerics gave %d: "
-                                          "the leading coefficient is not computed" % (rc, r))
-            r = rc
-        elif proof and _ec.certified_low_rank(ld) != r:
-            raise NotImplementedError("analytic rank %d: the error bounds do not decide it (use proof=False)" % r)
+                r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
+            except ArithmeticError:
+                # (the doubles failed: their root number test, or an order past 10)
+                r, v = None, 0.0
+            if r is None or r >= 2 or abs(v) < 1e-4:
+                # (the doubles took a lower derivative below 1e-6 for a zero, or
+                # stopped at a small one: decide on the enclosures)
+                r, v, _ = _ec.analytic_rank_balls(self)
         if leading_coefficient:
             from sage_all import RR
             return r, RR(v)

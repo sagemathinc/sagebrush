@@ -14,6 +14,31 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_ec.py :: analytic_rank_balls :: \"at 848 bits)\" % max_rank) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: def analytic_rank_balls(E, max_rank=12): #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: if k >= max_rank: #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: k = min(max_rank, k + 4) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: max_rank excludes 0 at 848 bits. The value L^(r)(E,1) is a double near #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
+ },
  "lib/_sage_ec.py :: independent_points :: def independent_points(a, cands, bad, rmax): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

@@ -107,7 +107,7 @@ No PARI, Sage or lcalc source has been read.
 - `E.lseries()(s)` at any $s$ (the old $s = 1$ path unchanged);
 - `E.lseries().dokchitser()` with `derivative(s, k)` and `check_functional_equation()`.
 
-`analytic_rank` is unchanged (still the $G_r$ series): moving it is the next PR, once the evaluator is fast enough.
+`analytic_rank` was unchanged in the first PR (still the $G_r$ series); the next one decides it on the balls where the doubles rest on a threshold (see `analytic_rank_balls` in `lib/_sage_ec.py`).
 
 **Tests:**
 - $\Gamma$ jets against the recurrence, reflection and special values, and the regular part at the poles 0 and $-1$;
@@ -155,7 +155,7 @@ The first version, with a series for each $n$, was 3.5–8× slower than this.
 - **One table** of $\log n$, $n^{s}$ and $n^{-s}$ per $s$ is shared by both halves ($n^{2-s} = n^2 n^{-s}$) and both splitting points.
 - **Reciprocals** replace divisions in the stepping.
 - **Real $s$** drops the imaginary enclosures, since the true values are real.
-- **Check once per curve:** later calls pass the root number and skip the second splitting point (`l_values_checked(..., false)`; `_sage_ec.lseries_values` does this after a curve's first evaluation).
+- **Check once per data:** the engine records the data that passed (round 4), so the Python layer always asks for the check, and a repeated evaluation reuses it.
 
 **Native timings, 53-bit target.** "Unchecked" reuses the table, like a repeated PARI call:
 
