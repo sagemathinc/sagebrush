@@ -1,5 +1,5 @@
 # Rill corpus: strrep, chartr and strtoi (R 4.5.3): NA, zero-length and vector arguments, names, coercion, ranges,
-# bases, overflow and errors. Each case runs in a fresh R session; its recorded output is test_strings1.out.json
+# bases, overflow and errors. Each case runs in a fresh R session; its recorded output is test_801.out.json
 # (run.py --regen).
 #-- strrep-basic
 strrep("ab", 3); strrep(c("a", "b", "c"), 1:3); strrep("-", 0:3); strrep(c("a", "b", "c"), 1:2)
