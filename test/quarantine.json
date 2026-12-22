@@ -4,8 +4,8 @@
     "name": "tsc 7 agrees with every kind on this tree, except the reviewed sites it can't finish",
     "file": "dist/test/arraybuffer-sites-parity.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49087091738,
       48261164741,
@@ -21,276 +21,11 @@
   },
   {
     "suite": "node",
-    "name": "catalog gate 2: every public name of python mode has an entry or is in missing.txt",
-    "file": "dist/test/catalog.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      46588446968,
-      46558285420
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-max-001",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-max-002",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-max-003",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-max-004",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-max-005",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-mean-001",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-mean-002",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-mean-003",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-mean-004",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-mean-005",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-round-001",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-round-002",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-round-003",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-round-004",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-round-006",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-001",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-002",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-003",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-004",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-005",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-006",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "NP251-C3-sum-007",
-    "file": "dist/test/conformance-numpy-003.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "the classes: a missing public method says it is not in Sagebrush yet; private names, duck typing and a user's subclass as CPython's",
-    "file": "dist/test/facade-not-yet.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47723095994
-    ]
-  },
-  {
-    "suite": "node",
     "name": "GF(p) echelon admission in pyjs: preflight",
     "file": "dist/test/ffmat-echelon-admission.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48261164741
     ]
@@ -300,8 +35,8 @@
     "name": "GF(p) echelon, the binary route in pyjs: mem",
     "file": "dist/test/ffmat-echelon-bin.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49087091738,
       48261164741,
@@ -315,8 +50,8 @@
     "name": "the V8 object sizes, a sample: layout steps, and p = 5 to precision 50 completes in its baseline + U + 1 MiB (Node)",
     "file": "dist/test/kedlaya.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47811977573,
       47622040567,
@@ -325,22 +60,11 @@
   },
   {
     "suite": "node",
-    "name": "every Magma index example prints what it shows, in a fresh session",
-    "file": "dist/test/magma-examples.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48261164741
-    ]
-  },
-  {
-    "suite": "node",
     "name": "the nmod ops' largest requests stay within their peaks in wasm, after a large reply and a filled cache",
     "file": "dist/test/nmod-fp-wasm.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49087091738,
       48261164741,
@@ -356,22 +80,11 @@
   },
   {
     "suite": "node",
-    "name": "np.interp of one float in one runtime call: the type, bits and errors of the general path",
-    "file": "dist/test/numpy-interp-native.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47773247127
-    ]
-  },
-  {
-    "suite": "node",
     "name": "MATLAB starts and runs under a 56 MiB heap",
     "file": "dist/test/pyparse-memory.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47493005844,
       47493951274,
@@ -387,8 +100,8 @@
     "name": "MATLAB starts and runs under a 64 MiB heap",
     "file": "dist/test/pyparse-memory.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48920580646
     ]
@@ -398,8 +111,8 @@
     "name": "hist of 1.1 million weighted values over given edges, with a NaN, fits a 96 MiB heap, as on master",
     "file": "dist/test/pyplot-hist-numpy-rules.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47903442487,
       47771072433
@@ -410,8 +123,8 @@
     "name": "qpoly_add: a Stop mid-run traps within 200 ms (sum-heavy: 2500 pairs over denominators sharing a 4096-bit factor)",
     "file": "dist/test/qpoly-scale-wasm.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47096697558
     ]
@@ -421,8 +134,8 @@
     "name": "qpoly_derivative: a Stop mid-run traps within 200 ms (product-heavy: the 1500th derivative of 6000 10,000-bit integers)",
     "file": "dist/test/qpoly-scale-wasm.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47266654612,
       47212093803,
@@ -435,8 +148,8 @@
     "name": "qpoly_scale: a Stop mid-run traps within 200 ms (gcd-heavy: 44,000 rationals by a 500/1600-bit rational)",
     "file": "dist/test/qpoly-scale-wasm.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47266654612,
       47097079864,
@@ -452,34 +165,11 @@
   },
   {
     "suite": "node",
-    "name": "sbx between Python, Sage, Magma and MATLAB: each mode's values in every mode, and what a mode can't hold refused",
-    "file": "dist/test/sbx.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      47415852298,
-      47343775809
-    ]
-  },
-  {
-    "suite": "node",
-    "name": "ast.literal_eval, queue, blake2, bz2 and importlib.util/resources, as CPython 3.14.10",
-    "file": "dist/test/stdlib-imports.test.js",
-    "issue": 14398,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48836323651
-    ]
-  },
-  {
-    "suite": "node",
     "name": "sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap",
     "file": "dist/test/stdlib-logging.test.js",
     "issue": 12203,
-    "since": "2026-12-11",
-    "expires": "2026-12-18",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48805982918
     ]
@@ -489,8 +179,8 @@
     "name": "wasm-blas driver: SIGHUP leaves no Chrome and no profile",
     "file": "dist/test/wasm-blas-driver.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48810519456,
       48147079109
@@ -501,8 +191,8 @@
     "name": "wasm-blas driver: SIGINT leaves no Chrome and no profile",
     "file": "dist/test/wasm-blas-driver.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48239228529
     ]
@@ -512,8 +202,8 @@
     "name": "wasm-blas driver: SIGTERM leaves no Chrome and no profile",
     "file": "dist/test/wasm-blas-driver.test.js",
     "issue": 14393,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49085961686,
       48951954259,
@@ -526,8 +216,8 @@
     "name": "ap_kernels_stop_everywhere_and_change_nothing_otherwise",
     "binary": "sagebrush-ap::stop",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47791116904
     ]
@@ -537,8 +227,8 @@
     "name": "layer_poll_gap_at_two_to_the_19",
     "binary": "sagebrush-bigint::ntt_layer_poll_gap",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48587555774
     ]
@@ -548,8 +238,8 @@
     "name": "peak_within_64n_plus_8m",
     "binary": "sagebrush-bigint::ntt_local_peak",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46850367067
     ]
@@ -559,8 +249,8 @@
     "name": "f4_host_poll_gap",
     "binary": "sagebrush-mpoly::f4_poll_gap",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48587555774
     ]
@@ -570,8 +260,8 @@
     "name": "binary_calls_allocate_only_within_their_reservation",
     "binary": "sagebrush-web::bin_alloc",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46833114726
     ]
@@ -581,8 +271,8 @@
     "name": "divrem_peaks_caps_and_baselines",
     "binary": "sagebrush-web::divrem_alloc",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47070944190
     ]
@@ -592,8 +282,8 @@
     "name": "eval_peaks_caps_and_baselines",
     "binary": "sagebrush-web::eval_alloc",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47137223611
     ]
@@ -603,8 +293,8 @@
     "name": "peaks_caps_and_baselines",
     "binary": "sagebrush-web::qpoly_alloc",
     "issue": 14399,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47048076954,
       46850303368
@@ -614,8 +304,8 @@
     "suite": "web",
     "name": "web/agents/pilot/chat/test-chat.mjs",
     "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49021416725,
       46947833964
@@ -625,8 +315,8 @@
     "suite": "web",
     "name": "web/agents/pilot/test-pilot.mjs",
     "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49042235380,
       47925780027,
@@ -637,8 +327,8 @@
     "suite": "web",
     "name": "web/agents/test-agents-artifacts.mjs",
     "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49087091738,
       48261164741,
@@ -656,8 +346,8 @@
     "suite": "web",
     "name": "web/agents/test-agents-chat-here.mjs",
     "issue": 14394,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49123796818,
       48958298788,
@@ -669,8 +359,8 @@
     "suite": "web",
     "name": "web/board/test-board-follows-writes.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46847563584,
       46833114726,
@@ -681,8 +371,8 @@
     "suite": "web",
     "name": "web/cloud/remote/test-relay-engine.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48234349342,
       47925850149,
@@ -694,8 +384,8 @@
     "suite": "web",
     "name": "web/cloud/share/test-share-dialog.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49075691154
     ]
@@ -704,8 +394,8 @@
     "suite": "web",
     "name": "web/cloud/site/src/test-active.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47071485899,
       46500665116,
@@ -716,8 +406,8 @@
     "suite": "web",
     "name": "web/cloud/sync/test-sync.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49120345902,
       48995670217,
@@ -735,8 +425,8 @@
     "suite": "web",
     "name": "web/cloud/sync/test-tiered.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47963710804,
       47686263607,
@@ -749,8 +439,8 @@
     "suite": "web",
     "name": "web/history/test-history-d11.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47137223611,
       47051469296
@@ -760,8 +450,8 @@
     "suite": "web",
     "name": "web/journal/test-merge-guard.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48907983550
     ]
@@ -770,8 +460,8 @@
     "suite": "web",
     "name": "web/latex/test-latex-page.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46316193870
     ]
@@ -780,8 +470,8 @@
     "suite": "web",
     "name": "web/latex/test-latex-tools.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47543685550
     ]
@@ -790,8 +480,8 @@
     "suite": "web",
     "name": "web/notebook/test-graph-states.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49035009481,
       48991334261
@@ -801,8 +491,8 @@
     "suite": "web",
     "name": "web/notebook/test-html-output-save.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48084482585,
       47435867701,
@@ -813,8 +503,8 @@
     "suite": "web",
     "name": "web/notebook/test-keep-on-reload.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46243997922
     ]
@@ -823,8 +513,8 @@
     "suite": "web",
     "name": "web/page/test-focus-takeover.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48652474240
     ]
@@ -833,8 +523,8 @@
     "suite": "web",
     "name": "web/project/test-project-port.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49078034617
     ]
@@ -843,8 +533,8 @@
     "suite": "web",
     "name": "web/share/test-share-talk-publish.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48923271475,
       47391822239,
@@ -855,8 +545,8 @@
     "suite": "web",
     "name": "web/shell/test-term-bridge.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47983494751
     ]
@@ -865,8 +555,8 @@
     "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46832888115
     ]
@@ -875,8 +565,8 @@
     "suite": "web",
     "name": "web/space/test-xr.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47903442487
     ]
@@ -885,8 +575,8 @@
     "suite": "web",
     "name": "web/sync/test-agent.mjs",
     "issue": 14395,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47993275884
     ]
@@ -895,8 +585,8 @@
     "suite": "web",
     "name": "web/test-cli-prompt-signals.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46266274344
     ]
@@ -905,8 +595,8 @@
     "suite": "web",
     "name": "web/test-cli-workers.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       46585332374
     ]
@@ -915,8 +605,8 @@
     "suite": "web",
     "name": "web/test-cocalc-entry-page.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47816233674
     ]
@@ -925,8 +615,8 @@
     "suite": "web",
     "name": "web/test-graph-view.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48894568180
     ]
@@ -935,8 +625,8 @@
     "suite": "web",
     "name": "web/test-interrupt-matrix.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49085283040
     ]
@@ -945,8 +635,8 @@
     "suite": "web",
     "name": "web/test-pandas-on-demand.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47391822239
     ]
@@ -955,8 +645,8 @@
     "suite": "web",
     "name": "web/test-pkgset-page.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47220024426
     ]
@@ -965,8 +655,8 @@
     "suite": "web",
     "name": "web/test-plotly-board.mjs",
     "issue": 16800,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49105504140
     ]
@@ -975,37 +665,18 @@
     "suite": "web",
     "name": "web/test-port-devtools.mjs",
     "issue": 17140,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49039753885
     ]
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-export.mjs",
-    "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
-    "evidence": [
-      48492723159,
-      48258263323,
-      48274704307,
-      48232398112,
-      48196213572,
-      47959714377,
-      47963710804,
-      47845887875,
-      47543685550,
-      46794629752
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-notebook-agent-e2e.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48793252287
     ]
@@ -1014,8 +685,8 @@
     "suite": "web",
     "name": "web/workspace/test-notebook-write-journal.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48928747313,
       48866904905,
@@ -1029,8 +700,8 @@
     "suite": "web",
     "name": "web/workspace/test-sync-client-ref.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49088329459,
       48920580646,
@@ -1044,8 +715,8 @@
     "suite": "web",
     "name": "web/workspace/test-sync-e2e-panel.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47059695058
     ]
@@ -1054,8 +725,8 @@
     "suite": "web",
     "name": "web/workspace/test-sync-reduce.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48493355399,
       48467745641,
@@ -1068,8 +739,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-browser.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47017326037
     ]
@@ -1078,8 +749,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-preview.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49053840293,
       48936952584,
@@ -1097,8 +768,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-sync-d11.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       48423610380
     ]
@@ -1107,8 +778,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-sync-pins.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       47961056903
     ]
@@ -1117,8 +788,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace-upload.mjs",
     "issue": 14392,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49214832568,
       48810438703,
@@ -1129,8 +800,8 @@
     "suite": "web",
     "name": "web/workspace/test-workspace.mjs",
     "issue": 14392,
-    "since": "2026-12-13",
-    "expires": "2026-12-20",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49107468217
     ]
@@ -1139,8 +810,8 @@
     "suite": "web",
     "name": "web/cloud/sync/test-workspace-sync-client.mjs",
     "issue": 14847,
-    "since": "2026-12-14",
-    "expires": "2026-12-21",
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
     "evidence": [
       49209198350
     ]
