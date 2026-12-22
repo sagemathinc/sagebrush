@@ -6,6 +6,7 @@ import numpy as np
 import operator
 import warnings
 from bisect import bisect_left
+from contextlib import nullcontext
 
 
 class SparseWarning(Warning):
@@ -79,6 +80,9 @@ def _idx(shape, large=False):
 def _workspace(what, need):
     # Array buffers have NumPy's own admission checks. Check Python lists
     # made from a shape (rather than the input buffers) before building them.
+    if need < 2**16:
+        # (asking costs more than a small operation)
+        return
     from _capacity import capacity, effective_guard_bytes
     from _memguard import memory_guard
     record = capacity()
@@ -140,7 +144,9 @@ class matrix:
 
 def _scalarlike(x):
     """SciPy's isscalarlike: a scalar or an array without dimensions."""
-    return np.isscalar(x) or isinstance(x, np.ndarray) and x.ndim == 0
+    if isinstance(x, np.ndarray):
+        return x.ndim == 0
+    return not isinstance(x, _Sparse) and np.isscalar(x)
 
 
 def _operand(x):
@@ -191,6 +197,10 @@ def _larger(x, y):
 
 def _smaller(x, y):
     return np.where(_less(y, x), y, x)
+
+
+def _stretched(a, shape):
+    return a if a.shape == shape else np.broadcast_to(a, shape)
 
 
 def _width(dtype):
@@ -283,8 +293,28 @@ def _union(a, b, x, y):
     return sides[0], sides[1], [minor[slot] for slot in slots], ptr
 
 
+def _pointers(major, size):
+    """Row pointers for the row of each entry."""
+    if len(major) + size < 2000:
+        counts = [0] * size
+        for i in major.tolist():
+            counts[i] += 1
+        total, out = 0, [0]
+        for n in counts:
+            total += n
+            out.append(total)
+        return np.array(out, dtype=np.int64)
+    return np.concatenate([np.zeros(1, dtype=np.int64), np.bincount(major, minlength=size)]).cumsum()
+
+
 def _compact(ptr, keep):
     """Row pointers after dropping the entries where keep is false."""
+    if len(keep) < 1000:
+        total, before = 0, [0]
+        for flag in keep.tolist():
+            total += flag
+            before.append(total)
+        return np.array([before[p] for p in ptr.tolist()], dtype=np.int64)
     return np.concatenate([np.zeros(1, dtype=np.int64), np.cumsum(keep)])[ptr]
 
 
@@ -364,7 +394,7 @@ class _Sparse:
         half = isinstance(dtype, str) and dtype in ("float16", "f2", "e")
         if not half:
             self._dtype = np.dtype(dtype if dtype is not None else float)
-        if half or self.dtype.kind not in "biufc" or self.dtype.name == "float16":
+        if half or self._dtype.kind not in "biufc" or self._dtype.kind == "f" and self._dtype.itemsize == 2:
             raise ValueError("scipy.sparse does not support dtype %s. %s" % ("float16" if half else self.dtype, _dtypes))
         self._index = _idx(shape, index is not None and np.dtype(index).itemsize > 4 and not self._matrix)
         self.maxprint = 50
@@ -521,16 +551,18 @@ class _Sparse:
             entries = _coalesce(entries)
         if fmt in ("csr", "csc"):
             col = fmt == "csc"
-            if not raw:
+            if canonical and not raw and not col:
+                # (no coordinate occurs twice, so the values are never compared)
+                entries = sorted(entries)
+            elif not raw:
                 entries = _ordered(entries, col)
             self.data = np.array([v for i, j, v in entries], dtype=self.dtype)
             self.indices = np.array([i if col else j for i, j, v in entries], dtype=self._index)
-            self.indptr = np.zeros(self._major() + 1, dtype=self._index)
-            for i, j, v in entries:
-                self.indptr[(j if col else i) + 1] += 1
-            self.indptr = self.indptr.cumsum(dtype=self._index)
+            majors = np.array([j if col else i for i, j, v in entries], dtype=np.int64)
+            self.indptr = _pointers(majors, self._major()).astype(self._index)
         elif fmt == "dok":
-            self._dict = {(self._index(i), self._index(j)): self.dtype.type(v) for i, j, v in entries}
+            index, kind = self._index, self.dtype.type
+            self._dict = {(index(i), index(j)): kind(v) for i, j, v in entries}
         elif fmt == "lil":
             _workspace("Sparse row lists", 128 * self.shape[0])
             self.rows = np.empty(self.shape[0], dtype=object)
@@ -550,26 +582,25 @@ class _Sparse:
                 self.data[pos[j - i], j] = v
 
     def _entries(self):
-        if self.format == "coo":
-            yield from zip(self.row.tolist(), self.col.tolist(), self.data)
-        elif self.format in ("csr", "csc"):
+        """(row, column, value) in storage order. (An iterator: a small array would pay more for a generator's end)"""
+        if self.format in ("coo", "csr", "csc"):
             rows, cols = self._coordinate_lists()
-            yield from zip(rows, cols, self.data)
-        elif self.format == "dok":
-            for (i, j), v in self._dict.items():
-                yield int(i), int(j), v
-        elif self.format == "lil":
+            return zip(rows, cols, self.data)
+        if self.format == "dok":
+            return iter([(int(i), int(j), v) for (i, j), v in self._dict.items()])
+        entries = []
+        if self.format == "lil":
+            kind = self.dtype.type
             for i, row in enumerate(self.rows):
                 for j, v in zip(row, self.data[i]):
-                    yield i, j, self.dtype.type(v)
-        elif self.format == "dia":
-            entries = []
-            for k, row in zip(self.offsets, self.data):
-                for j, v in enumerate(row):
-                    i = j - int(k)
-                    if v != 0 and 0 <= i < self.shape[0] and j < self.shape[1]:
-                        entries.append((i, j, v))
-            yield from _ordered(entries)
+                    entries.append((i, j, kind(v)))
+            return iter(entries)
+        for k, row in zip(self.offsets.tolist(), self.data):
+            for j, v in enumerate(row):
+                i = j - k
+                if v != 0 and 0 <= i < self.shape[0] and j < self.shape[1]:
+                    entries.append((i, j, v))
+        return iter(_ordered(entries))
 
     @property
     def coords(self):
@@ -668,6 +699,15 @@ class _Sparse:
             return cls(self, copy=copy)
         if self.format == "coo" and format in ("dia", "dok"):
             self.sum_duplicates()
+        if self.format == "coo" and format == "csr" and self._canonical and len(self.data) < 1000:
+            pairs = list(zip(*self._coordinate_lists()))
+            if all([a < b for a, b in zip(pairs, pairs[1:])]):
+                # Already in the rows' order: only the row pointers are new.
+                result = object.__new__(csr_matrix if self._matrix else csr_array)
+                result._setup(self.shape, self.dtype, self._index)
+                result.data, result.indices = self.data.copy(), self.col.astype(result._index)
+                result.indptr = _pointers(self.row, result._major()).astype(result._index)
+                return result
         if self.format in ("csr", "csc", "bsr") and format == "dok":
             a = self.tocoo(copy=True)
             a.sum_duplicates()
@@ -1296,26 +1336,35 @@ class _Sparse:
         return counts.astype(self._index) if major and (not nonzero or data.all()) else counts
 
     def sum(self, axis=None, dtype=None, out=None):
+        if axis is None and dtype is None and self.format in ("coo", "csr", "csc"):
+            # Coalesce in the storage dtype before promoting the sum.
+            self.sum_duplicates()
+            return self.data.sum(out=out)
         # Within a compressed row or column repeated entries are cast before they are added, otherwise after.
         within = self.ndim == 2 and (self.format == "csr" and axis in (1, -1) or self.format == "csc" and axis in (0, -2))
         axis = self._axis(axis)
         if dtype is not None:
             total = (self if within else self._dedupe()).astype(dtype, copy=False).sum(axis=axis, out=out)
             return total if out is not None else total.astype(dtype)
-        dtype = np.zeros(1, dtype=self.dtype).sum().dtype
         if axis is None:
             if self.format == "dia":
                 rows = self.sum(axis=1)
                 return (rows.A if self._matrix else rows).sum(out=out)
             if not self.nnz:
-                return np.zeros(1, dtype=dtype).sum(out=out)
+                return np.zeros(1, dtype=self.dtype).sum(out=out)
             # Coalesce in the storage dtype before promoting the sum.
+            if self.format in ("lil", "dok"):
+                values = self._dict.values() if self.format == "dok" else [v for row in self.data for v in row]
+                return np.array(list(values), dtype=self.dtype).sum(out=out)
             return (self._dedupe().data if isinstance(self, _Numeric) else self._triples()[2]).sum(out=out)
+        kind = self.dtype.kind
+        dtype = np.dtype(np.int64 if kind in "bi" else np.uint64) if kind in "biu" else self.dtype
         if self.format in ("coo", "csr", "csc"):
             index, data = self._coordinate_lists()[1 - axis], self.data
         else:
-            triples = self._triples()
-            index, data = triples[1 - axis].tolist(), triples[2]
+            entries = list(self._entries())
+            index = [e[1 - axis] for e in entries]
+            data = np.array([e[2] for e in entries], dtype=self.dtype)
         values = _totals(index, data.astype(dtype), self.shape[1 - axis])
         return self._reduce_result(values, axis, out)
 
@@ -1456,18 +1505,15 @@ class _Sparse:
         # SciPy keeps an integer dtype, and so truncates the quotients on conversion. This is CSR's dtype.
         dtype = (np.zeros(1, dtype=float if integral else self.dtype) * other).dtype
 
-        def quotient(v):
-            # (in double precision, but a Python zero still raises for LIL's Python numbers)
-            if integral and (self.format == "dok" or isinstance(other, np.generic)):
-                v = np.float64(v)
-            return v / other
+        # (in double precision, but a Python zero still raises for LIL's Python numbers)
+        double = np.float64 if integral and (self.format == "dok" or isinstance(other, np.generic)) else None
         result = self.copy()
         result._dtype = dtype
         if self.format == "dok":
-            result._dict = {k: quotient(v) for k, v in self._dict.items()}
+            result._dict = {k: (double(v) if double else v) / other for k, v in self._dict.items()}
         else:
             for i, row in enumerate(self.data):
-                result.data[i] = [quotient(v) for v in row]
+                result.data[i] = [(double(v) if double else v) / other for v in row]
         return result
 
     def __truediv__(self, other):
@@ -1479,7 +1525,8 @@ class _Sparse:
     def _inplace(self, other, divide):
         if not _scalarlike(other):
             return NotImplemented
-        other = _operand(other)
+        if isinstance(other, np.ndarray):
+            other = other[()]
         if self.format in ("lil", "dok"):
             quotient = self / other if divide else None
             if self.dtype.kind in "biu" and (divide or np.asarray(other).dtype.kind in "fc"):
@@ -1550,6 +1597,8 @@ class _Sparse:
 
     def _coordinate_lists(self):
         """Row and column lists in storage order. A vector is row zero."""
+        if self.format == "coo":
+            return self.row.tolist(), self.col.tolist()
         if self.format not in ("csr", "csc"):
             rows, cols, _ = self._triples()
             return rows.tolist(), cols.tolist()
@@ -1566,7 +1615,10 @@ class _Sparse:
         if self.format == "coo":
             return self.row, self.col, self.data
         if self.format in ("csr", "csc"):
-            major = np.repeat(np.arange(self._major()), np.diff(self.indptr)).astype(self._index)
+            if len(self.indices) < 1000:
+                major = np.array(self._coordinate_lists()[self.format == "csc"], dtype=self._index)
+            else:
+                major = np.repeat(np.arange(self._major()), np.diff(self.indptr)).astype(self._index)
             return (self.indices, major, self.data) if self.format == "csc" else (major, self.indices, self.data)
         entries = list(self._entries())
         return (np.array([e[0] for e in entries], dtype=self._index),
@@ -1605,9 +1657,12 @@ class _Sparse:
         return _pack(self, self.shape, data, minor, ptr, max(self._index, b._index, key=_width))
 
     def _scalar_binopt(self, other, op):
-        result = self._dedupe()._with_data(op(self.data, other))
-        result.eliminate_zeros()
-        return result
+        self._dedupe()
+        data = op(self.data, other)
+        keep = data != 0
+        if keep.all():
+            return _pack(self, self.shape, data, self.indices, self.indptr, self._index)
+        return _pack(self, self.shape, data[keep], self.indices[keep], _compact(self.indptr, keep), self._index)
 
     def _multiply_dense(self, other):
         # Only visit the sparse support, even for infinite multipliers.
@@ -1760,7 +1815,7 @@ class _Sparse:
         rows, cols, data = self._triples()
         out = np.array(other, dtype=np.result_type(self.dtype, other.dtype))
         if not isinstance(self, _Numeric) or self.has_canonical_format:
-            out[(rows, cols) if self.ndim == 2 else cols] += data.astype(out.dtype)
+            out[(rows, cols) if self.ndim == 2 else cols] += data.astype(out.dtype, copy=False)
         else:
             # Each repeated entry is added in turn.
             for i, j, v in zip(rows.tolist(), cols.tolist(), data.astype(out.dtype)):
@@ -1781,7 +1836,7 @@ class _Sparse:
         if not isinstance(other, np.ndarray):
             return NotImplemented
         # The dense operand may be broadcast, but never the sparse one.
-        return self._add_dense(np.broadcast_to(other, self.shape))
+        return self._add_dense(_stretched(other, self.shape))
 
     def __radd__(self, other):
         return self.__add__(other)
@@ -1804,7 +1859,7 @@ class _Sparse:
             return a._binopt(other, operator.ne if both else operator.sub)
         if not isinstance(other, np.ndarray):
             return NotImplemented
-        a = self.toarray() - np.broadcast_to(other, self.shape)
+        a = self.toarray() - _stretched(other, self.shape)
         return matrix(a) if self._matrix or dense else a
 
     def __rsub__(self, other):
@@ -1817,20 +1872,46 @@ class _Sparse:
             raise NotImplementedError("subtracting a sparse array from a nonzero scalar is not supported")
         if not isinstance(other, np.ndarray):
             return NotImplemented
-        a = np.broadcast_to(other, self.shape) - self.toarray()
+        a = _stretched(other, self.shape) - self.toarray()
         return matrix(a) if self._matrix or dense else a
 
     def _complement(self):
-        """True where this boolean array has no entry."""
-        result = type(self)(~self.toarray())
+        """True where this compressed boolean array has no entry."""
+        rows, cols, _ = self._triples()
+        major, minor = (cols, rows) if self.format == "csc" else (rows, cols)
+        mask = np.ones((self._major(), self.shape[0 if self.format == "csc" else -1]), dtype=bool)
+        mask[major, minor] = False
+        major, minor = np.nonzero(mask)
+        ptr = _pointers(major, len(mask))
         if not self.has_canonical_format:
             # SciPy's rows then run backwards.
-            ptr = result.indptr
-            major = np.repeat(np.arange(len(ptr) - 1), np.diff(ptr))
-            result.indices = result.indices[(ptr[:-1] + ptr[1:] - 1)[major] - np.arange(len(major))]
-        result._index = self._index
-        result.indices, result.indptr = result.indices.astype(self._index), result.indptr.astype(self._index)
-        return result
+            minor = minor[(ptr[:-1] + ptr[1:] - 1)[major] - np.arange(len(major))]
+        return _pack(self, self.shape, np.ones(len(minor), dtype=bool), minor, ptr, self._index)
+
+    def _small_comparison(self, other, op):
+        """What _comparison returns for small real operands in canonical form, without building the complement."""
+        size, other = self.shape[0 if self.format == "csc" else -1], self._like(other)
+        dtype = np.result_type(self.dtype, other.dtype)
+        if (self._major() * size > 1000 or dtype.kind == "c"
+                or not (self.has_canonical_format and other.has_canonical_format)):
+            return None
+        rows, minor, ptr = [], [], [0]
+        for a in self, other:
+            lines, start, indices = [], 0, a.indices.tolist()
+            values = a.data.astype(dtype, copy=False).tolist()
+            for stop in a.indptr[1:].tolist():
+                line = [0] * size
+                for t in range(start, stop):
+                    line[indices[t]] = values[t]
+                lines.append(line)
+                start = stop
+            rows.append(lines)
+        for x, y in zip(*rows):
+            minor.extend([j for j in range(size) if op(x[j], y[j])])
+            ptr.append(len(minor))
+        index = max(self._index, other._index, key=_width)
+        return _pack(self, self.shape, np.ones(len(minor), dtype=bool), np.array(minor, dtype=np.int64),
+                     np.array(ptr, dtype=np.int64), index)
 
     def _comparison(self, other, op):
         dense = isinstance(other, matrix)
@@ -1863,7 +1944,8 @@ class _Sparse:
         # A true comparison at implicit zeros fills the entire shape.
         warnings.warn("Comparing two sparse matrices using %s is inefficient. Try using %s instead."
                       % (symbol, _comparisons[negated][0]), SparseEfficiencyWarning, stacklevel=3)
-        return a._binopt(other, _ordering(negated))._complement()
+        small = a._small_comparison(other, op)
+        return small if small is not None else a._binopt(other, _ordering(negated))._complement()
 
     def __eq__(self, other):
         return self._comparison(other, operator.eq)
@@ -1951,24 +2033,28 @@ class _Sparse:
             return np.reshape(self._dense_product(other.ravel()), self.shape[:-1] + (1,))
         dtype = np.result_type(self.dtype, other.dtype)
         shape = self.shape[:-1] + other.shape[1:]
-        other = other.astype(dtype)
+        other = other.astype(dtype, copy=False)
         if self.format == "dia":
             rows, cols, data = self._dia_triples()
             rows, cols = rows.tolist(), cols.tolist()
         elif self.format in ("lil", "dok", "bsr"):
-            rows, cols, data = self._triples()
-            rows, cols = rows.tolist(), cols.tolist()
+            entries = list(self._entries())
+            rows, cols = [e[0] for e in entries], [e[1] for e in entries]
+            data = np.array([e[2] for e in entries], dtype=self.dtype)
         else:
             rows, cols = self._coordinate_lists()
             data = self.data
-        data = data.astype(dtype)
-        with np.errstate(over="ignore", invalid="ignore"):
-            if other.ndim == 1:
-                out, vector = [0] * (self.shape[0] if self.ndim == 2 else 1), _cells(other)
-                for i, k, v in zip(rows, cols, _cells(data)):
-                    out[i] += v * vector[k]
-                out = _gather(out, dtype).reshape(shape)
-            else:
+        data = data.astype(dtype, copy=False)
+        if other.ndim == 1 and (dtype.kind in "biu" or dtype == np.float64):
+            # (Python numbers don't warn)
+            out, vector = [0] * (self.shape[0] if self.ndim == 2 else 1), other.tolist()
+            for i, k, v in zip(rows, cols, data.tolist()):
+                out[i] += v * vector[k]
+            out = _gather(out, dtype)
+            if not shape:
+                out = out.reshape(shape)
+        else:
+            with np.errstate(over="ignore", invalid="ignore"):
                 out = np.zeros(shape, dtype=dtype)
                 for i, k, v in zip(rows, cols, data):
                     if self.ndim == 1:
@@ -1981,7 +2067,17 @@ class _Sparse:
 
     def _dia_triples(self):
         # Whole diagonals, including their stored zeros.
-        cols = np.arange(min(self.shape[1], self.data.shape[1]))
+        width = min(self.shape[1], self.data.shape[1])
+        if width * len(self.offsets) < 1000:
+            which, rows, cols = [], [], []
+            for t, k in enumerate(self.offsets.tolist()):
+                stored = range(max(0, k), min(width, self.shape[0] + k))
+                which.extend([t] * len(stored))
+                rows.extend([j - k for j in stored])
+                cols.extend(stored)
+            rows, cols = np.array(rows, dtype=np.int64), np.array(cols, dtype=np.int64)
+            return rows, cols, self.data[np.array(which, dtype=np.int64), cols]
+        cols = np.arange(width)
         rows = cols - self.offsets[:, None]
         inside = (rows >= 0) & (rows < self.shape[0])
         return rows[inside], np.broadcast_to(cols, rows.shape)[inside], self.data[:, :len(cols)][inside]
@@ -2014,7 +2110,9 @@ class _Sparse:
         _workspace("Sparse matrix product", 96 * total * r * c)
         x, y = (_cells(s.data.astype(dtype).reshape(-1)) for s in (first, second))
         minor, values, ptr = [], [], [0]
-        with np.errstate(over="ignore", invalid="ignore"):
+        # (Python numbers don't warn)
+        plain = dtype.kind in "biu" or dtype == np.float64
+        with nullcontext() if plain else np.errstate(over="ignore", invalid="ignore"):
             for m in range(len(p) - 1):
                 row = {}
                 for t in range(p[m], p[m + 1]):
@@ -2400,6 +2498,9 @@ class _Dictionary(_Sparse):
         # A dictionary keeps its format, whatever the other operand's.
         if isinstance(other, matrix):
             other = other.A
+        if isinstance(other, np.ndarray) and other.ndim:
+            total = self.toarray() + other
+            return matrix(total) if self._matrix else total
         result = type(self)(self.shape, dtype=self.dtype)
         if _scalarlike(other):
             other = _operand(other)
@@ -2425,13 +2526,11 @@ class _Dictionary(_Sparse):
             zero = result.dtype.type(0)
             with np.errstate(over="ignore"):
                 for i, j, v in other._entries():
-                    key = self._index(i), self._index(j)
+                    # (making a NumPy integer is slow, and an old key keeps its own)
+                    key = (i, j) if (i, j) in result._dict else (self._index(i), self._index(j))
                     result._dict[key] = result._dict.get(key, zero) + v
             return result
-        if not isinstance(other, np.ndarray):
-            return NotImplemented
-        total = self.toarray() + other
-        return matrix(total) if self._matrix else total
+        return NotImplemented
 
     def items(self):
         return self._dict.items() if self.ndim == 2 else {int(j): v for (i, j), v in self._dict.items()}.items()
