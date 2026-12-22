@@ -9,8 +9,8 @@
 import "./engine/shim.mjs";
 // The algorithms chunk's implied.mjs imports these from this bundle (algorithm-build.mjs).
 export { setImplied, registerPackageCommands } from "./engine/demo-machine.mjs";
-import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installAlgorithms } from "./engine/render.mjs";
+import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures, declaresGeometry } from "./engine/pipeline.mjs";
+import { setKatex, installBeamer, installFigures, installGeometry, installAlgorithms } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
@@ -28,6 +28,9 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
+// (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
+//  when a render says so (needGeometry))
+const loadGeometry = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-geometry.js", self.location.href).href).then(installGeometry));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -47,7 +50,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (a document that declares beamer: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withBeamer's below, the notice)
     const t0 = String(m.text ?? "");
-    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {})]);
+    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {}), declaresGeometry(t0) && loadGeometry().catch(() => {})]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -65,8 +68,9 @@ self.onmessage = async (e: MessageEvent) => {
       const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
       r = got.r;
     } else r = eng.update(text, { cold: !!m.cold });
-    // (the chunks in pipeline.mjs's order, expanding again when algorithms installs commands)
-    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, algorithms: loadAlgorithms, figures: loadFigures }, () => eng.update(text, opts));
+    // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    //  rendered again after each, not expanded again)
+    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, algorithms: loadAlgorithms, figures: loadFigures, geometry: loadGeometry }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
