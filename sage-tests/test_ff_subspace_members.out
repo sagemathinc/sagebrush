@@ -63,3 +63,16 @@ the whole space (1, 0, 1, 0)
 random (True, True, True)
 random, the zero space (0, 0, 0, 0)
 True True
+large (True, True, True, True)
+large, a vector outside TypeError: element [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0] is not in free module
+large (True, True, True, True)
+large, a vector outside TypeError: element [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 49, 55, 61, 67, 73, 79, 85, 91, 97, 2, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 3, 9, 15, 22] is not in free module
+Real Double Field (True, 1, True)
+random True
+Complex Double Field (True, 1, True)
+Real Field with 53 bits of precision (True, 1, True)
+random True
+Complex Field with 53 bits of precision (True, 1, True)
+Real Field with 100 bits of precision (True, 1, True)
+random True
+Complex Field with 30 bits of precision (True, 1, True)

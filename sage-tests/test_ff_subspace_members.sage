@@ -32,3 +32,18 @@ A = matrix(GF(7), [[1, 2, 3, 4, 5], [0, 1, 1, 0, 6]])
 K = A.right_kernel()
 L = A.transpose().left_kernel()
 print(all((A * K.random_element()).is_zero() for _ in range(100)), all((L.random_element() * A.transpose()).is_zero() for _ in range(100)))
+# a large subspace: members, a vector outside, random elements
+import copy
+for F in (GF(2), GF(101)):
+    B = block_matrix(1, 2, [identity_matrix(F, 30), matrix(F, 30, 30, [i*i + 3*j for i in range(30) for j in range(30)])], subdivide=False)
+    W = B.row_space()
+    w = W.random_element()
+    e = B[0] + B[7] + VectorSpace(F, 60).basis()[59]
+    show("large", lambda: (W(list(w)) == w, w in W, copy.copy(w).parent() == W, W.subspace([w, B[0], B[1] + B[2]]).dimension() in (2, 3)))
+    show("large, a vector outside", lambda: (e in W, W(list(e))))
+# inexact fields: the basis is rounded, so nothing is refused
+for F in (RDF, CDF, RR, CC, RealField(100), ComplexField(30)):
+    W = matrix(F, [[1, 2, 3], [2, 1, 7]]).row_space()
+    show(str(F), lambda: (W([1, 2, 3]) == vector(F, [1, 2, 3]), W.subspace([[1, 2, 3]]).dimension(), W([1, 2, 3]).parent() == W))
+    if F in (RDF, RR, RealField(100)):
+        show("random", lambda: [W(W.random_element()).parent() == W for _ in range(20)] == [True] * 20)

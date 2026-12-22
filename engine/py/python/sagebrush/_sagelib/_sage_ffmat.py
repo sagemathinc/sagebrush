@@ -1664,7 +1664,9 @@ class FFVector:
 
 
     def __copy__(self):
-        return FFVector(self._base, self._e)
+        v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -4184,10 +4186,44 @@ class FFSubspace(FFVectorSpace):
             TypeError: element [1, 0, 0] is not in free module
         """
         v = FFVectorSpace.__call__(self, x)
-        if any(v) and v not in self:
+        if any(v) and not self._spans([v]):
             raise TypeError("element %r is not in free module" % (list(v),))
         v._space = self
         return v
+
+    def _combinations(self, css):
+        """The entries of the combinations of the basis with the rows css of
+        coefficients, as lists."""
+        F, n, basis = self._base, self._n, self._basis
+        B = _mul_bin(F, len(css), len(basis), n)
+        p = B._mul_bin_route(F, len(css), len(basis), n) if B else None
+        rows = B._mul_bin_call(css, basis, F, len(css), len(basis), n, p) if p else None
+        if rows is not None:
+            return [list(r) for r in rows]
+        out = []
+        for cs in css:
+            v = [F.zero()] * n
+            for c, r in zip(cs, basis):
+                if c:
+                    v = [a + c * b if b else a for a, b in zip(v, r)]
+            out.append(v)
+        return out
+
+    def _spans(self, vs):
+        """Whether the vectors vs (entries in the field) all lie here. Over an
+        inexact field this is always True, as Sage's: the basis is rounded, so
+        a rank says nothing about membership."""
+        if getattr(self._base, "_numeric", False):
+            return True
+        # (the basis is echelonized, except a user's: a vector of the space
+        # is the combination with its own entries at the pivots. Only a
+        # vector that isn't needs the elimination)
+        piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+        vs = [[x for x in v] for v in vs]
+        rest = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
+        if not rest:
+            return True
+        return len(_echelon(self._basis + rest, self._base, self._n, want_rows=False)[1]) == len(self._basis)
 
     def subspace(self, gens):
         """The subspace spanned by gens, which must lie in this one.
@@ -4207,7 +4243,7 @@ class FFSubspace(FFVectorSpace):
         if not isinstance(gens, (list, tuple)):
             gens = _admitted_rows(self._base, gens, loose=True, structural=False)
         S = self.span(gens)
-        if S._basis and len(_echelon(self._basis + S._basis, self._base, self._n, want_rows=False)[1]) != len(self._basis):
+        if not self._spans(S._basis):
             raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (list(gens),))
         return S
 
@@ -4221,12 +4257,7 @@ class FFSubspace(FFVectorSpace):
             True
         """
         _admit_vector(self._base, self._n)
-        v = [self._base.zero()] * self._n
-        for r in self._basis:
-            c = self._base.random_element()
-            if c:
-                v = [a + c * b for a, b in zip(v, r)]
-        w = FFVector(self._base, v)
+        w = FFVector(self._base, self._combinations([[self._base.random_element() for _ in self._basis]])[0])
         w._space = self
         return w
 
