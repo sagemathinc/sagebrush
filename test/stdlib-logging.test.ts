@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // logging, CPython 3.14's own Lib/logging/__init__.py, lazily embedded, and atexit, which it registers its shutdown
 // with: test/logging_cases.py prints what CPython prints for it, line for line (the reference is CI's "3.14").
@@ -613,6 +614,52 @@ test("sys.stdout/sys.stderr.write take a str subclass (its value, none of its me
   assert.match(ran.out, /^wr\npl\n3 3 1$/m);
   assert.match(ran.out, /^err$/m);
   sameUnderBun(code, ran);
+});
+
+test("sys.stdout/sys.stderr.write return the code points written, as len(): a character outside the BMP is one, as CPython", () => {
+  const code = [
+    "import sys",
+    "class P(str): pass",
+    "n = sys.stdout.write('\\U0001F600\\n')",
+    "m = sys.stderr.write('a\\U0001F600b\\n')",
+    "k = sys.stdout.write(P('\\U0001F600\\U00010348\\u00e9\\n'))",
+    "e = sys.stdout.write('')",
+    "print(n, m, k, e, len('\\U0001F600\\n'))",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.match(ran.out, /^2 4 4 0 2$/m);
+  sameUnderBun(code, ran);
+});
+
+// (the count keeps nothing: after two 4-million-character astral writes, each flushed, and a full GC, the heap holds
+// neither payload. Measured, not inferred from an out-of-memory abort at a heap limit, which depends on the host's V8
+// and timing: a count through strpos's cache, or a regular expression run on the payload (whose subject the RegExp
+// legacy statics keep alive until the next match anywhere), would leave the last payload, 16 MiB, on the heap)
+test("sys.stdout.write's count keeps no payload alive: two large astral writes leave nothing on the heap after a GC", () => {
+  const compileUrl = pathToFileURL(join(__dirname, "..", "src", "compile.js")).href;
+  const warm = "import sys\nsys.stdout.write('warm \\U0001f600')\nsys.stdout.flush()\n";
+  const writes = [
+    "import sys",
+    "for c in ('\\U0001f600', '\\U0001f642'):",
+    "    n = sys.stdout.write(c * (4 * 1024 * 1024))",
+    "    sys.stdout.flush()",
+    "    assert n == 4 * 1024 * 1024, n",
+  ].join("\n") + "\n";
+  const driver = [
+    `const { execModule } = await import(${JSON.stringify(compileUrl)});`,
+    "const run = (src) => execModule(src, '/tmp/w.py', '__main__');",
+    `run(${JSON.stringify(warm)});`,
+    "const settle = () => { for (let i = 0; i < 4; i++) globalThis.gc(); return process.memoryUsage().heapUsed; };",
+    "const h0 = settle();",
+    `run(${JSON.stringify(writes)});`,
+    "const h1 = settle();",
+    "process.stderr.write(JSON.stringify({ heldMiB: (h1 - h0) / 2 ** 20 }));",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--expose-gc", "--input-type=module", "-e", driver], { encoding: "utf8", stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const { heldMiB } = JSON.parse(r.stderr);
+  // (one payload is 16 MiB; a quarter of it is far above the run's own noise, about 0.3 MiB)
+  assert.ok(heldMiB < 4, `the heap still holds ${heldMiB.toFixed(1)} MiB after the writes and a GC: a payload kept alive`);
 });
 
 // ---- a failure inside the report itself (a str subclass's __str__ for __module__ or __qualname__ raising, a custom

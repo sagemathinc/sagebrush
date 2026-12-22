@@ -128,3 +128,8 @@
 {"fn":"cusp_hecke_matrix","n":11,"k":2,"q":4,"prec":4}
 {"fn":"cusp_hecke_matrix","n":11,"k":2,"q":2147483659,"prec":4}
 {"fn":"cusp_hecke_matrix","n":0,"k":2,"q":2,"prec":4}
+{"fn":"farey_space","n":0,"sign":0}
+{"fn":"farey_coordinates","n":11,"sign":2}
+{"fn":"farey_hecke","n":13,"sign":1,"p":4}
+{"fn":"_farey_sage","n":11,"sign":2}
+{"fn":"_farey_inverse","n":11,"sign":0,"kept":[1,9,99],"budget":100000}

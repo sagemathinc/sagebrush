@@ -1,0 +1,11 @@
+TypeError cannot create weak reference to 'int' object
+rejected init 10 None False
+copy False None True
+copy call None [1] False
+peek {}
+atexit False
+detach True True ('never',) {} False None None
+atexit dead False
+body
+cleanup 2
+cleanup 1

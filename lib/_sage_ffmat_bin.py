@@ -213,6 +213,42 @@ def _ech_bin_route(base, r, c, want_rows, out, out_of=None):
     return p
 
 
+def _ech_head(r, c, p):
+    """The request's header: the op, its three arguments' count, p, and the
+    matrix's MAT1 header with its U641 word count."""
+    import array
+    e = r * c
+    return b"".join([b"SBW1", (12).to_bytes(4, "little"), b"nmod_echelon", (3).to_bytes(4, "little"),
+                     _ff._sbw1_u641(array.array("Q", (p,))),
+                     (24 + 8 * e).to_bytes(4, "little"), b"MAT1", r.to_bytes(4, "little"), c.to_bytes(4, "little"),
+                     b"U641", e.to_bytes(8, "little")])
+
+
+def _ech_pack_words(w, r, c, p, flags):
+    """The request's pieces from a packed matrix's words (an array('Q') of
+    r c entries in [0, p), row-major): the header, the words sliced into
+    pieces of at most _ECH_PIECE bytes (no entry is read one at a time),
+    then the flags."""
+    import array
+    if len(w) != r * c:
+        raise RuntimeError("Sagebrush: a packed matrix without %d entries" % (r * c))
+    per = _ECH_PIECE // 8
+    pieces = [_ech_head(r, c, p)]
+    for k in range(0, r * c, per):
+        pieces.append(w[k:k + per].tobytes())
+    pieces.append(_ff._sbw1_u641(array.array("Q", (flags,))))
+    if sum(len(b) for b in pieces) != _ech_request_len(r, c):
+        raise RuntimeError("Sagebrush: an nmod_echelon request of the wrong length")
+    return pieces
+
+
+def _ech_packed_out_cost(r_o, c_o):
+    """The bytes of an r_o x c_o result kept packed: its words and the
+    array's header, twice over (the array read from the reply, and the
+    matrix's own, which may be a copy)."""
+    return 2 * (8 * r_o * c_o + _ECH_HDR)
+
+
 def _ech_pack(rowsrc, r, c, p, flags):
     """The request's pieces: the header, then the words in pieces of at most
     _ECH_PIECE bytes, filled one run of a row at a time (at most a piece's
@@ -222,10 +258,7 @@ def _ech_pack(rowsrc, r, c, p, flags):
     import itertools
     e = r * c
     per = _ECH_PIECE // 8
-    pieces = [b"".join([b"SBW1", (12).to_bytes(4, "little"), b"nmod_echelon", (3).to_bytes(4, "little"),
-                        _ff._sbw1_u641(array.array("Q", (p,))),
-                        (24 + 8 * e).to_bytes(4, "little"), b"MAT1", r.to_bytes(4, "little"), c.to_bytes(4, "little"),
-                        b"U641", e.to_bytes(8, "little")])]
+    pieces = [_ech_head(r, c, p)]
     fill = array.array("Q")
     rows = 0
     for row in rowsrc:
@@ -327,7 +360,11 @@ def _ech_bin_call(rowsrc, base, r, c, p, want_rows):
     reservation refused (Cap) is the memory error, a protocol or invariant
     failure RuntimeError, a domain failure ValueError; a Stop is
     KeyboardInterrupt, never retried."""
-    pieces = _ech_pack(rowsrc, r, c, p, 3 if want_rows else 0)
+    import array
+    if isinstance(rowsrc, array.array):
+        pieces = _ech_pack_words(rowsrc, r, c, p, 3 if want_rows else 0)
+    else:
+        pieces = _ech_pack(rowsrc, r, c, p, 3 if want_rows else 0)
     from _sagebrush_lib._engine import call_bin
     try:
         reply = call_bin(pieces)
@@ -399,6 +436,19 @@ def _ech_rows(rd, base, r, c, lo=0, hi=None, want=None):
         a, b = max(lo, j), min(hi, j + len(v))
         if a < b:
             row.extend(elt(base, x) for x in v[a - j:b - j])
+    return out
+
+
+def _ech_words(rd, r, c):
+    """The reply's rows as one array('Q') of r c words, row-major, read run
+    by run (no element is made)."""
+    import array
+    out = array.array("Q")
+    for v in rd.runs(r * c):
+        out.frombytes(v.tobytes())
+    rd.done()
+    if len(out) != r * c:
+        raise RuntimeError("Sagebrush engine: a malformed nmod_echelon reply")
     return out
 
 

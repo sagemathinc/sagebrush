@@ -217,7 +217,7 @@ test("r3 S1: S1 and S2 validate the presses before their functional failures", (
 });
 
 test("r3 S2: S3 validates press 2 before believing press 1's early endpoint (with the stated ESRCH amendment on the CLI)", () => {
-  // daybreak2's: press 2 missing -> never PASS, on both hosts
+  // the hardening review's: press 2 missing -> never PASS, on both hosts
   assert.equal(judge("S3", { ...base, sends: [{ t: 1000 }], exit: { code: null, signal: "SIGINT", t: 1200 } }).outcome, "INVALID");
   assert.equal(judge("S3", { ...base, sends: [{ t: 1000 }], ki_text_t: 1200 }, "prompt").outcome, "INVALID");
   // press 2 errored while the program still ran (ESRCH before the exit, or another error): never PASS
@@ -261,7 +261,7 @@ test("r3 S3: S3's escalation is gated at 250 ms on press 2's endpoint (raw), lat
   assert.deepEqual(chain("S3", { ...base, sends: [{ t: 1000 }, { t: 1500 }], exit: { code: null, signal: "SIGINT", t: 1751 } }, "prompt"), ["FAIL", "FAIL", true]);
 });
 
-// ---- #225 r4 (astra2 r3 N1, N2)
+// ---- #225 r4 (the correctness review r3 N1, N2)
 test("r4 N1: S3's press 2 cancelled by the run's end is runProc's own record; only after press 1's exit 130 is it the honoured path", () => {
   const two = (s1: object, extra: object = {}, host = "cli") => judge("S3", { ...base, sends: [{ act: "press", t: 1000 }, s1], exit: { code: null, signal: "SIGINT", t: 1010 }, ...extra }, host);
   const ok1 = two({ act: "press", cancelled: "the run finished before it was due", due: 1500, at: 1220 });
@@ -323,7 +323,7 @@ test("r4 N2: the prompt's S1 gates its KeyboardInterrupt endpoint before the pro
   assert.equal(judge("S1", pr(1300, false), "prompt").late, true);
 });
 
-// ---- #225 r5 (astra2 r4 C1): one disjoint validation of a cancelled record before S3 or S4 consumes it
+// ---- #225 r5 (the correctness review r4 C1): one disjoint validation of a cancelled record before S3 or S4 consumes it
 test("r5 C1: S4 never pins KNOWN on a malformed or causally impossible cancelled press 2; RET alone proves no exit", () => {
   const ret = { ...base, marks: [ENTER, m("RET 1", 7000)], exit: { code: 0, signal: null, t: 7100 } };
   assert.deepEqual(chain("S4", { ...ret, sends: [{ t: 1000 }, { t: 4000 }] }), ["FAIL", "KNOWN", false]); // (control: the pin)

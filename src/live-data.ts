@@ -37,7 +37,9 @@ export type LiveError = (typeof LIVE_ERRORS)[number];
 export type LiveAnswer = { ok: { dates: string[]; values: (number | null)[] } } | { ok: { text: string } } | { error: LiveError };
 
 export const LIVE_MAX_POINTS = 200_000;
-export const LIVE_MAX_BYTES = 8 << 20;
+// (the answer's buffer: a dataset at SEABORN_MAX_BYTES as JSON at worst, each byte a quote, backslash, tab, CR or
+// LF escaped to two, and its {"ok":{"text":""}} envelope, with room to spare)
+export const LIVE_MAX_BYTES = 2 * (4 << 20) + 64;
 // The relay's 30 s, and a margin for the page; scaled for slow test machines
 export const LIVE_DEADLINE_MS = 35_000;
 

@@ -5,13 +5,14 @@
 // directory share a rule (/board/*) allowing all their inline scripts by
 // hash; rules never overlap (two matching rules would be two policies, both
 // enforced).  The runner's pages (web/runner, and its copies in the engines
-// under engine/) get the runner's policy.  Fails if a page is left without a
+// under engine/) get the runner's policy; the examples gallery's, which have
+// no scripts, a rule for each place (examplesRules).  Fails if a page is left without a
 // policy that allows its own scripts.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hasSite, siteDir } from "./site-dir.mts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
+import { examplesDocumentPolicy, examplesFilePolicy, examplesPolicy, fallbackPolicy, frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "./notebook/files-runner.js";
 import { fileURLToPath } from "node:url";
 
@@ -55,13 +56,37 @@ function builtShellHashes(): string[] {
 
 // The URLs a page is served at.
 const urls = (p: string) => (p === "index.html" ? ["/", "/index.html"] : p.endsWith("/index.html") ? ["/" + p.slice(0, -10), "/" + p] : ["/" + p, "/" + p.slice(0, -5)]);
-const matches = (pattern: string, url: string) => url === pattern || (pattern.endsWith("*") && url.startsWith(pattern.slice(0, -1)));
+// (Cloudflare's matching: a splat, *, is any characters, none too; a placeholder, :name, one or more but '/')
+export const matches = (pattern: string, url: string) =>
+  new RegExp("^" + pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/:[A-Za-z]\w*/g, "[^/]+")).join(".*") + "$").test(url);
+
+// The examples gallery's rules (web/build-examples.ts; web/csp-policy.mts examplesPolicy): every page sandboxed but a
+// LaTeX document's own, /examples/latex/<slug>/, which frames its rendered document (preview.html, which the host also
+// serves as preview) and so has examplesDocumentPolicy. One rule a place, none overlapping; the catalog and a LaTeX
+// document's files.json and ZIP, which no page's rule reaches, examplesFilePolicy (a notebook's or board's are under
+// its kind's splat). Also the preview's (scripts/preview/examples.ts).
+export function examplesRules(dir: string): [string, string][] {
+  if (!existsSync(join(dir, "examples"))) return [];
+  const sandboxed = examplesPolicy(), document = examplesDocumentPolicy(), file = examplesFilePolicy();
+  const rules: [string, string][] = [["/examples/", sandboxed], ["/examples/index.html", sandboxed], ["/examples/index.json", file]];
+  for (const sub of [...new Set(pages(join(dir, "examples")).filter((p) => p.includes("/")).map((p) => p.slice(0, p.indexOf("/"))))].sort()) {
+    if (sub !== "latex") rules.push([`/examples/${sub}/*`, sandboxed]);
+    else
+      for (const [p, csp] of [["", sandboxed], ["index.html", sandboxed], [":slug/", document], [":slug/index.html", document], [":slug/preview.html", sandboxed], [":slug/preview", sandboxed], [":slug/files.json", file], [":slug/:name.zip", file]])
+        rules.push([`/examples/latex/${p}`, csp]);
+  }
+  return rules;
+}
+// (and nosniff in each of the gallery's rules itself, not only through /*: the site-wide value detached first, as
+// Cloudflare adds every matching rule's headers and two would be joined into one)
+export const EXAMPLES_NOSNIFF = "\n  ! X-Content-Type-Options\n  X-Content-Type-Options: nosniff";
 
 // (shellHashes: listed in every policy but the runner's, whose pages show no outputs)
 export function headersFor(dir: string, shellHashes: string[] = []): string {
   const groups = new Map<string, { patterns: string[]; hashes: Set<string>; files: string[] }>();
   for (const p of pages(dir)) {
     const top = p.includes("/") ? p.slice(0, p.indexOf("/")) : p;
+    if (top === "examples") continue;
     const patterns = p.includes("/") ? [`/${top}/*`] : urls(p);
     const g = groups.get(top) ?? { patterns, hashes: new Set(), files: [] };
     for (const h of scriptHashes(readFileSync(join(dir, p), "utf8"))) g.hashes.add(h);
@@ -69,11 +94,15 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
     groups.set(top, g);
   }
   const rules: [string, string][] = [];
+  const gallery = examplesRules(dir);
   for (const g of [...groups.values()].sort((a, b) => a.patterns[0].localeCompare(b.patterns[0]))) {
-    const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*";
+    // (the gallery's, in their place by path)
+    if (gallery.length && g.patterns[0].localeCompare(gallery[0][0]) > 0) rules.push(...gallery.splice(0));
+    const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" || g.patterns[0] === "/fallback/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
   }
+  rules.push(...gallery);
   // every page: exactly one policy, allowing each of its scripts
   for (const p of pages(dir)) {
     const need = scriptHashes(readFileSync(join(dir, p), "utf8"));
@@ -96,7 +125,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   if (existsSync(join(dir, "shell", "worker-boot.js"))) rules.push(["/shell/worker-boot.js", shellWorkerPolicy()]);
   // (and the runner's page is embedded by a cross-origin isolated page as an opaque origin, so cross-origin to it:
   // Firefox loads it only with CORP, Chromium without; the engine's runner pages have theirs from web/_headers' /engine/*)
-  const extra = (pattern: string) => (pattern === "/runner/*" || pattern === "/frame/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/runner/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "");
+  const extra = (pattern: string) => (pattern.startsWith("/examples/") ? EXAMPLES_NOSNIFF : "") + (pattern === "/runner/*" || pattern === "/frame/*" || pattern === "/fallback/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/runner/*" || pattern === "/fallback/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "");
   // web/_headers, but a rule for a path a policy is written for goes into
   // that one rule: Cloudflare keeps only the last rule given for a path, so
   // the first's headers would be lost (HDR-A75-1); a path given twice is refused

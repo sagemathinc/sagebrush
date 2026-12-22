@@ -4,6 +4,8 @@ This harness times Sagebrush's core algorithms against the best available softwa
 
 The finish line for an item is our native engine within $2\times$ of the best reference on the same machine, for most inputs. This replaces `bench/magma-scoreboard`: the same 29 cases with the same inputs and answer signatures, plus a native column, input checks, adaptive timing and one JSON file per point. Its October tables are kept in `results/history/`.
 
+For Sage-mode modular symbols, [modsym.py](modsym.py) prints separate timings for construction, the first basis, the matrix of $T_2$ and its characteristic polynomial. Run it with Sage and Sagebrush as shown in its docstring. Each row uses fresh spaces after loading the modules at level 11. This comparison uses Sage as its reference and runs separately from the native plus-space row.
+
 ## Backends
 
 | backend | driver | what it measures |

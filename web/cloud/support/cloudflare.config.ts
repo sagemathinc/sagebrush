@@ -10,7 +10,7 @@
 //
 // Production is closed (SUPPORT_OPEN "0") until William's go; it never runs on Turnstile's test keys
 // (test-support.mjs: production's test-key rows).  The D1 ids and the Turnstile site keys are filled in when those exist (created
-// by William or @sagebrush); until then this Worker isn't deployed (README: replace before deploy).
+// by William or the coordinator); until then this Worker isn't deployed (README: replace before deploy).
 import { bindings, defineConfig, triggers } from "cf/config";
 import * as entrypoint from "./src/prod.ts" with { type: "cf-worker" };
 import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };

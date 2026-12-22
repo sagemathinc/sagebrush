@@ -121,7 +121,7 @@ async function outbound(req) {
     if (c.failAfter) return new Response("bad gateway", { status: c.failAfter });
     const rt = "rt_" + randomBytes(9).toString("hex");
     fake.rts.set(rt, { subject: c.subject, sid: c.sid });
-    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: "MagicAuth", user: "user" in c ? c.user : { id: c.subject, email: "someone@example.test" } });
+    return Response.json({ access_token: c.token ?? sign(claimsFor(c.subject, c.sid)), ...(c.noRefresh ? {} : { refresh_token: rt }), authentication_method: c.method ?? "MagicAuth", user: "user" in c ? c.user : { id: c.subject, email: "someone@example.test" } });
   }
   if (u.pathname === "/user_management/sessions/revoke" && req.method === "POST") {
     fake.revokeCalls++;
@@ -1425,6 +1425,69 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const d0 = Date.now();
   const dv = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "55555555-5555-4555-8555-555555555555" }) });
   ok(dv.status === 200 && within((await rowOf(cookieOf(dv, "__Host-sb_session")))?.reauth_ms, d0, Date.now()), "RA7 /auth/dev's session is re-authenticated now");
+
+  // ---- fresh auth's grant (fresh-auth r1.2 §2, §3; PR 1a): sessions.fresh_until, fresh_ms, fresh_factor, fresh_ua
+  const grantOf = (c) => db.prepare("SELECT reauth_ms, fresh_until, fresh_ms, fresh_factor, fresh_ua FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(c)).digest("hex")).first();
+  const H = 3600_000, M15 = 15 * 60_000;
+  const granted = async (q, method, sid) => {
+    const b = await login(q);
+    if (b.r.status !== 302) return { status: b.r.status };
+    const r = await callback(b, "user_01REAUTH", sid, { method });
+    const c = cookieOf(r, "__Host-sb_session");
+    return { status: r.status, st: stateOf(b), row: c ? await grantOf(c) : null };
+  };
+  // the pin (the coordinator, Dec 12): no fresh= asked, today's 15 minutes exactly, whatever the sign-in
+  for (const method of ["Passkey", "GoogleOAuth", "Password", "MagicAuth", "SSO", undefined]) {
+    const g = await granted("&reauth=1", method, "session_01FA" + (method ?? "none"));
+    ok(g.status === 302 && !("fresh" in g.st) && g.row?.fresh_ms === M15 && g.row.fresh_until === g.row.reauth_ms + M15, `FA1 no fresh= asked, ${method ?? "no method"}: the grant is 15 minutes exactly (${g.row?.fresh_ms}, ${g.row && g.row.fresh_until - g.row.reauth_ms})`);
+  }
+  // a longer grant only with a passkey or Google sign-in
+  const want = { Passkey: 24 * H, GoogleOAuth: 24 * H, Password: M15, MagicAuth: M15, SSO: M15, Other: M15 };
+  for (const [method, ms] of Object.entries(want)) {
+    const g = await granted("&reauth=1&fresh=24h", method, "session_01FB" + method);
+    ok(g.status === 302 && g.st.fresh === "24h" && g.row?.fresh_ms === ms && g.row.fresh_until === g.row.reauth_ms + ms, `FA2 fresh=24h with ${method}: ${ms / 60_000} minutes (${g.row?.fresh_ms})`);
+  }
+  const g72 = await granted("&reauth=1&fresh=72h", "Passkey", "session_01FC72");
+  const g8 = await granted("&reauth=1&fresh=8h", "GoogleOAuth", "session_01FC8");
+  ok(g72.row?.fresh_ms === 72 * H && g72.row.fresh_factor === "passkey" && g8.row?.fresh_ms === 8 * H && g8.row.fresh_factor === "google", `FA3 72h with a passkey, 8h with Google (${g72.row?.fresh_ms}, ${g8.row?.fresh_ms})`);
+  const gp = await granted("&reauth=1", "Password", "session_01FCpw");
+  ok(gp.row?.fresh_factor === "password", `FA3 the factor is recorded: password (${gp.row?.fresh_factor})`);
+  // a duration that isn't a choice is refused before WorkOS is asked; an ask without a re-authentication is ignored
+  for (const q of ["&reauth=1&fresh=48h", "&reauth=1&fresh=", "&reauth=1&fresh=default", "&reauth=1&fresh=default2", "&reauth=1&fresh=__proto__", "&reauth=1&fresh=toString"]) {
+    const b = await login(q);
+    ok(b.r.status === 400 && !b.oauth, `FA4 ${q}: refused, no sign-in started (${b.r.status})`);
+  }
+  const plainAsk = await login("&fresh=24h");
+  ok(plainAsk.r.status === 302 && !("fresh" in stateOf(plainAsk)) && !("reauth" in stateOf(plainAsk)), "FA4 fresh=24h without reauth=1: an ordinary sign-in, nothing asked");
+  const plainRow = cookieOf(await callback(plainAsk, "user_01REAUTH", "session_01FD1", { method: "Passkey" }), "__Host-sb_session");
+  const pr = plainRow && (await grantOf(plainRow));
+  ok(pr && pr.reauth_ms === null && pr.fresh_until === null && pr.fresh_ms === null && pr.fresh_factor === null && pr.fresh_ua === null, "FA4 an ordinary sign-in's session: no grant at all");
+  // the state is signed: a forged ask is refused with the state
+  const st1 = stateOf(await login("&reauth=1"));
+  const forgedFresh = await fetchSite(mf, `/auth/callback?code=x&state=${st1.state}`, { headers: { cookie: signed({ ...st1, fresh: "72h" }).replace(/\.[0-9a-f]+$/, ".00") } });
+  ok(forgedFresh.status === 400 && !cookieOf(forgedFresh, "__Host-sb_session"), `FA5 a state claiming 72h under a bad signature: refused, no session (${forgedFresh.status})`);
+  // the user agent at the grant, cut to 80 characters
+  {
+    const b = await login("&reauth=1");
+    const code = b64url(Buffer.from(Math.random().toString()));
+    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA", challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
+    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": "U".repeat(200) } });
+    const row = await grantOf(cookieOf(r, "__Host-sb_session"));
+    ok(row?.fresh_ua === "U".repeat(80), `FA6 the grant's user agent, at most 80 characters (${row?.fresh_ua?.length})`);
+  }
+  // /auth/dev: 15 minutes
+  const dv2 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa07" }) });
+  const dr = await grantOf(cookieOf(dv2, "__Host-sb_session"));
+  ok(dr && dr.fresh_ms === M15 && dr.fresh_until === dr.reauth_ms + M15 && dr.fresh_factor === "other", `FA7 /auth/dev's session: a 15-minute grant (${dr?.fresh_ms})`);
+  // (and never past its own end: a 300-second session's grant ends with it)
+  const dv3 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa08", ttl: 300 }) });
+  const dr3 = await db.prepare("SELECT fresh_until, expires FROM sessions WHERE token_hash = ?1").bind(createHash("sha256").update(tok(cookieOf(dv3, "__Host-sb_session"))).digest("hex")).first();
+  ok(dv3.status === 200 && dr3 && dr3.fresh_until <= dr3.expires * 1000, `FA7 a 300-second /auth/dev session's grant ends with it (${dr3?.fresh_until} <= ${dr3 && dr3.expires * 1000})`);
+  // the CHECKs
+  const tokRow = createHash("sha256").update(tok(cookieOf(dv2, "__Host-sb_session"))).digest("hex");
+  const setCol = (col, v) => db.prepare(`UPDATE sessions SET ${col} = ?2 WHERE token_hash = ?1`).bind(tokRow, v).run().then(() => "ok", () => "refused");
+  const checks = [await setCol("fresh_factor", "totp"), await setCol("fresh_ms", 72 * H + 1), await setCol("fresh_until", -1), await setCol("fresh_ua", "x".repeat(321)), await setCol("fresh_factor", "google"), await setCol("fresh_ms", 72 * H)];
+  ok(JSON.stringify(checks) === JSON.stringify(["refused", "refused", "refused", "refused", "ok", "ok"]), `FA8 the columns' CHECKs (${checks})`);
 }
 
 // ---- the bulk-end hooks (onSessionsEnded): the sessions each bulk end deleted go to `ended`, exactly; a disable runs
