@@ -1431,6 +1431,10 @@ def PolynomialRing(base, *args, **kwds):
             _RINGS[key] = PolynomialRing_(base, names, sparse, impl)
         return _RINGS[key]
     import _sage_ff
+    # The generic coefficient arithmetic also used by characteristic
+    # polynomials of matrices over these exact fields.
+    if getattr(base, "_use_generic_polynomials", False):
+        return _sage_ff.PolynomialRing_ff(base, names)
     if _sage_ff._is_ff_base(base):
         return _sage_ff.PolynomialRing_ff(base, names, sparse, impl)
     import _sage_nfpoly
@@ -2676,6 +2680,15 @@ class Polynomial:
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
+
+    def root_field(self, names):
+        """Adjoin a root of this irreducible polynomial to the rationals."""
+        if not self or not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() <= 1:
+            return QQ
+        from _sage_nf import NumberField, _generator_name
+        return NumberField(self, name=_generator_name(names))
 
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at
