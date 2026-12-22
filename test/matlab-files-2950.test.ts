@@ -15,7 +15,7 @@ function check(lines: string[], expected: string[], files: Record<string, string
     const cli = join(__dirname, "..", "src", "cli.js");
     const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-  
+
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
