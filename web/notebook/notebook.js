@@ -1835,8 +1835,30 @@ export function createNotebook(root, opts = {}) {
     const span = appendText(cell.out, format() + "\n", true).lastChild;
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
-  // (a problem said over the cell's output, not in it: never part of the document)
-  const clearProblem = (cell) => cell.el.querySelector(".problem")?.remove();
+  // A cell's error as the last analysis found it (cell.problem, its list of errors), said over the cell's output and not
+  // in it, so never part of the document.
+  const clearProblem = (cell) => { cell.problem = null; cell.el.querySelector(".problem")?.remove(); };
+  // (an error of the text the cell had when it was last analyzed: nothing to say of another it has now, until undone)
+  const problemOf = (cell) => {
+    const code = kernel?.reactive?.submitted(cell.id);
+    return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
+  };
+  function sayProblem(cell) {
+    const said = problemOf(cell), was = cell.el.querySelector(".problem"), out = cell.out.firstChild;
+    // (its own run said it: the output is this error, with its fixes; the same output, not another drawn since)
+    const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
+    if (said === null || own) { was?.remove(); return; }
+    // (a saved output that is this error: said once, only its fixes over it)
+    const same = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("").trim() === said;
+    if (!same) cell.el.classList.toggle("stale", !!out);
+    if (was?.sbSaid === said && was.sbSame === same) return;
+    was?.remove();
+    const at = h("div", "problem");
+    Object.assign(at, { sbSaid: said, sbSame: same });
+    if (!same) at.appendChild(h("div")).textContent = said;
+    sayRename(cell, cell.problem, at);
+    if (at.firstChild) cell.out.before(at);
+  }
   function showStatus(cell, st) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
@@ -1878,27 +1900,16 @@ export function createNotebook(root, opts = {}) {
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
       return;
     }
+    if (st.state === "error" && cell.type !== "code") return; // (made Markdown while it was analyzed)
     // (an error of a cell nobody ran just now: found by opening the notebook, or made or reported again by another cell's
     // run. Only running a cell replaces its output (#2891): it stays, dimmed as stale, with the error said over it; as
     // it is if it already is this error)
-    const said = () => st.errors.map(errorText).join("\n");
     if (st.state === "error" && !st.submitted) {
       cls.remove("cancelled");
-      const code = kernel?.reactive?.submitted(cell.id), pre = cell.out.querySelectorAll(":scope > pre");
       cls.add("error");
-      // (the error of an older text (the cell edited since, here or elsewhere): nothing to say of this one until it is run)
-      if (code !== undefined && code !== cell.ta.value) { markEdited(cell); return; }
-      if ((cell.out.firstChild && cell.errorRun === said()) || [...pre].map((p) => p.textContent).join("").trim() === said()) { markEdited(cell); return; }
-      if (!pre[0]?.querySelector(".e")?.sbRelabel) {
-        cls.toggle("stale", !!cell.out.firstChild);
-        const at = h("div", "problem"), text = at.appendChild(h("div"));
-        (at.sbRelabel = () => { text.textContent = said(); })();
-        sayRename(cell, st.errors, at);
-        cell.out.before(at);
-        markEdited(cell);
-        return;
-      }
-      // (our own words for an error it had before: replaced by this one's)
+      cell.problem = st.errors;
+      markEdited(cell);
+      return;
     }
     forgetInteracts(cell.out);
     cell.out.textContent = "";
@@ -1911,6 +1922,8 @@ export function createNotebook(root, opts = {}) {
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
     } else if (st.state === "error") {
+      // (its output is now this error)
+      const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); };
       cls.remove("cancelled");
       cls.add("error");
       // a syntax error in a cell just run: the interpreter shows it (where, and in
@@ -1918,13 +1931,13 @@ export function createNotebook(root, opts = {}) {
       // (Not on a remote kernel: it runs only what a person's Run approved, through the gate, so the
       // analyzer's own message is shown, below, and nothing is sent.)
       if (st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
-        execCell(cell, cell.ta.value).then(() => { cls.add("error"); cell.errorRun = said(); });
+        execCell(cell, cell.ta.value).then(() => { cls.add("error"); ownError(); });
         markEdited(cell);
         return;
       }
       for (const e of st.errors) diagnostic(cell, () => errorText(e));
       sayRename(cell, st.errors, cell.out);
-      cell.errorRun = said();
+      ownError();
       markEdited(cell);
     }
   }
@@ -2023,6 +2036,7 @@ export function createNotebook(root, opts = {}) {
     const sub = reactive() && r ? r.submitted(cell.id) : undefined;
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
+    if (cell.problem) sayProblem(cell);
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
   function reactiveSync() {
@@ -2909,7 +2923,8 @@ export function createNotebook(root, opts = {}) {
       c.menuBtn.setAttribute("aria-label", `${name} actions`);
     });
     // A reader can precede its definition, so finish numbering before formatting any references.
-    for (const span of cellsEl.querySelectorAll(".out > pre > .e, .cell .problem")) span.sbRelabel?.();
+    for (const span of cellsEl.querySelectorAll(".out > pre > .e")) span.sbRelabel?.();
+    for (const c of cells()) if (c.problem) sayProblem(c);
   }
   // Move to the next cell, making one at the end.
   function advance(cell) {
@@ -4256,8 +4271,8 @@ export function createNotebook(root, opts = {}) {
     get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
-    /** A cell's error said over its output (the cell not run since it had one), or null. */
-    problemOf: (cell) => cell.el.querySelector(".problem > div")?.textContent ?? null,
+    /** Why a cell can't run (its syntax error, a cycle, a name defined twice), or null. */
+    problemOf,
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,
     destroy() {
       api.detach();

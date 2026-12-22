@@ -186,7 +186,9 @@ window.run = async () => {
       return k;
     };
     const k1 = interpreter();
-    const nb = createNotebook(root, { kernel: k1, reactive: true, analyzer: { analyze: async (code, mode) => {
+    let held = null;
+    const nb = createNotebook(root, { kernel: k1, reactive: true, analyzer: { rename: async () => null, analyze: async (code, mode) => {
+      await held?.promise;
       try { return analysisToWire(analyzeCell(code, "c", { mode })); } catch (e) { return { error: { kind: "syntax", message: String(e?.message ?? e) } }; }
     } } });
     await nb.attach(st);
@@ -241,6 +243,57 @@ window.run = async () => {
     // (a cell with an error made Markdown: nothing said over it)
     nb.setType(nb.cells()[2], "markdown");
     o.markdown = said();
+    // (Codex's five on #22723: each a notebook of its own)
+    const shows = () => nb.cells().map((c) => ({ said: c.el.querySelector(".problem > div:not(.fixes)")?.textContent ?? null, error: nb.problemOf(c), out: c.out.textContent, buttons: c.el.querySelectorAll(".fixes button").length }));
+    const others = [], open5 = async (name, cells) => {
+      const s = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name, mode: "python", cells }, H);
+      others.push(s);
+      nb.setKernel(interpreter());
+      await nb.attach(s);
+      return s;
+    };
+    const edit = async (i, t) => { const c = nb.cells()[i]; c.ta.value = t; c.ta.dispatchEvent(new Event("input")); await sleep(50); };
+    const go = async (i) => { await nb.run(nb.cells()[i]).catch(() => {}); await sleep(100); };
+    const c5 = (id, code, out) => ({ id, code, ...(out ? { outputs: text(out) } : {}) });
+    // 1. a cycle changed by another cell's run: the output of a cell not run again stays
+    await open5("cycle", [c5("a", "a=b"), c5("b", "b=a"), c5("c", "c=a")]);
+    await sleep(200); await go(0);
+    const two = nb.snapshot().cells[0].outputs;
+    await edit(1, "b=c"); await go(1);
+    o.cycle = { two, now: nb.snapshot().cells[0].outputs, a: shows()[0] };
+    // 2. an output replaced by a revert: not the error's own any more
+    const saved2 = [c5("a", "a=b", "saved\n"), c5("b", "b=a"), c5("k", "2+2")];
+    await open5("revert", saved2);
+    await sleep(200); await go(0);
+    o.ranCycle = shows()[0];
+    nb.replace({ mode: "python", cells: structuredClone(saved2) }); await sleep(100);
+    o.replaced = shows()[0];
+    await go(2);
+    o.reverted = shows()[0];
+    // 3. saved diagnostics opened again: said once, with their fixes
+    const st3 = await open5("twice", [c5("x1", "x=1"), c5("x2", "x=2"), c5("x3", "print(x)")]);
+    await sleep(200); await nb.runAll?.(); for (let i = 0; i < 3; i++) await go(i);
+    await nb.saved(); o.twice = shows();
+    await nb.attach(st); nb.setKernel(interpreter()); await nb.attach(st3); await sleep(200);
+    o.twiceAgain = shows();
+    // 4. an edit of a cell with an error undone after another's run
+    await open5("undone", [c5("s", "x=", "saved\n"), c5("k", "2+2")]);
+    await sleep(200); const before4 = shows()[0];
+    await edit(0, "x=1"); const edited4 = shows()[0];
+    await go(1); const ran4 = shows()[0];
+    await edit(0, "x=");
+    o.undone = { before: before4, edited: edited4, ran: ran4, undone: shows()[0] };
+    // 5. made Markdown or raw while the opening's analysis is on its way
+    o.late = [];
+    for (const type of ["markdown", "raw"]) {
+      held = Promise.withResolvers();
+      await open5(`late-${type}`, [c5("s", "x="), c5("k", "2+2")]);
+      nb.setType(nb.cells()[0], type); await sleep(50);
+      held.resolve(); held = null; await sleep(200);
+      o.late.push({ ...shows()[0], error: nb.cells()[0].el.classList.contains("error") });
+    }
+    await nb.attach(stC); await sleep(100);
+    for (const s of others) await s.release();
     // (the reactive notebook turned off: no notice)
     nb.setReactive(false);
     o.off = shot();
