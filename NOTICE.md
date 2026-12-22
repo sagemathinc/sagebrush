@@ -1229,7 +1229,7 @@ SOFTWARE.
 ### fdlibm (log1p, and the elementary functions of fdlibm.ts)
 
 `src/runtime/libm.ts` and `kernels/src/libm.rs` port fdlibm's log1p (as in
-glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `src/runtime/fdlibm.ts` ports
+glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`; `glibcLog1pf` is its algorithm in float). `src/runtime/fdlibm.ts` ports
 fdlibm's sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log2, log10,
 log1p, sinh, cosh, tanh, asinh, acosh, atanh and hypot (most through the Rust
 libm crate and musl, below).

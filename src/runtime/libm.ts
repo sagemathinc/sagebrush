@@ -546,6 +546,47 @@ function powfExp2(xd: number, signBias: number): number {
   y = y * s;
   return fround(y);
 }
+/** e^x in float (ARM optimized-routines math/expf.c: the table and polynomial above), for finite x with |x| < 88; the
+ * same as the output of glibc 2.39's expf at every float32 in (-12, -2^-30] */
+export const glibcExpf = (x: number): number => powfExp2(x * 1.4426950408889634, 0);
+
+// log1p in float: fdlibm's algorithm (its notice is above glibcLog1p) with float coefficients, every operation rounded
+// to float.  For -1 < x <= 0 only, where numpy.random calls it.  Compared with the output of glibc 2.39's log1pf at
+// all 2^24 values -k/2^24: the same.
+const LPF = [6.6666668653e-01, 4.0000000596e-01, 2.8571429849e-01, 2.2222198546e-01, 1.8183572590e-01, 1.5313838422e-01,
+  1.4798198640e-01].map(fround);
+const LN2_HIF = fround(6.9313812256e-01), LN2_LOF = fround(9.0580006145e-06), TWO_THIRDSF = fround(0.66666666666666666);
+export function glibcLog1pf(x: number): number {
+  const hx = f32bits(x) | 0, ax = hx & 0x7fffffff;
+  if (ax < 0x31000000) return ax < 0x24800000 ? x : fround(x - fround(fround(x * x) * 0.5));
+  let k = 0, f = x, c = 0, hu = 1;
+  if (hx > (0xbe95f61f | 0)) {
+    let u = fround(1 + x);
+    hu = f32bits(u);
+    k = (hu >> 23) - 127;
+    c = fround(fround(x - fround(u - 1)) / u);
+    hu &= 0x7fffff;
+    if (hu < 0x3504f7) u = f32of(hu | 0x3f800000);
+    else {
+      k++;
+      u = f32of(hu | 0x3f000000);
+      hu = (0x800000 - hu) >> 2;
+    }
+    f = fround(u - 1);
+  }
+  const hfsq = fround(fround(0.5 * f) * f), hi = fround(k * LN2_HIF), lo = fround(fround(k * LN2_LOF) + c);
+  if (hu === 0) {
+    if (f === 0) return k === 0 ? 0 : fround(hi + fround(c + fround(k * LN2_LOF)));
+    const R = fround(hfsq * fround(1 - fround(TWO_THIRDSF * f)));
+    return k === 0 ? fround(f - R) : fround(hi - fround(fround(R - lo) - f));
+  }
+  const s = fround(f / fround(2 + f)), z = fround(s * s);
+  let R = LPF[6];
+  for (let i = 5; i >= 0; i--) R = fround(LPF[i] + fround(z * R));
+  const t = fround(s * fround(hfsq + fround(z * R)));
+  return k === 0 ? fround(f - fround(hfsq - t)) : fround(hi - fround(fround(hfsq - fround(t + lo)) - f));
+}
+
 // (glibc's __math_xflowf: (sign ? -y : y) * y, in float)
 const xflowf = (sign: number, y: number): number => fround((sign ? -y : y) * y);
 /** x^y as glibc's powf (x and y float32 values; the float32 result) */

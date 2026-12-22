@@ -10,7 +10,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
 import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, empty, loop2, shapeFor, take1d, toDtype } from "./numpy";
-import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
+import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
 
@@ -245,6 +245,46 @@ function zigExponential(g: Gen): number {
     if (ri < KE[idx]) return x;
     if (idx === 0) return ZIGGURAT_EXP_R - glibcLog1p(-g.nextDouble());
     if ((FE[idx - 1] - FE[idx]) * g.nextDouble() + FE[idx] < glibcExp(-x)) return x;
+  }
+}
+
+// The float32 streams (random_standard_uniform_f, _normal_f and _exponential_f): 32-bit draws and float arithmetic,
+// each operation rounded.  Their tables are the double ones rescaled to 23- and 24-bit integers and rounded, but for
+// four entries whose decimals in ziggurat_constants.h round the other way.
+const { fround } = Math;
+const scaled = (t: Float64Array, by: number, round: (x: number) => number): number[] => Array.from(t, (x) => round(x * by));
+const KI_F = scaled(KI, 2 ** -29, Math.round), WI_F = scaled(WI, 2 ** 29, fround), FI_F = scaled(FI, 1, fround);
+const KE_F = scaled(KE, 2 ** -30, Math.round), WE_F = scaled(WE, 2 ** 30, fround), FE_F = scaled(FE, 1, fround);
+WE_F[226] = fround(4.4002546e-7);
+FE_F[128] = fround(0.188181199);
+FE_F[154] = fround(0.132445328);
+FE_F[171] = fround(0.101322997);
+const nextFloat = (g: Gen): number => (g.next32() >>> 8) / 16777216;
+function zigNormalF(g: Gen): number {
+  for (;;) {
+    const r = g.next32(), idx = r & 0xff, rabs = r >>> 9;
+    let x = fround(rabs * WI_F[idx]);
+    if (r & 0x100) x = -x;
+    if (rabs < KI_F[idx]) return x;
+    if (idx === 0) {
+      for (;;) {
+        const xx = fround(fround(-ZIGGURAT_NOR_INV_R) * glibcLog1pf(-nextFloat(g)));
+        const yy = -glibcLog1pf(-nextFloat(g));
+        if (fround(yy + yy) > fround(xx * xx)) {
+          const t = fround(fround(ZIGGURAT_NOR_R) + xx);
+          return (rabs >>> 8) & 1 ? -t : t;
+        }
+      }
+    } else if (fround(fround(fround(FI_F[idx - 1] - FI_F[idx]) * nextFloat(g)) + FI_F[idx]) < glibcExp(-0.5 * x * x)) return x;
+  }
+}
+function zigExponentialF(g: Gen): number {
+  for (;;) {
+    const r = g.next32() >>> 1, idx = r & 0xff, ri = r >>> 8;
+    const x = fround(ri * WE_F[idx]);
+    if (ri < KE_F[idx]) return x;
+    if (idx === 0) return fround(fround(ZIGGURAT_EXP_R) - glibcLog1pf(-nextFloat(g)));
+    if (fround(fround(fround(FE_F[idx - 1] - FE_F[idx]) * nextFloat(g)) + FE_F[idx]) < glibcExpf(-x)) return x;
   }
 }
 
@@ -655,7 +695,7 @@ newBuiltinModule("_nprandom", (m) => {
   };
   const fill = (size: any, dt: string, f: () => number, g?: Gen, dist = -1, lo = 0, rng = 0, aug?: Legacy): any => {
     const sh = shape(size, dt);
-    if (sh === null) return dt === "float64" ? O.mkfloat(f()) : O.normBig(BigInt(f()));
+    if (sh === null) return dt === "float64" || dt === "float32" ? O.mkfloat(f()) : O.normBig(BigInt(f()));
     const a = empty(sh, toDtype(dt));
     if (!(g && dist >= 0 && wasm(g, dist, a, lo, rng, aug))) {
       for (let i = 0; i < a.data.length; i++) {
@@ -750,6 +790,7 @@ newBuiltinModule("_nprandom", (m) => {
     return z;
   });
   fn("doubles", (g: Gen, size: any) => fill(size, "float64", () => g.nextDouble(), g, 0));
+  fn("floats", (g: Gen, size: any) => fill(size, "float32", () => nextFloat(g)));
   fn("legacy_gauss", (a: Legacy, size: any) => fill(size, "float64", () => legacyGauss(a), a.g, 1, 0, 0, a));
   fn("legacy_exponential", (g: Gen, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
   fn("standard_gamma", (g: Gen | Legacy, k: any, size: any) => fillEach(size, "float64", k, 0, (k) => standardGamma(g, k)));
@@ -1015,6 +1056,10 @@ newBuiltinModule("_nprandom", (m) => {
   });
   fn("zig_normal", (g: Gen, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: Gen, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
+  fn("inv_exponential", (g: Gen, size: any) => fill(size, "float64", () => -glibcLog1p(-g.nextDouble())));
+  fn("zig_normal_f", (g: Gen, size: any) => fill(size, "float32", () => zigNormalF(g)));
+  fn("zig_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => zigExponentialF(g)));
+  fn("inv_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => fround(-glibcLog1p(-nextFloat(g)))));
   // (four items, as set_state takes: a bare generator has no spare Gaussian, which is a RandomState's)
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, 0, 0]);
   fn("set_state", (g: MT19937, key: any, pos: any) => {

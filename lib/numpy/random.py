@@ -625,8 +625,6 @@ def _fill(name, draws, g, size, dtype, out):
     if dt != _np.float64 and dt != _np.float32:
         raise TypeError("Unsupported dtype %r for %s" % (dt, name))
     draw = draws[dt == _np.float32]
-    if draw is None:
-        raise NotImplementedError("only dtype=float64 is implemented for this distribution")
     if out is None:
         return draw(g, size)
     if not isinstance(out, _np.ndarray):
@@ -1198,7 +1196,7 @@ class Generator:
         return [type(self)(g) for g in self._bit_generator.spawn(n_children)]
 
     def random(self, size=None, dtype=_np.float64, out=None):
-        return _fill("random", (_r.doubles, None), self._g, size, dtype, out)
+        return _fill("random", (_r.doubles, _r.floats), self._g, size, dtype, out)
 
     def integers(self, low, high=None, size=None, dtype=_np.int64, endpoint=False):
         return _integers(self._g, low, high, size, dtype, True, endpoint)
@@ -1207,15 +1205,14 @@ class Generator:
         return _uniform(self._g, low, high, size, "high - low range exceeds valid bounds", _NONNEG)
 
     def standard_normal(self, size=None, dtype=_np.float64, out=None):
-        return _fill("standard_normal", (_r.zig_normal, None), self._g, size, dtype, out)
+        return _fill("standard_normal", (_r.zig_normal, _r.zig_normal_f), self._g, size, dtype, out)
 
     def normal(self, loc=0.0, scale=1.0, size=None):
         return _scaled(_r.zig_normal, self._g, (loc, "", None), (scale, "scale", _NONNEG), size)
 
     def standard_exponential(self, size=None, dtype=_np.float64, method="zig", out=None):
-        if method != "zig":
-            raise NotImplementedError("standard_exponential: only method='zig' is implemented")
-        return _fill("standard_exponential", (_r.zig_exponential, None), self._g, size, dtype, out)
+        draws = (_r.zig_exponential, _r.zig_exponential_f) if method == "zig" else (_r.inv_exponential, _r.inv_exponential_f)
+        return _fill("standard_exponential", draws, self._g, size, dtype, out)
 
     def exponential(self, scale=1.0, size=None):
         return _scaled(_r.zig_exponential, self._g, None, (scale, "scale", _NONNEG), size)

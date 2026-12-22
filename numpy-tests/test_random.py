@@ -193,3 +193,14 @@ for r in (np.random.RandomState(0), np.random.default_rng(0)):
     print(r.choice(3, p=np.array([.33333334] * 3, dtype=np.float32)), r.random(), r.choice(4, 3, replace=False, p=[.1, .2, .3, .4]), r.random())
 # a population no array could hold
 print(np.random.RandomState(0).choice(2**32 + 1), np.random.default_rng(0).choice(2**32 + 1, 3))
+
+# float32 streams: 32-bit draws, so two values use one PCG64 word and random() after an odd count starts a new one
+for seed in range(4):
+    for name in ("random", "standard_normal", "standard_exponential"):
+        g = np.random.default_rng(seed)
+        a = getattr(g, name)(200001, dtype=np.float32)
+        print(name, a[:3].tolist(), float(a.max()), float(a.sum(dtype=float)), g.random(), repr(getattr(g, name)(dtype=np.float32)))
+    g = np.random.default_rng(seed)
+    print(g.standard_exponential(3, method="inv").tolist(), g.standard_exponential(3, np.float32, method="inv").tolist())
+    words = np.random.default_rng(seed).bytes(12)
+    print(np.random.default_rng(seed).random(3, np.float32).tolist() == [(int.from_bytes(words[i:i + 4], "little") >> 8) / 2**24 for i in (0, 4, 8)])
