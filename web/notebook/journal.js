@@ -98,6 +98,7 @@ export function notebookKind(mod) {
     noun: "notebook",
     lockPrefix: "sagebrush-nb-writer:",
     sync: DOC_SYNC,
+    needsVersion: true,
     versionedOf,
     history: (patchStore) => new mod.NotebookHistory(patchStore),
     toRecords: (doc) => mod.toRecords(doc),

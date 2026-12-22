@@ -18,6 +18,10 @@
 //   withValue(rec, records)  the record with its versioned part replaced by `records`, its other parts kept.  The law,
 //                      tested for each kind: withValue(rec, toRecords(rec)) is rec but for the store's own fields
 //   empty(id, initial) a new document: `initial` (the store's) with what it lacks, and its id
+//   needsVersion       (optional) true: recovery gives an open history without a version its first one, though the
+//                      record already reads as the new document it stands for (notebooks: an agent's first write is
+//                      made from it).  Left out for boards: that second write would drop the row's `stampOf`, which
+//                      a pending edit from before the journal is matched by, and write `pages: []` as `nodes: []`
 //   apply(lastSynced, shown, remote, wins), conflictCopy   2c-3's merge (web/journal/core.js), of documents (the
 //                      store gives it fromRecords's documents, and makes the record from toRecords of its value)
 // The store's own fields of a record, the same for every kind, never a document's: rev, j, hash, unjournaled, and
@@ -841,11 +845,11 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     const big = neverFits(merged ? this.textOf(doc) : value);
     // (consistent: its own value, j and hash right, and unmarked, or marked too large with nothing to try (§4))
     const settled = (mark) => rec && own && rec.j === state.J && rec.hash === hash && (rec.unjournaled ?? false) === mark;
-    // (an open history with no version reads as a new document of its kind (an empty Python notebook, an empty board),
-    // so such a record's hash is its head's though no version holds it: one is made below all the same, the state an
-    // agent's first write is made from (recordingHolds, #21810).  Never on a synced history: its root is startSynced's,
-    // or on its way here)
-    const unheld = !this.synced && !!this.history.session && this.history.head() === null;
+    // (an open history with no version reads as a new document of its kind (an empty Python notebook), so such a
+    // record's hash is its head's though no version holds it: for a kind that needs one it is made below all the same,
+    // the state an agent's first write is made from (recordingHolds, #21810).  Never on a synced history: its root is
+    // startSynced's, or on its way here)
+    const unheld = !!this.kind.needsVersion && !this.synced && !!this.history.session && this.history.head() === null;
     if ((settled(false) && !unheld) || (big && settled("too-large"))) {
       if (state.intents.some((it) => it.j <= rec.j)) await prune(this.patches, rec.j);
       return { doc: rec, row: "consistent" };
