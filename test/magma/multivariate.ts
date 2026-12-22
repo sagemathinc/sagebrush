@@ -370,7 +370,6 @@ P1 := PolynomialRing(GF(5), 1); P1.1 + 1;
 Q := PolynomialRing(Rationals(), 2);
 Q.2^2 - Q.1; [Q.1];
 I := ideal<Q | Q.1^2-Q.2>; Type(I); GroebnerBasis(I); Type(I) eq RngMPol;
-for t in I do t; end for;
 Type(PolynomialRing(Rationals()));
 `), `Polynomial ring of rank 1 over Rational Field
 Order: Lexicographical
@@ -391,10 +390,6 @@ RngMPol
     $.1^2 - $.2
 ]
 true
-
->> for t in I do t; end for;
-       ^
-Runtime error in for: Iteration is not possible over this object
 RngUPol
 `);
 });

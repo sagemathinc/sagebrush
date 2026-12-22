@@ -6429,6 +6429,11 @@ def _gen_sequence(R, name, pos):
     if isinstance(R, (_MFinField, _snf.NumberField_absolute, _sp.PolynomialRing_, _MPolyVariable, _MFunRat)):
         _assign_gen_names(R, [name + "[1]"], pos)
         return MSeq([_gen(R, 1, pos)], R)
+    if isinstance(R, _MMRing):
+        if R.n > _COLLECT_MAX:
+            raise _collect_refusal()
+        _assign_gen_names(R, ["%s[%d]" % (name, i) for i in range(1, R.n + 1)], pos)
+        return MSeq([_gen(R, i, pos) for i in range(1, R.n + 1)], R)
     raise MagmaError("a generator sequence for this structure is not supported yet", "'AssignNames'", True, pos)
 
 
