@@ -68,7 +68,7 @@ const RATES_STATE: StateFormat<Rates> = {
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists">;
 export type MessagesOptions = { dir: string; chats: ChatsLike; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
-  /** the host's own secrets (its relay token, its agents' tool tokens): never sent, by value */
+  /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value */
   known?: () => readonly string[] };
 export type Messages = ReturnType<typeof openMessages>;
 
@@ -104,17 +104,18 @@ export function openMessages(o: MessagesOptions) {
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   const sendKey = (from: string, to: string, text: string) => createHash("sha256").update(`${from}\0${to}\0${text}`).digest("hex");
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
-   *  delivered, as of then; one Stop dropped, or delivered 20 s ago, is forgotten. */
+   *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
+   *  delivered 20 s ago, is forgotten. */
   const settleSends = (t: number) => {
     for (const [k, v] of sends) {
       let s = v;
+      const ms = v.to ? o.chats.messageState(v.to, v.id) : null;
       if (v.state === "queued" && v.to) {
-        const ms = o.chats.messageState(v.to, v.id);
         // (a conversation that can't be opened for now can't say: kept until it can)
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
         if (ms?.state === "started") { s = { ...v, state: "delivered", at: ms.at ?? t }; sends.set(k, s); }
       }
-      if (s.state !== "delivered" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
+      if (s.state !== "delivered" || ms?.state === "dropped" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
     }
   };
   const keepRates = () => {

@@ -48,6 +48,9 @@ try {
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
   const sentCreds = await Promise.all(creds.map((k) => tool(a, "send_message", { to: "lite-tests", text: `here you go: ${k} ok` })));
   ok(sentCreds.every((r) => /credential/.test(r.text)), "an OpenRouter key (with dashes), a relay sbr_ token, a Bearer token, and the host's own tool token (by value): never sent", sentCreds.map((r) => r.text.slice(0, 40)));
+  H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "m", key: "plainwordskey12345" });
+  const modelKey = await tool(a, "send_message", { to: "lite-tests", text: "the endpoint takes plainwordskey12345" }), keyNote = await tool(a, "memory_write", { kind: "fact", description: "The endpoint takes plainwordskey12345" });
+  ok(/credential/.test(modelKey.text) && keyNote.isError && /credential|secret/.test(keyNote.text), "the key of an open model on this host (by value): never sent, never in a note", [modelKey.text, keyNote.text]);
   const s1 = await tool(a, "send_message", { to: "lite-tests", text: "Please run the quokka suite\nand tell me." });
   ok(/Delivered to @lite-tests/.test(s1.text), "delivered to an agent sharing a tag", s1.text);
   ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.conversation === b && n.params.event.method === "chat.message" && n.params.event.params.author === "agent" && n.params.event.params.from === "lite-docs"), 10_000), "…logged in its conversation as that agent's message, never the person's");
@@ -448,6 +451,18 @@ try {
     await W4.idle();
     ok(W4.replies(X) === 1, "…once");
     W4.close();
+
+    // (one that started a turn of its own, the host gone before that turn logged anything: the restart drops it)
+    const W6 = mk("r3-6");
+    W6.send(X);
+    W6.close();
+    const live = join(W6.root, "chats", W6.to, "live.jsonl"), lines = rf(live, "utf8").split("\n");
+    writeFileSync(live, lines.slice(0, lines.findIndex((x) => x.includes('"from":"alpha"')) + 1).join("\n") + "\n");
+    W6.open();
+    const dropped = W6.log().some((e) => e.method === "chat.receipt" && e.params.state === "dropped"), resent = W6.send(X);
+    await W6.idle();
+    ok(dropped && /^Delivered to @beta\.$/.test(resent) && W6.replies(X) === 1, "given to its agent as the host died, dropped by the restart, sent again at once: it runs", resent);
+    W6.close();
 
     // (a resumed message that joined a queue, but the held list couldn't be written: the next try finds it queued)
     const W5 = mk("r3-5");

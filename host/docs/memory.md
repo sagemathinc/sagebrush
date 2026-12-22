@@ -95,7 +95,7 @@ A message goes to a handle. This works on this host now; messages between hosts 
 
 **What the framing is, and isn't.** A delivered message starts a turn in the recipient, with the same permissions as any of the person's agents. So an agent steered by text it read can ask another agent to act. The framing is advice to the model, not a boundary. The person's controls are the tags (who may write to whom) and the pause.
 
-**Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token and its agents' tool tokens).
+**Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token, its open models' keys and its agents' tool tokens).
 
 **Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
 - The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
