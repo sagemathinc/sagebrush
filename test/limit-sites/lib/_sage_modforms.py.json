@@ -9,11 +9,6 @@
   "owner": "modular forms",
   "reason": "individual series require the full Eisenstein space"
  },
- "lib/_sage_modforms.py :: _eta_poly_relations :: raise NotImplementedError(\"relations involving constant eta products\") #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "the principal relation algorithm needs two nonconstant functions"
- },
  "lib/_sage_modforms.py :: _individual_rows :: raise NotImplementedError(\"individual Eisenstein series over cyclotomic fields\") #0": {
   "class": "coverage",
   "owner": "modular forms",

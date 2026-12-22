@@ -231,12 +231,9 @@ def check_eta():
     assert str(eta_poly_relations([g, g**-1], 2)) == "[x1*x2 - 1]"
     assert eta_poly_relations([g, g**2], 2) is None
     assert str(eta_poly_relations([g, g**2], 3)) == "[x1^2 - x2]"
-    # Sage 10.10 distinguishes plain Python integer data at a pole from ZZ.
-    raises(TypeError, lambda: eta_poly_relations([g, EtaProduct(2, {1: 24, 2: -24})], 2))
     h = EtaProduct(4, {2: ZZ(-24), 4: ZZ(24)})
     assert str(h.qexp(5)) == "q^2 + 24*q^4 + O(q^6)"
     raises(ValueError, lambda: h.qexp(1))
-    raises(TypeError, lambda: eta_poly_relations([h, h], 2))
 
 
 def check_iterators():
@@ -279,7 +276,42 @@ def check_truncated_cusp_basis():
                            for f, g in zip(rows, full)), (k, prec, cusp)
 
 
+def check_eta_relations():
+    from sagebrush.sage import EtaGroup, EtaProduct
+    from _sage_modular import eta_poly_relations
+    h = EtaProduct(4, {2: -24, 4: 24})
+    u = EtaProduct(8, {2: 24, 4: -24})
+    v = EtaProduct(8, {1: 8, 4: -8})
+    a = EtaProduct(10, {1: 3, 2: -1, 5: 1, 10: -3})
+    b = EtaProduct(10, {1: -2, 5: -6, 10: 8})
+    c = EtaProduct(26, {2: 2, 13: 2, 26: -2, 1: -2})
+    d = EtaProduct(26, {2: 4, 13: 2, 26: -4, 1: -2})
+    one = EtaGroup(8).one()
+    # Sage 10.10 raises TypeError on the first four rows, and on int exponents
+    # with a pole, as here in c and d. It gives the last two with ZZ exponents.
+    for f, g, degree, want in [
+            (h, h, 2, "x1 - x2"),
+            (h, h**2, 3, "x1^2 - x2"),
+            (u, v, 4, "x2^2 - x1 + 16*x2"),
+            (a, b, 4, "x1^2*x2 + 4*x1*x2 - 1"),
+            (c, d, 4, "x1^3*x2 - 13*x1^3 - 4*x1^2*x2 - 4*x1*x2 - x2^2 + x2"),
+            (v, one, 2, "x2 - 1")]:
+        rels = eta_poly_relations([f, g], degree)
+        assert len(rels) == 1, (f, g)
+        # The relation vanishes far beyond the pole bound that proves it.
+        x, y = f.qexp(120), g.qexp(120)
+        value = sum(int(z) * x**int(i) * y**int(j) for (i, j), z in rels[0].dict().items())
+        assert value == 0 and value.prec() > 60, (f, g, value)
+        assert str(rels[0]) == want, (rels, want)
+    assert str(eta_poly_relations([one, v], 2)) == "[x1 - 1]"
+    assert str(eta_poly_relations([one, one], 3)) == "[x1 - 1, x2 - 1]"
+    # No relation of degree below 3 in each variable (kernel 0 in Sage at
+    # relative precision 160), where Sage 10.10 raises TypeError.
+    assert eta_poly_relations([EtaProduct(9, {1: -12, 3: 12}), EtaProduct(9, {1: 24, 9: -24})], 3) is None
+
+
 def main():
+    check_eta_relations()
     check_truncated_cusp_basis()
     check_iterators()
     check_eta()

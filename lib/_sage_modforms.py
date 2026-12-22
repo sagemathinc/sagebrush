@@ -94,11 +94,7 @@ class _EtaProduct:
         from sage_all import ZZ
         self._N = N
         self._r = {}
-        # In the Python interface plain integer data and ZZ data differ
-        # for the precision of a pole in eta_poly_relations.
-        self._plain = type(ZZ(1)) is not int
         for d, r in dic.items():
-            self._plain = self._plain and type(d) is int and type(r) is int
             d, r = int(ZZ(d)), int(ZZ(r))
             if d <= 0 or N % d:
                 raise ValueError("expected a positive divisor of the level")
@@ -202,13 +198,11 @@ def _eta_poly_relations(eta_elements, degree, labels, verbose):
     d = int(ZZ(degree))
     if d <= 1:
         return None
-    if any(h._plain and h._v < 0 for h in (f, g)):
-        raise TypeError("use ZZ exponents for poles in eta relations")
-    if not f._r or not g._r:
-        raise NotImplementedError("relations involving constant eta products")
-    # Match the precision error for dilated inputs in Sage 10.10.
-    if 1 not in f._r or 1 not in g._r:
-        raise TypeError("nonintegral eta precision")
+    P = PolynomialRing(QQ, names=labels)
+    constant = [x - 1 for x, h in zip(P.gens(), (f, g)) if not h._r]
+    if constant:
+        # The other function, if not 1 as well, is transcendental over QQ.
+        return constant
     # The common pole divisor has degree at most D. Vanishing through
     # q^D at infinity proves a relation; no numerical rank decisions.
     D = (d - 1) * int(f.degree() + g.degree())
@@ -225,7 +219,6 @@ def _eta_poly_relations(eta_elements, degree, labels, verbose):
     j = next((i for i in range(len(powers)) if i not in pivots), None)
     if j is None:
         return None
-    P = PolynomialRing(QQ, names=labels)
     coefficients = {powers[i]: -R[i][j] for i in range(j)}
     coefficients[powers[j]] = 1
     return [P(coefficients)]
