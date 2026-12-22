@@ -6928,6 +6928,9 @@ def _dim_arg(args, d, name=None):
     reduction's name, an option it does not take is refused"""
     dim = None
     flags = []
+    if len(args) > 1 and (sum(1 for a in args if not _istext(a)) > 1 or
+                          any(not _istext(a) for a in args[1:]) and any(_istext(a) and _text(a).lower() == "all" for a in args)):
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     for a in args:
         if _istext(a):
             s = _text(a).lower()
@@ -6958,10 +6961,13 @@ def _dim_arg(args, d, name=None):
 
 
 def _collapse(A, dims):
-    """A (stored) with MATLAB dimensions dims merged into its last axis: (B, result shape)"""
-    nd = max(A.ndim, max(dims))
-    A = A.reshape((1,) * (nd - A.ndim) + A.shape)
-    axes = [nd - k for k in dims]
+    """A (stored) with MATLAB dimensions dims merged into its last axis, in MATLAB's element order (the lowest
+    dimension fastest): (B, result shape)"""
+    nd = A.ndim
+    # (a dimension past A's has length 1: nothing to merge)
+    axes = [nd - k for k in sorted(dims, reverse=True) if k <= nd]
+    if not axes:
+        return np.array(A).reshape(A.shape + (1,)), A.shape
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
     # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
@@ -7021,9 +7027,20 @@ def _nan_flags(args):
 def sum_(x, *args):
     if type(x) is float and not args:
         return x
+    if class_(x) in ("int64", "uint64") and any(_istext(a) and _text(a).lower() == "native" for a in args) and \
+            np.sum(np.abs(_farr(x))) >= 2.0 ** 53:
+        # (the running double sum would round: each sum exact, rounded once)
+        return _reduce(x, args, _fsum_axis, "sum")
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: np.sum(np.where(np.isnan(A), 0, A), axis=ax), "sum")
     return _reduce(x, args, lambda A, ax: np.sum(A, axis=ax), "sum")
+
+
+def _fsum_axis(A, ax):
+    """the sums along axis ax, each the exact sum rounded once"""
+    B = np.moveaxis(A, ax, -1)
+    return np.array([_math.fsum(row.tolist()) for row in B.reshape((_prod(B.shape[:-1]), B.shape[-1]))],
+                    dtype=np.float64).reshape(B.shape[:-1])
 
 
 def _single_work(A):
@@ -7431,6 +7448,30 @@ def all_(x, *args):
     return _reduce(_logical_val(x), args, lambda A, ax: np.all(A != 0, axis=ax), "all", 1.0, out_cls="logical")
 
 
+def _cumext_complex(A, ax, big, include):
+    """cummax or cummin of complex values along axis ax: by magnitude, then by phase angle, as max and min compare
+    them; a value with a NaN part is missing"""
+    B = np.moveaxis(A, ax, -1)
+    flat = B.reshape((_prod(B.shape[:-1]), B.shape[-1]))
+    out = np.empty(flat.shape, dtype=np.complex128)
+    for i, row in enumerate(flat.tolist()):
+        best = key = None
+        for k, z in enumerate(row):
+            z = complex(z)
+            if z != z:
+                if include:
+                    out[i, k:] = z
+                    break
+                out[i, k] = z if best is None else best
+                continue
+            a = _math.atan2(z.imag, z.real)
+            zk = (abs(z), _math.pi if a == -_math.pi else a)
+            if best is None or (zk > key if big else zk < key):
+                best, key = z, zk
+            out[i, k] = best
+    return np.moveaxis(out.reshape(B.shape), -1, ax)
+
+
 def _cum(x, args, f, name):
     d = _dims(x)
     dim, flags = _dim_arg(args, d, name)
@@ -7443,7 +7484,10 @@ def _cum(x, args, f, name):
     if cls == "single":
         # (running sums and products of single accumulate in single, as sum and prod do)
         A = _single_work(A)
-    if name in ("cummax", "cummin"):
+    if name in ("cummax", "cummin") and A.dtype.kind == "c":
+        include = "includenan" in flags
+        f = lambda A, ax: _cumext_complex(A, ax, name == "cummax", include)
+    elif name in ("cummax", "cummin"):
         # (cummax and cummin skip NaN unless 'includenan' is given, as MATLAB's do: a NaN carries the running
         # maximum or minimum on, and a leading NaN stays until the first number, cummax([NaN 1 2]) is [NaN 1 2];
         # observed MATLAB R2026b, cummax([1 3 NaN 2]) is [1 3 3 3]. numpy's fmax and fmin are that accumulation)
@@ -7750,23 +7794,28 @@ def cummin_(nargout, x, *args):
 def diff_(x, n=1.0, dim=None):
     if _istext(n) or _istext(dim):
         raise _err("diff: the order and dimension must be numbers.")
-    n = _int_arg(n)
+    # (an empty n is the default, as diff's page says)
+    n = 1 if _numel(n) == 0 else _int_arg(n)
+    dm = _int_arg(dim) if dim is not None else _default_dim(_dims(x))
+    if n < 1 or dm < 1:
+        raise _err("diff: the order and the dimension must be positive integers.")
     cls = class_(x)
     cls = cls if cls in _INTS or cls == "single" else "double"
     r = x
+    A = _arr(x)
+    if dm > A.ndim or A.shape[A.ndim - dm] <= n:
+        # (one dimension at every order: too few elements along it give an empty array, diff([0 0; 0 1], 2) is 0-by-2.
+        # A dimension past the array's has length 1)
+        shp = [1] * (dm - A.ndim) + list(A.shape) if dm <= 32 else None
+        if shp is None:
+            raise _err("diff: Sagebrush does not support a dimension past 32.")
+        shp[len(shp) - dm] = 0
+        return _finish(np.zeros(tuple(shp)), cls)
     for _ in range(n):
-        d = _dims(r)
-        dm = _int_arg(dim) if dim is not None else _default_dim(d)
         A = _farr(r)
-        ax = A.ndim - dm
-        if ax < 0 or A.shape[ax] <= 1:
-            shp = list(A.shape)
-            if ax >= 0:
-                shp[ax] = 0
-            return _finish(np.zeros(tuple(shp)) if ax >= 0 else np.zeros((0, 0)), cls)
         # (each order's differences in the input's class, an integer class saturating as its
         # arithmetic does: diff(uint8([1 0])) is 0)
-        r = _finish(_contig(np.diff(A, axis=ax)), cls)
+        r = _finish(_contig(np.diff(A, axis=A.ndim - dm)), cls)
     return r
 
 
@@ -7842,7 +7891,9 @@ def _minmax(nargout, args, which):
         ax = A2.ndim - 1
     else:
         if dim > A.ndim:
-            A = A.reshape((1,) * (dim - A.ndim) + A.shape)
+            # (any dimension past the array's has length 1)
+            dim = A.ndim + 1
+            A = A.reshape((1,) + A.shape)
         ax = A.ndim - dim
         A2 = A
         shape = list(A.shape)
@@ -7859,7 +7910,8 @@ def _minmax(nargout, args, which):
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
-    nan = np.isnan(key)
+    # (a complex value with a NaN part is missing, an infinite other part or not)
+    nan = np.isnan(A2.real) | np.isnan(A2.imag) if A2.dtype.kind == "c" else np.isnan(key)
     filled = np.where(nan, -np.inf if big else np.inf, key)
     idx = np.argmax(filled, axis=ax) if big else np.argmin(filled, axis=ax)
     if A2.dtype.kind == "c":
@@ -7911,12 +7963,21 @@ def bounds_(nargout, x):
     return [min_(1, x), max_(1, x)]
 
 
+def _utf16_key(s):
+    """a sort key of the text s in the order of its UTF-16 code units, MATLAB's order of text: the characters' own
+    order, but one past U+FFFF, a surrogate pair there, before U+E000. None for a missing string"""
+    if s is None or s.isascii() or max(s) <= "\uffff":
+        return s
+    return "".join("\udfff" + c if c > "\uffff" else c for c in s)
+
+
 @_bi("sort")
 def sort_(nargout, x, *args):
     desc = False
     dim = None
     method = "auto"
     placement = "auto"
+    given = args
     args = list(args)
     while args:
         a = args.pop(0)
@@ -7934,6 +7995,10 @@ def sort_(nargout, x, *args):
                 raise _err("sort: the option '%s' is not supported in Sagebrush." % _text(a))
         else:
             dim = _int_arg(a)
+            if dim < 1:
+                raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    if type(x) is Cell and any(_istext(a) and _text(a).lower() in ("ascend", "descend") for a in given):
+        raise _err("Only one input argument is supported for cell arrays: sort sorts them in ascending order.")
     # (NaN go last ascending and first descending, unless 'MissingPlacement' says 'first' or 'last')
     if placement not in ("auto", "first", "last"):
         raise _err("sort: 'MissingPlacement' must be 'auto', 'first' or 'last'.")
@@ -7941,11 +8006,14 @@ def sort_(nargout, x, *args):
     if type(x) is Cell or type(x) is StrArr or type(x) is Str:
         if type(x) is Str:
             return x if nargout <= 1 else [x, 1.0]
-        strs = [_text(e) if type(x) is Cell else e for e in x.a]
+        # (by UTF-16 code units, as sort's page says; a missing string placed as NaN is)
+        strs = [_utf16_key(_text(e) if type(x) is Cell else e) for e in x.a]
         d = tuple(x.shape)
         # (along a dimension, the first non-singleton by default: each column of a string matrix on
         # its own, as sort's page shows; the elements are in column-major order)
         sdim = dim if dim is not None else _default_dim(d)
+        if sdim > len(d):
+            return cp(x) if nargout <= 1 else [cp(x), _box(np.ones(_stored(x.shape)))]
         if len(d) != 2 or sdim not in (1, 2):
             raise _err("sort: Sagebrush sorts cell and string arrays of at most 2 dimensions, along dimension 1 or 2.")
         nr, nc = d
@@ -7953,7 +8021,9 @@ def sort_(nargout, x, *args):
         new = [None] * len(strs)
         pos = [0.0] * len(strs)
         for line in lines:
-            order = sorted(range(len(line)), key=lambda k: strs[line[k]], reverse=desc)
+            order = sorted((k for k in range(len(line)) if strs[line[k]] is not None), key=lambda k: strs[line[k]], reverse=desc)
+            lost = [k for k in range(len(line)) if strs[line[k]] is None]
+            order = order + lost if nan_last else lost + order
             for slot, k in zip(line, order):
                 new[slot] = cp(x.a[line[k]])
                 pos[slot] = float(k + 1)
@@ -7985,7 +8055,8 @@ def sort_(nargout, x, *args):
         ph = np.where(np.isnan(ph), 0.0, np.where(ph == -np.pi, np.pi, ph))
         pre = np.argsort(-ph if desc else ph, axis=ax, kind="stable")
         A = _take_along(A, pre, axis=ax)
-        key = np.abs(A)
+        # (a NaN part makes it missing, an infinite other part or not)
+        key = np.where(np.isnan(A.real) | np.isnan(A.imag), np.nan, np.abs(A))
     elif method == "abs":
         # (real numbers by magnitude too, then by angle: 0 for the nonnegative, pi for the negative, so 3 comes
         # before -3 ascending; observed MATLAB R2026b, 2026-11-21: sort([-3 2 -5 3], 'ComparisonMethod', 'abs') is
@@ -8019,9 +8090,23 @@ def sort_(nargout, x, *args):
     return [sv, _box(_contig((order + 1).astype(np.float64)))]
 
 
+class _text_rows:
+    """the rows of a 2-D string array, or of a cell column of character vectors, as lists of _utf16_key's keys"""
+
+    def __init__(self, name, x):
+        d = tuple(_dims(x))
+        if len(d) != 2 or type(x) is Cell and (d[1] != 1 or not all(type(e) is Char for e in x.a)):
+            raise _err("%s: expected a matrix, a 2-D string array or a cell column of character vectors." % name)
+        vals = [_text(e) for e in x.a] if type(x) is Cell else list(x.a) if type(x) is StrArr else [x.s]
+        vals = [_utf16_key(v) for v in vals]
+        self.shape = d
+        self.rows = [[vals[i + j * d[0]] for j in range(d[1])] for i in range(d[0])]
+
+
 @_bi("sortrows")
 def sortrows_(nargout, x, col=None, direction=None):
-    M = _mat_kept(x)
+    text = type(x) in (Cell, StrArr, Str)
+    M = _text_rows("sortrows", x) if text else _mat_kept(x)
     if _istext(col) or type(col) in (StrArr, Cell):
         if direction is not None:
             raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
@@ -8050,6 +8135,18 @@ def sortrows_(nargout, x, col=None, direction=None):
     # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
     # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
     # then phase angle; ties in their original order)
+    if text:
+        idx = list(range(M.shape[0]))
+        for c in reversed(cols):
+            j = abs(c) - 1
+            lost = [i for i in idx if M.rows[i][j] is None]
+            idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
+            idx = lost + idx if c < 0 else idx + lost
+        nr = M.shape[0]
+        vals = x.a if type(x) is not Str else [x.s]
+        new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
+        out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
+        return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
     idx = np.arange(M.shape[0], dtype=np.intp)
     keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
     for c in reversed(cols if M.shape[0] else ()):
@@ -9545,146 +9642,6 @@ def interp1_(x, y, xi, method=None, extrap=None):
     out = np.interp(flat, xv, yv)
     out = np.where((flat < xv[0]) | (flat > xv[-1]), _math.nan, out)
     return _box(out.reshape(X.shape))
-
-
-def _uniq_keys(vals, stable):
-    first = {}
-    for k, v in enumerate(vals):
-        if v not in first:
-            first[v] = k
-    keys = list(first) if stable else sorted(first)
-    return keys, first
-
-
-@_bi("unique")
-def unique_(nargout, x, *opts):
-    flags = [_text(o) for o in opts if _istext(o)]
-    stable = "stable" in flags
-    last = "last" in flags
-    if type(x) is Cell:
-        strs = [_text(e) for e in x.a]
-        keys, first = _uniq_keys(strs, stable)
-        if last:
-            for k, s in enumerate(strs):
-                first[s] = k
-        r = Cell([Char(s) for s in keys], (1, len(keys)) if x.shape[0] == 1 else (len(keys), 1))
-        if nargout <= 1:
-            return r
-        pos = {s: k for k, s in enumerate(keys)}
-        return [r, _box(np.array([float(first[s] + 1) for s in keys]).reshape((1, -1))), _box(np.array([float(pos[s] + 1) for s in strs]).reshape((1, -1)))][:nargout]
-    if "rows" in flags:
-        M = _mat(x)
-        rows = [tuple(float(v) for v in r) for r in M]
-        keys, first = _uniq_keys(rows, stable)
-        r = _unmat(np.array(keys, dtype=np.float64).reshape((len(keys), M.shape[1])))
-        if nargout <= 1:
-            return r
-        pos = {s: k for k, s in enumerate(keys)}
-        return [r, _box(np.array([float(first[s] + 1) for s in keys]).reshape((1, -1))), _box(np.array([float(pos[t] + 1) for t in rows]).reshape((1, -1)))][:nargout]
-    A = _arr(x)
-    flat = A.reshape(-1)
-    cls = class_(x)
-    vals = [complex(v) if A.dtype.kind == "c" else float(v) for v in flat]
-    good = [v for v in vals if v == v]
-    keys, first = _uniq_keys(good, stable)
-    if last:
-        for k, v in enumerate(vals):
-            if v == v:
-                first[v] = k
-    nans = [k for k, v in enumerate(vals) if v != v]
-    idx = [first[v] for v in keys] + nans
-    d = _dims(x)
-    row = len(d) == 2 and d[0] == 1
-    arr = np.array([flat[k] for k in idx], dtype=A.dtype) if idx else np.zeros(0, dtype=A.dtype)
-    shaped = arr.reshape((arr.size, 1)) if row else arr.reshape((1, arr.size))
-    if d == (0, 0):
-        shaped = np.zeros((0, 0), dtype=A.dtype)
-    r = Char(shaped) if cls == "char" else _box(shaped)
-    if nargout <= 1:
-        return r
-    pos = {v: k for k, v in enumerate(keys)}
-    ic = []
-    nk = 0
-    for v in vals:
-        if v != v:
-            nk += 1
-            ic.append(float(len(keys) + nk))
-        else:
-            ic.append(float(pos[v] + 1))
-    return [r, _box(np.array([float(k + 1) for k in idx]).reshape((1, -1))), _box(np.array(ic).reshape((1, -1)))][:nargout]
-
-
-def _setop(a, b, op, nargout, opts):
-    stable = any(_istext(o) and _text(o) == "stable" for o in opts)
-    if type(a) is Cell or type(b) is Cell:
-        A = [_text(e) for e in (a.a if type(a) is Cell else [a])]
-        B = [_text(e) for e in (b.a if type(b) is Cell else [b])]
-        sb = set(B)
-        vals = A + B if op == "union" else [s for s in A if (s in sb) == (op == "intersect")]
-        keys, first = _uniq_keys(vals, stable)
-        r = Cell([Char(s) for s in keys], (1, len(keys)))
-        if nargout <= 1:
-            return r
-        out = [r, _box(np.array([float(A.index(s) + 1) for s in keys if s in A]).reshape((1, -1)))]
-        if op == "intersect":
-            out.append(_box(np.array([float(B.index(s) + 1) for s in keys]).reshape((1, -1))))
-        return out
-    la = [float(v) for v in _farr(a).reshape(-1)]
-    lb = [float(v) for v in _farr(b).reshape(-1)]
-    sb = set(lb)
-    vals = la + lb if op == "union" else [v for v in la if (v in sb) == (op == "intersect")]
-    keys, first = _uniq_keys(vals, stable)
-    col = _iscolvec(a) and (op != "union" or _iscolvec(b))
-    arr = np.array(keys, dtype=np.float64)
-    r = _box(arr.reshape((1, arr.size)) if col else arr.reshape((arr.size, 1)))
-    if nargout <= 1:
-        return r
-    out = [r, _box(np.array([float(la.index(v) + 1) for v in keys if v in la]).reshape((1, -1)))]
-    if op == "intersect":
-        out.append(_box(np.array([float(lb.index(v) + 1) for v in keys]).reshape((1, -1))))
-    return out
-
-
-def _iscolvec(v):
-    d = _dims(v)
-    return len(d) == 2 and d[1] == 1 and d[0] != 1
-
-
-@_bi("union")
-def union_(nargout, a, b, *opts):
-    return _setop(a, b, "union", nargout, opts)
-
-
-@_bi("intersect")
-def intersect_(nargout, a, b, *opts):
-    return _setop(a, b, "intersect", nargout, opts)
-
-
-@_bi("setdiff")
-def setdiff_(nargout, a, b, *opts):
-    return _setop(a, b, "setdiff", nargout, opts)
-
-
-@_bi("ismember")
-def ismember_(nargout, a, s, *opts):
-    if type(s) is Cell or type(a) is Cell:
-        S = [_text(e) for e in (s.a if type(s) is Cell else [s])]
-        if type(a) is Cell:
-            tf = [(_text(e) in S) for e in a.a]
-            loc = [float(S.index(_text(e)) + 1) if _text(e) in S else 0.0 for e in a.a]
-            r = _box(np.array(tf, dtype=bool).reshape(_stored(a.shape)))
-            return r if nargout <= 1 else [r, _box(np.array(loc).reshape(_stored(a.shape)))]
-        t = _text(a)
-        return (t in S) if nargout <= 1 else [t in S, float(S.index(t) + 1) if t in S else 0.0]
-    A = _farr(a)
-    pos = {}
-    for k, v in enumerate(_farr(s).reshape(-1)):
-        pos.setdefault(float(v), k + 1)
-    tf = np.array([float(v) in pos for v in A.reshape(-1)], dtype=bool).reshape(A.shape)
-    r = _box(tf)
-    if nargout <= 1:
-        return r
-    return [r, _box(np.array([float(pos.get(float(v), 0)) for v in A.reshape(-1)]).reshape(A.shape))]
 
 
 @_bs("histc")
@@ -13136,52 +13093,6 @@ def meshgrid_n(nargout, x, y=None, z=None):
     return [kept(x, _box(np.array(X))), kept(y, _box(np.array(Y))), kept(z, _box(np.array(Z)))][:max(1, nargout)]
 
 
-def _setop2(nargout, a, b, op, opts):
-    r = _setop(a, b, op, 1, opts)
-    if nargout <= 1:
-        return r
-    if type(a) is Cell or type(b) is Cell:
-        A = [_text(e) for e in (a.a if type(a) is Cell else [a])]
-        B = [_text(e) for e in (b.a if type(b) is Cell else [b])]
-        C = [_text(e) for e in r.a]
-    else:
-        A = [float(v) for v in _farr(a).reshape(-1)]
-        B = [float(v) for v in _farr(b).reshape(-1)]
-        C = [float(v) for v in _farr(r).reshape(-1)] if _numel(r) else []
-    stable = any(_istext(o) and _text(o) == "stable" for o in opts)
-
-    def last(seq, v):
-        return len(seq) - seq[::-1].index(v)
-
-    def first(seq, v):
-        return seq.index(v) + 1
-
-    pick = first if stable else last
-    col = lambda vals: _box(np.array(vals, dtype=np.float64).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
-    if op == "union":
-        ia = [pick(A, v) for v in C if v in A]
-        ib = [pick(B, v) for v in C if v not in A]
-        return [r, col(ia), col(ib)][:nargout]
-    if op == "intersect":
-        return [r, col([pick(A, v) for v in C]), col([pick(B, v) for v in C])][:nargout]
-    return [r, col([pick(A, v) for v in C])][:nargout]
-
-
-@_bi("union")
-def union_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "union", opts)
-
-
-@_bi("intersect")
-def intersect_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "intersect", opts)
-
-
-@_bi("setdiff")
-def setdiff_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "setdiff", opts)
-
-
 @_bi("bounds")
 def bounds_n(nargout, x, *args):
     out = [min_(1, x, np.zeros((0, 0)), *args), max_(1, x, np.zeros((0, 0)), *args)] if args else [min_(1, x), max_(1, x)]
@@ -13676,61 +13587,93 @@ _VALUE_CLASSES = _CLASSES + ("struct", "string", "function_handle", "MException"
 # keeps the order of appearance, else C is sorted.
 
 
-def _set_items(v, rows):
-    """(kind, items) of a set function's input: items are hashable keys"""
+def _set_items(op, v, rows):
+    """(kind, items) of a set function's input: its elements in order, or its rows as tuples of them"""
     t = type(v)
     if t is Cell:
+        if rows:
+            raise _err("%s: the 'rows' option does not support cell arrays." % op)
         return "cell", [_text(e) for e in v.a]
     if t is StrArr or t is Str:
-        return "string", list(v.a) if t is StrArr else [v.s]
+        vals = list(v.a) if t is StrArr else [v.s]
+        if not rows:
+            return "string", vals
+        d = _dims(v)
+        if len(d) != 2:
+            raise _err("%s: with 'rows', the inputs must be matrices." % op)
+        return "string", [tuple(vals[i + j * d[0]] for j in range(d[1])) for i in range(d[0])]
+    if not _isnumlike(v):
+        raise _err("%s: an input of class %s is not supported in Sagebrush." % (op, class_(v)))
     if rows:
-        M = _mat(v)
-        return "rows", [tuple(float(x) for x in r) for r in M]
-    A = _arr(v).reshape(-1)
-    if A.dtype.kind == "c":
-        return "num", [complex(x) for x in A]
-    return "num", [float(x) for x in A]
+        if len(_dims(v)) != 2:
+            raise _err("%s: with 'rows', the inputs must be matrices." % op)
+        return "num", [tuple(r) for r in _mat(v).tolist()]
+    A = _farr(v).reshape(-1)
+    return "num", A.tolist()
 
 
-def _is_nan_key(k):
-    return k != k if type(k) is float else (type(k) is tuple and any(x != x for x in k))
+def _set_key1(x):
+    """an element's key: equal for equal elements, in the order sort gives them, a missing one (NaN, a complex number
+    with a NaN part, a missing string) after all the others"""
+    t = type(x)
+    if t is str:
+        return (0, _utf16_key(x))
+    if x is None or x != x:
+        return (1,)
+    if t is complex:
+        a = _math.atan2(x.imag, x.real)
+        return (0, abs(x), _math.pi if a == -_math.pi else a, x.real, x.imag)
+    return (0, x)
 
 
-def _sort_keys(keys):
-    if keys and type(keys[0]) is complex:
-        # (sort's order of complex numbers (_ckeys): magnitude, then phase angle in (-pi, pi], so a
-        # negative real with a -0 imaginary part, atan2's -pi, is at pi: unique(complex([-1 0], [-0 1]))
-        # is [1i -1], as sort orders them)
-        def phase(z):
-            a = _math.atan2(z.imag, z.real)
-            return _math.pi if a == -_math.pi else a
-        return sorted(keys, key=lambda z: (abs(z), phase(z)))
-    return sorted(keys)
+def _set_keys(items, base=None):
+    """(the items' keys, whether each has a missing element); with base, an item with a missing element gets its own
+    key, base + its position: missing values are distinct"""
+    if items and type(items[0]) is not tuple and type(items[0]) is not str and items[0] is not None:
+        keys = [(0, x) if type(x) is not complex and x == x else _set_key1(x) for x in items]
+        lost = [k == (1,) for k in keys]
+    else:
+        keys = [tuple(_set_key1(e) for e in x) if type(x) is tuple else _set_key1(x) for x in items]
+        lost = [(1,) in k if type(x) is tuple else k == (1,) for x, k in zip(items, keys)]
+    if base is not None and True in lost:
+        keys = [k + ((2, base + i),) if m else k for i, (k, m) in enumerate(zip(keys, lost))]
+    return keys, lost
 
 
-def _set_result(keys, kind, like, row, ncols=None):
-    """the set function's C from its keys, in the input's class"""
-    n = len(keys)
-    if kind == "cell":
-        return Cell([Char(k) for k in keys], (1, n) if row else (n, 1))
-    if kind == "string":
-        return _strarr(keys, (1, n) if row else (n, 1)) if n else StrArr([], (1, 0) if row else (0, 1))
-    if kind == "rows":
-        M = np.array(keys, dtype=np.float64).reshape((n, ncols))
-        out = _unmat(M)
-        return _finish(_farr(out), class_(like)) if class_(like) not in ("double", "char", "logical") else (Char(_arr(out)) if class_(like) == "char" else out)
-    a = _arr(like)
-    arr = np.array(keys, dtype=a.dtype if a.dtype.kind != "b" else np.float64) if n else np.zeros(0, dtype=a.dtype)
-    shaped = arr.reshape((n, 1)) if row else arr.reshape((1, n))
-    if type(like) is Char:
-        return Char(shaped.astype(np.float64))
-    if a.dtype.kind == "b":
-        return _box(shaped.astype(bool))
-    return _box(shaped) if a.dtype.kind in "fc" else _canon(shaped)
+def _set_class(op, a, b):
+    """the class of a set function's result, as the pages say: with a double, the other numeric class or char, but
+    double for logical; a string array with other text. Other pairs don't combine"""
+    ca, cb = class_(a), class_(b)
+    if ca == cb:
+        return ca
+    if "string" in (ca, cb) and {ca, cb} <= {"string", "cell", "char"}:
+        return "string"
+    if {ca, cb} == {"cell", "char"}:
+        return "cell"
+    if "double" in (ca, cb):
+        o = cb if ca == "double" else ca
+        if o == "logical":
+            return "double"
+        if o == "char" or o == "single" or o in _INTS:
+            return o
+    raise _err("%s: inputs of class %s and %s don't combine: they must have the same class, or one be double." % (op, ca, cb))
 
 
-def _colvec(vals):
-    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
+def _set_result(items, cls, row, ncols=None, cplx=False):
+    """the set function's C of class cls from its elements, or its rows of ncols elements"""
+    n = len(items)
+    if cls in ("cell", "string"):
+        if ncols is not None:
+            flat, d = [r[j] for j in range(ncols) for r in items], (n, ncols)
+        else:
+            flat, d = items, (1, n) if row else (n, 1)
+        return Cell([Char(k) for k in flat], d) if cls == "cell" else _strarr(flat, d) if flat else StrArr([], d)
+    dt = np.complex128 if cplx else np.float64
+    if ncols is not None:
+        out = _farr(_unmat(np.array(items, dtype=dt).reshape((n, ncols))))
+    else:
+        out = np.array(items, dtype=dt).reshape((n, 1) if row else (1, n))
+    return Char(out) if cls == "char" else _finish(out, cls)
 
 
 def _setfn(nargout, op, a, b, opts):
@@ -13761,122 +13704,85 @@ def _setfn(nargout, op, a, b, opts):
         raise _err("unique: TreatMissingAsDistinct cannot be used with 'legacy'.")
     rows = "rows" in flags
     stable = "stable" in flags
-    ka, A = _set_items(a, rows)
-    kb, B = _set_items(b, rows) if b is not None else (ka, [])
-    kind = ka if ka in ("cell", "string") else (kb if kb in ("cell", "string") else ka)
-    def char_rows(v):
-        # (a char array with a cell array: each of its rows, trailing blanks removed)
-        return [r.rstrip(" ") for r in v.rows()] if type(v) is Char and v.a.size else [_text(v)]
-    if kind in ("cell", "string") and (ka != kind or kb != kind) and b is not None:
-        A = char_rows(a) if ka not in ("cell", "string") else A
-        B = char_rows(b) if kb not in ("cell", "string") else B
-    sb = set(B)
-    sa = set(A)
-    first_a = {}
-    for i, k in enumerate(A):
-        first_a.setdefault(k, i)
-    last_a = {k: i for i, k in enumerate(A)}
-    first_b = {}
-    for i, k in enumerate(B):
-        first_b.setdefault(k, i)
-    last_b = {k: i for i, k in enumerate(B)}
-    # (the first occurrence, as since R2013a; 'legacy': the last)
     legacy = "legacy" in flags
-    pick_a = last_a if legacy else first_a
+    cls = class_(a) if b is None else _set_class(op, a, b)
+    if op == "union" and class_(a) != class_(b) and (cls == "single" or cls in _INTS):
+        # (both sets in C's class first: a double that C rounds is the element it rounds to)
+        a, b = (_finish(_farr(v), cls) for v in (a, b))
+
+    def items(v):
+        if cls in ("cell", "string") and type(v) is Char:
+            # (a char array with a cell or string array: each of its rows, trailing blanks removed)
+            if rows and cls == "cell":
+                raise _err("%s: the 'rows' option does not support cell arrays." % op)
+            r = [x.rstrip(" ") for x in v.rows()] if v.a.size else [_text(v)]
+            return [(x,) for x in r] if rows else r
+        return _set_items(op, v, rows)[1]
+    A = items(a)
+    B = items(b) if b is not None else []
+    if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (_numel(a) and _numel(b)):
+        raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
+    KA, ma = _set_keys(A, 0 if distinct else None)
+    KB, mb = _set_keys(B, len(A))
+    # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
+    first_a, last_a, first_b, last_b = {}, {}, {}, {}
+    for K, first, last in ((KA, first_a, last_a), (KB, first_b, last_b)):
+        for i, k in enumerate(K):
+            first.setdefault(k, i)
+            last[k] = i
+    pick_a = last_a if legacy or "last" in flags else first_a
     pick_b = last_b if legacy else first_b
-    nans_a = [i for i, k in enumerate(A) if _is_nan_key(k)]
-    nans_b = [i for i, k in enumerate(B) if _is_nan_key(k)]
     if op == "union":
-        keys = [k for k in dict.fromkeys(A + B) if not _is_nan_key(k)]
-        if stable:
-            order = keys
-        else:
-            order = _sort_keys(keys)
+        keys = list(dict.fromkeys(KA + KB))
+    elif op == "intersect":
+        keys = [k for k in first_a if k in first_b]
+    elif op == "setdiff":
+        keys = [k for k in first_a if k not in first_b]
+    else:
+        keys = list(first_a)
+    if not stable:
+        keys.sort()
+    vals = [A[first_a[k]] if k in first_a else B[first_b[k]] for k in keys]
+    if op == "union":
         if legacy:
             # (R2012b's union: a value in both comes from B, each at its last occurrence)
-            ia = [pick_a[k] for k in order if k not in sb]
-            ib = [pick_b[k] for k in order if k in sb]
+            outs = [[pick_a[k] for k in keys if k not in first_b], [pick_b[k] for k in keys if k in first_b]]
         else:
-            ia = [pick_a[k] for k in order if k in sa]
-            ib = [pick_b[k] for k in order if k not in sa]
-        # NaNs: every one, A's then B's
-        order = order + [A[i] for i in nans_a] + [B[i] for i in nans_b]
-        ia += nans_a
-        ib += nans_b
-        if not stable:
-            # (indices follow C's order)
-            pass
+            outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
         row = _set_isrow(a) and _set_isrow(b)
-        outs = [order, ia, ib]
     elif op == "intersect":
-        keys = [k for k in dict.fromkeys(A) if k in sb and not _is_nan_key(k)]
-        order = keys if stable else _sort_keys(keys)
-        outs = [order, [pick_a[k] for k in order], [pick_b[k] for k in order]]
+        outs = [[pick_a[k] for k in keys], [pick_b[k] for k in keys]]
         row = _set_isrow(a) and _set_isrow(b)
     elif op == "setdiff":
-        keys = [k for k in dict.fromkeys(A) if k not in sb and not _is_nan_key(k)]
-        order = keys if stable else _sort_keys(keys)
-        order = order + [A[i] for i in nans_a]
-        outs = [order, [pick_a[k] for k in order if not _is_nan_key(k)] + nans_a]
+        outs = [[pick_a[k] for k in keys]]
         row = _set_isrow(a)
-    else:  # unique
-        last = "last" in flags
-        if kind in ("num", "rows") and not (A and type(A[0]) is complex):
-            # (each element or row a key in which NaN sorts after every number, as sort and
-            # sortrows place it; with TreatMissingAsDistinct false the NaNs are equal, so rows
-            # match on their other entries, else each NaN is its own key, in place when stable)
-            def ukey(i, k):
-                base = tuple((1, 0.0) if x != x else (0, x) for x in (k if type(k) is tuple else (k,)))
-                return base + ((i,),) if distinct and _is_nan_key(k) else base
-            cks = [ukey(i, k) for i, k in enumerate(A)]
-            first_c, last_c = {}, {}
-            for i, c in enumerate(cks):
-                first_c.setdefault(c, i)
-                last_c[c] = i
-            order_c = list(dict.fromkeys(cks))
-            if not stable:
-                order_c.sort()
-            pick = last_c if (last or legacy) else first_c
-            ia = [pick[c] for c in order_c]
-            pos = {c: j for j, c in enumerate(order_c)}
-            ic = [pos[c] for c in cks]
-            order = [A[i] for i in ia]
-        else:
-            keys = [k for k in dict.fromkeys(A) if not _is_nan_key(k)]
-            order = keys if stable else _sort_keys(keys)
-            pick = last_a if (last or legacy) else first_a
-            if nans_a and not distinct:
-                nans_a = [nans_a[-1] if (last or legacy) else nans_a[0]]
-            ia = [pick[k] for k in order] + nans_a
-            pos = {k: j for j, k in enumerate(order)}
-            ic = []
-            nk = 0
-            for k in A:
-                if _is_nan_key(k):
-                    ic.append(len(order) + (nk if distinct else 0))
-                    nk += 1
-                else:
-                    ic.append(pos[k])
-            order = order + [A[i] for i in nans_a]
-        outs = [order, ia, ic]
+    else:
+        pos = {k: j for j, k in enumerate(keys)}
+        outs = [[pick_a[k] for k in keys], [pos[k] for k in KA]]
         d = _dims(a)
         row = len(d) == 2 and d[0] == 1 and not rows
-        if d == (0, 0) and kind == "num":
+        if d == (0, 0) and cls not in ("cell", "string") and not rows:
             empty = _empty_like(a) if type(a) is not np.ndarray else np.zeros((0, 0), dtype=_arr(a).dtype)
             return empty if nargout <= 1 else [empty, np.zeros((0, 1)), np.zeros((0, 1))][:nargout]
+    if nargout > len(outs) + 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
     if rows:
         row = False
-    ncols = _dims(a)[1] if rows else None
-    like = a if kind == ka else b
-    C = _set_result(outs[0], kind, like, row, ncols)
+    cplx = any(type(e) is complex for v in vals for e in (v if type(v) is tuple else (v,)))
+    ncols = _dims(a if b is None or _numel(a) else b)[1] if rows else None
+    C = _set_result(vals, cls, row, ncols, cplx)
     if nargout <= 1:
         return C
     if legacy:
         # (R2012b's index vectors follow the inputs: rows for row vectors, else columns; stored
         # transposed, as every 2-D array here: a MATLAB row is an (n, 1) array)
         shp = (lambda n: (n, 1)) if row else (lambda n: (1, n))
-        return [C] + [_box(np.array([float(i + 1) for i in v]).reshape(shp(len(v)))) if v else np.zeros(shp(0)) for v in outs[1:nargout]]
-    return [C] + [_colvec([i + 1 for i in v]) for v in outs[1:nargout]]
+        return [C] + [_box(np.array([float(i + 1) for i in v]).reshape(shp(len(v)))) if v else np.zeros(shp(0)) for v in outs[:nargout - 1]]
+    return [C] + [_colvec([i + 1 for i in v]) for v in outs[:nargout - 1]]
+
+
+def _colvec(vals):
+    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
 
 
 def _set_isrow(v):
@@ -13906,47 +13812,38 @@ def unique_s(nargout, a, *opts):
 
 @_bi("ismember")
 def ismember_s(nargout, a, s, *opts):
-    rows = any(_istext(o) and _text(o).lower() == "rows" for o in opts)
-    if type(a) in (Cell, StrArr, Str) or type(s) in (Cell, StrArr, Str) or (type(a) is Char and type(s) is not Char and type(s) is not np.ndarray):
-        S = [_text(e) if type(e) is not str else e for e in (s.a if type(s) in (Cell, StrArr) else [s])]
-        pos = {}
-        for i, k in enumerate(S):
-            pos.setdefault(k, i + 1)
-        if type(a) in (Cell, StrArr):
-            keys = [_text(e) if type(e) is not str else e for e in a.a]
-            tf = _box(np.array([k in pos for k in keys], dtype=bool).reshape(_stored(a.shape)))
-            loc = _box(np.array([float(pos.get(k, 0)) for k in keys]).reshape(_stored(a.shape)))
-        else:
-            k = _text(a)
-            tf, loc = k in pos, float(pos.get(k, 0))
-        return tf if nargout <= 1 else [tf, loc]
+    flags = [_text(o).lower() if _istext(o) else None for o in opts]
+    if any(f not in ("rows", "legacy") for f in flags):
+        raise _err("ismember: the options are 'rows' and 'legacy'.")
+    rows = "rows" in flags
+    _set_class("ismember", a, s)
+    if type(a) in (Cell, StrArr, Str) or type(s) in (Cell, StrArr, Str):
+        # (a char array with other text is one text)
+        text = lambda v: [(_text(v),) if rows else _text(v)] if type(v) is Char else _set_items("ismember", v, rows)[1]
+        A, S = text(a), text(s)
+        shape = (1, 1) if type(a) is Char or type(a) is Str else a.shape
+        if rows and "cell" in (class_(a), class_(s)):
+            raise _err("ismember: the 'rows' option does not support cell arrays.")
+    else:
+        A, S = _set_items("ismember", a, rows)[1], _set_items("ismember", s, rows)[1]
+        shape = _dims(a)
     if rows:
-        A = [tuple(float(x) for x in r) for r in _mat(a)]
-        B = [tuple(float(x) for x in r) for r in _mat(s)]
-        pos = {}
-        for i, k in enumerate(B):
-            pos.setdefault(k, i + 1)
-        tf = _box(np.array([k in pos for k in A], dtype=bool).reshape((1, len(A))))
-        loc = _box(np.array([float(pos.get(k, 0)) for k in A]).reshape((1, len(A))))
-        return tf if nargout <= 1 else [tf, loc]
-    A = _farr(a)
-    # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; NaN is a member of nothing)
-    legacy = any(_istext(o) and _text(o).lower() == "legacy" for o in opts)
+        shape = (len(A), 1)
+        if A and S and len(A[0]) != len(S[0]):
+            raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
+    if any(type(e) is complex for v in (A, S) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
+        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
+        A, S = [cx(x) for x in A], [cx(x) for x in S]
+    KA, ma = _set_keys(A)
+    KS, ms = _set_keys(S)
+    # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
     pos = {}
-    for i, v in enumerate(_farr(s).reshape(-1)):
-        k = complex(v) if np.iscomplexobj(v) else float(v)
-        if k != k:
-            continue
-        if legacy:
+    for i, k in enumerate(KS):
+        if not ms[i] and ("legacy" in flags or k not in pos):
             pos[k] = i + 1
-        else:
-            pos.setdefault(k, i + 1)
-    keys = [complex(v) if A.dtype.kind == "c" else float(v) for v in A.reshape(-1)]
-    # (NaN equals nothing, so it is never a member: ismember([5 NaN], [5 NaN]) is [1 0])
-    tf = _box(np.array([k == k and k in pos for k in keys], dtype=bool).reshape(A.shape))
-    if nargout <= 1:
-        return tf
-    return [tf, _box(np.array([float(pos.get(k, 0)) if k == k else 0.0 for k in keys]).reshape(A.shape))]
+    loc = [0 if m else pos.get(k, 0) for k, m in zip(KA, ma)]
+    tf = _box(np.array([p > 0 for p in loc], dtype=bool).reshape(_stored(shape)))
+    return tf if nargout <= 1 else [tf, _box(np.array(loc, dtype=np.float64).reshape(_stored(shape)))]
 
 
 # ------------------------------------------------------------------ accumarray, bitshift, interp1, cond, ... (from the documentation's examples)
