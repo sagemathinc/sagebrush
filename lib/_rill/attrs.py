@@ -41,6 +41,17 @@ USER_GENERICS = frozenset(("print", "length", "names", "is.numeric", "$", "[[", 
 STRIPPING = {"[": ("names", "dim", "dimnames"), "[[": ("names", "dim", "dimnames"), "c": ("names",)}
 
 
+def dispatched(name, args):
+    """The argument a generic of USER_GENERICS dispatches on: the first, or for a function called by its formals the
+    one that is its x (R 4.5.3: print(digits = 0, x = x) is print of x)."""
+    if name not in ("[", "[[", "$", "c"):
+        for want in ("x", None):
+            for k, v in args:
+                if k == want:
+                    return v
+    return args[0][1]
+
+
 def stripped_args(name, args):
     """args for builtin name: for one in STRIPPING, each user-marked value with only the attributes it sees."""
     seen = STRIPPING.get(name)
@@ -49,6 +60,11 @@ def stripped_args(name, args):
     if name == "[" and (len([k for k, _ in args if k is None]) < 2 or any(v is MISSING for _, v in args)):
         # (an empty index keeps every attribute, R 4.5.3's x[], which this doesn't yet)
         raise NotSupported("x[] with an empty index of a value with attributes or a class of its own")
+    if name == "c" and any(_rs_class(c) for c in _classes(args[0][1])) and any(
+            _classes(v) and user_marked(v) for _, v in args[1:]):
+        # (c.Date, c.factor, ... convert the others by their class: c(as.Date(0), x) of a "foo" x is an error, or
+        # what as.Date.foo gives, R 4.5.3)
+        raise NotSupported("c() of a %s and a value with a class of its own" % _classes(args[0][1])[0])
     out = []
     for k, v in args:
         if user_marked(v):

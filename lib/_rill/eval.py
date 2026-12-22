@@ -558,6 +558,11 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
+                        if i == 1 and getattr(val, "attrs", None) and e.fn.name in ("[", "[["):
+                            # (a user's own method is called before the index is evaluated, R 4.5.3)
+                            from .values import user_marked
+                            if user_marked(val):
+                                _user_method_refused(self, e.fn.name, val)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
@@ -1805,6 +1810,13 @@ def _builtin_name(sess, f):
     return _BUILTIN_NAMES.get(id(f))
 
 
+def _user_method_refused(sess, name, v):
+    from .attrs import user_method
+    m = user_method(sess, name, v)
+    if m is not None:
+        raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
+
+
 def _user_attrs_checked(sess, f, name, args):
     """A value with attributes or a class of the user's own (attrs.user_marked) reaches only the builtins R 4.5.3 was
     checked to treat as Rill does (attrs.USER_OK); and not one R would dispatch to a method of the user's for its
@@ -1816,17 +1828,14 @@ def _user_attrs_checked(sess, f, name, args):
         if not user_marked(v):
             continue
         marked = True
-        from .attrs import USER_GENERICS, USER_OK, user_method
+        from .attrs import USER_GENERICS, USER_OK, dispatched
         if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
             name = _builtin_name(sess, f) or name
         if name not in USER_OK:
             raise NotSupported("%s() of a value with attributes or a class of its own" % name)
-        if name in USER_GENERICS and v is args[0][1]:
-            # (these dispatch on their first argument only: a method for the index's class isn't called, R 4.5.3)
-            m = user_method(sess, name, v)
-            if m is not None:
-                raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented "
-                                   "yet)" % m)
+        if name in USER_GENERICS and v is dispatched(name, args):
+            # (these dispatch on one argument only: a method for the index's class isn't called, R 4.5.3)
+            _user_method_refused(sess, name, v)
     if not marked:
         return args
     from .attrs import stripped_args
