@@ -1120,6 +1120,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts, omitted)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
+        from .warnings import print_warnings
+        print_warnings(sess, v)
+        return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
         print_lm(sess, v, digits)
@@ -1550,6 +1554,11 @@ def _preflight_raw(call, plan):
     raise NotSupported("raw vectors")
 
 
+def _preflight_warning(call, plan):
+    if "domain" in plan:
+        raise NotSupported("warning(domain =)")
+
+
 def _preflight_options(call, plan):
     # (the option a call names decides its refusal, so it comes before any value is evaluated)
     if not call.args:
@@ -1597,6 +1606,7 @@ PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["warning"] = _preflight_warning
 
 
 def _preflight_index(call, plan):
@@ -1699,6 +1709,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "warnings":
+            from .warnings import ENTRIES
         elif module == "specfn":
             from .specfn import ENTRIES
         elif module == "library":
@@ -1723,6 +1735,9 @@ def _lazy(module, name):
     return run
 
 
+warning_ = _lazy("warnings", "warning")
+warnings_ = _lazy("warnings", "warnings")
+suppress_warnings_ = _lazy("warnings", "suppressWarnings")
 apply_ = _lazy("apply", "apply")
 lapply_ = _lazy("apply", "lapply")
 sapply_ = _lazy("apply", "sapply")
@@ -2676,6 +2691,12 @@ BUILTINS["do.call"] = do_call_
 FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop
+FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
+FORMALS["warnings"] = Closure(DOTS)
+BUILTINS["warning"] = warning_
+BUILTINS["suppressWarnings"] = suppress_warnings_
+BUILTINS["warnings"] = warnings_
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_

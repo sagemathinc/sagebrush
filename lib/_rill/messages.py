@@ -1,7 +1,7 @@
 """message(), as R 4.5.3 gives it (black-box: R's documentation and the oracle's outputs only). A first-use module:
 Rill's start doesn't carry it (base._lazy).
-- Its arguments are evaluated in order and each made text at once, as as.character() makes it (a factor's labels,
-  NA as "NA", numbers to 15 significant digits, under the options of that moment); every element of every one is
+- Its arguments are all evaluated in order before as.character() makes them text (a factor's labels,
+  NA as "NA", numbers to 15 significant digits, under the resulting options); every element of every one is
   joined with nothing between: message("a", 1:3) is "a123". Then appendLF is evaluated, and the text is written to
   stderr with a final newline unless it is FALSE. No argument, or NULL, is an empty line.
 - The value is NULL, invisible.
@@ -14,14 +14,22 @@ import contextlib
 from . import mem
 from .eval import Callback, LazyArg, NotSupported
 from .strings import CHAR_BYTES, _as_chars
-from .values import NULL, RVector
+from .values import NULL, RVector, call, sym
+
+# The call under which multiple message arguments are forced (also in warning()).
+TEXT_CALL = call("lapply", call("list", sym("...")), sym("as.character"))
 
 
-def _steps(sess, call, args):
+def _steps(sess, callback, args):
     if any(name == "domain" for name, _ in args):
         raise NotSupported("message(domain =)")
     lf = None
+    values = []
     pieces = []
+    own_call = callback.frame_call
+    if sum(name != "appendLF" for name, _ in args) > 1:
+        callback.frame_call = TEXT_CALL
+        callback.frame_names = ("message", ".makeMessage", "lapply")
     with contextlib.ExitStack() as held:
         for name, a in args:
             if name == "appendLF":
@@ -32,6 +40,9 @@ def _steps(sess, call, args):
                 # (its strings, held until the text is written)
                 held.enter_context(mem.reserve(0, "character", (len(v.data), "character"),
                                                extra_bytes=mem.text_extra(v)))
+            values.append(v)
+        callback.frame_call, callback.frame_names = own_call, ("message",)
+        for v in values:
             pieces.extend("NA" if s is None else s for s in _as_chars(v, "message()"))
         flag = True
         if lf is not None:
@@ -47,7 +58,9 @@ def _steps(sess, call, args):
 
 
 def message(sess, call, args):
-    return Callback(_steps(sess, call, args), preserve_visibility=True, frame_call=call, frame_names=("message",))
+    callback = Callback(None, preserve_visibility=True, frame_call=call, frame_names=("message",))
+    callback.steps = _steps(sess, callback, args)
+    return callback
 
 
 ENTRIES = {"message": message}

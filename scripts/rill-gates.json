@@ -50,6 +50,18 @@
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
   },
+  "builtin:suppressWarnings": {
+   "decision": "internal",
+   "why": "evaluates the expression in Rill with session warnings suppressed"
+  },
+  "builtin:warning": {
+   "decision": "internal",
+   "why": "queues text in the session's pending warnings"
+  },
+  "builtin:warnings": {
+   "decision": "internal",
+   "why": "reads the session's last reported warnings as an R list"
+  },
   "builtin:vapply": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
@@ -577,6 +589,10 @@
   "preflight:cat": {
    "decision": "refused",
    "why": "cat's file = and any argument name but sep, refused before any argument is evaluated (gate:cat(file =))"
+  },
+  "preflight:warning": {
+   "decision": "refused",
+   "why": "refuses translation domains before evaluating arguments"
   },
   "preflight:options": {
    "decision": "refused",
