@@ -95,6 +95,18 @@
    "status": 1,
    "stderr": "Read 2 items\nRead 2 items\nError in scan(text = c(\"1\", paste0(b, \"2\"))) : \n  scan() expected 'a real', got '﻿2'\nExecution halted\n",
    "stdout": "[1] 1\n[1] 1 2\ninteger(0)\n[1] 1 2\n[1] 2\ninteger(0)\n[1] \"x\"\n[1] 1 2\n[1] 2 2 1\n[1] 3 1\n[1] 1 1\n[1] 0 1\n[1] 1 2\n[1] 2\n[1] NA  2\n"
+  },
+  {
+   "id": "scan-file-no-final-newline",
+   "status": 0,
+   "stderr": "Read 2 records\nWarning message:\nIn scan(p, ...) :\n  number of items read is not a multiple of the number of columns\nRead 2 records\nWarning message:\nIn scan(p, ...) :\n  number of items read is not a multiple of the number of columns\nRead 2 records\nRead 2 records\nWarning message:\nIn scan(p, ...) :\n  number of items read is not a multiple of the number of columns\nRead 2 items\nWarning message:\nIn scan(p, what = \"\") : EOF within quoted string\nRead 2 items\nWarning message:\nIn scan(p, what = \"\") : EOF within quoted string\nRead 1 record\nWarning message:\nIn scan(p, what = list(\"\", \"\")) : EOF within quoted string\nRead 2 items\nWarning message:\nIn scan(p, what = \"\", sep = \",\") : EOF within quoted string\n",
+   "stdout": "[1] \"name Ann/Bob\" \"age 23/NA\"   \n[1] \"name Ann/Bob\" \"age 23/NA\"   \n[1] \"name Ann/Bob\" \"age 23/NA\"   \n[1] \" 1/4\"  \" 2/5\"  \" 3/NA\"\n[1] \"a\"   \"b c\"\n[1] \"a\" \"b\"\n[[1]]\n[1] \"a\"\n\n[[2]]\n[1] \"b\"\n\n[1] \"a\"   \"b c\"\n"
+  },
+  {
+   "id": "scan-quoted-in-steps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\" \"12\" \n[1] \"don't\" \"5\"    \n[1] \"x\\ny\" \"7\"   \n[1] \"\\\"\\\" 8\" \"z 9\"   \n[1] \"a b\" \"12\" \n[1] \"don't\" \"5\"    \n[1] \"x\\ny\" \"7\"   \n[1] \"\"  \"8\"\n[1] \"z\" \"9\"\ncharacter(0)\ncharacter(0)\n"
   }
  ],
  "file": "rill-tests/files/test_5.R",
