@@ -136,3 +136,47 @@ show_spacing(lambda: np.r_[[[1j], [3j]]:(1j, 5j):3j])
 show_spacing(lambda: np.c_[range(2):[1j, 2j]:3j].strides)
 show_spacing(lambda: np.r_[[1j, 2j]::3j])
 show_spacing(lambda: np.r_[range(0)::3j])
+
+
+# Count validation precedes endpoint conversion. Subtract precedes the
+# axis move, which precedes the integer floor and output cast.
+class RefusedEndpoint:
+    def __array__(self, dtype=None, copy=None):
+        raise RuntimeError("converted endpoint")
+
+
+show_spacing(lambda: np.linspace(RefusedEndpoint(), 1j, -1, axis=2))
+show_spacing(lambda: np.linspace(RefusedEndpoint(), 1j, 2.5, axis=2))
+show_spacing(lambda: np.linspace(1j, 2**64, 3, axis=2))
+show_spacing(lambda: np.linspace(2**64, 1j, 3, dtype=""))
+show_spacing(lambda: np.linspace(np.complex64(1j), 2**64, 3))
+show_spacing(lambda: np.linspace(np.float32(1), 2**64, 3, retstep=True))
+show_spacing(lambda: np.linspace(Endpoint(), [1j, 2j, 3j], 3, axis=4))
+show_spacing(lambda: np.linspace(Endpoint(), 3j, 3, axis=4, dtype=int))
+show_spacing(lambda: np.linspace(Endpoint(), 3j, 3, axis=4, dtype=">f4"))
+show_spacing(lambda: np.linspace([-1., 0.], 0, 4, axis=-1, dtype=int, retstep=True))
+
+
+class Twice:
+    def __init__(self):
+        self.calls = 0
+
+    def __bool__(self):
+        self.calls += 1
+        return self.calls == 1
+
+
+flag = Twice()
+show_spacing(lambda: np.linspace(1j, 3j, 3, endpoint=flag, retstep=True, dtype=bool))
+print(flag.calls)
+
+
+# Scalar object power still applies elementwise to complex array exponents.
+from fractions import Fraction
+show_spacing(lambda: np.logspace([0j, 1j], 1j, 2, base=Fraction(2), axis=1))
+show_spacing(lambda: np.logspace([0, 1], 1, 2, base=[2, 3]))
+show_spacing(lambda: np.geomspace(1, -1, 3, dtype=complex))
+for start in ([1j, 2j], [1., 2.]):
+    show_spacing(lambda: np.geomspace(start, start, 3, dtype=complex, axis=1).flags.owndata)
+with np.errstate(over="raise"):
+    show_spacing(lambda: np.geomspace(1j, 1e40j, 3, dtype=np.complex64))
