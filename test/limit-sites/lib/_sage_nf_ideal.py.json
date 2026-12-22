@@ -14,11 +14,6 @@
   "owner": "number fields",
   "reason": "Some nonprincipal ideals require a linear combination outside the chosen basis to find a second generator."
  },
- "lib/_sage_nf_ideal.py :: NumberFieldIdeal.ideal_class_log :: raise NotImplementedError(\"ideal class coordinates require explicit class generators\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Nontrivial classes in groups larger than order two need explicit class generators."
- },
  "lib/_sage_nf_ideal.py :: NumberFieldIdeal.is_integral :: \"\"\"Whether the ideal lies in the maximal order. #0": {
   "class": "none",
   "owner": "number fields",
@@ -33,11 +28,6 @@
   "class": "none",
   "owner": "number fields",
   "reason": "Catches the refusal of a special-case construction and continues with the general one."
- },
- "lib/_sage_nf_ideal.py :: NumberFieldIdeal.is_principal :: raise NotImplementedError(\"principal ideal testing is not implemented yet\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Without a generator or a quadratic minimum proof, nontrivial class groups need a principal ideal algorithm."
  },
  "lib/_sage_nf_ideal.py :: NumberFieldIdeal.is_trivial :: \"\"\"Whether this is the zero ideal or the whole maximal order.\"\"\" #0": {
   "class": "none",
