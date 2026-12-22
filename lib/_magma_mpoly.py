@@ -138,10 +138,9 @@ class _MMPoly(_MMValue):
         # GF(p) uses nonnegative residues. In particular -x over GF(5)
         # prints as 4*x, unlike the backend's balanced representatives.
         names = self.R.names
-        prefix = None if names else _m._global_name(self.R) or "$"
         parts = []
         for e, c in self.p._terms():
-            mono = "*".join((names[i] if names else "%s.%d" % (prefix, i + 1)) +
+            mono = "*".join((names[i] if names else "$.%d" % (i + 1)) +
                             ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k)
             a = abs(c)
             term = str(a) if not any(e) else mono if a == 1 else str(a) + "*" + mono

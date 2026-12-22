@@ -186,7 +186,7 @@
   {
     "name": "GroebnerBasis",
     "kind": "function",
-    "signature": "(<RngMPolIdeal> I) -> SeqEnum",
+    "signature": "(<RngMPol> I) -> SeqEnum",
     "summary": "The reduced lexicographic Gröbner basis of the polynomial ideal I.",
     "examples": [
       {

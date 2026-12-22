@@ -363,3 +363,49 @@ S:=[a]; for i in [1..23] do S cat:= S; end for; #S; "after";
   const n = Number(out.match(/\n(\d+)\nafter\n$/)?.[1]);
   assert.ok(n > 1 && n < 8388608 && Number.isInteger(Math.log2(n)), out);
 });
+
+test("Magma 2.18-5 rank 1, unnamed generators and the type of an ideal", () => {
+  assert.equal(session(`P<x> := PolynomialRing(Rationals(), 1); P; Type(x); Coefficients(x^2+3); Factorization(x^2-1);
+P1 := PolynomialRing(GF(5), 1); P1.1 + 1;
+Q := PolynomialRing(Rationals(), 2);
+Q.2^2 - Q.1; [Q.1];
+I := ideal<Q | Q.1^2-Q.2>; Type(I); GroebnerBasis(I); Type(I) eq RngMPol;
+for t in I do t; end for;
+Type(PolynomialRing(Rationals()));
+`), `Polynomial ring of rank 1 over Rational Field
+Order: Lexicographical
+Variables: x
+RngMPolElt
+[ 1, 3 ]
+[
+    <x - 1, 1>,
+    <x + 1, 1>
+]
+$.1 + 1
+-$.1 + $.2^2
+[
+    $.1
+]
+RngMPol
+[
+    $.1^2 - $.2
+]
+true
+
+>> for t in I do t; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+RngUPol
+`);
+});
+
+test("a polynomial ring over a number field: one variable without a rank, and refused with one", () => {
+  const out = session(`Q<x> := PolynomialRing(Rationals()); K<a> := NumberField(x^2-2);
+R<y> := PolynomialRing(K); R;
+E<z> := ext<K | >; E eq R; E;
+S := PolynomialRing(K, 1);
+S := PolynomialRing(K, 2);
+`);
+  assert.match(out, /^Univariate Polynomial Ring in y over K\ntrue\nUnivariate Polynomial Ring in z over K\n/);
+  assert.equal(out.match(/a multivariate polynomial ring over this base\s+is not supported yet/g)?.length, 2);
+});
