@@ -72,13 +72,12 @@ test("string, char and cellstr of datetimes, durations and calendar durations, i
   ]);
 });
 
-test("string of NaT or NaN and non-English locales are refused with a clear error", () => {
+test("string of NaT is a missing string, and non-English locales are refused with a clear error", () => {
   assert.deepEqual(lines([
-    "try, string([datetime(2020,6,1) NaT]), catch e, disp(e.message), end",
+    "s = string([datetime(2020,6,1) NaT]); disp(s), disp(s == s)",
     "try, string(datetime(2020,1,1),'dd MMM',\"fr_FR\"), catch e, disp(e.message), end",
   ].join("\n")), [
-    "string of a datetime array with NaT or NaN values (<missing> strings) is not supported in Sagebrush yet; char and "
-    + "cellstr show them as text.",
+    "\"01-Jun-2020\"    <missing>", "1   0",
     "Locale 'fr_FR' is not supported in Sagebrush: only English locales ('en_US', 'system').",
   ]);
 });
