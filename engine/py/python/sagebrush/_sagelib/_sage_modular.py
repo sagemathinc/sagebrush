@@ -3377,8 +3377,12 @@ class EllipticCurve_rational_field:
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
 
-        ALGORITHM: L^(r)(E,1) = 2 r! sum_n a_n/n G_r(2 pi n / sqrt(N)) with
-        generalized exponential integrals G_r (Buhler, Gross and Zagier).
+        ALGORITHM: L^(k)(E,1) for k up to 12 are enclosed on balls by
+        Dokchitser's method (E.lseries().dokchitser(), engine/ap/src/lfun.rs);
+        r is the first k of the root number's parity whose enclosure excludes
+        0, the precision rising until one does.  The lower ones' enclosures
+        contain 0: evidence, not proof, that they vanish (proof=True is what
+        certifies r).
 
         EXAMPLES::
 
@@ -3406,7 +3410,7 @@ class EllipticCurve_rational_field:
         """
         import _sage_ec as _ec
         ld = self._ldata()
-        r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
+        r, v = _ec.analytic_rank_balls(self)
         if proof and r >= 2:
             # (the order of vanishing is the rank, a theorem: the rank, when
             # certified, is the analytic rank; small numerical values of

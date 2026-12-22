@@ -340,6 +340,32 @@ def lseries_values(E, s, k=0, prec=53, check=False):
     raise ArithmeticError("L-function evaluation did not settle")
 
 
+def analytic_rank_balls(E, max_rank=12):
+    """(r, L^(r)(E,1)): the order of vanishing at s = 1 from the enclosures
+    of the derivatives (engine/ap/src/lfun.rs): the first r, of the parity of
+    the root number, whose ball for L^(r)(E,1) excludes 0 (each L^(k)(E,1)
+    with k < r of that parity then has a ball containing 0, as an exact zero
+    must).  The precision rises until a ball excludes 0: it terminates,
+    the order of vanishing being attained (the value at r is nonzero).  A
+    ball containing 0 is evidence that L^(k)(E,1) vanishes, not a proof: r is
+    numerical (the proved rank is analytic_rank(proof=True)'s).  Returns the
+    value L^(r)(E,1) as a double near the enclosure."""
+    k = 3
+    for prec in (53, 106, 212, 424, 848):
+        while True:
+            r = lseries_values(E, 1.0, k, prec)
+            parity = 0 if r["eps"] == 1 else 1
+            for j in range(parity, k + 1, 2):
+                lo, hi = r["derivs"][j][0], r["derivs"][j][1]
+                if lo > 0 or hi < 0:
+                    return j, r["derivs"][j][4].real
+            if k >= max_rank:
+                break
+            k = min(max_rank, k + 4)
+    raise ArithmeticError("L(E,s) seems to vanish to order > %d at s = 1 (no derivative's enclosure excludes 0 "
+                          "at 848 bits)" % max_rank)
+
+
 def certified_low_rank(ld):
     """The analytic rank if it is 0 or 1, decided on balls by the engine
     (engine/ap/src/lcert.rs: every exp, E_1 and sum enclosed, tails
