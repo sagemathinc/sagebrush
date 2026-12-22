@@ -219,6 +219,65 @@ def tate(a, p):
         k += 1
 
 
+def integral_scale(a):
+    """Clear denominators by x -> d^2 x, y -> d^3 y."""
+    d = 1
+    for t, w in zip(a, (1, 2, 3, 4, 6)):
+        if t.denominator != 1:
+            for p, e in _factor_int(t.denominator):
+                d = _m.lcm(d, p ** ((e + w - 1) // w))
+    return d, tuple(int(t * d ** w) for t, w in zip(a, (1, 2, 3, 4, 6)))
+
+
+def from_j(j, minimal_twist=True):
+    """Silverman, The Arithmetic of Elliptic Curves, III.1 and X.5.
+
+    For j = n/d put m = n - 1728d. The short equation with coefficients
+    -3nm, -2nm^2 has c4 = 144nm and discriminant 1728^2 n^2 m^3 d.
+    At p >= 5 remove sixth powers from n and fourth powers from m,
+    then twist out the remaining factors p^3 in n or p^2 in m. This
+    minimizes the local discriminant among twists there. Only the eight
+    square classes supported at 2, 3 and infinity remain to compare.
+    """
+    if j == 0:
+        return (0, 0, 1, 0, 0)
+    if j == 1728:
+        return (0, 0, 0, -1, 0)
+    if not minimal_twist:
+        return (0, 0, 0, -3*j*(j-1728), -2*j*(j-1728)**2)
+    n = j.numerator
+    m = n - 1728 * j.denominator
+    A, B = -3*n*m, -2*n*m*m
+    for p, e in _factor_int(A):
+        r = p ** min(e // 2, _v(B, p) // 3)
+        A //= r ** 2
+        B //= r ** 3
+
+    def candidate(t):
+        a = (0, 0, 0, A*t*t, B*t**3)
+        _, f2, _, k2 = tate(a, 2)
+        _, f3, _, k3 = tate(a, 3)
+        reduced = reduced_model(a, 2**k2 * 3**k3)
+        # Keep the original primitive short equation for the trivial twist.
+        return 2**f2 * 3**f3, a if t == 1 else reduced, reduced
+
+    choices = [candidate(t) for t in (1, -1, 2, -2, 3, -3, 6, -6)]
+    best = min(choices)[0]
+    tied = [(a, m) for N, a, m in choices if N == best]
+    if len(tied) > 1:
+        from _sage_modular import _cremona
+        labels = _cremona()[1]
+        if all(m in labels for a, m in tied):
+            return min(tied, key=lambda pair: labels[pair[1]])[0]
+        # The reference label table runs through conductor 9999. Its
+        # remaining tie winners are indexed by reduced equation only.
+        from _sage_ec_qq import TWIST_MODELS
+        for a, m in tied:
+            if "\n" + ",".join(map(str, m)) + "\n" in TWIST_MODELS:
+                return a
+    return min(tied)[0]
+
+
 def minimal_model(a):
     """A global minimal model, reduced as in Cremona (a1, a3 in {0, 1},
     a2 in {-1, 0, 1}), and its local data {p: (kodaira, f_p, c_p)}."""
@@ -228,6 +287,11 @@ def minimal_model(a):
     for p, _ in _factor_int(D):
         k = tate(a, p)[3]
         u *= p ** k
+    return reduced_model(a, u)
+
+
+def reduced_model(a, u):
+    """Cremona, Algorithms for Modular Elliptic Curves, reduced equation."""
     c4, c6 = _c(a)
     c4, c6 = c4 // u ** 4, c6 // u ** 6
     # Cremona's reduced model from (c4, c6)

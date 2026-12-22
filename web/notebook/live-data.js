@@ -9,7 +9,7 @@
 // count) correlates its answer; it authorizes nothing.  A worker keeps one tag
 // and counts up, so its state here is that tag and the highest count seen (a
 // fixed size, however many calls): a key of another tag, or a count not above
-// the highest, is refused, never answered (astra's LIVE691-SEEN-1).
+// the highest, is refused, never answered (the correctness review's LIVE691-SEEN-1).
 //
 // The adapter does FRED's fetching: it holds the reader's FRED key (page
 // memory only, design §3.9) and attaches it on the way out, so the key never
@@ -26,7 +26,7 @@
 //
 // Each call is bounded: at most LIVE_MAX_BYTES read (the stream is cut, and
 // the call aborted, past it), in at most LIVE_MAX_PIECES pieces, empty ones
-// counted too (astra's LIVE691-PARTS-1), copied as they come into one buffer
+// counted too (the correctness review's LIVE691-PARTS-1), copied as they come into one buffer
 // that never grows past the bytes read, and LIVE_DEADLINE_MS long.  It is aborted (its
 // signal) on Stop, on the deadline, on Forget or sign-out, and when the
 // interpreter is replaced or closed; an aborted call's late result is

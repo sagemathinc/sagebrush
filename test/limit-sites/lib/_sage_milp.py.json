@@ -1,0 +1,27 @@
+{
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is None and max is None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is not None or max is not None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max must not be specified for (in)equalities\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError('at least one of \"max\" or \"min\" must be set') #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe keeps the 'unbounded or infeasible' status"
+ }
+}

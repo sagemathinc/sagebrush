@@ -283,7 +283,7 @@ TOOLS = [
     {
         "name": "factor",
         "description": "Factor an integer (ECM; any size that ECM can split), e.g. n = \"2^128 + 1\". The result is [[p, e], ...]; "
-        "prime factors above 3.3e24 are probable primes (Baillie-PSW), not proven, and are then listed in assumes.",
+        "prime factors that exceed the primality proof budget are listed in assumes.",
         "inputSchema": {"type": "object", "properties": {"n": {"type": "string", "description": "an integer, or integers with + - * ^ and parentheses, e.g. \"2^128 + 1\" (nothing else is evaluated)"}}, "required": ["n"]},
         "annotations": {"readOnlyHint": True},
     },
@@ -412,7 +412,7 @@ OUTPUT_SCHEMAS = {
             "degree": {"type": "integer"},
             "signature": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "[r1, r2] (proven: certified root isolation)"},
             "discriminant": _invariant(_BIG, "the discriminant of the maximal order"),
-            "discriminant_factorization": _invariant(_FACTORIZATION, "its factorization (probable primes above 3.3e24 are assumed prime)"),
+            "discriminant_factorization": _invariant(_FACTORIZATION, "its factorization (unproven probable primes are listed in assumes)"),
             "integral_basis": _invariant(_STRINGS, "a basis of the maximal order, in terms of a, a root of the polynomial"),
             "class_group": _invariant({"type": "object", "properties": {"order": {"type": "integer"}, "invariants": {"type": "array", "items": {"type": "integer"}}}, "required": ["order", "invariants"]},
                                       "the class number and the invariants of the class group, largest first"),
@@ -581,8 +581,8 @@ def _union(*lists):
 
 
 def _factor_data(n):
-    """factor(n) as {n, unit, factors: [[p, e]]}, with the primes not
-    proven prime (BPSW above 3.3e24) in assumes."""
+    """factor(n) as {n, unit, factors: [[p, e]]}. The assumes list records
+    primes left unproven by work or memory limits."""
     from sagebrush.sage import Integer, factor, is_prime
 
     n = Integer(int(n))
@@ -593,7 +593,9 @@ def _factor_data(n):
     for p, _ in F:
         try:
             ok = is_prime(p, proof=True)
-        except NotImplementedError:
+        except (MemoryError, ValueError) as e:
+            if isinstance(e, ValueError) and not str(e).startswith("is_prime: resource limit exceeded"):
+                raise
             assumes.append("%s is prime (Baillie-PSW)" % p)
             continue
         if not ok:
@@ -628,7 +630,7 @@ def _number_field_data(coeffs, proof=True):
     # (with no fundamental units the regulator is 1, by definition)
     reg_assumes = [] if r1 + r2 == 1 else bnf
     # (the engine's decimal string, its digits correct: RR's rounding of it
-    # could change the last digit, astra's CORR-479-3)
+    # could change the last digit, the correctness review's CORR-479-3)
     reg = "1" if r1 + r2 == 1 else str(reg)
     w = K.number_of_roots_of_unity()
     w_assumes = [] if K._nfdata().get("w_proven") else ["the roots of unity found are all"]
@@ -638,7 +640,7 @@ def _number_field_data(coeffs, proof=True):
         "signature": [int(r1), int(r2)],
         "discriminant": inv(str(D), order),
         # (a factorization of the discriminant rests on what the discriminant
-        # does, the maximal order's probable primes: astra's CORR-479-2)
+        # does, the maximal order's probable primes: the correctness review's CORR-479-2)
         "discriminant_factorization": inv(DF["result"], _union(order, DF["assumes"])),
         "integral_basis": inv([str(b) for b in K.integral_basis()], order),
         "class_group": inv({"order": int(G.order()), "invariants": [int(c) for c in G.invariants()]}, bnf),
@@ -1061,7 +1063,7 @@ class Server:
         except UnicodeEncodeError:
             return err("invalid", "Invalid arguments: text is not valid Unicode")
         if size > CH.MAX_TEXT:
-            # (bytes of UTF-8, the rule for incoming text too; astra's CORR-BF6-1)
+            # (bytes of UTF-8, the rule for incoming text too; the correctness review's CORR-BF6-1)
             return err("invalid", "Invalid arguments: text is %d bytes of UTF-8; at most %d" % (size, CH.MAX_TEXT))
         if irt is not None and not (isinstance(irt, str) and CH._ID.fullmatch(irt)):
             return err("invalid", "Invalid arguments: in_reply_to must be a message id")
@@ -1167,7 +1169,7 @@ class Server:
 
     def handle_tool_call(self, rid, params):
         # (the admitted call's slot is given back however its thread ends,
-        # extraction included; astra's CORR-311-1)
+        # extraction included; the correctness review's CORR-311-1)
         try:
             self._tool_call(rid, params)
         except Exception as e:
@@ -1225,7 +1227,7 @@ class Server:
             return  # a response to us: nothing is ever requested
         if rid is None and "id" in msg:
             # (a request whose id is null: refused, not taken for a notification,
-            # which has no id at all; astra on 311f54e0)
+            # which has no id at all; the correctness review on 311f54e0)
             self.error(None, -32600, "invalid request: the id is null")
             return
         if rid is None:
@@ -1258,14 +1260,14 @@ class Server:
             else:  # (title is in the protocol from 2025-06-18 too)
                 self.reply(rid, {"tools": [{k: v for k, v in t.items() if k != "title"} for t in TOOLS]})
         elif method == "tools/call":
-            # (malformed params are refused before admission: they never take a slot; astra's CORR-311-1)
+            # (malformed params are refused before admission: they never take a slot; the correctness review's CORR-311-1)
             if not (isinstance(params, dict) and isinstance(params.get("name"), str)
                     and isinstance(params.get("arguments", {}), (dict, type(None)))):
                 self.error(rid, -32602, "invalid params: an object with name, a string, and arguments, an object")
                 return
             with self.state:
                 # (an id already in flight is refused: otherwise one id repeated would
-                # start any number of threads under one entry; daybreak2, LIMIT-BF6-1)
+                # start any number of threads under one entry; the hardening review, LIMIT-BF6-1)
                 duplicate = not isinstance(rid, (str, int)) or isinstance(rid, bool) or rid in self.running
                 busy = self.calls >= MAX_CALLS
                 if not duplicate and not busy:
@@ -1275,7 +1277,7 @@ class Server:
                 self.error(rid, -32600, "invalid request id: one that is a string or an integer, and not already in use")
                 return
             if busy:
-                # (each call runs in a thread of its own: at most MAX_CALLS at once; daybreak2, LIMIT-B011-1)
+                # (each call runs in a thread of its own: at most MAX_CALLS at once; the hardening review, LIMIT-B011-1)
                 self.error(rid, -32000, "too many tool calls at once (%d): wait for one to finish" % MAX_CALLS)
                 return
             t = threading.Thread(target=self.handle_tool_call, args=(rid, params), daemon=True)

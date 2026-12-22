@@ -214,7 +214,7 @@ try {
     await until("/notebook ran/.test(document.querySelector('#nb .cell .out')?.textContent ?? '')", 90000);
     ok(true, "…and it runs");
 
-    // ---- 5. a start still under way is never overlapped by the next view's (astra S2-HOST-OPEN-2, S2-HOST-ATTACH-1)
+    // ---- 5. a start still under way is never overlapped by the next view's (the correctness review S2-HOST-OPEN-2, S2-HOST-ATTACH-1)
     // (a talk's openShared pending, then the notebook: its interpreter starts only once that view is disposed)
     // (interpreter starts counted: the page's kernel's start(), and the runner frames in the page)
     await ev("(() => { const k = window.shared.kernel, s = k.start.bind(k); window.__starts = 0; k.start = () => { window.__starts++; return s(); }; return true; })()");

@@ -9,6 +9,7 @@ pub mod cost;
 pub mod factor;
 pub mod grh;
 pub mod mem;
+pub mod miller;
 pub mod order;
 pub mod prime;
 pub mod proof;

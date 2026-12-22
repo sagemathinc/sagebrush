@@ -231,7 +231,9 @@ def loc_positions(index, key):
         return _label_list(index, vals), False
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
-    p = index._pd_positions(key)
+    # (one label alone, as pandas' get_loc: a DatetimeIndex reads a None or NaN as NaT here only)
+    from ._pd_index import DatetimeIndex
+    p = index._pd_scalar_positions(key) if isinstance(index, DatetimeIndex) else index._pd_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True

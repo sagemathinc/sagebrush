@@ -47,3 +47,5 @@
 {"fn":"farey_space","n":13,"sign":0}
 {"fn":"farey_coordinates","n":25,"sign":-1}
 {"fn":"farey_hecke","n":9,"sign":1,"p":3}
+{"fn":"_farey_sage","n":11,"sign":0}
+{"fn":"_farey_inverse","n":11,"sign":0,"kept":[1,9,10],"budget":100000}

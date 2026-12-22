@@ -12,15 +12,15 @@
     "@sagebrush/cremona-small@0.1.0": {
       "dir": "cremona-small",
       "root": "py",
-      "manifest_sha256": "c6ba837360d549c96dfc3a24acc8570e6b714689c29ca645e2d38d185307f471",
+      "manifest_sha256": "cf41796d4e73f1eed3af591879952b5f539596c084b18f69fc79af566655d05c",
       "files": {
-        "py/_cremona_small.py": "9e23de6f201a2ccc0eef91d017c2eb2323f589b97144a648a4b40b5b0a38d707"
+        "py/_cremona_small.py": "533a8ce87372c8a07a7a7777c3a465350ad428c8950cb4e4f192ad8c2bc783f0"
       }
     },
     "@sagebrush/pypi-mpmath@1.3.0": {
       "dir": "pypi-mpmath",
       "root": "py",
-      "manifest_sha256": "0dade3125cf1ea45170a379abcae8ff3ce256d2df1f88a33fda423eda9b354e0",
+      "manifest_sha256": "d5d9ec6fa87b51b995a9edc514cfdb88eb18399a3a8d3389cbca7cf8fdefbb44",
       "files": {
         "py/mpmath/__init__.py": "b241584d2c1fc0304b0a1015ea923749d7b0800411dd406dcab7c82bf25d9fe8",
         "py/mpmath/calculus/__init__.py": "500802209d5899a7b24eaa4dce306509919e2332ed51930412997df5558d8eeb",
@@ -37,7 +37,7 @@
         "py/mpmath/ctx_fp.py": "72d523c7f3685348855a4d397170d808bd99b4b64e956b359fa65aa37a5b1b68",
         "py/mpmath/ctx_iv.py": "b6a74cafe1837e4664d4486819e0806a3cbba50bfe456b6b56a8588df23caf88",
         "py/mpmath/ctx_mp_python.py": "de89585a8e259354a743403f21a675f35aaa1bcbb9a7119ab7fbfe2f842d9f76",
-        "py/mpmath/ctx_mp.py": "0dc9c2f0f5271bde28294a6b17280d95c3d987b77eab428778dc3884ba88332f",
+        "py/mpmath/ctx_mp.py": "0b572b4f17b8729f0ad4328c1ffcee7e498557a6d8bfd4ad0607bce532aa43b2",
         "py/mpmath/function_docs.py": "8383cff27e882d798770bc80e74b312ba4e6a7f678fe944dfb00c4ad4f03d62e",
         "py/mpmath/functions/__init__.py": "61755d86abfee8b2a6e9caf9c71b53353b6e0fdcc33ca19097c1a64b4c73db1a",
         "py/mpmath/functions/bessel.py": "7543cbbbc7eb94afaf99fdfe8ab5ffeeebf0cb0e3171cbfa1088b398867cf243",
@@ -459,10 +459,12 @@
     "@sagebrush/scipy-io@0.1.0": {
       "dir": "scipy-io",
       "root": "py",
-      "manifest_sha256": "ab3d68bb4432e9d963fb5ab1e9ec28d5672a65e2935703524ed3da68ce200326",
+      "manifest_sha256": "1373f8b3182432a4da31207793c314e9e2bc1ba785f24715404356ab8b36428f",
       "files": {
-        "py/scipy/io/__init__.py": "11231ff854974adeeb134aecbdf31f6fde3d1831522abc7974dcb3ebdb85055c",
-        "py/scipy/io/matlab.py": "c4129569584b8bb3d13c37689781c0ce7ccfa53ec9de03e268664cc94ffa34e8"
+        "py/scipy/io/__init__.py": "da184106d998fde279fcccb4968fd9b45036df12da1ec8de86767991980b078b",
+        "py/scipy/io/_market.py": "12823658d3a508d66aa0ab6d98c35eec56c0cf6fea01f3d5c38402bda7b7e8b9",
+        "py/scipy/io/matlab.py": "06b6c43793bfddfa59f215775f55c2de730c2029d128682d2db74753845474f9",
+        "py/scipy/io/wavfile.py": "78360d65f93280bd0538b9bf3272f0d9873b3d093b7302433916c480fdaf302f"
       }
     }
   }

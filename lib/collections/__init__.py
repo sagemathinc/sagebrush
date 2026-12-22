@@ -51,7 +51,7 @@ _deque_iterators_sealed = False
 class _deque_iterator:
     # (as CPython's dequeiter: the deque's mutation count when it was made,
     # a change of it a RuntimeError; reading by position, so reverse() and
-    # item assignment, which change no count, are seen: astra3 A28)
+    # item assignment, which change no count, are seen: the correctness review A28)
     __slots__ = ("_d", "_i", "_n", "_state", "_step")
 
     def __new__(cls, *args, **kwargs):
@@ -219,7 +219,7 @@ class deque:
 
     # (count, in, index and remove walk the deque as it is, compare with
     # identity first, and stop on a mutation by a comparison, as CPython's:
-    # a RuntimeError, but an IndexError for remove, astra3 A31)
+    # a RuntimeError, but an IndexError for remove, the correctness review A31)
     def __contains__(self, x):
         n, state = _dlen(self), self._state
         for i in range(n):
