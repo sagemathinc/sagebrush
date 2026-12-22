@@ -2101,9 +2101,9 @@ def _str_pairs(A, da, B, db):
 def _str_plus(a, b):
     if type(a) is Str and type(b) is Str and a.s is not None and b.s is not None:
         return Str(a.s + b.s)
-    if type(a) is Str and a.s is not None and type(b) is float:
+    if type(a) is Str and a.s is not None and type(b) is float and b == b:
         return Str(a.s + _num2str_g(b))
-    if type(b) is Str and b.s is not None and type(a) is float:
+    if type(b) is Str and b.s is not None and type(a) is float and a == a:
         return Str(_num2str_g(a) + b.s)
     for v in (a, b):
         if type(v) not in (Str, StrArr, Char, Cell) and not _isnumlike(v):
