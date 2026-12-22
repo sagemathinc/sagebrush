@@ -1,4 +1,4 @@
-"""A3's factors (design/rill.md §4): factor, ordered, levels, nlevels, is.factor, is.ordered, droplevels,
+"""A3's factors (design/rill.md §4; factor() and ordered() are mkfactor.py's): levels, nlevels, is.factor, is.ordered, droplevels,
 as.vector and cut, and what a factor means to `[`, the as.* coercions and the is.* tests (access.py) and to
 print (base.py).  What each returns, prints and refuses is R 4.5.3's (rill-tests/fac/); each result's whole peak
 is reserved before it is built (§8.5).
@@ -96,105 +96,6 @@ def _sorted_unique(x, skey=collate.key):
     else:
         vals.sort()
     return [coerce_elt(e, x.type, "character") for e in vals] + (["NaN"] if nan else [])
-
-
-# ---------------------------------------------------------------- factor and ordered
-
-def factor(sess, call, args, force_ordered=False):
-    """factor(x = character(), levels, labels = levels, exclude = NA, ordered = is.ordered(x)); ordered() is
-    factor() with ordered TRUE, whatever x is (R 4.5.3: ordered(factor("x")) is ordered)."""
-    x = _arg(args, "x")
-    if x is MISSING or x is NULL:
-        x = RVector("character", [])
-    if not isinstance(x, RVector) or x.type == "complex":
-        raise NotSupported("factor() of this kind of value")
-    was_factor = is_factor(x)
-    if x.attrs and has_class(x, "difftime"):
-        from .dates import numbers
-        x = numbers(x)
-    if x.attrs and not was_factor and set(x.attrs) != {"names"}:
-        raise NotSupported("factor() of a vector with attributes other than names")
-    n = len(x.data)
-    names = x.attrs.get("names") if x.attrs else None
-    o = _arg(args, "ordered")
-    if force_ordered:
-        ordered = True
-    else:
-        ordered = "ordered" in _class(x) if o is MISSING else _flag(o, "ordered =")
-    if _arg(args, "nmax") is not MISSING:
-        raise NotSupported("factor(nmax =)")
-    # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
-    # one a value)
-    sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
-    # (the values' text and the levels': the values' own when levels = isn't given, else the given ones in their
-    # place; numbers' text is long at a large scipen, mem.text_extra)
-    lv0 = _arg(args, "levels")
-    lv_src = lv0 if isinstance(lv0, RVector) else x
-    nlev = len(lv_src.data)
-    text = mem.text_extra(x) + mem.text_extra(lv_src)
-    # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
-    # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
-    index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
-    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
-                                                   extra_bytes=extra + text),
-                         x.data if sorting else []) as skey:
-        values = _strings(x, "factor()")
-        lv = _arg(args, "levels")
-        if lv is MISSING:
-            if was_factor:
-                used = {c for c in x.data if c is not None}
-                levels = [l for k, l in enumerate(levels_of(x)) if k + 1 in used]
-            else:
-                # (the sorted values' text, each text once: distinct doubles whose 15-digit text coincides share a
-                # level, R 4.5.3, factor(c(1/3, 1/3 + 1e-16)) has one level "0.333333333333333" and codes 1 1)
-                levels = list(dict.fromkeys(_sorted_unique(x, skey)))
-        else:
-            levels = _strings(lv, "factor(levels =)")
-            if any(l is None for l in levels):
-                raise NotSupported("factor() with NA among the levels")
-        ex = _arg(args, "exclude")
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
-            excluded = _strings(ex, "factor(exclude =)")
-            if lv is MISSING and None not in excluded and any(s is None for s in values):
-                # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
-                # refused, never a level lost)
-                raise NotSupported("factor() whose exclude = keeps NA as a level")
-            drop = set(s for s in excluded if s is not None)
-            levels = [l for l in levels if l not in drop]
-        if len(set(levels)) != len(levels):
-            raise NotSupported("factor() with duplicated levels")
-        where = {l: k + 1 for k, l in enumerate(levels)}
-        codes = [None if s is None else where.get(s) for s in values]
-        lab = _arg(args, "labels")
-        if lab is not MISSING:
-            labels = _strings(lab, "factor(labels =)")
-            k = len(levels)
-            if len(labels) == k:
-                if any(l is None for l in labels):
-                    raise NotSupported("factor() with NA labels")
-                # (a label given twice merges its levels into one, at the first's place, R 4.5.3:
-                # factor(1:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
-                merged = list(dict.fromkeys(labels))
-                if len(merged) != k:
-                    at = {l: i + 1 for i, l in enumerate(merged)}
-                    codes = [None if c is None else at[labels[c - 1]] for c in codes]
-                levels = merged
-            elif len(labels) == 1 and k == 0:
-                # (one label and no levels: that label is the factor's one level, R 4.5.3)
-                if labels[0] is None:
-                    raise NotSupported("factor() with an NA label")
-                levels = labels
-            elif len(labels) == 1:
-                # (one prefix, pasted to each level's position: an NA prefix is "NA", R 4.5.3)
-                prefix = "NA" if labels[0] is None else labels[0]
-                levels = ["%s%d" % (prefix, i + 1) for i in range(k)]
-            else:
-                raise RError("invalid 'labels'; length %d should be 1 or %d" % (len(labels), k), call)
-        return make(codes, levels, ordered, RVector("character", list(names.data)) if names is not None else None)
-
-
-def ordered(sess, call, args):
-    return factor(sess, call, args, force_ordered=True)
 
 
 # ---------------------------------------------------------------- levels, nlevels, is.factor, is.ordered
@@ -409,13 +310,23 @@ def cut(sess, call, args):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")
-            if len(levels) != k or len(set(levels)) != k or any(l is None for l in levels):
+            if len(levels) != k or any(l is None for l in levels):
                 raise NotSupported("cut() with these labels")
         codes = []
         for e in xs:
             codes.append(None if e is None else _interval(e, breaks, right, lowest))
         if levels is None:
             return RVector("integer", codes)
+        merged = list(dict.fromkeys(levels))
+        if len(merged) != len(levels) and lab.type != "character":
+            # (R reads repeated non-string labels otherwise: cut(1:2, 0:2, labels = c(TRUE, TRUE)) is an error)
+            raise NotSupported("cut() with repeated labels that aren't strings")
+        if len(merged) != len(levels):
+            # (a label given twice merges its intervals into one level, at the first's place, R 4.5.3:
+            # cut(1:3, breaks = 0:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
+            at = {l: i + 1 for i, l in enumerate(merged)}
+            codes = [None if c is None else at[levels[c - 1]] for c in codes]
+            levels = merged
         return make(codes, levels, ordered)
 
 
