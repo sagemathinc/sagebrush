@@ -479,6 +479,20 @@ export function idb(db, store, mode, f) {
 // A detached journal's recovery and save already hold the workspace lock. Neither the history
 // transaction nor the record write may queue behind an exclusive request waiting for that lock.
 const lockedUpdates = new WeakSet();
+/** `f()` with `stores` (IdbStore and IdbPatchStore instances: a JournalStore and its `patches`, say) writing as if their
+ * caller holds the workspace's lock, for a caller that does hold it (the workspace's own verbs, inside lockedFor): their
+ * saves, T1s and appends then never ask for it again, which would wait on that caller (a deadlock, or BUSY after
+ * LOCK_WAIT).  Await every write's outcome inside `f`: one that runs on after `f` ends asks for the lock as usual.
+ * The stores are let go when `f` settles, whatever it does; one already held by an enclosing heldFor stays held. */
+export async function heldFor(stores, f) {
+  const added = [];
+  for (const s of stores) if (s && !lockedUpdates.has(s)) { lockedUpdates.add(s); added.push(s); }
+  try {
+    return await f();
+  } finally {
+    for (const s of added) lockedUpdates.delete(s);
+  }
+}
 
 const tabId = Math.random().toString(36).slice(2);
 let channel = null;
@@ -685,14 +699,16 @@ export class IdbPatchStore {
     this.stopSaid = true;
     for (const f of refusedSubs) try { f(HISTORY_STOPPED); } catch {}
   }
-  /** A journal store's append's outcome, once its transaction has completed: {j} or {refused}. */
+  /** An append's outcome, once its transaction has ended: a journal store's {j} or {refused}, any other's {kept: true}
+   * or {refused} (the fence, the workspace's word or the database said no, after the append was queued).  Asked for
+   * right after the append returned true: an append refused at once (false), or one whose outcome was already had,
+   * is {refused}. */
   appended(time) {
     const t = this.t1s.get(time);
     return t ? t.p : Promise.resolve({ refused: "that version wasn't kept" });
   }
   // (the promise of an append's outcome, made when it is asked for, settled when its transaction ends)
   expect(time) {
-    if (!this.journal) return null;
     let settle;
     const p = new Promise((ok) => { settle = ok; });
     const t = { p, settle: (v) => { if (this.t1s.get(time) === t) this.t1s.delete(time); settle(v); } };
@@ -783,25 +799,32 @@ export class IdbPatchStore {
       return true;
     }
     // (in order, each after the workspace's word on it, for an owned record, the word and the write in one hold
-    // of the workspace's lock)
+    // of the workspace's lock (held already by a caller inside heldFor); its outcome settled when its transaction
+    // ends: {kept: true} once the row is written, else {refused}, never left waiting)
+    const t = this.expect(time);
     this.queue(async () => {
       const env = JSON.parse(text);
       getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
       if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-      await underLock(!this.owned, async () => {
-      if (this.owned && (await primaryRefusal(this.db, this.fence))) return;
+      await underLock(!this.owned || lockedUpdates.has(this), async () => {
+      const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
+      if (why) { t.settle({ refused: why }); return; }
       await new Promise((ok) => {
         const tx = this.db.transaction("history", "readwrite"), st = tx.objectStore("history"), f = st.get([FENCE, ""]);
+        let out = null;
         f.onsuccess = () => {
           if (this.fence === undefined) this.bindFence(f.result?.fence);
-          if (this.owned && fenceRefusal(f.result?.fence, this.fence, this.phase)) return this.stopped(f.result?.fence);
+          const refused = this.owned ? fenceRefusal(f.result?.fence, this.fence, this.phase) : null;
+          if (refused) { out = { refused }; return this.stopped(f.result?.fence); }
           st.put({ nb: this.id, time: env.time, env });
+          out = { kept: true };
         };
-        tx.oncomplete = () => ok(undefined);
-        tx.onerror = () => { console.warn("history:", tx.error); ok(undefined); };
+        tx.oncomplete = () => { t.settle(out ?? { refused: "that version wasn't kept" }); ok(undefined); };
+        tx.onabort = () => { t.settle({ refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` }); ok(undefined); };
+        tx.onerror = () => { console.warn("history:", tx.error); };
       });
       });
-    }).catch((e) => console.warn("history:", e)).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
+    }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
     return true;
   }
   /** A journal store's write (T1: an append's, or a pending value's, web/notebook/journal.js): `fn(st)` in a history
