@@ -58,3 +58,22 @@ same-size replacements (4096, 'new0', 'new4095', True)
 9 __eq__ clears during a str lookup ((2, [2], 1), ('missing', 0))
 re-inserted during a str lookup ((None, 0), (False, 0), (3, 3, 0))
 str-subclass key object dropped with its attribute (['Field'], ['str'], ['str'], ['str'])
+str-subclass state key (True, ('KeyStr', True, True), ('KeyStr', False, True), ('KeyStr', False, True))
+str-subclass attribute names (True, True, 2, True, ('gone', False), 'str')
+['str']
+['KeyStr']
+['str']
+['str']
+{} {'b': 2}
+detached instance dict (False, True, 4, 3, 'str')
+['KeyStr']
+['KeyStr']
+str-subclass name through hooks (5, True, False, [True, True, True, True, True])
+str-compatible hash and equality ((1, True, 1), False)
+unhashable name TypeError cannot use 'UnhashableName' as a dict key (unhashable type: 'UnhashableName')
+str-subclass missing name [(True, True), (True, True), (True, True), (True, True)]
+plain missing delete [(None, False), (None, False)]
+str-subclass name through builtin hooks (True, 7, True, 'GenericAlias')
+unhashable str-subclass name to user hooks ((True, True), [('set', True), ('del', True)])
+metaclass hooks forwarding a str-subclass name (2, False, [])
+StrEnum name through a builtin setter (['Field'], {})

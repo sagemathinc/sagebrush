@@ -44,10 +44,15 @@ try {
   git("config", "user.name", "pins");
   git("config", "user.email", "pins@example.invalid");
   git("remote", "add", "origin", remote);
-  const old = Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
+  // (master's pins as the merge of a module new in MODULES leaves them: pending, and without that module's pin, which
+  // no pull request writes, design/wasm-artifacts.md section 13 "Adding a module": the first pin commit must pin it)
+  const added = MODULES[MODULES.length - 1];
+  const old = Object.fromEntries(MODULES.filter((n) => n !== added).map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
+  // (an older pin of every module, for the later rows' older pins)
+  const oldFull = Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() {}\n");
   writeFileSync(join(repo, ".gitignore"), "wasm/*.wasm\n");
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "f".repeat(64)));
+  writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source: "f".repeat(64), modules: old }, null, 2) + "\n");
   git("add", "-A");
   git("commit", "-qm", "an engine change, its pins pending");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
@@ -130,6 +135,7 @@ try {
   ok(gitIn(remote)("rev-parse", "master") === sha, "...never to master (master moves only through the queue)");
   ok(git("rev-parse", "HEAD^") === sha && git("diff", "--name-only", "HEAD^", "HEAD") === "wasm/pins.json", "...a commit on the run's commit, changing exactly wasm/pins.json");
   ok(readFileSync(join(repo, "wasm", "pins.json"), "utf8") === formatPins(want, source) && loadPinsSource(repo) === sourceOf(repo), "...whose pins are this run's build, recording this source (unchanged by the commit)");
+  ok(added === "sagebrush-cloud-core.wasm" && JSON.parse(readFileSync(join(repo, "wasm", "pins.json"), "utf8")).modules[added]?.sha256 === want[added].sha256, "...and the module master's pins didn't have yet (the browser cloud core) is pinned by this first pin commit");
   ok(hub.prs.length === 1 && hub.prs[0].queued === pin && JSON.stringify(mutations()) === JSON.stringify(["enablePullRequestAutoMerge"]), "...a pull request opened from pins/auto and queued with expectedHeadOid = the pin commit");
 
   // a re-run on the same commit, the same build (another run id, so another pin commit with the same pins): the open
@@ -364,7 +370,7 @@ try {
   // the open pull request has this build's pins but conflicts with master, so it gets no checks and is never queued;
   // the next run replaces it with a pin commit on master, never "already has this build's pins" (#3596)
   git("reset", "-q", "--hard", sha4);
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "e".repeat(64)));
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(oldFull, "e".repeat(64)));
   git("commit", "-qam", "an older pin lands on master");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
   const sha6 = git("rev-parse", "HEAD");
@@ -414,12 +420,22 @@ try {
 
   // pins of this source with other bytes: never committed over
   git("reset", "-q", "--hard", gitIn(remote)("rev-parse", "master"));
-  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, sourceOf(repo)));
+  writeFileSync(join(repo, "wasm", "pins.json"), formatPins(oldFull, sourceOf(repo)));
   git("commit", "-qam", "pins of this source edited by hand");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
   const edited = git("rev-parse", "HEAD");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /records this source with other bytes/, "pins of this source with other bytes: refused, not committed over");
   ok(git("rev-parse", "HEAD") === edited, "...and nothing committed");
+  // (and pins of this source that omit the module just added: the pins they have are still held to this build)
+  writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(repo), modules: old }, null, 2) + "\n");
+  git("commit", "-qam", "pins of this source, without the new module, edited by hand");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const editedPartial = git("rev-parse", "HEAD");
+  refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: editedPartial }), { root: repo, env: { ...run, GITHUB_SHA: editedPartial }, gh }), /records this source with other bytes than this run's build for sagebrush-engine\.wasm.*it omits sagebrush-cloud-core\.wasm/, "pins of this source omitting the new module, the rest other bytes: refused (the pinned modules still held to the build)");
+  ok(git("rev-parse", "HEAD") === editedPartial, "...and nothing committed");
+  // (back to the previous row's commit, here and on the scratch origin, for the rows below)
+  git("reset", "-q", "--hard", edited);
+  git("push", "-q", "--force", "origin", "HEAD:refs/heads/master");
   // a checkout with another change: refused before writing
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 5; }\n");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /uncommitted changes/, "a checkout with another change: refused before writing");

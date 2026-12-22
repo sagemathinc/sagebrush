@@ -1,0 +1,104 @@
+zz-repr	Integer Ring
+zz-elt-ops	(3, 2, -4, 3)
+zz-gcd-xgcd	(2, -9, 47)
+zz-is-prime	[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
+zz-factor	2^3 * 3^2 * 5
+zz-divisors	[1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60]
+zz-digits	[4, 2, 0, 2]
+zz-nbits	(10, 4)
+zz-sqrt-exact	(12, True, False)
+zz-is-field	(False, 0, False)
+zz-big-pow	515377520732011331036461129765621272702107522001
+zz-unit-group	(True, True, False)
+qq-repr	Rational Field
+qq-elt	3/2
+qq-num-den	(-22, 7, -4, -3, -3)
+qq-from-string	1/4
+qq-from-float	3/4
+qq-pow	27/8
+qq-height	22
+qq-continued-fraction	[4; 2, 6, 7]
+gf-prime	Finite Field of size 7
+gf-prime-elt	(1, 1, 5, 2)
+gf-prime-order	(101, 101, True)
+gf-mult-order	12
+gf-prime-gen	2
+gf-sqrt	6
+gf-is-square	[0, 1, 3, 4, 5, 9]
+gf-ext-repr	Finite Field in a of size 3^2
+gf-ext-modulus	x^3 + x + 1
+gf-ext-arith	(a + 1, 2, 1, 2*a + 2)
+gf-ext-order	(16, 15, 4)
+gf-ext-list-len	27
+gf-ext-minpoly	x^2 + 3
+gf-ext-frobenius	True
+gf-not-prime-power	!ValueError
+zmod-repr	Ring of integers modulo 12
+zmod-arith	(11, 5, 1)
+zmod-noninvertible	!ZeroDivisionError
+zmod-units	4
+zmod-is-field	(False, True)
+zmod-lift	(7, 7, Ring of integers modulo 10)
+zmod-crt	17
+zmod-power-mod	1
+zmod-sqrt	[2, 7, 8, 13]
+rr-repr	Real Field with 53 bits of precision
+rr-pi	3.14159265358979
+rr-prec	1.4142135623730950488016887242
+rr-elt-ops	(2, 3, 2, 2, 0.500000000000000)
+rr-exact-rational	6004799503160661/18014398509481984
+rr-sqrt-neg	2.00000000000000*I
+rr-log	2.00000000000000
+rdf-repr	(Real Double Field, 0.3333333333333333)
+rdf-ops	4.242640687119286
+cc-repr	Complex Field with 53 bits of precision
+cc-elt	5.00000000000000 + 5.00000000000000*I
+cc-abs-arg	(5.00000000000000, 3.00000000000000, 4.00000000000000, 3.00000000000000 - 4.00000000000000*I)
+cc-i	-1.00000000000000
+cdf-elt	15.999999999999998 - 3.9188697572715295e-15*I
+complexfield-prec	1.0986841134678099660398 + 0.45508986056222734130436*I
+qqbar-sqrt2	1.414213562373095?
+qqbar-minpoly	x^4 - 10*x^2 + 1
+qqbar-exact-eq	True
+qqbar-i	I
+aa-sign	-1
+aa-nth-root	2
+qqbar-radical-expr	sqrt(5)
+nf-define	Number Field in a with defining polynomial x^2 - 5
+nf-degree-disc	(3, -108)
+nf-elt-arith	(8*a + 16, 1/4*a - 1/4)
+nf-elt-norm-trace	(-41, 4)
+nf-minpoly	x^3 - 3*x^2 + 3*x - 5
+nf-ring-of-integers	[1/2*a + 1/2, a]
+nf-class-number	3
+nf-quadratic	(Number Field in i with defining polynomial x^2 + 1 with i = 1*I, -1)
+nf-cyclotomic	(4, 1)
+nf-units	(a + 1,)
+nf-is-galois	(False, True)
+nf-embeddings	[-1.41421356237310, 1.41421356237310]
+nf-reducible	!ValueError
+nf-factor-ideal	(Fractional ideal (2*i - 1)) * (Fractional ideal (-2*i - 1))
+quo-zz	(Ring of integers modulo 6, 3)
+quo-poly	(Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1, -1, 2*t - 2)
+quo-poly-gf	(1, True)
+ideal-zz	(Principal ideal (6) of Integer Ring, 6)
+ideal-poly	[x^2 - y, y^2 - 1]
+ideal-contains	(True, False)
+ideal-dimension	1
+power-series	1 + t + 2*t^2 + 3*t^3 + 5*t^4 + 8*t^5 + 13*t^6 + 21*t^7 + O(t^8)
+power-series-exp	1 + t + 1/2*t^2 + 1/6*t^3 + 1/24*t^4 + 1/120*t^5 + O(t^6)
+power-series-inverse	1 - t + t^2 - t^3 + t^4 + O(t^5)
+laurent-series	t^-3 + t^-2 + t^-1 + O(t)
+frac-poly	(Fraction Field of Univariate Polynomial Ring in x over Rational Field, x + 1)
+frac-zz	(Rational Field, True)
+frac-rational-function	((x - 1)/(x + 1), x - 1, x + 1)
+ring-properties	[(Integer Ring, False, True, 0), (Rational Field, True, True, 0), (Finite Field of size 5, True, True, 5), (Real Field with 53 bits of precision, True, False, 0), (Ring of integers modulo 8, False, True, 8)]
+ring-zero-one	[(0, 1), (0, 1), (0, 1), (0.0, 1.0), (0, 1)]
+ring-cardinality	(7, +Infinity, 10)
+ring-category	Join of Category of finite enumerated fields and Category of subquotients of monoids and Category of quotients of semigroups
+ring-is-integral-domain	(True, False)
+ring-random-is-in	True
+ring-list-small	[0, 1, 2, 3, 4]
+ring-equality	(True, False, False)
+ring-latex	\\Bold{Q}
+ring-gens	((1,), (a,), (x, y))

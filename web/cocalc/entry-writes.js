@@ -9,7 +9,7 @@
 // Every text shown is set as text (textContent), never as HTML.
 // The "open?" answers are a courtesy between this origin's own tabs, not proof of anything: the origin is the project's
 // own (p-<k>), and any of its tabs could answer for any tab id; a wrong answer only hides or shows a draft offer.
-import { Drafts, idbKv, keepableAccount, placeholderShape, tabOfKey } from "./drafts.js";
+import { Drafts, idbKv, keepableAccount, tabOfKey } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
 /** How long after the notebook's last "dirty" typing still counts as unsaved when no "change" came (an edit undone
@@ -131,7 +131,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
   const earlier = (item) => !item.legacy || confirm("This was kept by an earlier version of Sagebrush, and who wrote it isn't recorded. Use it anyway?");
   const saveCopy = (item) => async (say) => {
     if (!earlier(item)) return false;
-    const p = await store.saveAsCopy(item.entry.doc);
+    const p = await store.saveAsCopy(item.entry.doc, undefined, { userEntry: item.entry.placeholder === false });
     onCopy(p);
     if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) { say(`Saved as a copy (${p}); this entry changed since it was offered, so it's still offered.`); return false; }
     return true;
@@ -183,7 +183,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
       try { e = await drafts().kv.get(item.key); } catch { return; }
       const cur = shown.get(item.key);
       if (closed || rereads.get(item.key) !== n || !cur) return;
-      if (!e?.doc || e.handled || placeholderShape(e.doc)) { cur.row.remove(); shown.delete(item.key); show(); return; }
+      if (!e?.doc || e.handled || drafts().placeholder(e, item.key)) { cur.row.remove(); shown.delete(item.key); show(); return; }
       if (!same(cur.entry, e)) render({ ...item, entry: e });
       show();
     })();

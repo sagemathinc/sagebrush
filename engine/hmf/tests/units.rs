@@ -1,5 +1,5 @@
 //! A level given by a generator times a large unit is the same level
-//! (daybreak CORR-41E-1: 2 w^90 used to overflow in Elt::div_exact).
+//! (the hardening review CORR-41E-1: 2 w^90 used to overflow in Elt::div_exact).
 
 use sagebrush_hmf::field::{Elt, Ideal};
 use sagebrush_hmf::Space;
@@ -45,7 +45,7 @@ fn large_unit_associates() {
     }
 }
 
-/// daybreak CORR-D01-1: w^-84 = 259695496911122585 - 160500643816367088 w
+/// the hardening review CORR-D01-1: w^-84 = 259695496911122585 - 160500643816367088 w
 /// has norm 1, but its floating-point norm is -2^62, which a former range
 /// check rejected. Every power w^k with coefficients in i64 is the unit
 /// ideal, and every multiple g w^k of a small generator is (g).

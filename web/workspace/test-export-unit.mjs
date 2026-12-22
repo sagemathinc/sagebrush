@@ -86,6 +86,62 @@ try {
     } finally { cleanup(a); }
   }
 
+  // ---- 10, 11: the caps. In preflight: refused before anything is written. On the actual output, after preflight (a
+  // document or the total grown, a cap lowered): stopped, nothing handed over, no scratch file left, and no "last
+  // export" recorded (the status line unchanged). A board over its cap only with its pictures inlined stays in Chromium
+  // (its pictures are the browser's store's), as do one refusal and one growth row through the panel.
+  {
+    const sizes = {};
+    {
+      const w = await seeded(), a = await exportNow(w);
+      try {
+        if (a.bytes) { const file = join(out, "sizes.zip"); writeFileSync(file, a.bytes); for (const e of inspect(file).entries ?? []) if (e.kind === "notebook" || e.kind === "board") sizes[e.path] = e.size; }
+      } finally { cleanup(a); }
+    }
+    check(sizes["/Algebra.ipynb"] > 0 && sizes["/Small.ipynb"] > 0, "(the documents' member sizes in a plain export: " + JSON.stringify(sizes) + ")");
+    // (`inPreflight`: refused by preflight itself, so no plan came back; otherwise stopped while writing, after a plan)
+    const stops = async (label, hooks, re, inPreflight) => {
+      const w = await seeded();
+      const r = await exportNow(w, { hooks: typeof hooks === "function" ? hooks(w) : hooks });
+      try {
+        const when = inPreflight ? r.plan === null : r.plan !== null;
+        check(!!r.stopped && re.test(r.stopped) && when && !r.handed && r.scratchLeft?.length === 0 && w.lastExport === null, label + ", nothing handed over, no scratch left, no last export recorded: " + (r.stopped ?? "not stopped").slice(-160) + (when ? "" : inPreflight ? " (stopped after a plan, not in preflight)" : " (no plan)") + (r.handed ? " (handed)" : "") + " " + JSON.stringify(r.scratchLeft) + (w.lastExport ? " (stamped)" : ""));
+      } finally { cleanup(r); }
+    };
+    await stops("a notebook over the document cap is refused in preflight", { caps: { doc: sizes["/Algebra.ipynb"] - 1 } }, /Algebra\.ipynb is larger than/, true);
+    await stops("a total over the cap is refused in preflight", { caps: { total: 50000 } }, /more than/, true);
+    await stops("a manifest over its cap is refused in preflight (no growth hook)", { caps: { manifest: 1200 } }, /manifest/, true);
+    const docCap = Math.max(...Object.values(sizes)) + 1000;
+    await stops("a document grown past its cap after preflight stops the export", (w) => ({ caps: { doc: docCap }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await w.read(p); await w.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(docCap) }] }, { base: r.rev }); } } }), /larger than/);
+    await stops("the total grown past its cap after preflight stops the export", (w) => ({ onPlan: (plan) => { globalThis.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await w.write(p, "y".repeat(50000)); } }), /passed .* GiB while it was written/);
+    await stops("a manifest past a cap lowered after preflight (test-only) stops at its actual size", { onPlan: () => { globalThis.__SB_EXPORT_TEST__.caps = { manifest: 600 }; } }, /manifest/);
+
+    // (the total with the manifest counted: files that fit, one by one and together, but not with the manifest. In
+    // preflight, refused before a plan; while writing, a file grown to just under the total, so its own member fits and
+    // the manifest is what no longer does: stopped at the manifest, nothing handed over)
+    const one = async (content) => { const w = new FakeWorkspace(); await w.create("/t.txt", { content }); return w; };
+    {
+      const w = await one("x".repeat(1999));
+      const r = await exportNow(w, { hooks: { caps: { total: 2000 } } });
+      try {
+        check(!!r.stopped && /more than/.test(r.stopped) && r.plan === null && !r.handed && w.lastExport === null, "files under the total that only the manifest takes over it: refused in preflight, no plan, nothing handed over: " + (r.stopped ?? "not stopped").slice(-120) + (r.plan ? " (a plan was reached)" : ""));
+      } finally { cleanup(r); }
+    }
+    {
+      const w = await one("x");
+      const r = await exportNow(w, { hooks: { caps: { total: 2000 }, beforeCapture: async (p) => { if (p === "/t.txt") await w.write(p, "x".repeat(1999)); } } });
+      try {
+        check(!!r.stopped && /manifest/.test(r.stopped) && r.plan !== null && !r.handed && r.scratchLeft?.length === 0 && w.lastExport === null, "a file grown to just under the total, after preflight: the manifest no longer fits, stopped there, nothing handed over, no last export: " + (r.stopped ?? "not stopped (handed " + r.handed + ")").slice(-140));
+      } finally { cleanup(r); }
+    }
+    {
+      // (a document exactly at the cap is taken: the cap is "over", not "at")
+      const w = await seeded(), cap = Math.max(...Object.values(sizes));
+      const r = await exportNow(w, { hooks: { caps: { doc: cap } } });
+      try { check(!r.stopped && r.handed === true && r.sink === "opfs", "documents exactly at the document cap (" + cap + " bytes) are exported, and handed over: " + (r.stopped ?? "handed " + r.handed)); } finally { cleanup(r); }
+    }
+  }
+
   // ---- the workspace in memory made as the real one, where the export reads it (the review backlog of Dec 14 2026)
   {
     // (a data file never written is at rev 0, as the real one's, and its manifest entry says so; a save while the
@@ -207,8 +263,23 @@ try {
       await d.removeEntry("g");
       err = await fails(() => later.arrayBuffer());
       check(err?.name === "NotFoundError" && later.size === 4, "…read after its entry is removed: NotFoundError, its size kept: " + err?.name + ", " + later.size);
+      {
+        // (a slice put into a new Blob gives its bytes and keeps its content type)
+        const p = await d.getFileHandle("p", { create: true });
+        { const w = await p.createSyncAccessHandle(); w.write(new Uint8Array([1, 2, 3, 4, 5]), { at: 0 }); w.close(); }
+        const sl = (await p.getFile()).slice(1, 4, "text/plain"), got = [...new Uint8Array(await new Blob([sl]).arrayBuffer())];
+        check(JSON.stringify(got) === "[2,3,4]" && sl.type === "text/plain", "a slice put into a new Blob: its bytes, and the slice keeps its content type: " + JSON.stringify(got) + " " + JSON.stringify(sl.type));
+        const whole = await p.getFile(), zipSlice = whole.slice(0, 5, "application/zip");
+        check(new Blob([zipSlice]).type === "" && new Blob([sl]).type === "", "…but a Blob made of a slice has no type of its own (\"\", as Chromium's): " + JSON.stringify(new Blob([zipSlice]).type));
+        check(whole.slice(0, 2, "text/\u00e9").type === "" && whole.slice(0, 2, "text/plain\n").type === "" && whole.slice(0, 2, "TEXT/Plain").type === "text/plain", "a slice's type: one with characters outside printable ASCII is \"\", the rest lowercased");
+        const frac = whole.slice(1.5, 3.8);
+        check(frac.size === 2 && JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]) === "[3,4]", "slice offsets as Web IDL converts them (rounded half to even): slice(1.5, 3.8) is [3,4], size 2: " + frac.size + " " + JSON.stringify([...new Uint8Array(await frac.arrayBuffer())]));
+        await d.removeEntry("p");
+      }
       err = await fails(() => laterPart.arrayBuffer());
       check(err?.name === "NotFoundError" && laterPart.size === 3, "…and a slice taken before the removal, read after it: NotFoundError: " + err?.name);
+      err = await fails(() => laterPart.slice(1, 2).arrayBuffer());
+      check(err?.name === "NotFoundError" && laterPart.slice(1, 2).size === 1, "…as is a slice of that slice: NotFoundError: " + err?.name);
 
       // (one handle per file across threads: two workers asking at once, exactly one gets it, every time)
       // (a worker that fails to load, or doesn't answer in 10 s, fails the row rather than hanging the run)
@@ -230,6 +301,18 @@ try {
         w1.terminate(); w2.terminate();
       }
       check(exactlyOne === TRIALS, "two workers asking for one file's handle at once: exactly one gets it, the other NoModificationAllowedError, " + exactlyOne + " of " + TRIALS);
+      // (a worker busy with its own handle keeps it: 650 ms of synchronous writes, another handle asked for at 310 ms)
+      {
+        const busy = await spawn();
+        const opened = await ask(busy, { op: "open", name: "race" });
+        const done = ask(busy, { op: "busy", ms: 650 });
+        await new Promise((r) => setTimeout(r, 310));
+        err = await fails(async () => (await (await d.getFileHandle("race")).createSyncAccessHandle()).close());
+        const r = await done;
+        check(opened.ok && r.ok && r.writes > 0 && err?.name === "NoModificationAllowedError", "a worker writing synchronously on its handle for 650 ms keeps it: another asked at 310 ms gets NoModificationAllowedError: " + (err?.name ?? "granted") + " (" + r.writes + " writes)");
+        await ask(busy, { op: "close" });
+        busy.terminate();
+      }
       // (a worker terminated while holding a handle: released, so the file can be opened and removed again)
       const holder = await spawn();
       const held = await ask(holder, { op: "open", name: "race" });
@@ -243,6 +326,13 @@ try {
       err = await fails(() => d.getFileHandle("gone")); check(err?.name === "NotFoundError", "a missing name: NotFoundError: " + err?.name);
       const sub = await d.getDirectoryHandle("s", { create: true }); await sub.getFileHandle("x", { create: true });
       err = await fails(() => d.getFileHandle("s")); check(err?.name === "TypeMismatchError", "the wrong kind: TypeMismatchError: " + err?.name);
+      {
+        // (a recursive remove refused while a file inside it is open, as Chromium refuses it; allowed once it is closed)
+        const inner = await (await sub.getFileHandle("x")).createSyncAccessHandle();
+        err = await fails(() => d.removeEntry("s", { recursive: true }));
+        check(err?.name === "NoModificationAllowedError", "removeEntry of a directory, recursive, while a file inside is open: NoModificationAllowedError: " + err?.name);
+        inner.close();
+      }
       err = await fails(() => d.removeEntry("s")); check(err?.name === "InvalidModificationError", "removeEntry of a directory that isn't empty, not recursive: InvalidModificationError: " + err?.name);
       await d.removeEntry("s", { recursive: true });
       err = await fails(() => d.getDirectoryHandle("s")); check(err?.name === "NotFoundError", "…and with { recursive: true } it is removed");

@@ -180,6 +180,33 @@ def _v_color(key, v):
     return v
 
 
+def _v_color_rc(key, v):
+    # (a color as an rc value, as matplotlib's validate_color reads one: a color as it is ('001' a gray, 'C00' the
+    # cycle's first), else hex digits without the '#', else the numbers of an RGB(A) tuple in one string, comma
+    # separated, in parentheses or brackets or not, read as a Python literal (a list kept a list); a color Sagebrush
+    # doesn't read (xkcd) kept as given)
+    if isinstance(v, str):
+        import ast
+        from matplotlib.colors import to_rgba
+        def literal(s):
+            try:
+                c = ast.literal_eval(s.strip())
+            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                return None
+            return c if isinstance(c, (tuple, list)) else None
+        for c in (v, "#" + v, literal(v)):
+            if c is None:
+                continue
+            try:
+                to_rgba(c)
+                return c
+            except (ValueError, TypeError):
+                pass
+            except NotImplementedError:
+                return v
+    return _v_color(key, v)
+
+
 def _v_color_or_auto(key, v):
     return v if v == "auto" else _v_color(key, v)
 
@@ -577,14 +604,17 @@ _VALIDATE = {
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    "patch.edgecolor": _v_color_rc, "patch.force_edgecolor": _v_bool, "patch.linewidth": _v_float,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch"}) | {
+# (the patch keys are drawn for matplotlib.patches shapes only, not bars yet: a style that sets them still says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch", "patch.edgecolor",
+                                  "patch.force_edgecolor", "patch.linewidth"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
-    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
+    "lines.markersize", "scatter.edgecolors", "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
     "patch.facecolor",
 }
 
@@ -673,11 +703,16 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
+    # (matplotlib.text, as an attribute of the package, as matplotlib's pyplot imports it: networkx subclasses
+    # mpl.text.Text; imported when first read, so a start that only imports pyplot doesn't load it)
+    if name == "text":
+        import matplotlib.text
+        return matplotlib.text
     msg = "module 'matplotlib' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
 
 try:
-    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+    __import__("_not_yet").install(__name__, "animation", "axes", "cm", "collections", "figure", "gridspec", "image", "legend", "lines", "patches", "pyplot", "text", "transforms", "style")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

@@ -563,6 +563,9 @@ def case_kernelmem():
     try:
         for c in (1 << 16, 1 << 18):
             A = rand_matrix(F, 1, c, 91, big=True)
+            # (its rows made first: a matrix built from ints is held packed,
+            # and the kernel reads the rows, which this case doesn't measure)
+            A._rows
             n1 = FB._ech_need(1, c, True, FB._ech_kernel_out(1, c))
             py1 = FB._ech_need(1, c, True, FB._ech_kernel_out(1, c), python_only=True)
             del replies[:]
@@ -581,6 +584,7 @@ def case_kernelmem():
             assert replies and all(w() is None for w in replies)
         n = 200
         A = rank_r(F, n, n, n // 2, 92)
+        A._rows
         k = n // 2
         needs = [FB._ech_need(n, n, True, FB._ech_kernel_out(n, n), python_only=True),
                  FB._ech_kernel_need2(F, k, n),

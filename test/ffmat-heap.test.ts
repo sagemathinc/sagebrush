@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 // is admitted by the heap its entries take, as a share of the heap this
 // process can grow to: in a small heap a large one is refused cleanly
 // before it is built (a 512 x 512 matrix over AA ran V8 out of memory in
-// 96 MiB: daybreak2's HARD-F4E-1), and the default heap keeps it.
+// 96 MiB: the hardening review's HARD-F4E-1), and the default heap keeps it.
 
 const CLI = __dirname + "/../src/cli.js";
 // (each child's wall-clock bound, scaled by SAGEBRUSH_TIME_SCALE where the
@@ -25,7 +25,7 @@ const CASES = [
   "random_matrix(RDF, 512) + 1.0",
   "matrix(GF(7), 1024, 1024, 1) * 3",
   "identity_matrix(QQbar, 300) * 2",
-  // (a subspace's generators and their echelon form: daybreak2's HARD-21A-1)
+  // (a subspace's generators and their echelon form: the hardening review's HARD-21A-1)
   "VectorSpace(GF(7), 400).subspace([[int(i == j) for j in range(400)] for i in range(400)]).basis_matrix()",
   // (rows from a generator, counted as they are read: it is stopped at the
   // budget, not run to the end first)
@@ -36,11 +36,11 @@ test("a matrix over a field too big for a 96 MiB heap is refused before it is bu
   const src = CASES.map((c) => `try:\n r = ${c}\n print('built', r.dimensions())\nexcept (NotImplementedError, MemoryError) as e:\n print('refused', type(e).__name__, ' '.join(str(e).split())[:60])\n`).join("") +
     "V = VectorSpace(RDF, 512)\ntry:\n V.subspace([[1.0] * 512] * 512)\nexcept (NotImplementedError, MemoryError) as e:\n print('refused', type(e).__name__, ' '.join(str(e).split())[:30])\n" +
     // (an endless row iterator: stopped at the budget for the rows read
-    // and their conversion, daybreak2's HARD-5B6-1)
+    // and their conversion, the hardening review's HARD-5B6-1)
     "import itertools\ntry:\n matrix(RDF, ([0.0] * 512 for i in itertools.count()))\nexcept (NotImplementedError, MemoryError) as e:\n print('refused', type(e).__name__, ' '.join(str(e).split())[:30])\n" +
-    // (one row, a generator past the budget: astra's CORR-03D-1)
+    // (one row, a generator past the budget: the correctness review's CORR-03D-1)
     "try:\n matrix(RDF, ((0.0 for j in range(100000)) for i in range(1)))\nexcept (NotImplementedError, MemoryError) as e:\n print('refused', type(e).__name__, ' '.join(str(e).split())[:30])\n" +
-    // (and an endless one: daybreak2's HARD-03D-1)
+    // (and an endless one: the hardening review's HARD-03D-1)
     "try:\n matrix(RDF, (iter(itertools.repeat(0.0)) for i in range(1)))\nexcept (NotImplementedError, MemoryError) as e:\n print('refused', type(e).__name__, ' '.join(str(e).split())[:30])\n" +
     // (the old generation the flag gives, whatever young generation this
     // Node version adds: 96 MiB, so the budget is the same everywhere)
@@ -120,7 +120,7 @@ test("a vector over a field too big for a 96 MiB heap is refused before it is bu
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, VECTORS.length + 6, r.stdout);
   for (const l of lines.slice(0, VECTORS.length + 1)) assert.match(l, REFUSED("vector "), l);
-  // (a list, a vector over QQ, a range, a list and a tuple subclass: astra's CORR-4E2-1)
+  // (a list, a vector over QQ, a range, a list and a tuple subclass: the correctness review's CORR-4E2-1)
   for (const l of lines.slice(VECTORS.length + 1)) assert.equal(l, "TypeError entries must be a list of length 300000");
   const d = run([], VECTORS.map((c) => `print(len(${c}))\n`).join(""));
   assert.equal(d.status, 0, d.stderr);

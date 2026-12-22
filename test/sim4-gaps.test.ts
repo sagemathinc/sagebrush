@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Agent simulation run 4's engine gaps (/scratch/sim/run4/RUN4.md):
+// Agent simulation run 4's engine gaps (a review evidence folder):
 // np.add.at (ufunc.at), matplotlib's semilogy (and semilogx, loglog), a Sage
 // polygon's facecolor and GraphicsArray.show(figsize). The Sage side is
 // sage-tests/test_sim4_plot_options.sage, compared with Sage 10.9.

@@ -2,7 +2,7 @@
 // Chunked files on the sync server (design/tiered-files.md §4.1, §4.3, §7 PR 2): manifests registered, verified by
 // the server against the whole-file hash a few chunks per call, and only then usable by an op; behind the
 // SYNC_TIERED switch, DEV only.  In Miniflare with real Durable Objects (SQLite) and R2.  Last, a randomized state
-// machine (§3.4's test, @sagebrush item 7, for the server's half): seeded random interleavings of uploads,
+// machine (§3.4's test, the coordinator item 7, for the server's half): seeded random interleavings of uploads,
 // registrations (right and wrong), verify steps (some held mid-stream), rekeys, ops and retirements, with the
 // invariants checked after every step.
 //
@@ -31,7 +31,7 @@ function ok(cond, what) {
   }
 }
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-// (a failing case ends the run, never hangs it, grader's #880 r6 note: each section is bounded, any exception is a
+// (a failing case ends the run, never hangs it, the test review's #880 r6 note: each section is bounded, any exception is a
 // FAIL, and every test gate is cleared after it, so a gate left set can't hold the next one)
 const GATES = ["verify-stream", "verify-read-stall", "verify-get-stall", "verify-get-fail", "verify-read-fail"];
 async function section(name, fn, ms = 60_000) {
@@ -92,7 +92,7 @@ const arg = (name, d) => {
   ok(code({ ...good, chunks: [c(8 * MiB), c(MiB - 1)] }) === "invalid", "sizes that don't add up are refused");
   ok(code({ ...good, size: 9 * MiB, chunks: [c(MiB - 1), c(8 * MiB + 1)] }) === "invalid", "a chunk outside the bounds (not last) is refused");
   ok(code({ ...good, size: 8 * MiB + 1 + 0, chunks: [c(8 * MiB), c(1)] }) === "ok", "the last chunk may be shorter than the minimum");
-  // (grader's #880 M3, M4, M6: each bound at the limit and one past it)
+  // (the test review's #880 M3, M4, M6: each bound at the limit and one past it)
   ok(code({ ...good, size: 10 * MiB, chunks: [c(8 * MiB), c(MiB), c(MiB)] }) === "ok" && code({ ...good, size: 10 * MiB - 1, chunks: [c(8 * MiB), c(MiB - 1), c(MiB)] }) === "invalid", "M3: a middle chunk of exactly the minimum passes, one byte under is refused");
   ok(code({ ...good, size: 9 * MiB, chunks: [c(8 * MiB), c(MiB)] }) === "ok" && code({ ...good, size: 9 * MiB + 1, chunks: [c(8 * MiB + 1), c(MiB)] }) === "invalid" && code({ ...good, size: 9 * MiB + 1, chunks: [c(MiB), c(8 * MiB + 1)] }) === "invalid", "M4: a chunk of exactly the maximum passes, one byte over is refused, first or last");
   {
@@ -133,7 +133,7 @@ const R = "a1a1a1a1-0003-4a1a-8a1a-a1a1a1a1a103"; // the randomized state machin
 const E = "a1a1a1a1-0005-4a1a-8a1a-a1a1a1a1a105"; // CoCalc sends a malformed verify_bytes_per_day
 const Z = "a1a1a1a1-0006-4a1a-8a1a-a1a1a1a1a106"; // CoCalc sends verify_bytes_per_day 0
 const F2 = "a1a1a1a1-0007-4a1a-8a1a-a1a1a1a1a107"; // 128 MiB of verification a day (the debit floor)
-const C = "a1a1a1a1-0004-4a1a-8a1a-a1a1a1a1a104"; // storage exactly full after one registration (daybreak3's #880 finding)
+const C = "a1a1a1a1-0004-4a1a-8a1a-a1a1a1a1a104"; // storage exactly full after one registration (the hardening review's #880 finding)
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -335,7 +335,7 @@ await section("wrong order and a wrong hash", async () => {
   ws.close();
 });
 await section("a rekey mid-verification", async () => {
-  // a rekey mid-verification: the partial hash is discarded and verification restarts from zero (astra's c085569f note)
+  // a rekey mid-verification: the partial hash is discarded and verification restarts from zero (the correctness review's c085569f note)
   const chunks = Array.from({ length: 10 }, () => randomBytes(MiB + 7));
   for (const c of chunks) await put(sa, c);
   const f = fileOf(chunks);
@@ -413,7 +413,7 @@ await section("the verification budget", async () => {
   ok(r.status === 429 && b.limit === "verify_bytes_per_day" && b.max === 10 * MiB, "a call whose chunks exceed today's verification budget is refused before streaming: " + JSON.stringify(b));
 });
 
-// ---- the verify slot is owned by one attempt (astra's #880 SEC 1)
+// ---- the verify slot is owned by one attempt (the correctness review's #880 SEC 1)
 await section("the verify slot is owned by one attempt", async () => {
   const parts = [randomBytes(5 * MiB), randomBytes(5 * MiB)];
   for (const c of parts) await put(sa, c);
@@ -452,7 +452,7 @@ await section("the verify slot is owned by one attempt", async () => {
   const hr = await held;
   t = await acct.testFiles({ sha256: f.sha256, verifyMs: 0 });
   ok(witnessed && hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + (witnessed ? "" : "; polling ended before the slot's end was seen") + ")");
-  // a read already pending when the deadline comes is cancelled at it, before the slot ends (daybreak3's r2 note)
+  // a read already pending when the deadline comes is cancelled at it, before the slot ends (the hardening review's r2 note)
   const g2 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g2.bytes.subarray(0, 5 * MiB), g2.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g2.manifest);
@@ -470,7 +470,7 @@ await section("the verify slot is owned by one attempt", async () => {
   await acct.testFiles({ endLease: true, verifyMs: 0 });
   ok((await verifyAll(sa, g2.sha256)).pop().state === "verified", "then the next call verifies it");
   // an R2 get that can't be aborted: the slot stays owned until it settles, so no other call's R2 work starts meanwhile
-  // (astra's and daybreak3's b012addb note; the get's lifetime is bounded by its Worker invocation)
+  // (the correctness review's and the hardening review's b012addb note; the get's lifetime is bounded by its Worker invocation)
   const g3 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g3.bytes.subarray(0, 5 * MiB), g3.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g3.manifest);
@@ -487,7 +487,7 @@ await section("the verify slot is owned by one attempt", async () => {
   const t3 = await acct.testFiles({ sha256: g3.sha256, verifyMs: 0 });
   ok(sr.status === 503 && t3.slot === null && t3.row.position === 0, "once the get settles, the late call answers 503, records nothing, and frees its slot");
   ok((await verifyAll(sa, g3.sha256)).pop().state === "verified", "then the next call verifies it");
-  // a get that fails leaves nothing outstanding: the call frees its own slot at once (daybreak3's r4 note)
+  // a get that fails leaves nothing outstanding: the call frees its own slot at once (the hardening review's r4 note)
   const g4 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g4.bytes.subarray(0, 5 * MiB), g4.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g4.manifest);
@@ -499,7 +499,7 @@ await section("the verify slot is owned by one attempt", async () => {
   ok((await verifyAll(sa, f.sha256)).pop().state === "verified", "and the next call verifies");
 });
 
-// ---- grader's #880 r6 gaps: what a stale or late verifyEnd records (nothing), whose slot a release frees, retirement,
+// ---- the test review's #880 r6 gaps: what a stale or late verifyEnd records (nothing), whose slot a release frees, retirement,
 // and the stream's work.  Each through the account object directly, or the route, on a fresh 2-chunk file.
 await section("verifyEnd records nothing unless it is the live, current step", async () => {
   const shaStateOf = (bufs) => {
@@ -675,7 +675,7 @@ await section("the debit floor", async () => {
   await af.testFiles({ endLease: true });
 });
 
-// ---- CoCalc's verify_bytes_per_day: malformed keeps nothing new (an outage, not the fallback); 0 is 0 (astra's #880 SEC 2)
+// ---- CoCalc's verify_bytes_per_day: malformed keeps nothing new (an outage, not the fallback); 0 is 0 (the correctness review's #880 SEC 2)
 await section("CoCalc's verify_bytes_per_day", async () => {
   const se = await signIn(E);
   const r = await post(se, "/api/sync/v1/enable", {});
@@ -691,7 +691,7 @@ await section("CoCalc's verify_bytes_per_day", async () => {
   ok(v.status === 429 && b.max === 0, "verify_bytes_per_day 0: no verification at all (" + JSON.stringify(b) + ")");
 });
 
-// ---- registration at the storage cap (daybreak3's #880 finding): a resent or competing manifest, or one with missing
+// ---- registration at the storage cap (the hardening review's #880 finding): a resent or competing manifest, or one with missing
 // chunks, is answered without asking for room; only a new row needs it
 await section("registration at the storage cap", async () => {
   const capFile = fileOf([capA, capB]);

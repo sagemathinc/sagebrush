@@ -110,18 +110,6 @@
         }
       }
     },
-    "real-06": {
-      "reason": "Preparse text differs; evaluated observation matches Sage.",
-      "observed": {
-        "id": "real-06",
-        "preparse": {
-          "value": "ans = RealNumber('1000.50')"
-        },
-        "result": {
-          "value": "1000.50000000000"
-        }
-      }
-    },
     "real-08": {
       "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
       "observed": {

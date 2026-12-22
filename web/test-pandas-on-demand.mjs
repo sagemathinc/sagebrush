@@ -92,7 +92,7 @@ async function chromium() {
     run: async (code, ms = 120000) => {
       const k = await ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; if (cs.at(-1).querySelector('textarea').value.trim()) document.querySelector('#add').click(); return document.querySelectorAll('.cell').length - 1; })()`);
       await ev(`(() => { const c = ${cell(k)}; const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`);
-      await until(`/\\[\\d+\\]/.test(${cell(k)}?.querySelector('.n')?.textContent ?? '')`, ms);
+      await until(`${cell(k)}?.querySelector('.time')?.textContent.endsWith(' ms')`, ms);
       return String(await ev(`${cell(k)}?.querySelector('.out')?.textContent ?? ''`));
     },
   };

@@ -2,7 +2,7 @@
 // order, one write of at most 64 KiB in flight, the next only after xterm's callback for the last.  Pure apart from
 // the sink it is given, so it is tested directly (web/shell/test-term-writer.mjs).
 //
-// What it enforces before anything reaches xterm (astra TX2, daybreak3 E1-E4, daybreak4 P3):
+// What it enforces before anything reaches xterm (the correctness review TX2, the hardening review E1-E4, the hardening review P3):
 // - combining text: a zero-width code point (xterm's own width table, or a combining or format character) passes
 //   only directly after a base character in the same logical output, at most 8 after each base; any control,
 //   escape sequence or output boundary in between drops it.  xterm replaces a cell's active content when a base is
@@ -13,21 +13,21 @@
 //   replaces the xterm instance, so the old one's buffers go with it); one that alone passes a budget is cut at it.
 // - after every logical output: CAN (which aborts any unterminated escape or control string), the normal buffer and
 //   a soft reset, so parser state, modes and colours never carry into the next prompt or output.
-// - style runs (S2's cap, kept at parity with the old renderer: @sagebrush's ruling): as S2 counted them, a run is text
+// - style runs (S2's cap, kept at parity with the old renderer: the coordinator's ruling): as S2 counted them, a run is text
 //   in one style: the output's first text, and text after each change of style (SGR sequences held until text follows
 //   them).  A logical output keeps its colours for 19,999 runs (S2's 20,000 less the room it kept for its marker);
 //   past that the rest is plain (one reset, later SGRs left out), the text always kept, as S2 had it.  Held style
 //   changes are written before any other sequence (an erase fills with the current background), counted as a run.
 // - a full-screen erase (ESC[2J) right after another, with nothing drawn and no style change between (only C0
 //   controls and OSC strings, which draw nothing), is left out: erasing an erased screen changes no cell, so the
-//   screen is the same, and output that erases thousands of times costs one erase (daybreak4 P1, C2).
+//   screen is the same, and output that erases thousands of times costs one erase (the hardening review P1, C2).
 
 export const BUDGET = Object.freeze({ marksPerBase: 8, combining: 1 << 20, links: 4096, linkUnits: 1 << 20, styleRuns: 20000 });
 /** the most one write hands to xterm, in UTF-8 bytes (so in UTF-16 units too): every item, merged or made late, with
  * all admission adds to it (r4 invariant 3, 5, 9) */
 export const SLICE = 64 * 1024;
 /** a write is handed to xterm in pieces of this size, back to back, its callback on the last: xterm parses each piece
- * whole and yields only between pieces, so a dense 64 KiB write never becomes one long task (daybreak4 P1) */
+ * whole and yields only between pieces, so a dense 64 KiB write never becomes one long task (the hardening review P1) */
 export const PIECE = 8 * 1024;
 /** after each logical output: CAN; DECSTR (modes, margins, colours, cursor shown); mouse reports off.  Leaving the
  * alternate buffer (ESC[?1049l) is added only when the screen is in it: in the normal buffer it would restore a saved

@@ -162,7 +162,7 @@ def combine(parts, rows_of, n):
         elif t == "integer" and p.type == "logical":
             vals = [None if v is None else int(v) for v in vals]
         if len(vals) == 1:
-            vals = vals * len(rows)
+            vals = list(vals) * len(rows)
         for r, v in zip(rows, vals):
             data[r] = v
     return RVector(t, data, attrs)
@@ -240,7 +240,7 @@ def grouped_filter(sess, call, data, dots):
                 raise NotSupported("a filter() condition that isn't a logical vector")
             if len(v.data) not in (1, len(rows)):
                 raise NotSupported("a filter() condition whose length is neither the group's size nor one")
-            vals = v.data * len(rows) if len(v.data) == 1 else v.data
+            vals = list(v.data) * len(rows) if len(v.data) == 1 else v.data
             ok = [a and b is True for a, b in zip(ok, vals)]
         keep += [r for r, k in zip(rows, ok) if k]
     keep.sort()
@@ -552,7 +552,8 @@ def summarise_steps(sess, call, args):
     result = keys + [(k, c) for k, c in out if k not in names]
     n = len(groups)
     if not names:
-        return like(data, result, n) if not classed(data, "tbl_df") else tibble_of(result, n)
+        # (one summary row has an automatic row name, even from a one-row frame named "p")
+        return like(data, result, n, auto=True) if not classed(data, "tbl_df") else tibble_of(result, n)
     if how is None:
         how = "drop_last"
         if len(names) > 1:

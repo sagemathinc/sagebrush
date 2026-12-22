@@ -35,13 +35,15 @@ case("value-entry-fields", lambda: [d.get("case") for d in vdiv if sorted(d) != 
 case("value-entry-text", lambda: [d["case"] for d in vdiv if not all(isinstance(d[k], str) and d[k].strip() for k in d)])
 case("value-unique", lambda: len(vdiv) == len({d["case"] for d in vdiv}) and not ({d["case"] for d in vdiv} & {d["case"] for d in div}))
 case("value-cases", lambda: [d["case"] for d in vdiv])
-# (each one pinned by a case of test_groupby_blocks.py or test_corr_divergences.py, whose .out are Sagebrush's: a
-# change in the values shows there)
-pinned = [l[3:] for t in ["test_groupby_blocks.out", "test_corr_divergences.out"] for l in open(t).read().split("\n")
+# (each one pinned by a case of test_groupby_blocks.py, test_corr_divergences.py, test_value_counts_divergences.py or
+# test_concat_divergences.py, whose .out are Sagebrush's: a change in the values shows there)
+pinned = [l[3:] for t in ["test_groupby_blocks.out", "test_corr_divergences.out", "test_value_counts_divergences.out",
+                          "test_concat_divergences.out"]
+          for l in open(t).read().split("\n")
           if l.startswith("== ")]
 case("value-cases-pinned", lambda: [d["case"] for d in vdiv if d["case"] not in pinned])
 
-# the oracle's coverage (astra's PD626-4): every test_*.py is either listed in
+# the oracle's coverage (the correctness review's PD626-4): every test_*.py is either listed in
 # sagebrush-only.txt (its .out is Sagebrush's, and gen-oracle.sh skips it) or
 # has the oracle's output in oracle/, never both and never neither; and the
 # list names only test files that exist

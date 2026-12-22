@@ -4,7 +4,7 @@
 // its modules, once). The browser's worker needs no list: a file no start uses is a chunk group of its own
 // (web/lib-chunks.mts), fetched on import already.
 // (an entry ending in "/" is a package: every file under it)
-export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "_io.py", "plotly/", "logging/", "_atexit.py", "gzip.py", "compression/", "_zlib_stream.py", "ast.py", "queue.py", "_queue.py", "bz2.py", "_bz2.py", "importlib/util.py", "importlib/resources/"];
+export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "_io.py", "plotly/", "logging/", "_atexit.py", "gzip.py", "compression/", "_zlib_stream.py", "ast.py", "_ast.py", "_ast_unparse.py", "queue.py", "_queue.py", "bz2.py", "_bz2.py", "_blake2.py", "importlib/util.py", "importlib/resources/", "string/templatelib.py"];
 
 /** Is library path `p` (relative to lib/) in pathlib's lazy blob? */
 export function isLazyLib(p) {
@@ -17,8 +17,10 @@ export function isLazyLib(p) {
 // rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
-  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"],
+  "magma-more": ["_magma_coeffpoly.py"],
+  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
+  "rill-data": ["_rill/data/"],
   rill: ["_rill/"],
   sprig: ["_sprig/"],
 };

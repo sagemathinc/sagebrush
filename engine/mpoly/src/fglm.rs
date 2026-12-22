@@ -17,7 +17,6 @@
 
 use crate::f4::{F4, P};
 use crate::order::{Order, Packing};
-use crate::sparse::Overflow;
 use sagebrush_arith::spelim::{self, Pivots, Row};
 use sagebrush_bigint::nmod::Modulus;
 use std::cmp::Reverse;
@@ -53,11 +52,18 @@ fn key(o: Order, e: &[u32]) -> Vec<u64> {
     }
 }
 
+/// Only a packing overflow can be retried with wider words.
+#[derive(Debug)]
+pub enum FglmError {
+    Overflow,
+    Ledger(sagebrush_ledger::EngineError),
+}
+
 /// The reduced Groebner basis in order o2 of the ideal whose reduced basis
 /// in o1 is g (monic, terms by decreasing monomial, words in pk), modulo
 /// md.n < 2^31; None if the ideal is not zero-dimensional.  The elements
 /// by decreasing leading monomial in o2.
-pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Result<Option<Vec<EP>>, Overflow> {
+pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Result<Option<Vec<EP>>, FglmError> {
     let n = pk.n;
     let p = md.n;
     if g.iter().any(|f| f[0].0 == 0) {
@@ -79,6 +85,14 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         e[i] = 1;
         pk.pack(&e)
     }).collect();
+    // Grow the reservation before extending the staircase. From d to d+1
+    // each of svec and ech gains 2*d+1 entries and tr gains one row of
+    // d+1 entries (allocated with room for its pivot). Include three row
+    // headers and the acc, w and comb scratch. Hold through the target walk.
+    let extra = |d: u64| {
+        4 * (2 * (2 * d + 1) + d + 1) + 3 * (std::mem::size_of::<Vec<u32>>() as u64 + 8)
+    };
+    let mut credit = sagebrush_ledger::reserve("FGLM", extra(0)).map_err(FglmError::Ledger)?;
     // the staircase, by breadth from 1
     let mut stair: Vec<u64> = vec![0];
     let mut index: HashMap<u64, usize> = HashMap::from([(0, 0)]);
@@ -90,9 +104,10 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
         for &u in &unit {
             let c = b + u;
             if c & guard != 0 {
-                return Err(Overflow);
+                return Err(FglmError::Overflow);
             }
             if !index.contains_key(&c) && standard(c) {
+                credit.grow("FGLM", extra(stair.len() as u64)).map_err(FglmError::Ledger)?;
                 index.insert(c, stair.len());
                 stair.push(c);
             }
@@ -117,7 +132,8 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
     // A thin staircase can have nearly as many border monomials as
     // standard ones. Check while seeding the queue as well as draining it.
     sagebrush_interrupt::phase("fglm.preprocess");
-    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied().inspect(|_| sagebrush_interrupt::check()))?;
+    let cols = sym.preprocess(&mut pivots, &mut border.iter().copied().inspect(|_| sagebrush_interrupt::check()))
+        .map_err(|_| FglmError::Overflow)?;
     sagebrush_interrupt::phase("fglm.columns");
     let col: HashMap<u64, u32> = cols.iter().enumerate().map(|(i, &(_, w))| {
         sagebrush_interrupt::check();
@@ -283,7 +299,8 @@ pub fn fglm_p(pk: Packing, o1: Order, g: &[P], o2: Order, md: &Modulus) -> Resul
                 // standard: a new echelon row, monic at pv
                 let inv = md.inv(w[pv]).unwrap();
                 let e: Vec<u32> = w.iter().map(|&x| md.mul(x, inv) as u32).collect();
-                let mut t: Vec<u32> = comb.iter().map(|&x| md.mul(x, inv) as u32).collect();
+                let mut t = Vec::with_capacity(comb.len() + 1);
+                t.extend(comb.iter().map(|&x| md.mul(x, inv) as u32));
                 t.push(inv as u32);
                 add_standard(m, v, e, pv, t, &mut heap, &mut smon, &mut svec, &mut ech, &mut piv, &mut tr);
             }
@@ -347,7 +364,11 @@ fn fglm_from(g: &[crate::QPoly], n: usize, o: Order, md: &Modulus) -> Result<Opt
         let pk = Packing { n, bits };
         match fglm_p(pk, Order::DegRevLex, &words_p(g, pk, Order::DegRevLex), o, md) {
             Ok(r) => return Ok(r),
-            Err(Overflow) => {
+            // Return to the ordinary target-order F4 path after the walk
+            // drops its reservation. Propagate internal ledger errors.
+            Err(FglmError::Ledger(sagebrush_ledger::EngineError::Memory(_))) => return Ok(None),
+            Err(FglmError::Ledger(e)) => return Err(e.to_string()),
+            Err(FglmError::Overflow) => {
                 if bits >= maxb {
                     return Err("exponents too large to pack".into());
                 }
@@ -358,9 +379,9 @@ fn fglm_from(g: &[crate::QPoly], n: usize, o: Order, md: &Modulus) -> Result<Opt
 }
 
 /// The reduced Groebner basis in order o (lex or invlex) of the ideal of fs
-/// by FGLM from its degrevlex basis, if the ideal is zero-dimensional (else
-/// None): over GF(p) for p > 0 (p < 2^31), else over Q from the images
-/// modulo primes of the (checked) degrevlex basis, by CRT and rational
+/// by FGLM from its degrevlex basis if the ideal is zero-dimensional and
+/// the walk fits (else None). Over GF(p) for p > 0 (p < 2^31), else over Q
+/// from images of the checked degrevlex basis modulo primes, by CRT and rational
 /// reconstruction.  Monic, by decreasing leading monomial.
 pub fn groebner_fglm(fs: &[crate::QPoly], o: Order, p: u64, proof: bool) -> Result<Option<Vec<QEP>>, String> {
     use num_traits::One;

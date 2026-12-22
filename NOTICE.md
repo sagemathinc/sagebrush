@@ -71,12 +71,15 @@ Copyright (c) 2001 Python Software Foundation. See
   over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
   `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
   `files` and `as_file`, over a module's directory.
-- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` `literal_eval`, over node classes with the names, bases, `_fields`,
-  `_attributes` and repr of CPython's `_ast` (`Python/Python-ast.c`).
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` (`literal_eval`, `dump`, `walk`, `NodeVisitor`, `NodeTransformer`,
+  `unparse` and the location and docstring helpers; `parse` written over Sagebrush's parser), over node classes with
+  the names, bases, `_fields`, `_attributes`, `__match_args__` and repr of CPython's `_ast` (`Python/Python-ast.c`);
+  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast` and a
+  character's escape taken from its repr.
 - `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
   `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
 - `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
-  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's. `lib/_blake2.py`: that module's names.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -234,14 +237,20 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
 `numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
-and `r_` and `c_` from its `AxisConcatenator`, both in
-`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+`r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
+`ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
+`block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
 as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
-`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
-`crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
+`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
+(`numpy/_core/src/umath/scalarmath.c.src`), the quotient `cdiv32` from its `CFLOAT` divide loop
+(Smith's division), the reciprocal `crecip` and the complex64 multiply and square loops from
+`numpy/_core/src/umath/loops.c.src` and `numpy/_core/src/umath/loops_arithm_fp.dispatch.c.src`,
+their dispatch and scalar cache from `numpy/_core/src/umath/ufunc_object.c`,
+`numpy/_core/src/multiarray/nditer_constr.c` and `numpy/_core/src/multiarray/nditer_api.c`,
+and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
 `_calc_length` and `PyArray_ArangeObj` in `numpy/_core/src/multiarray/ctors.c`
@@ -264,6 +273,17 @@ exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
 Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+
+`src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
+float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
+coefficients from `numpy/_core/src/umath/npy_simd_data.h`, step for step, so that float32 logs round
+as NumPy's.
+
+`lib/_scipy_stats_py.py`'s `_partition` and `_introselect` (the trimmed
+mean of `levene` and `fligner`) port `np.partition`'s selection with several
+kth, `introselect_` with its median-of-3 and median-of-medians pivots, from
+`numpy/_core/src/npysort/selection.cpp`, step for step, so that the
+elements are left in NumPy's order.
 
 ```
 Copyright (c) 2005-2025, NumPy Developers.
@@ -336,6 +356,18 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+`lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
+`_constants.py` for its generated tables, lookups and conversions, and
+its public namespaces and examples follow SciPy's `scipy.constants`.
+
+`lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
+validation, pairwise kernels, k-d tree construction and queries, Procrustes
+analysis and spherical interpolation (scipy/spatial/distance.py, src/,
+_kdtree.py, _ckdtree.pyx, ckdtree/src/, _procrustes.py and _geometric_slerp.py).
+The spatial tests include examples from that release's docstrings and
+spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
+Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
 step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
@@ -347,7 +379,14 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
+
+The dense Radau and BDF solvers in `lib/scipy/integrate.py` and
+`lib/scipy/_ivp.py` port SciPy 1.18.1's `scipy/integrate/_ivp/radau.py`,
+`bdf.py`, `common.py` and `base.py`, including the Newton iterations,
+step and order control, dense output and numerical Jacobian.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
@@ -361,13 +400,37 @@ no OpenBLAS implementation was ported.
 Sagebrush retains critical-time bounds in both directions and allocates
 dense workspace only upon a switch to BDF; those established behaviors
 take precedence where SciPy's wrapper differs.
+`src/runtime/odeint.ts` is the same port in TypeScript, statement by
+statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
+`odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
-resolution, poles and domains follow SciPy's behaviour. Two of its
-functions are ported from xsf, SciPy's special-function library (below).
+resolution, poles and domains follow SciPy's behaviour. Its integer-degree
+polynomial evaluators, Gauss quadrature conventions and spherical Bessel
+reflection follow SciPy 1.18.1's orthogonal_eval, _orthogonal and
+_spherical_bessel modules. Additional scalar kernels are ported from
+xsf, SciPy's special-function library (below).
+
+`lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
+and argument handling of its statistics functions (`_stats_py.py` and
+`_morestats.py`). `levene`, `bartlett` and `fligner` are ported step for
+step from `_morestats.py`, with `trim_mean` from `_stats_py.py`, under a
+port of the `_axis_nan_policy` decorator (`_axis_nan_policy.py`: sample
+promotion, `axis` as an int, a tuple or None, `nan_policy`, empty samples
+and `keepdims`). `fisher_exact` for 2x2 tables is ported from `_stats_py.py`,
+with its binary search from `_binomtest.py`. The hypergeometric distribution
+it uses is ported from Boost (below). `skew`, `kurtosis`, `sem`, `iqr`,
+`zscore` (with `_xp_mean`, `_xp_var`, `_demean` and `_moment`), `rankdata`,
+`pearsonr` (with its Fisher confidence interval), `spearmanr`, `kendalltau`
+(with `_kendall_dis` from `_stats.pyx`) and `linregress` are ported step for
+step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
+paired samples, `too_small` and its NaN-propagation override); `iqr`'s
+quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
+`kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -468,10 +531,45 @@ dqk21, dqk15i, dqpsrt and dqelg (R. Piessens, E. de Doncker-Kapenga,
 C. Ueberhuber and D. Kahaner, 1983), keeping their routine structure,
 1-based work arrays, control flow, constants and error counters, so that
 values, error estimates and evaluation counts are SciPy's. QUADPACK is in
-the public domain. SciPy 1.18's `scipy/integrate/__quadpack.c` is a C
-translation of the same Fortran code, under SciPy's BSD license below;
-Sagebrush's translation was checked against it, and its argument handling
-and messages follow SciPy's `_quadpack_py.py`.
+the public domain. The breakpoint and oscillatory extensions of `_qags`
+and the weighted routines in `lib/scipy/_quadpack.py` port dqagpe,
+dqawoe, dqawfe, dqawse, dqawce and their auxiliary rules from SciPy
+1.18.1's C translation, `scipy/integrate/__quadpack.c`. The argument
+handling and messages follow SciPy's `_quadpack_py.py`.
+
+The following license covers the C translation and the AMOS routines
+used for half-integer `jv` in `lib/scipy/special.py` (besj, seri, mlri
+and gamln from SciPy 1.18.1's `xsf/amos/amos.h`).
+
+```
+Copyright (C) 2024 SciPy developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+a. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+b. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+c. Names of the SciPy Developers may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The SciPy wrapper license follows.
 
 ```
 Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
@@ -508,7 +606,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### ODEPACK (public domain)
 
-The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+The LSODA solver that `lib/scipy/_lsoda.py` and `src/runtime/odeint.ts`
+port through SciPy is
 A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
 Livermore National Laboratory; the 12 November 2003 version at
 https://netlib.org/odepack/). Work performed under the auspices of the
@@ -605,6 +704,8 @@ PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ### seaborn (BSD 3-Clause)
+
+The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
 
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
 has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
@@ -717,11 +818,14 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
-### mpmath's mpf_mod (BSD 3-Clause), in lib/sympy
+### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
 
 `lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
 SymPy uses it: the floor remainder of the exact values, rounded to 53 bits, and a positive dividend below 1/2 modulo an
 integer 0 left as it is.
+`src/runtime/mpcore.ts`'s `mpzOf` reads `from_man_exp`'s mantissa as mpmath 1.3.0's `MPZ(man)` does
+(`mpmath/libmp/libmpf.py`), and the overlay of `packages/pypi-mpmath` keeps mpmath's own cutoffs and
+conversions (see mpmath 1.3.0 below).
 
 ```
 Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors
@@ -755,10 +859,51 @@ DAMAGE.
 
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
-`lib/scipy/special.py` ports two functions of xsf
+`lib/scipy/special.py` ports functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
-(`include/xsf/binom.h`) and the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`).
+(`include/xsf/binom.h`), the integer-degree Legendre polynomial,
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
+with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
+
+The additional routines in `lib/scipy/special.py` and
+`lib/scipy/_special_kernels.py` follow SciPy 1.18.1's xsf headers
+`legendre.h`, `sph_bessel.h` and the Cephes headers `airy.h`,
+`expn.h`, `fresnl.h`, `ellpj.h`, `ellik.h`, `ellie.h`,
+`scipy_iv.h` and `struve.h`, including the polynomial coefficients.
+Cephes copyright 1984, 1985, 1987, 1989, 1993, 2000 Stephen L. Moshier.
+Incomplete elliptic integrals copyright 2014 Eric W. Moore.
+Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
+and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
+
+For the Struve function:
+
+```
+Copyright (C) 2013  Pauli Virtanen
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+a. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+b. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+c. Neither the name of Enthought nor the names of the SciPy Developers
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 `lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
 incomplete gamma function's inverse): its power series and its two continued
@@ -801,6 +946,41 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+`lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
+`_hg_cdf`, for `fisher_exact`) port Boost.Math's
+`boost/math/distributions/detail/hypergeometric_pdf.hpp` (the factorial
+and prime-power evaluations) and `hypergeometric_cdf.hpp`, as SciPy 1.18.1
+carries them in `subprojects/boost_math`. Copyright 2008 Gautam Sewani and
+John Maddock.
+
+```
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 ### matplotlib (matplotlib License, PSF-based)
@@ -942,6 +1122,8 @@ Agreement.
 ```
 
 ### plotly.py 7.1.0 (MIT)
+
+The CPython fallback distributes the unmodified plotly 7.2.0 wheel (MIT).
 
 `lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
 `BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
@@ -1350,6 +1532,51 @@ https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6
     OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
     DAMAGE.
 
+### networkx 3.6.1 (BSD-3-Clause), from PyPI
+
+`packages/pypi-networkx/py/` is the Python source of networkx 3.6.1's wheel, unchanged but for
+Sagebrush's overlay (packages/pypi-networkx/overlay.patch, 2 files):
+https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl
+(SHA-256 d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762). Its license:
+
+    NetworkX is distributed with the 3-clause BSD license.
+
+    ::
+
+       Copyright (c) 2004-2025, NetworkX Developers
+       Aric Hagberg <hagberg@lanl.gov>
+       Dan Schult <dschult@colgate.edu>
+       Pieter Swart <swart@lanl.gov>
+       All rights reserved.
+
+       Redistribution and use in source and binary forms, with or without
+       modification, are permitted provided that the following conditions are
+       met:
+
+         * Redistributions of source code must retain the above copyright
+           notice, this list of conditions and the following disclaimer.
+
+         * Redistributions in binary form must reproduce the above
+           copyright notice, this list of conditions and the following
+           disclaimer in the documentation and/or other materials provided
+           with the distribution.
+
+         * Neither the name of the NetworkX Developers nor the names of its
+           contributors may be used to endorse or promote products derived
+           from this software without specific prior written permission.
+
+       THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+       "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+       LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+       A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+       OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+       SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+       LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+       DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+       THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+       (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+       OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ### sortedcontainers 2.4.0 (Apache-2.0), from PyPI
 
 `packages/pypi-sortedcontainers/py/` is the Python source of sortedcontainers 2.4.0's wheel, unchanged:
@@ -1419,7 +1646,7 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 from John
+- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm
@@ -1429,6 +1656,15 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   Google LLC, 2019), Apache License 2.0
   ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
   matplotlib ships it.
+
+### Names of TeX packages and LaTeX commands (facts, names only)
+
+`web/latex/tex-names.ts` (made by `scripts/latex-tex-names.mjs`, Dec 7 2026) is two lists of names, nothing else:
+the `.sty` file names in TeX Live's package database (`tlpkg/texlive.tlpdb`, from CTAN's tlnet), and the `\command`
+names in the index entries of the LaTeX2e unofficial reference manual (`latex2e.texi`, CTAN
+`info/latex2e-help-texinfo`). Only names are included in the generated lists: no description, file content or macro
+body from either source. The
+LaTeX preview checks a document's `\usepackage` and its commands against them, to say what LaTeX would say.
 
 ## Used only by tests and benchmarks (not distributed in any package)
 

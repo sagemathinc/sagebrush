@@ -59,6 +59,48 @@ for missing in (None, float("nan"), float("inf"), float("-inf")):
   }
 });
 
+test("supported integer dtypes keep their binary dtype; int64 and uint64 are narrowed (#4772)", () => {
+  // plotly.py 7.1.0 emits int16 as i2 and uint8 as u1 even when the values fit in i1.
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+for dt in ("int8", "int16", "int32", "uint8", "uint16", "uint32", "int64", "uint64"):
+    f = px.line_3d(x=np.array([1, 2, 3], dtype=dt), y=[0, 1, 2], z=[0, 1, 2])
+    print(json.dumps(json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"]))
+`).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(out, [
+    { dtype: "i1", bdata: "AQID" },
+    { dtype: "i2", bdata: "AQACAAMA" },
+    { dtype: "i4", bdata: "AQAAAAIAAAADAAAA" },
+    { dtype: "u1", bdata: "AQID" },
+    { dtype: "u2", bdata: "AQACAAMA" },
+    { dtype: "u4", bdata: "AQAAAAIAAAADAAAA" },
+    { dtype: "i1", bdata: "AQID" },
+    { dtype: "u1", bdata: "AQID" },
+  ]);
+});
+
+test("a 2-D integer update serializes as plotly's typed array with its shape, and a figure over 8 MB narrows its integer arrays (#7268)", () => {
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+f = px.line_3d(x=[0,1,2], y=[0,1,2], z=[0,1,2])
+f.update_traces(x=np.array([[1],[2],[3]], dtype="int16"))
+print(json.dumps(json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"]))
+a = np.arange(500_000, dtype="int32") % 120
+t = px.line_3d(x=a, y=a, z=a)._repr_mimebundle_()["application/vnd.plotly.v1+json"]
+d = json.loads(t)["data"][0]
+print(len(t) <= 8_000_000, [d[k]["dtype"] for k in "xyz"], d["x"]["bdata"][:8])
+`).trim().split("\n");
+  // (plotly 7.1.0 writes an N-d array of a dtype plotly.js has a typed array for in C order with its shape,
+  // the int16 kept as i2, as the N-d marker_color rows of plotly-update-traces.test.ts)
+  assert.deepEqual(JSON.parse(out[0]), { dtype: "i2", bdata: "AQACAAMA", shape: "3, 1" });
+  // i1 for 0, 1, 2, 3, 4, 5: the same values; the i4 arrays would exceed the notebook's 8 MB limit
+  assert.equal(out[1], "True ['i1', 'i1', 'i1'] AAECAwQF");
+});
+
 test("public coordinate reassignment wins over cached encoding and retains untouched axes", () => {
   const figures = py(`
 import numpy as np
@@ -464,19 +506,12 @@ print(json.dumps([f._figure() for f in figures]))
   assert.equal(observed.length, fixture.results.length);
   for (let i = 0; i < observed.length; i++) {
     const expected = structuredClone(fixture.results[i].to_dict);
-    // These four paths are defaults filled by plotly.py (marker.symbol, also
-    // a default, is emitted since update_traces can set markers). Every remaining
-    // key, value and binary dtype/bdata container is compared without coercion.
+    // Only the template is left out (marker.symbol, a default, is emitted since
+    // update_traces can set markers); the layout is plotly express's whole, its
+    // scene domain, legend tracegroupgap and an untitled figure's top margin
+    // included (#16301). Every key, value and binary dtype/bdata container is
+    // compared without coercion.
     delete expected.layout.template;
-    assert.deepEqual(expected.layout.scene.domain, { x: [0, 1], y: [0, 1] });
-    delete expected.layout.scene.domain;
-    assert.equal(expected.layout.legend.tracegroupgap, 0);
-    delete expected.layout.legend.tracegroupgap;
-    if (!Object.keys(expected.layout.legend).length) delete expected.layout.legend;
-    if (expected.layout.margin) {
-      assert.deepEqual(expected.layout.margin, { t: 60 });
-      delete expected.layout.margin;
-    }
     for (const t of expected.data) {
       assert.deepEqual(t.marker, { symbol: "circle" });
     }

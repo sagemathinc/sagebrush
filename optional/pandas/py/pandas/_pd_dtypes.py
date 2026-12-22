@@ -23,7 +23,7 @@ import decimal
 
 import numpy as np
 
-__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "refuse_complex", "resolve_dtype"]
+__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "checknull", "infer", "refuse_complex", "resolve_dtype"]
 
 # (numpy's smaller integers: a column of one holds a numpy array of that dtype, as int64 does; astype gives them)
 SMALL_INTS = ("int8", "int16", "int32", "uint8", "uint16", "uint32")
@@ -116,8 +116,31 @@ def is_missing(v):
     if isinstance(v, (np.floating, np.complexfloating)):
         return bool(v != v)
     if isinstance(v, decimal.Decimal):
-        # (v != v, not is_nan(): a signaling NaN raises InvalidOperation in the default context, as in pandas)
-        return v != v
+        # (a signaling NaN compared, so it raises InvalidOperation in the default context, as in pandas; any other
+        # Decimal by is_nan(), which is what pandas' v != v answers through C Decimal's own __ne__: a subclass that
+        # overrides only __eq__ keeps that __ne__ in CPython, while _pydecimal has none to inherit)
+        if v.is_snan():
+            return v != v
+        return v.is_nan()
+    return False
+
+
+def checknull(v, quiet=False):
+    """pandas' checknull (missing.pyx), as an object column's counts and
+    ranks read it: is_missing's values, and a complex NaN and a Decimal NaN
+    (compared with itself, so a signaling one raises, or sets the context's
+    InvalidOperation flag). quiet: a Decimal NaN found by is_nan(), which
+    signals nothing, for callers where pandas doesn't call checknull."""
+    from decimal import Decimal
+    if quiet and isinstance(v, Decimal):
+        # (before is_missing, whose v != v signals on a signaling NaN)
+        return v.is_nan()
+    if is_missing(v):
+        return True
+    if isinstance(v, (complex, np.complexfloating)):
+        return bool(v != v)
+    # (a Decimal is_missing didn't take is no NaN: is_missing compares only a signaling one, so that a subclass's
+    # own __eq__ never decides here, as C Decimal's __ne__ doesn't call it in pandas)
     return False
 
 

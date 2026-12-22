@@ -82,15 +82,16 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
   if (!isCocalcEntry(doc)) return null;
   const seam = testSeam(win);
   const fetch = typeof seam?.fetch === "function" ? seam.fetch : (...a) => win.fetch(...a);
+  const shared = sharedStorage(win);
   const ready = openSession({
     hub, location: win.location, history: win.history, storage: tabStorage(win),
     fetch, channel: (name) => new win.BroadcastChannel(name), connect: typeof seam?.connect === "function" ? seam.connect : connect,
     openWindow: (url) => win.open(url, "_blank"),
-    shared: sharedStorage(win),
+    shared,
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});
-  return { hub, ready, channel: (name) => new win.BroadcastChannel(name) };
+  return { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name) };
 }
 
 /**
@@ -122,7 +123,7 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, root,
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
-    const bar = trustBar({ session, store, root, doc, path, onDownload, flushEdits, lockEdits, onSignedOut });
+    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut });
     if (store) {
       if (writes) store.historyStatus = bar.setHistory;
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and

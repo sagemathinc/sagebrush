@@ -12,6 +12,8 @@ import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml,
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface Options {
+  // false to omit even formatting HTML in chat messages
+  html?: boolean;
   // syntax highlighting of fenced code (Python and Sage), as HTML
   highlight?: (code: string, lang: string) => string | null;
   // a cell's attachments: name -> {mime: base64}
@@ -112,7 +114,7 @@ export function render(src: string, opts: Options = {}): string {
         return (t as { flat?: boolean }).flat ? this.parser.parse(t.tokens) : false;
       },
       html(t: Tokens.HTML | Tokens.Tag) {
-        return safeHtml(t.text, opts);
+        return opts.html === false ? "" : safeHtml(t.text, opts);
       },
       link(t: Tokens.Link) {
         const text = this.parser.parseInline(t.tokens);

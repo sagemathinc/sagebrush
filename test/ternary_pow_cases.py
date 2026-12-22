@@ -1,5 +1,5 @@
 # Three-argument pow(base, exp, mod) dispatch, as CPython 3.14's
-# ternary_op and slot_nb_power (astra CORR-3C7-4): which of __pow__ and
+# ternary_op and slot_nb_power (the correctness review CORR-3C7-4): which of __pow__ and
 # __rpow__ is called, in which order, and the builtin slots' refusals;
 # compared with CPython by test/builtin-args.test.ts
 import re

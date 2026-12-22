@@ -16,7 +16,7 @@ import * as W from "../src/board-edit-write";
 import { editRecords } from "../web/board/lossless";
 import { ABSENT } from "../web/board/merge";
 
-// #153's first review (astra's CORR-153-1..8; daybreak3's SLOW-DROP-1 and SSE-LEDGER-2), one test each, every one
+// #153's first review (the correctness review's CORR-153-1..8; the hardening review's SLOW-DROP-1 and SSE-LEDGER-2), one test each, every one
 // failing on 0eaa9672: a directory fsync that failed is not Saved; FILE back at P ends the hold FILE caused;
 // adopting FILE advances persistedGen; reports reach the tabs with their alternatives (and a tab that connects
 // later); the prevs a failed save keeps are watched, and a name it couldn't unlink keeps its slot; a stream dropped

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createDecipheriv, createHash, hkdfSync } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
@@ -35,36 +35,37 @@ const hex = (s) => Uint8Array.from(Buffer.from(s, "hex"));
 const text = (b) => new TextDecoder().decode(b);
 
 // ---- the vectors: the wrap as the CLI makes it, with Node's HKDF and AES-GCM as the oracle
+const V = JSON.parse(readFileSync(join(here, "../../workspace/e2e/vectors/volume-key-wrap.json"), "utf8"));
+const field = (s) => { const b = Buffer.from(s, "utf8"); const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); };
+const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(n)); return b; };
+const open = (kWrap, w, aad) => {
+  const d = createDecipheriv("aes-256-gcm", kWrap, w.subarray(0, 12));
+  d.setAAD(aad);
+  d.setAuthTag(w.subarray(w.length - 16));
+  return Buffer.concat([d.update(w.subarray(12, w.length - 16)), d.final()]).toString("hex");
+};
+const commitOf = (c) => createHash("sha256").update(Buffer.concat([Buffer.from(VOLUME_KEY_COMMIT_LABEL), field(c.account), field(c.volume), field(c.keyId), Buffer.from(c.mk, "hex")])).digest("base64url");
+const wrapKey = (secret, account, epoch) => Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), Buffer.concat([Buffer.from(V.epochWrapLabel), field(account), u64(epoch)]), 32));
+const wrapAad = (account, volume, keyId, epoch) => Buffer.concat([Buffer.from(V.label), field(account), field(volume), field(keyId), u64(epoch)]);
 {
-  const V = JSON.parse(readFileSync(join(here, "../../workspace/e2e/vectors/volume-key-wrap.json"), "utf8"));
   const labels = readFileSync(join(here, "../../workspace/e2e/labels.ts"), "utf8");
   ok(V.label === VOLUME_KEY_WRAP_LABEL && labels.includes(`volumeKeyWrap: ${JSON.stringify(VOLUME_KEY_WRAP_LABEL)}`) && labels.includes(`volumeKeyPut: ${JSON.stringify(VOLUME_KEY_PUT_DOMAIN.trim())}`), "vectors: the wrap's label and the PUT's domain are LABELS' own");
-  const field = (s) => { const b = Buffer.from(s, "utf8"); const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); };
-  const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(n)); return b; };
-  const open = (kWrap, wrapped, aad) => {
-    const w = Buffer.from(wrapped, "hex");
-    const d = createDecipheriv("aes-256-gcm", Buffer.from(kWrap, "hex"), w.subarray(0, 12));
-    d.setAAD(Buffer.from(aad, "hex"));
-    d.setAuthTag(w.subarray(w.length - 16));
-    return Buffer.concat([d.update(w.subarray(12, w.length - 16)), d.final()]).toString("hex");
-  };
   for (const c of V.cases) {
-    const kWrap = Buffer.from(hkdfSync("sha256", hex(c.epochSecret), Buffer.alloc(0), Buffer.concat([Buffer.from(V.epochWrapLabel), field(c.account), u64(c.epoch)]), 32)).toString("hex");
-    const aad = Buffer.concat([Buffer.from(V.label), field(c.account), field(c.volume), field(c.keyId), u64(c.epoch)]).toString("hex");
+    const kWrap = wrapKey(hex(c.epochSecret), c.account, c.epoch).toString("hex");
+    const aad = wrapAad(c.account, c.volume, c.keyId, c.epoch).toString("hex");
     let mk = null;
-    try { mk = open(c.kWrap, c.wrapped, c.aad); } catch { /* (a FAIL below) */ }
+    try { mk = open(hex(c.kWrap), hex(c.wrapped), hex(c.aad)); } catch { /* (a FAIL below) */ }
     ok(kWrap === c.kWrap && aad === c.aad && mk === c.mk && c.mk === c.mkEncrypt + c.mkMacK + c.mkMacR && c.wrapped.length === 2 * WRAPPED_VOLUME_KEY && c.wrapped.startsWith(c.nonce),
       `vectors: ${c.volume} ${c.keyId} epoch ${c.epoch}: K_wrap, the AAD and the wrap open to MK = encrypt || mac.k || mac.r`);
   }
   for (const n of V.negatives) {
     let opened = true;
-    try { open(n.kWrap, n.wrapped, n.aad); } catch { opened = false; }
+    try { open(hex(n.kWrap), hex(n.wrapped), hex(n.aad)); } catch { opened = false; }
     ok(!opened && n.expect === "fail", `vectors: a wrap doesn't open when ${n.note}`);
   }
   // the PUT's signed bytes, as the CLI signs them
   const P = JSON.parse(readFileSync(join(here, "../../workspace/e2e/vectors/volume-key-put.json"), "utf8"));
   // (each commitment from its MK, with Node's SHA-256 as the oracle)
-  const commitOf = (c) => createHash("sha256").update(Buffer.concat([Buffer.from(VOLUME_KEY_COMMIT_LABEL), field(c.account), field(c.volume), field(c.keyId), Buffer.from(c.mk, "hex")])).digest("base64url");
   ok(P.commitLabel === VOLUME_KEY_COMMIT_LABEL && labels.includes(`volumeKeyCommit: ${JSON.stringify(VOLUME_KEY_COMMIT_LABEL)}`) && P.commits.length === V.cases.length && P.commits.every((c, i) => c.mk === V.cases[i].mk && c.commit === commitOf(c)) && P.input.commit === commitOf({ ...V.cases[0], account: P.input.account }),
     "vectors: each MK's commitment (volume-key-put.json commits), and the PUT's");
   const msg = await volumeKeyPutMessage({ ...P.input, wrapped: hex(P.input.wrapped) });
@@ -147,8 +148,15 @@ try {
 
   // a PUT as a device makes it: the wrap's bytes (opaque to the server) and the signature
   const WRAP = (fill) => new Uint8Array(WRAPPED_VOLUME_KEY).fill(fill);
-  // (a volume key's commitment, as a device computes it from its MK: here any fixed 32 bytes per volume and key id)
-  const COMMIT = (volume, keyId) => createHash("sha256").update(`${volume}\n${keyId}`).digest("base64url");
+  const V0 = V.cases[0];
+  const COMMIT = (volume, keyId) => commitOf({ account: ctx.account, volume, keyId, mk: V0.mk });
+  // Wrap the vector's master key under this account's own epochs for the deletion test.
+  const wrap = (n) => {
+    const nonce = random(12);
+    const c = createCipheriv("aes-256-gcm", wrapKey(secrets.get(n), ctx.account, n), nonce);
+    c.setAAD(wrapAad(ctx.account, V0.volume, V0.keyId, n));
+    return Buffer.concat([nonce, c.update(hex(V0.mk)), c.final(), c.getAuthTag()]);
+  };
   const put = async (by, volume, keyId, ep, wrapped, o = {}) => {
     const commit = o.commit ?? COMMIT(volume, keyId);
     const msg = await volumeKeyPutMessage({ account: ctx.account, chainGeneration: o.generation ?? state.generation, volume: o.signedVolume ?? volume, keyId, epoch: ep, wrapped: o.signedWrap ?? wrapped, commit: o.signedCommit ?? commit, signer: by.id });
@@ -158,7 +166,6 @@ try {
   const keys = async (volume) => call(s, A, "GET", "/api/sync/v1/e2e/volume-key/" + volume);
 
   // the vectors' wrap, stored and read back byte for byte
-  const V0 = JSON.parse(readFileSync(join(here, "../../workspace/e2e/vectors/volume-key-wrap.json"), "utf8")).cases[0];
   const vecWrap = hex(V0.wrapped);
   const p1 = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
   const g1 = await keys(V0.volume);
@@ -253,10 +260,11 @@ try {
     rk = rk2;
     const old = await put(lap, "vol-g", "k1", state.epoch.n, WRAP(6));
     ok(old.status === 403, `after a reset, a device of the old generation can't store (${old.status})`);
-    const rg = await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(8));
+    const previous = wrap(state.epoch.n);
+    const rg = await put(nd, V0.volume, V0.keyId, state.epoch.n, previous);
     const g3 = await keys(V0.volume);
     ok(g3.keys[0].previous?.epoch === 1 && g3.keys[0].previous.wrapped === b64(WRAP(5)), `after a second rewrap, the previous one is the epoch-1 wrap, and only the two newest are kept (${JSON.stringify(g3.keys[0].previous?.epoch)})`);
-    ok(rg.status === 200 && rg.stored === "rewrap" && g3.keys[0].generation === generation && g3.keys[0].wrapped === b64(WRAP(8)), `after a reset, the new generation's wrap replaces the old one (${rg.status} ${rg.stored})`);
+    ok(rg.status === 200 && rg.stored === "rewrap" && g3.keys[0].generation === generation && g3.keys[0].wrapped === b64(previous), `after a reset, the new generation's wrap replaces the old one (${rg.status} ${rg.stored})`);
     // a chain change between a PUT's checks and its transaction (held there) makes the PUT stale: refused, nothing stored
     const hold = (ms) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ hold: ms }) });
     await hold(1500);
@@ -278,16 +286,35 @@ try {
     ok(ids.every((x) => x === 201) && over.status === 413 && over.limit === "volume_key_ids", `a volume's 17th key id is refused (${over.status} ${over.limit})`);
     // a rewrap at a NEWER epoch than the stored one, committing to another key: refused all the same
     const stored = (await keys(V0.volume)).keys[0];
-    const newer = await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(12), { commit: COMMIT("another", "key") });
+    const current = wrap(state.epoch.n);
+    const newer = await put(nd, V0.volume, V0.keyId, state.epoch.n, current, { commit: COMMIT("another", "key") });
     const after = (await keys(V0.volume)).keys[0];
     ok(state.epoch.n > stored.epoch && newer.status === 409 && newer.reason === "commit_mismatch" && JSON.stringify(after) === JSON.stringify(stored), `a rewrap at a newer epoch (${state.epoch.n} > ${stored.epoch}) committing to another key is refused, nothing changed (${newer.status} ${newer.reason})`);
     // (its control) at that newer epoch with the key's own commitment, the rewrap goes in
-    ok((await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(12))).stored === "rewrap", "(its control) the same newer-epoch rewrap with the key's own commitment is stored");
-  }
+    ok((await put(nd, V0.volume, V0.keyId, state.epoch.n, current)).stored === "rewrap", "(its control) the same newer-epoch rewrap with the key's own commitment is stored");
 
-  // "Delete my synced data" keeps the volume keys (E2E_KEEP), as it keeps the chain they are wrapped under
-  {
+    // "Delete my synced data" keeps the volume keys (E2E_KEEP), as it keeps the chain they are wrapped under
     const before = (await keys(V0.volume)).keys;
+    ok(before.length === 1 && before[0].key_id === V0.keyId && before[0].wrapped === b64(current) && before[0].commit === COMMIT(V0.volume, V0.keyId) && before[0].previous?.wrapped === b64(previous),
+      "before deletion the volume has its current wrap, commitment and previous wrap");
+    const n = state.epoch.n;
+    const ring = (session) => call(session, A, "GET", "/api/sync/v1/e2e/keyring/" + n);
+    const opens = (row, secret) => {
+      if (!row) return false;
+      try {
+        const aad = wrapAad(ctx.account, V0.volume, V0.keyId, row.epoch);
+        return open(wrapKey(secret, ctx.account, row.epoch), Buffer.from(row.wrapped, "base64url"), aad) === V0.mk;
+      } catch { return false; }
+    };
+    // Recover the previous wrap's secret from the served keyring, even though the device also has it cached.
+    const opensPrevious = async (S, { status, epoch, generation, suite, prev, prev_ring, keyring }, wrap) => {
+      if (!S || status !== 200 || epoch !== n || wrap?.epoch !== n - 1) return false;
+      const row = { epoch, generation, suite, prev, prev_ring, bytes: Buffer.from(keyring, "base64url") };
+      const { secret } = await E.openKeyring({ S, account: ctx.account, row, expect: state.epoch.keyring.hash });
+      return opens(wrap, secret);
+    };
+    const original = await ring(s);
+    ok(await opensPrevious(secrets.get(n), original, before[0].previous), "before deletion the current keyring opens the previous volume wrap");
     const gen = (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(A)).first())?.generation;
     const del = await at("/api/sync/v1/delete", { method: "POST", headers: { cookie: s, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen }) });
     const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "on");
@@ -299,7 +326,33 @@ try {
     }
     const s2 = await enabled(A);
     const kept = await call(s2, A, "GET", "/api/sync/v1/e2e/volume-key/" + V0.volume);
-    ok(del.status === 202 && done && kept.status === 200 && JSON.stringify(kept.keys) === JSON.stringify(before), `deleting the synced data keeps the volume keys, unchanged (${del.status}, ${done}, ${kept.keys?.length})`);
+    ok(del.status === 202 && done && kept.status === 200 && kept.volume === V0.volume && JSON.stringify(kept.keys) === JSON.stringify(before), `deleting the synced data keeps the volume keys, unchanged (${del.status}, ${done}, ${kept.keys?.length})`);
+    const key = kept.keys?.[0];
+    const deviceWrap = await call(s2, A, "GET", "/api/sync/v1/e2e/wrapper?kind=device&id=" + nd.id);
+    const got = deviceWrap.status === 200 ? await E.openWrapper({
+      hpke, state, ctx, bytes: new TextEncoder().encode(deviceWrap.wrapper), me: { kind: "device", id: nd.id, recipient: nd.kem }, seen: () => false,
+    }) : null;
+    ok(got?.n === n && opens(key, got.S), `after re-enabling sync the device opens the current wrap to the original volume master key (wrapper ${deviceWrap.status})`);
+    const retained = await ring(s2);
+    ok(retained.status === 200 && retained.keyring === original.keyring, `after re-enabling sync the current keyring is unchanged byte for byte (${retained.status})`);
+    ok(await opensPrevious(got?.S, retained, key?.previous), "the retained keyring opens the previous wrap to that same master key");
+
+    // A cold store has to verify the chain for a signed PUT. The reset replaced genesis, so it needs the checkpoint.
+    await acct.crash().catch(() => {});
+    const chain = await call(s2, A, "GET", "/api/sync/v1/e2e/chain");
+    ok(chain.status === 200 && chain.base === next.seq && chain.entries[0] === text(entry) && chain.head?.hash === state.head, "the retained chain starts at the reset and reaches the same head");
+    const retryPut = () => put(nd, V0.volume, V0.keyId, n, current, { session: s2 });
+    const verified = await retryPut();
+    const replay = await seam(A);
+    ok(verified.status === 200 && verified.stored === "same" && replay.replays === 1 && replay.e2e_checkpoint === 1,
+      `after a restart the signed PUT verifies against the retained checkpoint (${verified.status} ${verified.stored ?? verified.error})`);
+    if (replay.e2e_checkpoint === 1) {
+      const restarted = ns.get(ns.idFromName("acct:" + hashOf(A)));
+      await restarted.testE2E({ corrupt: "state_hash" });
+      await restarted.crash().catch(() => {});
+      const refused = await retryPut();
+      ok(refused.status >= 400 && refused.error === "unavailable", `with the checkpoint state hash corrupted the same PUT is refused after a restart (${refused.status} ${refused.error})`);
+    }
   }
   // an account without a key chain
   const sn = await enabled(N);

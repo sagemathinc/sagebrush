@@ -20,6 +20,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
+    `export { imageFolder, saveImage } from ${J(join(web, "workspace/image-store.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
@@ -71,6 +72,180 @@ try {
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
+  // Compare the original document (not a conflict copy), the editor and its ipynb export.
+  function kept(v, i, code, n, text) {
+    const e = v.exported[i];
+    return [v.record[i], v.editor.cells[i]].every((c) => c.code === code && c.n === String(n) && c.outputs[0]?.text === text) &&
+      e.source.join("") === code && e.execution_count === n && e.outputs[0]?.text.join("") === text;
+  }
+  for (const kind of ["editOther", "runOther", "rerunAway"]) {
+    const v = r.late[kind], again = kind === "rerunAway";
+    const other = kind === "editOther" ? [v.record, v.editor.cells].every((cs) => cs[1].code === "4+4") &&
+      v.exported[1].source.join("") === "4+4" : again || kept(v, 1, "3+3", 9, "[1] 6\n");
+    check(v.held.n === "8" && v.held.outputs[0]?.text === "[1] 2\n" && !v.copy && other &&
+      kept(v, 0, "x <- x + 1; x", again ? 9 : 8, again ? "[1] 3\n" : "[1] 2\n"),
+      `${kind}: leaving during a late save preserves both cells in the original notebook`, v);
+  }
+  for (const kind of ["rerunReopened", "rerunOpening", "rerunReopenedJournal", "rerunOpeningJournal"]) {
+    const v = r.late[kind];
+    check(v.held.n === "8" && v.held.outputs[0]?.text === "[1] 2\n" && !v.copy &&
+      v.rerun.ok && (!kind.startsWith("rerunReopened") || !v.rerun.stopped) && v.editor.states[0] === "ok" &&
+      kept(v, 0, "x <- x + 1; x", 9, "[1] 3\n") && [v.record, v.editor.cells].every((cs) => cs[1].code === "4+4") &&
+      v.exported[1].source.join("") === "4+4", `${kind}: reopening before completion keeps the rerun and the edit`, v);
+  }
+  const deleted = r.late.deleteAssignment;
+  check([deleted.immediate, deleted.editor.states].every((s) => s.length === 1 && s[0] === "stale") &&
+    kept(deleted, 0, "x", 2, "[1] 1\n"), "deleteAssignment: deleting the running assignment still invalidates x", deleted);
+  const assignment = r.late.editAssignment;
+  check([assignment.immediate, assignment.editor.states].every((s) => s[1] === "stale") &&
+    kept(assignment, 1, "x", 2, "[1] 1\n"), "editAssignment: the executed assignment invalidates x even after an edit", assignment);
+  check([assignment.immediate, assignment.editor.states].every((s) => ["stale", "not run"].includes(s[0])) &&
+    assignment.record[0].code === "x <- 3", "editAssignment: the unexecuted edit cannot be current", assignment);
+  for (const kind of ["leaveTwice", "committing", "stay"]) {
+    const v = r.late[kind];
+    check(!v.copy && !v.writes?.includes("8") && v.before === "ok" && v.editor.states[0] === "ok" && !v.editor.parked &&
+      kept(v, 0, "x <- x + 1; x", 9, "[1] 3\n"), `${kind}: the older save cannot replace or forget the completed rerun`, v);
+  }
+  for (const kind of ["unnumbered", "oldCount", "parkPython"]) {
+    const v = r.late[kind], py = kind === "parkPython";
+    check(!v.copy && v.editor.states[0] === (py ? "ok" : "stale") && kept(v, 0, py ? "print(2)" : "1+1", 1, py ? "2\n" : "[1] 2\n"),
+      `${kind}: journal counts do not identify a reactive result`, v);
+  }
+  const q = r.late.queuedEdit;
+  check(J(q.editor.states) === J(["failed", "stale"]) && kept(q, 0, 'stop("boom")', 8, "Error: boom\n") &&
+    kept(q, 1, "43", 6, "[1] 42\n"), "queuedEdit: a skipped cell retains the previous output after an edit", q);
+  const d = r.late.downstream;
+  check(J(d.editor.states) === J(["ok", "stale"]) && [d.record, d.editor.cells].every(([c]) => c.code === "x <- 2" && c.n === "3") &&
+    d.exported[0].execution_count === 3 && kept(d, 1, "x", 2, "[1] 1\n"), "downstream: a late GNU R assignment invalidates the old value", d);
+  for (const kind of ["move", "insertAway"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.editor.states[1] === (kind === "move" ? "stale" : "ok") && kept(v, 1, "1+1", 2, "[1] 2\n") &&
+      J((v.detached ?? v.exported).map((c) => c.execution_count)) === "[1,2]" &&
+      (kind !== "insertAway" || [v.detached, v.record, v.editor.cells, v.exported].every((cs) => cs[1].outputs[1]?.execution_count === 2)),
+      `${kind}: renumber the original result at its current position before reopen`, v);
+  }
+  const recovery = r.late.recover;
+  check(recovery.attempts === 2 && recovery.copy?.outputs[0].text === "[1] 2\n" &&
+    [recovery.first, recovery.editor].every((v) => !v.parked && v.states[0] !== "ok" && !v.cells[0].outputs.length) &&
+    !recovery.record[0].outputs?.length && !recovery.exported[0].outputs.length,
+    "recover: failed writes release the result and only the recovery copy shows it", recovery);
+  const { retry, discard } = r.late;
+  check(retry.attempts === 2 && !retry.copy && !retry.editor.parked && retry.editor.states[0] === "ok" &&
+    kept(retry, 0, "1+1", 8, "[1] 2\n"), "retry: a successful retry after refusal restores the result", retry);
+  check(discard.released && !discard.copy && !discard.editor.parked && discard.editor.states[0] !== "ok" &&
+    !discard.editor.cells[0].outputs.length && !discard.record[0].outputs?.length && !discard.exported[0].outputs.length,
+    "discard: release the parked result immediately and skip the queued merge", discard);
+  for (const kind of ["editDone", "modeDone"]) {
+    const v = r.late[kind], code = kind === "editDone" ? "2+2" : "1+1";
+    check(v.state === "stale" && v.mode === (kind === "editDone" ? "r" : "python") && v.editor.states[0] !== "ok" &&
+      [v.streaming, v.live, v.record[0], v.editor.cells[0]].every((c) => c.code === code && !c.outputs?.length) &&
+      !v.exported[0].outputs.length, `${kind}: completion before departure cannot restore mismatched streamed output`, v);
+  }
+  for (const [kind, code] of Object.entries({ source: "2+2", language: "print(4)", mode: "1+1", stream: "2+2", python: "print(4)" })) {
+    const v = r.late[kind];
+    check(J(v.sent) === J(kind === "python" ? ["print(2)", "python"] : ["1+1", "r"]) &&
+      v.mode === (kind === "source" || kind === "stream" ? "r" : "python") && v.state !== "ok" &&
+      [v.record, v.reopened].every((c) => c.code === code && !c.outputs?.length) && !v.exported.outputs.length,
+      `${kind}: a late run belongs only to its original source and language`, v);
+  }
+  for (const kind of ["opening", "sameCode", "missed", "live"]) {
+    const v = r.late[kind];
+    check(v.state !== "ok" && [v.record, v.reopened].every((c) => c.code === (kind === "sameCode" ? "1+1" : "2+2") &&
+      c.n === "9" && c.outputs[0]?.text === (kind === "sameCode" ? "newer" : "[1] 4\n")) && v.exported.execution_count === 9,
+      `${kind}: preserve the newer count and result through reopen`, v);
+  }
+  for (const kind of ["fresh", "position"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.exported.execution_count === 1 && [v.record, v.reopened].every((c) =>
+      c.code === "1+1" && c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a detached reactive result is saved and exported at its code position`, v);
+  }
+  const lines = r.late.lines;
+  check(!lines.copy && [lines.record, lines.reopened].every((c) => c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
+    "a textarea normalizing CRLF preserves the executed source", lines);
+  const boom = (c, n = "8") => c?.n === n && c.metadata?.sagebrush?.failed === true && c.outputs?.some((o) => o.name === "stderr" && o.text === "Error: boom\n");
+  const { edit, writer, during, after, failure, superseded, journal, opened, race, rerun } = r.late;
+  for (const [who, v] of Object.entries({ edit, writer })) {
+    check(v.edited === "44" && [v.record, v.reopened].every((cs) => cs[2].code === "44" && boom(cs[0], "1")) && !v.copy, `${who}: a newer saved edit and the late R error both kept`, v);
+  }
+  check(race.record[2].code === "44" && boom(race.recovered), "a concurrent save wins the revision check and the late error is kept separately", race);
+  check([rerun.record, rerun.reopened].every((cs) => cs[0].n === "9" && cs[0].outputs[0].text === "newer"), "a newer run of the same cell survives the late completion and reopen", rerun);
+  const md = writer.record[0].metadata;
+  check(md?.tags?.[0] === "keep" && md.sagebrush?.manual, "the writer's metadata survives the error mark", md);
+  check(during.waiting && during.emptied === 1 && during.record === null, "completion while Empty Trash holds the lock cannot recreate A", during);
+  for (const v of [during, after]) check(v.emptied === 1 && v.record === null && v.outstanding === 0 && !v.error && !v.copy && !v.files.length, "permanent deletion leaves no outstanding save or recovery copy", v);
+  check(failure.copy === "/A (your changes, not saved there).ipynb" && failure.files.includes(failure.copy) && boom(failure.recovered), "a real save failure still keeps the result in a recovery copy", failure);
+  for (const [kind, v] of Object.entries({ superseded, journal }))
+    check(v.superseded && boom(v.record[0]) && v.record[1].n === "6" && v.record[2].n === "7" && !v.copy, `${kind}: a superseded reopen still saves the late error to A`, v);
+  check(!opened.superseded && opened.writer && boom(opened.record[0]) && !opened.copy, "a successful reopen saves through its own journal writer", opened);
+  for (const kind of ["blankStay", "blank", "blankJournal", "blankOpen", "blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"]) {
+    const v = r.late[kind], both = [v.record, v.reopened];
+    if (kind !== "blankStop") check(both.every(([a, , c]) => a.n === "8" && a.outputs[0]?.text === "[1] 41\n" &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: the blank takes no execution count`, v);
+    if (["blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"].includes(kind)) {
+      const code = kind.endsWith("Edit") ? "44" : "", text = kind === "blankOutput" ? "newer" : "[1] 42\n";
+      check(!v.copy && both.every(([, b]) => b.code === code && b.n === (kind === "blankRerun" ? "10" : "6") &&
+        b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed), `${kind}: an edited, rerun or unreached blank is untouched`, v);
+    } else {
+      check(!v.copy && both.every(([, b]) => b.code === "" && b.n === null && b.outputs.length === 0 && b.ms === 120 &&
+        b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
+    }
+  }
+  for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
+    const v = r.late[kind], tag = kind.endsWith("Tag");
+    const n = kind.endsWith("Count") ? "10" : "6", text = kind.endsWith("Output") ? "newer" : "[1] 42\n";
+    check(v.wrote && !v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+      b.code === (kind.endsWith("Edit") ? "44" : "") && (tag
+        ? b.metadata?.tags?.[0] === "changed" && !b.metadata.sagebrush && b.outputs.length === 0 && b.n === null
+        : b.n === n && b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed)),
+      `${kind}: keep a newer result or input, merge a tag with the clear`, v);
+  }
+  for (const suffix of ["", "Journal", "MissedTag"]) {
+    for (const kind of ["blankPaste", "blankMove", "blankFigures"]) {
+      const v = r.late[kind + suffix], copies = [v.live.cells, v.autosaved.cells, v.record, v.reopened];
+      const missed = suffix === "MissedTag";
+      check(!v.earlySave && !v.copy && (missed ? v.wrote : !v.remote) && copies.every(([a, b, ...rest]) => a.n === "8" &&
+        b.n === null && b.outputs.length === 0 && b.ms === 120 && b.metadata?.tags?.[0] === (missed ? "changed" : "keep") && !b.metadata.sagebrush &&
+        rest.find((c) => c.code === "43")?.n === "9" && rest.find((c) => c.code === "44")?.n === "10"),
+        `${kind}${suffix}: clear only the blank result before autosave`, v);
+      if (kind === "blankPaste") {
+        const source = `![image](attachment:${v.image})`;
+        check(copies.every((cs) => cs[4].code === source && cs[4].attachments?.[v.image]?.["sagebrush/file"]?.endsWith("/" + v.image)) &&
+          v.exported.source.join("") === source && v.exported.attachments?.[v.image]?.["image/png"] === v.png,
+          `${kind}${suffix}: keep the pasted attachment and export its bytes`, v.exported);
+      } else if (kind === "blankMove") {
+        check(copies.every((cs) => cs[2].code === "44" && cs[3].code === "43"),
+          `${kind}${suffix}: keep 44 above 43`, copies.map((cs) => cs.map((c) => c.code)));
+      } else {
+        check(v.figures === "svg" && [v.live, v.autosaved].every((doc) => doc.metadata?.sagebrush?.figures === "svg"),
+          `${kind}${suffix}: keep the SVG Figures choice`, v.figures);
+      }
+    }
+  }
+  for (const suffix of ["", "Journal"]) {
+    const v = r.late["blankRestore" + suffix];
+    check(v.state === "ok" && !v.copy && [v.record, v.reopened].every(([, b]) =>
+      b.code === "42" && b.n === "6" && b.outputs[0]?.text === "[1] 42\n"),
+      `blankRestore${suffix}: restoring the executed code keeps its result fresh`, { state: v.state, cell: v.record[1] });
+    for (const kind of ["blankNumber", "blankCRLF"]) {
+      const u = r.late[kind + suffix];
+      check(!u.copy && [u.record, u.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
+        b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
+        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush),
+        `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
+    }
+  }
+  for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
+    const v = r.late[kind];
+    if (kind === "reopen" || kind === "leaveAgain")
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
+        `${kind}: autosave committed the new edit and R error before retry`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
+    check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
+      cs[1].code === code && (cs[2].code === "44" || recovered)),
+      `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

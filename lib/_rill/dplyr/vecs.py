@@ -136,7 +136,7 @@ def lag_(sess, call, args):
     if x.attrs:
         raise NotSupported("lag() of a vector with names")
     k = min(n, len(x.data))
-    return RVector(x.type, [None] * k + x.data[:len(x.data) - k])
+    return RVector(x.type, [None] * k + list(x.data[:len(x.data) - k]))
 
 
 # ---------------------------------------------------------------- first(), last(), nth()

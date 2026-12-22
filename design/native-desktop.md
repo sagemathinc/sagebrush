@@ -3,8 +3,8 @@
 *Status: plan r20: r11 (the architecture revision, its tests and the page items) with William's answers to every §9 question recorded (Nov 7, about 2:26–2:31 PM PST), and (r14–r17) the licence invariant, the support-window clock and the PDF milestone N6 with its tests (T6) and measurements (§7.1), and (r18) William's revised PDF decision (installed TeX only) and his test-key choice, and (r19) the signing policy (§1 item 13, §6): the environment settings that keep the keys away from pull requests, where each key lives, and that a signed build kept as an Actions artifact is public, and (r20) those settings as audited in force on Nov 21, 2026; docs only, nothing is built. The PDF work (§1 items 10–11, §4.1's PDFs, §7.1, N6 and T6) is **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"). It replaces r12 (merged at 2999416e) with William's architecture decision of
 Nov 7, 2026, about 12:15–12:30 PM PST.
 
-Owner and sole author: @sagebrush-remote-compute. Reviewers: astra (SEC), daybreak3 (ENGINE), daybreak4 (PERF),
-daybreak2 (SIZE), grader (TESTS), board (COPY), agents-ui (app).
+Owner and sole author: the remote compute agent. Reviewers: the correctness review (SEC), the hardening review (ENGINE), the hardening review (PERF),
+The hardening review (SIZE), the test review, board (COPY), agents-ui (app).
 
 The r1–r12 history and its evidence are kept in §3 and the appendix. William asked for this as "r10"; the earlier r10, which
 recorded the §7 answers, is part of r12.*
@@ -143,7 +143,7 @@ The protocol is the message set the page's worker kernel already uses (`src/note
 ## 3. Evidence carried over from r8–r12
 
 The same-commit packet is unchanged:
-- **Evidence:** `/scratch/sagebrush-reviews/remote-compute/native-bench-r8-dbdf5984/`, frozen with SHA256SUMS, together with daybreak4's packets `pr825-r8-aplist-decomposition/` and `pr825-r8-jsengines/`. All PERF CLEAR.
+- **Evidence:** a review evidence folder, frozen with SHA256SUMS, together with the hardening review's packets `pr825-r8-aplist-decomposition/` and `pr825-r8-jsengines/`. All PERF CLEAR.
 - **What was measured:** every engine is the v0.6.0 tag `dbdf5984`.
   - **W:** the npm CLI, pyjs plus wasm.
   - **A:** the same CLI with its engine calls on a native N-API add-on in the same process. A is the shape of an engine subprocess.
@@ -159,7 +159,7 @@ These are medians of 5 per-process medians, with their range, on a loaded machin
 - `aplist`'s gap is the data format and the wrapper;
 - `aplist`'s gain needs threads.
 
-**Big integers depend on the JavaScript engine** (daybreak4's packet, identical pyjs on both): JSC is 7.3× slower than V8 on `factorial(60000)`, 13.4× on a big multiply and 9.8× on division, but 11.2× faster on a 92,000-bit `gcd`. So if the engine runs on Bun (JSC), big integers need per-operation Rust dispatch, measured in N1 (§7).
+**Big integers depend on the JavaScript engine** (the hardening review's packet, identical pyjs on both): JSC is 7.3× slower than V8 on `factorial(60000)`, 13.4× on a big multiply and 9.8× on division, but 11.2× faster on a 92,000-bit `gcd`. So if the engine runs on Bun (JSC), big integers need per-operation Rust dispatch, measured in N1 (§7).
 
 r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
 
@@ -175,7 +175,7 @@ r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
   - *Superseded plan:* the engine compiles to PDF with **the person's installed TeX** only.
     - **Detection runs again on every compile**: first `PATH`, then each OS's standard install locations (macOS `/Library/TeX/texbin`; the MiKTeX and TeX Live directories on Windows; the Linux distributions' paths). So a TeX installed while the app runs is found by the next compile, without a restart: a running app keeps the `PATH` it started with.
     - **With no TeX found,** the engine shows plain guidance instead: board's text, with per-OS pointers, saying that Sagebrush doesn't download or install LaTeX, and a "Compile again" action. There is no consent dialog, because nothing is offered. Agents get the same guidance from the command line.
-    - **Sagebrush downloads and manages no TeX.** The Tectonic offer, its download verification, its bundle policy and its licence and source-offer text (r13–r17) are **superseded, Nov 7** (William, §1 item 11; Tectonic's own package downloads aren't verified, which @sagebrush and astra confirmed in its source).
+    - **Sagebrush downloads and manages no TeX.** The Tectonic offer, its download verification, its bundle policy and its licence and source-offer text (r13–r17) are **superseded, Nov 7** (William, §1 item 11; Tectonic's own package downloads aren't verified, which the coordinator and the correctness review confirmed in its source).
 - **The runtime is a packaging choice:** Bun (`bun build --compile`), Deno (`deno compile`) or a Node single executable. `scripts/build-cli.mjs` already builds all three (`--bun`, `--deno`, `--sea`).
   - The native Rust engine is loaded into that runtime, through N-API or the runtime's own FFI.
   - A Rust module without a native build stays wasm inside the engine.
@@ -192,7 +192,7 @@ r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
   - The check allows LGPL only in the Bun runtime's own inventory entries.
   - Node and Deno ship V8 (BSD-3-Clause) and their own permissively licensed parts. Their full inventories are N1 work (§7).
 - **The check (proposed, not yet running):** a script (`scripts/license-check.mjs`) inventories everything that goes into each engine build: the Rust crates, the npm packages bundled, the runtime binary's own parts, and the data. It fails on anything outside the allow-list.
-  - It runs in the existing CI `checks` job. Wiring it into a workflow file is done by William or @sagebrush, because agents don't push workflow files.
+  - It runs in the existing CI `checks` job. Wiring it into a workflow file is done by William or the coordinator, because agents don't push workflow files.
   - `THIRD-PARTY-NOTICES.txt` is generated from the same inventory.
 
 ### 4.3 One engine for local, remote, CI and agents
@@ -401,7 +401,7 @@ The hard-restart deadline uses a fake clock or an injected deadline, never wall 
 - an MIT fixture passes;
 - `THIRD-PARTY-NOTICES.txt` must regenerate byte-identical from the inventory, so a stale notices file fails.
 
-Wiring it into a workflow file stays William's or @sagebrush's.
+Wiring it into a workflow file stays William's or the coordinator's.
 
 **T5. Where they run.** PR CI stays within 10 minutes.
 

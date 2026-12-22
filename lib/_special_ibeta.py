@@ -184,7 +184,7 @@ def _gammaincinv_outer(a, y, upper):
         return _math.nan
     if a > 1e30:
         # (the quantile's spread about a, z sqrt(a), is below a's rounding: Wilson and Hilferty's cube, whose error is
-        # O(1/a), is the root; at most the largest double, as scipy's (daybreak3's B1))
+        # O(1/a), is the root; at most the largest double, as scipy's (the hardening review's B1))
         pp = min(p, q)
         t = _math.sqrt(-2 * _math.log(pp))
         z = (2.30753 + t * 0.27061) / (1 + t * (0.99229 + t * 0.04481)) - t

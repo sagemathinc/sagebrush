@@ -416,7 +416,7 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
 
 // ---- a deploy waiting: pretest-deploy (the GCP setup script, part 9) leaves `deploy-pending` in the state directory
 // while it defers to a run, and removes it when it deploys.  While it's there, no new run starts (a PR's or a
-// train's), so the deploy goes in the gap after the run in flight (@sagebrush, Dec 8: a pending deploy waits for the
+// train's), so the deploy goes in the gap after the run in flight (the coordinator, Dec 8: a pending deploy waits for the
 // run to end; the deploys pending meanwhile are one, of master's newest commit).  Believed only as a regular file,
 // never a link, and only DEPLOY_PENDING_MS from its last change: a deploy that stopped looking can't stop the runs.
 export const DEPLOY_PENDING = "deploy-pending";
@@ -436,7 +436,7 @@ export function deployWaiting(state, now = Date.now) {
 // ---- a run in flight, marked for the deploy: `busy` in the state directory holds this process's pid while f runs
 // (pretest-deploy believes it only while that pid is the controller unit's own, so a marker left by a dead process
 // defers nothing), and `busy-since` the run's start in Unix seconds: the deploy waits for a run only within the run's
-// own budget (controller.mjs RUN_BUDGET_MIN), counted from that start, never from the first deferral (@sagebrush,
+// own budget (controller.mjs RUN_BUDGET_MIN), counted from that start, never from the first deferral (the coordinator,
 // Dec 8).  (busy stays the pid alone, so a deploy that reads only it works as before)
 export const BUSY = "busy";
 export const BUSY_SINCE = "busy-since";
@@ -444,7 +444,7 @@ export const BUSY_SINCE = "busy-since";
 //  deadline: Codex on #6305)
 // (with lanes, several runs at once: busy stays while any is in flight, and busy-since is the NEWEST run's start, so
 //  the deploy's wait (140 min from busy-since) covers every run's own 120-minute budget: a deploy never reaps a run
-//  within its budget (@sagebrush, Dec 8); gone when the last one ends)
+//  within its budget (the coordinator, Dec 8); gone when the last one ends)
 const inFlight = new Map();
 // (each marker written whole, through a temporary file and a rename, so a reader never sees it empty: Codex #4)
 const writeWhole = (f, text) => {
@@ -540,7 +540,7 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
   return gone;
 }
 
-// ---- a replay (coordinator's ruling, Dec 10; sec2 SEC A with conditions; cx16's receipts): a frozen list committed in
+// ---- a replay (coordinator's ruling, Dec 10; the security review SEC A with conditions; the replay review's receipts): a frozen list committed in
 // the repository at ci/pretest/replay/<name>.jsonl, run once by the deployed service after a re-bake. Its first line is
 // the header {"kind": "pretest-replay", "lanes": <=24, "max_runs": <=40, "usd_cap": <=60, "image": "pretest-img-...",
 // "ci_local": "<sha>"}; every other line is one head, {"pr", "head", "base", "tree", ...GitHub's run receipts}. Each head
@@ -606,7 +606,7 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
   log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${width} at once (lanes ${header.lanes}, ${d.workers} workers / ${perHead} shards), cap $${header.usd_cap}, image ${header.image}`);
   // (progress kept in state, keyed by the list's sha256: which heads were started and when the list first started. A
   //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
-  //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
+  //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (the replay review
   //  on #9917))
   // (and which heads ended (finished: a result or an error, either way its run is over). A head started but not ended
   //  was cut off with its process (a crash, a kill, ctl-1 itself preempted). It is started again, once (requeued), only
@@ -658,13 +658,13 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
     for (;;) {
       if (stopped) return;
       // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
-      //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      //  started head before it returns, so the live pass never starts beside replay runs (the replay review on #9917))
       // (the heads ended so far, before the reads: a head that ends while a read is pending frees its reserve but its spend
-      //  may not be in that read, so the reads are taken again (cx16 on #10395))
+      //  may not be in that read, so the reads are taken again (the replay review on #10395))
       const endsBefore = ends;
       let spentNow, waiting;
       try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
-      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
+      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (the security review on #10395))
       if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
       // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
@@ -690,7 +690,7 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
       // (a deploy waiting: no new head, as the live pass (Codex on #9917))
       if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
       // (the shared stop checked again after the awaits: another lane's read may have failed or hit the cap meanwhile, and
-      //  no head starts after that (cx16 on #9917))
+      //  no head starts after that (the replay review on #9917))
       if (stopped) return;
       // (the index taken only after the awaits, so two lanes never take one pin, nor one past the end (Codex on #9917))
       if (next >= todo.length) return;

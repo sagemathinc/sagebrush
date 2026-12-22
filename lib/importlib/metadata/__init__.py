@@ -12,18 +12,21 @@ copy (PSF License; see cdn/LICENSE-CPython.txt). Its parts:
   CPython's Prepared.normalize does it;
 - PackageNotFoundError, as CPython's (a ModuleNotFoundError), for any other
   name: Sagebrush's own modules (numpy, say) are not distributions here;
-- entry_points(**params), EntryPoint and EntryPoints, as CPython's: these
-  distributions are installed without a *.dist-info directory, so none
-  declares an entry point (as a package on sys.path without one, on
-  CPython), and every selection is empty (the classes are CPython 3.14's,
-  PSF License). NetworkX's import asks for its backends' group this way;
-- the rest of CPython's API (distribution, metadata, files, requires, ...)
-  is refused with NotImplementedError naming it, never answered with
-  something plausible.
+- entry_points(**params): the entry points the curated packages' wheels declare (their entry_points.txt, recorded in
+  the registry), as CPython's EntryPoint and EntryPoints (Lib/importlib/metadata's, copied; an entry point's dist is
+  None, Sagebrush having no Distribution objects); the optional set's distributions declare none;
+- the rest of CPython's API (distribution, metadata, files,
+  requires, ...) is refused with NotImplementedError naming it, never
+  answered with something plausible.
 """
+import collections
+import functools
+import operator
 import re
+import textwrap
+from importlib import import_module
 
-__all__ = ["PackageNotFoundError", "entry_points", "version"]
+__all__ = ["EntryPoint", "EntryPoints", "PackageNotFoundError", "entry_points", "version"]
 
 # (CPython's names this module does not provide: refused when asked for)
 _REFUSED = {
@@ -92,12 +95,93 @@ def version(distribution_name):
     return found
 
 
+# (CPython's _collections.Pair)
+class Pair(collections.namedtuple('Pair', 'name value')):
+    @classmethod
+    def parse(cls, text):
+        return cls(*map(str.strip, text.split("=", 1)))
+
+
+class Sectioned:
+    """
+    A simple entry point config parser for performance
+
+    >>> for item in Sectioned.read(Sectioned._sample):
+    ...     print(item)
+    Pair(name='sec1', value='# comments ignored')
+    Pair(name='sec1', value='a = 1')
+    Pair(name='sec1', value='b = 2')
+    Pair(name='sec2', value='a = 2')
+
+    >>> res = Sectioned.section_pairs(Sectioned._sample)
+    >>> item = next(res)
+    >>> item.name
+    'sec1'
+    >>> item.value
+    Pair(name='a', value='1')
+    >>> item = next(res)
+    >>> item.value
+    Pair(name='b', value='2')
+    >>> item = next(res)
+    >>> item.name
+    'sec2'
+    >>> item.value
+    Pair(name='a', value='2')
+    >>> list(res)
+    []
+    """
+
+    _sample = textwrap.dedent(
+        """
+        [sec1]
+        # comments ignored
+        a = 1
+        b = 2
+
+        [sec2]
+        a = 2
+        """
+    ).lstrip()
+
+    @classmethod
+    def section_pairs(cls, text):
+        return (
+            section._replace(value=Pair.parse(section.value))
+            for section in cls.read(text, filter_=cls.valid)
+            if section.name is not None
+        )
+
+    @staticmethod
+    def read(text, filter_=None):
+        lines = filter(filter_, map(str.strip, text.splitlines()))
+        name = None
+        for value in lines:
+            section_match = value.startswith('[') and value.endswith(']')
+            if section_match:
+                name = value.strip('[]')
+                continue
+            yield Pair(name, value)
+
+    @staticmethod
+    def valid(line):
+        return line and not line.startswith('#')
+
+
 class EntryPoint:
     """An entry point as defined by Python packaging conventions.
 
     See `the packaging docs on entry points
     <https://packaging.python.org/specifications/entry-points/>`_
     for more information.
+
+    >>> ep = EntryPoint(
+    ...     name=None, group=None, value='package.module:attr [extra1, extra2]')
+    >>> ep.module
+    'package.module'
+    >>> ep.attr
+    'attr'
+    >>> ep.extras
+    ['extra1', 'extra2']
     """
 
     pattern = re.compile(
@@ -105,8 +189,22 @@ class EntryPoint:
         r'(:\s*(?P<attr>[\w.]+)\s*)?'
         r'((?P<extras>\[.*\])\s*)?$'
     )
+    """
+    A regular expression describing the syntax for an entry point,
+    which might look like:
 
-    # (the distribution it came from: there is none here)
+        - module
+        - package.module
+        - package.module:attribute
+        - package.module:object.attribute
+        - package.module:attr [extra1, extra2]
+
+    Other combinations are possible as well.
+
+    The expression is lenient about whitespace around the ':',
+    following the attr, and following any extras.
+    """
+
     dist = None
 
     def __init__(self, name, value, group):
@@ -117,9 +215,6 @@ class EntryPoint:
         is indicated by the value, return that module. Otherwise,
         return the named object.
         """
-        import functools
-        from importlib import import_module
-
         match = self.pattern.match(self.value)
         module = import_module(match.group('module'))
         attrs = filter(None, (match.group('attr') or '').split('.'))
@@ -143,13 +238,32 @@ class EntryPoint:
         assert match is not None
         return re.findall(r'\w+', match.group('extras') or '')
 
-    def __setattr__(self, name, value):
-        raise AttributeError("EntryPoint objects are immutable.")
+    def _for(self, dist):
+        vars(self).update(dist=dist)
+        return self
 
     def matches(self, **params):
-        """EntryPoint matches the given parameters: each of them equals
-        this entry point's attribute of that name."""
-        return all(value == getattr(self, param) for param, value in params.items())
+        """
+        EntryPoint matches the given parameters.
+
+        >>> ep = EntryPoint(group='foo', name='bar', value='bing:bong [extra1, extra2]')
+        >>> ep.matches(group='foo')
+        True
+        >>> ep.matches(name='bar', value='bing:bong [extra1, extra2]')
+        True
+        >>> ep.matches(group='foo', name='other')
+        False
+        >>> ep.matches()
+        True
+        >>> ep.matches(extras=['extra1', 'extra2'])
+        True
+        >>> ep.matches(module='bing')
+        True
+        >>> ep.matches(attr='bong')
+        True
+        """
+        attrs = (getattr(self, param) for param in params)
+        return all(map(operator.eq, params.values(), attrs))
 
     def _key(self):
         return self.name, self.value, self.group
@@ -160,56 +274,103 @@ class EntryPoint:
     def __eq__(self, other):
         return self._key() == other._key()
 
+    def __setattr__(self, name, value):
+        raise AttributeError("EntryPoint objects are immutable.")
+
     def __repr__(self):
-        return f'EntryPoint(name={self.name!r}, value={self.value!r}, group={self.group!r})'
+        return (
+            f'EntryPoint(name={self.name!r}, value={self.value!r}, '
+            f'group={self.group!r})'
+        )
 
     def __hash__(self):
         return hash(self._key())
 
 
 class EntryPoints(tuple):
-    """An immutable collection of selectable EntryPoint objects."""
+    """
+    An immutable collection of selectable EntryPoint objects.
+    """
 
     __slots__ = ()
 
     def __getitem__(self, name):
-        """Get the EntryPoint in self matching name."""
+        """
+        Get the EntryPoint in self matching name.
+        """
         try:
             return next(iter(self.select(name=name)))
         except StopIteration:
             raise KeyError(name)
 
     def __repr__(self):
-        return f'{self.__class__.__name__}({tuple(self)!r})'
+        """
+        Repr with classname and tuple constructor to
+        signal that we deviate from regular tuple behavior.
+        """
+        return '%s(%r)' % (self.__class__.__name__, tuple(self))
 
     def select(self, **params):
-        """Select entry points from self that match the given parameters
-        (typically group and/or name)."""
+        """
+        Select entry points from self that match the
+        given parameters (typically group and/or name).
+        """
         return EntryPoints(ep for ep in self if ep.matches(**params))
 
     @property
     def names(self):
-        """Return the set of all names of all entry points."""
+        """
+        Return the set of all names of all entry points.
+        """
         return {ep.name for ep in self}
 
     @property
     def groups(self):
-        """Return the set of all groups of all entry points."""
+        """
+        Return the set of all groups of all entry points.
+        """
         return {ep.group for ep in self}
+
+    @classmethod
+    def _from_text_for(cls, text, dist):
+        return cls(ep._for(dist) for ep in cls._from_text(text))
+
+    @staticmethod
+    def _from_text(text):
+        return (
+            EntryPoint(name=item.value.name, value=item.value.value, group=item.name)
+            for item in Sectioned.section_pairs(text or '')
+        )
+
+
+
+def _registry():
+    import builtins
+    import json
+
+    reader = getattr(builtins, "__pyjs_package_registry__", None)
+    raw = reader() if reader is not None else None
+    return json.loads(raw) if raw is not None else {}
 
 
 def entry_points(**params):
     """Return EntryPoint objects for all installed packages.
 
-    Pass selection parameters (group or name) to filter the result to
-    entry points matching those properties (see EntryPoints.select()).
-
-    (No distribution here declares an entry point: the selection is
-    always empty.)
+    Pass selection parameters (group or name) to filter the
+    result to entry points matching those properties (see
+    EntryPoints.select()).
 
     :return: EntryPoints for all installed packages.
     """
-    return EntryPoints().select(**params)
+    # (each curated distribution once, as CPython's _unique, its entry_points.txt as its wheel has it)
+    seen, texts = set(), []
+    for pkg in (_registry().get("packages") or {}).values():
+        info = pkg.get("pypi")
+        if info and _normalize(info["project"]) not in seen:
+            seen.add(_normalize(info["project"]))
+            texts.append(info.get("entry_points") or "")
+    eps = (ep for text in texts for ep in EntryPoints._from_text(text))
+    return EntryPoints(eps).select(**params)
 
 
 def __getattr__(name):
