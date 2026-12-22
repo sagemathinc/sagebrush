@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { refuseTestBuild } from "./refuse-test-build.mjs";
 import { makeManifest } from "./artifact.mjs";
@@ -23,7 +23,8 @@ const dropTmp = () => rmSync(TMP_ROOT, { recursive: true, force: true });
 after(dropTmp);
 process.on("exit", dropTmp);
 const tmp = () => mkdtempSync(join(TMP_ROOT, "t-"));
-const put = (root, rel, data) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), data); };
+// (`root`: one of tmp()'s; its path named from TMP_ROOT, so the temp-dir census (scripts/temp-dirs.mjs) sees where it is)
+const put = (root, rel, data) => { mkdirSync(join(TMP_ROOT, basename(root), dirname(rel)), { recursive: true }); writeFileSync(join(root, rel), data); };
 const site = (version) => { const d = tmp(); if (version !== undefined) put(d, "version.json", typeof version === "string" ? version : JSON.stringify(version)); return d; };
 const BUILT = { core: "e".repeat(40), built: "2026-12-21T00:00:00.000Z", engine: "0123456789abcdef0123", latex: true, latexMode: "shipped" };
 
