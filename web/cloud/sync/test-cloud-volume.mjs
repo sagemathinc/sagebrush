@@ -33,12 +33,25 @@ const refused = async (p) => {
   }
 };
 
-/** A folder in memory, as the workspace's would be: Trash keeps what's removed. */
+/** A folder in memory, as the workspace's would be: Trash keeps what's removed. `before` holds one edit per operation,
+ *  made as that operation starts: after everything the sync read, before the change it decided on. */
 function memFiles() {
   const files = new Map(), trash = [];
   let watcher = null;
+  const edit = (op, p) => {
+    const g = f.before[op];
+    delete f.before[op];
+    g?.(p);
+  };
+  // (a path is a file or a folder, never both)
+  const blocked = (p) => [...files.keys()].some((q) => q.startsWith(p + "/") || p.startsWith(q + "/"));
+  // (whether p is still `expect`, asked with no wait between the answer and the caller's change)
+  const still = async (p, expect) => {
+    const was = files.get(p), sha = was ? await sha256(was) : null;
+    return expect === undefined || (files.get(p) === was && sha === expect);
+  };
   const f = {
-    files, trash,
+    files, trash, before: {},
     async list() {
       const out = new Map();
       for (const [p, b] of files) out.set(p, await sha256(b));
@@ -57,16 +70,30 @@ function memFiles() {
       if (!files.has(p)) throw new Error("no " + p);
       return files.get(p);
     },
-    async write(p, b) {
+    async write(p, b, expect) {
+      edit("write", p);
+      if (!(await still(p, expect))) return false;
+      if (blocked(p)) {
+        if (expect === undefined) throw new Error(p + " is in the way of a file or folder");
+        return false;
+      }
       files.set(p, new Uint8Array(b));
+      return true;
     },
-    async remove(p) {
+    async remove(p, expect) {
+      edit("remove", p);
+      if (!(await still(p, expect))) return false;
       trash.push([p, files.get(p)]);
       files.delete(p);
+      return true;
     },
-    async rename(a, b) {
+    async rename(a, b, expect) {
+      edit("rename", a);
+      if (!(await still(a, expect))) return "changed";
+      if (files.has(b) || blocked(b)) return "taken";
       files.set(b, files.get(a));
       files.delete(a);
+      return "done";
     },
     watch(fn) {
       watcher = fn;
@@ -75,21 +102,55 @@ function memFiles() {
     put(p, text) {
       files.set(p, enc.encode(text));
     },
+    del(p) {
+      files.delete(p);
+    },
     text(p) {
       return files.has(p) ? dec.decode(files.get(p)) : undefined;
     },
+    paths() {
+      return [...files.keys()].sort();
+    },
     names() {
-      return [...files.keys()].sort().join(",");
+      return f.paths().join(",");
+    },
+    trashed(p) {
+      return trash.filter(([q]) => q === p).map(([, b]) => dec.decode(b));
     },
   };
   return f;
 }
-// (the workspace adapter's view of a folder, including files whose bytes aren't here yet)
+// (the workspace adapter's view of a folder, including files whose bytes aren't here yet. Its changes refuse as the
+// workspace's do: create a name that's taken, the others an entry that isn't the one, or the revision, they were given)
 function memWorkspace() {
-  const entries = new Map();
+  const entries = new Map(), trash = [];
   let fids = 0;
-  return {
-    entries, identity: { workspace: "one", generation: 1 },
+  const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+  const edit = (op, p) => {
+    const g = ws.before[op];
+    delete ws.before[op];
+    g?.(p);
+  };
+  const under = (p) => [...entries.keys()].filter((q) => q.startsWith(p + "/"));
+  const parents = (p) => {
+    for (let i = p.indexOf("/", 1); i > 0; i = p.indexOf("/", i + 1)) {
+      const at = p.slice(0, i), e = entries.get(at);
+      if (e && e.kind !== "folder") refuse("exists", at + " is a file, not a folder");
+      if (!e) ws.folder(at);
+    }
+  };
+  const same = (p, x, rev) => {
+    const e = entries.get(p) ?? refuse("missing", p + " isn't here");
+    if (x && (e.kind !== x.kind || e.fid !== x.fid || e.created !== x.created)) refuse("conflict", p + " is another now");
+    if (rev !== undefined && (e.kind === "folder" || (e.rev ?? 0) !== rev)) refuse("conflict", p + " was changed");
+    return e;
+  };
+  const set = (path, bytes, sha) => {
+    const old = entries.get(path);
+    entries.set(path, { path, kind: "file", fid: old?.fid ?? "file-" + ++fids, created: 1, rev: (old?.rev ?? 0) + 1, bytes, sha256: sha });
+  };
+  const ws = {
+    entries, trash, before: {}, identity: { workspace: "one", generation: 1 },
     // (a folder made (again) at path: a new id each time, as the workspace gives)
     folder(path) { const e = { path, kind: "folder", fid: "folder-" + ++fids }; entries.set(path, e); return e; },
     // (a folder moved, its id kept, with everything under it)
@@ -98,11 +159,71 @@ function memWorkspace() {
     },
     async stat(path) { return entries.get(path); },
     async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
-    async putFile(path, bytes) { entries.set(path, { path, kind: "file", bytes, sha256: await sha256(bytes) }); },
+    async mkdir(path) { parents(path); return entries.get(path) ?? ws.folder(path); },
+    async putFile(path, bytes) {
+      const sha = await sha256(bytes);
+      edit("write", path);
+      parents(path);
+      if (entries.get(path)?.kind === "folder") refuse("exists", path + " is a folder, not a file");
+      set(path, bytes, sha);
+    },
+    async create(path, { content }) {
+      const sha = await sha256(content);
+      edit("write", path);
+      if (entries.has(path)) refuse("exists", path + " is there already");
+      parents(path);
+      set(path, content, sha);
+    },
+    async write(path, bytes, { base, expect } = {}) {
+      const sha = await sha256(bytes);
+      edit("write", path);
+      same(path, expect, base);
+      set(path, bytes, sha);
+    },
+    async remove(path, expect, _signal, { still } = {}) {
+      edit("remove", path);
+      same(path, expect, expect?.rev);
+      if (still && !(await still())) refuse("conflict", "asked not to");
+      for (const p of [path, ...under(path)]) { trash.push([p, entries.get(p).bytes]); entries.delete(p); }
+    },
+    async rename(from, to, { expect } = {}) {
+      edit("rename", from);
+      same(from, expect, expect?.rev);
+      if (entries.has(to)) refuse("exists", to + " is there already");
+      parents(to);
+      ws.move(from, to);
+    },
     async contents(e) { if (e.remote) throw new Error("not downloaded"); return e.bytes; },
     watch() { return () => {}; },
   };
+  return ws;
 }
+/** A device's folder for the race rows, by name: in memory, or through the workspace adapter; `put` and `del` are a
+ *  person's, done at once. */
+const FOLDERS = {
+  memory: () => { const f = memFiles(); return { ...f, sync: f, before: f.before, set onList(g) { f.afterList = g; } }; },
+  workspace: () => {
+    const ws = memWorkspace(), root = ws.folder("/drive"), files = workspaceFiles(ws, root), at = (p) => "/drive/" + p;
+    const list = files.list;
+    let onList = null;
+    files.list = async (skipped) => { const out = await list(skipped); const g = onList; onList = null; g?.(); return out; };
+    return {
+      ws, sync: files, before: ws.before,
+      set onList(g) { onList = g; },
+      // (a person's edit is one step: its SHA-256 is worked out when someone asks)
+      put(p, text) {
+        const path = at(p), old = ws.entries.get(path);
+        for (let i = path.indexOf("/", 1); i > 0; i = path.indexOf("/", i + 1)) if (!ws.entries.has(path.slice(0, i))) ws.folder(path.slice(0, i));
+        ws.entries.set(path, { path, kind: "file", fid: old?.fid ?? "typed-" + text, created: 1, rev: (old?.rev ?? 0) + 1, bytes: enc.encode(text) });
+      },
+      del(p) { ws.entries.delete(at(p)); },
+      text(p) { const e = ws.entries.get(at(p)); return e?.bytes && dec.decode(e.bytes); },
+      paths() { return [...ws.entries.values()].filter((e) => e.kind === "file").map((e) => e.path.slice(7)).sort(); },
+      names() { return this.paths().join(","); },
+      trashed(p) { return ws.trash.filter(([q, b]) => q === at(p) && b).map(([, b]) => dec.decode(b)); },
+    };
+  },
+};
 const memStore = () => {
   const m = new Map();
   return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) };
@@ -675,6 +796,96 @@ try {
       ok(rb.state === "error" && /CorruptBlob/.test(rb.message) && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && storeB.get(`sagebrush-cloud-volume:${va}:dev-b`) === baseBefore,
         `pull ${i} fails partway: error, the remote removal NOT applied, nothing to Trash, the base unchanged: ` + JSON.stringify(rb) + " " + fb.names());
     }
+  }
+
+  // ---- a local edit landing during a pull, at the exact step named: never written over, never in Trash. `a` is the
+  // other device; `b` is the one pulling, over each kind of folder
+  const pair = async (folder, o = {}) => {
+    const v = await VolumeSync.create(client1, mockCore, pass);
+    const a = memFiles(), b = FOLDERS[folder]();
+    const sa = new VolumeSync(a, { vid: v, client: client1, repo: await VolumeSync.open(client1, mockCore, v, pass), device: "dev-a", store: memStore() });
+    const sb = new VolumeSync(b.sync, { vid: v, client: client2, repo: await VolumeSync.open(client2, mockCore, v, pass), device: "dev-b", store: memStore(), ...o });
+    return { v, a, b, sa, sb, gen: async () => (await client1.head(v)).generation };
+  };
+  const COPY = "x (conflict, dev-b)";
+  for (const folder of Object.keys(FOLDERS)) {
+    // (x agreed on both, then changed by a; b's own part of the story, then its sync)
+    const pulled = async (story) => {
+      const d = await pair(folder);
+      d.a.put("x", "one");
+      await d.sa.sync();
+      await d.sb.sync();
+      d.a.put("x", "two from a");
+      await d.sa.sync();
+      story(d.b);
+      const s = await d.sb.sync();
+      await d.sa.sync();
+      return { ...d, s };
+    };
+    const both = ({ a, b, s }, mine) => s.state === "idle" && b.text("x") === "two from a" && b.text(COPY) === mine && a.text(COPY) === mine && a.text("x") === "two from a";
+
+    let d = await pulled((b) => { b.del("x"); b.onList = () => b.put("x", "made again"); });
+    ok(both(d, "made again"), folder + ": deleted here, then made again just after the listing, and changed there: both kept: " + d.b.names() + " " + JSON.stringify(d.s));
+
+    d = await pulled((b) => { b.before.write = () => b.put("x", "typed at the write"); });
+    ok(both(d, "typed at the write"), folder + ": an edit after the last check, just before the write: both kept: " + d.b.names() + " " + JSON.stringify(d.s));
+
+    // (another file at its name, which may well be at the same revision)
+    d = await pulled((b) => { b.before.write = () => { b.del("x"); b.put("x", "another file"); }; });
+    ok(both(d, "another file"), folder + ": deleted and made again just before the write: both kept: " + d.b.names() + " " + JSON.stringify(d.s));
+
+    d = await pulled((b) => { b.put("x", "edited"); b.before.write = () => b.put("x", "made after the copy"); });
+    ok(both(d, "edited") && d.b.text("x (conflict, dev-b 2)") === "made after the copy", folder + ": a file made between moving the conflict copy and the write: kept too: " + d.b.names());
+
+    d = await pulled((b) => { b.put("x", "edited"); b.before.rename = () => b.put("x", "edited again"); });
+    ok(both(d, "edited again") && d.b.names() === "x," + COPY, folder + ": an edit just before the conflict copy is moved: the copy holds it: " + d.b.names());
+
+    d = await pulled((b) => { b.put("x", "edited"); b.before.rename = () => b.put(COPY, "already here"); });
+    // (made after the listing, so the next sync's to push)
+    await d.sb.sync();
+    await d.sa.sync();
+    ok(both(d, "already here") && d.b.text("x (conflict, dev-b 2)") === "edited", folder + ": the conflict copy's own name taken just before the move: the next name, both kept: " + d.b.names());
+
+    d = await pair(folder);
+    d.a.put("x", "new from a");
+    await d.sa.sync();
+    d.b.before.write = () => d.b.put("x", "new here too");
+    let s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.text("x") === "new from a" && d.b.text(COPY) === "new here too", folder + ": a new file made on both, here just before the write: both kept: " + d.b.names());
+
+    d = await pair(folder);
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    d.a.del("x");
+    await d.sa.sync();
+    d.b.before.remove = () => d.b.put("x", "typed at the removal");
+    s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.text("x") === "typed at the removal" && !d.b.trashed("x").length, folder + ": an edit just before a remote removal: kept, not in Trash: " + JSON.stringify({ s, trash: d.b.trashed("x") }));
+
+    d = await pair(folder);
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    d.a.del("x");
+    await d.sa.sync();
+    d.b.before.remove = () => { d.b.del("x"); d.b.put("x", "another file"); };
+    s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.text("x") === "another file" && !d.b.trashed("x").length, folder + ": deleted and made again just before a remote removal: kept, not in Trash: " + JSON.stringify(s));
+
+    // (a file that never stops changing: an error, the base where it was, never a sync that runs for ever)
+    d = await pair(folder);
+    d.a.put("x", "one");
+    await d.sa.sync();
+    let n = 0;
+    const again = () => { d.b.put("x", "typed " + n++); d.b.before.rename = again; };
+    d.b.put("x", "typed");
+    d.b.before.rename = again;
+    s = await d.sb.sync();
+    delete d.b.before.rename;
+    ok(s.state === "error" && /kept changing/.test(s.message) && d.b.text("x") === "typed " + (n - 1) && !d.sb.hasBase(), folder + ": a file changing at every try: an error, the last edit kept: " + JSON.stringify({ s, n }));
+    s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.text("x") === "one" && d.b.text(COPY) === "typed " + (n - 1), folder + ": …and the next sync finishes: " + d.b.names());
   }
 
   // ---- conflict names

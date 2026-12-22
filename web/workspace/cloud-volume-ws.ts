@@ -5,6 +5,8 @@ import type { Workspace, Entry } from "./api.ts";
 import type { Files } from "./cloud-volume.ts";
 import { sha256 } from "./cloud-volume.ts";
 
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+
 const join = (folder: string, rel: string) => (folder === "/" ? "/" : folder + "/") + rel;
 
 /** `folder` is the folder's entry as the workspace gives it (stat or mkdir): the base belongs to that folder, so a
@@ -43,6 +45,15 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     const dir = await ws.stat(root);
     if (!dir || dir.kind !== "folder" || dir.fid !== fid) throw new Error(`the drive's folder is missing or has been replaced: ${root}`);
   };
+  // (the entry at rel, if it's a file with these bytes. The change that follows names this very entry and revision, which
+  // the workspace checks holding its lock: no edit, from here or another tab, fits in between)
+  const still = async (rel: string, sha: string): Promise<Entry | null> => {
+    const e = await ws.stat(join(root, rel));
+    await here();
+    return e && e.kind === "file" && (await shaOf(e)) === sha ? e : null;
+  };
+  const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+  const changed = (e: unknown) => codeOf(e) === "conflict" || codeOf(e) === "missing";
   return {
     scope: JSON.stringify([workspace, generation, root, fid]),
     async list(skipped) {
@@ -71,20 +82,51 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       if (!e || e.kind !== "file") throw new Error(`${rel}: no such file`);
       return bytesOf(e);
     },
-    async write(rel, bytes) {
+    async write(rel, bytes, expect) {
+      const p = join(root, rel);
+      if (typeof expect === "string") {
+        const e = await still(rel, expect);
+        if (!e) return false;
+        return ws.write(p, bytes, { base: e.rev ?? 0, expect: asRead(e) }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
+      }
       await here();
       await parents(rel);
-      await ws.putFile(join(root, rel), bytes);
+      if (expect === undefined) await ws.putFile(p, bytes);
+      else {
+        try {
+          await ws.create(p, { content: bytes });
+        } catch (x) {
+          // (a file made there meanwhile; a name taken in any other way is an error, as before)
+          if (codeOf(x) === "exists" && (await ws.stat(p))?.kind === "file") return false;
+          throw x;
+        }
+      }
+      return true;
     },
-    async remove(rel) {
-      await here();
-      const p = join(root, rel), e = await ws.stat(p);
-      if (e) await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+    async remove(rel, expect) {
+      const p = join(root, rel);
+      if (expect === undefined) {
+        await here();
+        const e = await ws.stat(p);
+        if (e) await ws.remove(p, asRead(e));
+        return true;
+      }
+      const e = await still(rel, expect);
+      if (!e) return false;
+      return ws.remove(p, { ...asRead(e), rev: e.rev ?? 0 }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
     },
-    async rename(from, to) {
-      await here();
+    async rename(from, to, expect) {
+      const e = await still(from, expect);
+      if (!e) return "changed";
       await parents(to);
-      await ws.rename(join(root, from), join(root, to));
+      try {
+        await ws.rename(join(root, from), join(root, to), { expect: { ...asRead(e), rev: e.rev ?? 0 } });
+      } catch (x) {
+        if (changed(x)) return "changed";
+        if (codeOf(x) === "exists" && (await ws.stat(join(root, to)))) return "taken";
+        throw x;
+      }
+      return "done";
     },
     watch(f) {
       return ws.watch((c) => {

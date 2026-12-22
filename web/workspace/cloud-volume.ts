@@ -31,10 +31,15 @@ export interface Files {
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
-  write(path: string, bytes: Bytes): Promise<void>;
-  /** to Trash: recoverable */
-  remove(path: string): Promise<void>;
-  rename(from: string, to: string): Promise<void>;
+  // (write, remove and rename take the SHA-256 the file must still have, null for no file there: it is checked in the
+  // change itself, so an edit landing after the caller's last look is never written over or moved away. Not as
+  // expected: nothing changed, and they say so. Without `expect`, write and remove change whatever is there.)
+  /** false if what's there isn't `expect` */
+  write(path: string, bytes: Bytes, expect?: string | null): Promise<boolean>;
+  /** to Trash: recoverable; false if what's there isn't `expect` */
+  remove(path: string, expect?: string): Promise<boolean>;
+  /** "changed" if `from` isn't `expect`, "taken" if something is at `to` */
+  rename(from: string, to: string, expect: string): Promise<"done" | "changed" | "taken">;
   /** called after any change under the folder (to sync soon); returns its unsubscribe */
   watch?(f: () => void): () => void;
 }
@@ -80,6 +85,9 @@ export type SyncState =
   | { state: "volume-missing"; status: number };
 
 type Base = { generation: number; snapshot: string | null; files: Record<string, string> };
+
+/** Attempts at one file of a pull while it keeps changing here. */
+const FILE_TRIES = 20;
 
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const sha256 = async (bytes: Bytes) => hex(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
@@ -293,7 +301,8 @@ export class VolumeSync {
     if (headSnap && base?.snapshot !== head.snapshot) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
-      const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p);
+      const used = new Set<string>(); // (names found taken only when a conflict copy was moved there)
+      const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p) || used.has(p);
       // (written and changed files first, each once its own bytes are read and checked; removals only after all of
       // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
       const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
@@ -302,27 +311,30 @@ export class VolumeSync {
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          if (local.has(p) && (await this.files.sha(p)) === local.get(p)) await this.files.remove(p);
+          // (only what was listed goes to Trash: an edit made since stays)
+          if (local.has(p)) await this.files.remove(p, local.get(p)!);
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
         const sha = await sha256(bytes);
         agreed[p] = sha;
-        const now = await this.files.sha(p);
-        if (now === sha) {
-          ours.delete(p);
-          continue;
+        // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
+        for (let tries = 0; ; tries++) {
+          if (tries === FILE_TRIES) throw new Error(`${p} couldn't be written: it kept changing here, or something that isn't synced has its name`);
+          const now = await this.files.sha(p);
+          if (now === sha) break;
+          // (changed on both sides, or here since it was listed: both kept, ours under a new name)
+          if (now !== null && now !== (baseFiles[p] ?? null)) {
+            const copy = conflictName(p, device, taken);
+            const moved = await this.files.rename(p, copy, now);
+            if (moved === "taken") used.add(copy);
+            if (moved !== "done") continue;
+            local.set(copy, now);
+            ours.set(copy, now);
+            conflicts.push(copy);
+            if (await this.files.write(p, bytes, null)) break;
+          } else if (await this.files.write(p, bytes, now)) break;
         }
-        // (changed on both sides, or changed here since it was listed: both kept, ours under a new name)
-        const changedHere = ours.has(p) ? ours.get(p) !== null : now !== null && now !== (baseFiles[p] ?? null);
-        if (now !== null && changedHere) {
-          const copy = conflictName(p, device, taken);
-          await this.files.rename(p, copy);
-          local.set(copy, now);
-          ours.set(copy, now);
-          conflicts.push(copy);
-        }
-        await this.files.write(p, bytes);
         ours.delete(p);
       }
     }
