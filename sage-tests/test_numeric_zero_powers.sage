@@ -110,3 +110,45 @@ D, E = NumberField(X^3-2, 'd', embedding=1.2), NumberField(X^3-2, 'd', embedding
 for A, B in ((S, N3), (N3, S), (D, E), (S, QuadraticField(2)), (S, Z)):
     check(lambda: A.gen() + B.gen())
     check(lambda: A.gen() == B.gen())
+
+# 9. An undefined power of 0 as part of an expression: equal expressions are
+# equal, the rest decides where it cancels, and substitution leaves it.
+f = function('f')
+z = 0^(-pi)
+check(lambda: (bool(z == 0^(-pi)), bool(z != 0^(-pi)), {z: 1}[0^(-pi)], z in [0^(-pi)], bool(1/0^pi == z), bool(0^(pi*I) == 0^(pi*I))))
+check(lambda: (bool(x + z == x + 0^(-pi)), bool(x + z == 2*x + z), bool(z == z + 1), bool(z < z), bool(z <= z)))
+check(lambda: (bool(f(0^I) == f(0^I)), bool(f(0^I) != f(0^I)), bool(x^(0^I) == x^(0^I)), {f(0^I): 3}[f(0^I)], bool(sin(0^I) == sin(0^I))))
+check(lambda: (vector([z, 1]) == vector([z, 1]), bool(0^I + 1 == 0^I + 1), bool(0^I + x == 0^I + x)))
+check(lambda: bool(0^I == 0^I))
+check(lambda: bool(0^(-1+I) == 0^(-1+I)))
+check(lambda: bool(f(0^I) == f(0^(2*I))))
+check(lambda: bool(sin(0^I) == 0))
+check(lambda: bool(z < 0))
+check(lambda: ((f(0^I)*x).subs(x=2), (f(0^(1+I))*x).subs(x=2), (x < 1^I).subs(x=0), (x == 0^I).subs(x=1), (x < 0^(1+I)).subs(x=0)))
+check(lambda: ((f(1^I) + x).subs(x=1), (sin(0^(1+I))*x).subs(x=2), (x^(0^I)).subs(x=2), ((0^(1+I))^x).subs(x=2)))
+check(lambda: ((0^I)^x).subs(x=2))
+check(lambda: (f(0^I)*x^I).subs(x=0))
+
+# 10. Powers of a held power: evaluated for an integer exponent, or where the
+# product of the exponents is real.
+check(lambda: ((0^(1+I))^(1/2), sqrt(0^(1+I)), sqrt(1^I), sqrt(0^I), (1^I)^(1/3), (0^(1+I))^(-1/2), (0^(1+I))^SR(1/2)))
+check(lambda: ((0^(1+I))^I, (0^(1+I))^(1+I), (0^(1+I))^(1-I), (1^I)^I, (0^I)^0, (0^I)^1, (0^(1+I))^3, (1^I)^(-1)))
+check(lambda: (0^I)^2)
+check(lambda: (0^I)^I)
+check(lambda: (0^(1+I))^(-1+I))
+check(lambda: bool((0^(1+I))^I == 0))
+check(lambda: (bool(sqrt(1^I) == 1), bool(sqrt(0^(1+I)) == 0), N(sqrt(0^(1+I))), N(sqrt(1^I))))
+
+# 11. Nested and symbolic powers of units, by the principal logarithm.
+check(lambda: (bool((-1)^(7/3+2*I) == (-1)^(1/3)*e^(-2*pi)), bool((I^I)^I == -I), bool((-1)^(I*sqrt(2)) == e^(-pi*sqrt(2)))))
+check(lambda: (bool(abs((-1)^(1+I)) == e^(-pi)), bool((-1)^(1+pi*I) == -e^(-pi^2)), bool((I^(5/2+I))^2 == I^(5+2*I))))
+check(lambda: (bool(((-1)^(1/2+I))^(1/2) == I^(1/2+I)), bool(I^(1/3+I) == I^(1/3)*e^(-pi/2)), bool((-1)^(1/6+I) == I^(1/3)*e^(-pi))))
+
+# 12. psi at 1 and 2 in coarse and directed fields, and in RR and CC.
+for p in (2, 10, 20, 53, 64, 200):
+    for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+        R = RealField(p, rnd=rnd)
+        check(lambda: [psi(R(k)).exact_rational() for k in (1, 2, 3)])
+check(lambda: (psi(RealField(20)(2)).str(), psi(1.0), psi(2.0), psi(-0.5), psi(0.1), psi(-1e15-0.5), psi(CC(-0.5)), psi(SR(-0.5))))
+check(lambda: [psi(RR(k)/7).exact_rational() for k in (-20, -9, 1, 5, 12, 100, 7001)])
+check(lambda: (psi(RR(0)), psi(RR(-2)), psi(RR(1e-310)), psi(RR('1e400'))))

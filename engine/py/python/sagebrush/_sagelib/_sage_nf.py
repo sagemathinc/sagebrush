@@ -101,6 +101,17 @@ def _count_real_classes(D):
     return h
 
 
+# the hashes that do not give a rational's residue
+_NO_RESIDUE = frozenset((-2, _sys.hash_info.inf, -_sys.hash_info.inf))
+
+
+def _residue(x):
+    """The rational x modulo the prime of Python's numeric hashes (-1 when it
+    divides the denominator)."""
+    x, P = _F(x), _sys.hash_info.modulus
+    return -1 if x.denominator % P == 0 else x.numerator * pow(x.denominator, -1, P) % P
+
+
 def _q(c):
     """A coefficient for printing: int or a Sage Rational."""
     f = _F(c)
@@ -368,6 +379,20 @@ class NumberField_absolute(_ParentMethods):
             return 1 if (t.real() if t._is_real() else t.imag()) > 0 else -1
         emb = getattr(self, "_emb", None)
         return None if not emb else -1 if emb.startswith("-") else 1
+
+    @_ft.cached_property
+    def _hash_constants(self):
+        """(P, p, q) for an embedded quadratic field: P the prime of Python's
+        hashes, y^2 + py + q the model's polynomial modulo P (p None when P
+        divides a denominator); None for another field."""
+        if self._root_sign is None:
+            return None
+        q, p = self._monic_quadratic()
+        P, d = _sys.hash_info.modulus, _F(self._d)
+        r, s = _F(p) * d, _F(q) * d * d
+        if r.denominator % P == 0 or s.denominator % P == 0:
+            return P, None, None
+        return P, _residue(r), _residue(s)
 
     def _monic_quadratic(self):
         q, p, lead = self._uf
@@ -1432,10 +1457,18 @@ class NumberFieldElement:
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        if self._K._root_sign is not None:
-            # (equal numbers of two embedded quadratic fields hash equal)
-            (a, b), (q, p) = self._K._to_user(self._c), self._K._monic_quadratic()
-            return hash((2 * a - b * p, a * a - a * b * p + b * b * q))
+        constants = self._K._hash_constants
+        if constants is not None:
+            # (equal numbers of two embedded quadratic fields hash equal: the
+            # trace and the norm, modulo the prime of Python's own hash of a
+            # rational, which is its residue except for -1 and for a
+            # denominator divisible by that prime)
+            P, p, q = constants
+            a, b = map(hash, self._c)
+            if p is None or a in _NO_RESIDUE or b in _NO_RESIDUE:
+                (a, b), (q, p) = self._K._to_user(self._c), self._K._monic_quadratic()
+                return hash((_residue(2 * a - b * p), _residue(a * a - a * b * p + b * b * q)))
+            return hash(((2 * a - b * p) % P, (a * a - a * b * p + b * b * q) % P))
         return hash(tuple(self._c))
 
     def __eq__(self, other):

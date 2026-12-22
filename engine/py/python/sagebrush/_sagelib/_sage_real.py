@@ -4312,22 +4312,26 @@ def _digamma_at(F, q):
         G = RealField(W)
         t = 1 - q if q < 0 else q
         n = max(0, W // 5 + 10 - math.floor(t))
-        y = G(t + n)
-        head = y.log()
-        s = G(0)
-        for j in range(n):
-            s = s + 1 / G(t + j)
-        v = head - 1 / (2 * y)
-        y2 = y * y
-        power, k = y2, 1
+        head = G(t + n).log()
+        # the sums in fixed point, at scale 2^W
+        num, den = t.numerator, t.denominator
+        s = sum((den << W) // (num + j * den) for j in range(n))
+        z = (den << W) // (num + n * den)       # 1/y
+        z2 = z * z >> W
+        # (y^-2k as power 2^-scale with W significant bits: B_2k is large
+        # where it is small)
+        r, power, scale, k = s + (z >> 1), z2, W, 1
         while True:
-            term = G(_bernoulli_list(64 * (k // 32 + 1))[2 * k]) / (2 * k * power)
-            v = v - term
-            if term._mag() < -W:
+            b = _bernoulli_list(64 * (k // 32 + 1))[2 * k]
+            term = (b.numerator * power >> scale - W) // (2 * k * b.denominator)
+            if term in (0, -1):
                 break
-            power, k = power * y2, k + 1
-        v = v - s
-        big = max(head._mag(), s._mag() if n else 0, 2)
+            r += term
+            power, scale, k = power * z2, scale + W, k + 1
+            extra = max(0, power.bit_length() - W)
+            power, scale = power >> extra, scale - extra
+        v = head - G._fixed(r, W)
+        big = max(head._mag(), s.bit_length() - W, 2)
         if q < 0:
             # psi(q) = psi(1 - q) - pi cot(pi q), by q's offset from an integer
             f = q - round(q)
@@ -4338,7 +4342,7 @@ def _digamma_at(F, q):
                 v = v - c
         # the absolute error is below 2^(big + lost - W): near a zero of psi
         # the cancelled bits have to be made up
-        lost = n.bit_length() + 5
+        lost = (n + k).bit_length() + 5
         if v._m and big - v._mag() + lost <= guard:
             return F(v)
         guard *= 2
