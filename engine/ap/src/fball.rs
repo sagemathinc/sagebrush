@@ -177,12 +177,18 @@ impl FBall {
         Mag::from_u128_up(uabs(self.m), self.e)
     }
 
-    /// x / k for an integer k != 0: (m 2^6) / k truncated, error below one
-    /// unit (2^(e-6)), the radius divided by |k| (rounded up).
+    /// x / k for an integer k != 0: (m 2^sh) / k truncated, with m 2^sh
+    /// filling 126 bits, so the error is below one unit (2^(e-sh)); the
+    /// radius divided by |k| (rounded up).
     pub fn div_i64(&self, k: i64) -> FBall {
-        let q = (self.m << 6) / k as i128;
-        let r = self.r.div_u64(k.unsigned_abs()).add(Mag::pow2(self.e - 6));
-        FBall { m: q, e: self.e - 6, r }.norm()
+        if self.m == 0 {
+            return FBall { m: 0, e: self.e, r: self.r.div_u64(k.unsigned_abs()) };
+        }
+        let sh = 126 - bits(uabs(self.m));
+        let q = (self.m << sh) / k as i128;
+        let e = self.e - sh as i64;
+        let r = self.r.div_u64(k.unsigned_abs()).add(Mag::pow2(e));
+        FBall { m: q, e, r }.norm()
     }
 
     pub fn mul_i64(&self, k: i64) -> FBall {
