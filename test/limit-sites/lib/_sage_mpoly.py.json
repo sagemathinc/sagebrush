@@ -19,10 +19,17 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
- "lib/_sage_mpoly.py :: MPolynomial.__getitem__ :: raise OverflowError(\"value too large to convert to int\") #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Sage 10.10 raises OverflowError for an exponent outside the signed C int range."
+ "lib/_sage_mpoly.py :: AffineSpace :: raise NotImplementedError(\"AffineSpace is available only for the affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"Curve is available only for affine plane curves over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"curves require a global term order\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
  },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
@@ -31,11 +38,6 @@
  "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
- },
- "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (Groebner bases over ZZ are not implemented for this operation; change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "This operation requires a basis over a field."
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -122,6 +124,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
   "owner": "multivariate polynomials",
@@ -136,6 +142,34 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
+  "class": "none",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Selects another engine route after a packing refusal."
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.__getitem__ :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage 10.10 raises OverflowError for an exponent outside the signed C int range."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (Groebner bases over ZZ are not implemented for this operation; change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "This operation requires a basis over a field."
  },
  "lib/_sage_mpoly.py :: _divide :: limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
@@ -166,20 +200,6 @@
   },
   "owner": "multivariate polynomials",
   "reason": "Charge the live division heap and remainder against the integer basis allowance before expansion."
- },
- "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
-  "class": "none",
-  "owner": "multivariate polynomials",
-  "reason": "Selects another engine route after a packing refusal."
- },
- "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
-  "class": "none",
-  "owner": "multivariate polynomials",
-  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
- },
- "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
-  "class": "none",
-  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: _strong_basis :: limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
