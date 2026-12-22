@@ -264,13 +264,18 @@ def test_gc():
     p.wait()
     open(os.path.join(host, "%d-1" % p.pid), "w").close()
     open(os.path.join(host, "%d-1" % os.getppid()), "w").close()
-    # (real time: a pass may stop at its deadline before reaching the new entries, after the earlier passes' cursor,
-    # on a slow runner; so passes until one completes, as the collection is meant to work: bounded)
+    # (real time: a slow runner's pass may stop at its deadline.  The new entries' place in the directory order is
+    # arbitrary, so a cursor left by the passes above could be after them, and a pass resuming there completes without
+    # examining them: without a cursor the next pass starts at the first entry, and passes until one completes,
+    # bounded, examine every entry)
+    cursor = os.path.join(root, ".plot3d-gc.cursor")
+    if os.path.exists(cursor):
+        os.unlink(cursor)
     for _ in range(1000):
         rec = P3._gc_temps(root)
         if not rec["stopped"] and not rec.get("cursor_lost"):
             break
-    assert not rec["stopped"], rec
+    assert not rec["stopped"] and not rec.get("cursor_lost"), rec
     assert not os.path.exists(os.path.join(host, "%d-1" % p.pid)) or P3._pid_alive(p.pid)  # (unless the pid was reused already)
     assert os.path.exists(os.path.join(host, "%d-1" % os.getppid()))
     print("gc: live, own and foreign kept; dead removed; the cursor progresses; one log backup: ok")
