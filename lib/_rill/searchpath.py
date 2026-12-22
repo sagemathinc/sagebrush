@@ -137,6 +137,7 @@ def attach(sess, call, args):
     from .envs import AttachedFrame
     entry = Database(name, AttachedFrame(sess, name, objects, isinstance(what, REnv)))
     sess.attached.insert(k, entry)
+    sess.note_bindings(objects)
     sess.values = collections.ChainMap(*(maps[:k] + [objects] + maps[k:]))
     if warn:
         _conflicts(sess, entry, objects, k)

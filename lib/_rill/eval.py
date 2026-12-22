@@ -101,6 +101,8 @@ class EnvFrame:
     of a hashed one's names then depends on)."""
     __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
     left = False
+    # (home()'s answer past an attached object's environment, envs._PastFrame)
+    past = None
 
     def __init__(self, parent, size):
         self.parent = parent
@@ -378,7 +380,7 @@ class Session:
     def _bind_scoped(self, name, val, superassign=False):
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
         searches from the parent of the current one (with()'s enclosing data, then the global environment), and
-        past those R's locked base bindings (_superassign_check)."""
+        past those the search path (_past_global)."""
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
         if not superassign:
@@ -388,20 +390,40 @@ class Session:
             if name in scope:
                 scope[name] = val
                 return
-        if not (self.scopes and name in self.globals):
-            self._superassign_check(name)
-        self.globals[name] = val
+        home = None if self.scopes and name in self.globals else self._past_global(name)
+        (self.globals if home is None else home.bindings)[name] = val
 
-    def _superassign_check(self, name):
-        """x <<- v at top level searches the global environment's parents (the attached packages and base), never
-        the global environment itself: a name bound there is locked, R 4.5.3's "cannot change value of locked
-        binding for 'pi'" (sum <- 2; sum <<- 3 too); any other name is assigned in the global environment.  A
-        name starting with "." may be one of base's internals, which Rill doesn't list: refused."""
+    def _past_global(self, name, start=0):
+        """The frame x <<- v binds x in past the global environment, from entry start of the attached ones: the first
+        attached object's that has it (R 4.5.3: attach(list(x = 1)); x <<- 2 changes the attached copy), or None, the
+        global environment, for a name bound nowhere there.  One of a package's or base's is locked, R 4.5.3's
+        "cannot change value of locked binding for 'pi'" (sum <- 2; sum <<- 3 too).  A name starting with "." may be
+        one of base's internals, which Rill doesn't list: refused."""
         from .r_names import NAMES
-        if name in NAMES or name in DATASETS or name in self.values or name in self.builtins:
+        values = self.values
+        if self.attached:
+            for entry, objects in list(zip(self.attached, values.maps))[start:]:
+                if name in objects:
+                    if isinstance(entry, str):
+                        raise RError("cannot change value of locked binding for '%s'" % name)
+                    return entry.frame
+            values = values.maps[len(self.attached)]
+        if name in NAMES or name in DATASETS or name in values or name in self.builtins:
             raise RError("cannot change value of locked binding for '%s'" % name)
         if name.startswith("."):
             raise NotSupported("<<- to a name starting with '.'")
+        return None
+
+    def home(self, name, frame):
+        """The frame <<- and assign(inherits = TRUE) bind name in, from frame up: the first that has it, else the
+        global environment (None)."""
+        while frame is not None and not isinstance(frame, SpecialFrame):
+            if isinstance(frame, EnvFrame) and frame.past is not None:
+                return frame.past(name)
+            if name in frame.bindings:
+                return frame
+            frame = frame.parent
+        return frame if frame is not None or name in self.globals else self._past_global(name)
 
     # ---------------------------------------------------------------- lookup
 
@@ -409,15 +431,9 @@ class Session:
         return self.globals if frame is None else frame.bindings
 
     def _assignment_frame(self, name, superassign):
-        frame = self.frame
-        if superassign:
-            if frame is not None:
-                frame = frame.parent
-                while frame is not None and name not in frame.bindings:
-                    frame = frame.parent
-            if frame is None and (self.frame is None or name not in self.globals):
-                self._superassign_check(name)
-        return frame
+        if not superassign:
+            return self.frame
+        return self._past_global(name) if self.frame is None else self.home(name, self.frame.parent)
 
     def _store(self, name, value, superassign=False):
         if self.scopes:
@@ -780,6 +796,12 @@ class Session:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
+        if isinstance(target, _Promise):
+            konts.append(("find_function", call, _PAST_GLOBAL, syntax))
+            if self.scopes or self.data_columns is not None:
+                konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                self.scopes, self.data_columns = [], None
+            return "eval", target, None
         if target is not None:
             return self._invoke(target, called, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "match.arg", "match.call"):
@@ -1288,6 +1310,9 @@ class Session:
                     break
                 frame = owner.parent
             target = self.attached_function(name)
+            while isinstance(target, _Promise):
+                self.evaluate(target)
+                target = self.attached_function(name)
             if target is not None:
                 return target
             self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
@@ -1370,10 +1395,16 @@ class Session:
         return None
 
     def attached_function(self, name):
-        """The newest attached package's function `name` (packages.py), or None."""
+        """The newest attached package's or object's function `name` (packages.py, searchpath.py), or None.  An
+        unforced promise on the way is the result: the caller forces it and asks again, as R's lookup of a function
+        goes on past one of another value (R 4.5.3: delayedAssign("f", sqrt, assign.env = e); f(16) is 4)."""
         if self.attached:
             for m in self.values.maps[:-1]:
                 v = m.get(name)
+                if isinstance(v, _Promise):
+                    if v.value is UNFORCED:
+                        return v
+                    v = v.value
                 if isinstance(v, (RClosure, RBuiltin)):
                     return v
         return None
@@ -1414,11 +1445,25 @@ class Session:
             # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
             objs = [None] * n
             superassign = e.fn.name == "<<-"
-            frame = self._assignment_frame(var, superassign)
+            try:
+                frame = self._assignment_frame(var, superassign)
+            except RError as err:
+                # (R 4.5.3: f <- function() letters[1] <<- "z"; f() is "Error in letters[1] <<- "z" :")
+                err.call = e
+                raise
             if superassign:
-                binding, _ = self._binding(var, frame)
+                # (at top level the global environment's own x isn't looked at: R 4.5.3, x <- 1; x[2] <<- 3)
+                binding = None if frame is None and self.frame is None else self._binding(var, frame)[0]
                 if binding is None:
-                    raise RError("object '%s' not found" % var, e)
+                    # (R names the call of the enclosing function while it runs, else none, R 4.5.3:
+                    # f <- function() { g <- function() x[1] <<- 3; g() }; f() is "Error in f() :")
+                    outer = self.frame.parent if self.frame is not None else None
+                    err = RError("object '%s' not found" % var)
+                    if isinstance(outer, EnvFrame) or outer is not None and any(
+                            k[0] == "closure" and k[1] is outer for konts2 in self.stacks for k in konts2):
+                        err.call = outer.call
+                    err.contextualized = err.call is None
+                    raise err
                 if binding is MISSING:
                     raise _missing_error(var)
                 objs[-1] = self.evaluate(binding) if isinstance(binding, _Promise) else binding
@@ -1568,8 +1613,8 @@ class Session:
             elif isinstance(target, RVector) and target.type == "character" and len(target.data) == 1:
                 tname = target.data[0]
             elif isinstance(target, Lang):
-                if name == "<<-" and self.frame is None:
-                    raise NotSupported("replacement with <<-")
+                if name == "<<-" and self.scopes:
+                    raise NotSupported("replacement with <<- inside with()")
                 # (the value first, then each level's arguments, then the replacement: _replace)
                 konts.append(("repl", e, None))
                 return "eval", args[1][1], None

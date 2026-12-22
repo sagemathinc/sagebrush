@@ -6,7 +6,7 @@ refused: design/rill.md section 5.9."""
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, SYNTAX_CALLS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
+from .eval import (DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
                    _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, PathFrame, RBuiltin, RClosure, REnv, RList,
@@ -24,9 +24,7 @@ class AttachedFrame(EnvFrame):
     __slots__ = ("name", "copied")
 
     def __init__(self, sess, name, bindings, copied):
-        past = EnvFrame(None, None)
-        past.bindings = _Past(sess, self)
-        EnvFrame.__init__(self, past, HASH_SIZE)
+        EnvFrame.__init__(self, _PastFrame(sess, self), HASH_SIZE)
         self.name, self.bindings, self.copied = name, bindings, copied
 
 
@@ -51,11 +49,24 @@ class _Past:
     def get(self, name, default=None):
         return default
 
-    def __setitem__(self, name, value):
-        # (<<- to a global variable: R finds the name nowhere past the attached object, and assigns it there)
-        if name in self.sess.values or _maybe_r(name):
-            raise NotSupported("<<- of '%s' from an attached object's environment" % name)
-        self.sess.globals[name] = value
+
+class _PastFrame(EnvFrame):
+    """The frame of those bindings, an AttachedFrame's parent."""
+    __slots__ = ("sess", "frame")
+
+    def __init__(self, sess, frame):
+        EnvFrame.__init__(self, None, None)
+        self.sess, self.frame = sess, frame
+        self.bindings = _Past(sess, frame)
+
+    def past(self, name):
+        """The frame <<- binds name in from here (Session.home): a later entry's, or the global environment (None)."""
+        k = _attached_index(self.sess, self.frame)
+        if k is None and _maybe_r(name):
+            from .base_names import BASE
+            if name not in BASE:
+                raise NotSupported("<<- of '%s' from a detached object's environment" % name)
+        return self.sess._past_global(name, len(self.sess.attached) if k is None else k + 1)
 
 
 def _maybe_r(name):
@@ -603,9 +614,7 @@ def _list2env_forced(sess, call, args):
         bindings, out = frame.bindings, REnv(frame)
     # (a binding holds two references, its name and its value, which the list shares)
     with mem.reserve(len(names), "list", (len(names), "list")):
-        if isinstance(frame, AttachedFrame):
-            for n, v in zip(names, x.data):
-                check_attached(n, v)
+        sess.note_bindings(names)
         for n, v in zip(names, x.data):
             bindings[n] = v
             if frame is not None and not isinstance(frame, SpecialFrame):
@@ -756,19 +765,15 @@ def _assign(sess, call, args):
     inherits = _arg(args, "inherits")
     if inherits is not None and _flag(inherits, "inherits"):
         # (as <<- does: where name is bound, else in the global environment; R 4.5.3)
-        f = frame
-        while f is not None and not isinstance(f, SpecialFrame) and name not in f.bindings:
-            f = f.parent
+        try:
+            f = sess.home(name, frame)
+        except RError as err:
+            # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
+            err.call = call
+            raise
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
-        if f is None and name not in sess.globals:
-            # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
-            try:
-                sess._superassign_check(name)
-            except RError as err:
-                err.call = call
-                raise
         frame = f
     bind(sess, frame, name, value, call)
     sess.visible = False
@@ -780,27 +785,12 @@ def bind(sess, frame, name, value, call):
         if frame is EMPTY_ENV.frame:
             raise RError("cannot assign values in the empty environment", call)
         raise NotSupported("assigning in base's or a package's environment")
-    if isinstance(frame, AttachedFrame):
-        check_attached(name, value)
+    sess.note_bindings((name,))
     if frame is None:
         sess.globals[name] = value
     else:
         frame.bindings[name] = value
         frame.missing.discard(name)
-
-
-def check_attached(name, value):
-    """Refuse a binding on the search path that a call wouldn't find there: a function named as syntax, which the
-    evaluator looks for only in frames, or a promise of one (R 4.5.3: attach(list(k = 1)); assign("(", function(x) 99,
-    pos = 2); (1) is 99)."""
-    if name in SYNTAX_CALLS and isinstance(value, (RClosure, RBuiltin, _Promise)):
-        raise NotSupported("a function named '%s' on the search path" % name)
-    if isinstance(value, _Promise) and (_maybe_r(name) or not isinstance(value.expr, (RVector, Sym)) and not (
-            isinstance(value.expr, Lang) and isinstance(value.expr.fn, Sym) and value.expr.fn.name in _ARITHMETIC)):
-        raise NotSupported("delayedAssign() on the search path of what may be a function")
-
-
-_ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", ":", "c"))
 
 
 def _forced_value(sess, v, call):

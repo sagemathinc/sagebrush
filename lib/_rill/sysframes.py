@@ -140,6 +140,9 @@ def _function_named(sess, name, frame, call):
             break
         frame = owner.parent
     value = sess.attached_function(name)
+    while isinstance(value, _Promise):
+        yield value
+        value = sess.attached_function(name)
     if value is not None:
         return value
     if name in EVALUATED:

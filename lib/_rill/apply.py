@@ -107,6 +107,9 @@ def _target(sess, value, call):
                 break
             frame = owner.parent
         target = sess.attached_function(name)
+        while isinstance(target, _Promise):
+            yield target
+            target = sess.attached_function(name)
         if target is not None:
             return target
         if name != "ifelse":
@@ -272,7 +275,11 @@ def _na_tag_target(sess, target, frame, what):
             if owner is None:
                 break
             frame = owner.parent
-        target = resolved or sess.attached_function(name) or RBuiltin(name)
+        attached = None if resolved else sess.attached_function(name)
+        while isinstance(attached, _Promise):
+            yield attached
+            attached = sess.attached_function(name)
+        target = resolved or attached or RBuiltin(name)
     if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
         raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
     return True

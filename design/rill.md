@@ -226,8 +226,11 @@ refused with any other package attached.
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
-detached only base's names are past it (base_names.py).  A function named as syntax ("(", "if") can't be assigned
-there.  as.environment(-1) is where the innermost function running was called from, R's own closures included: an
+detached only base's names are past it (base_names.py).  <<- and assign(inherits = TRUE)
+past the global environment change the first attached object's copy that has the name (Session._past_global); a
+package's and base's names are locked.  A call that finds
+a name bound to a promise there forces it, and a function there named as syntax ("(", "if") is the one called.
+as.environment(-1) is where the innermost function running was called from, R's own closures included: an
 argument R forces in the function's own frame is known, and one inside tryCatch(), try(), local() or
 suppressWarnings(), or in a tryCatch() handler, is refused.
 
