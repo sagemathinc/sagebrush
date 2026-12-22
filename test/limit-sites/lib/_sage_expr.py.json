@@ -443,6 +443,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: _zero_power :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "_zero_power reads the exponent's value to choose 0, 1 or a ValueError; an exponent with no value there stays symbolic, so it refuses nothing"
+ },
  "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
   "class": "none",
   "owner": "Sage numerics",
