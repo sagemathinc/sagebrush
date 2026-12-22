@@ -56,3 +56,16 @@ e.g. for x^2 - 79 and S the primes above 3:
 
 The test checks that Sage's S-units have exponents of determinant +-1 in
 Sagebrush's generators and that exp(log(u)) == u.
+
+## Generators of principal prime ideals
+
+A principal prime ideal prints one generator when the cheap search finds one
+(NumberFieldIdeal._generator: the Gauss or LLL-reduced basis, then up to 40
+LLL bases under random weights in quadratic fields and 12 in degree 3 and 4,
+at log scales up to log |d|, without the regulator or the class group). The
+generator may differ from Sage's by a unit (for x^2 - 6 the primes above 3 and
+5 print (a + 3) and (a + 1), Sage (-a + 3) and (-a - 1)), so the test compares
+the ideals they generate. In real quadratic fields with large regulators some
+principal primes still print two generators: of the 10,270 degree-one primes
+below 60 in Q(sqrt(d)), d < 1000 squarefree, 4,581 of the 5,764 principal ones
+print one generator (each checked equal to the prime in Sage).

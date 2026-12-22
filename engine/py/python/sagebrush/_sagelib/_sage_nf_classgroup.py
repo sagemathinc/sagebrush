@@ -300,25 +300,35 @@ def _smith(rows, k, h):
     return d, V, Vi
 
 
+def _class_bound(K, unconditional=False):
+    """(B, kind): the prime ideals of norm at most B generate the class group.
+    Minkowski's bound always; Bach's 12 log^2 |d| when smaller, but only when
+    ERH may be assumed (E. Bach, Math. Comp. 55 (1990)), never for
+    unconditional=True."""
+    n, r2 = K.degree(), K.signature()[1]
+    D = abs(K.discriminant())
+    mink = int(_math.sqrt(D) * (4 / _math.pi) ** r2 * _math.factorial(n) / n ** n) + 1
+    bach = int(12 * _math.log(D) ** 2) if D > 1 else 0
+    if unconditional or mink <= bach:
+        return mink, "Minkowski"
+    return bach, "Bach"
+
+
 class _ClassLog:
     """Generators of the class group and discrete logarithms: relations among
-    the prime ideals of norm up to Minkowski's bound (they generate) or, if
-    smaller, Bach's bound 12 log^2 |d| (under ERH: E. Bach, Math. Comp. 55
-    (1990)), from elements whose norms factor over them. Their lattice is the
-    full relation lattice once its determinant equals the class number."""
+    the prime ideals up to the bound of _class_bound, from elements whose norms
+    factor over them. Their lattice is the full relation lattice once its
+    determinant equals the class number."""
 
-    def __init__(self, K, h, cyc):
+    def __init__(self, K, h, cyc, unconditional=False):
         from _sage_nf import _sa
-        self.K, self.h, self.cyc = K, h, tuple(cyc)
+        self.K, self.h, self.cyc, self.unconditional = K, h, tuple(cyc), unconditional
         A = self.A = _arith(K)
         if not A.prec:
             A._set_prec(256)
-        n, D = A.n, abs(K.discriminant())
-        r2 = A.r2
-        mink = _math.sqrt(D) * (4 / _math.pi) ** r2 * _math.factorial(n) / n ** n
-        bound = int(min(mink, 12 * _math.log(D) ** 2))
+        bound, kind = _class_bound(K, unconditional)
         if bound > 3000:
-            raise NotImplementedError("class group generators: the factor base bound %d is too large" % bound)
+            raise NotImplementedError("class group generators: the factor base bound %d (%s) is too large" % (bound, kind))
         self.fb = []
         p = 2
         while p <= bound:
@@ -362,7 +372,10 @@ class _ClassLog:
         """Elements of the lattice of rows M (O_K coordinates) found by LLL
         under random weights, with their norms."""
         A, n = self.A, self.A.n
+        if not hasattr(self, "work"):
+            self.work = _Work(self.K, "class group: the relation search reached its work bound")
         for _ in range(tries):
+            self.work.spend(n * (n + 1) // 2)
             v = [rng.uniform(-1.5, 1.5) for _ in range(A.r1 + A.r2)]
             R = A.rows(v)
             m = len(R[0]) - n
@@ -408,6 +421,7 @@ class _ClassLog:
             return self.log_vector([int(P == I) for P in self.fb])
         num, den = I.integral_split()
         rng = random.Random(11)
+        self.work = _Work(K, "could not find the class of this ideal within the search's work bound")
         N_I = int(num.norm())
         vI = [num.valuation(P) for P in self.fb]
         # the part of num outside the factor base
@@ -455,10 +469,14 @@ class _ClassLog:
 
 
 def _class_log(C):
+    # (cached per invariants and proof policy; an unconditional one also
+    # serves the default policy, never the converse)
     K = C.number_field()
-    L = K.__dict__.get("_class_log")
-    if L is None or L.cyc != tuple(C.invariants()):
-        L = K.__dict__["_class_log"] = _ClassLog(K, C.order(), C.invariants())
+    cache = K.__dict__.setdefault("_class_log", {})
+    key = (tuple(C.invariants()), bool(C._unconditional))
+    L = cache.get(key) or cache.get((key[0], True))
+    if L is None:
+        L = cache[key] = _ClassLog(K, C.order(), C.invariants(), key[1])
     return L
 
 
@@ -497,9 +515,14 @@ class ClassGroup(_AbelianGroup):
         sage: C.order(), C.is_cyclic()
         (3, True)
     """
-    def __init__(self, K, h=None, cyc=None):
+    # (unconditional: the class group was proven without ERH, and so must be
+    # every class computed in it; pickles from before have the default)
+    _unconditional = False
+
+    def __init__(self, K, h=None, cyc=None, unconditional=False):
         # Use the exact data chosen by class_group.
         self._K = K
+        self._unconditional = bool(unconditional)
         if cyc is None:
             d = K._bnfdata()
             h, cyc = d["h"], d["cyc"]
@@ -770,6 +793,21 @@ def _unit_power(v, e):
 # regulator: Reg(basis) = [U : <basis, torsion>] R, so the index is 1.
 
 _LN2 = 0.6931471805599453
+
+# The searches below are randomized; each stops after a fixed amount of work,
+# counted in elements examined, weighted by n^2/36 for degree n (about 15 s
+# for a sextic in the wasm engine): a refusal is deterministic and prompt.
+_SEARCH_WORK = 12000
+
+
+class _Work:
+    def __init__(self, K, what):
+        self.left, self.cost, self.what = _SEARCH_WORK * 36, K.degree() ** 2, what
+
+    def spend(self, k=1):
+        self.left -= k * self.cost
+        if self.left < 0:
+            raise NotImplementedError(self.what)
 
 
 def _qsolve(M, b):
@@ -1113,6 +1151,7 @@ def _general_units(K, R_str, rounds=None):
     rounds = rounds or 300 * r
     A._set_prec(256)
     basis, buckets = [], {}
+    work = _Work(K, "fundamental units of this field: no basis of index 1 was proven within the search's work bound")
 
     def add(u):
         l = A.logs(u)
@@ -1167,6 +1206,7 @@ def _general_units(K, R_str, rounds=None):
             if k % p or any(p % q == 0 for q in range(2, p)) or p ** r > 3000:
                 continue
             for a in _projective_points(p, r):
+                work.spend(A.n)
                 target = [sum(e * x[1][t] for e, x in zip(a, basis)) / p for t in range(r + 1)]
                 eta = A.product([x[0] for x in basis], a)
                 for c in _short_vectors(A, A.n, [-t for t in target]):
@@ -1186,6 +1226,7 @@ def _general_units(K, R_str, rounds=None):
         red = [row[-A.n:] for row in _nf_lll(A.rows([t - mean for t in v]))]
         # (the rows and their sums and differences in pairs)
         elts = red + [[x + s * y for x, y in zip(p, q)] for i, p in enumerate(red) for q in red[i + 1:] for s in (1, -1)]
+        work.spend(len(elts))
         for c in elts:
             l = A.logs(c)
             if l is None or sum(e * t for e, t in zip(A.e, l)) > 40:
@@ -1221,7 +1262,7 @@ def _general_units(K, R_str, rounds=None):
                         return A, units
                     break
                 digits *= 2
-    raise NotImplementedError("fundamental units of this field: no basis of index 1 was proven within %d searches" % rounds)
+    raise NotImplementedError("fundamental units of this field: no basis of index 1 was proven within %d rounds" % rounds)
 
 
 def _arith(K):
@@ -1665,7 +1706,7 @@ def _s_generators(K, primes, proof):
     return tuple(gens), E
 
 
-def _principal_generator(K, I, rounds=2000):
+def _principal_generator(K, I, rounds=2000, top=None):
     """A generator of the principal fractional ideal I: an element of its
     numerator whose norm has the numerator's absolute norm, found by LLL
     under random weights (exact check)."""
@@ -1679,8 +1720,11 @@ def _principal_generator(K, I, rounds=2000):
     n = A.n
     rng = random.Random(3)
     r = A.r1 + A.r2 - 1
-    top = 3 + 2 * _math.log(2 + abs(float(K.regulator()))) if r else 1
+    if top is None:
+        top = 3 + 2 * _math.log(2 + abs(float(K.regulator()))) if r else 1
+    work = _Work(K, "no generator of this principal ideal was found within the search's work bound")
     for it in range(rounds):
+        work.spend(n * (n + 1) // 2)
         scale = _math.exp(rng.uniform(_math.log(0.25), _math.log(top))) if it else 0
         v = [rng.uniform(-scale, scale) for _ in range(r + 1)]
         R = A.rows(v)

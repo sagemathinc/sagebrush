@@ -1390,7 +1390,7 @@ class NumberField_absolute(_ParentMethods):
         if self._cyclotomic_class_number_one():
             return ClassGroup(self, 1, [])
         d = self._bnf_checked(proof, "class_group", unconditional)
-        return ClassGroup(self, d["h"], d["cyc"])
+        return ClassGroup(self, d["h"], d["cyc"], unconditional=bool(unconditional and _proof_required(proof)))
 
     def _cyclotomic_class_number_one(self):
         # Masley and Montgomery (J. reine angew. Math. 286/287 (1976); L. C.
@@ -2279,6 +2279,31 @@ class NumberFieldElement:
             -2
         """
         return self._K.ideal(self).valuation(P)
+
+    def multiplicative_order(self):
+        """The order of a root of unity, and +Infinity for any other element
+        (0 included, as in Sage).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^6 - 3*x^3 + 3)
+            sage: (2 - a^3).multiplicative_order(), K(-1).multiplicative_order(), a.multiplicative_order()
+            (6, 2, +Infinity)
+        """
+        K = self._K
+        if self == 1:
+            return _sa().Integer(1)
+        if self == -1:
+            return _sa().Integer(2)
+        # A root of unity is integral of norm +-1 and its order divides the
+        # number of roots of unity w (the group they form is cyclic of order w).
+        if not self or not self.is_integral() or abs(self.norm()) != 1:
+            return _sa().infinity
+        w = int(K.number_of_roots_of_unity())
+        if self ** w != 1:
+            return _sa().infinity
+        return _sa().Integer(min(d for d in range(1, w + 1) if w % d == 0 and self ** d == 1))
 
     def is_integral(self):
         """Whether the element is an algebraic integer.

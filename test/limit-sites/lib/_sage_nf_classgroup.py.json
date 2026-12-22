@@ -14,10 +14,10 @@
   "owner": "number fields",
   "reason": "The roots of unity count alone does not give a primitive element in this presentation."
  },
- "lib/_sage_nf_classgroup.py :: _ClassLog.__init__ :: raise NotImplementedError(\"class group generators: the factor base bound %d is too large\" % bound) #0": {
+ "lib/_sage_nf_classgroup.py :: _ClassLog.__init__ :: raise NotImplementedError(\"class group generators: the factor base bound %d (%s) is too large\" % (bound, kind)) #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "Relations are sought over every prime ideal up to the generation bound (Minkowski, or Bach under ERH); beyond about 3000 the search over that factor base is not implemented efficiently (it needs a small factor base plus a check of the larger primes), so it refuses rather than run for hours."
+  "reason": "Relations are sought over every prime ideal up to the generation bound (Minkowski, or Bach under ERH when allowed). Beyond about 3000 primes this search is not implemented efficiently, so it refuses rather than run for hours."
  },
  "lib/_sage_nf_classgroup.py :: _ClassLog._relations :: raise NotImplementedError(\"class group generators: the relations found do not determine the class group\") #0": {
   "class": "coverage",
@@ -49,6 +49,11 @@
   "owner": "number fields",
   "reason": "A repeated prime does not supply an independent valuation."
  },
+ "lib/_sage_nf_classgroup.py :: _Work.spend :: raise NotImplementedError(self.what) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The searches for units, class group relations, ideal classes and principal generators are randomized and need not terminate (large regulators or discriminants); each stops after a fixed count of elements examined, so its refusal is deterministic and prompt. A result is returned only when proven."
+ },
  "lib/_sage_nf_classgroup.py :: _class_representatives :: raise NotImplementedError(\"ideal representatives for these class invariants are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -69,10 +74,10 @@
   "owner": "number fields",
   "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
  },
- "lib/_sage_nf_classgroup.py :: _general_units :: raise NotImplementedError(\"fundamental units of this field: no basis of index 1 was proven within %d searches\" % rounds) #0": {
+ "lib/_sage_nf_classgroup.py :: _general_units :: raise NotImplementedError(\"fundamental units of this field: no basis of index 1 was proven within %d rounds\" % rounds) #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "The search for units by equal-norm elements of the same principal ideal finds too few collisions when the regulator is large (thousands); a basis is returned only when its index is proven 1, so it refuses instead."
+  "reason": "The searches for units, class group relations, ideal classes and principal generators are randomized and need not terminate (large regulators or discriminants); each stops after a fixed count of elements examined, so its refusal is deterministic and prompt. A result is returned only when proven."
  },
  "lib/_sage_nf_classgroup.py :: _narrow_class_group :: raise NotImplementedError(\"narrow class group needs the unit signatures\") #0": {
   "class": "coverage",

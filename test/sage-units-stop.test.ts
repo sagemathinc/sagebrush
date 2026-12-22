@@ -12,12 +12,12 @@ import { join } from "node:path";
 // does not poll raises it only after the loop, at the next call that does: that fails here.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
-const boot = `
+const bootFor = (argv: string[]) => `
 const { Worker } = require("node:worker_threads");
 let intr = null;
 process.on("SIGINT", () => { if (intr) { Atomics.or(intr, 0, 1); Atomics.notify(intr, 0); } });
 const w = new Worker(${JSON.stringify(`require(${JSON.stringify(CLI)});`)}, { eval: true, stdout: true, stderr: true,
-  workerData: { sagebrushCli: { argv: ${JSON.stringify(["--sage", join(ROOT, "test", "units_stop.sage")])}, limits: null, entry: ${JSON.stringify(CLI)} } } });
+  workerData: { sagebrushCli: { argv: ${JSON.stringify(argv)}, limits: null, entry: ${JSON.stringify(CLI)} } } });
 w.on("message", (m) => { if (m && m.interrupt) intr = new Int32Array(m.interrupt); });
 w.on("exit", (c) => { process.exitCode = c; });`;
 
@@ -32,8 +32,8 @@ function loopLines(): [number, number] {
 }
 
 // One run, SIGINT sent `delay` ms after "begun".
-async function run(delay: number) {
-  const p = spawn(process.execPath, ["-e", boot], { stdio: ["ignore", "pipe", "pipe"] });
+async function run(delay: number, argv = ["--sage", join(ROOT, "test", "units_stop.sage")]) {
+  const p = spawn(process.execPath, ["-e", bootFor(argv)], { stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   let err = "";
   let sent = false;
@@ -74,3 +74,13 @@ test("Stop during units() of QQ(sqrt(10^12 + 39)): KeyboardInterrupt inside the 
   }
   assert.fail(`every KeyboardInterrupt was raised before the loop (lines ${first}-${last})`);
 });
+
+// The searches for general fundamental units and for class group relations (lib/_sage_nf_classgroup.py) are bounded
+// by work counts, not the clock; Ctrl-C during either ends it with KeyboardInterrupt, and the session goes on.
+for (const which of ["units", "classes"]) {
+  test(`Stop during the ${which} search of lib/_sage_nf_classgroup.py: KeyboardInterrupt, the session goes on`, async () => {
+    const r = await run(which === "units" ? 1500 : 200, ["--sage", join(ROOT, "test", "units_stop_search.sage"), which]);
+    assert.equal(r.outcome, "KeyboardInterrupt");
+    assert.equal(r.again, "(b, b^2 - 2)");
+  });
+}

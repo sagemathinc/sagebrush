@@ -779,6 +779,21 @@ class NumberFieldIdeal:
                 if K.degree() == 2 and not g._c[0] and g._c[1] > 0:
                     return -g
                 return g
+        # Then a short search under random weights at the places, at log
+        # scales up to log |d| (no regulator, no class group): in degree at
+        # most 4 it is cheap, and an element of the ideal of its norm
+        # generates it (exactly checked). None means not found, not "not
+        # principal".
+        if K.degree() <= 4:
+            import math
+            from _sage_nf_classgroup import _principal_generator
+            try:
+                g = _principal_generator(K, self, rounds=40 if K.degree() == 2 else 12, top=3 + math.log(abs(int(K.discriminant())) + 2))
+            except NotImplementedError:
+                return None
+            if K.degree() == 2 and (g._c[1] < 0 or (not g._c[1] and g._c[0] < 0)):
+                g = -g
+            return g
         return None
 
     def gens_reduced(self):

@@ -75,3 +75,15 @@ sunits(x^3 - 11, 2, lambda a: [-a^2 + a + 3, 2, -2*a^2 + 4*a + 1])
 sunits(x^4 - 2, 7, lambda a: [2*a^2 + 1, -a^2 + a - 1, -a^2 - a - 1, a^2 - 1, a + 1])
 sunits(x^3 - x^2 - 2*x + 1, 13, lambda a: [a^2 + a - 3, a^2 - 2*a - 2, -2*a^2 + a + 2, -a^2 + a + 1, -a])
 sunits(x^4 - 18*x - 1, 3, lambda a: [-a^2 + 3*a - 1, 55*a^3 + 161*a^2 + 424*a + 129, -a^3 - 3*a^2 - 8*a - 3, -a, -125*a^3 + 222*a^2 + 279*a + 15])
+
+# multiplicative_order: roots of unity, and +Infinity for other elements and 0
+K.<a> = NumberField(x^6 - 3*x^3 + 3)
+L.<z> = CyclotomicField(12)
+print([e.multiplicative_order() for e in [K(1), K(-1), 2 - a^3, (2 - a^3)^2, a^3 - 2, a, K(1/2), K(0), z, z^3, z^4, -z, z + 1]])
+
+# Principal prime ideals print one generator (which one is a choice: only the
+# number of generators and the equality of ideals are compared)
+for f in [x^2 - 6, x^2 - 7, x^2 - 79, x^2 - 34, x^3 - 11, x^4 - 2]:
+    K.<a> = NumberField(f)
+    Ps = [P for p in primes(2, 20) for P in K.primes_above(p) if P.is_principal()]
+    print(f, sorted(len(P.gens_reduced()) for P in Ps), all(K.ideal(P.gens_reduced()) == P for P in Ps))

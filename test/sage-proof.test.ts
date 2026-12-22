@@ -178,3 +178,19 @@ print(K.unit_group(proof=False).rank())
 print(len(NumberField(x**3 - 3*x + 1, 'a').units()))  # rank two
 `), "SagebrushMemoryError\nNotImplementedError\n1\n2\n");
 });
+
+// Class group generators and ideal classes from relations (lib/_sage_nf_classgroup.py) rest on a factor base that
+// generates the class group: Minkowski's bound always, Bach's (smaller for large |d|) only under ERH. A group
+// proven with unconditional=True computes its classes over Minkowski's bound, cached apart from the default ones.
+test("class logs with unconditional=True use Minkowski's bound, never Bach's", () => {
+  assert.equal(sage(`
+import _sage_nf_classgroup as G
+x = polygen(QQ)
+K = NumberField(x**2 + 10**12 + 11, "a")
+print(G._class_bound(K), G._class_bound(K, True)[1])
+L = NumberField(x**2 + 14, "b")
+C = L.class_group(proof=True, unconditional=True)
+P = L.primes_above(3)[0]
+print(C._unconditional, C(P).order(), P.is_principal(unconditional=True), P.is_principal(), sorted(L._class_log))
+`), "(9161, 'Bach') Minkowski\nTrue 4 False False [((4,), True)]\n");
+});

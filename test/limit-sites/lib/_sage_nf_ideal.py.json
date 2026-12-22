@@ -4,6 +4,11 @@
   "owner": "number fields",
   "reason": "The cache evicts entries without restricting a computation."
  },
+ "lib/_sage_nf_ideal.py :: NumberFieldIdeal._generator :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A generator not found by the bounded search leaves the ideal printed with two generators."
+ },
  "lib/_sage_nf_ideal.py :: NumberFieldIdeal.gens_two :: raise NotImplementedError(\"two generators were not found in this ideal basis\") #0": {
   "class": "coverage",
   "owner": "number fields",
