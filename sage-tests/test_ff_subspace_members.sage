@@ -45,5 +45,8 @@ for F in (GF(2), GF(101)):
 for F in (RDF, CDF, RR, CC, RealField(100), ComplexField(30)):
     W = matrix(F, [[1, 2, 3], [2, 1, 7]]).row_space()
     show(str(F), lambda: (W([1, 2, 3]) == vector(F, [1, 2, 3]), W.subspace([[1, 2, 3]]).dimension(), W([1, 2, 3]).parent() == W))
+    L = VectorSpace(F, 3).subspace([[1, 2, 3]])
+    show("too many", lambda: L.subspace([[1, 0, 0], [0, 1, 0]]))
+    show("the zero space", lambda: VectorSpace(F, 3).subspace([]).subspace([[1, 0, 0]]))
     if F in (RDF, RR, RealField(100)):
         show("random", lambda: [W(W.random_element()).parent() == W for _ in range(20)] == [True] * 20)

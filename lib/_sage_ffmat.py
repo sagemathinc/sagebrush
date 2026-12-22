@@ -4210,20 +4210,21 @@ class FFSubspace(FFVectorSpace):
         return out
 
     def _spans(self, vs):
-        """Whether the vectors vs (entries in the field) all lie here. Over an
-        inexact field this is always True, as Sage's: the basis is rounded, so
-        a rank says nothing about membership."""
-        if getattr(self._base, "_numeric", False):
-            return True
-        # (the basis is echelonized, except a user's: a vector of the space
-        # is the combination with its own entries at the pivots. Only a
-        # vector that isn't needs the elimination)
-        piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
-        vs = [[x for x in v] for v in vs]
-        rest = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
-        if not rest:
-            return True
-        return len(_echelon(self._basis + rest, self._base, self._n, want_rows=False)[1]) == len(self._basis)
+        """Whether the vectors vs (entries in the field, a basis of their
+        span) all lie here. Over an inexact field the basis is rounded, so a
+        rank says nothing about membership: as in Sage, only more vectors
+        than the dimension are refused."""
+        F, k = self._base, len(self._basis)
+        if len(vs) > k or getattr(F, "_numeric", False):
+            return len(vs) <= k
+        if len(vs) <= 8 and isinstance(F, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            # (the basis is echelonized, except a user's: a vector of the
+            # space is the combination with its own entries at the pivots.
+            # Only a vector that isn't needs the elimination)
+            piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+            vs = [[x for x in v] for v in vs]
+            vs = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
+        return not vs or len(_echelon(self._basis + [list(v) for v in vs], F, self._n, want_rows=False)[1]) == k
 
     def subspace(self, gens):
         """The subspace spanned by gens, which must lie in this one.
