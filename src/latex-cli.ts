@@ -49,8 +49,15 @@ const EMBEDDED_IMAGE_MAX = 64 * 2 ** 20;
 const PAGES_MAX = 60;
 /** The most PNGs one render writes (--steps: every step of every frame). */
 const SHOTS_MOST = 400;
-/** The PDF's paper for a document that isn't beamer's: Letter, its width and margins in inches. */
-const LETTER_W = 8.5, LETTER_MARGIN = 0.4;
+/** The PDF's margin for a document that isn't beamer's, in inches (less on paper under 4 inches). */
+const PDF_MARGIN = 0.4;
+/** The PDF's paper for one, in inches: the document's own (a4paper, landscape, geometry's), or Letter where it has none
+ * the browser can print on (1 to 100 inches a side). */
+export function pdfPaper(paper: unknown): { w: number; h: number; margin: number } {
+  const p = Array.isArray(paper) ? paper.map((x) => Number(x) / 25.4) : [];
+  const [w, h] = p.length === 2 && p.every((x) => x >= 1 && x <= 100) ? p : [8.5, 11];
+  return { w, h, margin: Math.min(PDF_MARGIN, w / 10, h / 10) };
+}
 /** The most displays wider than the text that one render reports. */
 const OVERFULL_MOST = 50;
 /** A beamer slide's width in the HTML and the PNGs, in CSS pixels (its height follows the aspect ratio). */
@@ -118,7 +125,7 @@ export async function latexCommand(argv: string[], opts: { cli?: string } = {}):
     text = readFileSync(file, "utf8");
   } catch (e: any) { return fail(`${file}: ${e?.code === "ENOENT" ? "no such file" : e?.message ?? e}`); }
   if (cmd === "run") return runCommand(file, text, timeout, json, opts.cli);
-  const { result, html } = renderTex(file, text);
+  const { result, html, paper } = renderTex(file, text);
   if (cmd === "check") {
     if (json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     else process.stdout.write(checkText(result));
@@ -130,7 +137,7 @@ export async function latexCommand(argv: string[], opts: { cli?: string } = {}):
   let code = 0;
   if (png !== null || pdf !== null) {
     try {
-      const { overfull, ...b } = await screenshots(htmlPath, png, result, steps, pdf, loadTimeout ?? loadWait(Buffer.byteLength(html)));
+      const { overfull, ...b } = await screenshots(htmlPath, png, result, steps, pdf, loadTimeout ?? loadWait(Buffer.byteLength(html)), paper);
       if (png !== null) report.png = b;
       if (pdf !== null) report.pdf = b.pdf;
       // (a display wider than the text, as TeX's "Overfull \hbox" warns of it: a warning in the check's problems, its
@@ -173,7 +180,7 @@ function usage(why: string): number { process.stderr.write(`sagebrush latex: ${w
 function fail(why: string): number { process.stderr.write(`sagebrush latex: ${why}\n`); return 2; }
 
 /** The preview of a .tex file: what check reports, and the self-contained HTML page. */
-export function renderTex(file: string, text: string): { result: CheckResult; html: string } {
+export function renderTex(file: string, text: string): { result: CheckResult; html: string; paper: unknown } {
   // (a first pass finds the images the document names; the second has them, read as the editor reads them from the
   //  workspace and as TeX would: the file's folder, then \graphicspath's, imageCandidates. The workspace is the folder
   //  the command runs in (its real path): its top is "/", so no name, relative, \graphicspath's or with a leading "/",
@@ -297,7 +304,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   const problems = classify(r.problems, TEX_NAMES);
   const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, imageLimits, stale), frames: r.frames,
     sage: (r.sageItems as any[]).map((it, k) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(states[k] ? { s: states[k].s, msg: states[k].msg } : {}) })) }, imgReport, doc ?? undefined);
-  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer) };
+  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer), paper: r.page?.paper };
 }
 
 // ---- running the code: `sagebrush latex run`
@@ -687,7 +694,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const LOAD_WAIT_MIN = 30, LOAD_WAIT_PER_MIB = 10, LOAD_WAIT_MAX = 600;
 export const loadWait = (bytes: number): number => Math.min(LOAD_WAIT_MAX, LOAD_WAIT_MIN + Math.ceil(bytes / 2 ** 20) * LOAD_WAIT_PER_MIB);
 
-async function screenshots(htmlPath: string, dir: string | null, check: CheckResult, steps = false, pdf: string | null = null, wait = LOAD_WAIT_MIN) {
+async function screenshots(htmlPath: string, dir: string | null, check: CheckResult, steps = false, pdf: string | null = null, wait = LOAD_WAIT_MIN, paper: unknown = null) {
+  const pp = pdfPaper(paper);
   const browser = findBrowser();
   if (!browser) throw new Error("no Chrome, Chromium, Edge or Brave found (set CHROME=/path/to/it); the HTML is written: open it in a browser");
   if (typeof (globalThis as any).WebSocket !== "function") throw new Error(`this JavaScript runtime has no WebSocket (Node 22 or newer has it)`);
@@ -735,7 +743,7 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
     if (!beamer) {
       if (pdf !== null) {
         await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round((LETTER_W - 2 * LETTER_MARGIN) * 96), height: 800, deviceScaleFactor: 1, mobile: false });
+        await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round((pp.w - 2 * pp.margin) * 96), height: 800, deviceScaleFactor: 1, mobile: false });
       }
       overfull = await cdp.eval(`[...document.querySelectorAll(".dmath")].map((d) => ({ px: Math.ceil(d.scrollWidth - d.clientWidth), tex: (d.querySelector("annotation")?.textContent ?? d.textContent ?? "").trim().replace(/\\s+/g, " ") })).filter((x) => x.px > 1).slice(0, ${OVERFULL_MOST})`);
       if (pdf !== null) {
@@ -753,10 +761,10 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
           const m = (${measurePage.toString()})(pg);
           return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
-    //  Letter paper; the print rules are STANDALONE_CSS's)
+    //  the document's own paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;
     if (pdf !== null) {
-      const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: LETTER_W, paperHeight: 11, marginTop: LETTER_MARGIN, marginBottom: LETTER_MARGIN, marginLeft: LETTER_MARGIN, marginRight: LETTER_MARGIN };
+      const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: pp.w, paperHeight: pp.h, marginTop: pp.margin, marginBottom: pp.margin, marginLeft: pp.margin, marginRight: pp.margin };
       const r = await cdp.send("Page.printToPDF", { printBackground: true, ...sz });
       const bytes = Buffer.from(r.data, "base64");
       writeFileSync(pdf, bytes);

@@ -430,6 +430,16 @@ srv.listen(0, "127.0.0.1", () => fs.writeFileSync(path.join(prof, "DevToolsActiv
     writeFileSync(join(dir, "breaks.tex"), "\\documentclass{article}\n\\begin{document}\n\\newpage\nOne.\n\\newpage\nTwo.\\pagebreak[2] Still two.\\clearpage\\newpage Three.\\pagebreak Four.\n\\newpage\n\\end{document}\n");
     const bk = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "breaks.tex", "--pdf", "breaks.pdf", "--json");
     check("pdf: an article's \\newpage, \\clearpage and \\pagebreak are its pages, as TeX's (3, none blank)", bk.code === 0 && bk.json?.pdf?.pages === 3, { code: bk.code, pdf: bk.json?.pdf, err: bk.json?.pdf_error ?? bk.err.slice(-300) });
+    // (the PDF's paper is the document's: every one came out as US Letter. pdflatex's: a4paper 210 x 297 mm, geometry's
+    //  size, landscape; without an option Letter, as LaTeX's own default; a paper no browser prints on, Letter)
+    const papers = { a4: ["[a4paper]", "", 210, 297], land: ["[a4paper,landscape]", "", 297, 210], geo: ["", "\\usepackage[paperwidth=100mm,paperheight=150mm,margin=1cm]{geometry}\n", 100, 150], plain: ["", "", 215.9, 279.4], tiny: ["", "\\usepackage[paperwidth=5mm,paperheight=5mm]{geometry}\n", 215.9, 279.4] };
+    const got = Object.fromEntries(await Promise.all(Object.entries(papers).map(async ([n, [o, pre]]) => {
+      writeFileSync(join(dir, "paper-" + n + ".tex"), "\\documentclass" + o + "{article}\n" + pre + "\\begin{document}\nHello.\n\\end{document}\n");
+      const r = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "paper-" + n + ".tex", "--pdf", "paper-" + n + ".pdf", "--json");
+      const m = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(r.code === 0 ? readFileSync(join(dir, "paper-" + n + ".pdf")).toString("latin1") : "");
+      return [n, m ? [m[1], m[2]].map((x) => Math.round((+x / 72) * 254) / 10) : r.json?.pdf_error ?? r.err.slice(-200)];
+    })));
+    check("pdf: the paper is the document's own (a4paper, landscape, geometry's), Letter by default", Object.entries(papers).every(([n, [, , w, h]]) => Math.abs(got[n][0] - w) < 0.6 && Math.abs(got[n][1] - h) < 0.6), got);
     // (a display wider than the text (as in a long real-world paper): TeX lets it run on into the margin with an
     //  "Overfull \hbox" warning, nothing lost; the PDF had it cut off at its box's edge, the check saying nothing. Now
     //  printed it runs on (the print rules), and render reports it: one warning, on its line, the exit 0 and ok as
