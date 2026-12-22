@@ -3,15 +3,15 @@ import { W, N, H, IP, ON, OH, createNotebook, olderNotebook, WorkerKernel, fakeS
 
 const J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const NAN = { v: [1, null, null], s: "NaN" };
+const NAN = { v: [9007199254740992, null, null], s: "NaN" };
 const FILE = `{"cells": [
  {"cell_type": "code", "id": "a", "metadata": {"k": -Infinity}, "source": ["run"], "execution_count": 1, "outputs": [
-  {"output_type": "display_data", "metadata": {"m": NaN}, "data": {"application/json": {"v": [1, NaN, Infinity], "s": "NaN"}}}]},
+  {"output_type": "display_data", "metadata": {"m": 1e400}, "data": {"application/json": {"v": [9007199254740993, NaN, Infinity], "s": "NaN"}}}]},
  {"cell_type": "code", "id": "b", "metadata": {}, "source": ["x = 1"], "execution_count": null, "outputs": []}],
 "metadata": {"w": NaN, "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}, "language_info": {"name": "python"}},
 "nbformat": 4, "nbformat_minor": 5}`;
 // (what a file has of the numbers: its cell's, its output's metadata's, its output's value's and the notebook's)
-const ALL = { k: "-Infinity", m: "NaN", v: "1,NaN,Infinity", w: "NaN" };
+const ALL = { k: "-Infinity", m: "1e400", v: "9007199254740993,NaN,Infinity", w: "NaN" };
 const seen = (text) => {
   const t = text.replace(/\s+/g, " "), one = (re) => re.exec(t)?.[1].replaceAll(" ", "") ?? null;
   return { k: one(/"k": ([^,} ]+)/), m: one(/"m": ([^,} ]+)/), v: one(/"v": \[ ?([^\]]*?) ?\]/), w: one(/"w": ([^,} ]+)/) };
@@ -54,9 +54,9 @@ window.run = async () => {
   row("another device's edit of another cell, merged", t.text(), ALL, t.text().includes("x = 3"));
   // (that device changed the value itself, its note left beside it, as a client that doesn't know the notes would)
   const other = structuredClone(changed);
-  other.cells[0].outputs[0].data["application/json"].v = [1, 5, null];
+  other.cells[0].outputs[0].data["application/json"].v = [9007199254740992, 5, null];
   t.nb.applyRemote({ ...other, rev: rev + 3 }, true); await sleep(50);
-  row("another device's change of the output: its value, the note for it dropped", t.text(), { ...ALL, v: "1,5,Infinity" });
+  row("another device's change of the output: its value, the note for it dropped", t.text(), { ...ALL, v: "9007199254740993,5,Infinity" });
   t.nb.applyRemote({ ...changed, rev: rev + 4 }, true); await sleep(50);
   row("...and changed back", t.text(), ALL);
   // (as index.html's Revert does: the version's sources, and the outputs here of each cell whose code is the same)
@@ -74,12 +74,12 @@ window.run = async () => {
   t = await client(null);
   row("an older client's edit between", t.text(), ALL, t.text().includes("x = 4"));
 
-  // the cell run again: null where NaN was, now the program's own
+  // the cell run again: the values the page has, now the program's own
   await t.nb.run(t.nb.cells()[0]); await sleep(50); await t.nb.saved();
-  row("the cell run again, null in the same places: null", t.text(), { ...ALL, m: null, v: "1,null,null" });
+  row("the cell run again, null in the same places: null", t.text(), { ...ALL, m: null, v: "9007199254740992,null,null" });
   await t.done();
   t = await client(null);
-  row("...also reopened", t.text(), { ...ALL, m: null, v: "1,null,null" });
+  row("...also reopened", t.text(), { ...ALL, m: null, v: "9007199254740992,null,null" });
   await t.done();
 
   // a CoCalc project's file: opened, edited and saved to disk, then opened again

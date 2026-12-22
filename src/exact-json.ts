@@ -1,21 +1,23 @@
-// A notebook file's numbers that JavaScript's JSON doesn't keep: NaN and the infinities, which Python's json writes and
-// JSON.parse refuses (#2891, finding 3).  Used by every reader and writer of an .ipynb's text (web/notebook/ipynb.js,
-// the CoCalc store, the folder mirror, the command line's notebook run).
+// A notebook file's numbers that JavaScript's JSON doesn't keep (#2891, finding 3): NaN and the infinities, which
+// Python's json writes and JSON.parse refuses; and those past 2^53 that it would write otherwise than they
+// are, an integer rounded to a double (9007199254740993 as ...992), a float as an integer (1e+16 as 10000000000000000)
+// or one too large for a double (1e400, as null).  Used by every reader and writer of an .ipynb's text
+// (web/notebook/ipynb.js, the CoCalc store, the folder mirror, the command line's notebook run).
 //
 // - parseExact and stringifyExact: such a number read as a string of our own (MARK and its text, the mark random, so
 //   that no text of a file is one), and written back as the number.  Only for a text read and written in one place.
-// - parseNotebook: a notebook's JSON with ordinary values only (NaN is null), and each such number's text noted beside
-//   it, in metadata.sagebrush.numbers of its cell, its output or the notebook: {its path, a JSON array: its JSON text}.
-//   putNumbers, as the notebook is written, puts back each text whose value is still what it was read as, and takes the
-//   note out.
+// - parseNotebook: a notebook's JSON with ordinary values only (NaN is null, an integer its double), and each such number's
+//   text noted beside it, in metadata.sagebrush.numbers of its cell, its output or the notebook: {its path, a JSON
+//   array: its JSON text}.  putNumbers, as the notebook is written, puts back each text whose value is still what it was
+//   read as, and takes the note out.
 
 /** What a marked number starts with. */
 export const MARK = `sagebrush-number-${Math.random()}${Math.random()}:`;
 const MARKED = new RegExp(`"${MARK}([^"]*)"`, "g");
 /** Whether a text may hold such a number: most don't, and are read by JSON.parse alone. */
-const MAYBE = /NaN|Infinity/;
-/** Each such number outside the strings (with a colon after it, where it would be a key: left as it is, for JSON.parse to refuse). */
-const TOKEN = /(?:NaN|-?Infinity)[ \n\r\t]*:?/g;
+const MAYBE = /NaN|Infinity|\d{16}|\d[eE]\+?\d/;
+/** Each number outside the strings (with a colon after it, where it would be a key: refused). */
+const TOKEN = /(?:NaN|-?(?:Infinity|\d[-+.\deE]*))[ \n\r\t]*:?/g;
 
 function mark(text: string): string {
   let inside = false;
@@ -28,11 +30,17 @@ function mark(text: string): string {
       return s;
     }
     inside = true;
-    return s.replace(TOKEN, (t) => (t.endsWith(":") ? t : `"${MARK}${t.trim()}"`));
+    return s.replace(TOKEN, (t) => {
+      const n = +t, u = t.trim();
+      if (Math.abs(n) < 9e15 || JSON.stringify(n) === u) return t;
+      // (what isn't a number of JSON's nor Python's, or is a key, is refused here)
+      if (/[\d:]/.test(u)) JSON.parse(u);
+      return `"${MARK}${u}"`;
+    });
   }).join('"');
 }
 const marked = (text: string): string => (MAYBE.test(text) ? mark(text) : text);
-/** JSON.parse, also of NaN and the infinities: such a number a marked string, for stringifyExact. */
+/** JSON.parse, also of NaN and the infinities: each number JSON would not keep a marked string, for stringifyExact. */
 export const parseExact = (text: string): any => JSON.parse(marked(text));
 /** The numbers parseExact marked, as they were, in a text JSON.stringify wrote. */
 export const unmark = (json: string): string => json.replace(MARKED, "$1");
@@ -40,7 +48,7 @@ export const stringifyExact = (v: unknown, indent?: number): string => unmark(JS
 const isMark = (v: unknown): v is string => typeof v === "string" && v.startsWith(MARK);
 
 const object = (v: any): boolean => !!v && typeof v === "object";
-/** The value JSON has for a marked number: null for one that isn't finite, as JSON writes it. */
+/** The value JSON has for a marked number: as JSON writes it, null for one that isn't finite. */
 const valueOf = (v: string): number | null => JSON.parse(JSON.stringify(Number(v.slice(MARK.length))));
 
 const plain = (v: any): boolean => object(v) && !Array.isArray(v);

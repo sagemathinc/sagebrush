@@ -98,11 +98,11 @@ test("--write: each cell's outputs, run time and code position even for a cell n
 test("--write: NaN and Infinity in the file, as Python's json writes them, kept (#2891)", () => {
   const d = folder();
   const file = join(d, "n.ipynb");
-  writeFileSync(file, nb([{ id: "p", src: "print(5)" }]).replace('"metadata":{}', '"metadata":{"k":[NaN,-Infinity,"NaN"]}'));
+  writeFileSync(file, nb([{ id: "p", src: "print(5)" }]).replace('"metadata":{}', '"metadata":{"k":[NaN,-Infinity,"NaN",12345678901234567891,1e400]}'));
   const r = run(d, ["n.ipynb", "--write"]);
   assert.equal(r.status, 0, r.stderr);
   const saved = readFileSync(file, "utf8");
-  assert.match(saved, /"k": \[\s*NaN,\s*-Infinity,\s*"NaN"\s*\]/);
+  assert.match(saved, /"k": \[\s*NaN,\s*-Infinity,\s*"NaN",\s*12345678901234567891,\s*1e400\s*\]/);
   assert.match(saved, /"5\\n"/);
   rmSync(d, { recursive: true, force: true });
 });

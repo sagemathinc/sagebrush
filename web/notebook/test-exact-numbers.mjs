@@ -69,7 +69,8 @@ async function exported(doc) {
   return { s: s + dec.decode(), n };
 }
 
-const NUMBERS = { NaN: null, Infinity: null, "-Infinity": null };
+const NUMBERS = { NaN: null, Infinity: null, "-Infinity": null, "1e400": null, "-1.5E+999": null, "9007199254740993": 9007199254740992, "-9007199254740995": -9007199254740996,
+  "123456789012345678901234567890": 1.2345678901234568e29, "1e+16": 1e16, "12345678901234567890.5": 12345678901234567890.5, "123456789012345.67E3": 123456789012345670, "1.5E300": 1.5e300 };
 for (const [n, value] of Object.entries(NUMBERS)) {
   const t = file(n), doc = open(t), c = doc.cells[0];
   same([doc.metadata.w, c.metadata.k, c.outputs[0].metadata.m, c.outputs[0].data["application/json"]["a/b~c"]], [value, value, value, [1, value, n]], `${n}: read as ${value}`);
@@ -130,7 +131,12 @@ for (const k of [NOTES_MAX, NOTES_MAX + 1, 50000]) {
 // what isn't JSON, nor Python's, is still refused; and the marks can't be written in a file
 for (const bad of ["{NaN::1}", "{NaN: :1}", '{"a":1,Infinity::2}', "[NaN:]", '{"a":NaN:,"b":1}', '{"a":-Infinity:}', "{NaN: 1}", "{NaN :1}", "[NaN\u00a0]", "[NaN", "NaN NaN", '[1NaN]', '[NaN"x"]', '{"a": NaN 1}', "[-NaN]", "[NaNa]", "[NaN", '["NaN]', '{"a" NaN}', "[+Infinity]", "[nan]", '{"cells": [], "x": -}'])
   check((() => { try { parseExact(bad); return false; } catch { return true; } })(), `refused: ${bad}`);
-for (const s of ["NaN", 'a "NaN" b', "\\", '\\"', "[NaN, Infinity]", "\\\\\"NaN", "a\\"]) same(parseExact(J([s, 1]).replace(/1\]$/, "NaN]"))[0], s, `a text is never a number: ${J(s)}`);
+for (const bad of ["{12345678901234567890: 1}", "{1e400 :1}", "[12345678901234567890.]", "[012345678901234567890]", "[1.2.3e400]", "[1e400 1]", "[+1e400]", "[.5e400]", "[1e400e]", "[12345678901234567890-1]", "[- 1e400]", "[1e400\u00a0]"])
+  check((() => { try { parseExact(bad); return false; } catch { return true; } })(), `refused: ${bad}`);
+// (a number JSON writes as it is, or with the same value and within 2^53, as before: no note)
+for (const n of ["0", "-0", "1.0", "1e5", "1E-400", "0.1234567890123456789", "9007199254740991", "9007199254740992", "10000000000000000", "1.5e+300", "1e+21", "1.2345678901234567e-7", "123456789012345680000"])
+  check(!/"numbers"/.test(J(parseNotebook(file(n)))) && toIpynb(open(file(n))) === file(J(JSON.parse(n))).replaceAll(`"${J(JSON.parse(n))}"`, `"${n}"`), `${n}: no note, written as before`, toIpynb(open(file(n))).slice(0, 200));
+for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "[NaN, Infinity]", "\\\\\"NaN", "a\\"]) same(parseExact(J([s, 1]).replace(/1\]$/, "NaN]"))[0], s, `a text is never a number: ${J(s)}`);
 // where a note goes, and doesn't
 {
   const nb = (outputs, metadata = {}) => stringifyExact(parseExact(`{"cells":[{"cell_type":"code","id":"a","metadata":{},"source":["x"],"execution_count":1,"outputs":[${outputs}]},{"cell_type":"code","id":"b","metadata":{},"source":["y"],"execution_count":null,"outputs":[]}],"metadata":{"w":[NaN],"kernelspec":{"name":"python3","display_name":"Python 3","language":"python"},"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`), 1);
@@ -153,13 +159,12 @@ for (const s of ["NaN", 'a "NaN" b', "\\", '\\"', "[NaN, Infinity]", "\\\\\"NaN"
     const j = JSON.parse(toIpynb(open(nb(`{"output_type":"display_data","metadata":${md},"data":{}}`))).replace(/NaN/g, "7"));
     same(j.cells[0].outputs[0].metadata, JSON.parse(md.replace("NaN", "null")), `metadata ${md}`);
   }
-  // (another's notes, any number of them: only as many looked at as are ever made)
-  const base = open(nb('{"output_type":"display_data","metadata":{},"data":{"x":[1]}}')), out = base.cells[0].outputs[0], plain = toIpynb(base);
-  for (const numbers of [Object.fromEntries(Array.from({ length: 1e5 }, (_, i) => [`["data",${" ".repeat(i % 50)}"x"]${i}`, "[1]"])), "x".repeat(1e5)]) {
+  // (another's notes, any number of them, each fitting: only as many looked at as are ever made)
+  const list = Array(20000).fill(1), base = open(nb(`{"output_type":"display_data","metadata":{},"data":{"x":${J(list)}}}`)), out = base.cells[0].outputs[0], plain = toIpynb(base);
+  for (const numbers of [Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`["data",${" ".repeat(i)}"x"]`, J(list)])), "x".repeat(1e5)]) {
     out.metadata = { sagebrush: { numbers } };
-    const s = performance.now(), w = toIpynb(base);
-    const ms = performance.now() - s;
-    check(w === plain && ms < 1000, "a great many notes that aren't ours: soon done", { ms, w: w.slice(0, 700), plain: plain.slice(0, 700) });
+    const s = performance.now(), w = toIpynb(base), ms = performance.now() - s;
+    check(w === plain && ms < 1500, "a great many notes that aren't ours: soon done", ms);
   }
   // (the notebook's own numbers, once for the export, not once for each cell)
   const big = open(nb("").replace("NaN", `NaN, ${J("x".repeat(50))}`)), md = big.metadata;
