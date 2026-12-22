@@ -18,7 +18,7 @@
 //
 // The gap after the last poll counts too (tailGapMs), and a run that goes
 // on past the Stop time without polling again fails (stopObserved false):
-// daybreak HARD-FE6-1.
+// the hardening review HARD-FE6-1.
 // (a test name without a module path is one of classes::tests).
 // Exit status 0 if the computation trapped within 100 ms of Stop and, after
 // the first poll's start-up interval (setting up the field and the order,

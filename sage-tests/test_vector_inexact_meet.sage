@@ -1,4 +1,4 @@
-# A vector over a real or complex field meeting a number of another such field (daybreak3's #767 ENGINE review,
+# A vector over a real or complex field meeting a number of another such field (the hardening review's #767 ENGINE review,
 # PREC-BELOW-DOUBLE-1 and PREC-COMPLEX-REAL-1), as Sage 10.10: when the number's field coerces into the vector's
 # (its precision at least the vector's, and a complex number only into a complex field), the vector's field;
 # otherwise the field of the lower precision, complex when either is, RDF or CDF only for two doubles (a double

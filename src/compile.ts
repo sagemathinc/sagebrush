@@ -867,7 +867,7 @@ R.loader.load = (name: string) => {
     const parentName = parts.slice(0, -1).join(".");
     const parent = R.sysModules.$m.get(parentName);
     // (a module without __path__ is not a package: no submodules, from
-    // anywhere, and CPython's message; the review's astra HOLD on 40c6b962)
+    // anywhere, and CPython's message; the correctness review's HOLD on 40c6b962)
     if (parent !== undefined && parent !== null && parent.__path__ === undefined) {
       const e = R.T.ModuleNotFoundError(`No module named '${name}'; '${parentName}' is not a package`);
       e.name = name;
@@ -945,7 +945,7 @@ R.loader.nsPath = (m: any) => {
 // Every module the loader runs from a file goes through here.  A file of the
 // optional set (optKeys, by its mounted path, whatever name or sys.path entry
 // found it) is refused before any of it runs while a grading allowance is armed
-// (astra's Q7 residual on #628: its directory on sys.path, a fresh name); else
+// (the correctness review's Q7 residual on #628: its directory on sys.path, a fresh name); else
 // the module made from it is remembered as the set's, by identity, as soon as
 // it is made, for R.loader.graded's check when an import finds it in
 // sys.modules under any name.
@@ -954,7 +954,7 @@ function execFile(text: string, file: string, name: string, isPackage: boolean):
   if (k === undefined) return execModule(text, file, name, isPackage);
   gradedFile(k.id, name);
   // (tagged as it is made, before its code runs: a module that puts itself in sys.modules under another name and
-  // then raises is still the set's, astra's partial-alias case on #628 r5)
+  // then raises is still the set's, the correctness review's partial-alias case on #628 r5)
   return execModule(text, file, name, isPackage, file.endsWith(".sage"), (m) => {
     if (m !== null && typeof m === "object") optModules.set(m, k.id);
   });
@@ -965,7 +965,7 @@ function gradedFile(id: string, name: string): void {
 }
 // A module of the optional set that sys.modules already holds, imported again
 // while a grading allowance is armed: refused as a first import is
-// (mountOptional), whatever name it is imported by (daybreak3's Q7 ruling on #628).
+// (mountOptional), whatever name it is imported by (the hardening review's Q7 ruling on #628).
 R.loader.graded = (name: string, m: any) => {
   if (m === null || typeof m !== "object") return;
   const id = optModules.get(m);
