@@ -116,7 +116,10 @@ export class ActorRetry extends Error {
 
 /** What the transport gives the runtime for one connected socket. */
 export interface RawSocket {
-  send(data: string | ArrayBuffer | Uint8Array): void;
+  /** false: the transport dropped the message (too much was waiting already) */
+  send(data: string | ArrayBuffer | Uint8Array): boolean | void;
+  /** the bytes sent that wait for the peer to read */
+  buffered?(): number;
   close(code?: number, reason?: string): void;
 }
 
@@ -134,8 +137,8 @@ type Txn = { kinds: Set<string>; events: Set<Event>; outputs: Array<() => void>;
 export interface ActorOptions {
   /** The object's name, as idFromName was given it. */
   name: string;
-  /** Its SQLite file, on local block storage. */
-  file: string;
+  /** Its SQLite file, on local block storage; null: in memory, for an object that has nothing to keep past its sockets. */
+  file: string | null;
   /** The runtime's state directory, where refusals are recorded. */
   stateDir: string;
   /** Make the server class's instance, given its state (called again after a reset). */
@@ -161,6 +164,8 @@ export interface ActorOptions {
   groupCommit?: boolean;
   /** count the commits that changed rows (two total_changes() reads per transaction; benchmarks only) */
   countWrites?: boolean;
+  /** its last socket is gone */
+  onSocketsGone?: () => void;
 }
 
 export type ActorState = "opening" | "ready" | "refused" | "closed";
@@ -227,13 +232,21 @@ export class PortableActor {
     }
     this.blockers++;
     try {
+      const file = this.opts.file;
+      if (file === null) {
+        // (in memory: nothing reaches a disk, so neither the disk gate nor a pragma about durability has a part in it)
+        this.db = new Database(":memory:");
+        this.db.run("CREATE TABLE _portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
+        await this.construct();
+        return;
+      }
       // (the site's record armed before anything is created or made durable: the open barrier writes too)
       gate()?.enter("statement", `open ${this.name}`);
-      mkdirSync(dirname(this.opts.file), { recursive: true });
+      mkdirSync(dirname(file), { recursive: true });
       // (what a dead writer may have left in the page cache is made durable, or refused, before anything reads it)
-      for (const f of [this.opts.file + "-wal", this.opts.file]) if (existsSync(f)) fsyncPath(f);
-      fsyncPath(dirname(this.opts.file), true);
-      const db = openDatabase(this.opts.file);
+      for (const f of [file + "-wal", file]) if (existsSync(f)) fsyncPath(f);
+      fsyncPath(dirname(file), true);
+      const db = openDatabase(file);
       this.db = db;
       db.run("PRAGMA journal_mode=WAL");
       db.run("PRAGMA synchronous=FULL");
@@ -244,7 +257,7 @@ export class PortableActor {
       if (journal !== "wal" || synchronous !== 2) throw new Error(`pragmas not in effect: ${journal}/${synchronous}`);
       db.run("CREATE TABLE IF NOT EXISTS _portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)");
       if (!(db.query("PRAGMA table_info(_portable_alarm)").all() as Row[]).some((c) => c.name === "retries")) db.run("ALTER TABLE _portable_alarm ADD COLUMN retries INTEGER NOT NULL DEFAULT 0");
-      fsyncPath(dirname(this.opts.file), true);
+      fsyncPath(dirname(file), true);
     } catch (e) {
       // (anything may have been written by now: the refusal is recorded, never only remembered)
       this.blockers--;
@@ -672,6 +685,16 @@ export class PortableActor {
     }
   }
 
+  /** One of this object's sockets is gone. */
+  dropSocket(ws: PortableWebSocket): void {
+    this.sockets.delete(ws);
+    if (this.sockets.size === 0) this.opts.onSocketsGone?.();
+  }
+  /** Nothing is connected, running, waiting or uncommitted. */
+  get idle(): boolean {
+    return this.state === "ready" && this.sockets.size === 0 && this.active.size === 0 && this.queue.length === 0 && this.txn === null;
+  }
+
   health() {
     return {
       name: this.name,
@@ -722,6 +745,8 @@ function defaultFailStop(why: string): never {
 
 export class PortableWebSocket {
   readyState = 1;
+  /** the connection is gone and the object is hearing of it (webSocketClose) */
+  leaving = false;
   private attachment: unknown = null;
   gen: number;
   /** raw operations released before the transport attached the connection (a WebSocketPair's server end) */
@@ -750,10 +775,25 @@ export class PortableWebSocket {
     if (this.raw) f(this.raw);
     else this.pending.push(f);
   }
+  /** bytes sent that still wait on a commit (or on the connection) */
+  private unsent = 0;
+  private dropped = false;
+  /**
+   * The bytes sent that wait for the peer to read, Infinity once the transport dropped a message.  A Worker's
+   * WebSocket has no such property (there it's undefined): code that runs on both must allow for that.
+   */
+  get bufferedAmount(): number {
+    return this.dropped ? Infinity : this.unsent + (this.raw?.buffered?.() ?? 0);
+  }
   send(data: string | ArrayBuffer | Uint8Array): void {
     if (this.readyState !== 1) throw new Error("WebSocket is not open");
     if (!this.actor) throw new Error("WebSocket is not accepted");
-    this.actor.output(() => this.rawDo((r) => r.send(data)), this.gen);
+    const n = Buffer.byteLength(data as string);
+    this.unsent += n;
+    this.actor.output(() => this.rawDo((r) => {
+      this.unsent -= n;
+      if (r.send(data) === false) this.dropped = true;
+    }), this.gen);
   }
   close(code?: number, reason?: string): void {
     if (this.readyState >= 2) return;
@@ -828,8 +868,9 @@ export class PortableState {
     ws.tags.push(...tags);
     this.actor.sockets.add(ws);
   }
+  /** The open sockets, and those whose close event is being handled (as on Workers: webSocketClose finds its own here) */
   getWebSockets(tag?: string): PortableWebSocket[] {
-    return [...this.actor.sockets].filter((s) => s.readyState <= 1 && (!tag || s.tags.includes(tag)));
+    return [...this.actor.sockets].filter((s) => (s.readyState <= 1 || s.leaving) && (!tag || s.tags.includes(tag)));
   }
   getTags(ws: PortableWebSocket): string[] {
     return ws.tags.slice();
@@ -838,6 +879,12 @@ export class PortableState {
     throw new Error(`abort: ${reason ?? ""}`);
   }
 }
+
+const kvValue = (r: Row): unknown => {
+  if (r.json !== null) return JSON.parse(String(r.json));
+  const b = r.bytes as Uint8Array;
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+};
 
 export class PortableStorage {
   readonly sql: PortableSqlStorage;
@@ -873,6 +920,46 @@ export class PortableStorage {
     this.actor.database.run("DELETE FROM _portable_alarm WHERE id = 1");
     this.actor.noteAlarm();
     return Promise.resolve();
+  }
+  // (the key-value calls of a SQLite-backed Durable Object, as far as the server classes here use them: a value is JSON or
+  // an ArrayBuffer, a list is by prefix, in key order.  Each settles without giving the event loop a turn, so no other
+  // event comes between one and what follows it, as Workers' input gate has it)
+  private kv() {
+    this.actor.statement(this.gen);
+    const db = this.actor.database;
+    db.run("CREATE TABLE IF NOT EXISTS _portable_kv (key TEXT PRIMARY KEY, json TEXT, bytes BLOB) WITHOUT ROWID");
+    return db;
+  }
+  async get<T = unknown>(key: string): Promise<T | undefined> {
+    const r = this.kv().query("SELECT json, bytes FROM _portable_kv WHERE key = ?").get(key) as Row | null;
+    return r ? (kvValue(r) as T) : undefined;
+  }
+  put(entries: Record<string, unknown>): Promise<void>;
+  put(key: string, value: unknown): Promise<void>;
+  async put(a: string | Record<string, unknown>, value?: unknown): Promise<void> {
+    const q = this.kv().query("INSERT INTO _portable_kv (key, json, bytes) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET json = excluded.json, bytes = excluded.bytes");
+    for (const [k, v] of typeof a === "string" ? [[a, value] as const] : Object.entries(a)) {
+      if (v instanceof ArrayBuffer) q.run(k, null, new Uint8Array(v));
+      else {
+        const json = JSON.stringify(v);
+        if (json === undefined || ArrayBuffer.isView(v)) throw new TypeError(`storage.put(${k}): a JSON value or an ArrayBuffer`);
+        q.run(k, json, null);
+      }
+    }
+  }
+  delete(key: string): Promise<boolean>;
+  delete(keys: string[]): Promise<number>;
+  async delete(a: string | string[]): Promise<boolean | number> {
+    const q = this.kv().query("DELETE FROM _portable_kv WHERE key = ?");
+    if (typeof a === "string") return q.run(a).changes > 0;
+    let n = 0;
+    for (const k of a) n += q.run(k).changes;
+    return n;
+  }
+  async list<T = unknown>({ prefix = "", ...rest }: { prefix?: string } = {}): Promise<Map<string, T>> {
+    if (Object.keys(rest).length) throw new Error(`storage.list: only a prefix here, not ${Object.keys(rest)}`);
+    const rows = this.kv().query("SELECT key, json, bytes FROM _portable_kv WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1 ORDER BY key").all(prefix) as Row[];
+    return new Map(rows.map((r) => [String(r.key), kvValue(r) as T]));
   }
   async deleteAll(): Promise<void> {
     this.actor.statement(this.gen);

@@ -53,7 +53,7 @@ const go = (to: string, cookies: string[] = []) => {
   return new Response(null, { status: 303, headers: h });
 };
 const cookie = (name: string, value: string, maxAge: number, strict = false) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=${strict ? "Strict" : "Lax"}; Max-Age=${maxAge}`;
-function cookiesOf(req: Request): Map<string, string> {
+export function cookiesOf(req: Request): Map<string, string> {
   const m = new Map<string, string>();
   for (const part of (req.headers.get("cookie") ?? "").split(";")) {
     const i = part.indexOf("=");

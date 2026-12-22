@@ -15,7 +15,7 @@
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
-import { accountAllowed, tokenHash, type HostRelayEnv } from "./tokens.ts";
+import { accountAllowed, MAX_TOKENS, newToken, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
 type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
@@ -32,12 +32,9 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 const err = (status: number, error: string) => json({ error }, status);
 const sameSite = (req: Request) => req.headers.get("origin") === new URL(req.url).origin;
 const isUpgrade = (req: Request) => req.headers.get("upgrade")?.toLowerCase() === "websocket";
-const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-export const MAX_TOKENS = 50;
 export const MAX_REVOKED = 50;
 
-const bound = (env: HostRelayServerEnv) => !!(env.HOST_RELAY && env.SHARE_DB && env.HOST_RELAY_ACCOUNTS !== undefined);
+const bound = (env: HostRelayServerEnv) => !!(env.HOST_RELAY && env.SHARE_DB && env.HOST_RELAY_ACCOUNTS !== undefined && env.HOST_RELAY_SELF?.on !== false);
 
 async function signedIn(req: Request, env: HostRelayServerEnv, ctx: Ctx) {
   const r = await sessionResult(req, env, ctx);
@@ -70,7 +67,11 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     // with a relay token like any other client)
     const s = await signedIn(req, env, ctx);
     if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-    if (s && accountAllowed(env, s.id)) headers["x-hr-account"] = s.id;
+    if (s && accountAllowed(env, s.id)) {
+      headers["x-hr-account"] = s.id;
+      // (only a self-hosted site ends a session's pipes, and only there does the object keep which session it was)
+      if (env.HOST_RELAY_SELF) headers["x-hr-session"] = s.session;
+    }
   }
   const q = leg === "accept" ? `?pipe=${url.searchParams.get("pipe")}` : "";
   return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay/${leg}${q}`, { headers });
@@ -100,8 +101,7 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
       db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED),
       db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)").bind(s.id),
     ]);
-    const token = "sbr_" + b64u(random(32));
-    const id = "rt" + b64u(random(12));
+    const { id, token } = newToken();
     // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account
     // isn't being deleted, so a creation that overlaps a purge can't leave a row after it)
     const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
@@ -119,8 +119,11 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     if (typeof b?.id !== "string" || !/^rt[A-Za-z0-9_-]{16}$/.test(b.id)) return err(400, "invalid_request");
     const row = await db.prepare("UPDATE relay_tokens SET revoked = ?1 WHERE id = ?2 AND account_id = ?3 AND revoked IS NULL RETURNING id").bind(now, b.id, s.id).first<{ id: string }>();
     if (!row) return err(404, "no such token");
-    // (every host it admitted ends now, not at its next reconnect: each wrote its id here before it was acknowledged)
-    const hosts = await db.prepare("SELECT host FROM relay_token_hosts WHERE token_id = ?1").bind(b.id).all<{ host: string }>();
+    // (every host it admitted ends now, not at its next reconnect: each wrote its id here before it was acknowledged.  And
+    // every pipe a client opened with it: that can be to any host of this account, registered with any of its live tokens,
+    // so each of those is asked too, after the token's own)
+    const hosts = await db.prepare(`SELECT host FROM relay_token_hosts WHERE account_id = ?2
+      AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(b.id, s.id).all<{ host: string }>();
     await Promise.all(((hosts as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
       env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h.host)).fetch(`https://relay/revoke-token?token=${b.id}`, { headers: { "x-hr-id": h.host } }).catch(() => {})));
     return json({ ok: true });
@@ -141,4 +144,6 @@ export async function purgeHostRelay(env: ShareEnv, account: string): Promise<vo
   } catch (e) {
     if (!/no such table/i.test(String((e as Error)?.message))) throw e;
   }
+  // (a self-hosted site ends what the account has open too)
+  await (env as HostRelayEnv).HOST_RELAY_SELF?.end({ account }, "this account's data was deleted");
 }

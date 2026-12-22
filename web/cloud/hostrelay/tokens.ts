@@ -2,7 +2,15 @@
 // here, so the share API (which purges an account's relay rows) can import server.ts without the object's runtime.
 import type { D1 } from "../share/server.ts";
 
-export type HostRelayEnv = { SHARE_DB?: D1; HOST_RELAY_ACCOUNTS?: string };
+/** What ends: the pipes one browser session admitted (its token hash), those any session of an account admitted, all of an
+ *  account's pipes and registrations, or everything */
+export type Ending = { session: string } | { sessionsOf: string } | { account: string } | "all";
+/** A self-hosted site's own relay (web/cloud/portable/sync-server.ts): an object of the server's process, which no Worker
+ *  configuration can bind.  It decides who may use the relay, instead of HOST_RELAY_ACCOUNTS. */
+export type HostRelaySelf = { readonly on: boolean; allows(account: string): boolean; end(which: Ending, reason: string): Promise<void>;
+  /** when an account's live session (by its token hash) ends unless used, in ms; null: it isn't live */
+  sessionEnd(session: string, account: string): number | null };
+export type HostRelayEnv = { SHARE_DB?: D1; HOST_RELAY?: DurableObjectNamespace; HOST_RELAY_ACCOUNTS?: string; HOST_RELAY_SELF?: HostRelaySelf };
 const enc = new TextEncoder();
 
 /** sha256(text) as hex, the form relay_tokens keeps */
@@ -11,8 +19,24 @@ export async function tokenHash(token: string): Promise<string> {
 }
 /** May this account use the relay? HOST_RELAY_ACCOUNTS: "*" every signed-in account, else a comma-separated list. */
 export function accountAllowed(env: HostRelayEnv, account: string): boolean {
+  if (env.HOST_RELAY_SELF) return relaySelf(env, account);
   const list = (env.HOST_RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return list.includes("*") || list.includes(account);
+}
+/** Does this site serve a relay of its own, that this account may use?  Only on a self-hosted site with its relay on: what
+ *  GET /api/share/me tells the page (`relay: "self"`). */
+export function relaySelf(env: HostRelayEnv, account: string): boolean {
+  const self = env.HOST_RELAY_SELF;
+  return typeof self === "object" && self.on === true && self.allows(account);
+}
+/** Active tokens an account may have at once */
+export const MAX_TOKENS = 50;
+/** Hosts one token may have registered at once (relay_token_hosts; rows of hosts long gone make room, relay.ts) */
+export const MAX_TOKEN_HOSTS = 16;
+/** A new relay token and its id; only its hash (tokenHash) is stored */
+export function newToken(): { id: string; token: string } {
+  const b64u = (n: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return { id: "rt" + b64u(12), token: "sbr_" + b64u(32) };
 }
 /** A relay token's account by its id (a host's, kept in its attachment), or null: revoked, deleted, or an account no
  *  longer allowed. */

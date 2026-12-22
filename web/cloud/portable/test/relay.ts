@@ -1,0 +1,461 @@
+// A self-hosted site's own relay (../sync-server.ts `relay`, web/cloud/hostrelay) on the whole site's server, over real
+// connections: off unless asked for, and refused without its limits or a site origin; what the page is told; who gets a
+// pipe; and everything that ends one: a revoked token, a sign-out, a disabled or deleted account, a reader that stopped
+// reading, the relay turned off, a restart (with a real host's link, host/src/link/relaylink.ts, connected).
+// (The relay's protocol, held messages and deadlines: relay-suite.ts runs the hosted relay's own suite here.)
+//   bun web/cloud/portable/test/relay.ts <run dir>
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { connect as tcp, type Socket } from "node:net";
+import { join } from "node:path";
+import { RELAY_FRAME, RELAY_WAITING, RELAY_WAITING_PER, startSyncServer, type SyncServerOptions } from "../sync-server";
+import { PortableWebSocket, type PortableActor } from "../actor";
+import { PortableDiskBucket } from "../r2-disk";
+import { portableEnv } from "../workers-shim";
+import { PortableAssets } from "../assets";
+import { buildAssetManifest } from "../asset-manifest";
+import { insertAccount, issueSession, SESSION, sha256Hex } from "../auth/store";
+import { change } from "../auth/machine";
+import { runCommand } from "../auth/control";
+import { relaySelf } from "../../hostrelay/tokens.ts";
+import { loadKeys } from "../../../../host/src/link/keys.ts";
+import { relayLink } from "../../../../host/src/link/relaylink.ts";
+import { acceptText, b64u, idOf, registerText, signer } from "../../../../host/src/relay/wire.ts";
+
+const dir = process.argv[2];
+if (!dir) throw new Error("usage: relay.ts <run dir>");
+rmSync(dir, { recursive: true, force: true });
+for (const d of ["assets", "data", "state"]) mkdirSync(join(dir, d), { recursive: true });
+let failures = 0, count = 0;
+const ok = (c: unknown, what: string, detail?: unknown) => {
+  count++;
+  if (!c) failures++;
+  console.log(c ? "ok  " : "FAIL", what, c || detail === undefined ? "" : JSON.stringify(detail));
+};
+const until = async (f: () => unknown, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(20)) if (await f()) return true;
+  return false;
+};
+setTimeout(() => { console.log("FAIL the suite finished within 120 s"); process.exit(1); }, 120_000).unref();
+
+writeFileSync(join(dir, "assets/index.html"), "<h1>home</h1>");
+writeFileSync(join(dir, "assets/404.html"), "<p>404</p>");
+const assets = new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets")));
+const free = () => {
+  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const p = l.port;
+  l.stop(true);
+  return p;
+};
+const port = free();
+const origin = `http://site.localhost:${port}`, wsOrigin = `ws://site.localhost:${port}`, host = `site.localhost:${port}`;
+type Server = Awaited<ReturnType<typeof startSyncServer>>;
+// (a server fills the Workers' one env and freezes it, once a process; here several start in turn, each filling it anew)
+const freeze = Object.freeze;
+Object.freeze = (<T>(o: T) => (o === portableEnv ? o : freeze(o))) as typeof Object.freeze;
+const siteAt = (origin: string): NonNullable<SyncServerOptions["site"]> => ({ origin, filesOrigin: "http://files.localhost:1", assets, engines: new PortableDiskBucket(join(dir, "engines")), filesPort: 0, dailyHourUtc: 24 });
+const start = (relay: SyncServerOptions["relay"], more: Partial<SyncServerOptions> = {}): Promise<Server> => startSyncServer({
+  port, dataDir: join(dir, "data"), stateDir: join(dir, "state"), bucket: new PortableDiskBucket(join(dir, "bucket")),
+  auth: { mode: "builtin", origin }, site: siteAt(origin),
+  vars: { SESSION_KEY: "relay", SYNC_URL_KEY: "u", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20 }) },
+  relay, ...more,
+});
+const stop = (s: Server) => { for (const k of Object.keys(portableEnv)) delete portableEnv[k]; s.server.stop(true); s.filesServer?.stop(true); s.runtime.closeAll(); s.d1.db.close(); };
+const refusal = async (relay: SyncServerOptions["relay"], more: Partial<SyncServerOptions> = {}) => {
+  try { stop(await start(relay, more)); return "started"; } catch (e) { return (e as Error).message; }
+};
+const at = (p: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: "manual", ...init, headers: { host, ...(init.headers as Record<string, string>) } });
+const post = (p: string, body: unknown, cookie: string) => at(p, { method: "POST", headers: { origin, cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** A socket: its messages in order, its close code, and whether it opened */
+function sock(path: string, headers: Record<string, string> = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers: { host, ...headers } } as never);
+  ws.binaryType = "arraybuffer";
+  const got: (string | Uint8Array)[] = [];
+  const L = {
+    ws, got, code: null as number | null, reason: "",
+    opened: new Promise<boolean>((r) => { ws.onopen = () => r(true); ws.addEventListener("close", () => r(false)); }),
+    async next() { await until(() => got.length || L.code !== null); return got.shift() ?? null; },
+    async json() { const m = await L.next(); return typeof m === "string" ? JSON.parse(m) : null; },
+    async closed(ms = 5000) { await until(() => L.code !== null, ms); return L.code; },
+  };
+  ws.onmessage = (e) => got.push(typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer));
+  ws.addEventListener("close", (e) => { L.code = e.code; L.reason = e.reason; });
+  return L;
+}
+type Sock = ReturnType<typeof sock>;
+const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
+type Key = ReturnType<typeof newHost>;
+async function register(k: Key, token: string) {
+  const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
+  const ch = await c.json();
+  c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
+  return { c, ch, ok: (await c.json())?.t === "ok" };
+}
+async function client(id: string, o: { cookie?: string; token?: string; origin?: string } = {}) {
+  const c = sock(`/relay/v1/connect?host=${id}`, { origin: o.origin ?? origin, ...(o.cookie ? { cookie: o.cookie } : {}) });
+  if (await c.opened) c.ws.send(JSON.stringify({ t: "connect", ...(o.token ? { token: o.token } : {}) }));
+  return c;
+}
+async function accept(k: Key, pipe: string) {
+  const a = sock(`/relay/v1/accept?pipe=${pipe}&host=${idOf(k.pub)}`);
+  await a.opened;
+  a.ws.send(JSON.stringify({ t: "accept", id: idOf(k.pub), sig: k.sign(acceptText(wsOrigin, pipe)) }));
+  return a;
+}
+/** A pipe, open both ways */
+async function pipe(k: Key, control: Sock, o: Parameters<typeof client>[1]) {
+  const c = await client(idOf(k.pub), o);
+  const a = await accept(k, (await control.json())?.pipe);
+  c.ws.send("hello");
+  return { c, a, open: (await a.next()) === "hello" };
+}
+
+// ---- off by default, and refused where it couldn't be safe
+let s = await start(undefined);
+const person = (email: string) => {
+  const id = insertAccount(s.d1.db, { email, role: "user", actor: "host", v: null });
+  return { id, email, signIn: () => {
+    const { credential_generation } = s.d1.db.query("SELECT credential_generation FROM selfhost_accounts WHERE account_id = ?").get(id) as { credential_generation: number };
+    return `${SESSION}=${(issueSession(s.d1.db, { account_id: id, credential_generation }) as { token: string }).token}`;
+  } };
+};
+const ann = person("ann@example.org"), bob = person("bob@example.org");
+let annC = ann.signIn();
+const bobC = bob.signIn();
+const me = async (cookie: string) => { const r = await at("/api/share/me", { headers: { cookie } }); return { status: r.status, type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), body: await r.json() }; };
+const upgrade = { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" };
+const unrouted = async () => [(await at(`/relay/v1/connect?host=${"a".repeat(26)}`, { headers: upgrade })).status, (await at("/api/relay/v1/tokens", { headers: { cookie: annC } })).status].join();
+ok((await unrouted()) === "404,404", "off unless asked for: the relay's sockets and tokens are 404", await unrouted());
+{ const m = await me(annC); ok(m.status === 200 && !("relay" in m.body), "…and the page isn't told of a relay", m); }
+stop(s);
+ok(/HOST_RELAY_PREAUTH/.test(await refusal({ accounts: "*", limits: { HOST_RELAY_PREAUTH: null } })), "relay on without the limit on sockets: refused at start");
+ok(/HOST_RELAY_REG/.test(await refusal({ accounts: "*", limits: { HOST_RELAY_REG: null } })), "…and without the limit on registrations");
+ok(/own origin/.test(await refusal({ accounts: "*" }, { site: undefined })), "relay on without a site origin: refused at start");
+const warned: string[] = [];
+console.warn = (...a: unknown[]) => void warned.push(a.join(" "));
+{
+  const on = async (o: string, trustedProxy?: string) => { warned.length = 0; await refusal({ accounts: "*" }, { trustedProxy, auth: { mode: "builtin", origin: o }, site: { ...siteAt(o) } }); return warned.filter((w) => /no trusted_proxy is set/.test(w)).length; };
+  ok((await on("https://math.example.edu")) === 1 && (await on("https://math.example.edu", "127.0.0.1")) === 0 && (await on(origin)) === 0, "an https site with the relay on and no trusted_proxy: a warning at start; none with one, nor on http");
+  warned.length = 0;
+}
+
+{
+  // (a Worker's binding is text or JSON: none makes a hosted site say it)
+  const said = ["self", "1", true, 1, {}, { on: true }, { on: "true", allows: "*" }].filter((v) => { try { return relaySelf({ HOST_RELAY_SELF: v } as never, "a"); } catch { return false; } });
+  ok(said.length === 0, "no text or JSON binding of this server's name makes a site say it serves its own relay", said);
+}
+
+// ---- on: what the page is told, and tokens
+s = await start({ accounts: "*" });
+{
+  const m = await me(annC);
+  ok(m.body.relay === "self" && /^application\/json/.test(m.type ?? "") && m.cache === "no-store", "on: GET /api/share/me says relay \"self\", as JSON, not to be stored", m);
+  ok((await at("/api/share/me")).status === 401, "…to a signed-in account only");
+  // (the same server's relay, and a site whose sign-in isn't its own, as a hosted one's: its answer never has the field)
+  const { handleShare } = await import("../../share/server.ts");
+  const hosted = { ...portableEnv, AUTH_PROVIDER: undefined, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev" } as never, ctx = { waitUntil: (p: Promise<unknown>) => void p.catch(() => {}) } as never;
+  const dev = await handleShare(new Request(`${origin}/auth/dev`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev", account_id: ann.id }) }), hosted, ctx);
+  const cookie = (dev?.headers.getSetCookie() ?? []).map((c) => c.split(";")[0]).join("; ");
+  const h = await handleShare(new Request(`${origin}/api/share/me`, { headers: { cookie } }), hosted, ctx), hb = (await h?.json()) as object;
+  ok(h?.status === 200 && !("relay" in hb), "…and never by a site whose sign-in isn't its own, even with this relay bound", hb);
+}
+const newToken = async (cookie: string) => (await (await post("/api/relay/v1/tokens", { label: "box" }, cookie)).json()) as { id: string; token: string };
+const annT = await newToken(annC), bobT = await newToken(bobC);
+const K = newHost(), id = idOf(K.pub);
+let H = await register(K, annT.token);
+ok(H.ok && H.ch.origin === wsOrigin, "a host registers with its token, signing for the site's own origin", H.ch);
+
+// ---- who gets a pipe
+{
+  const p = await pipe(K, H.c, { cookie: annC });
+  ok(p.open, "a browser signed in on the site: a pipe to its own account's host");
+  // (messages on both sides of the accept: every one, in order, though those before it went through storage)
+  const c = await client(id, { cookie: annC });
+  const o = await H.c.json();
+  for (let i = 0; i < 100; i++) c.ws.send(`m${i}`);
+  const taking = accept(K, o.pipe);
+  for (let i = 100; i < 400; i++) { c.ws.send(`m${i}`); if (i % 10 === 0) await Bun.sleep(0); }
+  const a = await taking;
+  await until(() => a.got.length === 400);
+  ok(a.got.join() === Array.from({ length: 400 }, (_, i) => `m${i}`).join(), "messages sent before, during and after the host's accept arrive once each, in order", a.got.length);
+  ok((await (await client(id, { cookie: bobC })).closed()) === 4403, "another account's browser: 4403");
+  ok((await (await client(id, { token: bobT.token })).closed()) === 4403, "another account's token: 4403");
+  const wrong = await client(id, { cookie: annC, origin: "http://evil.example" });
+  ok((await wrong.opened) && (await wrong.closed()) === 4403, "a wrong Origin counts as no session: not refused at the upgrade, then 4403");
+  ok((await pipe(K, H.c, { cookie: bobC, origin: "http://evil.example", token: annT.token })).open, "…and with a relay token, that token's account");
+  p.c.ws.send(new Uint8Array(65_536));
+  ok((await p.c.closed()) === 1009 && (await p.a.closed()) === 1000, "a frame over 65,535 bytes: 1009 to its sender, the pipe ended");
+}
+
+// ---- a reader that stopped reading
+/** A WebSocket client by hand, so it can stop reading: its socket, once upgraded */
+const byHand = (path: string, headers: Record<string, string>, first: string | null) => new Promise<Socket>((resolve, reject) => {
+  const t = tcp(port, "127.0.0.1", () => t.write(`GET ${path} HTTP/1.1\r\n${Object.entries({ host, ...upgrade, ...headers }).map(([k, v]) => `${k}: ${v}\r\n`).join("")}\r\n`));
+  t.once("error", reject);
+  t.once("data", (b) => {
+    if (!String(b).startsWith("HTTP/1.1 101")) return reject(new Error(String(b)));
+    t.pause();
+    if (first === null) return resolve(t);
+    const m = Buffer.from(first), mask = Buffer.alloc(4);
+    t.write(Buffer.concat([m.length < 126 ? Buffer.from([0x81, 0x80 | m.length]) : Buffer.from([0x81, 0xfe, m.length >> 8, m.length & 255]), mask, m]));
+    resolve(t);
+  });
+});
+/** `from` sends until its pipe is closed, or 64 MiB went */
+const flood = async (from: Sock) => {
+  const m = new Uint8Array(65_000);
+  let sent = 0;
+  for (; from.code === null && sent < 64 * 2 ** 20; sent += m.length) { from.ws.send(m); if (sent % (m.length * 8) === 0) await Bun.sleep(1); }
+  return { code: await from.closed(), sent };
+};
+const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostId)).sockets.size;
+{
+  const before = await socketsOf();
+  const t = await byHand(`/relay/v1/connect?host=${id}`, { origin, cookie: annC }, JSON.stringify({ t: "connect" }));
+  const a = await accept(K, (await H.c.json()).pipe);
+  const r = await flood(a);
+  ok(r.code === 4413 && r.sent < 32 * 2 ** 20, "a client that stops reading: the pipe ends with 4413, long before much is held for it", r);
+  ok(await until(async () => (await socketsOf()) === before), "…and the relay holds neither of its sockets after");
+  t.destroy();
+  const c = await client(id, { cookie: annC });
+  const o = await H.c.json();
+  const h = await byHand(`/relay/v1/accept?pipe=${o.pipe}&host=${id}`, {}, JSON.stringify({ t: "accept", id, sig: K.sign(acceptText(wsOrigin, o.pipe)) }));
+  await Bun.sleep(100);
+  const r2 = await flood(c);
+  ok(r2.code === 4413 && r2.sent < 32 * 2 ** 20, "a host that stops reading: the same", r2);
+  h.destroy();
+  // (the transport dropping a message: 0 from Bun's send; what is sent waits on a commit first)
+  const raw = { send: () => false as const, close() {} };
+  const w = new PortableWebSocket({ generation: 0, output: (f: () => void) => f() } as unknown as PortableActor, raw);
+  w.send("x");
+  ok(w.bufferedAmount === Infinity, "a message the transport dropped counts as too much waiting");
+}
+
+// ---- a revoked token
+{
+  const t = await newToken(annC), k = newHost(), h = await register(k, t.token);
+  const p = await pipe(k, h.c, { cookie: annC });
+  ok(p.open && (await post("/api/relay/v1/tokens/revoke", { id: t.id }, annC)).status === 200, "(a pipe to a host, whose token is then revoked)");
+  ok((await p.c.closed()) === 4403 && (await p.a.closed()) === 4403 && (await h.c.closed()) === 4403, "a revoked token ends the host's registration and its open pipes");
+}
+// ---- the same from the command line, which makes tokens for a person
+{
+  const cmd = (c: Parameters<typeof runCommand>[2]) => runCommand(s.d1.db, s.revoke, c, "builtin", s.relay) as Promise<{ ok: boolean; error?: string; relay_token?: string; relay_tokens?: { id: string; label: string; revoked: number | null }[] }>;
+  const made = await cmd({ op: "relay-token", email: ann.email, label: "cli box" });
+  const k = newHost(), h = await register(k, made.relay_token!);
+  const p = await pipe(k, h.c, { cookie: annC });
+  ok(/^sbr_[A-Za-z0-9_-]{43}$/.test(made.relay_token ?? "") && h.ok && p.open, "admin relay-token: a token that registers a host as that account's", made);
+  const listed = (await cmd({ op: "relay-tokens", email: ann.email })).relay_tokens!.find((x) => x.label === "cli box")!;
+  ok(listed && !JSON.stringify(listed).includes(made.relay_token!) && !s.d1.db.query("SELECT 1 FROM relay_tokens WHERE hash = ?").get(made.relay_token!), "relay-tokens lists it by id and label; the token itself isn't kept", listed);
+  ok((await cmd({ op: "relay-revoke", email: bob.email, id: listed.id })).ok === false && p.c.code === null, "relay-revoke under another account: refused");
+  ok((await cmd({ op: "relay-revoke", email: ann.email, id: listed.id })).ok && (await p.c.closed()) === 4403 && (await h.c.closed()) === 4403, "relay-revoke: the host and its open pipe end");
+  ok((await cmd({ op: "relay-token", email: "nobody@example.org" })).ok === false, "a token for an email with no account: refused");
+}
+
+// ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends
+{
+  const cmd = (c: Parameters<typeof runCommand>[2]) => runCommand(s.d1.db, s.revoke, c, "builtin", s.relay) as Promise<{ ok: boolean; relay_token?: string; relay_tokens?: { id: string; label: string }[] }>;
+  for (const how of ["relay-revoke", "the site's route"]) {
+    const token = (await cmd({ op: "relay-token", email: ann.email, label: how })).relay_token!;
+    const tid = (await cmd({ op: "relay-tokens", email: ann.email })).relay_tokens!.find((x) => x.label === how)!.id;
+    const p = await pipe(K, H.c, { token }), other = await pipe(K, H.c, { token: annT.token });
+    const done = how === "relay-revoke" ? (await cmd({ op: "relay-revoke", email: ann.email, id: tid })).ok : (await post("/api/relay/v1/tokens/revoke", { id: tid }, annC)).status === 200;
+    ok(p.open && done && (await p.c.closed()) === 4403 && (await p.a.closed()) === 4403, `a client's token revoked (${how}): the pipe it opened ends, both sides`, p.c.code);
+    ok(other.open && other.c.code === null && H.c.code === null, "…the host's registration and another token's pipe stay");
+    other.c.ws.close(); await other.a.closed();
+  }
+}
+
+// ---- signing out, with a pipe open
+{
+  const other = ann.signIn();
+  const gone = await pipe(K, H.c, { cookie: annC }), stays = await pipe(K, H.c, { cookie: other }), byToken = await pipe(K, H.c, { token: annT.token });
+  ok(gone.open && stays.open && byToken.open, "(three pipes: two sessions of one account, and a client with a token)");
+  ok((await at("/auth/logout", { method: "POST", headers: { origin: "http://evil.example", cookie: annC } })).status === 403 && gone.c.code === null, "a sign-out from another origin: refused, nothing ends");
+  ok((await post("/auth/logout", {}, annC)).status === 200, "(signed out in one browser)");
+  ok((await gone.c.closed()) === 4403 && (await gone.a.closed()) === 4403, "signing out ends the pipes that session opened, both sides");
+  await Bun.sleep(100);
+  ok(stays.c.code === null && byToken.c.code === null && H.c.code === null, "…and only those: the other browser's, the token's and the host's registration stay");
+  ok((await (await client(id, { cookie: annC })).closed()) === 4403, "…and the ended session opens no other");
+  annC = other;
+}
+
+// ---- a sign-out while a connect is on its way: held between the session's check and the relay's object, until the sign-out
+// has answered
+{
+  const c1 = ann.signIn(), get = s.runtime.get.bind(s.runtime);
+  let held = false, go!: () => void;
+  const gate = new Promise<void>((r) => (go = r));
+  (s.runtime as { get: unknown }).get = (cls: string, name: string) => (cls === "HostRelay" && !held ? ((held = true), gate.then(() => get(cls, name))) : get(cls, name));
+  const c = sock(`/relay/v1/connect?host=${id}`, { origin, cookie: c1 });
+  await until(() => held);
+  const out = (await post("/auth/logout", {}, c1)).status;
+  go();
+  delete (s.runtime as { get?: unknown }).get;
+  if (await c.opened) c.ws.send(JSON.stringify({ t: "connect" }));
+  ok(held && out === 200 && (await c.closed()) === 4403, "a sign-out that answers while a connect is on its way: no pipe opens under the ended session", { out, code: c.code });
+}
+
+// ---- sessions that expired with a pipe open: every account-wide change ends those pipes too, and so does a sign-out with
+// a pending cookie; and on its own, a pipe ends when its session does
+{
+  const expire = (cookie: string, inS: number) => s.d1.db.query("UPDATE sessions SET expires = ?1 WHERE token_hash = ?2").run(Math.floor(Date.now() / 1000) + inS, sha256Hex(cookie.split("=")[1]));
+  const cmd = (op: string, email: string) => runCommand(s.d1.db, s.revoke, { op, email }, "builtin", s.relay);
+  const how: Record<string, (p: ReturnType<typeof person>) => Promise<unknown>> = {
+    "a password reset": (p) => cmd("reset", p.email),
+    "a demotion": (p) => cmd("demote", p.email),
+    "a relink": (p) => change(s.d1.db, p.id, "relink", { kind: "host" }, s.revoke),
+    "a password change": (p) => change(s.d1.db, p.id, "password", { kind: "host" }, s.revoke),
+  };
+  let n = 0;
+  for (const [what, f] of Object.entries(how)) {
+    const p = person(`wide${n++}@example.org`), live = p.signIn(), old = p.signIn(), t = await newToken(live), k = newHost(), h = await register(k, t.token);
+    const a = await pipe(k, h.c, { cookie: live }), b = await pipe(k, h.c, { cookie: old }), byToken = await pipe(k, h.c, { token: t.token });
+    expire(old, -5);
+    await f(p);
+    ok(a.open && b.open && (await a.c.closed()) === 4403 && (await b.c.closed()) === 4403, `${what}: every pipe the account's sessions opened ends, one whose session had expired too`, [a.c.code, b.c.code]);
+    ok(byToken.open && byToken.c.code === null && h.c.code === null, "…a token's pipe and the host's registration stay");
+    h.c.ws.close(); byToken.c.ws.close();
+  }
+  const e = ann.signIn(), p = await pipe(K, H.c, { cookie: e });
+  expire(e, -5);
+  await post("/auth/logout", {}, `${e}; __Host-sb_pending=gone`);
+  ok(p.open && (await p.c.closed()) === 4403, "a sign-out with an expired session and an old pending cookie: that session's pipe ends", p.c.code);
+  const e2 = ann.signIn(), kept = ann.signIn(), p2 = await (expire(e2, 3), expire(kept, 3), pipe(K, H.c, { cookie: e2 })), p3 = await pipe(K, H.c, { cookie: kept });
+  expire(kept, 3600); // (used meanwhile, as any request moves its end)
+  ok(p2.open && p3.open && (await p2.c.closed(8000)) === 4403, "a session that ends by itself: its pipe ends then", p2.c.code);
+  await Bun.sleep(500);
+  ok(p3.c.code === null, "…and one used meanwhile, whose end has moved, keeps its pipe");
+  p3.c.ws.close(); await p3.a.closed();
+}
+
+// ---- an account disabled, and one that deletes its data, with a pipe open
+{
+  const cat = person("cat@example.org"), catC = cat.signIn(), t = await newToken(catC), k = newHost();
+  let h = await register(k, t.token);
+  const byToken = await pipe(k, h.c, { token: t.token });
+  const cmd = (op: string) => runCommand(s.d1.db, s.revoke, { op, email: cat.email }, "builtin", s.relay);
+  // (no session at all: only the token and the host are there to end)
+  s.d1.db.query("DELETE FROM sessions WHERE account_id = ?").run(cat.id);
+  ok(byToken.open && (await cmd("disable")).ok, "(an account with a host and a pipe is disabled)");
+  ok((await byToken.c.closed()) === 4403 && (await h.c.closed()) === 4403, "a disabled account's pipes and its hosts' registrations end");
+  ok(!(await register(k, t.token)).ok, "…its token registers nothing");
+  ok(H.c.code === null, "…and another account's host stays");
+  await cmd("enable");
+  h = await register(k, t.token);
+  const c2 = cat.signIn(), p = await pipe(k, h.c, { cookie: c2 });
+  const del = await post("/api/share/delete-everything", { confirm: "delete" }, c2);
+  ok(p.open && del.status === 200, "(enabled again; then it deletes everything it has)", { open: p.open, status: del.status, body: await del.text() });
+  ok((await p.c.closed()) === 4403 && (await h.c.closed()) === 4403, "an account that deletes its data: its pipes and registrations end");
+}
+
+// ---- what an unauthenticated visitor can leave behind: nothing
+{
+  const open = async () => (await s.runtime.totals()).objects;
+  const n = await open();
+  for (let i = 0; i < 10; i++) (await client(idOf(newHost().pub))).ws.close();
+  // (an upgrade without a WebSocket key: the relay has made its socket by the time the connection is refused)
+  const badId = idOf(newHost().pub);
+  const bad = await at(`/relay/v1/connect?host=${badId}`, { headers: { connection: "Upgrade", upgrade: "websocket" } });
+  ok(bad.status === 400, "(an upgrade that can't be made: 400)", bad.status);
+  ok(await until(async () => (await open()) <= n), "objects made by asking for hosts that don't exist are let go", { n, now: await open() });
+  ok((await socketsOf(badId)) === 0, "…and one whose connection was never made holds no socket for it");
+  // (an object asked something without a socket: a revoke, for a host long gone)
+  const t = await newToken(annC), k = newHost(), h = await register(k, t.token);
+  h.c.ws.close();
+  await until(async () => (await open()) <= n);
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, annC);
+  ok(await until(async () => (await open()) <= n), "…and so is one a revoke asked, whose host is gone", { n, now: await open() });
+  ok(!existsSync(join(dir, "data/objects/HostRelay")), "…and the relay keeps no file");
+}
+
+// ---- a proxy that isn't trusted
+ok(!warned.some((w) => /X-Forwarded-For/.test(w)), "(no warning so far)");
+for (let i = 0; i < 2; i++) await at("/", { headers: { "x-forwarded-for": "203.0.113.9" } });
+ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9")).length === 1, "X-Forwarded-For from a peer that isn't trusted_proxy: one warning, without the address", warned);
+
+// ---- a restart, with a real host's link connected
+{
+  const lines: string[] = [];
+  const keys = loadKeys(join(dir, "host"));
+  const link = relayLink({ relay: `${origin}/relay`, keys, token: annT.token, log: (l) => lines.push(l), accept: (raw) => ({ message: (m) => raw.send(m as Uint8Array), closed() {} }) });
+  ok(await until(() => link.up), "a real host's link comes up, by the site's .localhost name", lines);
+  const c = await client(keys.id, { cookie: annC });
+  c.ws.send(new Uint8Array([7]));
+  ok(((await c.next()) as Uint8Array | null)?.[0] === 7, "(and a pipe to it answers)");
+  // (one more pipe, with a message held for a host that never takes it)
+  const hc = await client(id, { cookie: annC });
+  await H.c.json();
+  hc.ws.send("held");
+  await Bun.sleep(50);
+  stop(s);
+  ok((await c.closed()) !== null && (await H.c.closed()) !== null && (await until(() => !link.up)), "the server stops: every pipe and registration ends", { c: c.code, h: H.c.code });
+  s = await start({ accounts: "*" });
+  ok(await until(() => link.up, 15_000), "started again: the host registers by itself, with the token it had", lines);
+  const again = await client(keys.id, { cookie: annC });
+  again.ws.send(new Uint8Array([8]));
+  ok(((await again.next()) as Uint8Array | null)?.[0] === 8, "…and the browser, still signed in, gets a pipe");
+  H = await register(K, annT.token);
+  const p = await pipe(K, H.c, { cookie: annC });
+  ok(p.open && p.a.got.length === 0, "…and nothing held before the restart reaches a pipe after it");
+
+  // ---- relay off, with a host and pipes connected
+  await s.relay!.off();
+  ok((await again.closed()) === 4403 && (await p.c.closed()) === 4403 && (await p.a.closed()) === 4403 && (await H.c.closed()) === 4403 && (await until(() => !link.up)), "relay off ends every open pipe and every registration");
+  ok((await unrouted()) === "404,404" && !("relay" in (await me(annC)).body), "…its routes are 404, and the page isn't told of it any more", await unrouted());
+  link.stop();
+  stop(s);
+}
+
+// ---- only the accounts the admin names; the limits per address
+s = await start({ accounts: [bob.email], limits: { HOST_RELAY_PREAUTH: [6, 60], HOST_RELAY_REG: [2, 60] } });
+{
+  ok((await me(bobC)).body.relay === "self" && !("relay" in (await me(annC)).body), "accounts named: only theirs are told of the relay");
+  ok((await post("/api/relay/v1/tokens", { label: "x" }, annC)).status === 403, "…another account makes no token");
+  ok(!(await register(newHost(), annT.token)).ok, "…and the token it has registers nothing");
+  const k = newHost(), h = await register(k, bobT.token);
+  ok(h.ok && (await pipe(k, h.c, { cookie: bobC })).open, "…a named one's host and browser work");
+  ok((await at(`/relay/v1/host?host=${id}`, { headers: upgrade })).status === 429, "past the registrations an address may make a minute: 429");
+  const more = [await client(id), await client(id), await client(id)];
+  ok((await more[0].opened) === true && (await more[2].opened) === false, "past the sockets an address may open a minute: refused");
+}
+stop(s);
+
+// ---- the sockets not admitted, from many addresses: a cap in all, and whoever has the most gives way
+s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1e6, 60], HOST_RELAY_REG: [1e6, 60] } }, { trustedProxy: "127.0.0.1" });
+{
+  const from = async (ip: string) => { const c = sock(`/relay/v1/connect?host=${idOf(newHost().pub)}`, { "x-forwarded-for": ip }); await c.opened; return c; };
+  const one = await from("203.0.113.1"), rest: Sock[] = [];
+  for (let i = 0; i < 90; i++) rest.push(await from(`198.51.100.${i % 3}`));
+  await until(() => rest.filter((c) => c.code !== null).length >= 91 - RELAY_WAITING);
+  ok(rest.filter((c) => c.code === null).length === RELAY_WAITING - 1 && one.code === null, `at most ${RELAY_WAITING} from all addresses, and one with a single socket keeps it`, { left: rest.filter((c) => c.code === null).length, one: one.code });
+  for (const c of [one, ...rest]) c.ws.close();
+}
+
+// ---- how much a visitor without an account can have the server hold: sockets waiting, and one message's bytes
+{
+  const waitingNow = async () => { let m = 0; for (const [k, p] of (s.runtime as unknown as { actors: Map<string, Promise<PortableActor>> }).actors) if (k.startsWith("HostRelay")) for (const w of (await p).sockets) if (w.readyState === 1 && (w.deserializeAttachment() as { state: string }).state === "new") m++; return m; };
+  const silent: Sock[] = [];
+  for (let i = 0; i < RELAY_WAITING_PER + 8; i++) { const c = sock(`/relay/v1/${i % 2 ? "host" : "connect"}?host=${idOf(newHost().pub)}`); await c.opened; silent.push(c); }
+  await until(() => silent.filter((c) => c.code !== null).length === 8);
+  ok((await waitingNow()) === RELAY_WAITING_PER && silent.slice(0, 8).every((c) => c.code === 4408) && silent.slice(8).every((c) => c.code === null), `one address holds at most ${RELAY_WAITING_PER} sockets not admitted: the oldest go`, silent.map((c) => c.code));
+  const k = newHost(), h = await register(k, annT.token), mine = sock(`/relay/v1/connect?host=${idOf(k.pub)}`, { origin, cookie: annC });
+  await mine.opened;
+  for (let i = 0; i < RELAY_WAITING_PER; i++) { const c = sock(`/relay/v1/connect?host=${idOf(newHost().pub)}`); await c.opened; silent.push(c); }
+  mine.ws.send(JSON.stringify({ t: "connect" }));
+  ok(h.ok && (await h.c.json())?.t === "open" && mine.code === null, "…while a host at that same address registers, and a signed-in browser's waiting socket isn't let go for them");
+  for (const c of [...silent, h.c, mine]) c.ws.close();
+  // (a message longer than any here may be: cut off at its first bytes, not when it's complete or out of time)
+  for (const [bytes, cut] of [[RELAY_FRAME + 1, true], [RELAY_FRAME - 1000, false]] as const) {
+    const t = await byHand(`/relay/v1/connect?host=${idOf(newHost().pub)}`, {}, null);
+    let ended = false;
+    t.on("end", () => (ended = true)); t.on("close", () => (ended = true)); t.resume();
+    const head = Buffer.alloc(14); head[0] = 0x82; head[1] = 0xff; head.writeBigUInt64BE(BigInt(bytes), 2);
+    t.write(head);
+    ok((await until(() => ended, 1500)) === cut, `a message of ${bytes} bytes announced: ${cut ? "cut off at once" : "waited for (sync's longest fits)"}`);
+    t.destroy();
+  }
+}
+stop(s);
+console.log(failures ? `relay: ${failures} of ${count} failed` : `relay: all ${count} passed`);
+process.exit(failures ? 1 : 0);

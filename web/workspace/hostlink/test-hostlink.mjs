@@ -15,7 +15,7 @@ import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../.
 import { deviceKey } from "./device-key.ts";
 import { b64u, connectHost, hello, socketUrl } from "./host-client.ts";
 import { forgetHost, hostRecords, openHost, pairFromLink } from "./hosts.ts";
-import { allowedRelay, pageRelays, readPairing, relayAddress, scrubbed } from "./pair-url.ts";
+import { allowedRelay, ownRelay, pageRelays, readPairing, relayAddress, scrubbed, siteServesRelay } from "./pair-url.ts";
 
 const { ok, done } = check("hostlink");
 const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; };
@@ -97,6 +97,46 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   const saved = (relay) => { const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ id: base.host, name: "x", key: base.key, relay, paired: 1 }])); return hostRecords(st).length; };
   ok(saved("wss://r.example/relay/%2e%2e") === 0 && saved("wss://r.example/relay?") === 0 && saved("wss://r.example/relay") === 1, "…and a saved record holding one is dropped (a clean base is kept)");
   ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
+}
+
+// ---- a self-hosted site's own relay: the page's origin plus /relay, only where the site says it serves it
+{
+  const loc = (href) => { const u = new URL(href); return { protocol: u.protocol, host: u.host, hostname: u.hostname, origin: u.origin }; };
+  const own = (href) => ownRelay(loc(href));
+  ok(own("https://math.example.edu/agents/") === "wss://math.example.edu/relay" && own("https://math.example.edu:8443/") === "wss://math.example.edu:8443/relay", "over https: the page's own host and port, wss:, plus /relay");
+  ok(own("http://site.localhost:8787/") === "ws://site.localhost:8787/relay" && own("http://localhost:1/") === "ws://localhost:1/relay" && own("http://127.0.0.1:1/") === "ws://127.0.0.1:1/relay" && own("http://[::1]:1/") === "ws://[::1]:1/relay", "over http: from this computer (localhost, 127.0.0.1, [::1], a .localhost name): ws:, the same host and port");
+  const none = ["http://192.168.1.5:8787/", "http://10.0.0.2/", "http://math/", "http://math.example.edu/", "http://notlocalhost/", "http://site.localhost.example.edu/", "http://127.0.0.2/", "file:///x"].filter((h) => own(h) !== null);
+  ok(none.length === 0, "over http: from any other address or name (a LAN address, a plain name): none", none);
+  const at = loc("https://math.example.edu/"), mine = [own("https://math.example.edu/")];
+  ok(allowedRelay("wss://math.example.edu/relay", mine, at), "the site's own relay, named: allowed");
+  const others = ["wss://math.example.edu", "wss://math.example.edu/relay2", "wss://math.example.edu/relay/x", "wss://math.example.edu/other/relay", "wss://math.example.edu/Relay", "wss://math.example.edu:444/relay", "wss://evil.example/relay", "ws://math.example.edu/relay"].filter((r) => allowedRelay(r, mine, at));
+  ok(others.length === 0, "…and nothing else: no other path on the same origin, no other port, no other origin", others);
+  ok(!allowedRelay("wss://math.example.edu/relay", [], at), "…and not without the site's word");
+  const local = loc("http://site.localhost:8787/"), lmine = [own("http://site.localhost:8787/")];
+  ok(allowedRelay("ws://site.localhost:8787/relay", lmine, local) && !allowedRelay("ws://site.localhost:8787/relay", [], local) && !allowedRelay("ws://site.localhost:8787/x", lmine, local) && !allowedRelay("ws://other.localhost:8787/relay", lmine, local) && !allowedRelay("ws://site.localhost:9000/relay", lmine, local), "the same on http://site.localhost: that relay only, and only with the site's word");
+  ok(!allowedRelay("ws://127.0.0.1:8787/relay", [], loc("http://127.0.0.1:8787/")) && allowedRelay("ws://127.0.0.1:41970", [], loc("http://127.0.0.1:8787/")), "a page on loopback: its own origin needs the site's word too; a relay program on another port doesn't");
+
+  const linkTo = (r) => pairingUrl("https://sagebrush.example", pairingQuery({ code: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", host: "abcdefghijklmnopqrstuvwxyz", key: "A".repeat(43), relay: "wss://r.example" })).replace("wss%3A%2F%2Fr.example", encodeURIComponent(r));
+  const hosted = loc("https://sagebrush.example/");
+  ok(readPairing(linkTo("ws://site.localhost:8787/relay"), local).pairing?.relay === "ws://site.localhost:8787/relay" && [hosted, at, loc("http://site.localhost:9000/"), loc("http://127.0.0.1:8787/"), undefined].every((l) => readPairing(linkTo("ws://site.localhost:8787/relay"), l).refused), "a link's ws: .localhost relay is read only on that very page: any other site, a hosted one too, refuses the link at once");
+  const answer = (body, o = {}) => async (url, init) => {
+    answer.asked = { url, init };
+    const r = new Response(typeof body === "string" ? body : JSON.stringify(body), { status: o.status ?? 200, headers: { "content-type": o.type ?? "application/json", ...(o.cache === null ? {} : { "cache-control": o.cache ?? "no-store" }) } });
+    Object.defineProperty(r, "url", { value: o.url ?? "https://math.example.edu/api/share/me" });
+    Object.defineProperty(r, "redirected", { value: o.redirected ?? false });
+    return r;
+  };
+  ok((await siteServesRelay(at, answer({ account_id: "a", relay: "self" }))) === true, "the site's account answer says relay \"self\": yes");
+  ok(answer.asked.url === "/api/share/me" && answer.asked.init.cache === "no-store" && answer.asked.init.credentials === "same-origin" && answer.asked.init.redirect === "error", "…asked of the page's own origin, never from a cache, no redirect followed", answer.asked);
+  const nos = {
+    missing: answer({ account_id: "a" }), true: answer({ relay: true }), "an address": answer({ relay: "wss://evil.example/relay" }), "its own address": answer({ relay: "wss://math.example.edu/relay" }), Self: answer({ relay: "Self" }), "self ": answer({ relay: "self " }), "a list": answer({ relay: ["self"] }),
+    "a list as the answer": answer(["self"]), null: answer("null"), "a string": answer('"self"'), "not JSON": answer("self"), HTML: answer("<!doctype html>", { type: "text/html" }), "JSON sent as HTML": answer({ relay: "self" }, { type: "text/html" }),
+    401: answer({ relay: "self" }, { status: 401 }), 500: answer({ relay: "self" }, { status: 500 }), "may be stored": answer({ relay: "self" }, { cache: null }), "max-age": answer({ relay: "self" }, { cache: "max-age=60" }),
+    "another origin's": answer({ relay: "self" }, { url: "https://evil.example/api/share/me" }), redirected: answer({ relay: "self" }, { redirected: true }), "a network error": async () => { throw new TypeError("failed"); }, "__proto__'s": answer('{"__proto__":{"relay":"self"}}'),
+  };
+  const yes = [];
+  for (const [k, ask] of Object.entries(nos)) if ((await siteServesRelay(at, ask)) !== false) yes.push(k);
+  ok(yes.length === 0, `anything else is a no (${Object.keys(nos).length} answers: missing, another value, HTML, an error, one that may be stored, another origin's)`, yes);
 }
 
 // ---- against the relay program and a host
