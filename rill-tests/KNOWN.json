@@ -922,8 +922,8 @@
   },
   "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
    "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "8be3cdc8406cb915c55123d4e8de0cee30ae5b4b65e97d5d850fbedc57f3c33c"
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message and the frames the same",
+   "sha256": "db97d56247b59c88d15f0249f2df4130355592aaa03b2351981a2a48c5ec1aa7"
   },
   "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
    "class": "internal-call",
