@@ -139,6 +139,7 @@ operands = [("QQ 1/2", 1/2), ("QQ 3", QQ(3)), ("QQ[x]", P(QQ)([1/3, 1, 2, 1]))]
 for nb, B in [("GF(5)", GF(5)), ("GF(25)", GF(25, 'b')), ("GF(7)", GF(7)), ("Zmod(5)", Zmod(5)), ("Zmod(6)", Zmod(6)), ("Zmod(10)", Zmod(10)), ("Zmod(25)", Zmod(25)), ("Zmod(42)", Zmod(42))]:
     operands += [(nb + " 3", B(3)), (nb + "[x] 3", P(B)(3)), (nb + "[x]", P(B)([3, 1, 0, 1]))]
 operands.append(("GF(25) b", GF(25, 'b').gen()))
+operands.append(("Zmod(1)", Zmod(1)(0)))
 for nq, B in [("ZZ", ZZ), ("QQ", QQ), ("GF(5)", GF(5)), ("GF(25)", GF(25, 'b')), ("Zmod(5)", Zmod(5)), ("Zmod(6)", Zmod(6)), ("Zmod(10)", Zmod(10)), ("Zmod(30)", Zmod(30))]:
     S = P(B).quotient(P(B).gen()^2 + 2, 't')
     for na, s in [("3", S(3)), ("t+1", S.gen() + 1)]:

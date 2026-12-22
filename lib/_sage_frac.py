@@ -289,7 +289,8 @@ def _wider_base(R, b, op):
     if A is B or A is ZZ or not known(A) or not known(B):
         return None
     C = _common_base(B, A, B(0), z, op, False)
-    return None if C is B else C
+    # (no quotient ring over the zero ring)
+    return None if C is None or C is B or C.characteristic() == 1 else C
 
 
 def _wider_coefficients(R, b):
