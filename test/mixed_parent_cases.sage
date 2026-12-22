@@ -87,3 +87,42 @@ for f in [lambda: quotients[0][1] + RR(3)/2, lambda: RR(3)/2 - quotients[0][1], 
         print("TypeError: %s" % e)
 print("# strings are not coerced")
 print([s == t for s in (F(x), quotients[0][1]) for t in ("x", "t")])
+print("# fractions over QQbar with inexact numbers: ==")
+A = P(QQbar).fraction_field()
+for na, s in [("3", A(3)), ("sqrt(2)", A(QQbar(2).sqrt())), ("0", A(0)), ("(x+1)/(x+3)", (A.gen() + 1)/(A.gen() + 3)), ("(2*x+2)/(x+1)", (2*A.gen() + 2)/(A.gen() + 1))]:
+    for nb, t in [("RR(3)", RR(3)), ("RR(2)", RR(2)), ("RR(0)", RR(0)), ("NaN", RR('NaN')), ("RDF(3)", RDF(3)), ("float(3)", float(3)), ("CC(3)", CC(3)), ("CDF(3)", CDF(3)), ("CC(I)", CC.gen())]:
+        print("%s == %s: %s %s %s" % (na, nb, s == t, t == s, s != t))
+print("# Python's Fraction, its denominator 0 in the field")
+import fractions as pyfractions
+half = pyfractions.Fraction(int(1), int(2))
+for f in [lambda: P(GF(2)).fraction_field()(1) + half, lambda: half * P(GF(2)).fraction_field()(1), lambda: P(GF(2)).fraction_field()(1) == half, lambda: half == P(GF(2)).fraction_field()(1)]:
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+print("# quotient rings with wider fields: ==")
+Rw = NumberField(x^2 - 2, 'w')
+for nq, B in [("ZZ", ZZ), ("QQ", QQ), ("GF(5)", GF(5))]:
+    S = P(B).quotient(P(B).gen()^2 + 2, 't')
+    for na, s in [("3", S(3)), ("t", S.gen()), ("0", S(0))]:
+        for nb, t in [("float(3)", float(3)), ("complex(3)", complex(3)), ("float(0)", float(0)), ("complex(0)", complex(0)), ("RR(3)", RR(3)), ("RR(0)", RR(0)), ("RealField(100)(3)", RealField(100)(3)), ("RDF(3)", RDF(3)), ("CC(3)", CC(3)), ("CDF(3)", CDF(3)), ("ComplexField(100)(3)", ComplexField(100)(3)),
+                      ("NaN", RDF(RR('NaN'))), ("QQbar(3)", QQbar(3)), ("AA(3)", AA(3)), ("QQbar[x](3)", P(QQbar)(3)), ("QQbar[x](x)", P(QQbar).gen()), ("AA[x](3)", P(AA)(3)), ("QQbar[y](3)", P(QQbar, 'y')(3)), ("RR[x](3)", P(RR)(3)), ("RDF[x](3)", P(RDF)(3)), ("CC[x](x)", P(CC).gen()), ("K[x](3)", P(Rw)(3))]:
+            print("%s[x]/(x^2+2) %s == %s: %s %s %s" % (nq, na, nb, s == t, t == s, s != t))
+print("# fractions and quotient rings with algebraic numbers and number fields")
+r2 = QQbar(2).sqrt()
+for nb, B in [("ZZ", ZZ), ("QQ", QQ)]:
+    F = P(B).fraction_field()
+    S = P(B).quotient(P(B).gen()^2 + 2, 't')
+    for na, s in [("F(0)", F(0)), ("F(3)", F(3)), ("x", F.gen()), ("1/x", 1/F.gen()), ("S(3)", S(3)), ("t", S.gen())]:
+        for nt, t in [("QQbar(0)", QQbar(0)), ("QQbar(3)", QQbar(3)), ("QQbar(sqrt(2))", r2), ("AA(3)", AA(3)), ("QQbar[x](x)", P(QQbar).gen()), ("sqrt(2)*x", r2*P(QQbar).gen()), ("QQbar[x](x^3)", P(QQbar).gen()^3), ("AA[x](x)", P(AA).gen())] + ([("w", Rw.gen()), ("K(3)", Rw(3)), ("K[x](x)", P(Rw).gen()), ("w*x", Rw.gen()*P(Rw).gen())] if "S" not in na and na != "t" else []):
+            print("%s: %s, %s ==: %s %s %s" % (nb, na, nt, s == t, t == s, s != t))
+            # (not here: w in arithmetic, which Sage refuses, and quotients Sagebrush prints in another form)
+            for op, f in [("+", lambda: s + t), ("-", lambda: s - t), ("r*", lambda: t * s), ("*", lambda: s * t), ("/", lambda: s / t)][:0 if nt == "w" else 4 if "K" in nt or "sqrt" in nt else 5]:
+                try:
+                    r = f()
+                    print("   ", op, r, *([] if "K" in nt else [r.parent()]))
+                except (TypeError, ZeroDivisionError, ArithmeticError) as e:
+                    print("   ", op, type(e).__name__)
+for nb, B in [("GF(5)", GF(5)), ("Zmod(6)", Zmod(6)), ("ZZ", ZZ)]:
+    for na, s in ([("frac", P(B).fraction_field())] if nb != "Zmod(6)" else []) + [("quo", P(B).quotient(P(B).gen()^2 + 2, 't'))]:
+        print(nb, na, [(s(c) == z, z == s(c), s(c) != z) for c in (0, 5) for z in (0.0r, -0.0r, 0jr, 5.0r)])

@@ -43,22 +43,35 @@ for f in [lambda: F5(1) + 1/5, lambda: 1/5 * F25(1), lambda: 1/(5*z) - GF(5)(2)]
         print("computed", f())
     except ZeroDivisionError as e:
         print("ZeroDivisionError:", e)
-for f in [lambda: QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)]:
+F2 = GF(2)['x'].fraction_field(); K = QuadraticField(2)
+for f in [lambda: QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2), lambda: F2(3) + K(3)]:
     try:
         print("computed", f())
     except TypeError as e:
         print("TypeError:", e)
+t = QQ['x'].quotient(x^2 + 1, 't').gen()
+for b in [RDF(3), float(3), CC(3), NumberField(x^2 - 2, 'w').gen(), RDF['x'].gen()]:
+    for f in [lambda: t + b, lambda: b * t]:
+        try:
+            print("computed", f())
+        except NotImplementedError as e:
+            print("refused" if "together is not available in sagebrush yet" in str(e) else e)
+X = QQ['x'].fraction_field().gen(); w = QuadraticField(2, 'w').gen()
+print(1/X + w, w - 1/X, w * X, X + w == X, (1/X + w).parent())
+print([F2(1) == 1/2, 1/2 == F2(1), F2(1) != 1/2, F5(1) == 1/5, F2(3) == K(3), K(3) == F2(3)])
 `);
     const out = sage(file);
-    const refused = out.slice(0, -4);
+    const refused = out.slice(0, -17);
     assert.equal(refused.length, 4 * 11 * 4 * 2);
     const fields = ["Real Field with 53 bits of precision", "Real Double Field", "Real Field with 100 bits of precision", "Real Field with 24 bits of precision", "Complex Field with 53 bits of precision",
       "Complex Double Field", "Complex Field with 100 bits of precision", "Real Double Field", "Complex Double Field", "Real Field with 53 bits of precision", "Complex Field with 53 bits of precision"];
     refused.forEach((line, i) =>
       assert.equal(line, `the fraction field of Univariate Polynomial Ring in x over ${fields[Math.floor(i / 8) % fields.length]} is not available in sagebrush yet`));
     const zero = "ZeroDivisionError: fraction field element division by zero";
-    assert.deepEqual(out.slice(-4), [zero, zero, zero,
-      "TypeError: unsupported operand parent(s) for *: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Real Field with 53 bits of precision'"]);
+    assert.deepEqual(out.slice(-17), [zero, zero, zero,
+      "TypeError: unsupported operand parent(s) for *: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Real Field with 53 bits of precision'",
+      "TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)' and 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?'",
+      ...Array(10).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?", "[False, False, True, False, False, False]"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

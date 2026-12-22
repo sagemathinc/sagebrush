@@ -5049,8 +5049,8 @@ class ComplexNumberMP:
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
-        if type(o).__name__ == "FractionFieldElement":
-            return NotImplemented  # (a fraction of polynomials compares over ComplexField(p)[x])
+        if type(o).__name__ in ("FractionFieldElement", "QuotientElement"):
+            return NotImplemented  # (a fraction of polynomials, or a quotient ring's element, compares over ComplexField(p)[x])
         if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
             equal = o._mp_log_equal(self)
             if equal is not None:

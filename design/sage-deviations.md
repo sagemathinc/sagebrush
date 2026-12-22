@@ -376,11 +376,25 @@ Over GF(25) Sage says so with a `ZeroDivisionError`. Over GF(5) and Zmod(5) its 
 Sagebrush raises the `ZeroDivisionError` in both. A real number times a residue class of QQ[x]/(f) has no common
 parent: Sage raises its `TypeError` for `+` and `-`, and Sagebrush raises it for `*` and `/` too.
 
+`==` has an answer where there is no value: a fraction over GF(p) isn't equal to 1/p, so it is False, not an error.
+
+Sage also takes the rational elements of a number field K into Frac(GF(2)[x]) (`has_coerce_map_from(K)` is True there,
+and False for GF(2) itself and for the other primes). No ring homomorphism K -> F exists for a field F of characteristic
+2: it would send 1 + 1 to 0, and 1 + 1 has the inverse 1/2 in K. So the two have no common parent.
+
+Frac(QQ[x]) and a number field K do have one, Frac(K[x]), and Sage uses it for a polynomial over K. For an element of K
+itself Sage converts that element to a rational number, so `x + K(3)` works and `x + w` is refused. Sagebrush computes
+both in Frac(K[x]): Sage gives the same values there once the fraction is taken into Frac(K[x]) first.
+
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `GF(25, 'b')['x'].fraction_field()(1) + 1/5` | `ZeroDivisionError: fraction field element division by zero` | the same |
 | `GF(5)['x'].fraction_field()(1) + 1/5` | segmentation fault | `ZeroDivisionError: fraction field element division by zero` |
 | `1/(5*ZZ['x'].gen()) - GF(5)(2)` | segmentation fault | `ZeroDivisionError: fraction field element division by zero` |
+| `GF(2)['x'].fraction_field()(1) == 1/2` | `ZeroDivisionError: fraction field element division by zero` | `False` |
+| `GF(2)['x'].fraction_field()(3) + QuadraticField(2)(3)` | `0` | `TypeError: unsupported operand parent(s) for +: ...` |
+| `GF(2)['x'].fraction_field()(3) == QuadraticField(2)(3)` | `True` | `False` |
+| `1/x + w` for `w = QuadraticField(2, 'w').gen()` and `x` in Frac(QQ[x]) | `TypeError: unsupported operand parent(s) for +: ...` | `(w*x + 1)/x` |
 | `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
 
 Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by

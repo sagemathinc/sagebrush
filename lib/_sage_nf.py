@@ -1371,6 +1371,8 @@ class NumberFieldElement:
         rel = _sys.modules.get("_sage_nf_relative")
         if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
             return NotImplemented  # compare in the extension
+        if type(other).__module__ == "_sage_frac" and type(other).__name__ in ("FractionFieldElement", "QuotientElement"):
+            return NotImplemented  # (compares over this field: K(3) == F(3) as F(3) == K(3))
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.

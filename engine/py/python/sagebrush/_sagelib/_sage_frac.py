@@ -166,9 +166,31 @@ def _compatible(R, p):
 
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and its operand before operating."""
-    if isinstance(a, FractionFieldElement):
+    fraction = isinstance(a, FractionFieldElement)
+    if not fraction and type(b) is type(a) and b._S is a._S:
+        return a, b
+    if op == "==" and isinstance(b, (float, complex)) and not hasattr(b, "parent") and not b:
+        # (Python's 0.0 and 0j are equal to the zero of every ring, over GF(p) too, as in Sage)
+        return a, None if (a._num if fraction else a._p) else a
+    R = a._num.parent() if fraction else a._S._R
+    K = _wider_exact_field(R, b)
+    if K is not None and (fraction or not type(K).__name__.startswith("NumberField")):
+        S = R.change_ring(K)
+        if fraction:
+            F = FractionField_(S)
+            return F(S(a._num), S(a._den)), F(S(b))
+        Q = S.quotient(S(a._S._f), a._S._name)
+        return Q(S(a._p)), Q(S(b))
+    if fraction:
         return _fraction_pair(a, b, op, reverse)
-    R = a._S._R
+    wider = _wider_coefficients(R, b)
+    if wider is not None:
+        # (Sage computes in the quotient ring over b's field, which Sagebrush doesn't have here: == only needs the coefficients)
+        c = a._p.list()
+        if op != "==" or len(wider) > a._S._f.degree():
+            _not_together(a, b, reverse)
+        n = max(len(c), len(wider))
+        return a, a if all(x == y for x, y in zip(c + [0] * (n - len(c)), wider + [0] * (n - len(wider)))) else None
     if not isinstance(b, QuotientElement) and not _finite_polynomial(R, b) and not _maps_into(R, b):
         return _no_common_parent(a, b, op, reverse) if hasattr(b, "parent") else (a, None)
     if not _finite_polynomial(R, b):
@@ -198,6 +220,47 @@ def _no_common_parent(a, b, op, reverse):
     _no_coercion(op, a, b)
 
 
+def _not_together(a, b, reverse):
+    """Refuse a OP b (b OP a when reverse), which Sage has a common parent for."""
+    x, y = repr(a.parent()), repr(b.parent()) if hasattr(b, "parent") else "<class '%s'>" % type(b).__name__
+    raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % ((y, x) if reverse else (x, y)))
+
+
+def _wider_exact_field(R, b):
+    """The field of b, a number field's element, an algebraic number, or a polynomial in R's
+    variable over such a field, for R over ZZ or QQ; None for anything else."""
+    from _sage_poly import ZZ, QQ
+    if isinstance(b, (int, _F, FractionFieldElement, QuotientElement)) or (R.base_ring() is not ZZ and R.base_ring() is not QQ) \
+            or not callable(getattr(type(b), "parent", None)):
+        return None
+    K = b.parent()
+    if type(b).__name__.startswith("Polynomial"):
+        if K.variable_name() != R.variable_name():
+            return None
+        K = K.base_ring()
+    return K if type(K).__name__.startswith("NumberField") or repr(K) in ("Algebraic Field", "Algebraic Real Field") else None
+
+
+def _wider_coefficients(R, b):
+    """The coefficients of b, an inexact number, a number field's element or a polynomial in R's variable
+    over such a field, for R over ZZ or QQ; None for anything else, and for b over RealField(p), which
+    has no coercion from a quotient ring (RDF and the complex fields do)."""
+    from _sage_poly import ZZ, QQ
+    if (R.base_ring() is not ZZ and R.base_ring() is not QQ) or isinstance(b, (int, _F, QuotientElement)):
+        return None
+    if type(b).__name__.startswith("Polynomial"):
+        K = b.base_ring()
+        if b.parent().variable_name() != R.variable_name() or K is ZZ or K is QQ or K.characteristic() != 0:
+            return None
+        coefficients = b.list()
+    else:
+        K = b.parent() if callable(getattr(b, "parent", None)) else None
+        if _wider_exact_field(R, b) is None and not _is_inexact(b):
+            return None
+        coefficients = [b] if b else []
+    return None if repr(K).startswith("Real Field with") else coefficients
+
+
 def _maps_into(R, b):
     """Whether b, an operand of a quotient of the polynomial ring R, may go through
     R(b): not a string or a container, nor a polynomial, residue or number of the
@@ -210,7 +273,7 @@ def _maps_into(R, b):
     finite = ff is not None and ff._is_ff_base(B)
     if not (finite or B is ZZ or B is QQ):
         return True
-    if _is_inexact(b):
+    if _is_inexact(b) or (finite and _is_foreign(b, R, True)):
         return False
     if _is_polynomial(b) or (ff is not None and isinstance(b, ff.Polynomial_ff)):
         if b.parent().variable_name() != R.variable_name():
@@ -307,6 +370,9 @@ def _fraction_pair(a, b, op, reverse):
         return a, None
     elif isinstance(b, (int, _F)):
         if finite and isinstance(b, _F) and b.denominator % int(B.characteristic()) == 0:
+            if op == "==" or not hasattr(b, "parent"):
+                # (no value, so not equal; a Python Fraction: Python's own TypeError)
+                return a, None
             # (QQ maps to Frac(GF(p)[x]) where the denominator allows it; Sage 10.10
             # raises this over GF(p^k) and crashes over GF(p))
             raise ZeroDivisionError("fraction field element division by zero")
@@ -408,8 +474,11 @@ def _inexact_pair(a, b, op, reverse):
                 return a, a
             if m < 0 or a._num.degree() != a._den.degree() + m:
                 return a, None
-        x, y = repr(a.parent()), repr(b.parent()) if hasattr(b, "parent") else "<class '%s'>" % type(b).__name__
-        raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % ((y, x) if reverse else (x, y)))
+            if not poly:
+                # (a number: a is the constant c, or it is none; c == b is the base's to decide)
+                c = a._num.leading_coefficient() / a._den.leading_coefficient()
+                return a, a if a._num == c * a._den and c == b else None
+        _not_together(a, b, reverse)
     E = b.base_ring() if poly else _sage_rpoly._field(*(_sage_rpoly._scalar(b) or (True, isinstance(b, complex), 53)))
     T = _sage_rpoly.PolynomialRing_inexact(E, R.variable_name())
     if op != "==":
@@ -1607,6 +1676,8 @@ class QuotientElement:
                 return a * a._S(inv.change_ring(B))
             return a * ~b
         except ZeroDivisionError:
+            if repr(B) in ("Algebraic Field", "Algebraic Real Field"):
+                raise
             raise ArithmeticError("element is non-invertible")
 
     def __truediv__(self, o):

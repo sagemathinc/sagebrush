@@ -59,7 +59,7 @@
   "owner": "fraction fields of polynomials",
   "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
  },
- "lib/_sage_frac.py :: _inexact_pair :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % ((y, x) if reverse else (x, y))) #0": {
+ "lib/_sage_frac.py :: _not_together :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % ((y, x) if reverse else (x, y))) #0": {
   "class": "coverage",
   "owner": "fraction fields of polynomials",
   "reason": "a fraction with an inexact number, or one over an embedded number field with it: Sage computes in the fraction field of the polynomials over the inexact field, which Sagebrush does not have; not a cap"
