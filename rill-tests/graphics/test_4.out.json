@@ -197,6 +197,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "$rect\n$rect$w\n[1] 0.175375\n\n$rect$h\n[1] 0.627907\n\n$rect$left\n[1] 2.904625\n\n$rect$top\n[1] 6.2\n\n\n$text\n$text$x\n[1] 3.017125 3.017125\n\n$text$y\n[1] 5.990698 5.781395\n\n\n$rect\n$rect$w\n[1] 0.203125\n\n$rect$h\n[1] 0.4186047\n\n$rect$left\n[1] 1\n\n$rect$top\n[1] 2\n\n\n$text\n$text$x\n[1] 1.1125\n\n$text$y\n[1] 1.790698\n\n\n"
+  },
+  {
+   "id": "legend-text-start-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9.920688 9.920688\n[1] 4.515 4.515\n"
   }
  ],
  "file": "rill-tests/graphics/test_4.R",
