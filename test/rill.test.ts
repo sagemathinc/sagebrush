@@ -427,6 +427,40 @@ test("lm() of a formula from elsewhere and duplicated()/unique() of a matrix are
   }
 });
 
+test("a typed lookup past an attached binding refuses a dataset Rill doesn't hold, never reports it missing", () => {
+  // (R 4.5.3: attach(list(Nile = "x")); exists("Nile", mode = "numeric") is TRUE and get() is the ts)
+  for (const src of ['attach(list(Nile = "x")); exists("Nile", mode = "numeric")',
+                     'attach(list(Nile = "x")); tryCatch(get("Nile", mode = "numeric"), error = function(e) "missing")',
+                     'attach(list(Nile = "x")); get0("Nile", mode = "numeric", ifnotfound = 0)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
+  }
+  // (one Rill holds is found: exists("rivers", mode = "numeric") is TRUE, as in R)
+  assert.equal(rill('attach(list(rivers = "x")); exists("rivers", mode = "numeric")', ROOT).stdout, "[1] TRUE\n");
+});
+
+test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
+  // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
+  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3); and a
+  // named empty argument doesn't keep its formal, f(x = , 2) is f(x = 2))
+  for (const [src, what] of [
+    ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
+    ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
+    ["Reduce(function(a, b) match.call(), 1:3)", "a call a builtin made"],
+    ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
+    ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
+    ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
+    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
+    ["f <- function(x, y) match.call(); f(x = , 2)", "a call with an empty named argument"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support match\\.call\\(\\) of ${what} yet\\n$`), src);
+  }
+});
+
 test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
                              ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {
