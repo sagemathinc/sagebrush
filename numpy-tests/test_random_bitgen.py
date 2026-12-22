@@ -74,3 +74,29 @@ for s in range(3):
     for m in ("random", "standard_normal", "standard_exponential"):
         g = G(s); a = getattr(g, m)(1000000, np.float32); print(m, zlib.crc32(a.tobytes()), float(np.abs(a).max()), g.random())
     for d in (np.float64, np.float32): a = G(s).standard_exponential(300000, dtype=d, method="inv"); print("inv", zlib.crc32(a.tobytes()))
+
+# Rare branches of the float32 streams, reached with a Mersenne Twister whose next words are chosen: rejection tests
+# that the last bit of a table entry decides, and log1pf where its argument's reduction changes
+def untemper(y):
+    y ^= y >> 18
+    y ^= y << 15 & 0xefc60000
+    x = y
+    for _ in range(5):
+        x = y ^ x << 7 & 0x9d2c5680
+    y = x & 0xffffffff
+    return y ^ y >> 11 ^ y >> 22
+def chosen(words):
+    m = np.random.MT19937(0)
+    m.state = {"bit_generator": "MT19937", "state": {"key": np.array([untemper(w) for w in words] + [1] * (624 - len(words)), np.uint32), "pos": 0}}
+    assert m.random_raw(len(words)).tolist() == words
+    m.state = {"bit_generator": "MT19937", "state": {"key": np.array([untemper(w) for w in words] + [1] * (624 - len(words)), np.uint32), "pos": 0}}
+    return np.random.Generator(m)
+for pair in ((4289717504, 698598400), (4292287232, 356452864), (4294177076, 108406272), (4288377140, 904613376), (4270890804, 3318413312),
+             (4289028950, 799832064), (4264566614, 4121154048), (4286209366, 1180450048)):
+    g = chosen(list(pair))
+    print(pair, repr(g.standard_exponential(dtype=np.float32)), g.bit_generator.state["state"]["pos"])
+for j in range(1, 24):
+    for m in range(0x3504f3, 0x3504f8):
+        k = 2**24 - (2**23 + m) * 2 / 2**j
+        if k == int(k):
+            print(j, m, repr(chosen([8388000 << 9, int(k) << 8, 0xffffff00]).standard_normal(dtype=np.float32)), repr(chosen([0xffffff00, int(k) << 8]).standard_exponential(dtype=np.float32)))
