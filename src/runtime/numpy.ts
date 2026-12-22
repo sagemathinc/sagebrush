@@ -9096,6 +9096,15 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
 
 // ------------------------------------------------------------------ the Python module
 
+// (two views of a buffer's bytes: functions of their own, so test/arraybuffer-sites.json's entries for them are
+// bound to this text, not to the whole file's, and an edit elsewhere in the file leaves them as they are)
+function rawBytesView(raw: Uint8Array, off: number, len: number): DataView {
+  return new DataView(raw.buffer, raw.byteOffset + off, len);
+}
+function elementBytesView(d: any, offset: number, n: number): Uint8Array {
+  return new Uint8Array(d.buffer, d.byteOffset + offset * d.BYTES_PER_ELEMENT, n * d.BYTES_PER_ELEMENT);
+}
+
 newBuiltinModule("_numpy", (m) => {
   // (a lib/numpy function made to dispatch __array_function__ on its parameters named in relevant, a tuple of str;
   // label its name in NumPy's error, 'numpy.diff')
@@ -10215,7 +10224,7 @@ newBuiltinModule("_numpy", (m) => {
       const out = empty([n], dt);
       // (an array over the buffer: its stride the itemsize, even with no elements, as NumPy's; not a fresh array's 0)
       out.strides = [1];
-      const dv = new DataView(raw.buffer, raw.byteOffset + off, n * isz);
+      const dv = rawBytesView(raw, off, n * isz);
       for (let i = 0; i < n; i++) out.data[i] = admitWide(dt.name === "int64" ? dv.getBigInt64(8 * i, !big) : dv.getBigUint64(8 * i, !big), dt);
       if (off % isz && n > 0) MISALIGNED.add(out.data);
       return fromBytes(out, buffer);
@@ -10244,7 +10253,7 @@ newBuiltinModule("_numpy", (m) => {
     else if (dt.name === "uint64") view = new Uint8Array(BigUint64Array.from(c.data.subarray(c.offset, c.offset + n), (v: number) => BigInt(Math.trunc(v))).buffer);
     else {
       const d = c.data;
-      view = new Uint8Array(d.buffer, d.byteOffset + c.offset * d.BYTES_PER_ELEMENT, n * d.BYTES_PER_ELEMENT).slice();
+      view = elementBytesView(d, c.offset, n).slice();
     }
     return new Obj.PyBytes(view);
   });

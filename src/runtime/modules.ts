@@ -844,6 +844,18 @@ newBuiltinModule("atexit", (m) => {
   for (const k of Object.keys(ATEXIT_SIGS)) m[k] = asBuiltin(py[k], "atexit", ATEXIT_SIGS[k]);
 });
 
+// (the host's bytes, copied: functions of their own, so test/arraybuffer-sites.json's entries for them are
+// bound to this text, not to the whole file's, and an edit elsewhere in the file leaves them as they are)
+function hookBytes(b: any): Uint8Array {
+  return new Uint8Array(b);
+}
+function fileBytes(fs: typeof import("fs"), path: string): Uint8Array {
+  return new Uint8Array(fs.readFileSync(path));
+}
+function urandomBytes(n: number): Uint8Array {
+  return new Uint8Array(require("crypto").randomBytes(n));
+}
+
 // (the clocks, and the host's zone, for lib/_pytime.py)
 newBuiltinModule("_time", (m) => {
   const t0 = performance.now();
@@ -1073,12 +1085,12 @@ newBuiltinModule("_time", (m) => {
     try {
       if (typeof hook === "function") {
         const b = hook(name);
-        return b === null ? null : new PyBytes(new Uint8Array(b));
+        return b === null ? null : new PyBytes(hookBytes(b));
       }
       if (typeof dir === "string" && /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/.test(name)) {
         const fs = require("fs");
         try {
-          return new PyBytes(new Uint8Array(fs.readFileSync(dir + "/" + name)));
+          return new PyBytes(fileBytes(fs, dir + "/" + name));
         } catch (e: any) {
           if (e?.code === "ENOENT") return null;
           throw e;
@@ -2577,7 +2589,7 @@ newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(fileBytes(fs, at(path)));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -3153,7 +3165,7 @@ newBuiltinModule("os", (m) => {
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
-  fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));
+  fn(m, "urandom", (n: any) => new PyBytes(urandomBytes(Number(n))));
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;
