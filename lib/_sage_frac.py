@@ -165,9 +165,12 @@ def _compatible(R, p):
 
 
 def _pair(a, b, op, reverse=False):
-    """Coerce a fraction or quotient and a polynomial before operating."""
-    fraction = isinstance(a, FractionFieldElement)
-    R = a._num.parent() if fraction else a._S._R
+    """Coerce a fraction or quotient and its operand before operating."""
+    if isinstance(a, FractionFieldElement):
+        return _fraction_pair(a, b, op, reverse)
+    R = a._S._R
+    if not isinstance(b, QuotientElement) and not _finite_polynomial(R, b) and not _maps_into(R, b):
+        return _no_common_parent(a, b, op, reverse) if hasattr(b, "parent") else (a, None)
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -177,28 +180,241 @@ def _pair(a, b, op, reverse=False):
     P, B = b.parent(), b.base_ring()
     if op == "/" and not reverse and not P.is_integral_domain():
         raise TypeError("self must be an integral domain")
-    # A quotient needs a nonzero modulus after reduction. A fraction
-    # needs a domain as well, even if its denominator happens to be 1.
-    allowed = P.is_integral_domain() if fraction else B.characteristic() != 1
-    if not allowed or not _compatible(R, b):
-        if op == "==":
-            return a, None
-        from _sage_ff import _no_coercion
-        if reverse:
-            _no_coercion(op, b, a)
-        _no_coercion(op, a, b)
-    if fraction:
-        F = P.fraction_field()
-        u = F(a._num.change_ring(B), a._den.change_ring(B))
-        v = F(b)
-        if op == "/" and not (u if reverse else v):
-            # The specialized odd prime fraction field gives no message.
-            from _sage_ff import IntegerMod_int
-            if isinstance(B.one(), IntegerMod_int) and B.characteristic() != 2:
-                raise ZeroDivisionError
-        return u, v
+    # A quotient needs a nonzero modulus after reduction.
+    if B.characteristic() == 1 or not _compatible(R, b):
+        return _no_common_parent(a, b, op, reverse)
     S = P.quotient(a._S._f.change_ring(B), a._S._name)
     return S(a._p.change_ring(B)), S(b)
+
+
+def _no_common_parent(a, b, op, reverse):
+    """Sage's TypeError for a OP b (b OP a when reverse); for ==, (a, None):
+    elements without a common parent are unequal."""
+    if op == "==":
+        return a, None
+    from _sage_ff import _no_coercion
+    if reverse:
+        _no_coercion(op, b, a)
+    _no_coercion(op, a, b)
+
+
+def _maps_into(R, b):
+    """Whether b, an operand of a quotient of the polynomial ring R, may go through
+    R(b): not a string or a container, nor a polynomial, residue or number of the
+    known families without a coercion into R."""
+    from _sage_poly import ZZ, QQ, _is_polynomial
+    ff = _sys.modules.get("_sage_ff")
+    if isinstance(b, (str, list, tuple, dict)):
+        return False
+    B = R.base_ring()
+    finite = ff is not None and ff._is_ff_base(B)
+    if not (finite or B is ZZ or B is QQ):
+        return True
+    if _is_inexact(b):
+        return False
+    if _is_polynomial(b) or (ff is not None and isinstance(b, ff.Polynomial_ff)):
+        if b.parent().variable_name() != R.variable_name():
+            return False
+        A, z = b.base_ring(), b.base_ring()(0)
+    elif ff is not None and isinstance(b, (ff.IntegerMod, ff.FiniteFieldElement)):
+        A, z = b.parent(), b
+    else:
+        # (QQ has no map to Zmod(n)[x]/(f); into ZZ[x]/(f), R(b) decides)
+        return not finite or not isinstance(b, _F)
+    return A is ZZ or _common_base(B, A, B(0), z, "+", False) is B
+
+
+def _common_base(A, B, a, b, op, domain=True):
+    """The ring where the bases A and B of two polynomial rings (or a base and a
+    scalar's parent) meet, each of them ZZ, QQ, Zmod(n) or a finite field, if it
+    is an integral domain (or domain is False); else None. a and b are elements of
+    A and B."""
+    from _sage_poly import ZZ, QQ
+    if A is B:
+        return A
+    if A is ZZ or B is ZZ:
+        C = B if A is ZZ else A
+    elif A is QQ or B is QQ:
+        # (nothing of positive characteristic meets QQ)
+        return None
+    else:
+        import _sage_ff
+        if isinstance(A, _sage_ff.FiniteField_ext) and isinstance(B, _sage_ff.FiniteField_ext):
+            try:
+                C = _sage_ff._ff_pair(a, b, op)[0].parent()
+            except TypeError:
+                return None
+        else:
+            from _sage_ffmat import _mod_pushout
+            C = _mod_pushout(A, B)
+            if C is None:
+                return None
+    return C if not domain or _base_is_domain(C) else None
+
+
+def _fraction_pair(a, b, op, reverse):
+    """The fraction a and the other operand b of a OP b (b OP a when reverse), both
+    in their common fraction field; (a, None) if b is not classified, or for == if
+    there is none; else Sage's TypeError.
+
+    The parents decide, never the values: the conversion R(b) also takes a residue
+    of another characteristic (by its lift), a polynomial in another variable (by
+    its coefficients) and a real number (as an exact rational), and none of them is
+    a coercion.
+
+    EXAMPLES::
+
+        sage: F = GF(5)['x'].fraction_field(); F(1) + Zmod(10)(3), F(1) == GF(7)(1)
+        (4, False)
+        sage: F(1) + GF(7)(3)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+        sage: QQ['y'].gen() * QQ['x'].fraction_field()(1)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in y over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in x over Rational Field'
+        sage: (GF(5)['x'].fraction_field()(1) + GF(25, 'b')['x'].gen()).parent()
+        Fraction Field of Univariate Polynomial Ring in x over Finite Field in b of size 5^2
+        sage: QQ['x'].fraction_field()(1/3) == RR(1/3)
+        True
+        sage: QQ['x'].fraction_field()(1) + RR(1.5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the fraction field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not available in sagebrush yet
+    """
+    R = a._num.parent()
+    fraction = isinstance(b, FractionFieldElement)
+    if fraction and b._num.parent() is R:
+        return a, b
+    from _sage_poly import ZZ, QQ, _is_polynomial
+    ff = _sys.modules.get("_sage_ff")
+    B = R.base_ring()
+    finite = ff is not None and ff._is_ff_base(B)
+    if fraction or _is_polynomial(b) or (ff is not None and isinstance(b, ff.Polynomial_ff)):
+        S = b._num.parent() if fraction else b.parent()
+        if op == "/" and not reverse and not fraction and not _base_is_domain(S.base_ring()):
+            raise TypeError("self must be an integral domain")
+        if S.variable_name() != R.variable_name():
+            return _no_common_parent(a, b, op, reverse)
+        A = S.base_ring()
+    elif ff is not None and isinstance(b, (ff.IntegerMod, ff.FiniteFieldElement)):
+        S, A = None, b.parent()
+    elif _is_inexact(b):
+        return _inexact_pair(a, b, op, reverse)
+    elif isinstance(b, (str, list, tuple, dict)):
+        # (R(b) reads these; only an explicit conversion does)
+        return a, None
+    elif isinstance(b, (int, _F)):
+        if finite and isinstance(b, _F) and b.denominator % int(B.characteristic()) == 0:
+            # (QQ maps to Frac(GF(p)[x]) where the denominator allows it; Sage 10.10
+            # raises this over GF(p^k) and crashes over GF(p))
+            raise ZeroDivisionError("fraction field element division by zero")
+        return a, a._coerce(b)
+    elif _is_foreign(b, R, finite):
+        return _no_common_parent(a, b, op, reverse)
+    else:
+        return a, a._coerce(b)
+    known = lambda K: K is ZZ or K is QQ or (ff is not None and ff._is_ff_base(K))
+    if not known(A) or not known(B):
+        if S is None:
+            return _no_common_parent(a, b, op, reverse)
+        if not fraction:
+            return a, a._coerce(b)
+        # (fractions over a number field: with those over it, ZZ and QQ)
+        if S == R:
+            return a, b
+        if A is ZZ or A is QQ:
+            return a, FractionField_(R)(b)
+        if B is ZZ or B is QQ:
+            return FractionField_(S)(a), b
+        return _no_common_parent(a, b, op, reverse)
+    C = _common_base(B, A, B(0), A(0) if S is not None else b, op)
+    if C is None:
+        return _no_common_parent(a, b, op, reverse)
+    F = FractionField_(R if C is B else R.change_ring(C))
+    move = lambda n, d: (n, d) if n.base_ring() is C else (n.change_ring(C), d.change_ring(C))
+    u = a if C is B else F(*move(a._num, a._den))
+    if fraction:
+        v = b if A is C else F(*move(b._num, b._den))
+    elif S is not None:
+        v = F(b if A is C else b.change_ring(C))
+    else:
+        # (between two extension fields, by their embedding)
+        v = F(ff._ff_pair(C.zero(), b, op)[1] if isinstance(A, ff.FiniteField_ext) else b)
+    if finite is False and ff is not None and op == "/" and not (u if reverse else v):
+        # The specialized odd prime fraction field gives no message.
+        if isinstance(C(1), ff.IntegerMod_int) and C.characteristic() != 2:
+            raise ZeroDivisionError
+    return u, v
+
+
+def _is_foreign(b, R, finite):
+    """Whether b, of none of the families _fraction_pair knows, has no common parent
+    with Frac(R) although R(b) may convert it: a polynomial without R's variable, or,
+    with R over a finite field, anything of characteristic 0 not over ZZ (a number
+    field's element, a p-adic, algebraic or symbolic number)."""
+    if not callable(getattr(type(b), "parent", None)):
+        return False
+    P = b.parent()
+    name = type(b).__name__
+    if name.startswith("Polynomial"):
+        if P.variable_name() != R.variable_name():
+            return True
+    elif name == "MPolynomial" and R.variable_name() not in P.variable_names():
+        return True
+    if not finite:
+        return False
+    if name == "Expression" or type(b).__module__ in ("_sage_padic", "_sage_padic_ext"):
+        return True
+    try:
+        return P.characteristic() == 0 and P.base_ring() is not _sa().ZZ
+    except (AttributeError, NotImplementedError):
+        return False
+
+
+def _is_inexact(b):
+    """Whether b is an inexact number (a Python float or complex too) or a polynomial over an inexact field."""
+    import _sage_ff
+    # (a class derived from float too: numpy's float64)
+    if isinstance(b, (float, complex)) or _sage_ff._inexact(b) is not None:
+        return True
+    rpoly = _sys.modules.get("_sage_rpoly")
+    return rpoly is not None and rpoly.is_inexact_polynomial(b)
+
+
+def _inexact_pair(a, b, op, reverse):
+    """_fraction_pair for an inexact number b, or a polynomial over an inexact field.
+    Sage computes in the fraction field of the polynomials over b's field (F(1) +
+    RR(1.5) is 2.50000000000000 there), which Sagebrush does not have: refused.
+    == only needs both sides' polynomials over that field, so it is decided."""
+    import _sage_rpoly
+    from _sage_poly import ZZ, QQ
+    R = a._num.parent()
+    B = R.base_ring()
+    poly = _sage_rpoly.is_inexact_polynomial(b)
+    if poly and b.variable_name() != R.variable_name():
+        return _no_common_parent(a, b, op, reverse)
+    if B is not ZZ and B is not QQ:
+        import _sage_ff
+        from _sage_ff_inexact import embedded
+        if _sage_ff._exact_base(B) and not embedded(B):
+            # (a Python float or complex: Python's own TypeError)
+            return (a, None) if not hasattr(b, "parent") else _no_common_parent(a, b, op, reverse)
+        if op == "==":
+            # (a = b needs deg(num) = deg(den) + deg(b): often enough to decide)
+            m = b.degree() if poly else 0 if b else -1
+            if m < 0 and not a:
+                return a, a
+            if m < 0 or a._num.degree() != a._den.degree() + m:
+                return a, None
+        x, y = repr(a.parent()), repr(b.parent()) if hasattr(b, "parent") else "<class '%s'>" % type(b).__name__
+        raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % ((y, x) if reverse else (x, y)))
+    E = b.base_ring() if poly else _sage_rpoly._field(*(_sage_rpoly._scalar(b) or (True, isinstance(b, complex), 53)))
+    T = _sage_rpoly.PolynomialRing_inexact(E, R.variable_name())
+    if op != "==":
+        raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (T,))
+    return FractionFieldElement(T(a._num), T(a._den), False), FractionFieldElement(b if poly else T(b), T(1), False)
 
 
 def _foreign_nf_operand(o, R):
@@ -346,13 +562,9 @@ class FractionFieldElement:
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
     def _coerce(self, o):
-        if isinstance(o, FractionFieldElement):
-            return o
+        # (_fraction_pair has decided fractions, residues, polynomials over
+        # ZZ, QQ, Zmod(n) and the finite fields, and inexact numbers)
         R = self._num.parent()
-        from _sage_poly import Polynomial, QQ
-        if _over_zz(R) and isinstance(o, Polynomial) and o._ring._base is QQ:
-            # a polynomial over QQ: the sum is in Frac(QQ[x]), as Sage
-            return FractionFieldElement(o, o._ring(1), False)
         if _over_zz(R) and (isinstance(o, _F) or type(o).__name__ == "Rational"):
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
@@ -372,7 +584,7 @@ class FractionFieldElement:
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
-        return self.__add__(o)
+        return NotImplemented if o is None else self.__add__(o)
 
     def __neg__(self):
         return FractionFieldElement(-self._num, self._den, False)
@@ -385,7 +597,7 @@ class FractionFieldElement:
 
     def __rsub__(self, o):
         self, o = _pair(self, o, "-", True)
-        return (-self) + o
+        return NotImplemented if o is None else (-self) + o
 
     def __mul__(self, o):
         self, o = _pair(self, o, "*")
@@ -395,7 +607,7 @@ class FractionFieldElement:
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
-        return self.__mul__(o)
+        return NotImplemented if o is None else self.__mul__(o)
 
     def __truediv__(self, o):
         self, o = _pair(self, o, "/")

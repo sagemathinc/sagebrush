@@ -367,3 +367,21 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Mixed parents where Sage 10.10 stops inside itself
+
+Sage's coercion takes a rational number into the fraction field of GF(p)[x], and a fraction over ZZ into one over a
+finite field, wherever the denominator survives. Where it vanishes there is no value: 5 is 0 in characteristic 5.
+Over GF(25) Sage says so with a `ZeroDivisionError`. Over GF(5) and Zmod(5) its process ends in a segmentation fault.
+Sagebrush raises the `ZeroDivisionError` in both. A real number times a residue class of QQ[x]/(f) has no common
+parent: Sage raises its `TypeError` for `+` and `-`, and Sagebrush raises it for `*` and `/` too.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(25, 'b')['x'].fraction_field()(1) + 1/5` | `ZeroDivisionError: fraction field element division by zero` | the same |
+| `GF(5)['x'].fraction_field()(1) + 1/5` | segmentation fault | `ZeroDivisionError: fraction field element division by zero` |
+| `1/(5*ZZ['x'].gen()) - GF(5)(2)` | segmentation fault | `ZeroDivisionError: fraction field element division by zero` |
+| `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
+
+Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by
+`test/mixed-parent.test.ts`.

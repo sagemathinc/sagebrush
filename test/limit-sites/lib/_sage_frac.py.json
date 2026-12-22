@@ -44,6 +44,36 @@
   "owner": "finite fields + configuration",
   "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
  },
+ "lib/_sage_frac.py :: _fraction_pair :: NotImplementedError: the fraction field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _fraction_pair :: TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in y over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in x over Rational Field' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _fraction_pair :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _inexact_pair :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % ((y, x) if reverse else (x, y))) #0": {
+  "class": "coverage",
+  "owner": "fraction fields of polynomials",
+  "reason": "a fraction with an inexact number, or one over an embedded number field with it: Sage computes in the fraction field of the polynomials over the inexact field, which Sagebrush does not have; not a cap"
+ },
+ "lib/_sage_frac.py :: _inexact_pair :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "fraction fields of polynomials",
+  "reason": "a fraction with an inexact number, or one over an embedded number field with it: Sage computes in the fraction field of the polynomials over the inexact field, which Sagebrush does not have; not a cap"
+ },
+ "lib/_sage_frac.py :: _is_foreign :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
  "lib/_sage_frac.py :: _quotient :: raise NotImplementedError(\"quotients by several generators over a nonfield are not available in sagebrush\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

@@ -129,9 +129,9 @@ def _parent_name(x):
         return "Integer Ring"
     if isinstance(x, _F):
         return "Rational Field"
-    if isinstance(x, float):
-        return "Real Field with 53 bits of precision"
     p = getattr(x, "parent", None)
+    if isinstance(x, float) and p is None:
+        return "Real Field with 53 bits of precision"
     try:
         return repr(p()) if p else type(x).__name__
     except Exception:
@@ -141,6 +141,15 @@ def _parent_name(x):
 def _no_coercion(op, a, b):
     raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, _parent_name(a), _parent_name(b)))
 
+
+
+def _eq_integral_polynomial(a, b):
+    """a == b for a residue or finite field element a and a polynomial b over ZZ, compared
+    over a's ring, as Sage (ZZ['x'](7) == GF(5)(2)); NotImplemented for another b."""
+    import _sage_poly
+    if not _sage_poly._is_polynomial(b) or b.base_ring() is not _sage_poly.ZZ:
+        return NotImplemented
+    return b.change_ring(a._parent) == a
 
 
 def _is_symbolic(x):
@@ -986,12 +995,20 @@ class IntegerMod:
             _no_coercion(op, self, b)
         return None
 
+    def _meet(self, b):
+        """The common ring of self and b, residues of two different rings, or None."""
+        from _sage_ffmat import _mod_pushout
+        return _mod_pushout(self._parent, b._parent)
+
     def _coerce_pair(self, b, op, rev=False):
-        """(ring, a, b) for a binary operation, the smaller modulus winning."""
+        """(ring, a, b) for a binary operation: two residue rings meet modulo
+        the gcd of their moduli, as Sage (Zmod(10) and Zmod(4) in Zmod(2))."""
         refuse_inexact(self, b, op, rev)
-        if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
-            return R, self._v % R._n, b._v
+        if isinstance(b, IntegerMod) and b._parent is not self._parent:
+            R = self._meet(b)
+            if R is None:
+                _no_coercion(op, self, b)
+            return R, self._v % R._n, b._v % R._n
         v = self._other(b, op)
         if v is None:
             return None
@@ -1130,12 +1147,8 @@ class IntegerMod:
         if getattr(b, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         if isinstance(b, IntegerMod) and b._parent is not self._parent:
-            na, nb = self._parent._n, b._parent._n
-            if nb % na == 0:
-                return self._v == b._v % na
-            if na % nb == 0:
-                return self._v % nb == b._v
-            return False
+            R = self._meet(b)
+            return R is not None and (self._v - b._v) % R._n == 0
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -1145,7 +1158,7 @@ class IntegerMod:
         if v is None:
             if isinstance(b, _F) or isinstance(b, float):
                 return False
-            return NotImplemented
+            return _eq_integral_polynomial(self, b)
         return self._v == v
 
     def __ne__(self, b):
@@ -3014,15 +3027,17 @@ class FiniteFieldElement:
         if isinstance(b, FiniteFieldElement):
             if b._parent is self._parent:
                 return b
-            _no_coercion(op, self, b)
+            _no_coercion(op, *((b, self) if rev else (self, b)))
         if isinstance(b, IntegerMod):
-            if b._parent._n == self._parent._p:
-                return self._parent._make([b._v])
-            _no_coercion(op, self, b)
+            # (Zmod(n) meets GF(p^k) in GF(p^k) when p divides n, as Sage)
+            p = self._parent._p
+            if b._parent._n % p == 0:
+                return self._parent._make([b._v % p])
+            _no_coercion(op, *((b, self) if rev else (self, b)))
         if isinstance(b, (bool, int)):
             return self._parent._make([int(b)])
         if isinstance(b, _F):
-            _no_coercion(op, self, b)
+            _no_coercion(op, *((b, self) if rev else (self, b)))
         return None
 
     def __add__(self, b):
@@ -3036,8 +3051,8 @@ class FiniteFieldElement:
         return FiniteFieldElement(self._parent, tuple((x + y) % p for x, y in zip(self._c, b._c)))
 
     def __radd__(self, b):
-        refuse_inexact(self, b, "+", True)
-        return self.__add__(b)
+        b = self._coerce(b, "+", True)
+        return NotImplemented if b is None else b + self
 
     def __sub__(self, b):
         if isinstance(b, FiniteFieldElement) and b._parent is not self._parent:
@@ -3074,8 +3089,8 @@ class FiniteFieldElement:
         return K._make(_pmod(prod, K._f, K._p))
 
     def __rmul__(self, b):
-        refuse_inexact(self, b, "*", True)
-        return self.__mul__(b)
+        b = self._coerce(b, "*", True)
+        return NotImplemented if b is None else b * self
 
     def _inverse(self):
         if not self:
@@ -3136,12 +3151,12 @@ class FiniteFieldElement:
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
-            b = self._coerce(b, "==")
+            v = self._coerce(b, "==")
         except TypeError:
             return False
-        if b is None:
-            return NotImplemented
-        return self._c == b._c
+        if v is None:
+            return _eq_integral_polynomial(self, b)
+        return self._c == v._c
 
     def __ne__(self, b):
         r = self.__eq__(b)
