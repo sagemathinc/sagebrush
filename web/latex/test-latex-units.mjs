@@ -1455,6 +1455,24 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (one entry without natbib's label, \bibitem{k}, and natbib numbers them all, as pdflatex's "(1)": never author-year)
     const one = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nA: \\citep{k}.\n\\begin{thebibliography}{2}\n\\bibitem[Jones(1990)]{k} J.\n\\bibitem{m} M.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
     check("natbib-author-year-needs-every-label", !/Jones, 1990/.test(one) && /A: \S/.test(one), one.slice(0, 120));
+    // (Codex's pre-review, each line pdflatex's: natbib's bracket and separator options; longnamesfirst; an empty short
+    //  form in a list of its own before another (before: a crash); {Smith} and Smith one author; \citet's note after a
+    //  missing last key)
+    {
+      const OBIB = "\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n";
+      const OBODY = "A: \\citep{b,a}.\n\nB: \\citet[see][p.~2]{a,b}.\n\nC: \\citep[see][p.~2]{a}.\n\nD: \\citet{a}.";
+      const optOf = (pre, body, bib) => (new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n" + bib + "\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").match(/^\s*[A-E]: .*$/gm) || []).map((x) => x.trim().replace(/\s+/g, " ")).join(" | ");
+      for (const [o, want] of [
+        ["square,comma", "A: [Bob, 2001, Ann, 2000]. | B: Ann [see 2000], Bob [see 2001, p. 2]. | C: [see Ann, 2000, p. 2]. | D: Ann [2000]."],
+        ["curly", "A: {Bob, 2001; Ann, 2000}. | B: Ann {see 2000}; Bob {see 2001, p. 2}. | C: {see Ann, 2000, p. 2}. | D: Ann {2000}."],
+        ["angle", "A: <Bob, 2001; Ann, 2000>. | B: Ann <see 2000>; Bob <see 2001, p. 2>. | C: <see Ann, 2000, p. 2>. | D: Ann <2000>."],
+        ["square,colon", "A: [Bob, 2001; Ann, 2000]. | B: Ann [see 2000]; Bob [see 2001, p. 2]. | C: [see Ann, 2000, p. 2]. | D: Ann [2000]."],
+      ]) { const got = optOf("\\usepackage[" + o + "]{natbib}", OBODY, OBIB); check("natbib-author-year-option-" + o.replace(",", "-"), got === want, got); }
+      const lnf = optOf("\\usepackage[longnamesfirst]{natbib}", "A: \\citep{k}.\n\nB: \\citep{k}.\n\nC: \\citet{k}.\n\nD: \\citep*{k}.", "\\begin{thebibliography}{1}\n\\bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k} K.\n\\end{thebibliography}\n");
+      check("natbib-author-year-longnamesfirst", lnf === "A: (Jones, Baker, and Williams, 1990). | B: (Jones et al., 1990). | C: Jones et al. (1990). | D: (Jones, Baker, and Williams, 1990).", lnf);
+      const two = optOf("\\usepackage{natbib}", "A: \\citep{m}.\n\nB: \\citet[see][p.~2]{a,x}.\n\nC: \\citep{a,b}.", "\\begin{thebibliography}{1}\n\\bibitem[(1999)]{m} M.\n\\end{thebibliography}\n\\begin{thebibliography}{2}\n\\bibitem[{Smith}(2000)]{a} A.\n\\bibitem[Smith(2001)]{b} B.\n\\end{thebibliography}\n");
+      check("natbib-author-year-two-lists-and-one-author", two === "A: (, 1999). | B: Smith (see 2000); ?, p. 2. | C: (Smith, 2000, 2001).", two);
+    }
   }
   // (a .bbl's own \url and \href (apsrev's, natbib-style), \providecommand'ed over the renderer's: their \endgroup closed
   //  more than they opened, ending the bibliography's group and every \providecommand in it, so each \bibinfo,
