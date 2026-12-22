@@ -362,7 +362,10 @@ def bind(sess, call, args, cols):
             if ext is None:
                 ext = e
             elif e != ext:
-                raise RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                err = RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                # (its own frame on the "Calls:" line, under the caller's name: "Calls: Reduce -> f", R 4.5.3)
+                err.frames = ["cbind" if cols else "rbind"]
+                raise err
     matrices = ext is not None
     if ext is None:
         ext = max(len(v.data) for v in typed)

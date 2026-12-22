@@ -123,3 +123,7 @@ r <- curve(cbind, 0, 1, n = 2); r; r <- curve(function(...) { print(names(data.f
 `my var` <- 1:2; f <- function(...) data.frame(...)
 f(`my var`); data.frame(`my var`); f(`my var`, check.names = FALSE); data.frame(`my var`, `my var` + 1, check.names = FALSE)
 do.call(data.frame, list(quote(`my var`)))
+#-- error-reduce-bind-frames
+Reduce(rbind, list(matrix(1:4, 2), matrix(1:6, 2)))
+#-- error-forwarded-bind-frames
+f <- function(...) cbind(...); f(matrix(1:4, 2), matrix(1:6, 3))
