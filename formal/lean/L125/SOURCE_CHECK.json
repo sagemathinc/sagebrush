@@ -62,7 +62,7 @@
   },
   "independent_rebuild": {
     "verdict": "CLEAR",
-    "reviewer": "sagebrush-cx1",
+    "reviewer": "independent rebuild from the frozen packet",
     "source_tools_rebuilt": true,
     "tool_binaries_sha256": {
       "charon": "47cfcbad19f00fea7e3be2344fa2c1c9facdf3464dba9a87a9872f98ca1b56ac",
