@@ -309,7 +309,9 @@ export class Machine extends CoreMachine {
   // (a \usepackage line's package at its turn: its \url or \href (url, hyperref), then its registered commands)
   //  (a \url or \href an earlier package file gave, \providecommand's fallback, is replaced, as the later package's own
   //  definition replaces it in TeX; the document's own, outside any package file, is kept)
-  ownPkg(st) { if (st.url) this.defineUrl(st.url, this.styUrl); this.loadOwner("pkg", st.name); }
+  //  (a package already loaded, by an earlier line, a package's \RequirePackage or another package's own loads, is
+  //  nothing again, as LaTeX's \usepackage of a loaded package)
+  ownPkg(st) { if (this.getS("ld:pkg:" + st.name)) return; if (st.url) this.defineUrl(st.url, this.styUrl); this.loadOwner("pkg", st.name); }
   nextPkg() {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;

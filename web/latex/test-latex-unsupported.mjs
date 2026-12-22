@@ -362,6 +362,14 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   }
   const ownHref = pl("\\newcommand{\\href}[2]{#1}\n\\usepackage{hyperref}\n");
   check(/ABC/.test(ownHref) && !/Read more/.test(ownHref), "the document's own \\href before \\usepackage{hyperref} is kept", ownHref.slice(0, 120));
+  // (a package already loaded is loaded again as nothing, as LaTeX's \usepackage of a loaded package (Codex HOLD on #19907
+  //  at c9c26971): a later \usepackage{hyperref} or {url} keeps what was defined after the first load)
+  const rfiles = new Map([["edition.sty", "\\RequirePackage{hyperref}\\renewcommand{\\href}[2]{#2 (#1)}"]]);
+  const rl = (pre, body) => new Engine({}).update(d("article", pre, body), { inputs: { files: rfiles, resolve: (n) => (rfiles.has(n) ? { key: n } : { why: "not found" }), jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, " ");
+  const r3 = rl("\\usepackage{edition}\n\\usepackage{hyperref}\n", "X \\href{ABC}{Read more} Y");
+  check(/Read more \(ABC\)/.test(r3), "edition.sty's \\renewcommand{\\href} after its \\RequirePackage{hyperref} survives a later \\usepackage{hyperref}", r3.slice(0, 120));
+  const r4 = rl("\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}\n", "X \\url{manual.pdf} Y");
+  check(/See manual\.pdf/.test(r4), "the document's \\renewcommand{\\url} survives \\usepackage{url} when hyperref already loaded url", r4.slice(0, 120));
   const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
   check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }
