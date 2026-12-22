@@ -108,6 +108,9 @@ export function registerPackageCommands(spec) {
 //  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
 let IMPLIED = null;
 export function setImplied(t) { IMPLIED = t; }
+// (only these counters need an expansion request retained for a lazy layout renderer)
+export const LAZY_RENDER_COUNTERS = new Set(["algorithm", "ALG@line", "ALC@line"]);
+
 export function impliedBy(kind, name, opts = "") {
   if (!IMPLIED) return [];
   const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
@@ -659,7 +662,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where });
+      this.mark({ k: "pkg", names: list, where, opt: opt ? this.toks2str(opt) : "" });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
@@ -694,7 +697,11 @@ export class Machine extends CoreMachine {
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
     P.prim("ExecuteOptions", function () { this.readArgRaw(); });
-    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("PassOptionsToPackage", function () {
+      const opt = this.toks2str(this.readArgRaw()), names = this.readArgString().split(",").map((n) => n.trim());
+      // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
+      this.mark({ k: "pkgopt", names, opt });
+    });
     P.prim("ProcessOptions", function () { star(this); });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
@@ -938,6 +945,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        // (a lazy renderer may own this counter without the core having a register for it; retain the request)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
         // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
         if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
           this.pushList(this.readArgRaw().concat(this.csTok("relax")));

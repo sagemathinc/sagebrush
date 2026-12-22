@@ -148,6 +148,20 @@ bad("counter override", article("algorithm", tex`\setcounter{algorithm}{9}\begin
 bad("custom keywords", caps.replace("\\begin{document}", tex`\renewcommand{\algorithmicrequire}{Given:}\begin{document}`), "algorithmic");
 bad("passed options", mixed.replace("\\usepackage", tex`\PassOptionsToPackage{noend}{algpseudocode}\usepackage`), "algpseudocode");
 bad("undeclared plain list", article("", tex`\begin{algorithmic}x\end{algorithmic}`), "algorithmic");
+// (settings in an expanded input have the same diagnostic contract as main-file settings)
+function includedSetting(name, pre, setup, body, pkg) {
+  const src = doc(pre, body), engine = new Engine();
+  const r = engine.update(src, { inputs: { files: new Map([["setup.tex", setup]]), resolve: (n) => n === "setup" || n === "setup.tex" ? { key: "setup.tex" } : { why: "not found", absent: true } } });
+  const html = r.chunks.join("");
+  check(name, r.problems.some((p) => p.name === pkg || p.name === "algorithmic" || p.name === "algorithm") && !html.includes('class="algline"') && !html.includes('<b>Algorithm 1</b>'), r.problems);
+}
+const endLines = tex`\begin{algorithmic}[1]\If{ready}\State work\EndIf\State done\label{last}\end{algorithmic} See line~\ref{last}.`;
+includedSetting("included noend diagnosed", tex`\input{setup}`, tex`\usepackage[noend]{algpseudocode}`, endLines, "algpseudocode");
+includedSetting("included classic noend diagnosed", tex`\input{setup}`, tex`\usepackage[noend]{algorithmic}`, endLines.replace(/\\(If|State|EndIf)/g, (_, n) => "\\" + n.toUpperCase()), "algorithmic");
+includedSetting("included section numbering diagnosed", tex`\input{setup}`, tex`\usepackage[section]{algorithm}`, tex`\section{Start}\begin{algorithm}[H]\caption{Choose}\label{a}Work\end{algorithm} See Algorithm~\ref{a}.`, "algorithm");
+includedSetting("included counter diagnosed", tex`\usepackage{algorithm}`, tex`\setcounter{algorithm}{4}\begin{algorithm}[H]\caption{Choose}\label{a}Work\end{algorithm} See Algorithm~\ref{a}.`, tex`\input{setup}`, "algorithm");
+bad("global noend diagnosed", doc(tex`\usepackage{algpseudocode}`, endLines).replace("{article}", "[noend]{article}"), "algpseudocode");
+
 const shadow = new Engine().update(caps, { inputs: { files: new Map(), resolve: () => ({ why: "not read yet" }) } });
 check("pending package stays pending", shadow.problems.some((p) => p.name === "algorithmic" && p.kind === "environment") && !shadow.chunks.join("").includes("algline"), shadow.problems);
 eng.update(caps);

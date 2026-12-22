@@ -34,10 +34,19 @@ export function ownsCommand(r, name) {
   return false;
 }
 
-// Package events carry no options. Use literal options and unsupported
-// customizations only as reasons to decline layout, never to install a command.
-export function exclusions(source) {
+// (effective package/class options and counter requests come from expansion, including inputs and taken branches;
+//  these bounded flags decline unsupported layout and never install a command)
+export function exclusions(source, events = []) {
   const excluded = new Set();
+  for (const e of events) {
+    if ((e.k === "pkg" || e.k === "pkgopt") && e.opt?.trim()) {
+      for (const name of e.names || []) if (algorithmPackages.has(name)) excluded.add(name);
+    }
+    if (e.k === "ctrset" && e.name === "algorithm") return new Set(algorithmPackages.keys());
+    if (e.k === "cls" && /(?:^|,)\s*(?:noend|end|section|subsection|chapter|part|plain|ruled|boxed)\s*(?:,|$)|\\/.test(e.opt || "")) {
+      for (const name of algorithmPackages.keys()) excluded.add(name);
+    }
+  }
   const options = /%[^\n]*|\\(?:usepackage|RequirePackage)\s*\[[^\]\\]*\]\s*\{([^{}]*)\}|\\PassOptionsToPackage\s*\{[^{}]*\}\s*\{([^{}]*)\}/g;
   for (const m of source.matchAll(options)) {
     if (m[0][0] !== "%") for (const name of (m[1] || m[2]).split(",")) if (algorithmPackages.has(name.trim())) excluded.add(name.trim());
