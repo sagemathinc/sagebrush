@@ -92,7 +92,9 @@ function sourceText(dir, main) {
 function sourceCounts(dir, main) {
   const t = sourceText(dir, main);
   return {
-    headings: count(t, /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g),
+    // (every sectioning level, \paragraph and \subparagraph too: the preview draws those run in, as the AMS classes do
+    //  every level below \section, and counts them below (since 2026-12-22; before, \chapter to \subsubsection only)
+    headings: count(t, /\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(\[[^\]]*\])?\s*\{/g),
     displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray|displaymath|flalign|alignat)\*?\}/g) + count(t, /(^|[^\\])\\\[/g) + Math.floor(count(t, /\$\$/g) / 2),
     captions: count(t, /\\caption\s*(\[[^\]]*\])?\s*\{/g),
     items: count(t, /\\item\b/g),
@@ -174,7 +176,9 @@ const mathScore = (html) => {
 function previewCounts(html) {
   return {
     // (the contents' own heading isn't a section: the toc block is left out)
-    headings: count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g),
+    //  (a heading is an <h1>-<h6> or a run-in heading's span, render.mjs's sec- ids: amsart's \subsection and every
+    //  \paragraph are run in)
+    headings: count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-6]\b(?![^>]*class="(bibhead|titleblock)")/g) + count(html, /<span class="runin" id="sec-/g),
     displays: count(html, /class="dmath\b/g),
     captions: count(html, /class="caption\b/g),
     items: count(html, /<li\b(?![^>]*id="bib-)/g),
@@ -311,6 +315,7 @@ if (process.argv.includes("--self-test")) {
     // (the narrow on d40f389d: generated files named ./part or with a space before the brace, a % inside \verb in a
     //  generated body, a filecontents shown inside verbatim, [overwrite] over a file on disk, a braced quoted name)
     const hd = (name, src) => { writeFileSync(join(d, name), src); return sourceCounts(d, name).headings; };
+    ok(hd("pp.tex", "\\section{A}\n\\paragraph{B} text\n\\subparagraph*{C} text\n\\paragraphmark{D}\n") === 3, "\\paragraph and \\subparagraph are headings too (the preview counts them run in); \\paragraphmark isn't", 0);
     ok(hd("g1.tex", "\\begin{filecontents*}{gen1.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{./gen1}\n") === 1, "a generated file read as ./name", 0);
     ok(hd("g2.tex", "\\begin{filecontents*} {gen2.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{gen2}\n") === 1, "filecontents with a space before its name", 0);
     ok(hd("g3.tex", "\\begin{filecontents*}{gen3.tex}\n\\verb|50%| \\section{Visible}\n\\end{filecontents*}\n\\input{gen3}\n") === 1, "a % inside \\verb in a generated body", 0);
@@ -358,6 +363,8 @@ if (process.argv.includes("--self-test")) {
   ok(JSON.stringify(mathScore(kx)) === JSON.stringify({ score: 0.5, drawn: 1, errors: 1 }) && mathScore("<p>no math</p>").score === null, "math: formulas drawn of those in the preview", mathScore(kx));
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
   ok(pc.headings === 1, "the contents heading isn't a section", pc);
+  const rh = previewCounts('<h2 id="sec-1">One</h2><p><span class="runin" id="sec-2">1.1. Two.</span> text</p><p><span class="runin" id="sec-3">Three</span></p><h5 id="sec-4">Four</h5><span class="runin">x</span>');
+  ok(rh.headings === 4, "run-in headings (amsart's \\subsection, \\paragraph) count, an <h5> too; a run-in span without a section id doesn't", rh);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
   ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
   ok(med([0, 0, 1, 1]) === 0.5 && med([1, 2, 3]) === 2 && med([]) === null, "the median of an even group is its middle pair's mean", [med([0, 0, 1, 1]), med([1, 2, 3])]);
