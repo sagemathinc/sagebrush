@@ -1053,9 +1053,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
             return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
-            # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
+            # (a matrix or a list without a class, as options(max.print =) shortens it, or an array max doesn't: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
-            and len(v.data) <= max_print):
+            and (len(v.data) <= max_print or len(v.attrs["dim"].data) == 2)
+            or isinstance(v, RList) and (not v.attrs or set(v.attrs) == {"names"})):
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
@@ -1086,8 +1087,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
+    limit = sess.options["max.print"] if max_print is None else max_print
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        limit = sess.options["max.print"] if max_print is None else max_print
         # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
         # vector of differences or Julian days beyond one more, as numbers are)
         if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
@@ -1096,6 +1097,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         dates.print_value(v, sess.write_out, opts, quote)
         return
     if factors.is_factor(v):
+        if len(v.data) > limit + (0 if "dim" in v.attrs else 1):
+            raise NotSupported("printing a factor longer than max.print")
         _print_factor(sess, v, opts)
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
@@ -1106,12 +1109,14 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
             "table" in v.attrs["class"].data and "dim" in v.attrs and \
             ("dimnames" in v.attrs or not all(v.attrs["dim"].data)):
         # (summary.data.frame's character table)
+        if len(v.data) > limit:
+            raise NotSupported("printing a summary table longer than max.print")
         from .stats import print_table
         print_table(sess, v)
         return
     if _is_table_class(v):
         from .tables import print_table
-        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
+        print_table(sess, v, opts, limit, gap)
         return
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
@@ -1133,7 +1138,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts)
+        _print_list(sess, v, opts, limit)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1141,6 +1146,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         # reservation, the larger part's, is admitted before anything is written and held through both parts, which
         # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
         # the print half way)
+        if len(v.data) > limit:
+            raise NotSupported("printing a matrix with element names longer than max.print")
         names = v.attrs["names"]
         m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
         parts = [_print_reservation(m), _print_reservation(names)]
@@ -1162,7 +1169,6 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
         _print_with_attributes(sess, v, digits)
         return
-    limit = sess.options["max.print"] if max_print is None else max_print
     if atomic and len(v.data) > limit + 1:
         _print_prefix(sess, v, opts, limit)
         return
@@ -1178,9 +1184,28 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
+    if _print_cut_matrix(sess, v, opts, limit):
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_cut_matrix(sess, v, opts, limit):
+    """A matrix max.print shortens (mat.print_matrix's limit): True if v is one, printed."""
+    if not (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) <= {"dim", "dimnames"}):
+        return False
+    d = v.attrs["dim"].data
+    if len(d) != 2 or (len(v.data) <= limit and d[1] <= limit) or not d[1]:
+        return False
+    if not limit:
+        # (R 4.5.3 writes the row labels alone and counts one row omitted)
+        raise NotSupported("printing a matrix with max = 0")
+    from .mat import print_matrix
+    # (R formats every row, so that the columns shown are as wide as the whole matrix's)
+    with _print_reservation(v):
+        print_matrix(v, sess.write_out, opts, limit=limit)
+    return True
 
 
 def _is_table_class(v):
@@ -1281,7 +1306,7 @@ def _print_factor(sess, v, opts):
             raise NotSupported("printing a factor whose levels are wider than the line")
 
 
-def _print_list(sess, v, opts):
+def _print_list(sess, v, opts, limit):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
@@ -1293,6 +1318,8 @@ def _print_list(sess, v, opts):
     while stack:
         x, prefix = stack.pop()
         lists._only_names(x, "printing")
+        if len(x.data) > limit:
+            raise NotSupported("printing a list longer than max.print")
         names = lists.names_of(x)
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
@@ -1304,6 +1331,8 @@ def _print_list(sess, v, opts):
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
+                if not limit and e.attrs and "dim" in e.attrs:
+                    raise NotSupported("printing a matrix with max = 0")
                 k, b = _print_need(e)
                 strings, extra = max(strings, k), max(extra, b)
     if not v.data:
@@ -1311,7 +1340,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(sess, v, opts, limit)
 
 
 def _printable_list_leaf(v):
@@ -1345,7 +1374,8 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _write_list(sess, v, opts, limit):
+    write = sess.write_out
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1363,7 +1393,10 @@ def _write_list(v, write, opts):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
-        else:
+        elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
+            # (each element cut at max.print on its own, R 4.5.3)
+            _print_prefix(sess, e, opts, limit)
+        elif not _print_cut_matrix(sess, e, opts, limit):
             fmt.print_value(e, write, opts)
         write("\n")
 

@@ -1667,9 +1667,11 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, limit=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
-    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
+    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  limit (max.print, 1 or more, of
+    a matrix it shortens): the first limit columns at most, and as many whole rows as limit entries hold, one at
+    least, each column as wide as with every row, then a line counting what is left out (R 4.5.3)."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1681,7 +1683,12 @@ def print_matrix(x, write, opts, quote=True):
         ["[,%d]" % (j + 1) for j in range(nc)]
     if rn is not None:
         rn = RVector("character", [None if s is None else fmt.escape_string(s, "") for s in rn.data])
-    cols = _column_strings(x, nr, nc, opts, quote)
+    shown_nr, shown_nc = nr, nc
+    if limit is not None and (nr * nc > limit or nc > limit):
+        shown_nc = min(nc, limit)
+        shown_nr = min(nr, max(1, limit // nc))
+    heads = heads[:shown_nc]
+    cols = _column_strings(x, nr, shown_nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
     if titles is not None:
@@ -1695,16 +1702,22 @@ def print_matrix(x, write, opts, quote=True):
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
     # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
-                         titles=titles, strict=True)
+    print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
+                  titles=titles, strict=True, rows=shown_nr)
+    omitted = ["%d %s%s" % (k, what, "" if k == 1 else "s")
+               for k, what in ((nr - shown_nr, "row"), (nc - shown_nc, "column")) if k]
+    if omitted:
+        write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))
+    return True
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None, strict=False):
+                  titles=None, strict=False, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
     heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
-    width (a matrix's rule); otherwise a line of exactly width fits when there are rows."""
+    width (a matrix's rule); otherwise a line of exactly width fits when there are rows.  rows: only the first so
+    many are written, every row still counting for the widths."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -1741,7 +1754,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(" " * rw + titles[1] + "\n")
         write((corner or " " * rw) + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
                                              for j in range(j0, j1)) + "\n")
-        for i in range(nr):
+        for i in range(nr if rows is None else rows):
             write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
         j0 = j1
     return True
