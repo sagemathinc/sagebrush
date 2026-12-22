@@ -184,6 +184,15 @@ try {
     ok("ST-search-capped", m.n === 50 && m.status === "This browser: 50+ results" && /the first 50$/.test(m.head), "51 notes: the first 50, and says so", m);
   }
 
+  // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat
+  {
+    const place = () => ev(`({ home: document.body.classList.contains('file-main'), chat: new URL(location.href).searchParams.get('chat'), thread: window.__sbFind.state().thread })`);
+    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`, 5000); await search(words); const l = await hit(chatId, 0); return { ...(await place()), count: l.count, inView: l.inView }; };
+    await open("split");
+    const same = await from("kiwi", "split"), other = await from("mango", "notes");
+    ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });
+  }
+
   // ---- Search chats where its place is folded or away
   const where = () => ev(`(() => { const i = document.querySelector('${SEARCH}'), r = i.getBoundingClientRect(); return { open: window.__sbFind.search().open, w: r.width, focus: document.activeElement === i, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === i }; })()`);
   const seen = (w) => w.open && w.w > 60 && w.focus && w.inside && w.hit;

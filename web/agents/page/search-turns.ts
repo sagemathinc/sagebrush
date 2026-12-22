@@ -5,6 +5,7 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
+import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll, renderThread, renderedNode } from "./render";
@@ -25,7 +26,10 @@ async function openHit(h: OpenHit) {
   const t = state.threads.find((x) => x.id === h.chat);
   if (!t) { toast("That chat isn't in this browser any more.", 4000); return; }
   if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
-  if (t.id !== state.current) {
+  // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
+  if (t.id === state.current) {
+    if (fileMode) { if (!(await leaveFiles())) return; renderAll(); }
+  } else {
     if (!(await mayLeaveThread())) return;
     state.current = t.id;
     setOpenArtifact(lastOpen(t));
