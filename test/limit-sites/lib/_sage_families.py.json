@@ -59,6 +59,11 @@
   "owner": "Sage kernel",
   "reason": "This constructor variant is outside the supported combinatorial families."
  },
+ "lib/_sage_families.py :: _FunctionBound.__len__ :: return _sys.maxsize #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A floor or ceiling given as a function has a value at every index; the length only orders comparisons and refuses nothing."
+ },
  "lib/_sage_families.py :: oeis :: raise NotImplementedError(\"OEIS lookup requires network access\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

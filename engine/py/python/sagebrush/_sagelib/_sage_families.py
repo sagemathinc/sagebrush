@@ -1,6 +1,7 @@
 """Combinatorial families in Sage enumeration order."""
 
 import itertools as _it
+import sys as _sys
 from math import factorial as _factorial
 from _sage_combinat import (
     _IndexedFamily, _ListElement, _Z, _admit_depth, _arrangements, _binom, _constraints,
@@ -307,6 +308,34 @@ class OrderedSetPartitions(SetPartitions):
         return _Z(counts[-1])
 
 
+class _FunctionBound:
+    """The floor or ceiling i -> f(i) of a list's entries, read on demand."""
+
+    def __init__(self, f):
+        self._f, self._values = f, []
+
+    def __len__(self):
+        return _sys.maxsize
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [self[j] for j in range(*i.indices(len(self)))]
+        while len(self._values) <= i:
+            self._values.append(_part_bound(self._f(_Z(len(self._values)))))
+        return self._values[i]
+
+
+def _part_bound(x):
+    # (an infinite bound, oo or -oo, compares with integers as a float)
+    if x == _sa().oo:
+        return float("inf")
+    return float("-inf") if x == -_sa().oo else _int(x)
+
+
+def _part_bounds(bound):
+    return _FunctionBound(bound) if callable(bound) else tuple(map(_part_bound, bound))
+
+
 class IntegerListsLex(_Family):
     """Nonnegative lists of given sum in descending lexicographic order."""
 
@@ -317,8 +346,8 @@ class IntegerListsLex(_Family):
         self._max = None if max_part is None else _int(max_part)
         self._lo = max(0, _int(length if length is not None else min_length))
         self._slope = None if max_slope is None else _int(max_slope)
-        self._floor = tuple(_int(x) for x in floor)
-        self._ceiling = tuple(_int(x) for x in ceiling)
+        self._floor = _part_bounds(floor)
+        self._ceiling = _part_bounds(ceiling)
         if length is not None:
             max_length = length
         self._hi = None if max_length is None else _int(max_length)
@@ -381,6 +410,8 @@ class IntegerListsLex(_Family):
             if not k:
                 return _Z(int(not self._n))
             extra = sum(max(0, v - self._min) for v in self._floor[:k])
+            if extra > self._n:
+                return _Z(0)
             return _Z(_binom(self._n - k * self._min - extra + k - 1, k - 1))
         return _Z(sum(1 for _ in self._parts()))
 
@@ -897,6 +928,9 @@ class _PowerSum:
         if any(self._terms):
             return False
         return self._terms.get((), 0) == other
+
+    def __bool__(self):
+        return bool(self._terms)
 
     def __hash__(self):
         # Even a constant is hashed as a formal sum in Sage.
