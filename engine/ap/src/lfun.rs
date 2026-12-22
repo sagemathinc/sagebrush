@@ -381,7 +381,9 @@ pub fn lambda_jet(an: &[i64], n: u64, eps: i32, s0: &CBall, k: usize, t: &Ball, 
 /// The two parts of Lambda(s0 + e) = P + eps Q at this t: P from the
 /// Gamma(s, n t / A) terms, Q from the Gamma(2 - s, n / (t A)) terms,
 /// each with its own tail bound.
-pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<(Jet, Jet)>, u64> {
+/// (the direct version: the series for each n; kept as the second method
+/// the tests compare with)
+pub fn lambda_parts_direct(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<(Jet, Jet)>, u64> {
     let len = k + 1;
     // (t and s0 must be exact: the series cancel from about e^x, which
     // would blow an input radius up by as much)
@@ -430,6 +432,171 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
         add_cauchy(&mut accp, tail_bound(&s1.re, t, &a_, m, 64)?);
         add_cauchy(&mut accq, tail_bound(&s2.re, &tinv, &a_, m, 64)?);
         Some((accp, accq))
+    })())
+}
+
+/// The integral of u^(s-1) e^(-u) over [x, x + h] as a jet in e
+/// (s = s0 + e), for x >= 4h > 0, given pref = x^(s-1) e^(-x) as a jet:
+/// pref sum_m c_m h^(m+1)/(m+1), where (1 + d/x)^(s-1) e^(-d) =
+/// sum_m c_m d^m satisfies (x + d) f' = (s - 1 - x - d) f, so
+///   c_(m+1) = ((s - 1 - x - m) c_m - c_(m-1)) / (x (m+1)).
+/// Truncation: on |d| = R = x/2 and |e| = RHO, |(1 + d/x)^(s-1)| <=
+/// 2^(|Re s0 - 1| + RHO) e^((pi/6)(|Im s0| + RHO)) (|log|1 + w|| <= log 2
+/// and |arg(1 + w)| <= pi/6 for |w| <= 1/2) and |e^(-d)| <= e^R, so
+/// |c_m| <= B / R^m and the terms from m = Mt on sum to at most
+/// 2 B h (h/R)^Mt (h/R <= 1/2).  pref itself is at most
+/// |pref_0| max(x^RHO, x^-RHO) on the circle.
+fn step_integral(s0: &CBall, x: &Ball, h: &Ball, pref: &Jet, bconst: &Ball, wp: u64) -> Option<Jet> {
+    let len = pref.len();
+    let r = x.mul_2exp(-1);
+    let ratio = h.div(&r, wp)?.upper_abs();
+    // B = bconst e^R, sup |pref| on the circle
+    let b = bconst.mul(&r.exp(wp)?, wp).upper_abs();
+    let rsq = x.sqrt(wp)?;
+    let prefsup = pref[0].upper_abs().mul(rsq.upper_abs().max(rsq.recip(wp)?.upper_abs()));
+    let scale = b.mul(h.upper_abs()).mul_2exp(1).mul(prefsup);
+    let goal = Mag::pow2(-(wp as i64));
+    let xinv = x.recip(wp)?;
+    let base = s0.sub(&CBall::real(Ball::one().add(x, wp)), wp); // s0 - 1 - x
+    let mut cm1 = zeros(len); // c_(m-1)
+    let mut c = zeros(len); // c_m
+    c[0] = one();
+    let mut hp = h.clone(); // h^(m+1)
+    let mut sum = zeros(len);
+    let mut tail = scale; // 2 B h (h/R)^m |pref|
+    let mut m = 0usize;
+    loop {
+        // + c_m h^(m+1) / (m+1)
+        let w = hp.div_i64(m as i64 + 1, wp);
+        sum = jadd(&sum, &jscale_real(&c, &w, wp), wp);
+        tail = tail.mul(ratio);
+        if tail <= goal {
+            let mut out = jmul(pref, &sum, wp);
+            add_cauchy(&mut out, tail);
+            return Some(out);
+        }
+        if m > 16 * wp as usize {
+            return None;
+        }
+        // c_(m+1) = ((base - m + e) c_m - c_(m-1)) / (x (m+1))
+        let al = base.sub(&CBall::real(Ball::from_i64(m as i64)), wp);
+        let mut nx = zeros(len);
+        for j in 0..len {
+            let mut v = al.mul(&c[j], wp).sub(&cm1[j], wp);
+            if j > 0 {
+                v = v.add(&c[j - 1], wp);
+            }
+            nx[j] = v.scale(&xinv, wp).div_i64(m as i64 + 1, wp);
+        }
+        cm1 = c;
+        c = nx;
+        hp = hp.mul(h, wp);
+        m += 1;
+    }
+}
+
+/// n -> (log n, n^s) for n <= m, made from the primes' values
+/// multiplicatively (one complex exp per prime).
+fn power_table(s: &CBall, m: usize, wp: u64) -> Option<(Vec<Ball>, Vec<CBall>)> {
+    let mut spf = vec![0usize; m + 1];
+    for i in 2..=m {
+        if spf[i] == 0 {
+            let mut j = i;
+            while j <= m {
+                if spf[j] == 0 {
+                    spf[j] = i;
+                }
+                j += i;
+            }
+        }
+    }
+    let mut lg = vec![Ball::zero(); m + 1];
+    let mut pw = vec![one(); m + 1];
+    for i in 2..=m {
+        let p = spf[i];
+        if p == i {
+            lg[i] = Ball::from_i64(i as i64).log(wp)?;
+            pw[i] = s.scale(&lg[i], wp).exp(wp)?;
+        } else {
+            lg[i] = lg[p].add(&lg[i / p], wp);
+            pw[i] = pw[p].mul(&pw[i / p], wp);
+        }
+    }
+    Some((lg, pw))
+}
+
+/// sum_(n<=M) a_n (A/n)^(s+e) Gamma(s+e, n b) as a jet (one of the two
+/// parts of Lambda), with Gamma(s, nb) for n <= 4 from the series and then
+/// stepped: Gamma(s, (n+1) b) = Gamma(s, nb) - int_(nb)^((n+1)b) (x >= 4h).
+fn part_sum(an: &[i64], m: usize, s: &CBall, a_: &Ball, la: &Ball, b: &Ball, len: usize, wp: u64) -> Option<Jet> {
+    let g = gamma_jet(s, len, wp)?;
+    let (lg, pw) = power_table(s, m, wp)?;
+    let lb = b.log(wp)?;
+    let bs1 = s.sub(&one(), wp).scale(&lb, wp).exp(wp)?; // b^(s-1)
+    let as_ = s.scale(la, wp).exp(wp)?; // A^s
+    let eb = b.neg().exp(wp)?;
+    // B's constant part: 2^(|Re s - 1| + RHO) e^((53/100)(|Im s| + RHO)), as a ball
+    let ln2 = sagebrush_ball::ln2(wp);
+    let sre = s.re.sub(&Ball::one(), wp).abs().add(&half(), wp);
+    let sim = s.im.abs().add(&half(), wp);
+    let bconst = ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?;
+    let mut acc = zeros(len);
+    let mut gam = zeros(len);
+    let mut emx = Ball::one(); // e^(-n b)
+    for i in 1..=m {
+        sagebrush_interrupt::check();
+        let nb = Ball::from_i64(i as i64);
+        let x = nb.mul(b, wp);
+        emx = emx.mul(&eb, wp);
+        if i <= 4 {
+            gam = inc_gamma_jet(s, &g, &x, wp)?;
+        }
+        let a = an[i];
+        if a != 0 {
+            // (A/n)^(s+e) = A^s n^-s exp(e (log A - log n))
+            let y = jscale(&exp_lin(&la.sub(&lg[i], wp), len, wp), &as_.mul(&pw[i].recip(wp)?, wp), wp);
+            acc = jadd(&acc, &jscale_real(&jmul(&y, &gam, wp), &Ball::from_i64(a), wp), wp);
+        }
+        if i >= 4 && i < m {
+            // x^(s-1+e) e^(-x) = n^(s-1) b^(s-1) e^(-x) exp(e log x)
+            let lx = lg[i].add(&lb, wp);
+            let p0 = pw[i].mul(&bs1, wp).scale(&emx, wp).div_i64(i as i64, wp);
+            let pref = jscale(&exp_lin(&lx, len, wp), &p0, wp);
+            gam = jsub(&gam, &step_integral(s, &x, b, &pref, &bconst, wp)?, wp);
+        }
+    }
+    Some(acc)
+}
+
+/// The two parts of Lambda(s0 + e) = P + eps Q at this t: P from the
+/// Gamma(s, n t / A) terms, Q from the Gamma(2 - s, n / (t A)) terms,
+/// each with its own tail bound (part_sum: Gamma stepped in x).
+pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64) -> Result<Option<(Jet, Jet)>, u64> {
+    let len = k + 1;
+    if !t.is_exact() || !t.is_positive() || !s0.re.is_exact() || !s0.im.is_exact() {
+        return Ok(None);
+    }
+    let tf = t.to_f64_approx();
+    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp);
+    if (an.len() as u64) <= m {
+        return Err(m);
+    }
+    // working precision: M terms each add an error of the working
+    // precision's size, the first series cancel from e^(4b), and Gamma(s)
+    // shrinks like e^(-pi |Im s| / 2)
+    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
+    let b4 = 4.0 * tf.max(1.0 / tf) / af;
+    let wp = wp + 2 * (64 - m.leading_zeros() as u64) + (b4 * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64 + 32;
+    Ok((|| {
+        let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
+        let la = a_.log(wp)?;
+        let s2 = CBall::real(Ball::from_i64(2)).sub(s0, wp);
+        let tinv = t.recip(wp)?;
+        let mut p = part_sum(an, m as usize, s0, &a_, &la, &t.div(&a_, wp)?, len, wp)?;
+        let mut q = reflect(&part_sum(an, m as usize, &s2, &a_, &la, &tinv.div(&a_, wp)?, len, wp)?);
+        add_cauchy(&mut p, tail_bound(&s0.re, t, &a_, m, 64)?);
+        add_cauchy(&mut q, tail_bound(&s2.re, &tinv, &a_, m, 64)?);
+        Some((p, q))
     })())
 }
 
@@ -724,5 +891,23 @@ mod tests {
         eprintln!("5077a1 L'''(1) = {} (wp {})", v.derivs[3], v.wp);
         // a wrong conductor fails the check
         assert!(matches!(l_values(&c389, 388, None, &cb(1.0, 0.0), 0, 64), Err(LfunError::CheckFailed)));
+    }
+
+    #[test]
+    fn stepping_agrees_with_the_direct_series() {
+        let wp = 96;
+        let c37 = anlist([0, 0, 1, -1, 0], 800, &[(37, -1)]);
+        let c389 = anlist([0, 1, 1, -2, 0], 3000, &[(389, 1)]);
+        for (an, n) in [(&c37, 37u64), (&c389, 389)] {
+            for s in [cb(1.0, 0.0), cb(2.0, 0.0), cb(0.25, 9.0), cb(-1.0, 0.0)] {
+                let t = Ball::exact(BigInt::from(9), -3);
+                let (p, q) = lambda_parts(an, n, &s, 3, &t, wp).unwrap().unwrap();
+                let (pd, qd) = lambda_parts_direct(an, n, &s, 3, &t, wp).unwrap().unwrap();
+                for j in 0..4 {
+                    assert!(p[j].overlaps(&pd[j]) && q[j].overlaps(&qd[j]), "N {} s {} j {}: {} {} / {} {}", n, s, j, p[j], pd[j], q[j], qd[j]);
+                    assert!(p[j].re.rad_f64_approx() < 1e-25 && q[j].re.rad_f64_approx() < 1e-25, "{} {}", p[j], q[j]);
+                }
+            }
+        }
     }
 }
