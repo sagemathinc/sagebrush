@@ -2083,7 +2083,7 @@ FORMALS = {
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
                       DOTS, required=("x",)),
-    "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
+    "formatC": Closure("x", "digits", "width", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
                        "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
                        "drop0trailing", required=("x",)),
     "format.pval": Closure("pv", "digits", "eps", "na.form", DOTS, required=("pv",)),
