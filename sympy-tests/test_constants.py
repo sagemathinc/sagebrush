@@ -6,7 +6,7 @@ x = symbols("x")
 R = Rational
 values = [pi, 2*pi, -pi, pi/7, pi**2, pi**3 - 31, 1/pi, sqrt(2), -sqrt(2), sqrt(2)/2, sqrt(2) + sqrt(3), sqrt(pi), pi*sqrt(5),
           R(1, 3)**R(1, 2), R(2, 3)**R(1, 3), 10**20*pi, pi/10**20, 5 - 3*sqrt(2), 355*pi/113, R(22, 7), R(-7, 2), Integer(3),
-          (sqrt(2) - R(141421356, 10**8))*10**8, (pi - R(314159265, 10**8))*10**8]
+          (sqrt(2) - R(14142135, 10**7))*10**7, (pi - R(314159265, 10**8))*10**8]
 
 
 def show(f):
@@ -54,3 +54,12 @@ show(lambda: f"{x:.3f}")
 show(lambda: abs(R(-7, 2)))
 for q in (R(10**30, 3), R(-1, 1000), -pi/10**5, 10**40*pi, 10**30*sqrt(2) + R(1, 3), R(7, 4), R(9, 4), R(1, 20), R(3, 20)):
     show(lambda: f"{q:.2f} {q:.1f} {q:+.3f} {q:.0f}")
+import math
+for c in ("f'{pi:.120f}'", "f'{pi:.400f}'", "format(10**20*pi, '.100f')", "format(-sqrt(2)/10**50, '.130f')", "f'{pi**50:.0f}'",
+          "math.trunc(10**20*pi)", "math.trunc(3 - pi/10**20)", "math.trunc(sqrt(10**40 - 1))", "math.floor(-pi)",
+          "math.ceil(-pi)", "math.floor(R(-7, 2))", "math.ceil(R(-7, 2))", "10**20000*pi > 1", "2**(10**6)*pi > 1",
+          "sqrt(2)**(sqrt(2)*10**9) > 1", "float(pi**(-10**8))", "float((sqrt(2) - 1)**(10**7))", "float(10**400*pi)",
+          "float(-10**400*pi)", "float(pi/10**320)", "float(sqrt(2)*2**1023)", "float(sqrt(3)*R(2)**1023)",
+          "int((sqrt(2) - R(14142135623730950488, 10**19))*10**60)", "sqrt(2) - R(14142135623730950488, 10**19) > 0",
+          "round((1 + sqrt(2))**(-10**6))", "sqrt(1 - pi) > 0", "sqrt(1 - pi) >= sqrt(1 - pi)", "int(sqrt(1 - pi))", "float(sqrt(1 - pi))"):
+    show(lambda: str(eval(c)))

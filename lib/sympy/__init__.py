@@ -2125,9 +2125,12 @@ class Expr(object):
                 raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
                                           "sympy, which covers %s" % _COVERED)
             # (two exact constants, pi > 3 or sqrt(2) < pi/2: the sign of their difference)
-            a, b = _exact_value(d), 0
+            a, b, what = _exact_value(d), 0, (self, other)
+            for x in (self, other):
+                if isinstance(x, Expr) and _exact_value(x) is None:
+                    x._bits(64, what)  # (TypeError for a constant that is not real, as SymPy)
             if a is None:
-                a = d._settled("a comparison of %s and %s" % (self, other))
+                a = d._settled_bits(what)[0]
         return op(a, b)
 
     def __lt__(self, other):
@@ -2150,52 +2153,114 @@ class Expr(object):
         f = _frac(self._e) if self._e.is_numeric() else None
         if f is not None:
             return _round_rational(f, n)
+        from fractions import Fraction
         try:
-            v = self._settled("round of %s" % self)
+            s, m, e = self._settled_bits("round of")
         except (TypeError, ValueError, ArithmeticError):
             raise TypeError("Cannot round symbolic expression")
+        p = _ndigits(n) or 0
+        if m.bit_length() + e < -4096 - 4 * abs(p):
+            # (far below the digit asked for: any number that small rounds as it does, without its million digits)
+            m, e = 1, -4096 - 4 * abs(p)
+        v = Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)
         return _round_rational(v, _ndigits(n), approx=self)
 
-    def _settled(self, what):
-        # (a constant such as sqrt(2)/2, as a Fraction: its value at 400 bits, which must agree with the value at
-        # 200 bits to 30 digits, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
+    def _said(self, what):
+        # (what was asked, for an error: "int of" this expression, or a comparison's two sides; built only then, as the
+        # text of a long number takes seconds)
+        return "%s %s" % (what, self) if isinstance(what, str) else "a comparison of %s and %s" % what
+
+    def _refused(self, what, why):
+        return NotImplementedError("%s, %s, is not part of Sagebrush's sympy, which covers %s" % (self._said(what), why, _COVERED))
+
+    def _bits(self, prec, what):
+        # (a constant's value as (sign, mantissa, exponent), sign*mantissa*2**exponent)
+        v = self._e.n(prec=prec)
+        if not hasattr(v, "sign_mantissa_exponent"):
+            raise TypeError("%s, which is not a real number" % self._said(what))
+        if v.is_NaN() or v.is_infinity():
+            raise self._refused(what, "which has no finite value")
+        s, m, e = v.sign_mantissa_exponent()
+        return int(s), int(m), int(e)
+
+    def _settled_bits(self, what, past=0):
+        # (a constant such as sqrt(2)/2: its value at p + 200 bits, which must agree with the value at p bits to 100
+        # bits and to 2**-past, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
         # cancels nine digits, which a float value would get wrong; refused where they don't agree)
+        s, m, e = self._bits(200, what)
+        p = max(200, m.bit_length() + e + past + 64) if past else 200
+        for p in (p, 2 * p, 4 * p):
+            (s, m, e), (t, n, f) = self._bits(p, what), self._bits(p + 200, what)
+            top = n.bit_length() + f
+            if m and n and s == t and abs(m.bit_length() + e - top) <= 1:
+                k = min(e, f)
+                d = abs((m << e - k) - (n << f - k))
+                if not d or d.bit_length() + k <= min(top - 100, -past if past else top):
+                    return t, n, f
+        raise self._refused(what, "whose value %d bits don\'t settle" % (p + 200))
+
+    def _settled(self, what, past=0):
+        # (the same as a Fraction)
         from fractions import Fraction
-        lo, hi = (Fraction(str(self._e.n(prec=p))) for p in (200, 400))
-        if abs(hi) >= 2 ** 100:
-            # (a large value to 200 bits past the point, so that its integer part is right to the last digit)
-            n = int(abs(hi)).bit_length()
-            lo, hi = (Fraction(str(self._e.n(prec=n + p))) for p in (200, 400))
-        if hi == 0 or abs(lo - hi) * 10 ** 30 > abs(hi):
-            raise NotImplementedError("%s, whose value 400 bits don't settle, is not part of Sagebrush's "
-                                      "sympy, which covers %s" % (what, _COVERED))
-        return hi
+        s, m, e = self._settled_bits(what, past)
+        return Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)
+
+    def _whole(self, what, scale=1):
+        # (a constant times scale as a Fraction, near enough for its floor and its nearest integer)
+        f = _frac(self._e)
+        if f is None:
+            f = self._settled(what, 160 + scale.bit_length()) * scale
+            if abs(2 * f - round(2 * f)) * 2 ** 150 < 1:
+                raise self._refused(what, "which is too near a whole or a half")
+        else:
+            f *= scale
+        return f
 
     def __float__(self):
         if self._e.variables():
             raise TypeError("Cannot convert expression to float")
         if self._e.is_numeric():
             return float(self._e)
-        return float(self.evalf())  # (a constant, as float(pi): its value to a float's 53 bits, as SymPy's)
+        try:
+            s, m, e = self._settled_bits("float of")
+        except NotImplementedError:
+            return float(self.evalf())
+        # (a constant, as float(pi): its value to a float's 53 bits, as SymPy's; past a float's range inf or 0)
+        top = m.bit_length() + e
+        if top > 1024 or top < -1080:
+            return s * (float("inf") if top > 0 else 0.0)
+        try:
+            return s * (m / 2 ** -e if e < 0 else float(m * 2 ** e))
+        except OverflowError:
+            return s * float("inf")
 
     def __complex__(self):
         return complex(float(self))
 
     def __int__(self):
-        from fractions import Fraction
         if self._e.variables():
             raise TypeError("Cannot convert symbols to int")
-        f = _frac(self._e)
-        if f is None:
-            f = self._settled("int of %s" % self)
-            if abs(f - round(f)) < Fraction(1, 2 ** 150):
-                raise _not_covered("int of %s, which is too near an integer" % self)
-        return int(f)
+        return int(self._whole("int of"))
+
+    __trunc__ = __int__
+
+    def __floor__(self):
+        if self._e.variables():
+            raise _not_covered("floor of a symbolic expression")
+        return self._whole("floor of").__floor__()
+
+    def __ceil__(self):
+        if self._e.variables():
+            raise _not_covered("ceiling of a symbolic expression")
+        return self._whole("ceiling of").__ceil__()
 
     def __abs__(self):
         if self._e.variables():
             raise _not_covered("abs of a symbolic expression (SymPy's Abs)")
-        return self if self >= 0 else -self
+        try:
+            return self if self >= 0 else -self
+        except TypeError:
+            raise self._refused("abs of", "which is not a real number") from None
 
     def __format__(self, spec):
         # (f"{pi:.3f}", as SymPy: the exact value rounded to the digits asked for)
@@ -2204,8 +2269,8 @@ class Expr(object):
         if m is None:
             return object.__format__(self, spec)
         from decimal import Context, Decimal
-        d, v = int(m[1]), _frac(self._e)
-        n = round((self._settled("format of %s" % self) if v is None else v) * 10 ** d)
+        d = int(m[1])
+        n = round(self._whole("format of", 10 ** d))
         return format(Decimal(n).scaleb(-d, Context(prec=len(str(abs(n))) + 1)), spec)
 
     def subs(self, *args):
