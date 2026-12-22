@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+
+function sage(program: string, timeout: number): string {
+  const cli = __dirname + "/../src/cli.js";
+  const result = spawnSync(process.execPath, [cli, "--sage", "-c", program], { encoding: "utf8", timeout });
+  assert.equal(result.status, 0, result.stderr || String(result.error));
+  return result.stdout;
+}
+
+const GROUPS = `
+def P(gens, n): return PermutationGroup(gens, domain=range(1, n + 1))
+def on(points): return [tuple(points), tuple(points[:2])]
+`;
+
+// These ran for minutes or without end when the search didn't compare the
+// orbits left at each step or tried its candidates out of order. The time
+// allowed is many times what they take (a few seconds together).
+test("set stabilizers and intersections on 60 points finish", () => {
+  const out = sage(GROUPS + `
+half = factorial(30)^2
+print(SymmetricGroup(60).stabilizer([1..30], action='OnSets').order() == half)
+print(AlternatingGroup(60).stabilizer(range(1, 60, 2), action='OnSets').order() == half / 2)
+Y = P(on([1..30]) + on([31..60]), 60)
+print(Y.intersection(P(on(range(1, 60, 2)) + on(range(2, 61, 2)), 60)).order() == factorial(15)^4)
+W = P([(1, 2), [tuple(range(1, 60, 2)), tuple(range(2, 61, 2))], [(1, 3), (2, 4)]], 60)
+print(W.stabilizer([1..30], action='OnSets').order() == 2^30 * factorial(15)^2)
+print(W.stabilizer(range(1, 60, 2), action='OnSets').order() == factorial(30))
+D = P([[tuple([1..30]), tuple([31..60])], [(1, 2), (31, 32)]], 60)
+print(D.stabilizer([1..10] + [36..50], action='OnSets').order() == factorial(5)^2 * factorial(10)^2)
+`, 120000);
+  assert.equal(out, "True\n".repeat(6));
+});
+
+test("set stabilizers and intersections equal the elements filtered one by one", () => {
+  const out = sage(GROUPS + `
+import random
+random.seed(int(7))
+pool = [
+    (8, [(1, 2), [(1, 3, 5, 7), (2, 4, 6, 8)], [(1, 3), (2, 4)]]),
+    (8, [(1, 2, 3, 4), (1, 2), [(1, 5), (2, 6), (3, 7), (4, 8)]]),
+    (8, [[(1, 2, 3, 4), (5, 6, 7, 8)], [(1, 2), (5, 6)]]),
+    (8, [(1, 2, 3, 4), (1, 2), (5, 6, 7, 8), (5, 6)]),
+    (8, [[(1, 2), (7, 8)], (1, 2, 3), (1, 2, 3, 4)]),
+    (8, [tuple(g.cycle_tuples()) for g in PSL(2, 7).gens()]),
+    (9, [tuple(g.cycle_tuples()) for g in MathieuGroup(9).gens()]),
+    (7, on([1..7])), (6, [(1, 2, 3), (2, 3, 4), (4, 5, 6)]), (5, [(1, 2, 3), (4, 5)]), (9, [(1, 2, 3, 4, 5, 6, 7, 8, 9)]),
+]
+def shuffled():
+    n, gens = random.choice(pool)
+    p = list(range(1, n + 1)); random.shuffle(p)
+    return P([tuple(tuple(p[x - 1] for x in c) for c in (g if isinstance(g[0], (tuple, list)) else [g])) for g in gens], n)
+def images(G): return set(tuple(g._im) + tuple(range(len(g._im), 9)) for g in G.list())
+bad = 0
+for i in range(120):
+    G, K = shuffled(), shuffled()
+    a, b = images(G), images(K)
+    bad += images(G.intersection(K)) != a & b
+    s = random.sample(range(1, G.degree() + 1), random.randint(0, G.degree()))
+    H = G.stabilizer(s, action='OnSets')
+    want = set(g for g in a if set(g[x - 1] + 1 for x in s) == set(s))
+    bad += images(H) != want or H.order() != len(want)
+print(bad)
+`, 180000);
+  assert.equal(out, "0\n");
+});

@@ -44,7 +44,7 @@ print(at(10^5, lambda: S.cosets(S.stabilizer(1))))
 print(at(10^5, lambda: S.subgroups()))
 print(at(10^5, lambda: M.orbit((1, 2, 3, 4), action='OnSets')))
 print(at(10^4, lambda: MathieuGroup(9).normal_subgroups()))
-print(at(10^3, lambda: S.stabilizer([1, 2], action='OnSets')))
+print(at(10^3, lambda: MathieuGroup(12).stabilizer([1, 2], action='OnSets')))
 print(at(10^8, lambda: len(S.cosets(S.stabilizer(1)))))
 `);
   assert.equal(out, "SagebrushMemoryError\n".repeat(5) + "6\n");

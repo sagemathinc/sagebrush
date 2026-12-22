@@ -30,3 +30,11 @@ row('of M24 and S20', lambda: MathieuGroup(24).intersection(SymmetricGroup(20)).
 row('of degree 0', lambda: (SymmetricGroup(0).intersection(S3).order(), list(SymmetricGroup(0).intersection(S3).domain())))
 row('with an integer', lambda: S4.intersection(5))
 row('with an element', lambda: S4.intersection(S4('(1,2)')))
+
+def on(points): return [tuple(points), tuple(points[:2])]
+W = PermutationGroup([(1,2), [tuple(range(1,60,2)), tuple(range(2,61,2))], [(1,3),(2,4)]])
+row('of S30 x S30 and Sym(odds) x Sym(evens)', lambda: PermutationGroup(on(range(1,31)) + on(range(31,61))).intersection(PermutationGroup(on(range(1,60,2)) + on(range(2,61,2)))).order())
+row('of S2 wr S30 and S30 wr S2', lambda: W.intersection(PermutationGroup(on(range(1,31)) + [[(i, i+30) for i in range(1,31)]])).order())
+row('of S2 wr S30 and S25 x S35', lambda: W.intersection(PermutationGroup(on(range(1,26)) + on(range(26,61)))).order())
+swap = PermutationGroupElement('(1,2)')
+row('of M24 and its conjugate by (1,2)', lambda: MathieuGroup(24).intersection(PermutationGroup([swap*g*swap for g in MathieuGroup(24).gens()])).order())

@@ -13,3 +13,7 @@ of M24 and S20: 960
 of degree 0: (1, [1])
 with an integer: TypeError
 with an element: TypeError
+of S30 x S30 and Sym(odds) x Sym(evens): 2924141904466891280387150501721931776000000000000
+of S2 wr S30 and S30 wr S2: 3672223350604861716931018752000000
+of S2 wr S30 and S25 x S35: 91469299575505713095717683200000
+of M24 and its conjugate by (1,2): 887040

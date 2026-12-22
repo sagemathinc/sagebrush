@@ -54,3 +54,7 @@ row('stabilizer of a set with a letter', lambda: S4.stabilizer([1,'a'], action='
 row('stabilizer of a point as a set', lambda: S4.stabilizer(1, action='OnSets'))
 row('stabilizer of a tuple', lambda: S4.stabilizer((1,2), action='OnTuples'))
 row('stabilizer under an unknown action', lambda: S4.stabilizer(1, action='Foo'))
+
+row('stabilizer of thirty points in S60 and A60', lambda: (SymmetricGroup(60).stabilizer(range(1,60,2), action='OnSets').order(), AlternatingGroup(60).stabilizer(range(1,31), action='OnSets').order()))
+row('stabilizer of thirty points in S2 wr S30', lambda: PermutationGroup([(1,2), [tuple(range(1,60,2)), tuple(range(2,61,2))], [(1,3),(2,4)]]).stabilizer(range(1,31), action='OnSets').order())
+row('stabilizer in S30 acting twice', lambda: PermutationGroup([[tuple(range(1,31)), tuple(range(31,61))], [(1,2),(31,32)]]).stabilizer(list(range(1,11)) + list(range(36,51)), action='OnSets').order())
