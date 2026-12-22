@@ -78,12 +78,13 @@ ok(plain(" a\u00a0\u00a0b\u200b ") === "a b", "plain: one space, nothing hidden"
 ok(privateNames("\ufeff- Zyx\r\n* \"Acme Institute\",\n\n'Q Lab';\nAcme Inc.\nC++\n---\n\u200b\n-Wyx\n").join("|") === "Zyx|Acme Institute|Q Lab|Acme Inc|C++|Wyx", "a private list's bullets, quotes and end punctuation aren't the names'");
 
 ok(privateNames('1. Zyx\n+ Zyx\n**Zyx**\n- [ ] Zyx\n"Zyx" ,\n2) O\'Acme\n3M\n> _Zyx_\n').join("|") === "Zyx|Zyx|Zyx|Zyx|Zyx|O'Acme|3M|Zyx", "a private list's numbers, check boxes and emphasis aren't the names'");
-for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |"]) {
+for (const l of ["Zyx (customer)", "Zyx, Wyx", '"Zyx" "Wyx"', "name = Zyx", "Zyx # x", "Zyx - x", "Zyx: x", "| Zyx | x |", "# Zyx", "# a comment"]) {
   let m = ""; try { privateNames("A\n" + l); } catch (e) { m = e.message; }
   ok(/line 2 isn't one name/.test(m) && !/Zyx/.test(m), `a private list's line that isn't one name is an error, its text not said: ${JSON.stringify(l)}: ${m}`);
 }
 
-ok(privateNames("# Zyx, and others: a comment\n  #\nWyx\n#Q\n").join("|") === "Wyx|#Q", "a private list's comment lines are no names; a # that starts a name is the name's");
+for (const t of ["Z\ufffdyx\n", "Z\0y\0x\0"]) { let m = ""; try { privateNames(t); } catch (e) { m = e.message; } ok(/isn't UTF-8/.test(m), "a private list that isn't UTF-8 is an error"); }
+for (const t of ["a\0b", "a\x1bb", "\x7f"]) ok(validate({ ...good, headline: "Plots " + t }).includes("a control character") && validate({ ...good, summary: "Plots " + t }).includes("a control character"), "a control character is refused: " + JSON.stringify(t));
 for (const t of ["Used at Acme of Placeholders, Some Town.", "Used at Acme of Placeholders Some Town."]) ok(gate({ ...good, summary: t }, ["Acme of Placeholders Some Town"]).length === 1, "a name listed without its comma is found with it: " + t);
 
 ok(["The blueorbit data set.", "Tableau, borb."].every((t) => gate({ ...good, summary: t }, ["Blue Orb", "Q L"]).length === 0), "a short private name inside a longer word: not refused");
@@ -254,6 +255,26 @@ ok(exact.join() === "101", "a cap the proof fits within: the answer");
     const late = again("late.json"), unread = again("unread.json");
     ok(late.status === 0 && late.stdout.trim().split("\n").map((l) => JSON.parse(l).pr).join() === "33" && /#31: labelled no-change-note now/.test(late.stderr), "a label set after the file was made: no note: " + late.stderr.slice(-200));
     ok(unread.status === 1 && unread.stdout === "" && /couldn't be read again/.test(unread.stderr), "labels that can't be read again: no note, exit 1: " + unread.stderr.slice(-200));
+    // prepare.mjs, gh a stub that has the label's pull requests only when asked for every page of all of them
+    {
+      const gh = readFileSync(join(dir, "gh"));
+      writeFileSync(join(dir, "gh"), `#!/bin/sh\n[ "$1 $2 $3" = "api --paginate repos/o/r/issues?state=all&labels=no-change-note&per_page=100" ] || exit 1\nprintf '41\\n42\\n'\n`);
+      const out = join(dir, "notes.jsonl"), list = join(dir, "list.txt"), src = join(dir, "new.jsonl"), row = (n, more = {}) => JSON.stringify({ pr: n, ...good, source: "model", usage: {}, ...more }) + "\n", old = (n, more = {}) => JSON.stringify({ number: n, ...good, ...more }) + "\n";
+      const prep = (rows, have, names = "Acme Institute\n") => {
+        writeFileSync(src, rows); writeFileSync(list, names); if (have === null) rmSync(out, { force: true }); else writeFileSync(out, have);
+        const r = spawnSync(process.execPath, [join(import.meta.dirname, "change-notes", "prepare.mjs"), src, list, out], { encoding: "utf8", env: { ...process.env, REPO: "o/r", PATH: dir + ":" + process.env.PATH } });
+        return { ...r, file: existsSync(out) ? readFileSync(out, "utf8") : null };
+      };
+      const A = { summary: "Plots for Acme Institute." };
+      ok(prep(row(9) + row(7) + row(41) + row(8, A), null).file === old(7) + old(9), "prepare: a new file, in order, the five fields alone; a labelled and a private one left out");
+      const more = prep(row(8) + row(5, { headline: "Newer" }) + row(6, { headline: "Internal change", summary: "", tags: ["internal"], audience: "internal", source: "fallback" }), old(5) + old(6) + old(7, A) + old(42));
+      ok(more.status === 0 && more.file === old(5, { headline: "Newer" }) + old(6) + old(8), "prepare: added to the file; a newer note wins, a fallback takes none away, old ones are gated and looked up again: " + more.stderr + more.file);
+      for (const [rows, have, names, re, what] of [[row(1), old(2), "\n", /no names/, "a list without names"], [row(1), old(2), "M\ufffdx\n", /UTF-8/, "a list that isn't UTF-8"], [row(1), old(2) + "<<<<<<< x\n", "Zyx\n", /line 2 of the notes file/, "a merge's marker in the file"], [row(1), "\ufeff" + old(2), "Zyx\n", /line 1 of the notes file/, "a byte order mark"], [row(41), old(42), "Zyx\n", /no usable note/, "no note left"]]) {
+        const r = prep(rows, have, names);
+        ok(r.status === 1 && r.file === have && re.test(r.stderr), `prepare: ${what} is an error, the file as it was: ` + r.stderr.slice(-200));
+      }
+      writeFileSync(join(dir, "gh"), gh);
+    }
     // a runner that fails (a sign-in that expired, say): no row at all, not a batch of "Internal change", and exit 1
     writeFileSync(join(dir, "claude"), "#!/bin/sh\ncat > /dev/null\nexit 1\n");
     const down = run("claude");

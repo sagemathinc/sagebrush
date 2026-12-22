@@ -3,12 +3,14 @@
 // (web/cloud/deploy/site-changes.mjs), on a real SQLite with the migration's own tables; GitHub and D1 are local fakes.
 //   bun web/test-deploys-db.mjs
 import { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { handleDeploys } from "./deploys-db.ts";
 import { parseDeploys } from "./deploys.ts";
 import { handleChanges } from "./changes.ts";
-import { between, landed, makeD1, notesOf, sync } from "./cloud/deploy/site-changes.mjs";
-import { readNotes } from "../scripts/change-notes/prepare.mjs";
+import { NOTES_FILE, between, landed, main, makeD1, notesOf, sync } from "./cloud/deploy/site-changes.mjs";
+import { NOTES_FILE as PREPARED, readNotes } from "../scripts/change-notes/prepare.mjs";
 
 let checks = 0;
 const fails = [];
@@ -57,7 +59,7 @@ function github({ records, states = {}, total = null, status = "ahead" }) {
       const size = 2, k = Number(m[3]);
       return { status, commits: only.slice((k - 1) * size, k * size), total_commits: total ?? only.length };
     },
-    list: async (p) => { asked.push(p); return p.includes("/issues?") ? { items: gh.labelled.map((number) => ({ number })), complete: gh.whole } : { items: [...records].reverse(), complete: true }; },
+    list: async (p) => { asked.push(p); if (p.includes("/issues") && p !== "/repos/o/r/issues?state=all&labels=no-change-note") throw new Error("unexpected " + p); return p.includes("/issues?") ? { items: gh.labelled.map((number) => ({ number })), complete: gh.whole } : { items: [...records].reverse(), complete: true }; },
     labelled: [], whole: true,
   };
   return gh;
@@ -99,6 +101,31 @@ const lines = (...xs) => xs.map((x) => (typeof x === "string" ? x : JSON.stringi
   gh.whole = false;
   await throws(() => run(L), /stay as they are/, "the labelled pull requests not read to their end: no note is written");
   gh.whole = true;
+  gh.labelled = ["x"];
+  await throws(() => run(L), /stay as they are/, "a labelled pull request without a number: no note is written");
+  gh.labelled = [];
+  ok((await sync({ gh, repo: "o/r", mode: "dev", q: t.q, log: quiet })).notes === 0 && t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "no notes file: the notes stay");
+  const v = database();
+  await throws(() => sync({ gh, repo: "o/r", mode: "dev", q: v.q, log: quiet, text: "bad" }), /stay as they are/, "a bad notes file with new deploys");
+  ok(v.raw.prepare("SELECT count(*) AS k FROM site_deploys").get().k === 3, "costs the list no deploy");
+  // the script itself, its requests answered here: the notes come from the file that prepare.mjs writes
+  ok(NOTES_FILE === PREPARED, "one notes file");
+  const dir = mkdtempSync(join(tmpdir(), "sc-"));
+  try {
+    const w = database(), file = join(dir, "notes.jsonl"), env = { GITHUB_TOKEN: "g", REPO: "o/r", CLOUDFLARE_API_TOKEN: "c", CLOUDFLARE_ACCOUNT_ID: "a" };
+    const fetch = async (url, o) => {
+      const u = new URL(url), p = u.pathname + u.search, auth = o.headers.authorization;
+      if (u.host === "api.cloudflare.com") { const b = JSON.parse(o.body); ok(auth === "Bearer c", "D1's token to D1 alone"); return Response.json({ success: true, result: [{ results: await w.q(b.sql, b.params) }] }); }
+      if (u.host !== "api.github.com" || auth !== "Bearer g") throw new Error("unexpected " + url);
+      const paged = /[?&]per_page=100&page=1$/;
+      return Response.json(/\/(deployments\?|issues)/.test(p) ? (await gh.list(p.replace(paged, ""))).items : await gh.get(p));
+    };
+    ok((await main("dev", env, { fetch, file, log: quiet })).notes === 0, "the script without a notes file: the deploys alone");
+    writeFileSync(file, L + "\n");
+    const r = await main("dev", env, { fetch, file, log: quiet });
+    ok(r.notes === 1 && r.deploys === 0 && w.raw.prepare("SELECT headline FROM change_notes").get().headline === "A note", "and with one: its notes stored");
+    await throws(() => main("dev", { ...env, REPO: "" }, { fetch, file }), /REPO isn't set/, "a variable missing");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
   ok(t.raw.prepare("SELECT count(*) AS k FROM change_notes").get().k === 1, "and the notes are still there");
 }
 {

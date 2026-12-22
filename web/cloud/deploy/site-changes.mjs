@@ -95,7 +95,7 @@ export async function deploysOf(gh, repo, mode, known = new Set()) {
 
 /** The notes in the file's text (JSON lines), or an error: every line one of them, with these five fields and no other. */
 export function notesOf(text) {
-  const s = (x, min, max) => typeof x === "string" && x.length >= min && x.length <= max;
+  const s = (x, min, max) => typeof x === "string" && x.length >= min && x.length <= max && !x.includes("\0");
   const good = (x) => x && typeof x === "object" && Object.keys(x).sort().join() === "audience,headline,number,summary,tags" && Number.isSafeInteger(x.number) && x.number > 0 && s(x.headline, 1, 100) && s(x.summary, 0, 450)
     && Array.isArray(x.tags) && x.tags.length >= 1 && x.tags.length <= 4 && x.tags.every((t) => s(t, 1, 24)) && (x.audience === "user" || x.audience === "internal");
   let notes = [];
@@ -151,13 +151,16 @@ export async function sync({ gh, repo, mode, q, text = null, log = console.log }
   return { deploys: added, notes: notes.length, removed: gone.length };
 }
 
+export async function main(mode, e, { fetch = globalThis.fetch, file = NOTES_FILE, log = console.log } = {}) {
+  for (const k of ["GITHUB_TOKEN", "REPO", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) if (!e[k]) throw new Error(`${k} isn't set`);
+  const ids = dbIds(readFileSync(CONFIG, "utf8"), mode);
+  if (ids.reason) throw new Error(ids.reason);
+  return sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN, fetch }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN, fetch }), text: existsSync(file) ? readFileSync(file, "utf8") : null, log });
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const mode = process.argv[2], e = process.env;
-    for (const k of ["GITHUB_TOKEN", "REPO", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) if (!e[k]) throw new Error(`${k} isn't set`);
-    const ids = dbIds(readFileSync(CONFIG, "utf8"), mode);
-    if (ids.reason) throw new Error(ids.reason);
-    await sync({ gh: makeGitHub({ token: e.GITHUB_TOKEN }), repo: e.REPO, mode, q: makeD1({ account: e.CLOUDFLARE_ACCOUNT_ID, id: ids.share, token: e.CLOUDFLARE_API_TOKEN }), text: existsSync(NOTES_FILE) ? readFileSync(NOTES_FILE, "utf8") : null });
+    await main(process.argv[2], process.env);
   } catch (err) {
     console.error(`FAILED: ${err.message}`);
     process.exit(1);
