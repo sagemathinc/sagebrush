@@ -18,12 +18,17 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { setKatex, render, installBeamer, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
 import * as journalsCode from "./engine/journals.mjs";
 import { JOURNAL_NAMES } from "./engine/symbols.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+import { NAME_MAX, NAME_TOTAL } from "./engine/refnames.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 // (TikZ's drawing, a lazy chunk in the browser: installed here from the start, as the CLI does; its laziness is
 //  test-latex-tikz.mjs's)
 installFigures(figuresCode);

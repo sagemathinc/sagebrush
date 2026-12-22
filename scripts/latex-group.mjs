@@ -22,6 +22,8 @@ export const LATEX_LAZY = {
   JOURNALS: "dist/sagebrush-latex-journals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
+  REFNAMES: "dist/sagebrush-latex-refnames.js",
+  SAGESHOW: "dist/sagebrush-latex-sageshow.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -223,7 +225,9 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
+  //  66,746 / 24,943: Dec 22, a node's text measured and LaTeX's picture environment, moved here from the main group (66,682 /
+  //  24,879 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 66746, gzip: 24943 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
@@ -248,6 +252,10 @@ export const LATEX_LAZY_CAPS = {
   //  level 9) measured + 64)
   // (Dec 22 2026: 7,391 / 3,362 measured + 64)
   NATBIB: { label: "the LaTeX natbib chunk", raw: 7455, gzip: 3426 },
+  // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
+  //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
+  SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

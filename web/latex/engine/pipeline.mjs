@@ -68,9 +68,13 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 const BEGIN_PICTURE = "\\begin{tikzpicture}";
-export function declaresFigures(text) {
+export const declaresFigures = (text) => has(text, BEGIN_PICTURE) || has(text, "\\begin{picture}");
+/** The same for cleveref's and \nameref's texts (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
+export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref)(?![A-Za-z])/.test(text);
+export const declaresSage = (text) => /\\(?:begin *\{)?(?:sage|py|magma)/.test(text);
+function has(text, begin) {
   let start = 0, end = -1, scanned = 0, slashes = 0;
-  for (let i = text.indexOf(BEGIN_PICTURE); i >= 0; ) {
+  for (let i = text.indexOf(begin); i >= 0; ) {
     if (i > end) { // (a picture on a new line: that line's bounds, its scan from its start)
       start = text.lastIndexOf("\n", i - 1) + 1;
       end = text.indexOf("\n", i);
@@ -84,7 +88,7 @@ export function declaresFigures(text) {
       slashes = c === 92 ? slashes + 1 : 0;
     }
     if (!comment) return true;
-    i = text.indexOf(BEGIN_PICTURE, end); // (the rest of this line is the comment's)
+    i = text.indexOf(begin, end); // (the rest of this line is the comment's)
   }
   return false;
 }
@@ -133,14 +137,19 @@ export async function withChunks(r, {
   journals,
   docnames,
   natbib,
+  sageshow,
+  refnames,
 }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
+  // (before PythonTeX's pass, which reads the results' states)
+  if (r && r.needSageShow && sageshow) r = await withChunk(r, "The code's results", "sageshow", sageshow, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
+  if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names", "refnames", refnames, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
   if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
   return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
@@ -267,6 +276,8 @@ export class Engine {
       needJournals: !!out.needJournals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needNatbib: !!out.needNatbib,
+      needRefNames: !!out.needRefNames,
+      needSageShow: !!out.needSageShow,
       needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,

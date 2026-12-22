@@ -18,6 +18,10 @@ import { setKatex } from "./engine/render.mjs";
 import * as pythontexCode from "./engine/pythontex.mjs";
 import { itemKey, savedStates, stateOf, RUN_HINT, PRESENT_RUN_HINT, WRAPPER_VERSION, MAX_RESULT, safeRel, depsOf, staleOf, staleOfSync, sha256hex, readComplete, DEPS_MAX, inlineHtml, blockHtml, mathPart } from "./engine/sagetex.mjs";
 import { interactsOf, interactsHtml, INTERACT_LIMITS } from "./interact.ts";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 900)); };

@@ -7,6 +7,10 @@ import { Engine } from "./engine/pipeline.mjs";
 import * as render from "./engine/render.mjs";
 import { htmlText } from "../../bench/latex/fidelity.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 const tex = String.raw;
 const doc = (pre, body) => tex`\documentclass{article}

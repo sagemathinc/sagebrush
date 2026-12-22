@@ -7,6 +7,10 @@ import { Engine } from "./engine/pipeline.mjs";
 import { setKatex, installDocNames, installBeamer } from "./engine/render.mjs";
 import * as names from "./engine/docnames.mjs";
 import * as beamer from "./engine/beamer.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;

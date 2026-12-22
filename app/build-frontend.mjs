@@ -47,6 +47,8 @@ if (!checkOnly) {
     "sagebrush-latex-journals.js",
     "sagebrush-latex-names.js",
     "sagebrush-latex-natbib.js",
+    "sagebrush-latex-refnames.js",
+    "sagebrush-latex-sageshow.js",
     "sagebrush-latex-present.js",
     "sagebrush-latex-pythontex.js",
     "sagebrush-latex-run.js",

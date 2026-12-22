@@ -23,8 +23,8 @@ setExtKnown((name) => {
 import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
-import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
-import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
+import { isTikzError, TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
+import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
@@ -105,7 +105,7 @@ export function installAlgorithms(m) { algorithms = m; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
-export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
+export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf }); figures = true; }
 // journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
 const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
@@ -131,6 +131,15 @@ const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection:
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
 export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK }); natbib = true; }
+// cleveref's and \nameref's texts (engine/refnames.mjs) are a chunk too: until then such a reference is empty and the render
+// says it needs them (needRefNames)
+let refNames = false;
+export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc }); refNames = true; }
+// how a code item (\sage, \py, \magma and their environments) is shown (engine/sageshow.mjs) is a chunk too, for a document
+// that has one: until then an item is nothing and the render says it needs it (needSageShow)
+const none = () => "";
+let show = { stateOf: () => ({}), savedStates: () => [], mathPart: none, inlineHtml: none, blockHtml: none, mathFailHtml: none, whyRejected: none, staleTitle: none }, sageShow = false;
+export function installSageShow(m) { show = m; sageShow = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -372,87 +381,6 @@ class Flow {
   inlineHtml() { return this.finish().join(""); }
 }
 
-// ------------------------------------------------------------------ TikZ node text (for tikz.mjs: opts.label)
-// A node's text, one line of it, as KaTeX's HTML and its size in pt at 10pt (TeX's text box: width, height, depth):
-// text as \text{...} in the node's family (KaTeX's fonts are Computer Modern-based, as TeX's are), $...$ as math. The size is
-// read from KaTeX's layout tree: each symbol's advance width (a run of text KaTeX merged into one symbol, character by
-// character), the spaces it puts between atoms, a script's or a fraction's widest row, scaled by its size class.
-const FAMILY = { bold: "textbf", italic: "textit", sans: "textsf", mono: "texttt" };
-const SIZE_CLASS = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.44, 1.728, 2.074, 2.488];
-const CHAR_W = new Map();
-/** (how many characters charWidth has typeset alone: each distinct one once, while kept; for the tests) */
-export const charWidthRenders = { n: 0 };
-export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0 }) {
-  const fam = FAMILY[font.family] || "text";
-  let src = "", i = 0, buf = "";
-  const flushText = () => { if (buf.trim()) src += "\\" + fam + "{" + buf + "}"; else if (buf) src += "\\ "; buf = ""; };
-  while (i < text.length) {
-    const c = text[i];
-    if (c === "\\" && i + 1 < text.length) { buf += c + text[i + 1]; i += 2; continue; }
-    if (c === "$") {
-      const j = text.indexOf("$", i + 1);
-      if (j < 0) throw new TikzError("a node's text with a $ not closed");
-      flushText(); src += "{" + text.slice(i + 1, j) + "}"; i = j + 1; continue;
-    }
-    buf += c; i++;
-  }
-  flushText();
-  if (!src) return { html: "", w: 0, h: 0, d: 0 };
-  const { html, undef } = texMath(src, false, macros, macroSig, stats);
-  if (undef.length || html.includes(KATEX_ERROR)) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
-  if (!renderToHTMLTree) {
-    // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
-    return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
-  }
-  let tree;
-  try { tree = renderToHTMLTree(src, { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: Object.assign({}, macros) }); }
-  catch { throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); }
-  return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
-}
-const em = (v) => (typeof v === "string" && /em$/.test(v) ? parseFloat(v) || 0 : 0);
-function treeWidth(n, depth = 0) {
-  if (!n || depth > 60) return 0;
-  const cls = n.classes || [];
-  if (cls.includes("katex-mathml")) return 0;
-  const st = n.style || {};
-  let w;
-  if (typeof n.text === "string") {
-    const chars = [...n.text];
-    w = chars.length <= 1 ? n.width || 0 : chars.reduce((a, c) => a + charWidth(c, cls), 0);
-    // (a math letter's box includes its italic correction in TeX, as KaTeX's advance doesn't: errs wide before a subscript)
-    if (cls.includes("mathnormal") && n.italic > 0) w += n.italic;
-  } else {
-    const kids = (n.children || []).map((k) => treeWidth(k, depth + 1));
-    w = cls.includes("vlist") ? Math.max(0, ...kids) : kids.reduce((a, b) => a + b, 0);
-    const reset = cls.find((c) => /^reset-size\d+$/.test(c)), size = cls.find((c) => /^size\d+$/.test(c));
-    if (reset && size) { const f = SIZE_CLASS[+size.slice(4)] / SIZE_CLASS[+reset.slice(10)]; w *= f * (f < 1 ? designWidth(f) : 1); }
-  }
-  if (cls.includes("nulldelimiter")) w += 0.12;
-  w = Math.max(w, em(st.width), em(st.minWidth));
-  return w + em(st.marginLeft) + em(st.marginRight) + em(st.paddingLeft) + em(st.paddingRight);
-}
-// (one character's width in a run KaTeX merged: rendered alone in the run's font, kept)
-function charWidth(c, cls) {
-  if (c === " " || c === "\u00a0") return 0.3333;
-  const fam = ["textbf", "textit", "textsf", "texttt", "mathbf", "mathit"].find((f) => cls.includes(f)) || (cls.includes("mathnormal") ? "mathnormal" : "text");
-  const key = fam + c;
-  let w = CHAR_W.get(key);
-  if (w === undefined) {
-    const esc1 = /[#$%&_{}]/.test(c) ? "\\" + c : c === "\\" ? "\\textbackslash " : c === "^" ? "\\textasciicircum " : c === "~" ? "\\textasciitilde " : c;
-    charWidthRenders.n++;
-    try {
-      const t = renderToHTMLTree(fam === "mathnormal" ? esc1 : "\\" + (fam.startsWith("math") ? fam : fam === "text" ? "text" : fam) + "{" + esc1 + "}", { throwOnError: true, strict: "ignore" });
-      w = treeWidth(t);
-    } catch { w = 0; }
-    if (!(w > 0)) w = 0.6;   // (a character KaTeX has no metrics for: an estimate that errs large)
-    // (every character kept, so each distinct one is typeset once: a picture's are at most its NODE_TEXT; cleared when
-    //  large, between documents' worth)
-    if (CHAR_W.size >= 200000) CHAR_W.clear();
-    CHAR_W.set(key, w);
-  }
-  return w;
-}
-
 // ------------------------------------------------------------------ KaTeX
 const KCACHE = new Map();
 // (an accent before a font command with its own argument, unbraced, \bar\mathbb F: KaTeX refuses it ("Unexpected end
@@ -586,18 +514,12 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
 // commands whose arguments are consumed silently: name -> [optional count, mandatory count]
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
 //  of its SageTeX items, which a box with no HTML still copies (the correctness review, BOX653-EXPAND-1's residual))
-// (a \nameref's title as text: at most NAME_MAX characters each, NAME_TOTAL for all the \nameref's of a document
-//  together, and titles naming titles at most NAME_DEPTH deep (the correctness review, REF682-EXPAND-1))
-export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
 export const BOX_MAX = 1 << 20, BOX_KEY = 16;
 export const boxCost = (b) => b.h.length + BOX_KEY * b.keys.length;
 export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
 // (cleveref's names, singular and plural, and \Cref's for its abbreviated ones)
-const CREF = { section: ["section", "sections"], subsection: ["section", "sections"], subsubsection: ["section", "sections"], chapter: ["chapter", "chapters"],
-  equation: ["eq.", "eqs."], figure: ["fig.", "figs."], table: ["table", "tables"], item: ["item", "items"], footnote: ["footnote", "footnotes"] };
-const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "figs.": "Figures" };
 const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
   pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1], addtolength: [0, 2], settowidth: [0, 2],
   settoheight: [0, 2], settodepth: [0, 2], newlength: [0, 1], hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
@@ -796,11 +718,11 @@ class Renderer {
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
         case "R": { this.cited(n); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
         case "S": {
-          const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
+          const st = show.stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
           if (st.s === "error" || st.s === "blocked") this.mathFails.push({ st, n: n.n + 1 });
-          else if (st.s === "stale" && n.it.mode === "sage") this.mathStale ||= staleTitle(st);
-          s += mathPart(st, n.it); break;
+          else if (st.s === "stale" && n.it.mode === "sage") this.mathStale ||= show.staleTitle(st);
+          s += show.mathPart(st, n.it); break;
         }
         default: break;
       }
@@ -841,7 +763,7 @@ class Renderer {
     this.mathStale = false;
     if (!this.mathFails.length) return marked;
     const f = this.mathFails; this.mathFails = [];
-    return marked + mathFailHtml(f, esc);
+    return marked + show.mathFailHtml(f, esc);
   }
 
   // (an environment the preview doesn't draw: a compact box naming it and the package it comes from, linked to check's
@@ -901,12 +823,12 @@ class Renderer {
           break;
         }
         case "V":
-          if (n.it) { this.sageSeen(n.n); this.magmaUsed(n.it, n.env); flow.block(blockHtml(stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, n.n + 1)); break; }
+          if (n.it) { this.sageSeen(n.n); this.magmaUsed(n.it, n.env); flow.block(show.blockHtml(show.stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, n.n + 1)); break; }
           if (UNSUPPORTED_ENVS.has(n.env)) { flow.block('<pre class="verbatim code">' + esc(n.text) + '</pre><div class="sagestate"><span class="sagechip s-notrun">' + esc(n.env) + " is not supported in this preview: not run</span></div>"); break; }
           if (n.env !== "comment" && !n.env.startsWith("filecontents")) flow.block('<pre class="verbatim' + (n.env === "lstlisting" || n.env === "minted" ? " code" : "") + '">' + esc(n.text) + "</pre>"); break;
         case "L": if (!this.ov || this.overlayLabel(n.spec, ctx)) this.label(n.key); break;
         case "R": this.cited(n); flow.html(this.refPh(n), ctx.st); break;
-        case "S": this.sageSeen(n.n); this.magmaUsed(n.it); flow.html(inlineHtml(stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, (l) => this.math(l, false), n.n + 1), ctx.st); break;
+        case "S": this.sageSeen(n.n); this.magmaUsed(n.it); flow.html(show.inlineHtml(show.stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, (l) => this.math(l, false), n.n + 1), ctx.st); break;
         case "own": this.problem("own", n.name); break;
         case "U": flow.html('<span class="sagechip s-notrun">' + esc(n.msg ?? "\\" + n.name + " is not supported in this preview: not run") + "</span>", ctx.st); break;
         case "Z": Z?.on(n.on); break;
@@ -1255,7 +1177,7 @@ class Renderer {
         // (TikZ's drawing: tikz.mjs: paths, styles, transforms, \foreach; what it doesn't draw, a placeholder
         //  naming it, and check's problem says it)
         if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
-        try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
+        try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => this.tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
           if (!isTikzError(e)) throw e;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
@@ -1646,8 +1568,8 @@ class Renderer {
 
   // ---- picture (LaTeX picture environment -> SVG)
   picture(n, ctx, flow) {
-    const P = new PicParser(this, n.kids, ctx);
-    flow.html(P.render(), ctx.st);
+    if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[picture]</div>'); return; }
+    flow.html(this.pictureHtml(n.kids, ctx), ctx.st);
   }
 
   ams() { return /^ams(art|book|proc)$/.test(this.cls || ""); }
@@ -1731,17 +1653,11 @@ class Renderer {
       const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + this.preNote(r, plain) + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
+    if (/^([cC]ref|nameref)$/.test(r.cmd) && !refNames) { this.needRefNames = true; return ""; }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
     const L = this.labels.get(r.key);
     if (!L) return plain ? "??" : '<span class="missing" title="' + esc(r.key) + '">??</span>';
-    // (\nameref: the title the label was under, a section's or a caption's; one that names itself, "??", as hyperref ends)
-    if (r.cmd === "nameref") {
-      const nm = this.nameText(r.key, plain);
-      if (nm === null) return plain ? "??" : '<span class="missing" title="' + esc(r.key) + '">??</span>';
-      // (all of a document's \nameref's together: at most NAME_TOTAL characters of titles, counted before each is shown)
-      if ((this.nameOut = (this.nameOut ?? 0) + nm.length) > NAME_TOTAL) { this.nameSaid("past " + NAME_TOTAL + " characters of titles in all: the rest left out"); return "\u2026"; }
-      return plain ? nm : L.id ? '<a class="ref" href="#' + L.id + '">' + nm + "</a>" : nm;
-    }
+    if (r.cmd === "nameref") return this.nameRef(r, plain, L);
     // (an equation's \tag: typeset, and an empty one is empty, as LaTeX prints it)
     if (L.tex !== undefined && r.cmd !== "pageref") {
       const t = this.tagRef(L, plain), body = r.cmd === "eqref" ? "(" + t + ")" : r.cmd === "autoref" ? (plain ? unesc(this.autoText(L, "\ue006", r).replace(/<[^>]*>/g, "")).replace("\ue006", () => t) : this.autoText(L, t, r)) : t;
@@ -1763,86 +1679,6 @@ class Renderer {
   }
   // (natbib's note before a citation, "[see 1, p. 5]": its text and a space, first inside the brackets)
   preNote(r, plain) { return r.pre && r.pre.trim() ? this.noteHtml(r.pre, plain) + " " : ""; }
-  // (a label's \nameref text: its title with the references in it resolved, as text (no link inside the link): the final
-  //  pass replaces each placeholder once, so one \nameref brings in is resolved here (the hardening review, #682); null if the title
-  //  names itself, directly or through others (TeX: "??"))
-  nameText(key, plain, seen = new Set()) {
-    const L = this.labels.get(key);
-    // (only a \nameref inside a title can name a missing label here, and it asks for text)
-    if (!L) return "??";
-    if (seen.has(key)) return null;
-    if (seen.size >= NAME_DEPTH) { this.nameSaid("titles naming titles past " + NAME_DEPTH + " deep: the rest left out"); this.nameTaint = (this.nameTaint ?? 0) + 1; return "??"; }
-    // (each label's title as text, worked out once (a label reached through many titles isn't worked out again: whether it
-    //  reaches a cycle doesn't depend on where it's reached from), at most NAME_MAX characters, checked before each piece
-    //  is added (titles naming others twice each doubled per level: the correctness review, REF682-EXPAND-1); past it, cut and said once.
-    //  A title whose working out met the depth cut depends on how deep it was reached: kept only for that depth left
-    //  (nameMemoAt), so the same label named directly, or less deep, is worked out again and gets its whole title
-    //  (the hardening review, #682 r3); at most NAME_DEPTH of those per label, so the work stays bounded)
-    const memo = (this.nameMemo ??= new Map()), memoAt = (this.nameMemoAt ??= new Map()), left = NAME_DEPTH - seen.size;
-    let m = memo.get(key);
-    if (m === undefined) {
-      m = memoAt.get(key)?.get(left);
-      // (a result cut by depth, reused: whoever uses it is cut by depth too)
-      if (m !== undefined) this.nameTaint = (this.nameTaint ?? 0) + 1;
-    }
-    if (m === undefined) {
-      const t0 = this.nameTaint ?? 0;
-      seen.add(key);
-      let text = "", cycle = false, cut = false;
-      for (const part of L.name.replace(/<[^>]*>/g, "").split(/(\u0001R\d+\u0002)/)) {
-        const k = /^\u0001R(\d+)\u0002$/.exec(part), q = k && this.refs[+k[1]];
-        const t = !q ? unesc(part) : q.cmd === "nameref" ? this.nameText(q.key, true, seen) : this.resolveRef(q, true);
-        if (t === null) { cycle = true; break; }
-        if (text.length + t.length > NAME_MAX) { text += t.slice(0, NAME_MAX - text.length) + "\u2026"; cut = true; break; }
-        text += t;
-      }
-      seen.delete(key);
-      if (cut) this.nameSaid("a title past " + NAME_MAX + " characters, cut");
-      m = cycle ? null : text;
-      if ((this.nameTaint ?? 0) === t0) memo.set(key, m);
-      else { let at = memoAt.get(key); if (!at) memoAt.set(key, (at = new Map())); at.set(left, m); }
-    }
-    // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
-    //  (and a title cut at NAME_MAX, references in it or not, as the text it was cut to: what is shown is what was said,
-    //  the correctness review's #682 r3 note)
-    return m === null ? null : plain ? m : /\u0001R/.test(L.name) || m.length > NAME_MAX ? esc(m) : L.name;
-  }
-  // (each kind of cut said once, as a problem)
-  nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); }
-  // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",
-  // "eq. (1)", "fig. 1"), the keys of one kind together, the kinds in the order they first come, each kind's sorted,
-  // runs of three or more as "a to c"; "and" between two, commas and a last "and" between more (between kinds, ", and");
-  // \Cref names the first kind capitalized; keys with no label, "??" each
-  cref(r, plain) {
-    const groups = new Map();
-    for (const key of r.key.split(",").map((k) => k.trim()).filter(Boolean)) {
-      const L = this.labels.get(key), kind = L ? L.ckind ?? L.kind : "\u0000";
-      if (!groups.has(kind)) groups.set(kind, []);
-      groups.get(kind).push(L ?? { missing: key });
-    }
-    const num = (L) => String(L.text).split(".").map(Number);
-    const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1); return 0; };
-    const next = (a, b) => { const x = num(a), y = num(b); return x.length === y.length && x.slice(0, -1).join() === y.slice(0, -1).join() && y.at(-1) === x.at(-1) + 1; };
-    const and = (xs, oxford) => xs.length < 3 ? xs.join(" and ") : xs.slice(0, -1).join(", ") + (oxford ? ", and " : " and ") + xs.at(-1);
-    const parts = [...groups].map(([kind, Ls], g) => {
-      // (keys with no label: "??" each, together, as cleveref prints them: "????" for two)
-      if (kind === "\u0000") return Ls.map((x) => plain ? "??" : '<span class="missing" title="' + esc(x.missing) + '">??</span>').join("");
-      Ls.sort(cmp);
-      const show = (L) => {
-        // (an equation's \tag: typeset, as \ref does)
-        if (L.tex !== undefined) { const h = "(" + this.tagRef(L, plain) + ")"; return plain ? h : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
-        const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t);
-      };
-      const items = [];
-      for (let i = 0; i < Ls.length; ) { let j = i; while (j + 1 < Ls.length && next(Ls[j], Ls[j + 1])) j++; if (j - i >= 2) items.push(show(Ls[i]) + " to " + show(Ls[j])); else for (let k = i; k <= j; k++) items.push(show(Ls[k])); i = j + 1; }
-      const th = this.thms[kind]?.title.toLowerCase(), nm = CREF[kind] ?? (th ? [th, th + "s"] : null);
-      let name = nm ? nm[Ls.length > 1 ? 1 : 0] : "";
-      if (name && r.cmd === "Cref" && g === 0) name = CREF_CAP[name] ?? name[0].toUpperCase() + name.slice(1);
-      // (a theorem's name is the document's own text: escaped in HTML (the correctness review, REF682-HTML-1))
-      return (name ? (plain ? name : esc(name)) + " " : "") + and(items, false);
-    });
-    return and(parts, true);
-  }
   tocHtml() {
     if (!this.toc.length) return "";
     return '<div class="toc"><h2>' + this.tocName + "</h2>" + this.toc.map((t) => '<div class="toc' + t.level + '"><a href="#' + t.id + '">' + (t.num ? '<span class="tocnum">' + esc(t.num) + "</span>" : "") + t.title.replace(/<a [^>]*>|<\/a>/g, "") + "</a></div>").join("") + "</div>";
@@ -1904,7 +1740,7 @@ class Renderer {
     const nodes = this.nodes = buildTree(events, this.sageItems);
     // (saved results, `sagebrush latex run`'s file: item n's counts while it and every item before it are the code that
     //  was run, the code running in order in one session; sagetex.mjs savedStates)
-    if (this.opts.sage && Array.isArray(this.opts.sage.saved)) this.sageStates = savedStates(this.sageItems, this.opts.sage.saved);
+    if (this.opts.sage && Array.isArray(this.opts.sage.saved)) this.sageStates = show.savedStates(this.sageItems, this.opts.sage.saved);
     // preamble: definitions and metadata only (its text output is discarded)
     const di = nodes.findIndex((x) => x.t === "doc");
     const pre = di >= 0 ? nodes.slice(0, di) : [];
@@ -1950,7 +1786,7 @@ class Renderer {
     const hidden = this.sageItems.filter((it, k) => !this.sageShown.has(k));
     for (const it of hidden) if (!it.err) it.err = "hidden";
     if (hidden.length) this.chunkPos.unshift(-1);
-    if (hidden.length) chunks.unshift('<div class="sagestate"><span class="sagechip s-error">' + esc(hidden.length + (hidden.some(isNonSage) ? " code item" : " Sage code item") + (hidden.length === 1 ? "" : "s") + " can't be run: " + whyRejected({ err: "hidden" })) + "</span></div>");
+    if (hidden.length) chunks.unshift('<div class="sagestate"><span class="sagechip s-error">' + esc(hidden.length + (hidden.some(isNonSage) ? " code item" : " Sage code item") + (hidden.length === 1 ? "" : "s") + " can't be run: " + show.whyRejected({ err: "hidden" })) + "</span></div>");
     return chunks;
   }
 }
@@ -2368,97 +2204,6 @@ Renderer.prototype.parseColor = function (model, spec) {
   return null;
 };
 
-// ------------------------------------------------------------------ picture -> SVG
-class PicParser {
-  constructor(R, kids, ctx) { this.R = R; this.k = kids; this.p = 0; this.ctx = ctx; this.lw = 0.4; this.items = []; this.u = R.unitlength; }
-  sp() { while (this.p < this.k.length && (this.R.isSp(this.k[this.p]) || this.R.csName(this.k[this.p]) === "par")) this.p++; }
-  ch(code) { this.sp(); if (this.R.isChar(this.k[this.p], code)) { this.p++; return true; } return false; }
-  coord() {   // (x,y) -> [x, y] or null
-    const save = this.p;
-    if (!this.ch(40)) return null;
-    let s = "";
-    while (this.p < this.k.length && !this.R.isChar(this.k[this.p], 41)) { const n = this.k[this.p++]; s += n.t === "x" && !isCs(n.v) ? String.fromCodePoint(codeOf(n.v)) : ""; }
-    this.p++;
-    const parts = s.split(",").map((x) => parseFloat(x));
-    if (parts.length !== 2 || !parts.every(Number.isFinite)) { this.p = save; return null; }
-    return parts;
-  }
-  group() { this.sp(); const n = this.k[this.p]; if (n && n.t === "g") { this.p++; return n.kids; } if (n) { this.p++; return [n]; } return []; }
-  optStr() { this.sp(); if (!this.R.isChar(this.k[this.p], 91)) return null; let s = ""; this.p++; while (this.p < this.k.length && !this.R.isChar(this.k[this.p], 93)) { const n = this.k[this.p++]; if (n.t === "x" && !isCs(n.v)) s += String.fromCodePoint(codeOf(n.v)); } this.p++; return s; }
-  num(kids) { const v = parseFloat(this.R.str(kids)); return Number.isFinite(v) ? v : 0; }
-  // one picture object at (x, y): returns nothing, appends SVG items (coordinates in picture units)
-  object(x, y, kids, depth = 0) {
-    if (depth > 4) return;
-    const sub = new PicParser(this.R, kids, this.ctx); sub.u = this.u; sub.lw = this.lw;
-    sub.sp();
-    const nm = this.R.csName(sub.k[sub.p]);
-    if (nm === "line" || nm === "vector") {
-      sub.p++; const d = sub.coord(); const len = sub.num(sub.group());
-      if (d) { const [dx, dy] = d; let ex, ey; if (dx === 0) { ex = 0; ey = Math.sign(dy) * len; } else { ex = Math.sign(dx) * len; ey = (dy / dx) * ex; } this.items.push({ t: nm, x1: x, y1: y, x2: x + ex, y2: y + ey, lw: this.lw }); }
-    } else if (nm === "circle") {
-      sub.p++; const fill = sub.ch(42); const d = sub.num(sub.group()); this.items.push({ t: "circle", x, y, r: d / 2, fill, lw: this.lw });
-    } else if (nm === "oval") {
-      sub.p++; const d = sub.coord(); const part = sub.optStr() || ""; if (d) this.items.push({ t: "oval", x, y, w: d[0], h: d[1], part, lw: this.lw });
-    } else if (nm === "qbezier") {
-      sub.p++; const a = sub.coord(), b = sub.coord(), c = sub.coord(); if (a && b && c) this.items.push({ t: "qb", a, b, c, lw: this.lw });
-    } else if (nm === "makebox" || nm === "framebox" || nm === "dashbox") {
-      sub.p++; const d = sub.coord(); sub.optStr(); const txt = this.R.inline(sub.group(), this.ctx); this.items.push({ t: "text", x: x + (d ? d[0] / 2 : 0), y: y + (d ? d[1] / 2 : 0), html: txt, anchor: "c", box: nm === "framebox" && d ? d : null });
-    } else {
-      const html = this.R.inline(kids, this.ctx);
-      if (html.trim()) this.items.push({ t: "text", x, y, html, anchor: "bl" });
-    }
-  }
-  render() {
-    const size = this.coord() || [10, 10]; const off = this.coord() || [0, 0];
-    let guard = 0;
-    while (this.p < this.k.length && guard++ < 20000) {
-      this.sp(); if (this.p >= this.k.length) break;
-      const n = this.k[this.p]; const nm = this.R.csName(n);
-      if (nm === "put") { this.p++; const c = this.coord(); const g = this.group(); if (c) this.object(c[0], c[1], g); continue; }
-      if (nm === "multiput") { this.p++; const c = this.coord(); const d = this.coord(); const cnt = Math.min(500, Math.max(0, Math.floor(this.num(this.group())))); const g = this.group(); if (c && d) for (let q = 0; q < cnt; q++) this.object(c[0] + q * d[0], c[1] + q * d[1], g); continue; }
-      if (nm === "qbezier") { this.object(0, 0, [n].concat(this.k.slice(this.p + 1, this.p + 1 + this.countCoords(this.p + 1, 3)))); this.p += 1 + this.countCoords(this.p + 1, 3); continue; }
-      if (nm === "thicklines") { this.lw = 0.8; this.p++; continue; }
-      if (nm === "thinlines") { this.lw = 0.4; this.p++; continue; }
-      if (nm === "linethickness") { this.p++; const v = dimPt(this.R.str(this.group())); if (v !== null) this.lw = Math.max(0.05, Math.min(10, v)); continue; }
-      if (nm === "setlength") { this.p++; const a = this.group(); const b = this.group(); if (this.R.str(a).trim() === "\\unitlength") { const v = dimPt(this.R.str(b)); if (v) this.u = v; } continue; }
-      this.p++;
-    }
-    // SVG in pt (1 picture unit = this.u pt), y up
-    const u = this.u, W = Math.max(1, size[0] * u), H = Math.max(1, size[1] * u), x0 = off[0], y0 = off[1];
-    const X = (x) => ((x - x0) * u).toFixed(2), Y = (y) => (H - (y - y0) * u).toFixed(2);
-    let svg = "", html = "";
-    for (const it of this.items.slice(0, 5000)) {
-      const sw = (it.lw || 0.4).toFixed(2);
-      if (it.t === "line" || it.t === "vector") {
-        svg += '<line x1="' + X(it.x1) + '" y1="' + Y(it.y1) + '" x2="' + X(it.x2) + '" y2="' + Y(it.y2) + '" stroke="currentColor" stroke-width="' + sw + '"' + (it.t === "vector" ? ' marker-end="url(#ah)"' : "") + "/>";
-      } else if (it.t === "circle") {
-        svg += '<circle cx="' + X(it.x) + '" cy="' + Y(it.y) + '" r="' + (it.r * u).toFixed(2) + '" ' + (it.fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="' + sw + '"') + "/>";
-      } else if (it.t === "oval") {
-        const w = it.w * u, h = it.h * u, r = Math.min(w, h) / 2, cx = +X(it.x), cy = +Y(it.y);
-        const x1 = cx - w / 2, y1 = cy - h / 2;
-        const part = it.part.replace(/[^tblr]/g, "");
-        if (!part) svg += '<rect x="' + x1.toFixed(2) + '" y="' + y1.toFixed(2) + '" width="' + w.toFixed(2) + '" height="' + h.toFixed(2) + '" rx="' + r.toFixed(2) + '" fill="none" stroke="currentColor" stroke-width="' + sw + '"/>';
-        else {
-          const clipT = part.includes("t") ? 0 : part.includes("b") ? h / 2 : 0, clipH = part.includes("t") && !part.includes("b") ? h / 2 : part.includes("b") && !part.includes("t") ? h / 2 : h;
-          const clipL = part.includes("l") && !part.includes("r") ? 0 : part.includes("r") && !part.includes("l") ? w / 2 : 0, clipW = (part.includes("l") !== part.includes("r")) ? w / 2 : w;
-          const cid = "oc" + (++this.R.idn);
-          svg += '<clipPath id="' + cid + '"><rect x="' + (x1 + clipL - sw).toFixed(2) + '" y="' + (y1 + clipT - sw).toFixed(2) + '" width="' + (clipW + 2 * sw).toFixed(2) + '" height="' + (clipH + 2 * sw).toFixed(2) + '"/></clipPath>';
-          svg += '<rect clip-path="url(#' + cid + ')" x="' + x1.toFixed(2) + '" y="' + y1.toFixed(2) + '" width="' + w.toFixed(2) + '" height="' + h.toFixed(2) + '" rx="' + r.toFixed(2) + '" fill="none" stroke="currentColor" stroke-width="' + sw + '"/>';
-        }
-      } else if (it.t === "qb") {
-        svg += '<path d="M' + X(it.a[0]) + " " + Y(it.a[1]) + " Q" + X(it.b[0]) + " " + Y(it.b[1]) + " " + X(it.c[0]) + " " + Y(it.c[1]) + '" fill="none" stroke="currentColor" stroke-width="' + sw + '"/>';
-      } else if (it.t === "text") {
-        const left = ((it.x - x0) * u).toFixed(2), bottom = ((it.y - y0) * u).toFixed(2);
-        if (it.box) svg += '<rect x="' + X(it.x - it.box[0] / 2) + '" y="' + Y(it.y + it.box[1] / 2) + '" width="' + (it.box[0] * u).toFixed(2) + '" height="' + (it.box[1] * u).toFixed(2) + '" fill="none" stroke="currentColor" stroke-width="0.4"/>';
-        html += '<span class="pictext' + (it.anchor === "c" ? " pc" : "") + '" style="left:' + left + "pt;bottom:" + bottom + 'pt">' + it.html + "</span>";
-      }
-    }
-    return '<span class="picture" style="width:' + W.toFixed(2) + "pt;height:" + H.toFixed(2) + 'pt"><svg width="' + W.toFixed(2) + 'pt" height="' + H.toFixed(2) + 'pt" viewBox="0 0 ' + W.toFixed(2) + " " + H.toFixed(2) + '" overflow="visible">' +
-      '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>' + svg + "</svg>" + html + "</span>";
-  }
-  countCoords(from, n) { let q = from, seen = 0; while (q < this.k.length && seen < n) { if (this.R.isChar(this.k[q], 41)) seen++; q++; } return q - from; }
-}
-
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
   let R = new Renderer(opts);
@@ -2481,5 +2226,7 @@ export function render(events, intern, opts) {
     needGeometry: !geometry && !!R.geom && R.cls !== "beamer",
     needJournals: !journals && !!R.needJournals,
     needNatbib: !!R.needNatbib,
+    needRefNames: !!R.needRefNames,
+    needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

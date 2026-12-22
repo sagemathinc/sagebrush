@@ -16,6 +16,10 @@ import { previewResult } from "./preview-result.ts";
 import { latexCheck } from "./tools.ts";
 import { measurePage, pageSlices } from "./pages.ts";
 import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree); installBeamer(beamer);
 const lineOf = (text, needle) => text.slice(0, text.indexOf(needle)).split("\n").length;

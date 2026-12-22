@@ -14,6 +14,10 @@ import { itemKey, ONE_LINE, BLOCKED, whyRejected } from "./engine/sagetex.mjs";
 import { setKatex } from "./engine/render.mjs";
 import { checkResult } from "./check.ts";
 import { driver, runnable, parseOutput, statesOf } from "./run-core.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 
 const results = [];

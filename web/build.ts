@@ -53,6 +53,8 @@ const LATEX_BUNDLES = [
   ["engine/journals.mjs", "sagebrush-latex-journals.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],
+  ["engine/refnames.mjs", "sagebrush-latex-refnames.js"],
+  ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"],
   ["present.ts", "sagebrush-latex-present.js"],
   ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
   ["run-core.mjs", "sagebrush-latex-run.js"],
