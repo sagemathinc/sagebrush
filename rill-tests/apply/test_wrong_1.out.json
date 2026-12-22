@@ -263,6 +263,12 @@
    "status": 1,
    "stderr": "Error in curve(function(...) { : \n  'expr' must be a function, or a call or an expression containing 'x'\nExecution halted\n",
    "stdout": "$x\n[1] 0 1\n\n$y\n     x\n[1,] 0\n[2,] 1\n\n"
+  },
+  {
+   "id": "data-frame-backtick-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  my.var\n1      1\n2      2\n  my.var\n1      1\n2      2\n  my var\n1      1\n2      2\n  my var `my var` + 1\n1      1            2\n2      2            3\n  my.var\n1      1\n2      2\n"
   }
  ],
  "file": "rill-tests/apply/test_wrong_1.R",

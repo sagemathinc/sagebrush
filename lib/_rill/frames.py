@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError, argument_expr
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, Sym
 
 
 def is_df(v):
@@ -142,6 +142,9 @@ def _written_name(e):
     c.3..5. (R 4.5.3, rill-tests/apply/test_wrong_1.R)."""
     if e is None:
         raise NotSupported("data.frame() called by this function")
+    if isinstance(e, Sym):
+        # (as it is, without the backticks a deparse has: `my var` is my.var, "my var" with check.names = FALSE)
+        return e.name
     if not isinstance(e, RVector):
         return fmt.deparse_call_line(e)
     nm = e.attrs.get("names") if e.attrs else None
