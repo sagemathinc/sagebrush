@@ -160,6 +160,12 @@ try {
       c.code === "1+1" && c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a detached reactive result is saved and exported at its code position`, v);
   }
+  for (const kind of ["otherOpening", "otherLive", "otherNone", "otherOpeningJournal", "otherLiveJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.state !== "ok" && v.next === "7" && v.exported.execution_count === 8 &&
+      [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+  }
   const lines = r.late.lines;
   check(!lines.copy && [lines.record, lines.reopened].every((c) => c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
     "a textarea normalizing CRLF preserves the executed source", lines);

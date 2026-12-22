@@ -3190,6 +3190,11 @@ export function createNotebook(root, opts = {}) {
             kernel.parked.delete(cell.id);
             if (c) showResult(c, result);
             else if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+          } else if (c && kernel !== k) {
+            // Reopened with another interpreter: shown as well, but stale, as this one never ran it. Left out, the
+            // next save would write the cell as shown, without the result, over the record.
+            forgetRun(kernel, cell.id);
+            showResult(c, result);
           }
           // A save queued behind this write must take a fresh snapshot, including edits
           // made while the write was in flight. Leave the editor's autosave pending.
@@ -3565,7 +3570,7 @@ export function createNotebook(root, opts = {}) {
     c.el.classList.remove("cancelled", "error");
     setFailed(c, r.failed);
     // Another GNU R run or the scheduler may have invalidated this parked result.
-    if (!kernel.ran.has(c.id) || kernel.reactive?.stale?.has(c.id)) markStale(c);
+    if (!kernel?.ran?.has(c.id) || kernel.reactive?.stale?.has(c.id)) markStale(c);
     else freshen(c);
     setPrompt(c, `[${r.n}]`);
     if (!r.interrupted) rememberTime(c, r.ms);
